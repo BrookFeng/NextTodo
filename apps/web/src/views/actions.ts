@@ -7,7 +7,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
-import { inPanel } from "../desktop";
+import { inWidget } from "../desktop";
 import { lastKey, newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
 import { day, follow, formatDue, inOrder, isoDate, isoTime, minutesOf, monthDay, startInOrder, took, weekdayName } from "../domain/dates";
@@ -258,7 +258,7 @@ export function useTaskActions(): RowActions & {
     },
 
     /** Copies `t` right after it in manual order, open again, and opens the copy (docs/design.md#事项):
-     * not from the panel, which would open it in the main window, yet to have it, and the snack there. */
+     * not from a widget, which would open it in the main window, yet to have it, and the snack there. */
     async copy(t) {
       const b = board();
       const id = uuidv7();
@@ -269,7 +269,7 @@ export function useTaskActions(): RowActions & {
       const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "task.update", ...k })), ...copied.ops];
       const r = await commitCopy(ops, copied.files, tr("复制事项"));
       if (!r) return;
-      if (!inPanel) select(id);
+      if (!inWidget) select(id);
       snack({ text: tr("已复制“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 

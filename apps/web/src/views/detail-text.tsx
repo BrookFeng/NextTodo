@@ -157,7 +157,9 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
       onKeyDown={(e) => {
         if (composing(e)) return;
         if (e.key === "Enter") e.currentTarget.blur();
+        // Taken here: not also what closes the details, as Esc does in the desktop panel.
         if (e.key === "Escape") {
+          e.preventDefault();
           pending.current.draft = null;
           setDraft(null);
         }

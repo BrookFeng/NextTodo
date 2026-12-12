@@ -3,17 +3,23 @@
 import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, Pin, RefreshCw, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Redirect, useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
-import { desktopWidget, hidePanel, inWidget, openMain, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
+import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { composing } from "../ui/keys";
 import { useTapOpens } from "../ui/menu";
+import { back } from "../ui/back";
+import { Sheet } from "../ui/Sheet";
+import { AddedBody, addedAt } from "./added";
 import { BatchBar, BatchHead, useBatch } from "./batch";
+import { Detail } from "./Detail";
 import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick } from "./calendar";
 import { useTimeGridOn } from "../prefs";
 import { useSyncNow } from "./DriveSync";
@@ -21,7 +27,7 @@ import { FolderGlyph } from "./folder-look";
 import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
-import { folderUrl, settingsUrl } from "./nav";
+import { folderUrl, settingsUrl, useSelection } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
@@ -91,7 +97,14 @@ export function Panel() {
   const connection = useConnection();
   const batch = useBatch();
   const now = useNow();
-  const path = useAvailable()(location);
+  const { selected, close: closeDetail } = useSelection();
+  const root = useContext(RootContext);
+  // The tasks a snackbar's 查看 shows, over the page it was on (docs/desktop.md#菜单栏小窗); a widget's
+  // main window shows them.
+  const added = inWidget ? undefined : addedAt(location);
+  const under = localStorage.getItem(PAGE) ?? "/";
+  const gone = folderPage(under);
+  const path = useAvailable()(added === undefined ? location : gone && !board.folder(gone) ? "/" : under);
   const page = PAGES.find((p) => p.path === path);
   const folder = folderPage(path);
   const next = path === "/";
@@ -109,7 +122,11 @@ export function Panel() {
   useEffect(() => {
     if (!elsewhere) localStorage.setItem(PAGE, path);
   }, [elsewhere, path]);
-  useEscape(() => (batch.on ? batch.end() : close()));
+  // A step back, the latest first: the details over the page, then choosing. A field over the page keeps
+  // it, as the title being edited does; the quick add bar's closes the panel.
+  useEscape((e) => {
+    if (!(e.target as Element).closest(".sheet :is(input, textarea)") && !back("panel")) close();
+  });
   const { store } = useSession();
   const { snack } = useFeedback();
   useEffect(
@@ -122,48 +139,87 @@ export function Panel() {
     [store, snack],
   );
   if (elsewhere) return null;
-  if (path !== location) return <Redirect to={path} replace />;
+  if (added === undefined && path !== location) return <Redirect to={path} replace />;
   if (folder && !board.folder(folder)) return <Redirect to="/" replace />;
   const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : path;
   return (
     <>
-      <header className="panel-head" data-tauri-drag-region={inWidget ? "deep" : undefined}>
-        {batch.on ? (
-          <BatchHead />
+      {/* One element as the page changes under a sheet, which covers it (ui/Sheet.tsx). */}
+      <div className="panel-body">
+        <header className="panel-head" data-tauri-drag-region={inWidget ? "deep" : undefined}>
+          {batch.on ? (
+            <BatchHead />
+          ) : (
+            <>
+              <Pages path={path} />
+              <span className="hero-actions">
+                {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
+                {inLocalMode() && <SyncNow />}
+                {!inWidget && <PinButton />}
+                <Tip label={tr("在主窗口打开")}>
+                  <button className="icon-btn" onClick={() => void openMain(mainPath)}>
+                    <Icon of={AppWindow} />
+                  </button>
+                </Tip>
+              </span>
+            </>
+          )}
+        </header>
+        <ConnectionNote connection={connection} />
+        {!batch.on && (view ? (
+          <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} onDay={pick.pick} />
         ) : (
-          <>
-            <Pages path={path} />
-            <span className="hero-actions">
-              {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
-              {inLocalMode() && <SyncNow />}
-              <Tip label={tr("在主窗口打开")}>
-                <button className="icon-btn" onClick={() => void openMain(mainPath)}>
-                  <Icon of={AppWindow} />
-                </button>
-              </Tip>
-            </span>
-          </>
-        )}
-      </header>
-      <ConnectionNote connection={connection} />
-      {!batch.on && (view ? (
-        <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} onDay={pick.pick} />
-      ) : (
-        board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
-      ))}
-      {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
-      <div key={`page:${path}`} className="panel-scroll">
-        {next ? <NextBody now={now} /> : agenda ? <AgendaBody now={now} /> : view ? <CalendarBody now={now} view={view} onView={setView} pick={pick} compact /> : <FolderBody folder={folder} now={now} />}
+          board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
+        ))}
+        {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
+        <div key={`page:${path}`} className="panel-scroll">
+          {next ? <NextBody now={now} /> : agenda ? <AgendaBody now={now} /> : view ? <CalendarBody now={now} view={view} onView={setView} pick={pick} compact /> : <FolderBody folder={folder} now={now} />}
+        </div>
+        {batch.on && <BatchBar />}
       </div>
-      {batch.on && <BatchBar />}
+      {/* At the root's end, as the day's list over the month is: the later over the earlier. */}
+      {root &&
+        added !== undefined &&
+        createPortal(
+          <Sheet label={tr("新添加的事项")} full onClose={() => navigate(path, { replace: true })}>
+            <h2 className="group-title">{tr("新添加的事项")}</h2>
+            <AddedBody change={added} now={now} />
+          </Sheet>,
+          root,
+        )}
+      {root &&
+        selected &&
+        board.task(selected) &&
+        createPortal(
+          <Sheet label={tr("事项详情")} full onClose={closeDetail}>
+            <Detail key={selected} id={selected} now={now} onClose={closeDetail} />
+          </Sheet>,
+          root,
+        )}
     </>
   );
 }
 
-/** Esc, once nothing in the panel takes it, a menu or dialog: what usually closes the panel. */
-function useEscape(f: () => void) {
+/** Keeps the panel open as other windows and apps take the focus, until pressed again (docs/desktop.md#置顶). */
+function PinButton() {
+  const { snack } = useFeedback();
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => void panelPin.pinned().then(setPinned), []);
+  const pin = () => void panelPin.pin(!pinned).then(() => setPinned(!pinned), (e: unknown) => snack(forUser(tr("置顶"), e)));
+  return (
+    <Tip label={tr("置顶")}>
+      <button className="icon-btn" aria-pressed={pinned} onClick={pin}>
+        <Icon of={Pin} />
+      </button>
+    </Tip>
+  );
+}
+
+/** Esc, once nothing in the panel takes it, a menu or dialog, nor a field being written in with an input
+ * method: what usually closes the panel. */
+function useEscape(f: (e: KeyboardEvent) => void) {
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && f();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && !composing(e) && f(e);
     addEventListener("keydown", key);
     return () => removeEventListener("keydown", key);
   });

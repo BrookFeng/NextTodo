@@ -14,7 +14,7 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
-import { inPanel } from "../desktop";
+import { inWidget } from "../desktop";
 import { useCommit, useCountdown, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -338,8 +338,8 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const plugins = usePluginMenu({ task: t.id });
   const seeing: MenuItem[] = [
     ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
-    // In the lists of tasks from many folders; not in the menu bar panel, which shows them elsewhere.
-    ...(path && !inPanel ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
+    // In the lists of tasks from many folders; not in a desktop widget, which keeps to its own view.
+    ...(path && !inWidget ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
   if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], picker: plugins.dialog };
   const menu: MenuItem[] = [

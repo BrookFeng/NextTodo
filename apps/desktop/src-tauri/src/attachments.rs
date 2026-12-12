@@ -18,7 +18,7 @@ use nexttodo_server::error::for_user;
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
 /// How often files opened are looked at, and how long one changed stays as it is to count as saved.
@@ -380,15 +380,12 @@ fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::write(path, bytes)
 }
 
-/// Asks where to save the file, offering its name, and writes it there. Where it went; nothing when the
-/// user cancelled.
+/// Asks where to save the file, offering its name, over the window asking, and writes it there. Where
+/// it went; nothing when the user cancelled.
 #[tauri::command]
-pub async fn save_attachment(app: AppHandle, request: Request<'_>) -> Result<Option<String>, String> {
+pub async fn save_attachment(window: WebviewWindow, request: Request<'_>) -> Result<Option<String>, String> {
     let (_, name, bytes) = file(&request)?;
-    let mut dialog = app.dialog().file().set_file_name(name.on_disk());
-    if let Some(window) = app.get_webview_window("main") {
-        dialog = dialog.set_parent(&window);
-    }
+    let dialog = window.dialog().file().set_file_name(name.on_disk()).set_parent(&window);
     let chosen =
         tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file()).await.map_err(|e| for_user(&tr!("选择保存位置"), &e))?;
     let Some(to) = chosen.map(|f| f.into_path()).transpose().map_err(|e| for_user(&tr!("选择保存位置"), &e))? else {

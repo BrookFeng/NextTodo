@@ -3,7 +3,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { useView } from "../session";
-import { inPanel, openMain } from "../desktop";
+import { inWidget, openMain } from "../desktop";
 import { cmp } from "../domain/board";
 import { day, monthDay } from "../domain/dates";
 import { type Block, fit, laneSpans, spansBetween, weekBlocks } from "../domain/timegrid";
@@ -30,8 +30,8 @@ const ended = (b: Block) => b.look === "done" || b.look === "dropped";
 /** `days`, whole weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
  * the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
  * at; on a computer a title opens its task. With `fill`, on a computer, the weeks share the height there
- * is, each day with as many titles as fit; how many more opens the day's list (`onMore`), in the panel and
- * the desktop widgets in the main window. */
+ * is, each day with as many titles as fit; how many more opens the day's list (`onMore`), the desktop
+ * widgets' in the main window. */
 export function MonthTitles({
   days,
   month,
@@ -143,7 +143,7 @@ export function MonthTitles({
               ),
             )}
             {more > 0 &&
-              (inPanel ? (
+              (inWidget ? (
                 <button type="button" className="tg-label more" tabIndex={d === picked ? 0 : -1} onClick={() => void openMain(`/calendar?view=month&on=${d}`)}>
                   +{more}
                 </button>

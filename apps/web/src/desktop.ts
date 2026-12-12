@@ -203,6 +203,12 @@ export const openMain = (path: string) => invoke<void>("open_main", { path });
 /** Closes the panel, giving the focus back to the app it was opened from (`src-tauri/src/panel.rs`). */
 export const hidePanel = () => invoke<void>("hide_panel");
 
+/** Whether the panel stays open as other windows and apps take the focus (docs/desktop.md#置顶). */
+export const panelPin = {
+  pinned: () => invoke<boolean>("panel_pinned"),
+  pin: (pinned: boolean) => invoke<void>("pin_panel", { pinned }),
+};
+
 /** Hands attachment `a`'s file to the app (`src-tauri/src/attachments.rs`): the body is the file, not
  * JSON; `watch` says what a file opened from a task is of, for what is changed in it to be saved back
  * (docs/design/attachments.md#电脑上改了自动存回). */
@@ -272,7 +278,8 @@ export function whenRemoved(f: () => Promise<boolean>) {
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
-  if (inPanel) return void (await here.listen("shown", () => navigate(`${location.pathname}?add`, { replace: true })));
+  // Not under what covers it, the details or a list, which it shows again as they were.
+  if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
   await here.listen<string>("open", (e) => navigate(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
 }

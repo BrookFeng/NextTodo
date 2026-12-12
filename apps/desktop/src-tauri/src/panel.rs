@@ -1,9 +1,15 @@
 //! The menu bar or tray panel: what is next or a folder, ticked off and added to without the main
 //! window, under the menu bar icon or above the tray's. See docs/desktop.md#菜单栏小窗.
 
+use std::io::ErrorKind;
+use std::path::PathBuf;
 use std::sync::Mutex;
+#[cfg(target_os = "macos")]
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use nexttodo_core::tr;
+use nexttodo_server::error::for_user;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window};
 
 pub const LABEL: &str = "panel";
@@ -52,15 +58,16 @@ pub fn open(app: &AppHandle) {
         *FROM.lock().unwrap() = front.filter(|&pid| pid != std::process::id() as i32);
     }
     place(app, &panel);
-    // Nothing to do about a window that the system won't show.
-    let _ = crate::seen::show(&panel).and_then(|()| panel.set_focus());
+    // Nothing to do about a window that the system won't show. Pinned, it may have been minimized
+    // with every window (Windows).
+    let _ = panel.unminimize().and_then(|()| crate::seen::show(&panel)).and_then(|()| panel.set_focus());
     let _ = app.emit_to(LABEL, "shown", ());
 }
 
 /// Opens it, or closes it when open.
 pub fn toggle(app: &AppHandle) {
     let panel = app.get_webview_window(LABEL).expect("made as the app starts");
-    if panel.is_visible().unwrap_or(false) {
+    if panel.is_visible().unwrap_or(false) && !panel.is_minimized().unwrap_or(false) {
         hide_panel(app.clone());
     } else {
         open(app);
@@ -70,18 +77,21 @@ pub fn toggle(app: &AppHandle) {
 /// Closes it: with the icon or the shortcut, or Esc in the page. On macOS, opened from another app,
 /// it gives that app the focus back, hiding as it loses it: closed with this app still in front, it
 /// would leave the focus to the main window, which macOS brings forward. Should that app be gone, or
-/// not take the focus, it just hides.
+/// not take the focus, it just hides; as it does without the focus, pinned, where giving it away would
+/// take it from where it is.
 #[tauri::command]
 pub fn hide_panel(app: AppHandle) {
     #[cfg(target_os = "macos")]
-    {
+    if app.get_webview_window(LABEL).expect("made as the app starts").is_focused().unwrap_or(false) {
         let from = *FROM.lock().unwrap();
+        CLOSING.store(true, Ordering::Relaxed);
         if from
             .and_then(objc2_app_kit::NSRunningApplication::runningApplicationWithProcessIdentifier)
             .is_some_and(|from| from.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty()))
         {
             return;
         }
+        CLOSING.store(false, Ordering::Relaxed);
     }
     let _ = crate::seen::hide(&app.get_webview_window(LABEL).expect("made as the app starts"));
 }
@@ -95,10 +105,52 @@ pub fn clicked(app: &AppHandle) {
     }
 }
 
-/// Another window or app has taken the focus.
+/// Closing, with the focus given back to the app it came from (macOS): pinned too, it hides as it loses it.
+#[cfg(target_os = "macos")]
+static CLOSING: AtomicBool = AtomicBool::new(false);
+
+/// Another window or app has taken the focus: it hides, unless pinned. Pinned, the app it gives the
+/// focus back to as it closes is the one in front now (macOS).
 pub fn blurred(window: &Window) {
+    #[cfg(target_os = "macos")]
+    let closing = CLOSING.swap(false, Ordering::Relaxed);
+    #[cfg(not(target_os = "macos"))]
+    let closing = false;
+    if !closing && pinned(window.app_handle()).unwrap_or(false) {
+        #[cfg(target_os = "macos")]
+        {
+            let front = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication().map(|a| a.processIdentifier());
+            *FROM.lock().unwrap() = front.filter(|&pid| pid != std::process::id() as i32);
+        }
+        return;
+    }
     *window.state::<Hidden>().0.lock().unwrap() = Some(Instant::now());
     let _ = crate::seen::hide(&crate::webview(window));
+}
+
+/// The file there while it is pinned (docs/desktop.md#置顶).
+fn pin_file(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("panel-pinned"))
+}
+
+fn pinned(app: &AppHandle) -> Result<bool, String> {
+    std::fs::exists(pin_file(app)?).map_err(|e| for_user(&tr!("读取小窗的置顶状态"), &e))
+}
+
+#[tauri::command]
+pub fn panel_pinned(app: AppHandle) -> Result<bool, String> {
+    pinned(&app)
+}
+
+#[tauri::command]
+pub fn pin_panel(app: AppHandle, pinned: bool) -> Result<(), String> {
+    let file = pin_file(&app)?;
+    let done = if pinned {
+        std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, ""))
+    } else {
+        std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
+    };
+    done.map_err(|e| for_user(&tr!("保存小窗的置顶状态"), &e))
 }
 
 /// Under the icon, or above it when it is in the lower half of its screen, as a tray at the bottom

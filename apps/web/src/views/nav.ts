@@ -9,7 +9,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
-import { inPanel, openMain } from "../desktop";
+import { inWidget, openMain } from "../desktop";
 import { useView } from "../session";
 
 /** A section of the settings, a page of its own (views/Settings.tsx). */
@@ -51,6 +51,10 @@ export const ADD_PLUGIN_LINK = "/plugins/add";
 export const PLUGIN_PAGES_URL = "/plugins";
 export const pluginPageUrl = (id: PluginId, page: string) => `${PLUGIN_PAGES_URL}/${id}/${page}`;
 
+/** Task `id`'s details in the main window, on the page of the panel's or a widget's at `location`: the
+ * calendar for its views. */
+export const inMainWindow = (location: string, id: TaskId) => `${location.startsWith("/calendar/") || location === "/agenda" ? "/calendar" : location}?open=${id}`;
+
 export function useSelection(): { selected: TaskId | null; select(id: TaskId): void; close(): void } {
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
@@ -58,11 +62,8 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
   return {
     selected,
     select(id) {
-      // The panel has no room for details: the main window shows them, on the page the panel shows.
-      if (inPanel) {
-        const page = location.startsWith("/calendar/") || location === "/agenda" ? "/calendar" : location;
-        return void openMain(`${page}?open=${id}`);
-      }
+      // A widget, which may be small, has the main window show them (docs/desktop.md#桌面小组件).
+      if (inWidget) return void openMain(inMainWindow(location, id));
       // Opening pushes an entry for back to close; switching to another task replaces it.
       navigate(`${location}?t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
     },

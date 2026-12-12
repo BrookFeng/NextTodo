@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { CalendarCheck, KeyRound, type LucideIcon, Plus, User, X } from "lucide-react";
+import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, Plus, User, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -15,6 +15,7 @@ import { completionDateOps, completionTimeOps, lateness } from "../domain/calend
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
 import { doneToday, skippable } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
+import { inPanel, openMain } from "../desktop";
 import { checkDescription } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
@@ -27,7 +28,7 @@ import { useAddFiles, useAttachments } from "./attachments";
 import { Calendar as DatePicker, DatesEditor, TimeRow } from "./due";
 import { useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
-import { folderUrl, useSelection } from "./nav";
+import { folderUrl, inMainWindow, useSelection } from "./nav";
 import { FolderPicker, TaskPicker } from "./pickers";
 import { dueClass } from "./rows";
 import { AssigneePicker } from "./share";
@@ -144,6 +145,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         />
         {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
         <PluginTaskMenu task={t.id} />
+        {inPanel && (
+          <Tip label={tr("在主窗口打开")}>
+            <button className="icon-btn" onClick={() => void openMain(inMainWindow(location, t.id))}>
+              <Icon of={AppWindow} />
+            </button>
+          </Tip>
+        )}
         {onClose && (
           <Tip label={tr("关闭")}>
             <button className="icon-btn" onClick={onClose}>

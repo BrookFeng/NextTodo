@@ -2,7 +2,7 @@
 // and the day picked listed under it.
 
 import { Calendar1, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
@@ -16,9 +16,10 @@ import { useMarked } from "./tags";
 import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
-import { Tip } from "../ui/feedback";
+import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { Sheet } from "../ui/Sheet";
 import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
@@ -211,10 +212,14 @@ export function CalendarBody({
     flushSync(() => setPicked(to));
     focus(to);
   };
-  // The day's list under the month, drawn first: how far it scrolls depends on how long it is.
+  // The day's list under the month, drawn first: how far it scrolls depends on how long it is. The
+  // panel's month, filling it, has the list over it.
+  const [over, setOver] = useState<string | null>(null);
+  const root = useContext(RootContext);
   const showDay = (date: string) => {
     flushSync(() => setPicked(date));
-    page.current!.querySelector(".cal-day")!.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (compact) setOver(date);
+    else page.current!.querySelector(".cal-day")!.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   // Another view, in the same scroll as the one before, which may have been far down (the time grid
   // opens at an hour), starts with its month and arrows in sight: by where they start, as they may
@@ -227,9 +232,10 @@ export function CalendarBody({
   const tall = headed && wide;
   const stretch = titles && tall;
   // Swiped with the days above it; under a month filling the window, out of the height it fills.
-  const list = ((view === "month" && !compact) || view === "week") && (
-    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows.task) : []} due={due.get(picked) ?? []} ended={endedBetween(board, picked, picked, shows).get(picked) ?? []} done={shows.ended ? (done.get(picked) ?? []) : []} />
+  const dayList = (date: string) => (
+    <DayList date={date} now={now} overdue={date === today ? overdue(board, today, shows.task) : []} due={due.get(date) ?? []} ended={endedBetween(board, date, date, shows).get(date) ?? []} done={shows.ended ? (done.get(date) ?? []) : []} />
   );
+  const list = ((view === "month" && !compact) || view === "week") && dayList(picked);
   const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
   const Month = headed ? "h1" : "span";
@@ -359,6 +365,15 @@ export function CalendarBody({
         </div>
         {stretch && list}
       </div>
+      {/* Out of the panel's scroll, as its details are. */}
+      {over !== null &&
+        root &&
+        createPortal(
+          <Sheet label={formatToday(day(over))} full onClose={() => setOver(null)}>
+            {dayList(over)}
+          </Sheet>,
+          root,
+        )}
     </>
   );
 }

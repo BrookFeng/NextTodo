@@ -276,6 +276,8 @@ pub fn run() {
             run_id,
             computer_name,
             panel::hide_panel,
+            panel::panel_pinned,
+            panel::pin_panel,
             reminders::set_reminders,
             reminders::clear_reminders,
             reminders::reminder_cards,

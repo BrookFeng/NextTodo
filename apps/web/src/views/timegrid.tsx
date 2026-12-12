@@ -4,6 +4,7 @@
 
 import { Plus } from "lucide-react";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "wouter";
 import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
@@ -114,6 +115,14 @@ export function TimeGrid({
         return from < cell.to && to > cell.from;
       });
   if (cell && !inCell?.length) setCell(null);
+  // Nor over what opens meanwhile from it or a snackbar: a copy's details from a block's menu, the tasks
+  // added (`/added/…` over the panel's page).
+  const [location] = useLocation();
+  const [opened, setOpened] = useState({ location, selected });
+  if (opened.location !== location || opened.selected !== selected) {
+    setOpened({ location, selected });
+    setCell(null);
+  }
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
 
@@ -307,7 +316,7 @@ function fitTitle(span: HTMLSpanElement) {
 
 /** The task's menu around `children`, on a right click. */
 function TaskMenu({ block, now, actions, children }: { block: Block; now: Date; actions: RowActions; children: React.ReactElement }) {
-  const { menu, picker } = useTaskMenu(block.task, now, actions, {});
+  const { menu, picker } = useTaskMenu(block.task, now, actions, { path: true });
   return (
     <>
       <ContextMenu items={menu}>{children}</ContextMenu>

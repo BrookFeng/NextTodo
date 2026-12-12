@@ -143,8 +143,9 @@ Requires macOS 14 or later.
 
 With the window closed, NextTodo stays in the menu bar, syncing and reminding; right-click the icon and choose "Quit" to quit.
 
-Click its menu bar icon to pop up the mini window: it shows what's next, to check off tasks and quick add without opening the main window; the name at the top switches to "Agenda", "Week", "Month", "Timeline" or a folder.
+Click its menu bar icon to pop up the mini window: it shows what's next, to check off tasks, quick add, and open a task's details to change them, all without opening the main window; the name at the top switches to "Agenda", "Week", "Month", "Timeline" or a folder.
 
+- **Always on top**: click the pin at the top of the mini window, and it stays open as you switch to other apps, to copy from them and come back to add more; click it again to stop. It's still pinned the next time it pops up.
 - **Icon opens the main window**: set "Clicking the menu bar icon" to "Open main window" in "Settings → System", and open the mini window with "Quick add" in the right-click menu.
 - **Mini window shortcut**: set one in "Settings → System" to pop up the mini window from any app.
 - **Start when you log in**: turn on "Launch at login" in "Settings → System".

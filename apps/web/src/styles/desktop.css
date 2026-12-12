@@ -171,6 +171,7 @@
 /* Swiped, the row is opaque over its actions (styles/lists.css). */
 .in-widget .row.swiping > .row-inner { background: var(--surface); }
 /* The page's name starts where the groups do; pressed, the button around it reaches further out. */
+.panel-body { display: contents; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 6px 2px 4px; flex: none; }
 .panel-pages { display: flex; align-items: center; gap: 4px; min-width: 0; height: 36px; padding: 0 8px; border-radius: 10px; font-size: 17px; font-weight: 600; transition: background-color .15s; }
 .panel-pages:hover, .panel-pages[data-state="open"] { background: var(--press); }
