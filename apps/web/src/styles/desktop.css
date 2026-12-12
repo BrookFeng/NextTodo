@@ -160,8 +160,8 @@
 /* The lock screen's fields, clear, are seen by their edges. */
 .in-widget .login { --outline-variant: var(--w-done); }
 /* Tasks in their folders' colours, those for the widget's marks: the theme's light or dark may be off it. */
-.in-widget[data-w-tone="light"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); }
-.in-widget[data-w-tone="dark"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); }
+.in-widget[data-w-tone="light"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-faint: var(--tc-faint-l); }
+.in-widget[data-w-tone="dark"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-faint: var(--tc-faint-d); }
 /* Swiped, the row is opaque over its actions (styles/lists.css). */
 .in-widget .row.swiping > .row-inner { background: var(--surface); }
 /* The page's name starts where the groups do; pressed, the button around it reaches further out. */

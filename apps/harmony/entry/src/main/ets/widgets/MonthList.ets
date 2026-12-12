@@ -98,7 +98,7 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
       // A ring in the time grid, a faint ground here.
       return { ground: colors.divider, text: colors.later(e?.folder) };
     }
-    return { ground: colors.divider, text: colors.done };
+    return { ground: colors.ended(e?.folder), text: colors.done };
   };
   const bar = (text: string, state: number, e: Entry | undefined, theirs: boolean): Bar =>
     ({ text: text, done: state === DONE, light: blockTone(state, e, theirs, false), dark: blockTone(state, e, theirs, true) });

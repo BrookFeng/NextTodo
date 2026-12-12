@@ -100,7 +100,7 @@ internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<Image
         State.READY -> colors.ready(path)
         State.WAITING -> colors.waiting to colors.onWaiting
         State.LATER -> colors.rail to colors.later(path)
-        State.DONE -> colors.divider to colors.done
+        State.DONE -> colors.ended(path) to colors.done
     }
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }

@@ -30,6 +30,9 @@ export interface Block {
   dark: string;
   onDark: string;
   textDark: string;
+  /** Of one ended; none in colours kept before there were these. */
+  faintLight?: string;
+  faintDark?: string;
 }
 
 export interface Mark {
@@ -180,6 +183,13 @@ export class Colors {
   later(path?: string): string {
     const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
     return block === undefined ? this.of('primary') : this.ink(this.tone === 'light' ? block.textLight : block.textDark);
+  }
+
+  /** The ground of a block that has ended: faintly its folder's colour, as the app's, or else `divider`. */
+  ended(path?: string): string {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    const faint = this.tone === 'light' ? block?.faintLight : block?.faintDark;
+    return faint === undefined ? this.divider : this.ink(faint);
   }
 
   get late(): string {

@@ -52,5 +52,7 @@ export function blockTones(hex: Hex) {
   const hct = Hct.fromInt(argbFromHex(hex));
   const p = TonalPalette.fromHueAndChroma(hct.hue, Math.min(hct.chroma, 48));
   const at = (tone: number) => hexOfArgb(p.tone(tone));
-  return { light: at(90), onLight: at(10), textLight: at(40), dark: at(30), onDark: at(90), textDark: at(80) };
+  // What has ended keeps a trace of it: paler, near the surface's tones.
+  const faint = TonalPalette.fromHueAndChroma(hct.hue, Math.min(hct.chroma, 16));
+  return { light: at(90), onLight: at(10), textLight: at(40), dark: at(30), onDark: at(90), textDark: at(80), faintLight: hexOfArgb(faint.tone(94)), faintDark: hexOfArgb(faint.tone(20)) };
 }

@@ -95,8 +95,9 @@ data class Palette(
 }
 
 /** A folder's colours for its tasks, on a light background or a dark one: the circle and the dot, the
- * mark on them filled; the ground of a block ready to do and the text on it, and the text of a later time. */
-data class Tint(val mark: Color, val onMark: Color, val block: Color, val onBlock: Color, val later: Color)
+ * mark on them filled; the ground of a block ready to do and the text on it, the text of a later time, and
+ * the ground of one ended, none in colours kept before there was one. */
+data class Tint(val mark: Color, val onMark: Color, val block: Color, val onBlock: Color, val later: Color, val ended: Color?)
 
 /** The palettes of the app's theme colour, as the app last handed them over (`Widget.setPalettes`). */
 data class Palettes(val light: Palette, val dark: Palette) {
@@ -107,8 +108,8 @@ data class Palettes(val light: Palette, val dark: Palette) {
         val EMERALD = Palettes(Palette.light, Palette.dark)
 
         /** As the app gives them: `{light, dark, folders: {<path>: {mark: {on, light, dark}, block:
-         * {light, onLight, textLight, dark, onDark, textDark}}}, tags: {<name>: {light, dark}}}`, a colour
-         * `#rrggbb`; kept before there were `tags`, none. */
+         * {light, onLight, textLight, dark, onDark, textDark, faintLight, faintDark}}}, tags: {<name>: {light,
+         * dark}}}`, a colour `#rrggbb`; kept before there were `tags` and the faint ones, none of those. */
         fun from(o: JSONObject): Palettes {
             val folders = o.getJSONObject("folders").let { f -> f.keys().asSequence().associateWith(f::getJSONObject) }
             val tints = { dark: Boolean ->
@@ -116,9 +117,9 @@ data class Palettes(val light: Palette, val dark: Palette) {
                     val mark = c.getJSONObject("mark")
                     val block = c.getJSONObject("block")
                     if (dark) {
-                        Tint(mark.color("dark"), mark.color("on"), block.color("dark"), block.color("onDark"), block.color("textDark"))
+                        Tint(mark.color("dark"), mark.color("on"), block.color("dark"), block.color("onDark"), block.color("textDark"), block.maybeColor("faintDark"))
                     } else {
-                        Tint(mark.color("light"), mark.color("on"), block.color("light"), block.color("onLight"), block.color("textLight"))
+                        Tint(mark.color("light"), mark.color("on"), block.color("light"), block.color("onLight"), block.color("textLight"), block.maybeColor("faintLight"))
                     }
                 }
             }
@@ -133,3 +134,5 @@ data class Palettes(val light: Palette, val dark: Palette) {
 internal fun hexColor(s: String) = Color(android.graphics.Color.parseColor(s.also { require(Regex("#[0-9a-fA-F]{6}").matches(it)) { "colour $it is not #rrggbb" } }))
 
 private fun JSONObject.color(key: String) = hexColor(getString(key))
+
+private fun JSONObject.maybeColor(key: String) = optString(key).takeIf(String::isNotEmpty)?.let(::hexColor)

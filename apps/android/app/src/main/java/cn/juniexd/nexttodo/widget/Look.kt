@@ -232,6 +232,9 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
      * block, `path` none, are as the theme has them. */
     fun ready(path: String?) = of { tint(path)?.block ?: primaryContainer } to of { tint(path)?.onBlock ?: onPrimaryContainer }
     fun later(path: String?) = of { tint(path)?.later ?: primary }
+
+    /** The ground of a block that has ended: faintly its folder's colour, as the app's, or else `divider`. */
+    fun ended(path: String?) = if (tones.first.tint(path)?.ended == null) divider else of { tint(path)!!.ended!! }
     val late = of { errorContainer }
     val waiting = of { surfaceHighest }
     val onWaiting = of { onSurfaceVariant }
