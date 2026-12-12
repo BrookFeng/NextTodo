@@ -4,10 +4,17 @@
 // holds a lock while it lives, so that a note whose page is gone tells of one that did not, while a page
 // open beside, in another window, is no such thing. Such notes pause plugins until the user turns those
 // off or goes on.
+//
+// On Android the page doesn't hear that the app went to the recent apps: it runs on there, visible and
+// focused, and is killed as it is swiped away, its note left. The app watches its page, by the id it goes by,
+// for getting stuck or its renderer going, and only such a page's note counts: the others are dropped, by
+// the app's page, not the quick add card's, which runs no plugins.
 
 import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
+import { app } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
+import { NextTodo, inCard } from "../mobile";
 import { webLocks } from "../sync/locks";
 
 const RUNNING = "nexttodo.pluginsRunning";
@@ -42,6 +49,8 @@ export async function startSafety() {
   me = uuidv7();
   // Held till the page is gone.
   void webLocks.request(lock(me), () => new Promise(() => {}));
+  // From the start: it may get stuck before it notes anything.
+  if (app === "android" && !inCard) void NextTodo.watch({ page: me });
   document.addEventListener("visibilitychange", note);
   addEventListener("pagehide", () => {
     const n = notes();
@@ -50,10 +59,18 @@ export async function startSafety() {
   });
   if (paused || !Object.keys(notes()).length) return;
   paused = { by: "checking" };
-  const { held } = await webLocks.query();
+  const [{ held }, troubled] = await Promise.all([
+    webLocks.query(),
+    app === "android" ? NextTodo.troubled({ pages: Object.keys(notes()) }).then((t) => t.pages) : null,
+  ]);
   const live = new Set(held?.map((l) => l.name));
   const n = notes();
-  gone = Object.keys(n).filter((page) => !live.has(lock(page)));
+  const left = Object.keys(n).filter((page) => !live.has(lock(page)));
+  gone = troubled ? left.filter((page) => troubled.includes(page)) : left;
+  if (gone.length < left.length && !inCard) {
+    for (const page of left) if (!gone.includes(page)) delete n[page];
+    write(n);
+  }
   const plugins = [...new Set(gone.flatMap((page) => n[page]))];
   set(plugins.length ? { by: "stuck", plugins } : null);
 }

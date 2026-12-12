@@ -30,6 +30,7 @@ import cn.juniexd.nexttodo.widget.NextWidgetReceiver
 import cn.juniexd.nexttodo.widget.TimelineWidgetReceiver
 import cn.juniexd.nexttodo.widget.WeekWidgetReceiver
 import cn.juniexd.nexttodo.widget.Widget
+import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
 import com.getcapacitor.Plugin
@@ -683,6 +684,18 @@ class NextTodoPlugin : Plugin() {
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
     }
+
+    /** The app's page, by the id `page` it goes by, watched from now on for getting stuck (`Safety`). */
+    @PluginMethod
+    fun watch(call: PluginCall) {
+        (activity as? AppActivity)?.shownPage = call.getString("page")
+        call.resolve()
+    }
+
+    /** Of the app's `pages`, those found stuck or whose renderer went (`Safety`). */
+    @PluginMethod
+    fun troubled(call: PluginCall) =
+        call.resolve(JSObject().apply { put("pages", JSArray(Safety.of(context, call.getArray("pages")!!.toList<String>().toSet()))) })
 
     /** Writes the `first` piece of an attachment's file, or the next, base64 `data`: the bridge takes
      * no whole file (docs/android.md#附件). Beside the file until the `last`, which puts it in place

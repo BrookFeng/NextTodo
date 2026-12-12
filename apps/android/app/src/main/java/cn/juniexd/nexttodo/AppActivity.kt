@@ -4,6 +4,8 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -62,6 +64,11 @@ class AppActivity : BridgeActivity() {
                 } else {
                     super.shouldInterceptRequest(view, request)
                 }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                shownPage?.let { Safety.troubled(this@AppActivity, it) }
+                return super.onRenderProcessGone(view, detail)
+            }
         }
     }
 
@@ -79,6 +86,8 @@ class AppActivity : BridgeActivity() {
     /** Back from what it opened, a translucent page too, which only paused it. */
     override fun onResume() {
         super.onResume()
+        answered = SystemClock.uptimeMillis()
+        if (bridge != null) handler.post(watch)
         covered = false
         // Syncing through a drive, what other devices did comes now, not within half a minute.
         if (Local.on(this)) thread { Local.pull(0) }
@@ -106,6 +115,35 @@ class AppActivity : BridgeActivity() {
         visible = true
     }
 
+    override fun onPause() {
+        handler.removeCallbacks(watch)
+        super.onPause()
+    }
+
+    /** The page shown, by the id it goes by, as it said: watched from then on (Safety). */
+    @Volatile var shownPage: String? = null
+
+    /** When the page last answered, and the page found stuck since, if it was. */
+    private var answered = 0L
+    private var stuck: String? = null
+
+    /** Asks the page, while in front, whether it answers: a plugin's endless loop holds it up (Safety). */
+    private val watch = object : Runnable {
+        override fun run() {
+            bridge.webView.evaluateJavascript("0") {
+                answered = SystemClock.uptimeMillis()
+                stuck?.let { Safety.over(this@AppActivity, it) }
+                stuck = null
+            }
+            val page = shownPage
+            if (stuck == null && page != null && SystemClock.uptimeMillis() - answered > STUCK_MS) {
+                stuck = page
+                Safety.troubled(this@AppActivity, page)
+            }
+            handler.postDelayed(this, WATCH_MS)
+        }
+    }
+
     /** Left: the icon chosen meanwhile shows, which closes this task should it have come by the entry turned off.
      * Covered by what it opened, it waits until it is left from here. */
     override fun onStop() {
@@ -122,6 +160,10 @@ class AppActivity : BridgeActivity() {
     companion object {
         /** How long a build tried has to show its first page. */
         private const val READY_MS = 30_000L
+
+        /** How often the page is asked whether it answers, and how long it may not before it counts as stuck. */
+        private const val WATCH_MS = 2_000L
+        private const val STUCK_MS = 6_000L
 
         /** Whether the app is on the screen: the page hands over the reminders as they change. */
         @Volatile var visible = false

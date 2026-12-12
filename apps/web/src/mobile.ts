@@ -208,6 +208,10 @@ interface NextTodoPlugin {
   /** Asks where to save the file written and copies it there; `saved` is what the file is called,
    * nothing when the user cancelled. */
   saveAttachment(o: { id: string; name: string; type: string }): Promise<{ saved?: string }>;
+  /** For the plugins' safe mode (plugins/safety.ts), Android only: the app's page, by the id it goes by,
+   * watched from now on for getting stuck; and of `pages`, those that got stuck or whose renderer went. */
+  watch(options: { page: string }): Promise<void>;
+  troubled(options: { pages: string[] }): Promise<{ pages: string[] }>;
 }
 
 const plugin = registerPlugin<NextTodoPlugin>("NextTodo");
