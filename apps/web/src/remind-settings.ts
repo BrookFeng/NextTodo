@@ -6,8 +6,7 @@
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
 import type { Due } from "./api/types/Due";
-import { follow, inOrder, startInOrder } from "./domain/dates";
-import type { Task } from "./api/types/Task";
+import { follow, inOrder } from "./domain/dates";
 import type { Remind } from "./api/types/Remind";
 import { keep, onKept } from "./kept";
 import type { Board } from "./domain/board";
@@ -49,11 +48,6 @@ export const startDefaults =
     const d = defaultReminders(board);
     return (timed ? d.timed_start : d.dated_start) ?? [];
   };
-
-/** The reminders by the start of `t` once that is at a time (`true`), on a date alone, or cleared
- * (`null`), following it (docs/design/dates.md#提醒): in the order the server keeps them. */
-export const followStart = (board: Board, t: Pick<Task, "start" | "start_time" | "start_reminders" | "remind_at" | "due" | "due_after">, timed: boolean | null): Remind[] =>
-  startInOrder(follow(t.start_reminders ?? [], t.start ? !!t.start_time : null, timed, startDefaults(board), ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.remind_at?.length ?? 0)));
 
 /** A due date on the calendar with the defaults for a timed or untimed task. */
 export function dueWithDefaults(board: Board, date: string, time?: string): Due {

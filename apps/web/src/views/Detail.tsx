@@ -24,8 +24,7 @@ import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments } from "./attachments";
-import { Calendar as DatePicker, DueEditor, StartEditor, TimeRow } from "./due";
-import { followStart } from "../remind-settings";
+import { Calendar as DatePicker, DatesEditor, TimeRow } from "./due";
 import { useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
 import { folderUrl, useSelection } from "./nav";
@@ -273,28 +272,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onClose={() => setPanel(null)}
         />
       )}
-      {panel === "start" && (
-        <StartEditor
-          start={t.start}
-          time={t.start_time}
-          due={t.due}
-          dueAfter={t.due_after}
-          onSave={(s) => {
-            if (!update(s ? { start: s.date, start_time: s.time ?? null, start_reminders: followStart(board, t, !!s.time) } : { start: null }) || !s) return;
-            startTipSeen(board.me);
-          }}
-          onClose={() => setPanel(null)}
-        />
-      )}
-      {panel === "due" && (
-        <DueEditor
-          due={t.due}
-          dueAfter={t.due_after}
-          start={t.start}
-          startTime={t.start_time}
+      {(panel === "due" || panel === "start") && (
+        <DatesEditor
+          task={t}
+          tab={panel}
+          prereqs={board.before(t).length > 0}
           endedAs={status === "done" || status === "dropped" ? STATUS[status] : null}
-          others={(t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0)}
-          onSave={update}
+          onSave={(f) => update(f) && f.start && startTipSeen(board.me)}
           onClose={() => setPanel(null)}
         />
       )}

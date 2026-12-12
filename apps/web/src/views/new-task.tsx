@@ -14,7 +14,6 @@ import { startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
 import { checkDescription } from "../domain/text";
 import { useView } from "../session";
-import { followStart } from "../remind-settings";
 import type { Setting, Staged } from "../sync/drafts";
 import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
@@ -26,7 +25,7 @@ import { ListButtons } from "../ui/md-lists";
 import { LinkPaths, StagedFiles } from "./attachments";
 import { Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
-import { StartEditor } from "./due";
+import type { DatesTab } from "./due";
 import { TaskPicker } from "./pickers";
 import { AssigneePicker } from "./share";
 import { TagPicker } from "./tags";
@@ -38,9 +37,9 @@ export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "bef
 /** The chips of what `set` has, and `due`, the task's due as set or written in the text: a tap opens
  * where it is set, × clears it. */
 export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setting; due?: Due; board: Board; now: Date; onOpen(c: Chip): void; onClear(c: Chip): void }) {
-  const reminders = reminderLabels({ due: due ?? null, start: set.start ?? null, start_time: set.start_time, start_reminders: set.start_reminders, remind_at: set.remind_at }, now);
+  const reminders = reminderLabels({ due: due ?? null, due_after: set.due_after, start: set.start ?? null, start_time: set.start_time, start_reminders: set.start_reminders, remind_at: set.remind_at }, now);
   const chips: [Chip, LucideIcon, string][] = [];
-  if (due) chips.push(["due", Clock, dueText(due, null, now)]);
+  if (due || set.due_after) chips.push(["due", Clock, dueText(due ?? null, set.due_after, now)]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
   if (set.start) chips.push(["start", CirclePlay, upperFirst(startLabel(set.start, set.start_time, now))]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
@@ -78,6 +77,7 @@ function asTask(board: Board, title: string, set: Setting, due: Due | undefined,
     start: set.start ?? null,
     ...(set.start_time && { start_time: set.start_time }),
     due: due ?? null,
+    ...(set.due_after && { due_after: set.due_after }),
     ...(set.start_reminders && { start_reminders: set.start_reminders }),
     ...(set.remind_at && { remind_at: set.remind_at }),
     sort_key: "",
@@ -106,7 +106,8 @@ export function NewTaskPage(p: {
   into: FolderId | null;
   /** Picks the folder to add to, where the bar picks one. */
   onFolder?: () => void;
-  onDue(): void;
+  /** Opens the dialog of dates and reminders, the bar's, on `tab`. */
+  onDates(tab: DatesTab): void;
   staged: Staged[];
   onUnstage(f: Staged): void;
   /** The button to add files. */
@@ -124,7 +125,7 @@ export function NewTaskPage(p: {
   const description = useRef<HTMLTextAreaElement>(null);
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
-  const [panel, setPanel] = useState<Exclude<Setter, "due"> | "pred" | null>(null);
+  const [panel, setPanel] = useState<Exclude<Setter, "due" | "start"> | "pred" | null>(null);
   const { set, onSet, due } = p;
   const t = asTask(board, p.title, set, due, p.into);
   const shared = board.sharedRoot(p.into);
@@ -164,7 +165,7 @@ export function NewTaskPage(p: {
                     <span className="pill ready">{tr("新事项")}</span>
                   </Dialog.Title>
                 </div>
-                <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" ? p.onDue() : setPanel(s))} update={p.onReminders} />
+                <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" || s === "start" ? p.onDates(s) : setPanel(s))} update={p.onReminders} />
               </div>
             </div>
             <div className="group writing">
@@ -229,15 +230,6 @@ export function NewTaskPage(p: {
               folder={shared}
               chosen={t.assignees}
               onToggle={(user, on) => onSet({ ...set, assignees: on ? [...t.assignees, user] : t.assignees.filter((u) => u !== user) })}
-              onClose={() => setPanel(null)}
-            />
-          )}
-          {panel === "start" && (
-            <StartEditor
-              start={set.start ?? null}
-              time={set.start_time}
-              due={due ?? null}
-              onSave={(s) => onSet({ ...set, start: s?.date, start_time: s?.time, start_reminders: s ? followStart(board, t, !!s.time) : undefined })}
               onClose={() => setPanel(null)}
             />
           )}

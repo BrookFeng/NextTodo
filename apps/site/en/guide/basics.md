@@ -156,9 +156,9 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 
 ## Due dates and reminders
 
-Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07.
+Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07. In the same dialog, "Start" at the top sets the [start time](#start-time), and the "Reminders" row sets reminders along the way; they're all saved together.
 
-Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: choose "After prerequisites" at the very top of the due time dialog, then set "Within" how many days (0 is the same day).
+Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: give it the prerequisites, then choose "After prerequisites" for its due date and set "Within" how many days (0 is the same day).
 
 - While the prerequisites aren't done it has no due date, and the folder says "Within 30 days after prerequisites".
 - The moment they're all done or dropped, the date is set, and from then on it's like any due time.
@@ -240,7 +240,7 @@ A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "
 
 ## Start time
 
-Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap the start's chip in the details ("+" then "Start" when none is set), pick a date, set the hour on the "Time" row if needed, and tap "Save":
+Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap the start's chip in the details ("+" then "Start" when none is set, or "Start" at the top of the "Dates and reminders" dialog), pick a date, set the hour on the "Time" row if needed, and tap "Save":
 
 - Until then it's not in Next or widgets, and it's gray in its folder, marked "starts Nov 14" or "starts 20:00"; it appears when the time comes. Tasks after it wait too. Without an hour it starts at 0:00 that day.
 

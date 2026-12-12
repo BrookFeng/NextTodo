@@ -10,15 +10,14 @@ import { isoDate } from "../domain/dates";
 import { doneToday } from "../domain/repeat";
 import { keep, onKept } from "../kept";
 import { useCommit, useView } from "../session";
-import { StartEditor } from "./due";
-import { followStart } from "../remind-settings";
+import { DatesEditor } from "./due";
 import { tr } from "../i18n";
 
 const PREFIX = "nexttodo.startTipSeen:";
 
 export const startTipSeen = (user: string) => keep(PREFIX + user, "");
 
-/** The tip about the first of the `ready` tasks it fits, and the start time panel it opens. */
+/** The tip about the first of the `ready` tasks it fits, and the dialog of dates it opens on the start. */
 export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
   const { board } = useView();
   const commit = useCommit();
@@ -43,12 +42,12 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
         </div>
       )}
       {task && (
-        <StartEditor
-          start={task.start}
-          time={task.start_time}
-          due={task.due}
-          dueAfter={task.due_after}
-          onSave={(s) => commit([{ op: "task.update", id: task.id, ...(s ? { start: s.date, start_time: s.time ?? null, start_reminders: followStart(board, task, !!s.time) } : { start: null }) }])}
+        <DatesEditor
+          task={task}
+          tab="start"
+          prereqs={board.before(task).length > 0}
+          endedAs={null}
+          onSave={(f) => commit([{ op: "task.update", id: task.id, ...f }])}
           onClose={() => setEditing(null)}
         />
       )}

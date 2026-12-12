@@ -1611,8 +1611,11 @@ export function dueAfter(t: Task): Task {
   const on = t.unlocked_on;
   if (!on) return { ...t, due: null };
   const { days, ...timing } = t.due_after;
-  return { ...t, due: { date: plus(t.start && t.start > on ? t.start : on, days), ...timing } };
+  return { ...t, due: { date: dueAfterOn(on, t.start, days), ...timing } };
 }
+
+/** The due date `days` after `on`, the day the prerequisites were all done, or after `start` if later. */
+export const dueAfterOn = (on: string, start: string | null, days: number) => plus(start && start > on ? start : on, days);
 
 /** Reminders by a start at `time` as given, as the server keeps them. */
 function byStart(time: string | undefined, given: Remind[]): Remind[] | undefined {
