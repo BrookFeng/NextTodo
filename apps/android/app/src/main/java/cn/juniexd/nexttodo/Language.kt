@@ -35,6 +35,17 @@ object Language {
     private fun inLocale(context: Context, locale: Locale): Context =
         context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(locale) })
 
+    /** As `speaking`, the app's, for what the widgets show: the same while its configuration and the language
+     * stay, for that to compare equal while nothing changed, and be drawn no more. */
+    @Synchronized
+    fun widgetsSpeaking(context: Context): Context {
+        val app = context.applicationContext
+        val config = Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(of(app))) }
+        return widgets?.takeIf { it.first == config }?.second ?: app.createConfigurationContext(config).also { widgets = config to it }
+    }
+
+    private var widgets: Pair<Configuration, Context>? = null
+
     private const val LANGUAGE = "language"
 }
 

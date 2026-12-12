@@ -17,10 +17,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -117,6 +114,9 @@ object Agenda {
 
     /** The data, as of the change `SEQ`, as `Widget` keeps its lists. */
     private const val DATA = "agenda"
+
+    /** Whether widget `prefs` has its list yet. */
+    fun listed(prefs: SharedPreferences) = prefs.contains(DATA)
     private const val SEQ = "seq"
 
     /** Until when what is drawn holds: the next deadline, which turns a time red, midnight, when the
@@ -311,7 +311,7 @@ object Agenda {
         // The first `MOST` tasks, and the days they are on.
         var left = MOST
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context), Filter.read(prefs).folder)
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Filter.read(prefs).folder)
     }
 
     /** What the “一周” widget `id` shows now. */
@@ -339,7 +339,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended, overdue, ticked.map { it.value }, labels(prefs(context)), marked, start, look, Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context), title)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended, overdue, ticked.map { it.value }, labels(prefs(context)), marked, start, look, Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), title)
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget `id`'s lists: with what is
@@ -405,25 +405,13 @@ object Agenda {
 
     /** What the widget `id` shows, each time its data, what is written with the days, the sign-in, the
      * look or the language changes. */
-    fun changes(context: Context, id: Int): Flow<Agendas> = callbackFlow {
-        val watched = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context, id)) }
-        watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
-        // What to show at once too: it may have changed since read for the first composition.
-        trySend(shown(context, id))
-        awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
-    }
+    fun changes(context: Context, id: Int): Flow<Agendas> = Widget.reread(watched(context, id)) { shown(context, id) }
 
     /** What the “一周” widget `id` shows, each time its data, what is written with the days, the sign-in,
      * the look or the language changes, or a task is ticked off. */
-    fun weekChanges(context: Context, id: Int): Flow<Week> = callbackFlow {
-        val watched = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(week(context, id)) }
-        watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
-        // Also sends what to show at once, as `changes` does.
-        launch { Widget.ticking.collect { trySend(week(context, id)) } }
-        awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
-    }
+    fun weekChanges(context: Context, id: Int): Flow<Week> = Widget.reread(watched(context, id), Widget.ticking) { week(context, id) }
+
+    private fun watched(context: Context, id: Int) = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
 }
 
 /** What is overdue, and what is due each day. */

@@ -104,8 +104,9 @@ class NextWidget : GlanceAppWidget() {
         val changes = Widget.changes(context, widget)
         // Glance keeps a session going for a while after an update or a tap, and updates during it
         // only recompose: what to show is read here, again on every change.
+        val first = Widget.firstShown { Widget.shown(context, widget) }
         provideContent {
-            val shown by changes.collectAsState(Widget.shown(context, widget))
+            val shown by changes.collectAsState(first)
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(shown.speaking, shown) }
         }
     }

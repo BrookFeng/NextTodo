@@ -55,8 +55,9 @@ class AgendaWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.changes(context, widget)
+        val first = Widget.firstShown { Agenda.shown(context, widget) }
         provideContent {
-            val shown by changes.collectAsState(Agenda.shown(context, widget))
+            val shown by changes.collectAsState(first)
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
         }
     }

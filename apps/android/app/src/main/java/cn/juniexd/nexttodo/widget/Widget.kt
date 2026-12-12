@@ -24,7 +24,9 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
@@ -48,6 +50,11 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -230,6 +237,7 @@ object Widget {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val app = context.applicationContext
         previews.launch {
+            afterPageStart()
             previewing.withLock {
                 val manager = GlanceAppWidgetManager(app)
                 for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class)) {
@@ -344,6 +352,26 @@ object Widget {
     /** Each time a task is ticked off, or done being completed. */
     val ticking: Flow<*> = ticked
 
+    /** Whether the app's page is starting: from its activity's start till the page has shown, or the activity
+     * is left. The widgets draw after it (`afterPageStart`): their sessions compose on the main thread, which
+     * the page needs as it starts; and as the app starts after being stopped, the system has every widget
+     * updated just then. */
+    private val pageStarting = MutableStateFlow(false)
+
+    fun pageStarting(starting: Boolean) {
+        pageStarting.value = starting
+    }
+
+    private suspend fun afterPageStart() {
+        pageStarting.first { !it }
+    }
+
+    /** What a widget shows first, as `read` gives it: once the app's page has started, and off the main thread. */
+    suspend fun <T> firstShown(read: () -> T): T {
+        afterPageStart()
+        return withContext(Dispatchers.Default) { read() }
+    }
+
     /** The tasks being completed in this session, as the “一周” widget `id` lists them. */
     fun ticked(context: Context, id: Int): List<IndexedValue<Entry>> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entries[id] } }
 
@@ -354,7 +382,7 @@ object Widget {
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
         val filter = Filter.read(prefs)
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context), filter.folder, filter.within)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), filter.folder, filter.within)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -370,15 +398,20 @@ object Widget {
 
     /** What the widget `id` shows, each time its list, the look, the sign-in or the language changes: an
      * empty list stays empty when the app signs in or out. */
-    fun changes(context: Context, id: Int): Flow<Shown> = callbackFlow {
-        val watched = listOf(of(context, id), prefs(context), Server.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context, id)) }
+    fun changes(context: Context, id: Int): Flow<Shown> =
+        reread(listOf(of(context, id), prefs(context), Server.prefs(context), Language.prefs(context)), ticked) { shown(context, id) }
+
+    /** What `read` gives at once, as it may have changed since read for the first composition, and again each
+     * time one of `watched` changes or `also` comes; read on a background thread, what changes meanwhile read
+     * once. The preferences tell their listeners on the main thread, which the widgets compose on: reading
+     * there, as all the widgets update while the app starts, holds the app up. */
+    fun <T> reread(watched: List<SharedPreferences>, also: Flow<*> = emptyFlow<Unit>(), read: () -> T): Flow<T> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
-        // Also sends what to show at once: it may have changed since read for the first composition,
-        // before the listener was there.
-        launch { ticked.collect { trySend(shown(context, id)) } }
+        trySend(Unit)
+        launch { also.collect { trySend(Unit) } }
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
-    }
+    }.conflate().map { read() }.flowOn(Dispatchers.Default)
 
     /** Fetches the lists from the server when signed in, one for each filter the widgets ask for, and
      * with each the next start, which the other widgets go by too: it is of all the tasks, whatever the
@@ -447,11 +480,6 @@ object Widget {
     /** The widgets `ids` are taken off the home screen. */
     fun removed(context: Context, ids: IntArray) = ids.forEach { context.deleteSharedPreferences("widget-$it") }
 
-    /** Of the widgets `ids` the launcher has updated, those just put there have no list yet: theirs
-     * at once, as soon as online. */
-    fun updated(context: Context, ids: IntArray) {
-        if (ids.any { of(context, it).all.isEmpty() }) started(context)
-    }
 
     /** From the version with one list for all the widgets, “接下来”'s on this phone: each on the home
      * screen takes it, and what it was of, as `Agenda`'s take its data (docs/android/widgets.md#小组件的设置). */
@@ -548,6 +576,17 @@ object Widget {
         }
     }
 
+    /** Of the widgets `ids` the launcher has updated, those just put there have no list yet: theirs at once, as
+     * soon as online. Checked in WorkManager (`UpdatedWorker`): here on the main thread, reading their
+     * preferences, large, would hold up the app's page starting meanwhile, as after the app was stopped, when
+     * every widget is updated; and a check of the receiver's own could end with the process. */
+    fun updated(context: Context, ids: IntArray) {
+        WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<UpdatedWorker>().setInputData(workDataOf(UpdatedWorker.IDS to ids)).build())
+    }
+
+    /** Whether widget `id` has no list yet. */
+    fun unlisted(context: Context, id: Int) = of(context, id).let { !it.contains(TASKS) && !Agenda.listed(it) }
+
     /** A task has started, by the alarm `refreshAt` set, or a widget is to list other tasks than its
      * list has: the lists now, as soon as online. */
     fun started(context: Context) {
@@ -585,6 +624,19 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         Widget.removed(context, appWidgetIds)
+    }
+}
+
+/** Whether a widget the launcher updated was just put there (`Widget.updated`): one still on the home screen. */
+class UpdatedWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val home = AppWidgetManager.getInstance(applicationContext)
+        if (inputData.getIntArray(IDS)!!.any { home.getAppWidgetInfo(it) != null && Widget.unlisted(applicationContext, it) }) Widget.started(applicationContext)
+        return Result.success()
+    }
+
+    companion object {
+        const val IDS = "ids"
     }
 }
 

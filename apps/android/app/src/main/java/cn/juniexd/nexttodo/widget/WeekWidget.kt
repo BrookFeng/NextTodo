@@ -68,8 +68,9 @@ class WeekWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget)
+        val first = Widget.firstShown { Agenda.week(context, widget) }
         provideContent {
-            val week by changes.collectAsState(Agenda.week(context, widget))
+            val week by changes.collectAsState(first)
             val picked = currentState(PICKED)?.let(LocalDate::parse)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, picked) }
         }

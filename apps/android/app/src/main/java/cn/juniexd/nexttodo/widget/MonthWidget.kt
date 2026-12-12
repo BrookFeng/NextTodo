@@ -84,8 +84,9 @@ class MonthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget)
+        val first = Widget.firstShown { Agenda.week(context, widget) }
         provideContent {
-            val week by changes.collectAsState(Agenda.week(context, widget))
+            val week by changes.collectAsState(first)
             // Turned to another month today, by the arrows in the title: past midnight, or with the title
             // turned off, it is this month again.
             val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()

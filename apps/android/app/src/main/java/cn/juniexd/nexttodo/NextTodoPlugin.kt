@@ -455,6 +455,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun webReady(call: PluginCall) {
         WebUpdate.ready(context)
+        if (activity is AppActivity) Widget.pageStarting(false)
         call.resolve()
     }
 
