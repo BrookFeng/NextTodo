@@ -157,10 +157,10 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val start = first.minusDays(intoWeek(first, week.weekStart))
         // Four to six, as the app's month.
         val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
-        // Those due and those ended together, by the time they are due, those with one first.
+        // Those due, then those ended, each by the time they are due, those with one first, as the app's.
         val listed = List(weeks * 7) { i ->
             val day = start.plusDays(i.toLong())
-            (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
+            week.due[day].orEmpty().sortedBy { it.due.time ?: LocalTime.MAX } + week.ended[day].orEmpty().sortedBy { it.due.time ?: LocalTime.MAX }
         }
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
         // The paddings stay as they are as the text grows; the day's number does not.

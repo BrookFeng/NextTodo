@@ -78,11 +78,11 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   const marks = written?.marks ?? [];
   const markOf = (date: string): string | undefined =>
     marks.find((m) => (tagged.get(date) ?? []).some((e) => (e.tags ?? []).includes(m)));
-  // Those due and those ended together, by the time they are due, those with one first.
+  // Those due, then those ended, each by the time they are due, those with one first, as the app's.
   const listedOn = (date: string): OnDay[] => [
     ...dueOn(l, date, today).map((e): OnDay => ({ entry: e, ended: false })),
     ...(ended.get(date) ?? []).map((e): OnDay => ({ entry: e, ended: true })),
-  ].sort((a, b) => (a.entry.due.time ?? '99') < (b.entry.due.time ?? '99') ? -1 : (a.entry.due.time ?? '99') > (b.entry.due.time ?? '99') ? 1 : 0);
+  ].sort((a, b) => a.ended !== b.ended ? (a.ended ? 1 : -1) : (a.entry.due.time ?? '99') < (b.entry.due.time ?? '99') ? -1 : (a.entry.due.time ?? '99') > (b.entry.due.time ?? '99') ? 1 : 0);
   const labelOf = (date: string): DayLabel | undefined =>
     written?.days[Math.round((day(date).getTime() - day(written.from).getTime()) / 86_400_000)];
   const blockTone = (state: number, e: Entry | undefined, theirs: boolean, dark: boolean): BlockTone => {

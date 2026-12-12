@@ -213,6 +213,11 @@ export function CalendarBody({
     flushSync(() => setPicked(to));
     focus(to);
   };
+  // The day's list under the month, drawn first: how far it scrolls depends on how long it is.
+  const showDay = (date: string) => {
+    flushSync(() => setPicked(date));
+    page.current!.querySelector(".cal-day")!.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   // Another view, in the same scroll as the one before, which may have been far down (the time grid
   // opens at an hour), starts with its month and arrows in sight: by where they start, as they may
   // stay on top.
@@ -303,7 +308,7 @@ export function CalendarBody({
                   <span key={w}>{w}</span>
                 ))}
               </div>
-              <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || tall} onPick={setPicked} onMove={(e, d) => move(e, day(d))} />
+              <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || tall} onPick={setPicked} onMove={(e, d) => move(e, day(d))} onMore={showDay} />
             </>
           ) : (
             <>

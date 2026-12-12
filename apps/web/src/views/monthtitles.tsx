@@ -6,7 +6,7 @@ import { useView } from "../session";
 import { inPanel, openMain } from "../desktop";
 import { cmp } from "../domain/board";
 import { day, monthDay } from "../domain/dates";
-import { fit, laneSpans, spansBetween, weekBlocks } from "../domain/timegrid";
+import { type Block, fit, laneSpans, spansBetween, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useWide } from "../ui/hooks";
@@ -25,11 +25,13 @@ const titleLine = () => 18 * textScale() + 2;
 export const dayUnder = (x: number, y: number) =>
   document.elementsFromPoint(x, y).find((e): e is HTMLElement => e instanceof HTMLElement && e.classList.contains("cal-titled"))?.dataset.day;
 
+const ended = (b: Block) => b.look === "done" || b.look === "dropped";
+
 /** `days`, whole weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
  * the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
  * at; on a computer a title opens its task. With `fill`, on a computer, the weeks share the height there
- * is, each day with as many titles as fit; in the panel and the desktop widgets how many more opens the
- * day in the main window. */
+ * is, each day with as many titles as fit; how many more opens the day's list (`onMore`), in the panel and
+ * the desktop widgets in the main window. */
 export function MonthTitles({
   days,
   month,
@@ -39,6 +41,7 @@ export function MonthTitles({
   fill,
   onPick,
   onMove,
+  onMore,
 }: {
   days: string[];
   month: number;
@@ -48,6 +51,7 @@ export function MonthTitles({
   fill: boolean;
   onPick(date: string): void;
   onMove(e: React.KeyboardEvent, date: string): void;
+  onMore(date: string): void;
 }) {
   const { board } = useView();
   const precise = useWide() || fill;
@@ -83,8 +87,10 @@ export function MonthTitles({
     <div ref={grid} className="cal-titles">
       {days.map((d, i) => {
         const due = blocks.get(d)!;
-        // Those with a time first, as the agenda has them.
-        const list = due.filter((b) => !across.has(`${keyOf(b)} ${d}`)).sort((a, b) => cmp(a.time ?? "24:00", b.time ?? "24:00"));
+        // Those still to do first, ended ones after; those with a time first, as the agenda has them.
+        const list = due
+          .filter((b) => !across.has(`${keyOf(b)} ${d}`))
+          .sort((a, b) => Number(ended(a)) - Number(ended(b)) || cmp(a.time ?? "24:00", b.time ?? "24:00"));
         const bars = lanes.get(d)!;
         const hidden = over.get(d) ?? 0;
         const left = room - bars.length;
@@ -139,6 +145,10 @@ export function MonthTitles({
             {more > 0 &&
               (inPanel ? (
                 <button type="button" className="tg-label more" tabIndex={d === picked ? 0 : -1} onClick={() => void openMain(`/calendar?view=month&on=${d}`)}>
+                  +{more}
+                </button>
+              ) : precise ? (
+                <button type="button" className="tg-label more" tabIndex={d === picked ? 0 : -1} onClick={(e) => (e.stopPropagation(), onMore(d))}>
                   +{more}
                 </button>
               ) : (
