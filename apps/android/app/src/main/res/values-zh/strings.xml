@@ -129,7 +129,7 @@
     <string name="local_not_switched">切换本机模式失败，请稍后重试</string>
     <string name="version_not_saved">下载新版本失败：无法保存新版本</string>
     <string name="attachment_not_written">无法写入附件</string>
-    <string name="no_app_for_file">没有可打开此类文件的应用</string>
+    <string name="no_app_for_file">无可打开此类文件的应用</string>
     <string name="shared_file_refused">无法添加分享的第 %1$d 个文件</string>
     <string name="reading_shared_file">读取分享的第 %1$d 个文件</string>
     <string name="setting_language">设置语言</string>
