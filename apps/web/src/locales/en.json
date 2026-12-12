@@ -1475,7 +1475,7 @@
   "服务器尚不支持保存此设置": "The server can't save this setting yet",
   "服务器尚无账号，请先创建管理员。": "The server has no accounts yet. Create the admin first.",
   "服务器是 {{version}}，App 需要 {{min}} 或更新的版本。": "The server runs {{version}}, and the app needs {{min}} or later.",
-  "服务器未设置 NEXTTODO_SECRET_KEY，配置只能保存在本机": "The server has no NEXTTODO_SECRET_KEY, so setups can only be kept on this device",
+  "服务器未设置加密密钥，配置只能保存在本机，其他设备须各自填写。": "The server has no encryption key, so setups stay on this device; fill them in on each device.",
   "服务器未重新启动，请在服务器上查看（docker compose ps）": "The server didn't restart; check on the server (docker compose ps)",
   "服务器版本": "Server version",
   "服务器版本较旧，无法保存，请先升级服务器": "The server is older than the app and couldn't save this; upgrade the server first",

@@ -165,7 +165,6 @@ export function AiPage() {
   const move = (to: Place) =>
     run(async () => {
       if (to === place) return;
-      if (to === "synced" && !providers.sync) return setError(tr("服务器未设置 NEXTTODO_SECRET_KEY，配置只能保存在本机"));
       if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥将以明文写入网盘，可读取该网盘文件夹的人均可看到。"), ok: tr("同步") }))) return;
       if (!now) return setChosen(to);
       if (to === "synced") {
@@ -245,11 +244,23 @@ export function AiPage() {
               ]}
               value={place}
               onChange={move}
-              disabled={busy ? ["local", "synced"] : undefined}
+              disabled={busy ? ["local", "synced"] : providers.sync ? undefined : ["synced"]}
             />
           </div>
           <p className="group-note">
-            {place === "local" ? (toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")) : toDrive ? tr("密钥不加密，任一台已打开的设备均可整理") : tr("提交后设备可离线，由服务器整理")}
+            {!providers.sync ? (
+              <>
+                {tr("服务器未设置加密密钥，配置只能保存在本机，其他设备须各自填写。")}
+                {BETWEEN}
+                <Help to="server#ai">{tr("如何设置")}</Help>
+              </>
+            ) : place === "local" ? (
+              toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")
+            ) : toDrive ? (
+              tr("密钥不加密，任一台已打开的设备均可整理")
+            ) : (
+              tr("提交后设备可离线，由服务器整理")
+            )}
           </p>
         </>
       )}
