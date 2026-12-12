@@ -55,7 +55,7 @@ async fn answer(c: &Config, prompt: &Prompt, json: bool, signal: &AbortSignal) -
     let began = Instant::now();
     let res = send(c.endpoint(), c.format.path(), Some(&body(c, p, prompt, json)), signal).await?;
     let streamed = res.headers().get("content-type").ok().flatten().is_some_and(|t| t.split(';').next() == Some("text/event-stream"));
-    kept(if streamed { events(&res, c.format, began).await? } else { read_whole(text(&res, MAX_STREAM).await?.as_bytes())? })
+    kept(if streamed { events(&res, c.format, began).await? } else { read_whole(&text(&res, MAX_STREAM).await?)? })
 }
 
 async fn list(e: Endpoint<'_>, signal: &AbortSignal) -> Result<Vec<String>, Failure> {
@@ -158,7 +158,8 @@ impl Body {
     }
 }
 
+/// The answer cut off as it came: the browser's words to the log, which tell the user little.
 fn unreadable(e: JsValue) -> Failure {
-    let error = e.dyn_ref::<js_sys::Error>().map_or_else(|| format!("{e:?}"), |e| String::from(e.message()));
-    Failure::new(tr!("读取接口回复时出错：{{error}}", error = error))
+    tracing::warn!("the model's API's answer was cut off: {e:?}");
+    Failure::new(tr!("无法连接接口，请检查接口地址和网络"))
 }

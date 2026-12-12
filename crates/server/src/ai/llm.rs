@@ -553,10 +553,8 @@ impl Stream {
 }
 
 /// The answer of an API that does not stream.
-fn read_whole(mut reader: impl std::io::Read) -> Result<Reply, Failure> {
-    let mut text = String::new();
-    reader.read_to_string(&mut text).map_err(|e| Failure::new(tr!("读取接口回复时出错：{{error}}", error = e)))?;
-    let v: Value = serde_json::from_str(&text).map_err(|_| unreadable())?;
+fn read_whole(text: &str) -> Result<Reply, Failure> {
+    let v: Value = serde_json::from_str(text).map_err(|_| unreadable())?;
     let spent = Spent { usage: Usage::of(&v["usage"]), first: None };
     match whole_text(&v) {
         Ok(text) => Ok(Reply { text, spent }),
@@ -673,11 +671,11 @@ mod tests {
         assert!(read_stream(stopped.as_bytes(), Format::Responses, Instant::now()).unwrap_err().message.contains("内容审核"));
         let whole = r#"{"output": [{"type": "reasoning", "summary": []},
             {"type": "message", "content": [{"type": "output_text", "text": "{\"a\""}, {"type": "output_text", "text": ": 1}"}]}]}"#;
-        assert_eq!(read_whole(whole.as_bytes()).unwrap().text, "{\"a\": 1}");
+        assert_eq!(read_whole(whole).unwrap().text, "{\"a\": 1}");
         let stopped = whole.replacen("{", r#"{"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "#, 1);
-        assert!(read_whole(stopped.as_bytes()).unwrap_err().message.contains("过长"));
+        assert!(read_whole(&stopped).unwrap_err().message.contains("过长"));
         let failed = r#"{"status": "failed", "error": {"code": "server_error", "message": "服务器出错"}, "output": []}"#;
-        assert!(read_whole(failed.as_bytes()).unwrap_err().message.contains("服务器出错"));
+        assert!(read_whole(failed).unwrap_err().message.contains("服务器出错"));
         for failed in [
             r#"data: {"type":"error","code":"rate_limit","message":"请求过多"}"#,
             r#"data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"请求过多"}}}"#,
@@ -725,7 +723,7 @@ mod tests {
         }
         assert!(refused(502, "<html>").message.contains("502"));
         assert_eq!(refused(418, "{}").message, refused(418, "<html>").message);
-        assert_eq!(read_whole("{\"choices\":[{\"message\":{\"content\":\"好\"}}]}".as_bytes()).unwrap().text, "好");
+        assert_eq!(read_whole("{\"choices\":[{\"message\":{\"content\":\"好\"}}]}").unwrap().text, "好");
     }
 
     #[test]
@@ -756,7 +754,7 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":100,"inpu
         assert!(r.spent.first.is_some());
         // Whole, with DeepSeek's cache hits: no first piece.
         let whole = r#"{"choices":[{"message":{"content":"好"}}],"usage":{"prompt_tokens":100,"completion_tokens":30,"prompt_cache_hit_tokens":64}}"#;
-        let r = read_whole(whole.as_bytes()).unwrap();
+        let r = read_whole(whole).unwrap();
         assert_eq!((r.spent.usage, r.spent.first), (Some(Usage { input: 100, output: 30, cached: Some(64), reasoning: None }), None));
         // Cut short, what it took up to then: a reply too long for the limit has taken the most.
         let cut = format!(
@@ -766,6 +764,6 @@ data: {"type":"response.completed","response":{"usage":{"input_tokens":100,"inpu
         let f = read_stream(cut.as_bytes(), Format::Responses, Instant::now()).unwrap_err();
         assert_eq!((f.spent.usage.map(|u| u.output), f.spent.first.is_some()), (Some(4096), true), "{}", f.message);
         let whole = r#"{"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "output": [], "usage": {"input_tokens": 100, "output_tokens": 4096}}"#;
-        assert_eq!(read_whole(whole.as_bytes()).unwrap_err().spent.usage.map(|u| u.output), Some(4096));
+        assert_eq!(read_whole(whole).unwrap_err().spent.usage.map(|u| u.output), Some(4096));
     }
 }

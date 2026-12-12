@@ -1,6 +1,6 @@
 //! The providers' APIs from a server or an app: over ureq, on a blocking thread.
 
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,6 +128,12 @@ fn transport(e: ureq::Error) -> Failure {
     })
 }
 
+/// The answer cut off as it came, in words for the user as `transport` has them: ureq gives its own errors
+/// there, its time limit's too, inside an IO one, which it takes back out.
+fn cut_off(e: std::io::Error) -> Failure {
+    transport(e.into())
+}
+
 /// What a stream of server-sent events adds up to, begun at `began`, and what it took, cut off or not.
 pub(super) fn read_stream(reader: impl BufRead, format: Format, began: Instant) -> Result<Reply, Failure> {
     let mut stream = Stream::new(format, began);
@@ -135,7 +141,7 @@ pub(super) fn read_stream(reader: impl BufRead, format: Format, began: Instant) 
         .lines()
         .find_map(|line| match line {
             Ok(line) => stream.read(&line),
-            Err(e) => Some(Err(Failure::new(tr!("读取接口回复时出错：{{error}}", error = e)))),
+            Err(e) => Some(Err(cut_off(e))),
         })
         .unwrap_or_else(|| stream.ended());
     stream.reply(ended)
@@ -193,7 +199,12 @@ impl Http {
         let body = Self::accepted(res)?;
         let streamed = body.mime_type() == Some("text/event-stream");
         let reader = body.into_with_config().limit(MAX_STREAM).reader();
-        kept(if streamed { read_stream(BufReader::new(reader), c.format, began)? } else { read_whole(reader)? })
+        if streamed {
+            return kept(read_stream(BufReader::new(reader), c.format, began)?);
+        }
+        let mut text = String::new();
+        BufReader::new(reader).read_to_string(&mut text).map_err(cut_off)?;
+        kept(read_whole(&text)?)
     }
 
     fn list(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
@@ -346,6 +357,19 @@ mod tests {
         let http = Http::new(false);
         assert_eq!(http.models(url.clone(), "k".into()).await.unwrap(), ["deepseek-chat"]);
         assert!(http.models(url, "k".into()).await.unwrap_err().message.starts_with("无法连接接口"));
+    }
+
+    /// As a model too slow to finish in time: the time limit falls as its answer comes.
+    #[test]
+    fn an_answer_cut_off_by_the_time_limit_is_a_timeout() {
+        struct Slow;
+        impl Read for Slow {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(ureq::Error::Timeout(ureq::Timeout::Global).into_io())
+            }
+        }
+        let f = read_stream(BufReader::new(Slow), Format::Chat, Instant::now()).unwrap_err();
+        assert_eq!(f.message, "接口超时，请稍后重试");
     }
 
     #[test]
