@@ -115,7 +115,7 @@ export async function start(language: string, take: boolean): Promise<Started> {
 /** `fetch`, from the server in the worker. */
 export async function workerFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const signal = init?.signal;
-  signal?.throwIfAborted();
+  if (signal?.aborted) throw signal.reason;
   const body = init?.body == null ? undefined : await new Response(init.body).arrayBuffer();
   const headers = [...new Headers(init?.headers).entries()].flat();
   const aborted = new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));

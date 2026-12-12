@@ -6,7 +6,9 @@
 // off or goes on.
 
 import { useSyncExternalStore } from "react";
+import { v7 as uuidv7 } from "uuid";
 import type { PluginId } from "../api/types/PluginId";
+import { webLocks } from "../sync/locks";
 
 const RUNNING = "nexttodo.pluginsRunning";
 
@@ -34,9 +36,12 @@ let gone: string[] = [];
 /** Started before the app shows anything, as the privacy lock is; done once it is known whether plugins
  * run here, for the page to show in their theme or not from the start. */
 export async function startSafety() {
-  me = crypto.randomUUID();
+  // Without Web Locks a page gone can't be told from one open beside: a page on plain HTTP notes and
+  // checks nothing (docs/web.md#经-http-打开).
+  if (!webLocks) return;
+  me = uuidv7();
   // Held till the page is gone.
-  void navigator.locks.request(lock(me), () => new Promise(() => {}));
+  void webLocks.request(lock(me), () => new Promise(() => {}));
   document.addEventListener("visibilitychange", note);
   addEventListener("pagehide", () => {
     const n = notes();
@@ -45,7 +50,7 @@ export async function startSafety() {
   });
   if (paused || !Object.keys(notes()).length) return;
   paused = { by: "checking" };
-  const { held } = await navigator.locks.query();
+  const { held } = await webLocks.query();
   const live = new Set(held?.map((l) => l.name));
   const n = notes();
   gone = Object.keys(n).filter((page) => !live.has(lock(page)));
@@ -72,6 +77,7 @@ export function resume() {
 const frames = new Map<string, PluginId>();
 
 function note() {
+  if (!me) return;
   const n = notes();
   const running = [...new Set(frames.values())];
   if (running.length && document.visibilityState === "visible") n[me] = running;

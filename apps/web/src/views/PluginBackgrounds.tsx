@@ -7,6 +7,7 @@ import { logError } from "../plugins/errors";
 import { useRunning } from "../plugins/here";
 import { PluginFrame } from "../plugins/host";
 import { useSession } from "../session";
+import { webLocks } from "../sync/locks";
 
 export function PluginBackgrounds() {
   const plugins = useRunning().filter((p) => p.package!.manifest.background);
@@ -26,11 +27,11 @@ function useTurn(wanted: boolean): boolean {
   const { user } = useSession();
   const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!wanted) return;
+    if (!wanted || !webLocks) return;
     const stop = new AbortController();
     let release!: () => void;
     const released = new Promise<void>((r) => (release = r));
-    navigator.locks
+    webLocks
       .request(`nexttodo.pluginBackgrounds ${user.id}`, { signal: stop.signal }, () => {
         setHeld(true);
         return released;
@@ -44,5 +45,6 @@ function useTurn(wanted: boolean): boolean {
       setHeld(false);
     };
   }, [wanted, user.id]);
-  return held;
+  // A page on plain HTTP has no Web Locks to take turns by: each runs them (docs/web.md#经-http-打开).
+  return webLocks ? held : wanted;
 }

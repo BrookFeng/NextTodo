@@ -54,7 +54,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
 | Badge | `nt.badges.set(task ID, {text, color})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo |
 | Settings | `settings: "settings.html"` | On the plugin's page in Settings → Plugins, and from Settings beside its pages' titles |
-| Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device; paused on phones while the app is in the background |
+| Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device (on a web page opened over plain HTTP, one in each tab); paused on phones while the app is in the background |
 
 A panel is as tall as what it shows, up to half the screen. A dialog's title bar and close button are NextTodo's.
 

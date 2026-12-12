@@ -38,6 +38,7 @@ async function start(port: MessagePort, language: string, take: boolean) {
   const waiting = new AbortController();
   if (take) setTimeout(() => waiting.abort(), TAKE_MS);
   const options: LockOptions = take ? { signal: waiting.signal } : { ifAvailable: true };
+  // eslint-disable-next-line no-restricted-properties -- the app page is HTTPS only (docs/local/web.md)
   void navigator.locks
     .request(LOCK, options, async (lock) => {
       if (!lock) return reply<"start">(port, () => null);
@@ -63,6 +64,7 @@ async function start(port: MessagePort, language: string, take: boolean) {
   if (!take) return;
   // Asked once this request waits in line, which a query answered shows, the page that has the data
   // lets go of it to this one, not to the one it loads again.
+  // eslint-disable-next-line no-restricted-properties -- as above
   await navigator.locks.query();
   new BroadcastChannel(LOCK).postMessage("take");
 }

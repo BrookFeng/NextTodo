@@ -25,6 +25,7 @@ import { language, tr } from "../i18n";
 import { input } from "../lock";
 import { useSession, useUndo, useView } from "../session";
 import type { Files } from "../sync/files";
+import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
 import { useBack } from "../ui/back";
 import { SelectMenu } from "../ui/controls";
@@ -217,8 +218,8 @@ function json(v: unknown): boolean {
 const WRITES_KEY = "nexttodo.pluginWrites";
 const WRITES = 60;
 
-const wrote = (plugin: string, signal: AbortSignal) =>
-  navigator.locks.request(WRITES_KEY, { signal }, () => {
+const wrote = (plugin: string) =>
+  exclusive(WRITES_KEY, async () => {
     const now = Date.now();
     const writes: Record<string, number[]> = JSON.parse(localStorage.getItem(WRITES_KEY) ?? "{}");
     const recent = Object.fromEntries(Object.entries(writes).map(([p, at]) => [p, at.filter((t) => now - t < 60_000)]));
@@ -310,7 +311,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   }, [k.file, at.place, at.id]);
 
   const commit = (ops: Op[], signal: AbortSignal, by?: PluginId) => {
-    signal.throwIfAborted();
+    if (signal.aborted) throw signal.reason;
     try {
       return store.commit(ops, by);
     } catch (e) {
@@ -339,7 +340,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       }
       case "apply": {
         if (!may("write")) throw new Refused("forbidden", tr("插件无修改事项的权限"));
-        await wrote(plugin.id, signal);
+        await wrote(plugin.id);
         const read = await readOps(args[0]);
         if (!read.ok) throw new Refused(read.code, read.message);
         if (!read.ops.length) return;
@@ -357,7 +358,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const value = call === "storage.set" ? args[1] : null;
         if (value === undefined || !json(value)) throw new Refused("invalid", tr("值应为 JSON"));
         if (call === "storage.set" && value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
-        await wrote(plugin.id, signal);
+        await wrote(plugin.id);
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal);
       }
       case "badges.list":
@@ -368,7 +369,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const ops: Op[] = Object.entries(given).map(([task, b]) => ({ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task, badge: badge(b) }));
         if (ops.length > MAX_OPS) throw new Refused("invalid", tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
         if (!ops.length) return;
-        await wrote(plugin.id, signal);
+        await wrote(plugin.id);
         return void commit(ops, signal);
       }
       case "notify.schedule":
@@ -377,7 +378,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         if (!canNotify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
         if (call === "notify.cancel") {
           const id = text(args[0], 64);
-          await wrote(plugin.id, signal);
+          await wrote(plugin.id);
+          if (signal.aborted) throw signal.reason;
           return cancel(user.id, plugin.id, id);
         }
         const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown };
@@ -385,8 +387,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const body = n.body === undefined || n.body === "" ? "" : text(n.body, 500);
         const now = Date.now();
         if (typeof n.at !== "number" || !Number.isInteger(n.at) || n.at > now + AHEAD_MS) throw new Refused("invalid", tr("时间应为 30 天以内的 Unix 毫秒"));
-        await wrote(plugin.id, signal);
-        signal.throwIfAborted();
+        await wrote(plugin.id);
+        if (signal.aborted) throw signal.reason;
         // Signed out or switched away, the app has the last `made` of the user's: none after it.
         if (!going()) throw new Refused("failed", tr("已退出登录"));
         if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body }))

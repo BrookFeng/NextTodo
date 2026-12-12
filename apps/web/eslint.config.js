@@ -8,10 +8,17 @@ import tseslint from "typescript-eslint";
  * DOM's (docs/web.md#浏览器). */
 const missing = [
   ...["toSorted", "toReversed", "toSpliced", "with", "showPopover", "hidePopover", "togglePopover", "checkVisibility"].map((property) => ({ property })),
+  { property: "throwIfAborted" },
   { object: "AbortSignal", property: "timeout" },
   { object: "AbortSignal", property: "any" },
   { object: "URL", property: "canParse" },
   { object: "URL", property: "parse" },
+];
+
+/** What browsers give secure pages only, which a page on plain HTTP lacks (docs/web.md#经-http-打开). */
+const secureOnly = [
+  { object: "crypto", property: "randomUUID", message: "A page on plain HTTP lacks it: use `uuid` (docs/web.md#经-http-打开)." },
+  { object: "navigator", property: "locks", message: "A page on plain HTTP lacks them: use `webLocks` of sync/locks.ts (docs/web.md#经-http-打开)." },
 ];
 
 /** Ways of swallowing a failure: doing nothing with it, or only putting it in the console. A failure
@@ -42,7 +49,7 @@ export default defineConfig([
     // What runs in the browser; the tests run in Node.
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.ts", "src/test-setup.ts"],
-    rules: { "no-restricted-properties": ["error", ...missing.map((m) => ({ ...m, message: "Chromium 99 lacks it (docs/web.md#浏览器)." }))] },
+    rules: { "no-restricted-properties": ["error", ...missing.map((m) => ({ ...m, message: "Chromium 99 lacks it (docs/web.md#浏览器)." })), ...secureOnly] },
   },
   {
     // A promise is awaited, handled, or `void`: what fails then goes to the one place that tells the
