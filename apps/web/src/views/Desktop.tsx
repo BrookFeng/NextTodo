@@ -11,7 +11,7 @@ import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
-import { useNow } from "../ui/hooks";
+import { useNow, useThreeColumns } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchTools, batchTitle, useBatch } from "./batch";
@@ -51,7 +51,9 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const { selected, close } = useSelection();
   // As on phones, a task not here (yet) shows nothing: one opened from outside may still be on its way.
   const open = selected !== null && board.task(selected) !== undefined;
-  const columns = useColumns({ sidebar: sideOpen, pane: open });
+  const three = useThreeColumns();
+  const pane = useRef<HTMLElement>(null);
+  const columns = useColumns({ sidebar: sideOpen, pane: open }, !three);
   useBack("panel", open ? close : null);
   // In the column itself: not on what a dialog opened from it puts over the page.
   const blank = (e: MouseEvent<HTMLElement>) => open && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
@@ -231,9 +233,9 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const label = tr("{{v1}}左侧栏", { v1: sideOpen ? tr("收起") : tr("展开") });
   return (
     <div
-      className={`desk-cols${sideOpen ? "" : " side-closed"}${open ? "" : " pane-closed"}${columns.dragging ? " resizing" : ""}`}
+      className={`desk-cols${three ? "" : " over"}${sideOpen ? "" : " side-closed"}${open ? "" : " pane-closed"}${columns.dragging ? " resizing" : ""}`}
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
-      onTransitionEnd={(e) => e.target === e.currentTarget && !open && setShown(null)}
+      onTransitionEnd={(e) => (e.target === e.currentTarget || e.target === pane.current) && !open && setShown(null)}
     >
       <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} />
       <main
@@ -242,7 +244,6 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
         {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
-        {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
         <div className="main-tools" data-tauri-drag-region="deep">
           <Tip label={label}>
             <button className="icon-btn" onClick={() => setSideOpen(!sideOpen)} aria-pressed={sideOpen}>
@@ -253,7 +254,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
-      <aside className="detail-pane" inert={!open}>
+      {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
+      <aside ref={pane} className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>
       </aside>
     </div>

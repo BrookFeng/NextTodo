@@ -86,8 +86,13 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       by?: string;
     } | null = null;
 
+    // Whether the details lying over the middle cover a point (docs/ui.md#布局): no day there, nor a side,
+    // nor what scrolls scrolled from there; the side by them is where the middle shows up to.
+    const covered = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".detail-pane, .pane-edge");
+    const shownRight = (right: number) => Math.min(right, document.querySelector(".over .detail-pane")?.getBoundingClientRect().left ?? right);
     // The day of what is on top at a point; on a bar, drawn in the first of its days, the day under it.
     const dayAt = (x: number, y: number) => {
+      if (covered(x, y)) return null;
       const hit = document.elementsFromPoint(x, y).filter((e): e is HTMLElement => el.contains(e) && e instanceof HTMLElement);
       return (hit[0]?.closest(".tg-span") ? hit.find((e) => "day" in e.dataset) : hit[0]?.closest<HTMLElement>("[data-day]")) ?? null;
     };
@@ -115,7 +120,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       }
       // The page, which stays as what it holds slides in.
       const box = el.getBoundingClientRect();
-      const side = s.held ? 0 : s.x < box.left + EDGE ? -1 : s.x > box.right - EDGE ? 1 : 0;
+      const side = s.held || covered(s.x, s.y) ? 0 : s.x < box.left + EDGE ? -1 : s.x > shownRight(box.right) - EDGE ? 1 : 0;
       if (side === s.side) return;
       s.side = side;
       clearTimeout(s.turning);
@@ -134,7 +139,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     // (the time grid's hours), and as a page turned slides in.
     const follow = () => {
       const s = l!;
-      if (!s.held) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
+      if (!s.held && !covered(s.x, s.y)) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
       aim();
       s.following = requestAnimationFrame(follow);
     };
@@ -233,7 +238,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       const s = sizing!;
       // Its day gone, the week turned elsewhere say.
       if (!s.frame.isConnected) return stopSizing(false);
-      scroller.scrollTop += edgeStep(scroller, s.x, s.y);
+      if (!covered(s.x, s.y)) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
       aimSize(s);
       s.following = requestAnimationFrame(followSize);
     };

@@ -42,19 +42,23 @@ const windowWidth = () => innerWidth;
 
 /** The columns' widths: as chosen, as far as the window leaves room beside the other when it is open,
  * the pane giving way first. One folded away takes no room: the other, held in for it, is back as
- * chosen. And what the edges of those `open` take to be dragged by. */
-export function useColumns(open: Record<Column, boolean>) {
+ * chosen. The pane `over` the middle takes none of its room either, and may cover all of it. And
+ * what the edges of those `open` take to be dragged by. */
+export function useColumns(open: Record<Column, boolean>, over: boolean) {
   const [widths, setWidths] = useState(() => ({ sidebar: chosen("sidebar"), pane: chosen("pane") }));
   const [drag, setDrag] = useState<Drag | null>(null);
-  const room = useSyncExternalStore(onResize, windowWidth) - MIDDLE;
+  const width = useSyncExternalStore(onResize, windowWidth);
+  const room = width - MIDDLE;
+  const beside = { sidebar: open.sidebar, pane: open.pane && !over };
+  const paneRoom = over ? width : room;
   // Folded away, its edge goes with it and hears no more of the pointer; the window resized, what was
   // dragged to may not fit.
   if (drag && (!open[drag.column] || drag.room !== room)) setDrag(null);
   // As one is dragged, the other has what the window leaves it, as ever: the pane gives way to the
   // sidebar, and widens again as the sidebar narrows.
   const dragged = (c: Column) => (drag?.column === c ? drag.to : undefined);
-  const sidebar = dragged("sidebar") ?? within(widths.sidebar, WIDTHS.sidebar.least, room - (open.pane ? WIDTHS.pane.least : 0));
-  const shown = { sidebar, pane: dragged("pane") ?? within(widths.pane, WIDTHS.pane.least, room - (open.sidebar ? sidebar : 0)) };
+  const sidebar = dragged("sidebar") ?? within(widths.sidebar, WIDTHS.sidebar.least, room - (beside.pane ? WIDTHS.pane.least : 0));
+  const shown = { sidebar, pane: dragged("pane") ?? within(widths.pane, WIDTHS.pane.least, paneRoom - (open.sidebar ? sidebar : 0)) };
 
   const edge = (c: Column) => ({
     onPointerDown(e: PointerEvent<HTMLElement>) {
@@ -68,8 +72,8 @@ export function useColumns(open: Record<Column, boolean>) {
       // what it keeps at least, beside the other when it is open: the pane as narrow as it goes, the
       // sidebar as it is, giving the pane nothing.
       const moved = c === "sidebar" ? e.clientX - drag.x : drag.x - e.clientX;
-      const beside = !open[other(c)] ? 0 : c === "sidebar" ? WIDTHS.pane.least : shown.sidebar;
-      const most = Math.min(WIDTHS[c].most, room - beside);
+      const taken = !beside[other(c)] ? 0 : c === "sidebar" ? WIDTHS.pane.least : shown.sidebar;
+      const most = Math.min(WIDTHS[c].most, (c === "pane" ? paneRoom : room) - taken);
       setDrag({ ...drag, to: within(drag.from + moved, WIDTHS[c].least, most) });
     },
     onLostPointerCapture(e: PointerEvent<HTMLElement>) {

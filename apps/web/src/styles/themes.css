@@ -215,6 +215,7 @@
   box-shadow: var(--glass-edge), var(--glass-shadow); }
 :root[data-theme="glass"] .sb-inner { width: calc(var(--sidebar) - 20px); }
 :root[data-theme="glass"] .pane-inner { width: calc(var(--pane) - 20px); }
+:root[data-theme="glass"] .over .detail-pane { width: calc(var(--pane-w) - 20px); }
 :root[data-theme="glass"] .side-closed .sidebar, :root[data-theme="glass"] .pane-closed .detail-pane { margin-inline: 0; box-shadow: none; }
 /* Where the system asks for less transparency, the cards solid. */
 @media (prefers-reduced-transparency: reduce) {
