@@ -115,7 +115,7 @@ interface NextTodoPlugin {
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
    * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
-  updateWidgets(o: { lists: string; seq?: number; nextStart?: string }): Promise<void>;
+  updateWidgets(o: { lists: string; seq: number; nextStart?: string }): Promise<void>;
   /** Empties the widgets: signed out. */
   clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */

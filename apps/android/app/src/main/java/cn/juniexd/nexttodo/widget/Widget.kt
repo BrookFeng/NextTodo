@@ -45,6 +45,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -148,6 +149,10 @@ object Widget {
      * widget fetched. A list as of no change, the empty one of signing out, replaces any, and any
      * replaces it. */
     private const val SEQ = "seq"
+
+    /** The change the start's alarm was set as of (`startAt`), in the widgets' own preferences: as the
+     * lists, one as of an earlier change doesn't set it. */
+    private const val START_SEQ = "start_seq"
 
     /** The most tasks the widget lists, the rest only counted: the launcher is handed all of them at
      * once, some 14KB each, and takes no more than 1MB. */
@@ -260,12 +265,15 @@ object Widget {
     /** Runs `change` on each “接下来” widget's preferences in turn, and draws them again should it say so
      * of any; whether it did. */
     private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
-        val draw = writing.withLock {
-            val now = LocalDateTime.now()
-            ids(context).map { of(context, it) }.map { prefs -> change(prefs).also { if (it) prefs.edit().putString(UNTIL, until(listed(prefs).first, now).toString()).apply() } }.any { it }
-        }
+        val draw = writing.withLock { write(context, change) }
         if (draw) NextWidget().updateAll(context)
         return draw
+    }
+
+    /** `update`'s writing, holding `writing`: whether to draw them again. */
+    private fun write(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
+        val now = LocalDateTime.now()
+        return ids(context).map { of(context, it) }.map { prefs -> change(prefs).also { if (it) prefs.edit().putString(UNTIL, until(listed(prefs).first, now).toString()).apply() } }.any { it }
     }
 
     /** Keeps `tasks`, with `more` past them, as of the change `seq`, unless the list kept is as of a later
@@ -294,11 +302,12 @@ object Widget {
      * `filter` from then on, the paths of its folders as they are now. The app's lists come in the order
      * of its sign-ins and sign-outs. Drawn again only when the tasks it lists change, it signs in or out,
      * or what it says of the time no longer holds: the app hands its lists over each time it starts, and
-     * Glance draws on the main thread, which holds back the app's first frame. Whether any took it. */
-    suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, seq: Long?): Boolean {
+     * Glance draws on the main thread, which holds back the app's first frame. None once session `token`,
+     * the app's as it handed them over, has ended (`ended`). Whether any took it. */
+    suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, seq: Long, token: String): Boolean {
         var taken = false
         update(context) { prefs ->
-            if (chosen(prefs) != chosen) return@update false
+            if (Server.token(context) != token || chosen(prefs) != chosen) return@update false
             // The folder, a title, renamed.
             val retitled = Filter.read(prefs).folder != filter.folder
             filter.write(prefs.edit()).apply()
@@ -421,7 +430,7 @@ object Widget {
     suspend fun refresh(context: Context) {
         val token = Server.token(context) ?: return
         // Set as each comes: one failing after leaves it.
-        val startAt = { data: JSONObject -> refreshAt(context, data.optString("next_start").ifEmpty { null }) }
+        val startBy = { data: JSONObject -> data.optString("next_start").ifEmpty { null } }
         try {
             var fetched = false
             for (picked in ids(context).map { Filter.read(of(context, it)) }.distinct()) {
@@ -432,14 +441,14 @@ object Widget {
                     throw e
                 }
                 fetched = true
-                startAt(data)
+                startAt(context, startBy(data), seq, token)
                 val tasks = data.getJSONArray("tasks")
                 // Another filter chosen meanwhile, it is a list of the one before.
                 update(context) {
                     Server.token(context) == token && Filter.read(it) == picked && keep(it, tasks.toString(), data.getInt("total") - tasks.length(), seq)
                 }
             }
-            if (!fetched && showsReady(context)) startAt(Server.next(context, token, 1, Filter.ALL).first)
+            if (!fetched && showsReady(context)) Server.next(context, token, 1, Filter.ALL).let { (data, seq) -> startAt(context, startBy(data), seq, token) }
         } catch (e: HttpError) {
             if (e.status == 401) return ended(context, token)
             throw e
@@ -464,17 +473,32 @@ object Widget {
     }
 
     /** The server says the session `token` has ended: unless the app has signed in again since, sign
-     * out, and the widgets ask to sign in again. */
-    suspend fun ended(context: Context, token: String) {
-        if (!writing.withLock { Server.ended(context, token) }) return
-        forget(context)
-        Agenda.forget(context)
+     * out, and the widgets ask to sign in again. Signed out and emptied at once, so that what the app hands
+     * over, signed in again meanwhile, stays; and drawn again, though the refresh that found it out is
+     * replaced meanwhile (`started`). */
+    suspend fun ended(context: Context, token: String) = withContext(NonCancellable) {
+        if (!writing.withLock { Server.ended(context, token).also { if (it) empty(context) } }) return@withContext
+        drawAll(context)
     }
 
-    /** Empties the lists: signed out, or they are of data that is there no more (docs/local.md#数据代号). */
+    /** Empties every widget's list, `Agenda`'s too: signed out, or they are of data that is there no more
+     * (docs/local.md#数据代号). */
     suspend fun forget(context: Context) {
-        update(context) { keep(it, "[]", 0, null) }
+        writing.withLock { empty(context) }
+        drawAll(context)
+    }
+
+    /** `forget`'s writing, holding `writing`: all at once, not to have the next session show what is left. */
+    private fun empty(context: Context) {
+        write(context) { keep(it, "[]", 0, null) }
+        Agenda.emptied(context)
+        prefs(context).edit().remove(START_SEQ).apply()
         refreshAt(context, null)
+    }
+
+    private suspend fun drawAll(context: Context) {
+        NextWidget().updateAll(context)
+        Agenda.draw(context)
     }
 
     /** The widgets `ids` are taken off the home screen. */
@@ -546,14 +570,23 @@ object Widget {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
+    /** Sets the start's alarm (`refreshAt`) by `start` as of the change `seq`: not by an answer coming late,
+     * as of an earlier change than what set it, nor by one for session `token` if it has ended since. */
+    suspend fun startAt(context: Context, start: String?, seq: Long, token: String) = writing.withLock {
+        val prefs = prefs(context)
+        if (Server.token(context) != token || seq < prefs.getLong(START_SEQ, Long.MIN_VALUE)) return@withLock
+        prefs.edit().putLong(START_SEQ, seq).apply()
+        refreshAt(context, start)
+    }
+
     /** Fetches the list when the next task starts, `2026-11-16` or `2026-11-16 20:05` here, as the
      * `next` tool's `next_start` gives it: it comes into the list also with the app not running, and
      * that list sets the one after; also at midnight, should a widget list some days only (`Filter.within`),
      * which the next day's come into. An alarm, as reminders have, on time and in place of the one set
-     * before; none without either, or without a widget that shows which tasks can be done. Set with
+     * before; none without either, without a widget that shows which tasks can be done, or signed out. Set with
      * each fetched from the server, and with each list the app hands over that is kept: its copy may be
      * behind. */
-    fun refreshAt(context: Context, start: String?) {
+    private fun refreshAt(context: Context, start: String?) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val alarm = PendingIntent.getBroadcast(
             context,
@@ -564,7 +597,7 @@ object Widget {
         val starts = start?.split(' ')?.let { LocalDate.parse(it[0]).atTime(it.getOrNull(1)?.let(LocalTime::parse) ?: LocalTime.MIDNIGHT) }
         val midnight = LocalDate.now().plusDays(1).atStartOfDay().takeIf { ids(context).any { Filter.read(of(context, it)).within != null } }
         val next = listOfNotNull(starts, midnight).minOrNull()
-        if (next == null || !showsReady(context)) {
+        if (next == null || !showsReady(context) || Server.token(context) == null) {
             alarms.cancel(alarm)
             return
         }

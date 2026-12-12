@@ -179,10 +179,10 @@ class AgendaWidgetReceiver : WidgetReceiver() {
         Agenda.placedChanged(context)
     }
 
-    /** The alarm `Agenda.redrawAt` set; the phone starting or the app updated, which take it away; and
-     * the clock or the time zone changed, which move what it was set for. */
+    /** The alarm `Agenda.redrawAt` set; the phone starting or the app updated, which take it away; the
+     * clock or the time zone changed, which move what it was set for; and `Agenda.placedChanged`. */
     override fun onReceive(context: Context, intent: Intent) {
-        val alarm = setOf(REDRAW, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
+        val alarm = setOf(REDRAW, PLACED, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED)
         if (intent.action !in alarm) return super.onReceive(context, intent)
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
@@ -190,7 +190,7 @@ class AgendaWidgetReceiver : WidgetReceiver() {
                 // Turned back across midnight or a deadline, what is drawn is wrong, though the time it holds
                 // until is still to come.
                 val clock = intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED
-                Agenda.redraw(context, anyway = clock)
+                Agenda.redraw(context, anyway = clock || intent.action == PLACED)
                 // What has started is told by the clock here too, and the start's alarm was set by it.
                 if (clock && Widget.showsReady(context)) Widget.started(context)
             } finally {
@@ -202,5 +202,6 @@ class AgendaWidgetReceiver : WidgetReceiver() {
     companion object {
         /** For the “日程” and “一周” widgets both. */
         const val REDRAW = "cn.juniexd.nexttodo.AGENDA_REDRAW"
+        const val PLACED = "cn.juniexd.nexttodo.AGENDA_PLACED"
     }
 }

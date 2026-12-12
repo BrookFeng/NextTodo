@@ -295,23 +295,25 @@ class NextTodoPlugin : Plugin() {
     /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; as of the change
-     * `seq`, without which, as when signing out, they replace whatever the widgets have. At `nextStart`, as
-     * the `next` tool's `next_start` gives it, the widgets fetch their lists themselves. */
+     * `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists
+     * themselves. */
     @PluginMethod
     fun updateWidgets(call: PluginCall) {
         val lists = JSONArray(call.getString("lists")!!)
-        // Not `getLong`: that gives nothing for a number small enough to arrive as an Int.
-        val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
+        // Not `call.getLong`: that gives nothing for a number small enough to arrive as an Int.
+        val seq = call.data.getLong("seq")
         val nextStart = call.getString("nextStart")
         work(call, R.string.updating_widgets) {
+            // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
+            val token = Server.token(context) ?: return@work JSObject()
             var kept = false
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
                 val filter = Filter.of(list)
-                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq) || kept }
-                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq) || kept }
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq, token) || kept }
+                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq, token) || kept }
             }
-            if (kept) Widget.refreshAt(context, nextStart)
+            if (kept) Widget.startAt(context, nextStart, seq, token)
             JSObject()
         }
     }
@@ -320,7 +322,6 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun clearWidgets(call: PluginCall) = work(call, R.string.updating_widgets) {
         Widget.forget(context)
-        Agenda.forget(context)
         JSObject()
     }
 

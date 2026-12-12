@@ -139,22 +139,27 @@ object Agenda {
      * or when what one draws no longer holds: not on each list the app hands over as it starts, as Glance
      * draws on the main thread and would hold back the app's first frame. */
     private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean) {
-        val draw = Widget.writing.withLock {
-            val now = LocalDateTime.now()
-            val placed = ids(context).map { Widget.of(context, it) }
-            val draws = placed.map { prefs ->
-                val holds = prefs.getString(UNTIL, null)?.let(LocalDateTime::parse)?.isAfter(now) == true
-                (change(prefs) || !holds).also { if (it) prefs.edit().putString(UNTIL, until(context, prefs, now).toString()).apply() }
-            }
-            redrawAt(context, placed.minOfOrNull { LocalDateTime.parse(it.getString(UNTIL, null)) } ?: now)
-            draws.any { it }
+        if (Widget.writing.withLock { write(context, change) }) draw(context)
+    }
+
+    /** `update`'s writing, holding `Widget.writing`: whether to draw them again. */
+    private fun write(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
+        val now = LocalDateTime.now()
+        val placed = ids(context).map { Widget.of(context, it) }
+        val draws = placed.map { prefs ->
+            val holds = prefs.getString(UNTIL, null)?.let(LocalDateTime::parse)?.isAfter(now) == true
+            (change(prefs) || !holds).also { if (it) prefs.edit().putString(UNTIL, until(context, prefs, now).toString()).apply() }
         }
-        if (draw) {
-            AgendaWidget().updateAll(context)
-            WeekWidget().updateAll(context)
-            TimelineWidget().updateAll(context)
-            MonthWidget().updateAll(context)
-        }
+        redrawAt(context, placed.minOfOrNull { LocalDateTime.parse(it.getString(UNTIL, null)) } ?: now)
+        return draws.any { it }
+    }
+
+    /** Draws all of them again. */
+    suspend fun draw(context: Context) {
+        AgendaWidget().updateAll(context)
+        WeekWidget().updateAll(context)
+        TimelineWidget().updateAll(context)
+        MonthWidget().updateAll(context)
     }
 
     /** Draws the widgets again at `at`, when what they show of the time comes to be otherwise, offline
@@ -187,11 +192,8 @@ object Agenda {
 
     /** A widget of its data put on the home screen, or the last of a kind taken off, which may change
      * until when what is drawn holds: drawn again at once, offline too, and the alarm set for what is
-     * drawn then; or it goes. */
-    fun placedChanged(context: Context) {
-        ids(context).forEach { Widget.of(context, it).edit().remove(UNTIL).apply() }
-        redrawAt(context, LocalDateTime.now())
-    }
+     * drawn then; or it goes. By the receiver, in turn with the writing. */
+    fun placedChanged(context: Context) = context.sendBroadcast(Intent(context, AgendaWidgetReceiver::class.java).setAction(AgendaWidgetReceiver.PLACED))
 
     /** The next deadline, midnight, or with a “时间轴” widget, which shows the hour now, the next hour. */
     private fun until(context: Context, prefs: SharedPreferences, now: LocalDateTime): LocalDateTime {
@@ -219,10 +221,10 @@ object Agenda {
     /** Shows `data`, the app's of what `chosen` lets through, in the shape of the `agenda` tool's, as of
      * the change `seq` its copy has, in each widget listing that, as `Widget.show` does its list. Whether
      * any took it. */
-    suspend fun show(context: Context, chosen: String?, filter: Filter, data: String, seq: Long?): Boolean {
+    suspend fun show(context: Context, chosen: String?, filter: Filter, data: String, seq: Long, token: String): Boolean {
         var taken = false
         update(context) { prefs ->
-            if (Widget.chosen(prefs) != chosen) return@update false
+            if (Server.token(context) != token || Widget.chosen(prefs) != chosen) return@update false
             // The folder, a title, renamed.
             val retitled = Filter.read(prefs).folder != filter.folder
             filter.write(prefs.edit()).apply()
@@ -274,9 +276,8 @@ object Agenda {
         }
     }
 
-    /** Empties it: signed out, or its data is there no more. Drawn again, empty as it may have been, to
-     * say so. */
-    suspend fun forget(context: Context) = update(context) { keep(it, EMPTY, null).first }
+    /** Empties it, holding `Widget.writing`, for `Widget`'s emptying, which draws it again after. */
+    fun emptied(context: Context) = write(context) { keep(it, EMPTY, null).first }
 
     /** Fetches the widgets' data from the server when signed in, as `Widget.refresh` does their lists. */
     suspend fun refresh(context: Context) {

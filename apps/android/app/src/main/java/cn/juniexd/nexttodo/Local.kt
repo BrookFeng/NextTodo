@@ -6,7 +6,6 @@ import android.system.ErrnoException
 import android.system.OsConstants
 import androidx.work.NetworkType
 import cn.juniexd.nexttodo.reminders.Reminders
-import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.JSObject
 import java.io.File
@@ -80,7 +79,6 @@ object Local {
             // The widgets' lists, the reminders and the changes not sent are of data that is not there any more.
             runBlocking {
                 Widget.forget(context)
-                Agenda.forget(context)
                 Changes.forget(context)
             }
             Reminders.clear(context)
