@@ -13,7 +13,8 @@ import { useKept } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
-import { usePrefs, useView, useWeekStart } from "../session";
+import { useTimeGridOn } from "../prefs";
+import { useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
 import { Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -37,9 +38,6 @@ export type CalendarView = (typeof VIEWS)[number];
 
 const VIEW_KEY = "nexttodo.calendarView";
 const TITLES_KEY = "nexttodo.monthTitles";
-
-/** Whether the calendar offers the time grid; on unless turned off. */
-export const useTimeGridOn = () => usePrefs().time_grid !== false;
 
 /** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device;
  * until then on a computer. */

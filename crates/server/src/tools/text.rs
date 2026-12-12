@@ -4,7 +4,7 @@ use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, Manifest, NewTasks, Period, Permission,
-    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
+    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -145,8 +145,6 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let typed = |(due, start): &(Vec<Remind>, Vec<Remind>)| {
         due.iter().map(remind_text).chain(start.iter().map(|r| start_remind_text(r).into())).collect::<Vec<Value>>()
     };
-    let accent = p.accent.map_or_else(|| "emerald".to_owned(), String::from);
-    let on = |v: Option<bool>| v.unwrap_or(true);
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
@@ -197,33 +195,12 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         (false, Some(path)) => path.clone(),
         (false, None) => tr!("上次选的文件夹"),
     };
-    let own = match p.theme.unwrap_or_default() {
-        Theme::Default => tr!("默认"),
-        Theme::Plain => tr!("简洁"),
-        Theme::Paper => tr!("纸张"),
-        Theme::Glass => tr!("玻璃"),
-    };
-    // As the devices have it: the plugin's where it is installed, else the one picked with it.
-    let plugin_theme = p.plugin_theme.as_ref().and_then(|id| Some((id, b.plugin_themes(&id.plugin).iter().find(|t| t.id == id.theme)?)));
-    let theme = match plugin_theme {
-        Some((id, t)) => tr!(
-            "{{theme}}（来自插件 {{plugin}}，无法使用该主题的设备上显示为{{base}}）",
-            theme = t.name.of(i18n::speaking()),
-            plugin = id.plugin.as_str(),
-            base = own
-        ),
-        None => own,
-    };
     let lines = vec![
         tr!("语言：{{language}}", language = language),
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
         tr!("仅有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
-        tr!("主题：{{theme}}", theme = theme),
-        tr!("主题色：{{accent}}", accent = accent),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
-        tr!("时间轴视图：{{on}}", on = words(on(p.time_grid))),
         tr!("节假日的地区：{{region}}", region = p.region().name()),
-        tr!("事项用文件夹的颜色：{{on}}", on = words(on(p.task_colors))),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
         tr!("一串结束前保留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
@@ -254,13 +231,8 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "language": p.language,
         "remind_timed": typed(&timed),
         "remind_dated": typed(&dated),
-        "accent": accent,
-        "theme": p.theme.unwrap_or_default(),
-        "plugin_theme": plugin_theme.map(|(id, _)| id),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
-        "time_grid": on(p.time_grid),
         "holiday_region": p.region(),
-        "task_colors": on(p.task_colors),
         "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
         "keep_chains": p.keep_chains == Some(true),

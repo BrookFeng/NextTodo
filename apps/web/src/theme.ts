@@ -1,6 +1,6 @@
 // Light, dark, or following the system; the theme, the whole look (docs/ui/themes.md); and the accent
-// colour (docs/ui.md#颜色). The theme and the accent go with the account (`prefs.ts`). Switching
-// cross-fades the whole page instead of letting every element run its own transition.
+// colour (docs/ui.md#颜色), each device's own (`prefs.ts`). Switching cross-fades the whole page instead of
+// letting every element run its own transition.
 
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
@@ -8,15 +8,15 @@ import { app } from "./api/http";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { Theme } from "./api/types/Theme";
-import { type Accent, accentOf, backdrop, colors, hueOf } from "./domain/accent";
+import { type Accent, backdrop, colors, hueOf } from "./domain/accent";
 import { type Hex, parseHex } from "./domain/color";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
 import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
-import { ACCENT, THEME } from "./prefs";
-import { NextTodo, inCard } from "./mobile";
+import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
+import { NextTodo, inCard, lookChanged } from "./mobile";
 
 export type Scheme = "system" | "light" | "dark";
 
@@ -29,7 +29,6 @@ const THEMES: readonly Theme[] = ["default", "plain", "paper", "glass"];
 /** A plugin's theme picked and usable on this device, kept for every page by plugins/theme.ts: its values,
  * light and dark, over its `base`. */
 export type PluginLook = { plugin: PluginId; theme: PlaceId; base: Theme; light: Record<string, string>; dark: Record<string, string> };
-export const PLUGIN_THEME = "nexttodo.pluginTheme";
 let lookKept: [string | null, PluginLook | null] = [null, null];
 const keptLook = (): PluginLook | null => {
   const kept = localStorage.getItem(PLUGIN_THEME);
@@ -40,7 +39,6 @@ const keptLook = (): PluginLook | null => {
 export const pluginLook = (): PluginLook | null => (pausedHere() ? null : keptLook());
 
 const scheme = (): Scheme => (localStorage.getItem(SCHEME) as Scheme | null) ?? "system";
-export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
 export const theme = (): Theme => {
   const look = pluginLook();
   if (look) return look.base;
@@ -193,6 +191,7 @@ const crossFade = (change: () => void) => {
 const changed = () => {
   applyTheme();
   for (const l of listeners) l();
+  lookChanged();
 };
 
 // Kept at once, in the order chosen; the cross-fade only shows it, as it is by then.
@@ -210,7 +209,7 @@ export function setGlass(g: Partial<Glass>) {
   for (const l of listeners) l();
 }
 /** A colour of the user's own as it is being picked: shown at once, not cross-faded, and kept in the
- * account once the user lets go of it. */
+ * account once the user lets go of it, for devices without their own to start from. */
 export function tuneAccent(color: Hex) {
   localStorage.setItem(ACCENT, color);
   changed();
@@ -227,8 +226,7 @@ addEventListener(
   },
   { capture: true, passive: true },
 );
-// Switched in another tab, the desktop app's other window, or, the theme and the accent, on another
-// device.
+// Switched in another tab or the desktop app's other window.
 onKept((key) => (key === GLASS ? changed() : (key === null || key === SCHEME || key === THEME || key === PLUGIN_THEME || key === ACCENT) && crossFade(changed)));
 onPaused(() => crossFade(changed));
 

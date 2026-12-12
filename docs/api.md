@@ -92,7 +92,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ### 跟着账号的设置
 
-`prefs` 只有设过的项，没有的是默认值（[界面](ui/settings.md#跟着账号的设置)）：
+`prefs` 只有设过的项，没有的是默认值（[界面](ui/settings.md#跟着账号的设置)）。`accent`、`theme`、`plugin_theme`、`time_grid`、`task_colors` 每台设备各存一份，这里是最近一次在哪台设备上选的，供还没有自己的设备照着设好：
 
 | 字段 | 值 | 默认 |
 |---|---|---|

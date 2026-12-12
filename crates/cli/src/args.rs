@@ -258,22 +258,10 @@ pub struct PrefsArgs {
     pub language: Option<String>,
     #[arg(long, help = tr!("语言改回跟随系统"))]
     pub no_language: bool,
-    #[arg(long, conflicts_with = "no_accent", help = tr!("主题色：emerald、lime、cyan、blue、indigo、purple、pink、gray，或自定义的 #rrggbb"))]
-    pub accent: Option<String>,
-    #[arg(long, help = tr!("主题色改回默认"))]
-    pub no_accent: bool,
-    #[arg(long, value_parser = ["default", "plain", "paper", "glass"], help = tr!("主题：default 默认、plain 简洁、paper 纸张、glass 玻璃"))]
-    pub theme: Option<String>,
-    #[arg(long, num_args = 2, value_names = [tr!("插件"), tr!("主题")], conflicts_with = "theme", help = tr!("插件的主题：插件和主题的 ID 或名字，见 plugins"))]
-    pub plugin_theme: Option<Vec<String>>,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
-    #[arg(long, value_name = "true|false", help = tr!("日历中是否有时间轴视图"))]
-    pub time_grid: Option<bool>,
     #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标注哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
     pub holiday_region: Option<String>,
-    #[arg(long, value_name = "true|false", help = tr!("事项的勾选圆圈和日历中的事项块是否使用所在文件夹的颜色"))]
-    pub task_colors: Option<bool>,
     #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止均显示为剩余天数"))]
     pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]

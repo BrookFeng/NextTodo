@@ -23,7 +23,7 @@ import { Icon } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook } from "../widget";
 import { setZoom, useZoom } from "../zoom";
-import { useTimeGridOn } from "./calendar";
+import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
 import { useTaskColor } from "./folder-look";
 import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";

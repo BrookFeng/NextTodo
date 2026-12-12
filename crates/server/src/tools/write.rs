@@ -10,8 +10,7 @@ use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
     DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
-    Name, Plugin, PluginId, PluginThemeId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title,
-    Updated, follow,
+    Name, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -1181,13 +1180,8 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.language.is_some(),
         a.remind_timed.is_some(),
         a.remind_dated.is_some(),
-        a.accent.is_some(),
-        a.theme.is_some(),
-        a.plugin_theme.is_some(),
         a.week_start.is_some(),
-        a.time_grid.is_some(),
         a.holiday_region.is_some(),
-        a.task_colors.is_some(),
         a.countdown_all.is_some(),
         a.keep_done.is_some(),
         a.keep_chains.is_some(),
@@ -1202,18 +1196,6 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     if !some.contains(&true) {
         return Err(invalid(tr!("至少指定一项设置")));
     }
-    let (theme, plugin_theme) = match (a.theme, &a.plugin_theme) {
-        (Some(_), Some(_)) => return Err(invalid(tr!("theme 和 plugin_theme 仅可指定一个"))),
-        (theme, None) => (theme.map(Some), None),
-        (None, Some(t)) => {
-            let plugin = plugin_named(w.c, w.user, &t.plugin)?;
-            let found = w.board.plugin_themes(&plugin).iter().find(|th| th.id.as_str() == t.theme || th.name.says(&t.theme));
-            let found = found.ok_or_else(|| {
-                ApiError::not_found(tr!("插件“{{plugin}}”无主题“{{theme}}”，见 plugins", plugin = t.plugin, theme = t.theme))
-            })?;
-            (Some(Some(found.base)), Some(Some(PluginThemeId { plugin, theme: found.id.clone() })))
-        }
-    };
     let reminders = if a.remind_timed.is_none() && a.remind_dated.is_none() {
         None
     } else {
@@ -1284,15 +1266,15 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PrefsSet {
         language: a.language,
         reminders,
-        accent: a.accent,
-        theme,
-        plugin_theme,
+        accent: None,
+        theme: None,
+        plugin_theme: None,
         week_start: a.week_start.map(Some),
-        time_grid: a.time_grid.map(Some),
+        time_grid: None,
         holidays: None,
         holiday_region: a.holiday_region,
         lunar: None,
-        task_colors: a.task_colors.map(Some),
+        task_colors: None,
         countdown: None,
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),

@@ -28,14 +28,14 @@ import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { DeviceNotice } from "./plugins/here";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
-import { type Preset, accentOf } from "./domain/accent";
+import type { Preset } from "./domain/accent";
 import { roles } from "./domain/color";
 import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
-import { prefsOf, weekStartOf } from "./prefs";
+import { accent, onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
@@ -479,7 +479,7 @@ const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, star
  * the month that has a colour. */
 function nativeColors(board: Board) {
   const prefs = prefsOf(board);
-  const folders = prefs.task_colors === false ? [] : board.folderTree().flatMap((f) => {
+  const folders = !taskColorsOn() ? [] : board.folderTree().flatMap((f) => {
     const hex = folderColor(board, f);
     return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
   });
@@ -489,7 +489,7 @@ function nativeColors(board: Board) {
     const { light, dark } = roles(hex);
     return [[s.name, { light, dark }]];
   });
-  return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
+  return { ...nativePalettes(accent()), folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
 }
 
 /** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
@@ -529,6 +529,9 @@ let updateNow: (() => void) | undefined;
 
 /** Has the session's update run, the widgets' filters having changed. */
 let updateWidgets: (() => void) | undefined;
+
+/** The theme or the accent changed here, as they are being picked too: the widgets take their colours anew. */
+export const lookChanged = () => widgetsHere && updateWidgets?.();
 
 /** Brings the reminders, widgets and calendar up to date at once, not when the changes settle: the
  * quick add card closes after adding, its page with it. */
@@ -657,6 +660,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
   const unsubscribe = store.subscribe(changed);
   const unpicked = onFilters(changed);
   const unset = onRemindSettings(changed);
+  const unlooked = widgetsHere ? onTaskColors(changed) : () => {};
   const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
   if (app === "android" || app === "harmony") writeCalendar = calendar;
@@ -672,6 +676,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
     unsubscribe();
     unpicked();
     unset();
+    unlooked();
     unnoticed();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);

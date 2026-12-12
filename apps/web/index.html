@@ -26,7 +26,7 @@
         const dark = scheme === "dark" || (scheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
         root.dataset.scheme = dark ? "dark" : "light";
-        const theme = localStorage.getItem("nexttodo.theme");
+        const theme = localStorage.getItem("nexttodo.lookTheme");
         if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = theme;
         const backdrop = localStorage.getItem(`nexttodo.backdrop.${root.dataset.scheme}`);
         if (backdrop) root.style.setProperty("--backdrop", backdrop);

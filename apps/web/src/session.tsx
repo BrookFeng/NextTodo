@@ -23,7 +23,7 @@ import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
 import { Rejected } from "./domain/apply";
 import { countdownTags } from "./domain/tags";
-import { prefsOf, weekStartOf } from "./prefs";
+import { type Look, keepLook, prefsOf, weekStartOf } from "./prefs";
 import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
@@ -725,6 +725,16 @@ export function useSetPrefs() {
       snack(e.message);
       return false;
     }
+  };
+}
+
+/** Sets how this device looks (docs/ui/settings.md#跟着账号的设置): here, and once the account's settings
+ * are known, as the account's latest pick for devices without their own to start from. */
+export function useSetLook() {
+  const { store } = useSession();
+  return (look: Look) => {
+    keepLook(look);
+    if (store.getView().board.snapshot.prefs) store.commit([{ op: "prefs.set", ...look }]);
   };
 }
 

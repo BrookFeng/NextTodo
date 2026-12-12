@@ -1,7 +1,7 @@
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Prefs } from "./api/types/Prefs";
 import type { User } from "./api/types/User";
-import { followPrefs, prefsOf, zoneHere } from "./prefs";
+import { followPrefs, keepLook, keepShown, prefsOf, zoneHere } from "./prefs";
 import type { Connection } from "./sync/socket";
 import { Store } from "./sync/store";
 
@@ -34,35 +34,79 @@ test("this device's own settings go into the account once it is known, where it 
   localStorage.setItem("nexttodo.keepDone", "5");
   localStorage.setItem("nexttodo.timeGrid", "off");
   localStorage.setItem(`nexttodo.addToFixed:${ME}`, "null");
+  keepShown();
   // A copy from before the update, or from a server too old to keep them: this device's are in effect.
   const first = following(undefined);
+  expect(look()).toEqual(["blue", null, null, "off", null]);
   expect(first.made()).toEqual([]);
   expect(prefsOf(first.store.getView().board)).toEqual({ accent: "blue", time_grid: false, keep_done: 5, add_to: { folder: null } });
 
-  first.known({ keep_done: 3 });
+  first.known({ keep_done: 3, theme: "paper" });
   expect(first.made()).toEqual([{ op: "prefs.set", accent: "blue", time_grid: false, keep_done: 5, add_to: { folder: null }, if_unset: true }]);
-  expect(prefsOf(first.store.getView().board)).toEqual({ accent: "blue", time_grid: false, keep_done: 3, add_to: { folder: null } });
+  expect(prefsOf(first.store.getView().board)).toEqual({ accent: "blue", time_grid: false, keep_done: 3, add_to: { folder: null }, theme: "paper" });
+  // Its look is as it was, and the account's where it had none.
+  expect(look()).toEqual(["blue", "paper", "null", "off", "on"]);
   await first.store.saved();
   first.stop();
 
-  // Then the account's, whosever it is: another signing in on this device has theirs.
-  const second = following({ accent: "#336699" });
+  // Then the account's, whosever it is: another signing in on this device has theirs, but for the look.
+  const second = following({ accent: "#336699", theme: "glass" });
   expect(second.made()).toEqual([]);
-  expect(localStorage.getItem("nexttodo.accent")).toBe("#336699");
-  expect(prefsOf(second.store.getView().board)).toEqual({ accent: "#336699" });
+  expect(look()).toEqual(["blue", "paper", "null", "off", "on"]);
+  expect(prefsOf(second.store.getView().board)).toEqual({ accent: "#336699", theme: "glass" });
 });
 
-test("the accent kept on this device follows the account's; a colour being dragged meanwhile stays", () => {
-  localStorage.setItem("nexttodo.prefsMoved", "1");
-  const { store } = following({});
-  store.commit([{ op: "prefs.set", accent: "pink" }]);
-  expect(localStorage.getItem("nexttodo.accent")).toBe("pink");
+/** How this device looks: the accent, the theme, a plugin's theme, the time grid and folder colours. */
+const look = () => ["Accent", "Theme", "PluginTheme", "TimeGrid", "TaskColors"].map((k) => localStorage.getItem(`nexttodo.look${k}`));
 
-  localStorage.setItem("nexttodo.accent", "#123456");
-  store.commit([{ op: "prefs.set", holidays: false }]);
-  expect(localStorage.getItem("nexttodo.accent")).toBe("#123456");
-  store.commit([{ op: "prefs.set", accent: null }]);
-  expect(localStorage.getItem("nexttodo.accent")).toBeNull();
+test("this device keeps its look as it showed it, then its own whatever the account has", () => {
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  // Kept as the account's changed, and its plugin's theme as it could use it.
+  localStorage.setItem("nexttodo.accent", "pink");
+  localStorage.setItem("nexttodo.theme", "paper");
+  localStorage.setItem("nexttodo.pluginTheme", JSON.stringify({ plugin: "ink", theme: "night", base: "paper", light: {}, dark: {} }));
+  // Left from before the account had it: not what it shows.
+  localStorage.setItem("nexttodo.timeGrid", "off");
+  keepShown();
+  expect(look()).toEqual(["pink", "paper", JSON.stringify({ plugin: "ink", theme: "night" }), null, null]);
+  const { store } = following({ accent: "pink", theme: "paper", plugin_theme: { plugin: "ink", theme: "night" }, task_colors: false });
+  expect(look()).toEqual(["pink", "paper", JSON.stringify({ plugin: "ink", theme: "night" }), "on", "off"]);
+  store.commit([{ op: "prefs.set", accent: "blue", theme: null, time_grid: false }]);
+  expect(look()).toEqual(["pink", "paper", JSON.stringify({ plugin: "ink", theme: "night" }), "on", "off"]);
+});
+
+test("a plugin's theme it could not use as it updated is picked still, and one left since is not kept again", () => {
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  // The plugin turned off then: the base shown.
+  localStorage.setItem("nexttodo.theme", "paper");
+  keepShown();
+  following({ theme: "paper", plugin_theme: { plugin: "ink", theme: "night" } });
+  expect(look()).toEqual(["emerald", "paper", JSON.stringify({ plugin: "ink", theme: "night" }), "on", "on"]);
+
+  // One of NextTodo's own picked since; a window opening later keeps nothing again, even what an old one
+  // keeps as the account's changes.
+  keepLook({ theme: "glass", plugin_theme: null });
+  localStorage.setItem("nexttodo.pluginTheme", JSON.stringify({ plugin: "ink", theme: "night", base: "paper", light: {}, dark: {} }));
+  keepShown();
+  expect(look()).toEqual(["emerald", "glass", "null", "on", "on"]);
+  expect(localStorage.getItem("nexttodo.lookPluginColors")).toBeNull();
+
+  // On another theme then: not a plugin's on the account's.
+  localStorage.clear();
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  localStorage.setItem("nexttodo.theme", "glass");
+  keepShown();
+  following({ theme: "paper", plugin_theme: { plugin: "ink", theme: "night" } });
+  expect(look()).toEqual(["emerald", "glass", "null", "on", "on"]);
+});
+
+test("what this device set before the account's settings were known stays as it set it", () => {
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  const { known } = following(undefined);
+  // The time grid turned back on, and one of NextTodo's own themes picked.
+  keepLook({ time_grid: true, theme: "glass", plugin_theme: null });
+  known({ time_grid: false, theme: "plain", plugin_theme: { plugin: "ink", theme: "night" }, accent: "pink" });
+  expect(look()).toEqual(["pink", "glass", "null", "on", "on"]);
 });
 
 test("the account's time zone becomes this device's once caught up with the server, as the account has it then, once", () => {

@@ -7,7 +7,8 @@ import { app, desktopOs } from "./api/http";
 import { appIcon } from "./desktop";
 import { nearestPreset } from "./domain/accent";
 import { type AppIcon, type IconBase, NextTodo } from "./mobile";
-import { accent, onThemeChange } from "./theme";
+import { accent } from "./prefs";
+import { onThemeChange } from "./theme";
 
 const KEY = "nexttodo.app-icon";
 /** How long the accent stays before the icon follows it on iOS: a colour of the user's own being dragged

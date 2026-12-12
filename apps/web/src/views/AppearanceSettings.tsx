@@ -5,8 +5,8 @@ import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
 import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
-import { regionOf } from "../prefs";
-import { useBuiltIn, usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
+import { regionOf, useTaskColorsOn, useTimeGridOn } from "../prefs";
+import { useBuiltIn, usePrefs, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
@@ -37,7 +37,6 @@ import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
 import { Select, Seg, Swatch, Switch } from "../ui/controls";
-import { useTimeGridOn } from "./calendar";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
@@ -76,8 +75,8 @@ const ACCENTS: ["emerald" | Preset, string][] = [
   ["gray", tr("灰")],
 ];
 
-/** The last colour of the user's own dragged to, kept in the account a moment later: dragging makes one
- * change. Apart from the page, which may be left before then. */
+/** The last colour of the user's own dragged to, kept a moment later: dragging makes one change to the
+ * account. Apart from the page, which may be left before then. */
 let resting: number | undefined;
 
 export function Appearance() {
@@ -88,21 +87,19 @@ export function Appearance() {
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
-  const taskColors = prefs.task_colors !== false;
+  const taskColors = useTaskColorsOn();
   // Each plugin's settings, while it is on here (docs/design/plugins.md#内置插件).
   const [countdown, holidays, calendar] = [useBuiltIn("countdown"), useBuiltIn("holidays"), useBuiltIn("calendar")];
   const setPrefs = useSetPrefs();
+  const setLook = useSetLook();
   const setAccent = (accent: string) => {
     clearTimeout(resting);
-    setPrefs({ accent });
+    setLook({ accent });
   };
-  // Until the account's settings are known, saying why it cannot be set, rather than showing it.
-  const known = useView().board.snapshot.prefs !== undefined;
   const tune = (color: Hex) => {
-    if (!known) return setPrefs({ accent: color });
     tuneAccent(color);
     clearTimeout(resting);
-    resting = window.setTimeout(() => setPrefs({ accent: color }), 300);
+    resting = window.setTimeout(() => setLook({ accent: color }), 300);
   };
   const accent = useAccent();
   const dark = useDark();
@@ -128,7 +125,7 @@ export function Appearance() {
         value={look ? pickedKey(look) : theme}
         onValueChange={(v) => {
           const picked = pluginThemes.find((t) => pickedKey(t.look) === v)?.look;
-          setPrefs(picked ? { theme: picked.base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } } : { theme: v as Theme });
+          setLook(picked ? { theme: picked.base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } } : { theme: v as Theme, plugin_theme: null });
         }}
       >
         {THEMES.map(([t, name]) => (
@@ -185,7 +182,7 @@ export function Appearance() {
       {theme === "glass" && <GlassLook />}
       <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
-        <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
+        <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setLook({ task_colors: on })} />
         {countdown && (
           <Switch label={tr("所有事项显示倒数日")} sub={tr("关闭时仅开启倒数日的标签生效")} on={prefs.countdown_all === true} onChange={(on) => setPrefs({ countdown_all: on })} />
         )}
@@ -205,7 +202,7 @@ export function Appearance() {
         {holidays && (
           <Select<Region> look="row" label={tr("节假日")} items={HOLIDAYS} value={regionOf(prefs)} onChange={(r) => setPrefs({ holiday_region: r === "CN" ? null : r })} />
         )}
-        {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setPrefs({ time_grid: on })} />}
+        {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setLook({ time_grid: on })} />}
       </div>
     </>
   );

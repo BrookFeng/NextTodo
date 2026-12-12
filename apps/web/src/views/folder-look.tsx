@@ -57,7 +57,8 @@ import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { BLUE, FOLDER_COLORS, folderColor, hexOfColor } from "../domain/folder-color";
-import { useCommit, usePrefs, useUndo, useView } from "../session";
+import { useTaskColorsOn } from "../prefs";
+import { useCommit, useUndo, useView } from "../session";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
@@ -121,7 +122,7 @@ const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
  * the theme's. */
 export function useTaskColor(): (t: Task) => Hex | null {
   const { board } = useView();
-  const on = usePrefs().task_colors !== false;
+  const on = useTaskColorsOn();
   return (t) => (on ? folderColor(board, t.folder_id) : null);
 }
 

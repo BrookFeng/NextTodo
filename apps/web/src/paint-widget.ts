@@ -2,7 +2,8 @@
 // from its look (widget.ts) and the theme.
 
 import { nativePalettes, widgetColors } from "./domain/widget-look";
-import { accent, isDark, onThemeChange } from "./theme";
+import { accent } from "./prefs";
+import { isDark, onThemeChange } from "./theme";
 import { desktopLook, onLook } from "./widget";
 
 /** In the widget: its colours on the page, for styles/desktop.css, as chosen and as the theme is light or dark;

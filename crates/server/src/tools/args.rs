@@ -4,9 +4,9 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    Accent, AiPictures, AttachmentId, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor,
-    FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, SortBy, Tag,
-    TagGroup, Theme, TidyPrompts, Time, Title, WeekStart, Weekdays,
+    AiPictures, AttachmentId, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon,
+    KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, SortBy, Tag, TagGroup,
+    TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -505,15 +505,6 @@ pub struct StyleArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PluginThemeArg {
-    #[schemars(description = "插件的 ID 或名字")]
-    pub plugin: String,
-    #[schemars(description = "主题的 ID 或名字")]
-    pub theme: String,
-}
-
-#[derive(Clone, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
@@ -533,31 +524,14 @@ pub struct SetPrefsArgs {
         description = "事项设置仅有日期的截止时间或开始时间时默认附带的提醒，整体替换原有的：截止当天的时刻 \"09:00\"，提前几天的时刻 \"1d 20:00\"，整天的 \"1d\" 表示提前相应天数的 09:00；按开始时间的加 \"start \"，如 \"start 1d 20:00\"；null 或 [] 表示不附带；未提供则不修改"
     )]
     pub remind_dated: Option<Option<RemindText>>,
-    #[serde(default, deserialize_with = "nullable")]
-    #[schemars(
-        with = "Option<String>",
-        description = "主题色：预设的 emerald（默认）、lime、cyan、blue、indigo、purple、pink、gray，或自定义的 #rrggbb；null 恢复默认；未提供则不修改"
-    )]
-    pub accent: Option<Option<Accent>>,
-    #[schemars(
-        with = "Option<String>",
-        description = "主题，即整套界面的样式：default（默认）、plain（简洁）、paper（纸张）、glass（玻璃）；未提供则不修改"
-    )]
-    pub theme: Option<Theme>,
-    #[schemars(description = "插件的主题，plugins 列出各插件的主题；换回自带的主题用 theme；未提供则不修改")]
-    pub plugin_theme: Option<PluginThemeArg>,
     #[schemars(with = "Option<String>", description = "日历中一周的第一天：monday（默认）或 sunday；未提供则不修改")]
     pub week_start: Option<WeekStart>,
-    #[schemars(description = "日历中是否提供时间轴视图，默认 true")]
-    pub time_grid: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
         description = "节假日插件标出哪个地区的节假日，“每个法定工作日”重复也按该地区的放假计算：地区代码 CN（中国大陆，默认）、HK、MO、TW、SG、MY、JP、KR、TH、VN、ID、PH、IN、AE、US、CA、MX、BR、GB、IE、FR、DE、IT、ES、NL、CH、SE、RU、AU、NZ；null 恢复默认；未提供则不修改"
     )]
     pub holiday_region: Option<Option<Region>>,
-    #[schemars(description = "事项的勾选圆圈和日历中的事项块是否使用所在文件夹的颜色，默认 true")]
-    pub task_colors: Option<bool>,
     #[schemars(
         description = "倒数日插件启用时，所有事项行的截止时间都显示为剩余天数（“剩余 20 天”“逾期 3 天”），不只是开了倒数日的标签的，默认 false"
     )]

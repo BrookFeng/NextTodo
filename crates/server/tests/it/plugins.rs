@@ -167,23 +167,12 @@ async fn agents_install_list_turn_on_and_uninstall_plugins() {
 }
 
 #[tokio::test]
-async fn agents_pick_a_plugins_theme_and_go_back_to_one_of_nexttodos_own() {
+async fn agents_see_the_themes_a_plugin_adds() {
     let t = TestApp::new();
     let s = t.admin().await;
     t.ok(&s, "install", json!({ "data": BASE64.encode(forest()) })).await;
     let r = t.ok(&s, "plugins", json!({})).await;
     assert!(r["text"].as_str().unwrap().contains("主题：深林（forest）"), "{}", r["text"]);
-
-    let missing = json!({ "plugin_theme": { "plugin": "森林", "theme": "沙漠" } });
-    assert_eq!(t.tool(&s, "set_prefs", missing).await.status, StatusCode::NOT_FOUND);
-    let r = t.ok(&s, "set_prefs", json!({ "plugin_theme": { "plugin": "森林", "theme": "深林" } })).await;
-    assert!(r["text"].as_str().unwrap().contains("主题：深林（来自插件 file/forest，无法使用该主题的设备上显示为简洁）"), "{}", r["text"]);
-    let prefs = &t.snapshot(&s).await["prefs"];
-    assert_eq!((&prefs["theme"], &prefs["plugin_theme"]), (&json!("plain"), &json!({ "plugin": "file/forest", "theme": "forest" })));
-
-    t.ok(&s, "set_prefs", json!({ "theme": "paper" })).await;
-    let prefs = &t.snapshot(&s).await["prefs"];
-    assert_eq!((&prefs["theme"], &prefs["plugin_theme"]), (&json!("paper"), &Value::Null));
 }
 
 /// Pomodoro installed for `s`: its generation.

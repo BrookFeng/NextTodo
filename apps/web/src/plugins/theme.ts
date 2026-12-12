@@ -1,13 +1,14 @@
 // Plugins' themes on this device (docs/design/plugins.md#主题变量和组件): those of plugins installed, turned on here and
-// of an API this NextTodo has, while loading plugins isn't paused. The one picked in the account's settings
-// is kept for every page to load in, but those that find loading plugins paused (theme.ts).
+// of an API this NextTodo has, while loading plugins isn't paused. The one picked on this device is kept for
+// every page to load in, but those that find loading plugins paused (theme.ts).
 
 import { useEffect } from "react";
 import type { Localized } from "../api/types/Localized";
 import type { Board } from "../domain/board";
 import { keep } from "../kept";
+import { PLUGIN_THEME, usePluginThemePicked } from "../prefs";
 import { useView } from "../session";
-import { PLUGIN_THEME, type PluginLook } from "../theme";
+import type { PluginLook } from "../theme";
 import { onDevice } from "./here";
 import type { Paused } from "./safety";
 
@@ -24,14 +25,9 @@ export function themesHere(board: Board, paused: Paused): ThemeHere[] {
 /** Keeps the theme picked where it can be used here; none where it can't, for the base picked with it. */
 export function KeptPluginTheme() {
   const { board } = useView();
-  const prefs = board.snapshot.prefs;
-  const picked = prefs?.plugin_theme;
+  const picked = usePluginThemePicked();
   const look = picked && themesHere(board, null).find(({ look: l }) => l.plugin === picked.plugin && l.theme === picked.theme)?.look;
   const kept = look ? JSON.stringify(look) : null;
-  // Until the account's settings are known, as it was.
-  const known = !!prefs;
-  useEffect(() => {
-    if (known) keep(PLUGIN_THEME, kept);
-  }, [known, kept]);
+  useEffect(() => keep(PLUGIN_THEME, kept), [kept]);
   return null;
 }
