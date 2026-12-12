@@ -70,6 +70,15 @@ fn amount(minutes: u32) -> String {
     }
 }
 
+/// A device as the user knows it: `MacBook · 备注：办公室的电脑`.
+pub fn device(d: &Device) -> String {
+    let name = d.alias.as_ref().unwrap_or(&d.name).as_str().to_owned();
+    match &d.note {
+        Some(note) => tr!("{{name}} · 备注：{{note}}", name = name, note = note.as_str()),
+        None => name,
+    }
+}
+
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置), a line each, and as the
 /// `set_prefs` tool takes them, with the defaults of those not set.
 /// Built-in plugin `b`, on where `on` says, of the user's `devices`: “农历（lunar）：所有设备”.

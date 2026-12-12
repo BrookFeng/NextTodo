@@ -10,14 +10,15 @@ import type { SessionName } from "../api/types/SessionName";
 import type { TokenInfo } from "../api/types/TokenInfo";
 import type { User } from "../api/types/User";
 import { isoDate } from "../domain/dates";
-import { checkDeviceName, checkDisplayName } from "../domain/text";
-import { useSession, useUndo } from "../session";
+import { checkDisplayName } from "../domain/text";
+import { useCommit, useSession, useUndo, useView } from "../session";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
 import { addAccount } from "./accounts";
+import { edits, underName, useEditDevice } from "./device-edit";
 import { Action, Password } from "../ui/controls";
 import { tr } from "../i18n";
 
@@ -28,6 +29,18 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const { tokens: sessions, load, revoke } = useTokens("session", failed);
   const [password, setPassword] = useState(false);
   const { prompt } = useFeedback();
+  const edit = useEditDevice();
+  const commit = useCommit();
+  const { board } = useView();
+  const deviceOf = (t: TokenInfo) => board.snapshot.devices?.find((d) => d.id === t.device);
+  // What it was named as it signed in, which the device it is on may not be: “主机” on a computer others
+  // connect to (docs/local/lan.md).
+  const own = (t: TokenInfo) => t.default_name ?? t.name;
+  // As the user named the device, kept up to date: the sessions were read as the page opened.
+  const named = (t: TokenInfo) => {
+    const device = deviceOf(t);
+    return device ? (device.alias ?? own(t)) : t.name;
+  };
   const rename = async () => {
     const name = await prompt({ title: tr("修改显示名"), label: tr("显示名"), value: user.display_name, ok: tr("保存"), check: checkDisplayName });
     if (name === null) return;
@@ -39,20 +52,20 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
       failed(e);
     }
   };
-  // Its name as the user's other devices see it too, in the changes made on it and the privacy lock's list.
-  const nameDevice = async (t: TokenInfo) => {
-    const own = t.default_name ?? t.name;
-    const typed = await prompt({
-      title: tr("设备名称"),
-      label: tr("名称"),
-      value: t.name,
-      placeholder: own,
-      hint: tr("留空则用默认名称：{{name}}", { name: own }),
-      ok: tr("保存"),
-      check: checkDeviceName,
-    });
-    if (typed === null || typed === t.name) return;
-    const body: SessionName = { name: typed && typed !== own ? typed : null };
+  // Its name as the user's other devices see it too, in the changes made on it and the privacy lock's list,
+  // and its note: as the device on the list has them, which the session's name follows; a session with
+  // none, by name alone.
+  const editDevice = async (t: TokenInfo) => {
+    const device = deviceOf(t);
+    const typed = await edit({ name: named(t), own: own(t), ...(device && { note: device.note ?? "" }) });
+    if (!typed) return;
+    if (device) {
+      const ops = edits(device, typed);
+      if (ops.length) commit(ops);
+      return;
+    }
+    if ((typed.name ?? own(t)) === t.name) return;
+    const body: SessionName = { name: typed.name };
     await api("PATCH", `/tokens/${t.id}`, body).then(load, failed);
   };
   const now = new Date();
@@ -99,18 +112,21 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
       {user.local && <p className="group-note">{tr("这台设备连接的是电脑上的 NextTodo，备份和恢复在那台电脑上进行。")}</p>}
       <h2 className="group-title">{tr("已登录的设备")}</h2>
       <div className="group">
-        {sessions?.map((t) => (
-          <TokenRow
-            key={t.id}
-            icon={Monitor}
-            title={t.name}
-            sub={t.current ? tr("本机") : used(t, now)}
-            action={t.current ? undefined : [tr("退出"), () => revoke(t)]}
-            onOpen={() => void nameDevice(t)}
-          />
-        ))}
+        {sessions?.map((t) => {
+          const name = named(t);
+          return (
+            <TokenRow
+              key={t.id}
+              icon={Monitor}
+              title={name}
+              sub={underName(deviceOf(t)?.note, t.current ? tr("本机") : used(t, now))}
+              action={t.current ? undefined : [tr("退出"), () => revoke({ ...t, name })]}
+              onOpen={() => void editDevice(t)}
+            />
+          );
+        })}
       </div>
-      {!!sessions?.length && <p className="group-note">{tr("点按设备可修改其名称。")}</p>}
+      {!!sessions?.length && <p className="group-note">{tr("点按设备可修改名称和备注。")}</p>}
       {!user.local && <Backups />}
       {native && (
         <div className="group" style={{ marginTop: 24 }}>

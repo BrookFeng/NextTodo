@@ -79,6 +79,7 @@ const TABLES: &[(&str, Kept)] = &[
             ("locked", None),
             ("request", None),
             ("session_id", Some("NULL")),
+            ("note", None),
         ]),
     ),
     (
@@ -175,10 +176,13 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
     tx.execute_batch(
         "UPDATE main.users SET next_task_number = (SELECT next_task_number FROM s.users), prefs = (SELECT prefs FROM s.users);
          DELETE FROM main.devices WHERE id NOT IN (SELECT id FROM s.devices);
-         INSERT INTO main.devices (id, owner_id, name, app, kind, locked, request, pin, alias)
-           SELECT id, owner_id, name, app, kind, locked, request, pin, alias FROM s.devices WHERE true
+         INSERT INTO main.devices (id, owner_id, name, app, kind, locked, request, pin, alias, note)
+           SELECT id, owner_id, name, app, kind, locked, request, pin, alias, note FROM s.devices WHERE true
            ON CONFLICT (id) DO UPDATE SET owner_id = excluded.owner_id, name = excluded.name, app = excluded.app, kind = excluded.kind,
-             locked = excluded.locked, request = excluded.request, pin = excluded.pin, alias = excluded.alias;
+             locked = excluded.locked, request = excluded.request, pin = excluded.pin, alias = excluded.alias, note = excluded.note;
+         -- The sessions here named as their devices now are.
+         UPDATE main.tokens SET renamed = (SELECT d.alias FROM main.devices d WHERE d.session_id = tokens.id ORDER BY d.id LIMIT 1)
+           WHERE id IN (SELECT session_id FROM main.devices);
          DELETE FROM main.mutations WHERE id NOT IN (SELECT id FROM s.mutations);
          -- Those here keep their numbers, which the replies of tools name; the others are numbered on.
          INSERT INTO main.mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at, plugin)

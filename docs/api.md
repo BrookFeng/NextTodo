@@ -35,7 +35,7 @@
 | POST | `/me/channels/{kind}/test` | 往这种方式发一条测试消息 → 204；邮件发到验证过的邮箱，QQ 发到绑定的 QQ，别的发到 `target`，没有时 400，发不出去时 502，别的方式的 `message` 写明对方回复了什么。只能用会话 |
 | POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
 | POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
-| GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`；会话另有 `default_name`，登录时设备报的名称，改过名的 `name` 是改后的。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
+| GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`；会话另有 `default_name`，登录时设备报的名称，改过名的 `name` 是改后的；经它登记了[设备](data-model.md#devices)的另有 `device`，那台设备的 ID（几台时是第一台），备注在设备上。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
 | PATCH | `/tokens/{id}` | 给会话改名 `{name}`，`null` 或空白改回默认名称；不是会话时 400。只能用会话。经这个会话登记的[设备](design.md#远程锁定和解锁)跟着改名（`device.alias`）；设备没改成时会话改回原名，网盘没有回应、可能已改成时不改回 |
 | POST | `/tokens` | 生成 API 令牌：`{name, scope}` → `{token, secret}` |
 | POST | `/agent-codes` | 生成[接入码](design/agent-setup.md#接入码)：`{scope}` → `{code, expires_at}`，这个用户原来的作废。只能用会话 |
@@ -243,7 +243,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `plugin.set` | `plugin`、`generation`、`key`、`value` | 在装上的插件 `plugin` 的数据里把键 `key`（1 到 200 个字）设为 JSON 值 `value`，`null` 删掉这个键。`generation` 是写的时候插件的[数据的代](design/plugins.md#插件的数据)（包的 `generation`），不对的返回 409；没装返回 404；键和值合起来超过 1 MB 返回 400。不进改动记录，不能撤销 |
 | `plugin.badge` | `plugin`、`generation`、`task`、`badge` | 给看得到的事项 `task` 加插件 `plugin` 的小标签 `{text, color}`，`text` 1 到 8 个字、一行，`color` 是 `primary`、`error`、`warn`、`neutral`；`badge` 为 `null` 时去掉。`generation` 同 `plugin.set`。事项看不到返回 404。不进改动记录，不能撤销 |
 | `device.set` | `id`、`name`、`app`、`kind`、`pin?`、`locked`、`answered?` | App 或浏览器把自己写进[设备列表](data-model.md#devices)或更新：名称、哪种 App（`browser`、`desktop`、`android`、`ios`、`harmony`）、手机还是电脑（`phone`、`computer`）、开没开隐私锁（`pin`，不给是开了；较旧的服务端不认识它，所以开着时不给）、现在锁着没有；`answered` 是它回应的[锁定请求](design.md#远程锁定和解锁)的 `at`，列表里的请求还是那一个时去掉。旧版本的 App 不给 `app` 和 `kind`，给 `desktop`（是不是桌面 App），算作网页或桌面 App、电脑。不进改动记录，不能撤销 |
-| `device.alias` | `id`、`alias` | 给列表里的设备起名 `alias`，`null` 改回它自己的名称；在[已登录的设备](ui/settings.md)里给会话改名时，服务端对它登记过的设备发出。设备不在列表里返回 404。不进改动记录，不能撤销 |
+| `device.alias` | `id`、`alias` | 给列表里的设备起名 `alias`，`null` 改回它自己的名称；在[已登录的设备](ui/settings.md)里给会话改名时，服务端对它登记过的设备发出；反过来，它登记时用的会话跟着改名，两处的名字一样。设备不在列表里返回 404。不进改动记录，不能撤销 |
+| `device.note` | `id`、`note` | 给列表里的设备写备注 `note`（1–100 字），`null` 去掉。设备不在列表里返回 404。不进改动记录，不能撤销 |
 | `device.request` | `id`、`lock`、`by`、`at` | 请另一台设备锁定（`lock` 为 true）或解锁，`by` 是请求方的名称，`at` 是点的时间（毫秒），在待发队列里等过的也是。设备不在列表里返回 404。同上 |
 | `device.remove` | `id` | 从列表去掉一台设备，已经不在的什么也不做。同上 |
 | `undo` | `mutation` | 撤销一个改动：按相反顺序把它的变化恢复回去，恢复时同样要通过所有规则。要改回去的东西已经不存在的跳过；要恢复的事项或文件夹原来所在的文件夹、要恢复的依赖连着的事项已经被删除时，整个撤销不生效 |
@@ -272,7 +273,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
   { "kind": "dependency", "before": null, "after": { "before": "…", "after": "…", "created_at": … } } ]
 ```
 
-`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?}`，`package` 是装上的插件的包，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value}`；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color}`，事项删掉时随之删除；只有加它的用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名的人（修改）。
+`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?}`，`package` 是装上的插件的包，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value}`；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color}`，事项删掉时随之删除；只有加它的用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, note?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它，`note` 是用户写的备注；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名的人（修改）。
 
 每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, plugin, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”，每天[检查插件的更新](design/plugins.md#安装和更新)是“自动更新”），`plugin` 是做这个改动的插件 ID，不是插件做的为空。
 

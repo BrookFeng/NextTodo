@@ -81,8 +81,8 @@ interface Choose {
   options: string[];
 }
 
-interface Prompt {
-  title: string;
+/** A field of a dialog asking for text. */
+interface Field {
   label: string;
   value?: string;
   placeholder?: string;
@@ -90,9 +90,20 @@ interface Prompt {
   select?: number;
   /** A line under the input, saying more of what happens. */
   hint?: string;
-  ok: string;
   /** Cleans the input or says what is wrong with it. */
   check: (s: string) => Checked;
+}
+
+interface Prompt extends Field {
+  title: string;
+  ok: string;
+}
+
+/** A dialog asking for several texts at once. */
+interface Prompts {
+  title: string;
+  fields: Field[];
+  ok: string;
 }
 
 interface Feedback {
@@ -104,6 +115,8 @@ interface Feedback {
   /** Which of the options, by index; `null` when cancelled. */
   choose(c: Choose): Promise<number | null>;
   prompt(p: Prompt): Promise<string | null>;
+  /** Likewise several, answered together: in the order of the fields. */
+  prompts(p: Prompts): Promise<string[] | null>;
 }
 
 const FeedbackContext = createContext<Feedback>(null!);
@@ -113,7 +126,7 @@ export const useFeedback = () => useContext(FeedbackContext);
 type Open =
   | (Confirm & { kind: "confirm"; resolve(ok: boolean): void })
   | (Choose & { kind: "choose"; resolve(chosen: number | null): void })
-  | (Prompt & { kind: "prompt"; resolve(value: string | null): void });
+  | (Prompts & { kind: "prompt"; resolve(values: string[] | null): void });
 
 /** `outside`: the app has been opened from outside, to quick add or to a task. */
 export function FeedbackProvider({ outside, children }: { outside: boolean; children: ReactNode }) {
@@ -123,8 +136,15 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   const cancel = useRef<() => void>(undefined);
   /** `outside` as last seen: a dialog asked for meanwhile is answered as cancelled at once. */
   const away = useRef(outside);
-  const feedback = useMemo<Feedback>(
-    () => ({
+  const feedback = useMemo<Feedback>(() => {
+    const prompts = (p: Prompts) =>
+      new Promise<string[] | null>((resolve) => {
+        cancel.current?.();
+        if (away.current) return resolve(null);
+        cancel.current = () => resolve(null);
+        setOpen({ ...p, kind: "prompt", resolve });
+      });
+    return {
       snack(s) {
         const shown = typeof s === "string" ? { text: s } : s;
         if (shown.action === tr("撤销") && !shown.news && localStorage.getItem(UNDO_SNACKS) === "off") return;
@@ -148,16 +168,10 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
           cancel.current = () => resolve(null);
           setOpen({ ...c, kind: "choose", resolve });
         }),
-      prompt: (p) =>
-        new Promise((resolve) => {
-          cancel.current?.();
-          if (away.current) return resolve(null);
-          cancel.current = () => resolve(null);
-          setOpen({ ...p, kind: "prompt", resolve });
-        }),
-    }),
-    [],
-  );
+      prompt: (p) => prompts({ title: p.title, fields: [p], ok: p.ok }).then((values) => values?.[0] ?? null),
+      prompts,
+    };
+  }, []);
   // Opened from outside, the dialog makes way, as cancelled. It leaves in this very render, so that
   // its focus trap does not keep the focus from where it has gone, such as to quick add.
   if (outside && open) setOpen(null);
@@ -180,7 +194,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
       {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
-      {open?.kind === "prompt" && <PromptDialog {...open} close={(value) => (setOpen(null), open.resolve(value))} />}
+      {open?.kind === "prompt" && <PromptDialog {...open} close={(values) => (setOpen(null), open.resolve(values))} />}
     </FeedbackContext>
   );
 }
@@ -379,30 +393,32 @@ function ChooseDialog({ title, body, options, close }: Choose & { close(chosen: 
   );
 }
 
-function PromptDialog({ title, label, value = "", placeholder, select, hint, ok, check, close }: Prompt & { close(value: string | null): void }) {
-  const [text, setText] = useState(value);
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState("");
+function PromptDialog({ title, fields, ok, close }: Prompts & { close(values: string[] | null): void }) {
+  const [texts, setTexts] = useState(() => fields.map((f) => f.value ?? ""));
+  const [errors, setErrors] = useState<string[]>([]);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const c = check(text);
-    if (c.ok) close(c.value);
-    else setError(c.error);
+    const checked = fields.map((f, i) => f.check(texts[i]));
+    const values = checked.flatMap((c) => (c.ok ? [c.value] : []));
+    if (values.length === fields.length) close(values);
+    else setErrors(checked.map((c) => (c.ok ? "" : c.error)));
   };
   return (
     <DialogFrame title={title} close={() => close(null)}>
       <form onSubmit={submit}>
-        <label className={`field${error ? " error" : ""}`}>
-          {label}
-          <input
-            ref={input}
-            autoFocus
-            // Taking the focus untouched, also back from a menu that opened the dialog and closed behind
-            // it, the part is selected; after the dialog's own selecting it all, which comes next.
-            onFocus={() => select !== undefined && text === value && queueMicrotask(() => input.current?.setSelectionRange(0, select))}
-            value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setError(""))} />
-          {error ? <span className="hint error-text">{error}</span> : hint && <span className="hint">{hint}</span>}
-        </label>
+        {fields.map((f, i) => (
+          <FieldInput
+            key={f.label}
+            {...f}
+            first={i === 0}
+            text={texts[i]}
+            error={errors[i] ?? ""}
+            onText={(t) => {
+              setTexts(texts.map((was, j) => (j === i ? t : was)));
+              setErrors([]);
+            }}
+          />
+        ))}
         <div className="dialog-actions">
           <button type="button" className="text-btn" onClick={() => close(null)}>
             {tr("取消")}
@@ -411,6 +427,23 @@ function PromptDialog({ title, label, value = "", placeholder, select, hint, ok,
         </div>
       </form>
     </DialogFrame>
+  );
+}
+
+function FieldInput({ label, value = "", placeholder, select, hint, first, text, error, onText }: Omit<Field, "check"> & { first: boolean; text: string; error: string; onText(t: string): void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <label className={`field${error ? " error" : ""}`}>
+      {label}
+      <input
+        ref={input}
+        autoFocus={first}
+        // Taking the focus untouched, also back from a menu that opened the dialog and closed behind
+        // it, the part is selected; after the dialog's own selecting it all, which comes next.
+        onFocus={() => select !== undefined && text === value && queueMicrotask(() => input.current?.setSelectionRange(0, select))}
+        value={text} placeholder={placeholder} onChange={(e) => onText(e.target.value)} />
+      {error ? <span className="hint error-text">{error}</span> : hint && <span className="hint">{hint}</span>}
+    </label>
   );
 }
 

@@ -670,10 +670,10 @@ pub fn delete_job(c: &Connection, id: AiJobId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-const DEVICE_COLUMNS: &str = "id, name, app, kind, pin, alias, locked, request";
+const DEVICE_COLUMNS: &str = "id, name, app, kind, pin, alias, note, locked, request";
 
 fn device_row(r: &Row) -> rusqlite::Result<Device> {
-    let request: Option<String> = r.get(7)?;
+    let request: Option<String> = r.get(8)?;
     Ok(Device {
         id: r.get(0)?,
         name: r.get(1)?,
@@ -681,11 +681,12 @@ fn device_row(r: &Row) -> rusqlite::Result<Device> {
         kind: r.get(3)?,
         pin: r.get(4)?,
         alias: r.get(5)?,
-        locked: r.get(6)?,
+        note: r.get(6)?,
+        locked: r.get(7)?,
         request: request
             .map(|j| serde_json::from_str(&j))
             .transpose()
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, Box::new(e)))?,
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Text, Box::new(e)))?,
     })
 }
 
@@ -704,8 +705,8 @@ pub fn device_id_taken(c: &Connection, id: DeviceId) -> rusqlite::Result<bool> {
 pub fn put_device(c: &Connection, owner: &str, d: &Device) -> rusqlite::Result<()> {
     c.execute(
         &format!(
-            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT (id) DO UPDATE SET name = ?3, app = ?4, kind = ?5, pin = ?6, alias = ?7, locked = ?8, request = ?9"
+            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT (id) DO UPDATE SET name = ?3, app = ?4, kind = ?5, pin = ?6, alias = ?7, note = ?8, locked = ?9, request = ?10"
         ),
         params![
             owner,
@@ -715,6 +716,7 @@ pub fn put_device(c: &Connection, owner: &str, d: &Device) -> rusqlite::Result<(
             d.kind,
             d.pin,
             d.alias,
+            d.note,
             d.locked,
             d.request.as_ref().map(|r| serde_json::to_string(r).expect("plain data"))
         ],

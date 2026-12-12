@@ -115,3 +115,40 @@ async fn a_device_without_the_privacy_lock_locks_for_its_password_to_unlock() {
     t.ok(&alice, "lock", json!({ "device": "Chrome · macOS" })).await;
     assert_eq!(t.snapshot(&alice).await["devices"][0]["request"]["lock"], json!(true));
 }
+
+#[tokio::test]
+async fn a_device_named_and_noted_from_elsewhere_goes_by_that_among_the_signed_in_ones_too() {
+    let t = TestApp::new();
+    t.admin().await;
+    let login = json!({ "username": "alice", "password": "correct horse", "device": "Chrome · macOS" });
+    let alice = t.call("POST", "/auth/login", None, Some(login)).await.body["secret"].as_str().unwrap().to_owned();
+    let device = id();
+    let set = json!([{ "op": "device.set", "id": device, "name": "Chrome · macOS", "desktop": false, "pin": false, "locked": false }]);
+    t.mutate(&alice, set.clone()).await;
+    let session = || async {
+        let all = t.call("GET", "/tokens", Some(&alice), None).await.body;
+        all.as_array().unwrap().iter().find(|s| s["current"] == json!(true)).unwrap().clone()
+    };
+    assert_eq!(session().await["device"], json!(device));
+    let listed = || async { text(&t.ok(&alice, "devices", json!({})).await).to_owned() };
+
+    let token = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "Claude", "scope": "write" }))).await.body["secret"].clone();
+    let token = token.as_str().unwrap();
+    let edited = t.ok(token, "device", json!({ "device": "Chrome · macOS", "name": "公司电脑", "note": "三楼左手边" })).await;
+    assert_eq!(text(&edited), "设备已修改：公司电脑 · 备注：三楼左手边");
+    assert_eq!(listed().await, format!("公司电脑 · 备注：三楼左手边 · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
+    assert_eq!(session().await["name"], json!("公司电脑"));
+    // Saying its own name again, the device keeps both.
+    t.mutate(&alice, set).await;
+    assert_eq!(listed().await, format!("公司电脑 · 备注：三楼左手边 · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
+    assert_eq!(t.ok(&alice, "log", json!({})).await["data"], json!([]), "no change to undo");
+
+    // Asked to lock meanwhile, a note written is no lock asked.
+    t.ok(token, "lock", json!({ "device": device })).await;
+    assert_eq!(text(&t.ok(token, "device", json!({ "device": device, "note": "四楼" })).await), "设备已修改：公司电脑 · 备注：四楼");
+    t.ok(token, "device", json!({ "device": device, "name": null, "note": null })).await;
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 正在锁定，等待该设备联网 · {device}"));
+    assert_eq!(session().await["name"], json!("Chrome · macOS"));
+    let r = t.tool(token, "device", json!({ "device": device })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("name 和 note 至少指定一个")));
+}

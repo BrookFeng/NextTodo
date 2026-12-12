@@ -7,9 +7,9 @@ use ts_rs::TS;
 use crate::holidays::Region;
 use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
-    DeviceName, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone,
-    Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId, Remind, RemindAt, Role,
-    SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
+    DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind,
+    JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId, Remind,
+    RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -526,6 +526,13 @@ pub enum Op {
         id: DeviceId,
         #[schemars(transform = or_null)]
         alias: Option<DeviceName>,
+    },
+    /// Writes what tells a device from the others, or with none, takes it away.
+    #[serde(rename = "device.note")]
+    DeviceNote {
+        id: DeviceId,
+        #[schemars(transform = or_null)]
+        note: Option<DeviceNote>,
     },
     /// Takes a device off the list, should it be there: signed out, or the device gone.
     #[serde(rename = "device.remove")]

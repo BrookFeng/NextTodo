@@ -239,6 +239,17 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let value: Value = serde_json::from_str(&value).map_err(|e| anyhow!(tr!("值不是有效的 JSON：{{e}}", e = e)))?;
             write("plugin_set", json!({ "plugin": plugin, "key": key, "value": value }), j)
         }
+        Command::Device(DeviceArgs { device, name, no_name, note, no_note }) => {
+            let mut args = json!({ "device": device });
+            for (key, value, clear) in [("name", name, no_name), ("note", note, no_note)] {
+                if clear {
+                    args[key] = Value::Null;
+                } else if let Some(v) = value {
+                    args[key] = v.into();
+                }
+            }
+            write("device", args, j)
+        }
         Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
         Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)

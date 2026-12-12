@@ -613,6 +613,7 @@ impl Cx<'_> {
                     Some(d) if store::device_session(self.c, *id)?.as_deref() == Some(self.token) => d.alias.clone(),
                     _ => store::session_name(self.c, self.token)?,
                 };
+                let note = before.as_ref().and_then(|d| d.note.clone());
                 self.set_device(
                     before,
                     Device {
@@ -622,6 +623,7 @@ impl Cx<'_> {
                         kind: DeviceKind::said(*kind),
                         pin: *pin,
                         alias,
+                        note,
                         locked: *locked,
                         request,
                     },
@@ -630,7 +632,15 @@ impl Cx<'_> {
             }
             Op::DeviceAlias { id, alias } => {
                 let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
+                // Named the same in the devices signed in, as the session it registered through.
+                if let Some(session) = store::device_session(self.c, *id)? {
+                    store::rename_session(self.c, &session, alias.as_ref())?;
+                }
                 self.set_device(Some(before.clone()), Device { alias: alias.clone(), ..before })
+            }
+            Op::DeviceNote { id, note } => {
+                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
+                self.set_device(Some(before.clone()), Device { note: note.clone(), ..before })
             }
             Op::DeviceRequest { id, lock, by, at } => {
                 let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;

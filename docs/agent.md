@@ -46,7 +46,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `jobs` | `jobs` | | [AI 整理](ai.md)的请求：等待、整理中和失败的，失败的带原因，以及建议待用户确认的整理文件夹；整理完的请求已经变成事项，不在这里 |
 | `plugins` | `plugins` | | 用户的[插件](design/plugins.md)：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、日历订阅、邮件和推送，和装上的插件（名称、版本，加的主题，能退回的上一个版本，要更多权限、等用户同意的新版本，在停用名单上的原因），各自的 ID 和在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；删除了、留着数据的插件的 ID；隐私锁和写入系统日历只能在那台设备上开关 |
 | `plugin_data` | `plugin-data <插件>` | `plugin` | 插件保存的数据：每个键及其 JSON 值；删除了、留着数据的插件用它的 ID |
-| `devices` | `devices` | | 用户的设备：名称、手机还是电脑、哪种 App、ID。网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)，另写开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等待该设备联网”，2 分钟内的解锁请求写“正在解锁”。手机有自己的锁屏，锁它报错 |
+| `devices` | `devices` | | 用户的设备：名称（有备注的后面写“备注：…”）、手机还是电脑、哪种 App、ID。网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)，另写开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等待该设备联网”，2 分钟内的解锁请求写“正在解锁”。手机有自己的锁屏，锁它报错 |
 | `ai_usage` | `usage [--days 天数] [--kind 种类] [--model 模型] [--before ID]` | `days?`、`kind?`、`model?`、`before?` | AI 整理调用模型的[用量](ai.md#用量)：近几天（默认 30，最多 90）的合计，和每次调用的种类、模型、token 数、用时和速度，新的在前，一次 50 条；`kind` 是 `organize`、`tidy` 或 `test`，`before` 只列这个 ID 之前的，用来往后翻 |
 | `attachment` | `download <附件 ID> [-o 路径]` | `id` | 读一个[附件](design/attachments.md)：PNG、JPEG、WebP、GIF 图片（5 MB 以内）在 MCP 里作为图片返回，agent 能直接看；UTF-8 的文本文件（`text/` 开头的和 JSON，1 MB 以内）返回内容；其他文件只给名称、类型和大小。命令行的 `download` 不经过这个工具，直接下载文件，存到 `-o` 给的文件或目录，不给时存到当前目录；存到目录时用附件的名称（按[桌面 App](desktop.md#附件)的规则改成能用的文件名）。已有同名文件时报错，不覆盖 |
 | `attachments` | `attachments [文件夹] [--name 关键词] [--limit 条数]` | `folder?`、`name?`、`limit?` | 文件夹（含子文件夹，不给时是看得到的全部）里事项的[附件](design/attachments.md)，完成、放弃了的事项也算，按添加的时间从新到旧：ID、名称、类型、大小、添加时间、所在事项的编号和标题；给了 `name` 只列名称里包含它的（不区分大小写）。同[附件页](ui/attachments.md#附件页) |
@@ -78,6 +78,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `rollback` | `rollback <插件>` | `plugin` | 把插件[退回上一个版本](design/plugins.md#安装和更新)：`plugin` 是 `plugins` 里的 ID 或名称；它的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本。只有更新过、留着上一个版本的能退回。退回前要向用户说明，经用户同意。不进改动记录，不能撤销 |
 | `uninstall` | `uninstall <插件> [--keep-data]` | `plugin`、`keep_data?` | 删掉装上的插件和它的小标签，`plugin` 是 `plugins` 里的 ID 或名称；它的数据一起删掉，`keep_data` 时留着，重新安装后接着用；删除了、留着数据的用 ID 再删一次就删掉数据。内置插件不能删，用 `enable` 停用。不进改动记录，不能撤销 |
 | `plugin_set` | `plugin-set <插件> <键> <JSON 值>` | `plugin`、`key`、`value` | 写装上的插件自己的[数据](design/plugins.md#插件的数据)，同插件里的 `nt.storage.set`：`value` 是任意 JSON，`null` 删掉这个键；每个插件最多 1 MB。先用 `plugin_data` 看它怎么存的。不进改动记录，不能撤销 |
+| `device` | `device <设备> [--name 名称 \| --no-name] [--note 备注 \| --no-note]` | `device`、`name?`、`note?` | 改一台设备的名称或备注，`device` 同 `lock` 的。`name` 是新名称，`null` 改回设备自己报的名称；`note` 是备注（最多 100 字，如“办公室的电脑”），`null` 去掉；至少给一个。改了名的，经它登录的会话在已登录的设备里也是这个名字。不进改动记录，不能撤销 |
 | `lock` | `lock <设备> [--unlock]` | `device`、`unlock?` | [远程锁定或解锁](design.md#远程锁定和解锁)一台设备，`device` 是 `devices` 里写的名称（起了名的是起的名）或 ID，同名的几台用 ID。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。锁屏上写的请求方是令牌名，用本人登录的命令行（如本机模式）写“命令行”。不进改动记录，不能撤销 |
 | `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
 
@@ -199,11 +200,11 @@ $ nexttodo graph 工作
 | `prefs` | `{language, remind_timed, remind_dated, accent, theme, plugin_theme, week_start, time_grid, holiday_region, task_colors, countdown_all, keep_done, keep_chains, add_to, new_tasks, hidden_from_next, calendar_only_mine, tidy_prompts, tag_styles, filters, ai_pictures}`，写法同 `set_prefs`，没设的是默认值；`plugin_theme` 是在用的插件的主题 `{plugin, theme}`，没有或插件已删时为 `null`；`tag_styles` 是 `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`filters` 是 `[{name, folders, tags}]`，`folders` 是路径；`add_to` 是文件夹路径，不固定时为 `null`；固定的文件夹删了或退出了共享时也是 `null`，另有 `add_to_gone: true` |
 | `jobs` | `[{id, kind, start, folder, state, updated_at}]`，`kind` 是 `organize` 或 `tidy`，`start` 是原文开头，`state` 是 `waiting`、`running`、`failed`、`ready`，失败的另有 `error` |
 | `plugins` | `[{id, name, on}]`，`on` 是 `all`、`phones`、`computers`、`none` 或设备 ID 的列表；装上的插件另有 `version`、`description`、`permissions`、`network`、`screens`，同 [`plugin.json`](design/plugins.md#插件包)，和 `themes`（加的主题 `[{id, name}]`）、`previous`（能退回的上一个版本）、`pending`（要更多权限、等用户同意的新版本）、`blocked`（在停用名单上的原因），没有时不写 |
-| `devices` | `[{id, name, app, kind, pin, alias?, locked, request?}]`，`alias` 是用户在已登录的设备里起的名字（文字里写它），`app` 是哪种 App，`kind` 是手机还是电脑，`pin` 是开了隐私锁（没开的锁上后用账号密码解锁），`request` 是还没回应的请求 `{lock, by, at}`：锁定还是解锁、请求方、请求的时间（毫秒） |
+| `devices` | `[{id, name, app, kind, pin, alias?, note?, locked, request?}]`，`alias` 是用户给它起的名字（文字里写它），`note` 是备注，`app` 是哪种 App，`kind` 是手机还是电脑，`pin` 是开了隐私锁（没开的锁上后用账号密码解锁），`request` 是还没回应的请求 `{lock, by, at}`：锁定还是解锁、请求方、请求的时间（毫秒） |
 | `ai_usage` | 同接口 `GET /ai/usage` 的回复，见[用量](ai.md#用量) |
 | `sync` | `{syncing, done, synced_at}`：`syncing` 是在不在借网盘同步，为 false 时没有另外两项；`done` 是这次在 15 秒内同步完没有；`synced_at` 是上次同步完的时间，毫秒 |
 | 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；完成事项后有事项因此可做时另有 `unlocked: [事项]` |
-| `lock` | `{batch, device}`，`device` 同 `devices` 的一项 |
+| `device`、`lock` | `{batch, device}`，`device` 同 `devices` 的一项 |
 | `attach`（命令行） | 每个文件一项写操作的数据，按给出的顺序组成一个数组；中途失败时只列已经加上的，再报错，退出码为 1 |
 | `download`（命令行） | `{id, name, path}`：附件 ID、附件的名称、实际存到的路径 |
 

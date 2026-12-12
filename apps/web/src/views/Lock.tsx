@@ -1,6 +1,6 @@
 // The privacy lock's screen, and its page of the settings (docs/ui/lock.md).
 
-import { ChevronRight, Globe, Monitor, Trash2 } from "lucide-react";
+import { ChevronRight, Globe, Monitor, Pencil, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api, app, phoneApp } from "../api/http";
 import type { Device } from "../api/types/Device";
@@ -32,6 +32,7 @@ import { Copyable, Password, Select, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
+import { edits, underName, useEditDevice } from "./device-edit";
 import { tr } from "../i18n";
 
 /** Takes the place of the app, in every window, while it is locked; `password`, whether the user has
@@ -407,6 +408,12 @@ function OtherDevices() {
     const op = await requestOf(d, board.snapshot.devices?.find((x) => x.id === me));
     if (commit([op]) && !op.lock) asked.current.add(op.at);
   };
+  const edit = useEditDevice();
+  const rename = async (d: Device) => {
+    const typed = await edit({ name: shownName(d), own: d.name, note: d.note ?? "" });
+    const ops = typed ? edits(d, typed) : [];
+    if (ops.length) commit(ops);
+  };
   const remove = async (d: Device) => {
     if (await confirm({ title: tr("移除“{{device}}”？", { device: shownName(d) }), body: tr("如该设备仍处于登录状态，联网后将重新出现。"), ok: tr("移除"), danger: true })) {
       commit([{ op: "device.remove", id: d.id }]);
@@ -422,14 +429,21 @@ function OtherDevices() {
           return (
             <div key={d.id} className="row prop-split">
               <div className="row-inner">
-                <MenuButton className="prop-main" align="start" items={[{ icon: Trash2, label: tr("从列表移除"), danger: true, onSelect: () => void remove(d) }]}>
+                <MenuButton
+                  className="prop-main"
+                  align="start"
+                  items={[
+                    { icon: Pencil, label: tr("编辑"), onSelect: () => void rename(d) },
+                    { icon: Trash2, label: tr("从列表移除"), danger: true, onSelect: () => void remove(d) },
+                  ]}
+                >
                   <span className="token-ic">
                     <Icon of={d.app === "desktop" ? Monitor : Globe} size={18} />
                   </span>
                   <span className="folder-main">
                     <span className="full">{shownName(d)}</span>
-                    <span className="folder-sub">
-                      {r ? (r.lock ? tr("正在锁定…") : tr("正在解锁…")) : d.locked ? tr("已锁定") : d.pin === false ? tr("未设隐私锁") : tr("未锁定")}
+                    <span className="folder-sub full">
+                      {underName(d.note, r ? (r.lock ? tr("正在锁定…") : tr("正在解锁…")) : d.locked ? tr("已锁定") : d.pin === false ? tr("未设隐私锁") : tr("未锁定"))}
                     </span>
                   </span>
                 </MenuButton>

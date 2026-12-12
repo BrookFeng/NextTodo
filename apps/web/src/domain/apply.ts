@@ -680,7 +680,7 @@ class Applier {
         const request = was?.request?.at === op.answered ? undefined : was?.request;
         // As `DeviceApp::said` and `DeviceKind::said`: an older app says only whether it is the desktop app.
         const [app, kind] = [op.app ?? (op.desktop ? "desktop" : "browser"), op.kind ?? "computer"];
-        this.setDevice(was, { id: op.id, name: op.name, app, kind, pin: op.pin !== false, ...(was?.alias && { alias: was.alias }), locked: op.locked, ...(request && { request }) });
+        this.setDevice(was, { id: op.id, name: op.name, app, kind, pin: op.pin !== false, ...(was?.alias && { alias: was.alias }), ...(was?.note && { note: was.note }), locked: op.locked, ...(request && { request }) });
         return;
       }
       case "device.request": {
@@ -695,6 +695,13 @@ class Applier {
         if (!was) throw new Rejected("not_found", tr("这台设备已不在列表中"));
         const { alias: _, ...own } = was;
         this.setDevice(was, op.alias ? { ...own, alias: op.alias } : own);
+        return;
+      }
+      case "device.note": {
+        const was = this.devices().get(op.id);
+        if (!was) throw new Rejected("not_found", tr("这台设备已不在列表中"));
+        const { note: _, ...rest } = was;
+        this.setDevice(was, op.note ? { ...rest, note: op.note } : rest);
         return;
       }
       case "device.remove": {

@@ -3,6 +3,7 @@ import type { DeviceApp } from "./DeviceApp.js";
 import type { DeviceId } from "./DeviceId.js";
 import type { DeviceKind } from "./DeviceKind.js";
 import type { DeviceName } from "./DeviceName.js";
+import type { DeviceNote } from "./DeviceNote.js";
 import type { LockRequest } from "./LockRequest.js";
 
 /**
@@ -20,7 +21,7 @@ pin?: boolean,
  * The name the user gave it among the devices signed in, shown in place of `name`, which is the
  * device's own; apart, for a device that says its own again not to find itself renamed.
  */
-alias?: DeviceName, locked: boolean, 
+alias?: DeviceName, note?: DeviceNote, locked: boolean, 
 /**
  * Asked of it from another device, until it has done that or let it go.
  */

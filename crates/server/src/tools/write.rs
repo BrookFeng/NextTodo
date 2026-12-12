@@ -21,9 +21,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs,
-    EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText,
-    RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
+    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs, DoneWhen, DropArgs,
+    EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs,
+    RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
     UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
@@ -174,14 +174,22 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
         lines.extend(text::prefs(after, b).0);
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
     }
-    if let [Effect::Device(Change::Updated { after, .. })] = effects
+    if let [Effect::Device(Change::Updated { before, after })] = effects
         && let Some(r) = &after.request
+        && before.request != after.request
     {
         lines.push(if r.lock {
             tr!("已请求锁定 {{device}}，该设备联网后将锁定", device = after.name.as_str())
         } else {
             tr!("已请求解锁 {{device}}，该设备须在 2 分钟内联网才会解锁，超时作废", device = after.name.as_str())
         });
+        return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
+    }
+    // Named, or a note written: as it is now.
+    if let Some(Effect::Device(Change::Updated { after, .. })) = effects.last()
+        && effects.iter().all(|e| matches!(e, Effect::Device(_)))
+    {
+        lines.push(tr!("设备已修改：{{device}}", device = text::device(after)));
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
     }
     // Where plugins are on and what they keep, which is not undone either: as it is now.
@@ -262,7 +270,10 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
     }
-    if let Some(batch) = batch {
+    // One that changed nothing has nothing to undo.
+    if let Some(batch) = batch
+        && !effects.is_empty()
+    {
         lines.push(tr!("批次 {{batch}}，可撤销", batch = batch));
     }
     Output { text: lines.join("\n"), data }
@@ -1482,6 +1493,17 @@ pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {
         (false, _) => people(b, &a.users)?,
     };
     Ok(users.into_iter().map(|user_id| Op::ShareRemove { folder_id, user_id }).collect::<Vec<_>>().into())
+}
+
+/// Names a device of the user's, or by its own name again, and writes or takes away its note.
+pub fn device(w: &WriteCx, a: DeviceArgs) -> Result<Write, ApiError> {
+    let id = device_named(&store::devices(w.c, w.user)?, &a.device, "device")?;
+    let ops: Vec<_> =
+        [a.name.map(|alias| Op::DeviceAlias { id, alias }), a.note.map(|note| Op::DeviceNote { id, note })].into_iter().flatten().collect();
+    if ops.is_empty() {
+        return Err(ApiError::invalid(tr!("name 和 note 至少指定一个"), None));
+    }
+    Ok(ops.into())
 }
 
 /// Asks a device of the user's to lock or unlock, from the agent by its token's name, or from the

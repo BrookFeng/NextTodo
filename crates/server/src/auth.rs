@@ -11,7 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{DeviceName, Language, MutationId, line};
+use nexttodo_core::model::{DeviceId, DeviceName, Language, MutationId, line};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
@@ -724,6 +724,10 @@ pub struct TokenInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     default_name: Option<String>,
+    /// A session's device on the list, the first of them should there be more, whose note it shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    device: Option<DeviceId>,
     scope: Scope,
     created_at: i64,
     last_used_at: Option<i64>,
@@ -736,7 +740,9 @@ pub async fn list_tokens(State(st): State<AppState>, auth: Auth) -> Result<Json<
     st.db
         .call(move |c| {
             let mut stmt = c.prepare(
-                "SELECT id, kind, name, scope, created_at, last_used_at, renamed FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC",
+                "SELECT id, kind, name, scope, created_at, last_used_at, renamed,
+                   (SELECT d.id FROM devices d WHERE d.session_id = tokens.id ORDER BY d.id LIMIT 1)
+                 FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC",
             )?;
             let tokens = stmt.query_map([&auth.user_id], |r| {
                 let (id, kind, name): (String, TokenKind, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
@@ -754,6 +760,7 @@ pub async fn list_tokens(State(st): State<AppState>, auth: Auth) -> Result<Json<
                     kind,
                     name,
                     default_name,
+                    device: r.get(7)?,
                     scope: r.get(3)?,
                     created_at: r.get(4)?,
                     last_used_at: r.get(5)?,
@@ -812,7 +819,7 @@ fn insert_token(c: &Connection, user_id: &str, kind: TokenKind, name: String, sc
         "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         params![id, user_id, kind, name, scope, secret_hash(&secret), now],
     )?;
-    let token = TokenInfo { id, kind, name, default_name: None, scope, created_at: now, last_used_at: None, current: false };
+    let token = TokenInfo { id, kind, name, default_name: None, device: None, scope, created_at: now, last_used_at: None, current: false };
     Ok(CreatedToken { token, secret })
 }
 

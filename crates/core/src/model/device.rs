@@ -21,6 +21,12 @@ text_type!(
     |s| line(s, || tr!("设备名称"), 100)
 );
 
+text_type!(
+    /// What the user wrote of a device to tell it from the others, such as `办公室的电脑`.
+    DeviceNote,
+    |s| line(s, || tr!("备注"), 100)
+);
+
 text_enum!(
     /// What a device runs NextTodo in: a browser, the desktop app, or a phone's app.
     DeviceApp { Browser = "browser", Desktop = "desktop", Android = "android", Ios = "ios", Harmony = "harmony" }
@@ -92,6 +98,9 @@ pub struct Device {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub alias: Option<DeviceName>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<DeviceNote>,
     pub locked: bool,
     /// Asked of it from another device, until it has done that or let it go.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -113,6 +122,8 @@ struct Kept {
     pin: bool,
     #[serde(default)]
     alias: Option<DeviceName>,
+    #[serde(default)]
+    note: Option<DeviceNote>,
     locked: bool,
     #[serde(default)]
     request: Option<LockRequest>,
@@ -121,7 +132,7 @@ struct Kept {
 impl From<Kept> for Device {
     fn from(k: Kept) -> Self {
         let (app, kind) = (DeviceApp::said(k.app, k.desktop), DeviceKind::said(k.kind));
-        Self { id: k.id, name: k.name, app, kind, pin: k.pin, alias: k.alias, locked: k.locked, request: k.request }
+        Self { id: k.id, name: k.name, app, kind, pin: k.pin, alias: k.alias, note: k.note, locked: k.locked, request: k.request }
     }
 }
 

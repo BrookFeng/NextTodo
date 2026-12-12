@@ -409,6 +409,7 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 Forgot to lock your computer, or want to leave it open for someone to look at? A tap on your phone does it.
 
 - The web and desktop apps show up on the account's other devices, in "Settings → Privacy lock" under "Other devices", saying whether they're locked, or "No privacy lock" for those without one; tap "Lock" or "Unlock". The phone apps have no privacy lock: their settings show "Privacy lock" only when there are such devices, with just this group in it.
+- Can't tell them apart? Tap the row and choose "Edit" to rename it or add a note, like "Office computer"; tapping one under "Signed-in devices" in "Settings → Account" does the same.
 - One without the privacy lock can be locked too: its lock screen has no PIN; unlock it with the account password, or tap "Unlock" on another device. Local mode has no account password, so there devices without the privacy lock are not listed.
 - **Lock**: a device that is offline locks once it is back online. Its lock screen reads "Locked from iPhone" (the name of the device that locked it).
 - **Unlock**: the device unlocks at once, with no PIN, then says "Unlocked from iPhone". An unlock that hasn't reached it within 2 minutes of the tap is void, so that a device coming online much later doesn't unlock with no one there.

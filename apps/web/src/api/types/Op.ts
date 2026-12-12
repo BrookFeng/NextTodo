@@ -13,6 +13,7 @@ import type { DeviceApp } from "./DeviceApp.js";
 import type { DeviceId } from "./DeviceId.js";
 import type { DeviceKind } from "./DeviceKind.js";
 import type { DeviceName } from "./DeviceName.js";
+import type { DeviceNote } from "./DeviceNote.js";
 import type { Due } from "./Due.js";
 import type { DueAfter } from "./DueAfter.js";
 import type { Enabled } from "./Enabled.js";
@@ -194,4 +195,4 @@ desktop?: boolean,
 /**
  * Left out with the privacy lock on, for an older server, which knows no other, to take it.
  */
-pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "plugin.enable", plugin: PluginId, on: Enabled, } | { "op": "plugin.install", plugin: PluginId, manifest: Manifest, file: FileId, size: FileSize, on?: Enabled, } | { "op": "plugin.rollback", plugin: PluginId, generation: FileId, } | { "op": "plugin.remove", plugin: PluginId, keep_data?: boolean, } | { "op": "plugin.set", plugin: PluginId, generation: FileId, key: DataKey, value: unknown, } | { "op": "plugin.badge", plugin: PluginId, generation: FileId, task: TaskId, badge: Badge | null, } | { "op": "undo", mutation: MutationId, };
+pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.note", id: DeviceId, note: DeviceNote | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "plugin.enable", plugin: PluginId, on: Enabled, } | { "op": "plugin.install", plugin: PluginId, manifest: Manifest, file: FileId, size: FileSize, on?: Enabled, } | { "op": "plugin.rollback", plugin: PluginId, generation: FileId, } | { "op": "plugin.remove", plugin: PluginId, keep_data?: boolean, } | { "op": "plugin.set", plugin: PluginId, generation: FileId, key: DataKey, value: unknown, } | { "op": "plugin.badge", plugin: PluginId, generation: FileId, task: TaskId, badge: Badge | null, } | { "op": "undo", mutation: MutationId, };

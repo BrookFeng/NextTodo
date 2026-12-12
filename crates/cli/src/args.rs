@@ -45,6 +45,8 @@ pub enum Command {
     Jobs,
     #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另显示隐私锁和锁定状态"))]
     Devices,
+    #[command(about = tr!("修改一台设备的名称或备注"))]
+    Device(DeviceArgs),
     #[command(about = tr!("远程锁定或解锁一台设备"))]
     Lock(LockArgs),
     #[command(about = tr!("插件在哪些设备上启用"))]
@@ -690,6 +692,20 @@ pub struct PluginSetArgs {
     pub key: String,
     #[arg(help = tr!("JSON 值，如 3、\"文字\"、{\"a\":1}；null 表示删除该键"))]
     pub value: String,
+}
+
+#[derive(Args)]
+pub struct DeviceArgs {
+    #[arg(help = tr!("设备的名称或 ID，见 nexttodo devices"))]
+    pub device: String,
+    #[arg(long, conflicts_with = "no_name", help = tr!("新名称"))]
+    pub name: Option<String>,
+    #[arg(long, help = tr!("改回设备自己的名称"))]
+    pub no_name: bool,
+    #[arg(long, conflicts_with = "no_note", help = tr!("备注，最多 100 字，如“办公室的电脑”"))]
+    pub note: Option<String>,
+    #[arg(long, help = tr!("去掉备注"))]
+    pub no_note: bool,
 }
 
 #[derive(Args)]

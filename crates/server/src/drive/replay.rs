@@ -41,10 +41,17 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
             effects.push(Effect::Plugin(change));
         }
     }
-    // Made here, by a session here: the trial that linked them was rolled back.
+    // Made here, by a session here: the trial that linked them, and named the sessions here after the
+    // devices, was rolled back. From elsewhere too: the sessions are this device's own.
     for op in &ops {
-        if let Op::DeviceSet { id, .. } = op {
-            store::link_device(c, *id, actor.token_id)?;
+        match op {
+            Op::DeviceSet { id, .. } => store::link_device(c, *id, actor.token_id)?,
+            Op::DeviceAlias { id, alias } => {
+                if let Some(session) = store::device_session(c, *id)? {
+                    store::rename_session(c, &session, alias.as_ref())?;
+                }
+            }
+            _ => {}
         }
     }
     mutate::record(c, actor, id, &ops, plugin.as_ref(), &Done::replayed(effects, actor.user), at)

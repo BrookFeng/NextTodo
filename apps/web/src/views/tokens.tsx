@@ -41,7 +41,7 @@ export function TokenRow({ icon, title, sub, action, onOpen }: { icon: typeof Ke
       </span>
       <span className="folder-main">
         <span className="full">{title}</span>
-        <span className="folder-sub">{sub}</span>
+        <span className="folder-sub full">{sub}</span>
       </span>
     </>
   );

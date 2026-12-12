@@ -4,9 +4,9 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    Accent, AiPictures, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone,
-    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup, Theme, TidyPrompts, Time,
-    Title, WeekStart, Weekdays,
+    Accent, AiPictures, AttachmentId, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor,
+    FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup,
+    Theme, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -747,6 +747,19 @@ pub struct PlanTask {
 pub enum PlanRef {
     Number(i64),
     Name(String),
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceArgs {
+    #[schemars(description = "设备的名称或 ID，见 devices；有多台同名设备时用 ID")]
+    pub device: String,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "新名称；null 改回设备自己的名称；未提供则不修改")]
+    pub name: Option<Option<DeviceName>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "备注，最多 100 字，如“办公室的电脑”；null 去掉；未提供则不修改")]
+    pub note: Option<Option<DeviceNote>>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

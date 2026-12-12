@@ -1117,6 +1117,34 @@
       ]
     },
     {
+      "description": "Writes what tells a device from the others, or with none, takes it away.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/DeviceId"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeviceNote"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "op": {
+          "type": "string",
+          "const": "device.note"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "id"
+      ]
+    },
+    {
       "description": "Takes a device off the list, should it be there: signed out, or the device gone.",
       "type": "object",
       "properties": {
@@ -1491,6 +1519,10 @@
     "DeviceName": {
       "type": "string",
       "format": "DeviceName"
+    },
+    "DeviceNote": {
+      "type": "string",
+      "format": "DeviceNote"
     },
     "Due": {
       "description": "When a task is due: a date, optionally with a time, its reminders, and how it repeats.",
