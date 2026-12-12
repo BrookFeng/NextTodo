@@ -324,8 +324,9 @@ label.row { cursor: pointer; }
 :is(.desk, .scroll.fill) .folder-desc.writing:focus-within .md-tools { position: sticky; bottom: 0; }
 .folder-desc .md-edit { min-height: 96px; padding: 10px 12px; font-size: 15px; line-height: 1.6; }
 
-/* quick add: a field with its own fill and the buttons beside it, at the bottom as the field grows */
-.quick-add { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 25px;
+/* quick add: a field with its own fill and the buttons beside it, at the bottom as the field grows; in line
+   with the cards and the floating tab bar */
+.quick-add { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 25px;
   background: var(--group-bg); box-shadow: var(--shadow-3); }
 /* A layer of its own above the tab bar: without one, Android's WebView (Chrome 145) left a strip of the
    page's list, shifted down, above the bar after switching here from the calendar or the settings, a
@@ -441,9 +442,9 @@ label.row { cursor: pointer; }
 .fab.on { background: var(--primary); color: var(--on-primary); }
 /* On phones the graph's 连线 stands over its quick add bar (docs/ui/graph.md): the two in one column
    at the bottom, out of each other's way however tall the bar grows. */
-.graph-bottom { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 10px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
+.graph-bottom { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--tabbar-h) + 10px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
 .graph-bottom > * { pointer-events: auto; }
-.graph-bottom .fab { position: static; margin-right: 4px; }
+.graph-bottom .fab { position: static; }
 .graph-bottom .quick-add { position: relative; inset: auto; align-self: stretch; }
 
 /* graph */
