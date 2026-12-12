@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 use crate::model::{
     AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, PluginBadge,
-    PluginData, PluginId, PluginTheme, Prefs, Share, SortKey, Task, TaskId, Time,
+    PluginData, PluginId, PluginTheme, Prefs, Share, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -525,7 +525,7 @@ impl<'a> Board<'a> {
     /// recently finished first.
     pub fn tasks_in(&self, f: Option<FolderId>) -> Vec<&'a Task> {
         let (mut done, pending): (Vec<&Task>, Vec<&Task>) = self.contents(f).iter().partition(|t| t.done_at.is_some());
-        let mut list = self.order(pending, |t| t.done_at.is_none());
+        let mut list = self.order(pending, |t| t.done_at.is_none(), self.sort_by(f));
         done.sort_by_key(|t| (Reverse(t.done_at), t.id));
         list.extend(done);
         list
@@ -598,11 +598,19 @@ impl<'a> Board<'a> {
         list.sort_by_key(|&t| self.key(t));
     }
 
+    /// How folder `f` lists its tasks: by its own `sort_by`, the root's by the user's settings.
+    pub fn sort_by(&self, f: Option<FolderId>) -> Option<SortBy> {
+        match f {
+            Some(id) => self.folders[&id].sort_by,
+            None => self.prefs.root_sort_by,
+        }
+    }
+
     /// Orders tasks so that every task comes after the tasks it depends on, directly or through
     /// other tasks for which `through` holds, right after the last of them, with its own after it in
     /// turn (docs/design.md#排序); otherwise in folder order and manual order. Among the tasks freed by
-    /// the same one, the one earliest in manual order goes first.
-    pub fn order(&self, tasks: Vec<&'a Task>, through: impl Fn(&Task) -> bool) -> Vec<&'a Task> {
+    /// the same one, the one first `by` goes first, then the one earliest in manual order.
+    pub fn order(&self, tasks: Vec<&'a Task>, through: impl Fn(&Task) -> bool, by: Option<SortBy>) -> Vec<&'a Task> {
         let members: HashMap<TaskId, &'a Task> = tasks.iter().map(|t| (t.id, *t)).collect();
         // The members and the tasks through which they depend on each other.
         let mut relevant = HashSet::new();
@@ -628,12 +636,27 @@ impl<'a> Board<'a> {
                 }
             }
         };
+        let due_by = if by == Some(SortBy::Due) { self.due_by() } else { HashMap::new() };
+        // What it goes by before its manual order: the deadline it is to make, its start, or when it was
+        // made, latest first; one without a deadline or start after those with one.
+        let lead = |t: &'a Task| match by {
+            None => (false, None, Reverse(0)),
+            Some(SortBy::Due) => {
+                let due = deadline(due_by.get(&t.id).map_or(t, |&(s, _)| s));
+                (due.is_none(), due, Reverse(0))
+            }
+            Some(SortBy::Start) => {
+                let start = t.start.as_ref().map(|d| (d.as_str(), t.start_time.as_ref().map_or("", Time::as_str)));
+                (start.is_none(), start, Reverse(0))
+            }
+            Some(SortBy::Created) => (false, None, Reverse(t.created_at)),
+        };
         let mut heaps = vec![BinaryHeap::new()];
         let mut list = Vec::with_capacity(tasks.len());
         loop {
             while let Some(id) = free.pop() {
                 if let Some(t) = members.get(&id) {
-                    heaps.last_mut().expect("one at least").push(Reverse(self.key(t)));
+                    heaps.last_mut().expect("one at least").push(Reverse((lead(t), self.key(t))));
                 } else {
                     release(id, &mut free);
                 }
@@ -641,7 +664,7 @@ impl<'a> Board<'a> {
             while heaps.len() > 1 && heaps.last().is_some_and(BinaryHeap::is_empty) {
                 heaps.pop();
             }
-            let Some(Reverse((_, _, id))) = heaps.last_mut().and_then(BinaryHeap::pop) else { break };
+            let Some(Reverse((_, (_, _, id)))) = heaps.last_mut().and_then(BinaryHeap::pop) else { break };
             list.push(members[&id]);
             heaps.push(BinaryHeap::new());
             release(id, &mut free);

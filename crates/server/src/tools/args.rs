@@ -5,8 +5,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AiPictures, AttachmentId, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor,
-    FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup,
-    Theme, TidyPrompts, Time, Title, WeekStart, Weekdays,
+    FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, SortBy, Tag,
+    TagGroup, Theme, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -389,6 +389,36 @@ pub struct DescribeArgs {
     pub folder: String,
     #[schemars(with = "String", description = "描述，Markdown：这个文件夹放什么、项目的背景；整段替换，空字符串清除")]
     pub description: Description,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SortArgs {
+    #[schemars(description = "文件夹路径，/ 即根目录")]
+    pub folder: String,
+    #[schemars(description = "manual 自定义（手动顺序），due 按截止，start 按开始，created 按创建时间（新的在前）")]
+    pub by: SortChoice,
+}
+
+/// How a folder lists its tasks as `sort` takes it: manual order, or `SortBy`.
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SortChoice {
+    Manual,
+    Due,
+    Start,
+    Created,
+}
+
+impl From<SortChoice> for Option<SortBy> {
+    fn from(c: SortChoice) -> Self {
+        match c {
+            SortChoice::Manual => None,
+            SortChoice::Due => Some(SortBy::Due),
+            SortChoice::Start => Some(SortBy::Start),
+            SortChoice::Created => Some(SortBy::Created),
+        }
+    }
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

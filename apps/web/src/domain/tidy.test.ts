@@ -157,6 +157,14 @@ test("an order brought no closer leaves the others where they are", () => {
   expect(after.tasksIn(null).map((t) => t.number)).toEqual([1, 2, 3, 4]);
 });
 
+test("an order taken in a folder sorted otherwise is then its order by hand, as its keys may have it already", () => {
+  const tasks = [task(1, "A", { folder_id: id(60), created_at: 1 }), task(2, "B", { folder_id: id(60), created_at: 2 })];
+  const { shown, after } = tidy(tasks, [], [{ order: [id(1), id(2)], reason: "" }], undefined, [{ ...folder(60, "学习"), sort_by: "created" }], 60);
+  expect(shown.map((g) => g.key)).toEqual(["order"]);
+  expect(after.tasksIn(id(60)).map((t) => t.title)).toEqual(["A", "B"]);
+  expect(after.sortBy(id(60))).toBeUndefined();
+});
+
 test("a task put first goes first with what it waits for, as far as that lets it", () => {
   const { after } = tidy([task(1, "看电影"), task(2, "测试"), task(3, "上线")], [[2, 3]], [{ order: [id(3), id(1)], reason: "" }]);
   expect(after.tasksIn(null).map((t) => t.number)).toEqual([2, 3, 1]);

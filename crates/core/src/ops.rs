@@ -9,7 +9,8 @@ use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
     DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind,
     JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId, Remind,
-    RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
+    RemindAt, Role, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null,
+    with_pin,
 };
 use crate::tr;
 
@@ -78,6 +79,9 @@ pub enum Op {
         sort_key: Option<SortKey>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        sort_by: Option<SortBy>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         color: Option<FolderColor>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
@@ -100,6 +104,11 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         sort_key: Option<SortKey>,
+        /// `null` goes back to manual order.
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        sort_by: Option<Option<SortBy>>,
         /// `null` goes back to the default.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
@@ -451,6 +460,10 @@ pub enum Op {
         #[schemars(transform = or_null)]
         #[ts(optional)]
         new_tasks: Option<Option<NewTasks>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        root_sort_by: Option<Option<SortBy>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]

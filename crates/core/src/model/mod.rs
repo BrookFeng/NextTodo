@@ -106,6 +106,12 @@ text_enum!(
     }
 );
 
+text_enum!(
+    /// How a folder lists its tasks among those at the same level, other than in manual order
+    /// (docs/design.md#排序).
+    SortBy { Due = "due", Start = "start", Created = "created" }
+);
+
 /// Trims and checks a single-line value, `what`, named only when it is wrong.
 pub fn line(s: String, what: impl Fn() -> String, max: usize) -> Result<String, String> {
     let s = s.trim().to_owned();

@@ -30,6 +30,9 @@ struct Case {
     /// The folders the user keeps out of “接下来”, by name.
     #[serde(default)]
     hidden_from_next: Vec<String>,
+    /// How the root lists its tasks.
+    #[serde(default)]
+    root_sort: Option<String>,
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
@@ -119,7 +122,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
             json!({
                 "id": names.id(f["id"].as_str().unwrap()),
                 "parent_id": s(&f["parent"]).map(|p| names.id(&p)),
-                "name": f["name"], "sort_key": f["key"], "created_at": 0, "updated_at": 0,
+                "name": f["name"], "sort_key": f["key"], "sort_by": f["sort"], "created_at": 0, "updated_at": 0,
             })
         })
         .collect();
@@ -135,7 +138,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
                 "start_reminders": t.get("start_reminders").cloned().unwrap_or_else(|| json!([])),
                 "remind_at": t.get("remind_at").cloned().unwrap_or_else(|| json!([])),
                 "assignees": people(names, &t["assignees"]),
-                "created_at": 0, "updated_at": 0, "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
+                "created_at": t["created"].as_i64().unwrap_or(0), "updated_at": 0, "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
             })
         })
         .collect();
@@ -163,6 +166,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
         "prefs": {
             "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
             "hidden_from_next": case.hidden_from_next.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
+            "root_sort_by": case.root_sort,
         },
     }))
     .unwrap()
@@ -337,6 +341,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         shares: Vec::new(),
         calendar_only_mine: Vec::new(),
         hidden_from_next: Vec::new(),
+        root_sort: None,
         completions: Vec::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };

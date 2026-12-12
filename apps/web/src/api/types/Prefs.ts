@@ -10,6 +10,7 @@ import type { Language } from "./Language.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
 import type { Region } from "./Region.js";
+import type { SortBy } from "./SortBy.js";
 import type { TagStyles } from "./TagStyles.js";
 import type { Theme } from "./Theme.js";
 import type { TidyPrompts } from "./TidyPrompts.js";
@@ -69,6 +70,10 @@ add_to?: AddTo,
  * Where a task made with no place given goes in its folder's list (docs/ui/settings.md).
  */
 new_tasks?: NewTasks, 
+/**
+ * How the root lists its tasks, as a folder's `sort_by`.
+ */
+root_sort_by?: SortBy, 
 /**
  * The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
  * (docs/design.md#接下来).

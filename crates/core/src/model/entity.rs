@@ -1,8 +1,8 @@
 //! Folders, tasks, the people folders are shared with, and dependencies.
 
 use super::{
-    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, Remind, RemindAt, SortKey, Tag,
-    TaskId, Time, Title,
+    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, Remind, RemindAt, SortBy, SortKey,
+    Tag, TaskId, Time, Title,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -25,6 +25,10 @@ pub struct Folder {
     pub description: Description,
     pub created_at: i64,
     pub updated_at: i64,
+    /// None is manual order; absent from what was written before folders had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort_by: Option<SortBy>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

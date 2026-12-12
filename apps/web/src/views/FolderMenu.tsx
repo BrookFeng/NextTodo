@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { Copy, EyeOff, FileText, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Paperclip, Pencil, Trash2, Users, WandSparkles } from "lucide-react";
+import { ArrowDownUp, CirclePlay, Clock, Copy, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Paperclip, Pencil, Plus, Trash2, Users, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -10,12 +10,13 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
+import type { SortBy } from "../api/types/SortBy";
 import { aiReady } from "../ai";
 import { MAX_OPS, lastKey } from "../domain/apply";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
 import { useKept } from "../kept";
 import { localTime } from "../domain/dates";
-import { rekey } from "../domain/reorder";
+import { rekey, sortOp } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
@@ -377,6 +378,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const tidy = editing?.ai?.tidy;
   return (
     <>
+      {editing && <SortButton folder={folder} />}
       {tidy && (
         <Tip label={tidy.label}>
           <button className="icon-btn" onClick={tidy.onSelect}>
@@ -387,6 +389,25 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
       {items.length > 0 && <MenuButton label={tr("文件夹操作")} items={items} />}
       {panel}
     </>
+  );
+}
+
+/** How the folder shown, or the root, lists its tasks (docs/design.md#排序): pressed while not by hand. */
+function SortButton({ folder }: { folder: FolderId | null }) {
+  const { board } = useView();
+  const commit = useCommit();
+  const by = board.sortBy(folder) ?? null;
+  const choices: [SortBy | null, LucideIcon, string][] = [
+    [null, GripVertical, tr("自定义")],
+    ["due", Clock, tr("截止")],
+    ["start", CirclePlay, tr("开始")],
+    ["created", Plus, tr("创建时间")],
+  ];
+  const items = choices.map(([value, icon, label]): MenuItem => ({ icon, label, checked: value === by, onSelect: () => void (value !== by && commit([sortOp(folder, value)])) }));
+  return (
+    <MenuButton label={tr("排序方式")} items={items} className={`icon-btn${by ? " on" : ""}`}>
+      <Icon of={ArrowDownUp} />
+    </MenuButton>
   );
 }
 

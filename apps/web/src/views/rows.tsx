@@ -13,9 +13,9 @@ import type { Board, Dated } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
-import { moves } from "../domain/reorder";
+import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel } from "../desktop";
-import { useCommit, useCountdown, useView } from "../session";
+import { useCommit, useCountdown, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
@@ -533,20 +533,32 @@ export function RailList({
   const [, navigate] = useLocation();
   const commit = useCommit();
   const { snack } = useFeedback();
+  const undo = useUndo();
   const list = useRef<HTMLDivElement>(null);
   const choice = useChoice();
+  // Sorted otherwise than by hand, they are moved as they show, which the move saves as the manual order
+  // (docs/design.md#排序).
+  const folder = tasks[0].folder_id;
+  const sorted = board.sortBy(folder) !== undefined;
+  const shown = () => (sorted ? asShown(board, tasks) : { list: tasks, keys: [] });
   useRowDrag(list, ".row.task", {
     off: choice.on || tasks.some((t) => !board.editable(t.folder_id)),
-    places: (from) => moves(board, tasks, from).to,
+    places: (from) => moves(board, shown().list, from).to,
     drop(from, target) {
       const t = tasks[from];
-      const { to, follows } = moves(board, tasks, from);
+      const now = shown();
+      const { to, follows } = moves(board, now.list, from);
       // The one it follows may be done already, kept in the list.
       if (target < to[0].at) snack(tr("{{v1}}，只能排在其后", { v1: follows!.done_at === null ? tr("“{{title}}”需等待“{{title2}}”完成", { title: t.title, title2: follows!.title }) : tr("“{{title}}”在“{{title2}}”之后", { title: t.title, title2: follows!.title }) }));
       else if (target > to.at(-1)!.at) snack(tr("“{{title}}”排在“{{title2}}”之后，只能在同一串中移动", { title: t.title, title2: follows!.title }));
       else {
         const place = nearest(to, target);
-        if (place.rows().some((r, i) => r !== i)) commit(place.keys().map((k): Op => ({ op: "task.update", ...k })));
+        if (!place.rows().some((r, i) => r !== i)) return;
+        const keys = new Map([...now.keys, ...place.keys()].map((k) => [k.id, k.sort_key]));
+        const ops = [...keys].map(([id, sort_key]): Op => ({ op: "task.update", id, sort_key }));
+        if (!sorted) return void commit(ops);
+        const r = commit([...ops, sortOp(folder, null)]);
+        if (r) snack({ text: tr("已改为自定义顺序"), action: tr("撤销"), onAction: () => undo(r.id) });
       }
     },
     canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(folder),

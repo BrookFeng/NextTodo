@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { moves, rekey } from "./reorder";
+import { asShown, moves, rekey } from "./reorder";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -13,8 +13,8 @@ const OTHER = "00000000-0000-7000-8000-000000000f01";
 const DIGITS = "0123456789ABCDEFGHIJ";
 const id = (i: number) => `00000000-0000-7000-8000-${String(i).padStart(12, "0")}`;
 
-/** Tasks `t0`, `t1`… in FOLDER (or OTHER), with the given keys, done or not, and dependencies. */
-function board(tasks: { key: string; done?: boolean; other?: boolean }[], deps: [number, number][]): Board {
+/** Tasks `t0`, `t1`… in FOLDER (or OTHER), with the given keys, done or not, due or not, and dependencies. */
+function board(tasks: { key: string; done?: boolean; other?: boolean; due?: string }[], deps: [number, number][]): Board {
   const snapshot: Snapshot = {
     folders: [FOLDER, OTHER].map((f, i) => ({ id: f, parent_id: null, name: `f${i}`, sort_key: `a${i}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 })),
     tasks: tasks.map((t, i) => ({
@@ -26,7 +26,7 @@ function board(tasks: { key: string; done?: boolean; other?: boolean }[], deps: 
       done_at: t.done ? 1 : null,
       dropped: false,
       start: null,
-      due: null,
+      due: t.due ? { date: t.due } : null,
       sort_key: t.key,
       created_at: 0,
       updated_at: 0,
@@ -189,6 +189,26 @@ describe("moves", () => {
         expect(moved.filter((x) => apart.includes(x))).toEqual(apart);
       }
     }
+  });
+});
+
+describe("asShown", () => {
+  test("a folder sorted otherwise, moved as it shows, keeps that order by hand", () => {
+    // t0 → t1, which t0 is to make the deadline of.
+    const tasks = [{ key: "a0" }, { key: "a1", due: "2026-11-14" }, { key: "a2", due: "2026-11-13" }, { key: "a3", due: "2026-11-20" }, { key: "a4" }];
+    const deps: [number, number][] = [[0, 1]];
+    const b = board(tasks, deps);
+    const shown = b.order(b.contents(FOLDER), () => true, "due");
+    expect(titles(shown)).toEqual(["t2", "t0", "t1", "t3", "t4"]);
+    const byHand = (keys: { id: string; sort_key: string }[]) => {
+      const key = new Map(keys.map((k) => [k.id, k.sort_key]));
+      return titles(list(board(tasks.map((x, i) => ({ ...x, key: key.get(id(i)) ?? x.key })), deps)));
+    };
+    const { list: l, keys } = asShown(b, shown);
+    expect(byHand(keys)).toEqual(titles(shown));
+    // t4 moved to the top.
+    const top = moves(b, l, 4).to.find((m) => m.at === 0)!;
+    expect(byHand([...keys, ...top.keys()])).toEqual(["t4", "t2", "t0", "t1", "t3"]);
   });
 });
 

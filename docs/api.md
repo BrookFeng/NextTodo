@@ -111,6 +111,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`；同一个改动里的几项按新建的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |
+| `root_sort_by` | 根目录里事项的[排序方式](design.md#排序)，取值同文件夹的 [`sort_by`](data-model.md#folders) | 没有：自定义 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
@@ -215,8 +216,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 | 操作 | 字段 | 说明 |
 |---|---|---|
-| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`color`、`icon`、`description` | 不给 `sort_key` 时排在同一层最后 |
-| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`color`、`icon` 给 `null` 表示改回默认；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` |
+| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | 不给 `sort_key` 时排在同一层最后 |
+| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`sort_by`、`color`、`icon` 给 `null` 表示改回默认（`sort_by` 的默认是自定义）；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` 和 `sort_by` |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
 | `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
 | `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
@@ -235,7 +236,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `share.role` | `folder_id`、`user_id`、`role` | 共享人改成员的[权限](design/sharing.md)：`edit` 或 `view`。改成 `view` 时从他负责的事项上去掉他 |
 | `tag.rename` | `from`、`to` | 把我能编辑的事项上的标签 `from` 改成 `to`，`to` 已有时合并；连同我的 `tag_styles`、`filters` 里的这个名字，见[标签](design/tags.md#颜色和日历标记) |
 | `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
-| `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。给了 `theme` 没给 `plugin_theme`（不带 `if_unset`）时去掉 `plugin_theme`，即换回自带的主题。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
+| `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。给了 `theme` 没给 `plugin_theme`（不带 `if_unset`）时去掉 `plugin_theme`，即换回自带的主题。不进改动记录，不能撤销，只有和别的改动同一批改的 `root_sort_by`（如在根目录拖动事项时）随这一批撤销而退回，此后又改过的不动；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `plugin.enable` | `plugin`、`on` | 设插件 `plugin`（内置的或装上的，ID 见[插件](data-model.md#plugins)）在哪里启用：`all`、`phones`、`computers`、`none`，或设备 ID 的列表（至少一台，都要在[设备列表](data-model.md#devices)里，不在返回 404）。日历订阅（`ical`）、邮件和推送（`push`）由服务端运行，只能是 `all` 或 `none`。没有这个插件返回 404；在[停用名单](design/plugins.md#安装和更新)上的不能启用，返回 400。不进改动记录，不能撤销 |
 | `plugin.install` | `plugin`、`manifest`、`file`、`size`、`on?` | 装上插件，或给装上的换一个版本：`file` 是 `POST /plugins/check` 留下的包，`plugin`、`manifest`、`size` 照它的回复填，见[插件](#插件)；插件 ID 是 GitHub 仓库的，包要是服务端从这个仓库下载的，不是的返回 400，装上时记下它的 Release。新装的按 `on` 启用，不给时按 `manifest` 适配的设备（`screens` 两种都有是 `all`，只有一种是 `phones` 或 `computers`），`one_device` 的是 `none`；换版本的不给 `on` 时启用范围不变。内置插件返回 400；包不是自己的返回 404，已被附件或别的插件用着返回 409（这个插件等同意的新版本 `pending` 的包除外，用它就是同意更新）。换了版本的，原来的包、数据和小标签记为上一个版本（`previous`，见[插件](data-model.md#plugins)），更早的包没人用了，同删掉的附件的文件按时清理；同时清掉等同意的新版本、退掉的版本和停用的原因。[导入](local/backup.md#导入)的插件，装上后启用了才算同意了权限，还停着的照旧等启用时确认。不进改动记录，不能撤销 |
 | `plugin.rollback` | `plugin`、`generation` | 把插件 `plugin` [退回上一个版本](design/plugins.md#安装和更新)：换回 `previous` 的包，插件的数据和小标签换成更新前的（小标签只回到还看得到的事项上），数据的代换成 `generation`（客户端新生成的 ID，同现在的代返回 400），之后不再自动更新到退掉的版本。没装返回 404，没有上一个版本返回 409。不进改动记录，不能撤销 |

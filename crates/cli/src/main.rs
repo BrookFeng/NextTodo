@@ -467,6 +467,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Describe(DescribeArgs { folder, description, clear: _ }) => {
             write("describe", json!({ "folder": folder, "description": description.unwrap_or_default() }), j)
         }
+        Command::Sort(SortArgs { folder, by }) => write("sort", json!({ "folder": folder, "by": by }), j),
         Command::Rename(RenameArgs { target, name, attachment: true }) => write("rename", json!({ "attachment": target, "name": name }), j),
         Command::Rename(RenameArgs { target, name, attachment: false }) => write("rename", json!({ "folder": target, "name": name }), j),
         Command::Attach(AttachArgs { task, files, name }) => attach(&task, &files, name, j),

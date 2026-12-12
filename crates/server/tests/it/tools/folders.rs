@@ -1,5 +1,5 @@
 //! Folders named by path and managed, copied with all in them, their colours and icons, and their
-//! descriptions.
+//! descriptions, and how they sort their tasks.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -297,4 +297,58 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
     ] {
         assert_ne!(t.tool(&s, "set_prefs", bad.clone()).await.status, StatusCode::OK, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_folder_sorted_by_due_keeps_its_chains_and_a_member_may_sort_a_shared_one() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    t.ok(&alice, "mkdir", json!({ "path": "/工作" })).await;
+    for (title, due) in [("整理", None), ("报销", Some("2026-11-20")), ("订票", Some("2026-11-15")), ("开会", Some("2026-11-10"))] {
+        t.ok(&alice, "add", json!({ "title": title, "folder": "/工作", "due": due })).await;
+    }
+    t.ok(&alice, "dep_add", json!({ "before": 1, "after": 4 })).await;
+    let titles = |list: &Value| -> Vec<String> {
+        list["data"]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect()
+    };
+    let sorted = t.ok(&alice, "sort", json!({ "folder": "/工作", "by": "due" })).await;
+    assert!(text(&sorted).contains("可撤销"), "{}", text(&sorted));
+    // The one without a due date goes by the deadline the one after it is to make.
+    let list = t.ok(&alice, "list", json!({ "folder": "/工作" })).await;
+    assert_eq!(
+        (titles(&list), &list["data"]["sort_by"]),
+        (vec!["整理".into(), "开会".into(), "订票".into(), "报销".into()], &json!("due"))
+    );
+    assert!(text(&list).contains("排序方式：截止"));
+    let batch = t.ok(&alice, "log", json!({ "limit": 1 })).await["data"][0]["batch"].clone();
+    assert_eq!(t.ok(&alice, "log", json!({ "batch": batch })).await["data"][0]["head"]["kind"], "folder_sort_by");
+    // A copy sorts the same; undone, it is by hand again.
+    t.ok(&alice, "copy", json!({ "folder": "/工作" })).await;
+    assert_eq!(t.ok(&alice, "list", json!({ "folder": "/工作 副本" })).await["data"]["sort_by"], "due");
+    t.ok(&alice, "undo", json!({ "batch": batch })).await;
+    assert_eq!(t.ok(&alice, "list", json!({ "folder": "/工作" })).await["data"].get("sort_by"), None);
+    // The root's goes with the settings.
+    t.ok(&alice, "add", json!({ "title": "买菜" })).await;
+    t.ok(&alice, "add", json!({ "title": "洗衣服" })).await;
+    t.ok(&alice, "sort", json!({ "folder": "/", "by": "created" })).await;
+    assert_eq!(titles(&t.ok(&alice, "list", json!({})).await), vec!["洗衣服", "买菜"]);
+    assert_eq!(t.snapshot(&alice).await["prefs"]["root_sort_by"], "created");
+    // Dragged there meanwhile, by hand then, which undoing takes back too.
+    let snap = t.snapshot(&alice).await;
+    let task = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "买菜").unwrap()["id"].clone();
+    let r =
+        t.mutate(&alice, json!([{ "op": "task.update", "id": task, "sort_key": "a5" }, { "op": "prefs.set", "root_sort_by": null }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.snapshot(&alice).await["prefs"].get("root_sort_by"), None);
+    let dragged = t.ok(&alice, "log", json!({ "limit": 1 })).await["data"][0]["batch"].clone();
+    t.ok(&alice, "undo", json!({ "batch": dragged })).await;
+    assert_eq!(t.snapshot(&alice).await["prefs"]["root_sort_by"], "created");
+    // A member who may edit sorts the shared folder itself; one who may only view does not.
+    let bob = t.user(&alice, "bob").await;
+    let carol = t.user(&alice, "carol").await;
+    t.ok(&alice, "share", json!({ "folder": "/工作", "users": ["bob"] })).await;
+    t.ok(&alice, "share", json!({ "folder": "/工作", "users": ["carol"], "view": true })).await;
+    t.ok(&bob, "sort", json!({ "folder": "@alice/工作", "by": "start" })).await;
+    assert_eq!(t.ok(&alice, "list", json!({ "folder": "/工作" })).await["data"]["sort_by"], "start");
+    assert_eq!(t.tool(&carol, "sort", json!({ "folder": "@alice/工作", "by": "due" })).await.status, StatusCode::FORBIDDEN);
 }

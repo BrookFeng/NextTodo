@@ -343,6 +343,22 @@ async fn members_who_can_edit_describe_the_shared_folder_but_change_nothing_else
 }
 
 #[tokio::test]
+async fn a_member_undoes_what_they_changed_of_a_folder_shared_from_within_another() {
+    let s = shared().await;
+    let t = &s.t;
+    let inner = id();
+    let r = t.mutate(&s.alice, json!([{ "op": "folder.create", "id": inner, "name": "相册", "parent_id": s.private }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&s.alice, "share", json!({ "folder": "/私人/相册", "users": ["carol"] })).await;
+    let r = t.mutate(&s.carol, json!([{ "op": "folder.update", "id": inner, "description": "布线", "sort_by": "due" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.tool(&s.carol, "undo", json!({ "batch": r.body["seq"] })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let folder = t.snapshot(&s.alice).await["folders"].as_array().unwrap().iter().find(|f| f["id"] == inner).unwrap().clone();
+    assert_eq!((&folder["description"], folder.get("sort_by")), (&json!(""), None));
+}
+
+#[tokio::test]
 async fn undo_takes_a_whole_batch_seen_by_someone_allowed_to_make_it() {
     let s = shared().await;
     let t = &s.t;

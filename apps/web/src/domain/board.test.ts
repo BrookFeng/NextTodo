@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
 import type { Attachment } from "../api/types/Attachment";
 import type { Snapshot } from "../api/types/Snapshot";
+import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import { Board, keptEnded } from "./board";
 import { agenda, endedBetween } from "./calendar";
@@ -12,8 +13,8 @@ interface Case {
   name: string;
   today?: string;
   time?: string;
-  folders: { id: string; parent?: string; name: string; key: string }[];
-  tasks: { id: string; folder?: string; key: string; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
+  folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy }[];
+  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
@@ -21,6 +22,8 @@ interface Case {
   calendar_only_mine?: string[];
   /** The folders the user keeps out of “接下来”. */
   hidden_from_next?: string[];
+  /** How the root lists its tasks. */
+  root_sort?: SortBy;
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number }[];
   expect: {
@@ -77,6 +80,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     description: "",
     created_at: 0,
     updated_at: 0,
+    ...(f.sort && { sort_by: f.sort }),
   }));
   const tasks = c.tasks.map((t, i) => ({
     id: id(t.id),
@@ -94,7 +98,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     remind_at: t.remind_at,
     sort_key: t.key,
     assignees: people(t.assignees),
-    created_at: 0,
+    created_at: t.created ?? 0,
     updated_at: 0,
     created_by: id("me"),
     updated_by: id("me"),
@@ -105,7 +109,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
-  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id) }, devices: [], plugins: [], plugin_data: [], plugin_badges: [] };
+  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, devices: [], plugins: [], plugin_data: [], plugin_badges: [] };
 }
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
@@ -249,6 +253,34 @@ test("ended tasks stay in their folder's list while their chain goes on, and fol
   expect(kept(done, 0, true)).toEqual([[], []]);
   // Those kept as the most recent stay.
   expect(kept(done, 2, true, ["send"], ["send"])).toEqual([["send", "plan", "draft"], ["draft"]]);
+});
+
+test("sorted by due, a finished task kept in its place goes by the deadlines of those it holds there", () => {
+  const id = ids();
+  const tasks = [
+    { id: "a", key: "a0", done_at: 1 },
+    { id: "b", key: "a1", due: { date: "2026-11-13" } },
+    { id: "c", key: "a2", due: { date: "2026-11-14" } },
+  ];
+  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["a", "b"]], expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  expect(board.order(board.snapshot.tasks, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["a", "b", "c"]);
+  // Not through one finished elsewhere, which holds nothing here any more.
+  const apart = [
+    { id: "a", key: "a0", done_at: 1 },
+    { id: "x", key: "a0", folder: "f", done_at: 2 },
+    { id: "b", key: "a1", due: { date: "2026-11-13" } },
+    { id: "c", key: "a2", due: { date: "2026-11-22" } },
+  ];
+  const deps: [string, string][] = [["a", "x"], ["x", "b"], ["a", "c"]];
+  const other = new Board(snapshot({ name: "", folders: [{ id: "f", name: "f", key: "a0" }], tasks: apart, deps, expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  const root = other.snapshot.tasks.filter((t) => t.folder_id === null);
+  expect(other.order(root, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["b", "a", "c"]);
+  // However long the chain kept.
+  const n = 5000;
+  const chain = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, key: "a0", ...(i < n - 1 && { done_at: 1 }) }));
+  const linked = Array.from({ length: n - 1 }, (_, i): [string, string] => [`t${i}`, `t${i + 1}`]);
+  const long = new Board(snapshot({ name: "", folders: [], tasks: chain, deps: linked, expect: {} }, ids()), { today: "2026-11-12" }, id("me"));
+  expect(long.order(long.snapshot.tasks, (t) => t.done_at === null, "due")).toHaveLength(n);
 });
 
 test("a folder's attachments are its tasks' and those in its folders, ended too, the latest first", () => {

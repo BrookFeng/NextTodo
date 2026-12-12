@@ -39,7 +39,7 @@ export function copyFolder(
   root: { id: FolderId; name: string; sort_key: string },
 ): { ops: Op[]; files: [string, Attachment][] } {
   /** What a copy keeps of a folder besides its name. */
-  const kept = ({ color, icon, description }: Folder) => ({ ...(color && { color }), ...(icon && { icon }), ...(description && { description }) });
+  const kept = ({ sort_by, color, icon, description }: Folder) => ({ ...(sort_by && { sort_by }), ...(color && { color }), ...(icon && { icon }), ...(description && { description }) });
   const ops: Op[] = [{ op: "folder.create", ...root, ...kept(board.folder(f)!), ...(parent && { parent_id: parent }) }];
   const tasks: [Task, TaskId, FolderId][] = [];
   const stack: [FolderId, FolderId][] = [[f, root.id]];

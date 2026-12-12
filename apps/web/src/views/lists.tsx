@@ -168,8 +168,8 @@ export function NextBody({ now }: { now: Date }) {
   );
 }
 
-/** What a folder holds to list: its pending tasks in dependency order with those ended kept in place
- * among them, those of them folding away now, and the rest ended. */
+/** What a folder holds to list: its pending tasks in dependency order and its sort, with those ended kept
+ * in place among them, those of them folding away now, and the rest ended. */
 function useHeld() {
   const { board } = useView();
   const { linger, leaving } = useMarks();
@@ -181,6 +181,7 @@ function useHeld() {
     const open = board.order(
       board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
       (t) => t.done_at === null,
+      board.sortBy(folder),
     );
     return { open, folding, done: finished.filter((t) => !shown.has(t.id)) };
   };

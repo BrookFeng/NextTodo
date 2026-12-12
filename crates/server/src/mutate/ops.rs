@@ -31,7 +31,7 @@ impl Cx<'_> {
 
     pub(super) fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
         match op {
-            Op::FolderCreate { id, name, parent_id, sort_key, color, icon, description } => {
+            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description } => {
                 if store::folder_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
@@ -45,6 +45,7 @@ impl Cx<'_> {
                     parent_id: *parent_id,
                     name: name.clone(),
                     sort_key,
+                    sort_by: *sort_by,
                     color: *color,
                     icon: *icon,
                     description: description.clone(),
@@ -53,11 +54,14 @@ impl Cx<'_> {
                 };
                 self.create_folder(f, &owner)
             }
-            Op::FolderUpdate { id, name, parent_id, sort_key, color, icon, description } => {
+            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description } => {
                 let (before, owner) = self.folder(*id)?;
                 let mut f = before.clone();
                 if let Some(name) = name {
                     f.name = name.clone();
+                }
+                if let Some(sort_by) = sort_by {
+                    f.sort_by = *sort_by;
                 }
                 if let Some(color) = color {
                     f.color = *color;
@@ -548,6 +552,7 @@ impl Cx<'_> {
                 keep_chains,
                 add_to,
                 new_tasks,
+                root_sort_by,
                 hidden_from_next,
                 calendar_only_mine,
                 tidy_prompts,
@@ -579,6 +584,7 @@ impl Cx<'_> {
                 set(&mut p.keep_chains, keep_chains, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.new_tasks, new_tasks, *if_unset);
+                set(&mut p.root_sort_by, root_sort_by, *if_unset);
                 set(&mut p.hidden_from_next, hidden_from_next, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);

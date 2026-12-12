@@ -41,6 +41,7 @@ import type { Region } from "./Region.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
 import type { Role } from "./Role.js";
+import type { SortBy } from "./SortBy.js";
 import type { SortKey } from "./SortKey.js";
 import type { Tag } from "./Tag.js";
 import type { TagStyles } from "./TagStyles.js";
@@ -52,11 +53,15 @@ import type { TimeZone } from "./TimeZone.js";
 import type { Title } from "./Title.js";
 import type { WeekStart } from "./WeekStart.js";
 
-export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, color?: FolderColor, icon?: FolderIcon, description?: Description, } | { "op": "folder.update", id: FolderId, name?: Name, 
+export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, sort_by?: SortBy, color?: FolderColor, icon?: FolderIcon, description?: Description, } | { "op": "folder.update", id: FolderId, name?: Name, 
 /**
  * `null` moves the folder to the root.
  */
 parent_id?: FolderId | null, sort_key?: SortKey, 
+/**
+ * `null` goes back to manual order.
+ */
+sort_by?: SortBy | null, 
 /**
  * `null` goes back to the default.
  */
@@ -178,7 +183,7 @@ lunar?: boolean | null, task_colors?: boolean | null,
 /**
  * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
  */
-countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

@@ -176,7 +176,17 @@ impl Cx<'_> {
                     }
                     _ => true,
                 })
-                .cloned()
+                .map(|e| match e {
+                    // A folder shared from within another has no parent for its members: where it stayed,
+                    // that is all they don't see of it.
+                    Effect::Folder(Change::Updated { before, after }) if before.parent_id == after.parent_id => {
+                        Effect::Folder(Change::Updated {
+                            before: Folder { parent_id: None, ..before.clone() },
+                            after: Folder { parent_id: None, ..after.clone() },
+                        })
+                    }
+                    e => e.clone(),
+                })
                 .collect()
         };
         if shared(&all) != shared(&seen) {
@@ -240,7 +250,7 @@ impl Cx<'_> {
                 }
                 Effect::Folder(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, owner)) = self.visible_folder(b.id)? {
-                        let restored = restore!(cur, b, a, parent_id, name, sort_key, color, icon, description);
+                        let restored = restore!(cur, b, a, parent_id, name, sort_key, sort_by, color, icon, description);
                         self.update_folder(cur, &owner, restored)?;
                     }
                 }

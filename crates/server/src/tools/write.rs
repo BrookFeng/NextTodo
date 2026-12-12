@@ -10,8 +10,8 @@ use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
     DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
-    Name, Plugin, PluginId, PluginThemeId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated,
-    follow,
+    Name, Plugin, PluginId, PluginThemeId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title,
+    Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -23,8 +23,8 @@ use uuid::Uuid;
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs, DoneWhen, DropArgs,
     EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs,
-    RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
-    UninstallArgs, UnshareArgs, task_ref,
+    RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs,
+    UndoArgs, UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -309,6 +309,7 @@ impl Folders<'_, '_> {
                         name,
                         parent_id: cur,
                         sort_key: None,
+                        sort_by: None,
                         color: None,
                         icon: None,
                         description: Default::default(),
@@ -925,6 +926,7 @@ pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
         name: None,
         parent_id: None,
         sort_key: None,
+        sort_by: None,
         color: None,
         icon: None,
         description: Some(a.description),
@@ -948,6 +950,7 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 name: Some(Name::try_from(a.name).map_err(invalid)?),
                 parent_id: None,
                 sort_key: None,
+                sort_by: None,
                 color: None,
                 icon: None,
                 description: None,
@@ -1022,6 +1025,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             name: None,
             parent_id: Some(to),
             sort_key: None,
+            sort_by: None,
             color: None,
             icon: None,
             description: None,
@@ -1035,7 +1039,64 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
         return Err(ApiError::invalid(tr!("color 和 icon 至少指定一个"), None));
     }
     let id = folder_id(w.board, &a.folder, || tr!("根目录不能设颜色和图标"))?;
-    Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon, description: None }].into())
+    Ok(vec![Op::FolderUpdate {
+        id,
+        name: None,
+        parent_id: None,
+        sort_key: None,
+        sort_by: None,
+        color: a.color,
+        icon: a.icon,
+        description: None,
+    }]
+    .into())
+}
+
+/// Sets how a folder lists its tasks (docs/design.md#排序); the root's goes with the account's settings.
+pub fn sort(w: &WriteCx, a: SortArgs) -> Result<Write, ApiError> {
+    let by: Option<SortBy> = a.by.into();
+    let op = match find_folder(w.board, &a.folder)? {
+        Some(id) => Op::FolderUpdate {
+            id,
+            name: None,
+            parent_id: None,
+            sort_key: None,
+            sort_by: Some(by),
+            color: None,
+            icon: None,
+            description: None,
+        },
+        None => Op::PrefsSet {
+            language: None,
+            reminders: None,
+            accent: None,
+            theme: None,
+            plugin_theme: None,
+            week_start: None,
+            time_grid: None,
+            holidays: None,
+            holiday_region: None,
+            lunar: None,
+            task_colors: None,
+            countdown: None,
+            countdown_all: None,
+            keep_done: None,
+            keep_chains: None,
+            add_to: None,
+            new_tasks: None,
+            root_sort_by: Some(by),
+            hidden_from_next: None,
+            calendar_only_mine: None,
+            tidy_prompts: None,
+            ai_pictures: None,
+            tag_styles: None,
+            filters: None,
+            time_zone: None,
+            system_language: None,
+            if_unset: false,
+        },
+    };
+    Ok(vec![op].into())
 }
 
 /// Renames or deletes a tag, or sets its place among the others, its colour, mark and countdown; given only
@@ -1098,6 +1159,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             keep_chains: None,
             add_to: None,
             new_tasks: None,
+            root_sort_by: None,
             hidden_from_next: None,
             calendar_only_mine: None,
             tidy_prompts: None,
@@ -1237,6 +1299,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         keep_chains: a.keep_chains.map(Some),
         add_to,
         new_tasks: a.new_tasks.map(Some),
+        root_sort_by: None,
         hidden_from_next,
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
@@ -1317,6 +1380,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         name,
         parent_id: to,
         sort_key: None,
+        sort_by: source.sort_by,
         color: source.color,
         icon: source.icon,
         description: source.description.clone(),
@@ -1333,6 +1397,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
                 name: f.name.clone(),
                 parent_id: Some(new),
                 sort_key: Some(f.sort_key.clone()),
+                sort_by: f.sort_by,
                 color: f.color,
                 icon: f.icon,
                 description: f.description.clone(),

@@ -4,7 +4,7 @@ use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, Manifest, NewTasks, Period, Permission,
-    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
+    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -67,6 +67,16 @@ fn amount(minutes: u32) -> String {
         m if m % 1440 == 0 => tr!("{{count}} 天", count = m / 1440),
         m if m % 60 == 0 => tr!("{{count}} 小时", count = m / 60),
         m => tr!("{{count}} 分钟", count = m),
+    }
+}
+
+/// How a folder lists its tasks (docs/design.md#排序), as the button on its page says it.
+pub fn sort_by(by: Option<SortBy>) -> String {
+    match by {
+        None => tr!("自定义"),
+        Some(SortBy::Due) => tr!("截止"),
+        Some(SortBy::Start) => tr!("开始"),
+        Some(SortBy::Created) => tr!("创建时间"),
     }
 }
 
@@ -225,6 +235,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 NewTasks::Bottom => tr!("最后"),
             }
         ),
+        tr!("根目录的排序方式：{{by}}", by = sort_by(p.root_sort_by)),
         tr!("不在“接下来”中显示的文件夹：{{folders}}", folders = none_or(hidden.clone(), tr!("、"))),
         tr!("日历中仅列出我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
@@ -255,6 +266,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "keep_chains": p.keep_chains == Some(true),
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
+        "root_sort_by": p.root_sort_by,
         "hidden_from_next": hidden,
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,

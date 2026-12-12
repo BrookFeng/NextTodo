@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::{DefaultReminders, FolderColor, FolderId, JobText, PlaceId, PluginId, Tag, line};
+use super::{DefaultReminders, FolderColor, FolderId, JobText, PlaceId, PluginId, SortBy, Tag, line};
 use crate::holidays::Region;
 use crate::{i18n, tr};
 
@@ -73,6 +73,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub new_tasks: Option<NewTasks>,
+    /// How the root lists its tasks, as a folder's `sort_by`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub root_sort_by: Option<SortBy>,
     /// The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
     /// (docs/design.md#接下来).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -134,7 +138,8 @@ impl Serialize for Prefs {
 impl Prefs {
     /// These, with what a change from `before` to `after` did to the tag styles and kept filters put back,
     /// one by one where still as it left them (docs/design/tags.md#颜色和日历标记); as undoing renaming or
-    /// deleting a tag has it.
+    /// deleting a tag has it. And the root's sort, where still as it left it: as undoing dragging the root's
+    /// tasks, which made its order manual (docs/design.md#排序), has it.
     pub fn put_back(&self, before: &Prefs, after: &Prefs) -> Result<Prefs, String> {
         let styles = |p: &Prefs| p.tag_styles.as_ref().map_or(Vec::new(), |s| s.0.clone());
         let filters = |p: &Prefs| p.filters.as_ref().map_or(Vec::new(), |f| f.0.clone());
@@ -143,6 +148,7 @@ impl Prefs {
         Ok(Prefs {
             tag_styles: if back_styles == styles(self) { self.tag_styles.clone() } else { Some(back_styles.try_into()?) },
             filters: if back_filters == filters(self) { self.filters.clone() } else { Some(back_filters.try_into()?) },
+            root_sort_by: if self.root_sort_by == after.root_sort_by { before.root_sort_by } else { self.root_sort_by },
             ..self.clone()
         })
     }

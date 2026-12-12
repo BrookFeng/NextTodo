@@ -19,7 +19,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { dueAfter, newKeys, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
-import { arrange } from "./reorder";
+import { arrange, sortOp } from "./reorder";
 import { daysBefore, lastTime, occurrence, repeatText, usual } from "./repeat";
 import { tr } from "../i18n";
 
@@ -330,10 +330,15 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
   const there = (id: TaskId) => made.has(id) || (board.task(id) !== undefined && !removed.has(id));
   const today = isoDate(new Date());
   let arranged: { id: TaskId; sort_key: string }[] = [];
+  // Sorted otherwise, the folder then goes by the order (docs/ai.md#整理文件夹), which its keys may give
+  // already.
+  let unsorted = false;
   if (order.length) {
     const then = relinked(board, unlinks, links);
     const list = then.tasksIn(j.folder_id).filter((t) => t.done_at === null && !removed.has(t.id) && updates.get(t.id)?.folder_id === undefined);
-    arranged = arrange(then, list, order).keys;
+    const done = arrange(then, list, order);
+    arranged = done.keys;
+    unsorted = done.list !== list && board.sortBy(j.folder_id) !== undefined;
   }
   // The new tasks go before or after the folder's others as they are then, rearranged and moved in.
   const rekeyed = new Map(arranged.map((k) => [k.id, k.sort_key]));
@@ -357,6 +362,7 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
     ...[...looks].map(([id, look]): Op => ({ op: "folder.update", id, ...look })),
   ];
   out.push(...arranged.map((k): Op => ({ op: "task.update", ...k })));
+  if (unsorted) out.push(sortOp(j.folder_id, null));
   out.push({ op: "ai_job.delete", id: j.id });
   return out;
 }

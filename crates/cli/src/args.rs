@@ -91,6 +91,8 @@ pub enum Command {
     Style(StyleArgs),
     #[command(about = tr!("设置文件夹的描述：存放的内容、项目背景等，Markdown，整段替换"))]
     Describe(DescribeArgs),
+    #[command(about = tr!("设置文件夹里事项的排序方式；有先后关系的一串照样排在一起"))]
+    Sort(SortArgs),
     #[command(about = tr!("我的标签：各有几项待办，颜色、是否在月历上标出和倒数日"))]
     Tags,
     #[command(about = tr!("新建标签（仅指定名称），为标签改名（改为已有的即合并）、设置颜色、月历标记和倒数日，或删除标签"))]
@@ -497,6 +499,14 @@ pub struct DescribeArgs {
     pub description: Option<String>,
     #[arg(long, conflicts_with = "description", help = tr!("清除描述"))]
     pub clear: bool,
+}
+
+#[derive(Args)]
+pub struct SortArgs {
+    #[arg(help = tr!("文件夹路径，/ 即根目录"))]
+    pub folder: String,
+    #[arg(value_parser = ["manual", "due", "start", "created"], help = tr!("manual 自定义（手动顺序），due 按截止，start 按开始，created 按创建时间（新的在前）"))]
+    pub by: String,
 }
 
 #[derive(Args)]

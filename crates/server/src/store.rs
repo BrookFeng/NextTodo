@@ -14,7 +14,7 @@ use nexttodo_core::model::{
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 
-const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description";
+const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by";
 const JOB_COLUMNS: &str =
     "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
@@ -49,6 +49,7 @@ fn folder_row(r: &Row) -> rusqlite::Result<Folder> {
         color: r.get(6)?,
         icon: r.get(7)?,
         description: r.get(8)?,
+        sort_by: r.get(9)?,
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
     })
@@ -246,7 +247,7 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
 
 /// A folder and its owner.
 pub fn load_folder(c: &Connection, id: FolderId) -> rusqlite::Result<Option<(Folder, String)>> {
-    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(9)?)))
+    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(10)?)))
         .optional()
 }
 
@@ -271,17 +272,18 @@ pub fn folder_id_taken(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
 pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<()> {
     // Its owner's, as is everything in it: one shared with others too.
     c.execute(
-        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![owner, f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description],
+        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![owner, f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by],
     )?;
     Ok(())
 }
 
 pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8 WHERE id = ?1",
-        params![f.id, f.parent_id, f.name, f.sort_key, f.updated_at, f.color, f.icon, f.description],
+        "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8, sort_by = ?9
+         WHERE id = ?1",
+        params![f.id, f.parent_id, f.name, f.sort_key, f.updated_at, f.color, f.icon, f.description, f.sort_by],
     )?;
     Ok(())
 }
@@ -298,7 +300,7 @@ pub fn subtree_folders(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Fol
     all(
         c,
         &format!(
-            "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description
+            "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by
              FROM folders f JOIN sub ON f.id = sub.id ORDER BY sub.depth DESC"
         ),
         [id],
@@ -1292,7 +1294,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             c,
             &format!(
                 "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
-                     name, sort_key, created_at, updated_at, color, icon, description
+                     name, sort_key, created_at, updated_at, color, icon, description, sort_by
                  FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
             ),
             [user],

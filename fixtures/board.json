@@ -748,5 +748,46 @@
         ["2026-11-18 21:00", ["read", "words", "water"]]
       ]
     }
+  },
+  {
+    "name": "按截止排序：同一层按要赶的截止（自己的，或后续更早的），只有日期的算当天最晚，没有截止的在后面按手动顺序；一串不拆开",
+    "folders": [{ "id": "w", "name": "工作", "key": "a0", "sort": "due" }],
+    "tasks": [
+      { "id": "a", "folder": "w", "key": "a0" },
+      { "id": "b", "folder": "w", "key": "a1", "due": { "date": "2026-11-20" } },
+      { "id": "c", "folder": "w", "key": "a2", "due": { "date": "2026-11-15", "time": "18:00" } },
+      { "id": "d", "folder": "w", "key": "a3", "due": { "date": "2026-11-10" } },
+      { "id": "e", "folder": "w", "key": "a4" },
+      { "id": "f", "folder": "w", "key": "a5", "due": { "date": "2026-11-15" } },
+      { "id": "g", "folder": "w", "key": "a6" },
+      { "id": "h", "folder": "w", "key": "a7", "due": { "date": "2026-11-12" } },
+      { "id": "i", "folder": "w", "key": "a8" }
+    ],
+    "deps": [["a", "d"], ["a", "h"], ["c", "e"]],
+    "expect": {
+      "order": { "w": ["a", "d", "h", "c", "e", "f", "b", "g", "i"] },
+      "next": ["a", "c", "f", "b", "g", "i"]
+    }
+  },
+  {
+    "name": "按开始排序（只有日期的算当天最早）、根目录按设置里的创建时间排序（新的在前）",
+    "root_sort": "created",
+    "folders": [{ "id": "v", "name": "旅行", "key": "a0", "sort": "start" }],
+    "tasks": [
+      { "id": "p", "key": "a0", "created": 100 },
+      { "id": "q", "key": "a1", "created": 300 },
+      { "id": "r", "key": "a2", "created": 200 },
+      { "id": "s", "key": "a3", "created": 400 },
+      { "id": "m", "folder": "v", "key": "a0", "start": "2026-11-20" },
+      { "id": "n", "folder": "v", "key": "a1", "start": "2026-11-18", "start_time": "09:00" },
+      { "id": "o", "folder": "v", "key": "a2" },
+      { "id": "k", "folder": "v", "key": "a3", "start": "2026-11-18" }
+    ],
+    "deps": [["p", "s"]],
+    "expect": {
+      "order": { "/": ["q", "r", "p", "s"], "v": ["k", "n", "m", "o"] },
+      "next": ["p", "q", "r", "o"],
+      "next_start": "2026-11-18"
+    }
   }
 ]

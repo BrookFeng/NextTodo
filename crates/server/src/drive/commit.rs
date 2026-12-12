@@ -37,7 +37,8 @@ use crate::ai::settings::Synced;
 /// 22: an attachment may have a file other than its first, saved back from a computer; every app and
 /// browser is on the list of devices, saying which it is and whether a phone or a computer; some
 /// switches of the settings are built-in plugins, turned on by device; a folder may have a description.
-/// 23: a device may have a note.
+/// 23: a device may have a note; a folder may sort its tasks otherwise than by hand, the root by the
+/// settings that go with the account.
 pub(crate) const FORMAT: i64 = 23;
 
 #[derive(Debug, Serialize, Deserialize)]

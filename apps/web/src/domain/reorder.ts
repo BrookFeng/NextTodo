@@ -3,6 +3,9 @@
 // list in the new order.
 
 import { generateNKeysBetween } from "fractional-indexing";
+import type { FolderId } from "../api/types/FolderId";
+import type { Op } from "../api/types/Op";
+import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
@@ -89,6 +92,20 @@ export function arrange(board: Board, list: Task[], order: TaskId[]): { keys: Ke
   };
   return agree(then) > agree(list) ? { keys, list: then } : { keys: [], list };
 }
+
+/** `list`, a folder's tasks as it lists them sorted otherwise than by hand (docs/design.md#排序), with
+ * the sort keys that list them so by hand: the tasks at each level keep theirs where they can. */
+export function asShown(board: Board, list: Task[]): { list: Task[]; keys: Keyed[] } {
+  const up = parents(board, list);
+  const keys = [...new Set(up)].flatMap((p) => rekey(list.filter((_, i) => up[i] === p), ""));
+  const key = new Map(keys.map((k) => [k.id, k.sort_key]));
+  return { list: list.map((t) => (key.has(t.id) ? { ...t, sort_key: key.get(t.id)! } : t)), keys };
+}
+
+/** What sets how `folder`, the root for `null`, lists its tasks: on the folder, the root's with the
+ * settings; `null` by hand. */
+export const sortOp = (folder: FolderId | null, by: SortBy | null): Op =>
+  folder === null ? { op: "prefs.set", root_sort_by: by } : { op: "folder.update", id: folder, sort_by: by };
 
 /** For each task of `list`, a folder's tasks as it lists them, where the one it follows is: the last
  * before it that it waits for, directly or through tasks in the list or unfinished ones; -1 for none.

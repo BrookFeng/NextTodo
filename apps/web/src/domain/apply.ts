@@ -347,6 +347,7 @@ class Applier {
           description: op.description ?? "",
           created_at: now,
           updated_at: now,
+          ...(op.sort_by && { sort_by: op.sort_by }),
         });
         return;
       }
@@ -356,6 +357,7 @@ class Applier {
         if (op.name !== undefined) f.name = op.name;
         if (op.parent_id !== undefined) f.parent_id = op.parent_id;
         if (op.sort_key !== undefined) f.sort_key = op.sort_key;
+        if (op.sort_by !== undefined) f.sort_by = op.sort_by ?? undefined;
         if (op.color !== undefined) f.color = op.color;
         if (op.icon !== undefined) f.icon = op.icon;
         if (op.description !== undefined) f.description = op.description;
@@ -648,6 +650,7 @@ class Applier {
           keep_chains: to(was.keep_chains, op.keep_chains),
           add_to: to(was.add_to, op.add_to),
           new_tasks: to(was.new_tasks, op.new_tasks),
+          root_sort_by: to(was.root_sort_by, op.root_sort_by),
           hidden_from_next: to(was.hidden_from_next, op.hidden_from_next),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
@@ -1070,8 +1073,9 @@ class Applier {
     if (same(before, after)) return;
     const from = this.space(before.id);
     const shared = from.root === before.id;
-    // Its description is what is in it, which the members who can edit change too.
-    if (shared && from.owner !== this.cx.me && !same({ ...after, description: before.description }, before)) {
+    // Its description and how it lists its tasks are of what is in it, which the members who can edit
+    // change too.
+    if (shared && from.owner !== this.cx.me && !same({ ...after, description: before.description, sort_by: before.sort_by }, before)) {
       throw new Rejected("forbidden", tr("仅共享人可改名、移动或删除共享的文件夹"));
     }
     let to = from;
@@ -1336,7 +1340,7 @@ class Applier {
           this.createFolder({ ...f, updated_at: now });
         } else {
           const cur = this.d.folders.get(e.before.id);
-          if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "color", "icon", "description"]));
+          if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]));
         }
       } else if (e.kind === "task") {
         if (!e.before) {
@@ -1440,7 +1444,8 @@ class Applier {
           if (b.viewers.includes(u) !== became && viewing.includes(u) === became) this.setRole(folder_id, u, role(u));
         }
         // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置), but for what renaming
-        // or deleting a tag changed in the tag styles and kept filters, each as long as it is as it left it.
+        // or deleting a tag changed in the tag styles and kept filters, and dragging the root's tasks in its
+        // sort, each as long as it is as it left it.
         // Put back beside those set since, the styles may be too many; the filters are never taken away.
       } else if (e.kind === "prefs") {
         const cur = this.d.prefs;
@@ -1449,6 +1454,7 @@ class Applier {
           ...cur,
           tag_styles: putBack(cur.tag_styles, e.before.tag_styles, e.after.tag_styles, (s) => s.name),
           filters: putBack(cur.filters, e.before.filters, e.after.filters, (f) => f.name),
+          root_sort_by: cur.root_sort_by === e.after.root_sort_by ? e.before.root_sort_by : cur.root_sort_by,
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });

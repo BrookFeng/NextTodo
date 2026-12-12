@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, start};
+use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, sort_by, start};
 
 /// Folder paths, task numbers and people as they were at one point in the change log, for the user
 /// `me`.
@@ -193,6 +193,7 @@ enum Kind {
     FolderRenamed,
     FolderMoved,
     FolderSorted,
+    FolderSortBy,
     FolderStyled,
     FolderDescribed,
     FolderDeleted,
@@ -233,6 +234,7 @@ impl Kind {
             Kind::FolderRenamed => tr!("文件夹改名", context = "log"),
             Kind::FolderMoved => tr!("移动文件夹", context = "log"),
             Kind::FolderSorted => tr!("调整文件夹顺序", context = "log"),
+            Kind::FolderSortBy => tr!("改排序方式", context = "log"),
             Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
             Kind::FolderDescribed => tr!("修改文件夹的描述", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
@@ -271,6 +273,7 @@ impl Kind {
             Kind::FolderRenamed => tr!("改名 {{count}} 个文件夹", count = count),
             Kind::FolderMoved => tr!("移动 {{count}} 个文件夹", count = count),
             Kind::FolderSorted => tr!("调整顺序 {{count}} 个文件夹", count = count),
+            Kind::FolderSortBy => tr!("改排序方式 {{count}} 个文件夹", count = count),
             Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
             Kind::FolderDescribed => tr!("修改 {{count}} 个文件夹的描述", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
@@ -317,6 +320,7 @@ impl Kind {
             Kind::FolderRenamed
             | Kind::FolderMoved
             | Kind::FolderSorted
+            | Kind::FolderSortBy
             | Kind::FolderStyled
             | Kind::FolderDescribed
             | Kind::TaskDone
@@ -344,6 +348,7 @@ impl Kind {
             Kind::FolderRenamed => "folder_renamed",
             Kind::FolderMoved => "folder_moved",
             Kind::FolderSorted => "folder_sorted",
+            Kind::FolderSortBy => "folder_sort_by",
             Kind::FolderStyled => "folder_styled",
             Kind::FolderDescribed => "folder_described",
             Kind::FolderDeleted => "folder_deleted",
@@ -456,6 +461,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             // Its place among the same folders; a move puts it somewhere in the new one anyway.
             if before.parent_id == after.parent_id && before.sort_key != after.sort_key {
                 found.push((Kind::FolderSorted, old.clone(), json!({ "folder": old })));
+            }
+            if before.sort_by != after.sort_by {
+                found.push((Kind::FolderSortBy, old.clone(), json!({ "folder": old, "sort_by": after.sort_by })));
             }
             if before.description != after.description {
                 found.push((Kind::FolderDescribed, old.clone(), json!({ "folder": old })));
@@ -903,6 +911,7 @@ pub enum ChangedField {
     Parent,
     Color,
     Icon,
+    SortBy,
     Holder,
 }
 
@@ -927,6 +936,7 @@ impl ChangedField {
             ChangedField::Parent => tr!("位置", context = "log"),
             ChangedField::Color => tr!("颜色", context = "log"),
             ChangedField::Icon => tr!("图标", context = "log"),
+            ChangedField::SortBy => tr!("排序方式", context = "log"),
             ChangedField::Holder => tr!("所属", context = "log"),
         }
     }
@@ -1076,6 +1086,7 @@ fn folder_values(f: &Folder, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Parent, Some(n.path(f.parent_id))),
         (ChangedField::Color, f.color.map(String::from)),
         (ChangedField::Icon, f.icon.map(|i| i.as_str().to_owned())),
+        (ChangedField::SortBy, f.sort_by.map(|by| sort_by(Some(by)))),
         (ChangedField::Description, (!f.description.as_str().is_empty()).then(|| f.description.as_str().to_owned())),
     ]
 }

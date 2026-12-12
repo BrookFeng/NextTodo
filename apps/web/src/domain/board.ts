@@ -10,6 +10,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Share } from "../api/types/Share";
+import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate, isoTime } from "./dates";
@@ -22,6 +23,12 @@ export type Status = "ready" | "waiting" | "done" | "dropped";
 type Key = [number, string, string];
 
 const compare = (a: Key, b: Key) => a[0] - b[0] || cmp(a[1], b[1]) || cmp(a[2], b[2]);
+
+/** What a task goes by among those at its level before its manual order (`Board.order`): a deadline or
+ * start, none last, then a number. */
+type Lead = [string | null, number];
+
+const compareLead = (a: Lead, b: Lead) => (a[0] === b[0] ? 0 : a[0] === null ? 1 : b[0] === null ? -1 : cmp(a[0], b[0])) || a[1] - b[1];
 
 /** Plain string order, as Rust compares strings. */
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -559,7 +566,13 @@ export class Board {
   /** Tasks directly in a folder: unfinished ones in dependency order, then finished ones, most
    * recently finished first. */
   tasksIn(f: FolderId | null): Task[] {
-    return [...this.order(this.contents(f).filter((t) => t.done_at === null), (t) => t.done_at === null), ...this.ended(f)];
+    return [...this.order(this.contents(f).filter((t) => t.done_at === null), (t) => t.done_at === null, this.sortBy(f)), ...this.ended(f)];
+  }
+
+  /** How folder `f` lists its tasks: by its own `sort_by`, the root's by the user's settings. One just
+   * deleted elsewhere, still shown a moment, in manual order. */
+  sortBy(f: FolderId | null): SortBy | undefined {
+    return f === null ? this.snapshot.prefs?.root_sort_by : this.folder(f)?.sort_by;
   }
 
   /** The tasks ended in folder `f`, most recently ended first. */
@@ -602,9 +615,9 @@ export class Board {
   /** Orders tasks so that every task comes after the tasks it depends on, directly or through other
    * tasks for which `through` holds, right after the last of them, with its own after it in turn
    * (docs/design.md#排序); otherwise in folder order and manual order. Among the tasks freed by the
-   * same one, the one earliest in manual order goes first, by the sort keys of `tasks`, which may be
-   * ones they are yet to have. */
-  order(tasks: Task[], through: (t: Task) => boolean): Task[] {
+   * same one, the one first `by` goes first, then the one earliest in manual order, by the sort keys of
+   * `tasks`, which may be ones they are yet to have. */
+  order(tasks: Task[], through: (t: Task) => boolean, by?: SortBy): Task[] {
     const members = new Map(tasks.map((t) => [t.id, t]));
     // The members and the tasks through which they depend on each other.
     const relevant = new Set<TaskId>();
@@ -631,7 +644,26 @@ export class Board {
         if (n === 1) free.push(next);
       }
     };
-    const byKey = (a: Task, b: Task) => compare(this.key(a), this.key(b));
+    // What it goes by before its manual order: the deadline it is to make, its start, or when it was made,
+    // latest first; one without a deadline or start after those with one.
+    // One finished, kept in its place while its chain goes on (docs/ui/settings.md), goes by those after it
+    // here or unfinished; filled from the last of a chain back.
+    const kept = new Map<TaskId, string | null>();
+    const due = (t: Task): string | null => (t.done_at === null ? deadline(this.dueBy().get(t.id) ?? t) : (kept.get(t.id) ?? null));
+    if (by === "due")
+      for (const id of this.inOrder().reverse()) {
+        const t = members.get(id);
+        if (!t || t.done_at === null) continue;
+        const dues = this.after(t).map((a) => (a.done_at === null || members.has(a.id) ? due(a) : null));
+        kept.set(id, dues.reduce((x, y) => (x === null || (y !== null && y < x) ? y : x), null));
+      }
+    const lead = (t: Task): Lead => {
+      if (by === "due") return [due(t), 0];
+      if (by === "start") return [t.start ? `${t.start} ${t.start_time ?? ""}` : null, 0];
+      return ["", by === "created" ? -t.created_at : 0];
+    };
+    const leads = new Map(tasks.map((t) => [t.id, lead(t)]));
+    const byKey = (a: Task, b: Task) => compareLead(leads.get(a.id)!, leads.get(b.id)!) || compare(this.key(a), this.key(b));
     const heaps = [new Heap<Task>(byKey)];
     const list: Task[] = [];
     for (;;) {

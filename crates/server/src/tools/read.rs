@@ -132,6 +132,10 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
         data["members"] = share["members"].clone();
         data["viewers"] = share["viewers"].clone();
     }
+    if let Some(by) = b.sort_by(f) {
+        lines.push(format!("  {}", tr!("排序方式：{{by}}", by = text::sort_by(Some(by)))));
+        data["sort_by"] = json!(by);
+    }
     // The AI jobs here: an agent reading the folder sees that more is on its way, or failed.
     let mut jobs = serde_json::Map::new();
     let mut said = Vec::new();
@@ -656,7 +660,7 @@ pub fn graph(c: &Connection, cx: &Cx, a: GraphArgs) -> Result<Output, ApiError> 
             }
         }
     }
-    let nodes = b.order(nodes, shown);
+    let nodes = b.order(nodes, shown, None);
     let edges: Vec<(&Task, &Task)> =
         nodes.iter().flat_map(|&t| b.before(t).into_iter().filter(|p| seen.contains(&p.id)).map(move |p| (p, t))).collect();
     let text = if nodes.is_empty() {

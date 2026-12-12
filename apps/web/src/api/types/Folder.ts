@@ -4,6 +4,7 @@ import type { FolderColor } from "./FolderColor.js";
 import type { FolderIcon } from "./FolderIcon.js";
 import type { FolderId } from "./FolderId.js";
 import type { Name } from "./Name.js";
+import type { SortBy } from "./SortBy.js";
 import type { SortKey } from "./SortKey.js";
 
 export type Folder = { id: FolderId, parent_id: FolderId | null, name: Name, sort_key: SortKey, 
@@ -15,4 +16,8 @@ color: FolderColor | null, icon: FolderIcon | null,
  * What it holds, in Markdown (docs/design.md#文件夹); empty for none, and in what was written before
  * folders had one.
  */
-description: Description, created_at: number, updated_at: number, };
+description: Description, created_at: number, updated_at: number, 
+/**
+ * None is manual order; absent from what was written before folders had one.
+ */
+sort_by?: SortBy, };
