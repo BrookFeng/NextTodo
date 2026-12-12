@@ -188,6 +188,10 @@ When the server you're connected to can send email, you can also turn on [email 
 
 The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
 
+### Can the HarmonyOS app send reminders by email, QQ or DingTalk? {#harmonyos-push}
+
+Yes, with a server: reminders by email, QQ and to DingTalk, Feishu and other group bots are sent by the server, whichever app you use. Set them up under "Email and push" in "Settings → Reminders"; see [Email reminders](./basics#email). Local mode has no server, so none of these work there. The HarmonyOS app's own reminders are written into the system calendar, which pops up the notifications; see [Reminders on HarmonyOS](./install#harmonyos-reminders).
+
 ## AI
 
 ### Do I have to host the AI myself? {#ai-setup}
@@ -223,6 +227,10 @@ From Outlook, Google Calendar and others that export .ics files, open the export
 ### Can I add tasks straight from WeChat? {#wechat}
 
 Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo" adds them too.
+
+### A time I typed in the add box wasn't picked up {#typed-time}
+
+Without AI, common phrasings in the add box such as "report tomorrow 3pm" or "meeting friday 18:00" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
 
 ### Can I make a process a template to reuse? {#template}
 
@@ -298,3 +306,11 @@ Yes. Make a subscription link in "Settings → System → Calendar subscription"
 ### Can I count on local mode's backups? {#backup}
 
 A backup is a `.tar` file with all tasks, folders, attachments and history, which the app's "Restore" puts back whole; see [Backup](./local#backup). It isn't text for people to read, and it doesn't include the AI setup.
+
+### Completing a task on the computer makes no sound {#done-sound}
+
+The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Lists and adding" on the computer. Tasks completed from notifications, reminder cards and widgets make no sound.
+
+### Installing a plugin says "Can't reach GitHub" {#plugin-github}
+
+Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
