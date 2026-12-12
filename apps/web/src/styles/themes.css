@@ -261,8 +261,9 @@
 :root[data-theme="glass"] :is(.seg, .tabbar) { touch-action: pan-y; }
 :root[data-theme="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform .4s var(--glide); }
 :root[data-theme="glass"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
-  border-radius: 28px; background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
+  border-radius: 28px; background: var(--lens-tint); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
   transition: transform .4s var(--glide); pointer-events: none; }
+@supports (color: color-mix(in srgb, red, red)) { :root[data-theme="glass"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); } }
 :root[data-theme="glass"][data-floating] .tabbar::before { bottom: 4px; }
 :root[data-theme="glass"] :is(.seg, .tabbar).dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear; }
 :root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .3s var(--glide); }

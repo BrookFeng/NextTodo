@@ -150,7 +150,8 @@ ESLint 拦下两种吞掉错误的写法：
 - 跟着视口变的高度不直接写 `dvh`，写成 `calc(100 * var(--dvh))`：`--dvh` 是 `1dvh`，没有 `dvh` 的内核里是 `1vh`。同一属性先写 `vh` 再写 `dvh` 的回退不管用：构建压缩 CSS 时 Tailwind 按 Chrome 111 优化，会删掉前一条；含 `var()` 的值在旧内核里也不会退回前一条，而是整条失效。
 - 手机浏览器弹出输入法时默认只缩小可见区域，把整页往上推，顶部移出屏幕。`index.html` 的视口写了 `interactive-widget=resizes-content`，让页面高度缩到键盘以上，和 App 的 `adjustResize` 一样：底部的快速添加和标签栏贴着键盘，顶部留在原处。Chromium 108 起支持；不支持的浏览器照旧把整页往上推。
 - 占位文字的颜色由应用的样式给出：Tailwind 默认的要混色，Chromium 99 上会和输入的文字一样深。
-- 在 Chromium 99 上不生效、影响不大的：`color-mix()`（按下行时的底色、几处光晕动画，构建时生成的后备颜色不混合）、`:has()`、`field-sizing`（详情里的标题编辑框不随内容变高）、`inert`。
+- `color-mix()` 从 Chromium 111 起才有。构建给旧内核生成的后备颜色是第一个颜色、不混合：按下行时的底色这类混进一点别的颜色的，旧内核上只是没有变化；同透明混合、颜色不到一半的淡色（`color-mix(in srgb, var(--warn) 14%, transparent)`）却成了实心的一块，和上面同色的文字混在一起。所以淡色要么写在 `@supports (color: color-mix(in srgb, red, red))` 里（构建不动它，旧内核上没有这层颜色），要么不用 `color-mix()`：标签、“今天”这类和文字同色的淡底，是在下面叠一层 `currentColor`、不透明度 0.14。`apps/web/scripts/color-mix.js`（`pnpm check` 里跑）拦下写在外面的淡色。代码里设的变量没有构建生成的后备颜色，旧内核里整个无效，所以插件主题混出的颜色在代码里算好（`plugins/variables.ts`）。
+- 在 Chromium 99 上不生效、影响不大的：`:has()`、`field-sizing`（详情里的标题编辑框不随内容变高）、`inert`。
 - 试的时候用 Chromium 的官方快照，比如 macOS ARM 的 99.0.4844.0：`https://commondatastorage.googleapis.com/chromium-browser-snapshots/Mac_Arm/961656/chrome-mac.zip`，打开开发版服务端提供的构建（`vite build` 的输出）。
 
 ## 部署

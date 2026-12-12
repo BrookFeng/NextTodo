@@ -71,11 +71,16 @@
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 .m-tag + .m-tag { margin-left: 4px; }
-.m-tag.fc { background: color-mix(in srgb, var(--fc-accent) 14%, transparent); color: var(--fc-accent); }
+.m-tag.fc { color: var(--fc-accent); }
 .badge-primary { --badge: var(--primary); }
 .badge-error { --badge: var(--error); }
 .badge-warn { --badge: var(--warn); }
-:is(.m-tag, .tag-chip):is(.badge-primary, .badge-error, .badge-warn) { background: color-mix(in srgb, var(--badge) 14%, transparent); color: var(--badge); }
+:is(.m-tag, .tag-chip):is(.badge-primary, .badge-error, .badge-warn) { color: var(--badge); }
+/* Tinted with the text's own colour, as a layer under it: color-mix() with transparent would leave
+   Chromium 99 the solid colour, as dark as the text (docs/web.md#浏览器). */
+:is(.m-tag.fc, :is(.m-tag, .tag-chip):is(.badge-primary, .badge-error, .badge-warn), .log-icon.deleted, .set-chip.today) { position: relative; isolation: isolate; background: none; }
+:is(.m-tag.fc, :is(.m-tag, .tag-chip):is(.badge-primary, .badge-error, .badge-warn), .log-icon.deleted, .set-chip.today)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: currentColor; opacity: .14; }
 /* A tag's colour as a dot, a ring for none; in a row, as wide as an icon. */
 .tag-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
 .tag-dot.fc { background: var(--fc-accent); box-shadow: none; }
@@ -245,7 +250,7 @@
 .log-list .fold .log-row > .row-inner { padding-left: 32px; }
 .log-icon { width: 32px; height: 32px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-highest); color: var(--on-surface-variant); }
 .log-icon.done { background: var(--primary-container); color: var(--on-primary-container); }
-.log-icon.deleted { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
+.log-icon.deleted { color: var(--error); }
 .log-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .log-title, .log-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log-sub { font-size: 13px; color: var(--on-surface-variant); }
@@ -354,7 +359,7 @@ label.row { cursor: pointer; }
   .d-chips > .set-chip.add { width: 28px; }
 }
 .set-chip.overdue { background: var(--error-container); color: var(--error); }
-.set-chip.today { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.set-chip.today { color: var(--warn); }
 .set-chip:is(.ghost, .add) { background: none; box-shadow: inset 0 0 0 1px var(--outline-variant); color: var(--on-surface-variant); }
 /* The placeholder takes one line, cut short with the field's ellipsis. */
 .qa-field ::placeholder { white-space: nowrap; overflow: hidden; text-overflow: inherit; }

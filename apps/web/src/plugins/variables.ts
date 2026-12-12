@@ -2,6 +2,8 @@
 // NextTodo's own each is, for plugins' frames to get and plugins' themes to give. What NextTodo's own are
 // called is its business; only the public names are promised.
 
+import { hexOf, rgbOf } from "../domain/color";
+
 /** Each public variable of a colour or the font, and NextTodo's own it is. */
 export const OWN: Record<string, string> = {
   surface: "--surface",
@@ -35,21 +37,24 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
   for (const [name, value] of Object.entries(values)) {
     own[OWN[name]!] = name === "font" ? `${value.split(",").map((f) => JSON.stringify(f.trim())).join(", ")}, ${font}` : value;
   }
-  const v = (name: string) => values[name]!;
   // The colours are given all or none.
-  if (values.surface) {
-    Object.assign(own, {
-      "--surface-highest": v("surface-high"),
-      "--secondary-container": v("surface-high"),
-      "--on-secondary-container": v("text"),
-      "--seg-on": dark ? v("surface-high") : v("group"),
-      "--rail": `color-mix(in oklab, ${v("outline-variant")}, ${v("outline")} 25%)`,
-      "--inverse-surface": v("text"),
-      "--inverse-on-surface": v("surface"),
-      "--inverse-primary": v("surface"),
-      "--bar-bg": `color-mix(in srgb, ${v("surface")} 92%, transparent)`,
-      "--press": `color-mix(in srgb, ${v("text")} 7%, transparent)`,
-    });
-  }
-  return own;
+  if (!values.surface) return own;
+  const v = (name: string) => values[name]!;
+  // Mixed here: color-mix() in a variable is no colour at all in Chromium 99 (docs/web.md#浏览器).
+  const rgb = (name: string) => rgbOf(`#${v(name).length === 4 ? [...v(name).slice(1)].map((c) => c + c).join("") : v(name).slice(1)}`);
+  const alpha = (name: string, a: number) => `rgba(${rgb(name).join(", ")}, ${a})`;
+  const [variant, outline] = [rgb("outline-variant"), rgb("outline")];
+  const rail = (i: 0 | 1 | 2) => Math.round(variant[i] * 0.75 + outline[i] * 0.25);
+  return Object.assign(own, {
+    "--surface-highest": v("surface-high"),
+    "--secondary-container": v("surface-high"),
+    "--on-secondary-container": v("text"),
+    "--seg-on": dark ? v("surface-high") : v("group"),
+    "--rail": hexOf([rail(0), rail(1), rail(2)]),
+    "--inverse-surface": v("text"),
+    "--inverse-on-surface": v("surface"),
+    "--inverse-primary": v("surface"),
+    "--bar-bg": alpha("surface", 0.92),
+    "--press": alpha("text", 0.07),
+  });
 }
