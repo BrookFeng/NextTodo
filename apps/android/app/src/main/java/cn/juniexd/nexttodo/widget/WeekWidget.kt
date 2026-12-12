@@ -145,7 +145,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
         gutter?.let { (width, action) ->
             // Laid out as a day with nothing in it, as tall: what fills the row's height takes all there is.
             Column(GlanceModifier.width(width).padding(vertical = 2.dp).clickable(action)) {
-                Text("", style = TextStyle(fontSize = 12.sp * scale))
+                Text("", style = TextStyle(fontSize = 12.sp * scale, fontFamily = colors.font))
                 Spacer(GlanceModifier.height(box))
             }
         }
@@ -157,7 +157,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
             ) {
                 Text(
                     if (d == today) week.speaking.getString(R.string.today_in_week) else weekdays[d.dayOfWeek.value - 1],
-                    style = TextStyle(color = colors.secondary, fontSize = 12.sp * scale),
+                    style = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font),
                 )
                 Box(GlanceModifier.fillMaxWidth().height(box).padding(top = 2.dp), contentAlignment = Alignment.Center) {
                     if (chosen) Image(ImageProvider(R.drawable.widget_day), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.primary))
@@ -169,6 +169,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
                                 color = if (chosen) colors.onPrimary else if (d == today) colors.primary else colors.text,
                                 fontSize = 15.sp * scale,
                                 fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal,
+                                fontFamily = colors.font,
                             ),
                         )
                         if (dots) Row(GlanceModifier.height(7.dp).padding(top = 3.dp)) {
@@ -205,7 +206,7 @@ internal fun HolidayMark(context: Context, holiday: String, picked: Boolean, fai
     Text(
         context.getString(if (off) R.string.day_off_mark else R.string.workday_mark),
         GlanceModifier.background(ground).cornerRadius(em).padding(horizontal = em * 5 / 16, vertical = em / 16),
-        style = TextStyle(color = letter, fontSize = 8.sp * scale, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = letter, fontSize = 8.sp * scale, fontWeight = FontWeight.Bold, fontFamily = LocalColors.current.font),
     )
 }
 
@@ -222,12 +223,13 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
                 color = if (ticked) colors.done else colors.text,
                 fontSize = 15.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
+                fontFamily = colors.font,
             )
-            val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale)
+            val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
             val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.time?.hhmm()
             // A later time is due when the one now is done: it is late only by that one, which is not its own.
-            val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale)
+            val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             val space = (if (compact) 6.dp else 8.dp) * scale
             Column(GlanceModifier.fillMaxWidth().padding(start = CIRCLE, top = space, bottom = space)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

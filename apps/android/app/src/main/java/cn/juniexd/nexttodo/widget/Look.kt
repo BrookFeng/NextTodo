@@ -2,6 +2,7 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Typeface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
@@ -26,6 +27,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -242,11 +244,28 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
     /** Today's column of the time grid. */
     val todayColumn = of { primary.copy(alpha = 0.06f) }
 
+    /** The theme's font: the system's serif one for a theme in a serif font, as paper; or else the system's own. */
+    val font = if (palettes.serif) FontFamily.Serif else null
+
+    /** The weight of what is a little to the fore, as a day's number: medium, or normal in a serif font, which has
+     * no medium (Glance would draw it bold before Android 10, from 10 normal). */
+    val medium = if (palettes.serif) FontWeight.Normal else FontWeight.Medium
+
+    /** The typeface text in `weight` is drawn in, to measure it. */
+    fun face(weight: FontWeight = FontWeight.Normal): Typeface = when {
+        palettes.serif -> Typeface.create(Typeface.SERIF, if (weight == FontWeight.Bold) Typeface.BOLD else Typeface.NORMAL)
+        weight == FontWeight.Bold -> Typeface.DEFAULT_BOLD
+        weight == FontWeight.Medium -> MEDIUM
+        else -> Typeface.DEFAULT
+    }
+
     /** No ground, for what has one only at times: the launcher lays an update over the views it has drawn,
      * and a view keeps what the update doesn't set again, past midnight yesterday's as today. */
     val none = ColorProvider(day = Color.Transparent, night = Color.Transparent)
 
     private companion object {
+        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
         /** How much of one's own text colour what is less to the fore has. */
         const val SECONDARY = 0.7f
 
@@ -279,7 +298,7 @@ internal fun Header(context: Context, look: Look, title: String, onTitle: Action
             GlanceModifier.defaultWeight().fillMaxHeight().padding(start = EDGE, top = top, bottom = if (look.title) UNDER_HEADER else 0.dp).clickable(onTitle),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (look.title) Text(title, style = TextStyle(color = LocalColors.current.text, fontSize = 17.sp * look.scale, fontWeight = FontWeight.Bold))
+            if (look.title) Text(title, style = TextStyle(color = LocalColors.current.text, fontSize = 17.sp * look.scale, fontWeight = FontWeight.Bold, fontFamily = LocalColors.current.font))
         }
         val bottom = if (look.title) UNDER_HEADER else 0.dp
         Buttons(context, look, refresh, add, top, bottom)

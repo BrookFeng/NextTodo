@@ -1,9 +1,8 @@
 // The desktop widget's colours on its page (docs/desktop.md#桌面小组件), worked out as the Android widgets'
 // from its look (widget.ts) and the theme.
 
-import { nativePalettes, widgetColors } from "./domain/widget-look";
-import { accent } from "./prefs";
-import { isDark, onThemeChange } from "./theme";
+import { widgetColors } from "./domain/widget-look";
+import { isDark, nativeLook, onThemeChange } from "./theme";
 import { desktopLook, onLook } from "./widget";
 
 /** In the widget: its colours on the page, for styles/desktop.css, as chosen and as the theme is light or dark;
@@ -11,7 +10,7 @@ import { desktopLook, onLook } from "./widget";
 export function paintWidget() {
   const paint = () => {
     const look = desktopLook();
-    const c = widgetColors(look, isDark(), nativePalettes(accent()));
+    const c = widgetColors(look, isDark(), nativeLook());
     const root = document.documentElement.style;
     root.setProperty("--w-opacity", String(look.opacity / 100));
     document.documentElement.toggleAttribute("data-w-themed", look.background === "system");

@@ -41,7 +41,7 @@ export interface Mark {
   dark: string;
 }
 
-/** Emerald's, the theme colour at first, as `EMERALD` in `apps/web/src/domain/widget-look.ts`. */
+/** Emerald's, the theme colour at first, as the default theme has it (`apps/web/src/styles/base.css`). */
 const EMERALD: Palettes = {
   light: {
     'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'primaryContainer': '#A6F2D1', 'onPrimaryContainer': '#002116',

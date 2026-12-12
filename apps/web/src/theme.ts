@@ -9,14 +9,15 @@ import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { Theme } from "./api/types/Theme";
 import { type Accent, backdrop, colors, hueOf } from "./domain/accent";
-import { type Hex, parseHex } from "./domain/color";
+import { type Hex, hexOf, parseHex } from "./domain/color";
+import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
 import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
-import { NextTodo, inCard, lookChanged } from "./mobile";
+import { NextTodo, inCard } from "./mobile";
 
 export type Scheme = "system" | "light" | "dark";
 
@@ -126,18 +127,16 @@ function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; ba
  * index.html put there before the first paint. */
 let applied = ["--surface", "--backdrop"];
 
-export function applyTheme() {
-  const root = document.documentElement;
-  const [a, t, night] = [accent(), theme(), isDark()];
+/** Dresses `root` in accent `a` and theme `t`, light or `night`, glass `g` if it is glass's, taking off the
+ * colours put on it before, `worn`: returns those it puts on. */
+function dress(root: HTMLElement, a: Accent, t: Theme, night: boolean, g: Glass | undefined, worn: string[]): string[] {
   // The accent's primary as `--accent`, which each theme makes its own primary of.
   const made: Record<string, string> = Object.fromEntries(
     a === "emerald"
       ? []
       : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
   );
-  const g = t === "glass" ? glass() : undefined;
   if (g) {
-    if (g.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
     const shown = behind(a, kindHere(g), night, picture?.url);
     Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
@@ -147,18 +146,26 @@ export function applyTheme() {
   root.dataset.scheme = night ? "dark" : "light";
   if (t === "default") delete root.dataset.theme;
   else root.dataset.theme = t;
+  for (const name of worn) root.style.removeProperty(name);
+  const look = pluginLook();
+  // Over the base theme's font, read once its own are back.
+  if (look) Object.assign(made, ownOf(look[night ? "dark" : "light"], night, getComputedStyle(root).getPropertyValue("--font").trim()));
+  for (const [name, value] of Object.entries(made)) root.style.setProperty(name, value);
+  return Object.keys(made);
+}
+
+export function applyTheme() {
+  const root = document.documentElement;
+  const [a, t, night] = [accent(), theme(), isDark()];
+  const g = t === "glass" ? glass() : undefined;
+  if (g?.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
+  applied = dress(root, a, t, night, g, applied);
   root.toggleAttribute("data-floating", g?.floating === true);
   const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
   if (through !== showing) {
     showing = through;
     void showDesktop(through);
   }
-  for (const name of applied) root.style.removeProperty(name);
-  const look = pluginLook();
-  // Over the base theme's font, read once its own are back.
-  if (look) Object.assign(made, ownOf(look[night ? "dark" : "light"], night, getComputedStyle(root).getPropertyValue("--font").trim()));
-  for (const [name, value] of Object.entries(made)) root.style.setProperty(name, value);
-  applied = Object.keys(made);
   // Older engines keep the space before a custom property's value.
   const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
@@ -179,6 +186,44 @@ export function applyTheme() {
     void NextTodo.setSystemBars({ color: surface.replace(/^#(\w)(\w)(\w)$/, "#$1$1$2$2$3$3"), dark: night });
 }
 
+let native: NativeLook | undefined;
+
+/** The colours of the look here, light and dark, for the native parts (docs/android/widgets.md): read off
+ * the page's styles in a frame of their own, each as it shows over the surface, the native parts having only
+ * solid colours; and whether the theme's font is a serif one. */
+export function nativeLook(): NativeLook {
+  if (native) return native;
+  const frame = document.body.appendChild(document.createElement("iframe"));
+  frame.hidden = true;
+  const doc = frame.contentDocument!;
+  const style = doc.head.appendChild(doc.createElement("style"));
+  style.textContent = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join("\n");
+  const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const solid = (color: string, under: string): Hex => {
+    pixel.fillStyle = under;
+    pixel.fillRect(0, 0, 1, 1);
+    pixel.fillStyle = color;
+    pixel.fillRect(0, 0, 1, 1);
+    const [r, g, b] = pixel.getImageData(0, 0, 1, 1).data;
+    return hexOf([r, g, b]);
+  };
+  const [a, t] = [accent(), theme()];
+  const of = (night: boolean) => {
+    dress(doc.documentElement, a, t, night, t === "glass" ? glass() : undefined, []);
+    const color = (name: string) => {
+      doc.body.style.color = `var(${name})`;
+      return getComputedStyle(doc.body).color;
+    };
+    const surface = color("--surface");
+    return Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"];
+  };
+  const [light, dark] = [of(false), of(true)];
+  doc.body.style.fontFamily = "var(--font)";
+  const serif = getComputedStyle(doc.body).fontFamily.split(",").pop()!.trim() === "serif";
+  frame.remove();
+  return (native = { light, dark, serif });
+}
+
 // Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the
 // cross-fade still makes the change, only at once.
 const crossFade = (change: () => void) => {
@@ -189,9 +234,9 @@ const crossFade = (change: () => void) => {
 };
 
 const changed = () => {
+  native = undefined;
   applyTheme();
   for (const l of listeners) l();
-  lookChanged();
 };
 
 // Kept at once, in the order chosen; the cross-fade only shows it, as it is by then.
@@ -216,6 +261,8 @@ export function tuneAccent(color: Hex) {
 }
 
 dark.addEventListener("change", () => crossFade(changed));
+// The glass's colours solid there, which the widgets take too (styles/themes.css).
+matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", () => theme() === "glass" && changed());
 // Where the last tap was, for the glass theme's dialogs to grow out of (styles/themes.css).
 addEventListener(
   "pointerdown",
@@ -240,6 +287,7 @@ export const onThemeChange = (l: () => void) => {
 export const useScheme = () => useSyncExternalStore(onThemeChange, scheme);
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
+export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLook);
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
 export const useGlass = () => useSyncExternalStore(onThemeChange, glass);
 export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLook);

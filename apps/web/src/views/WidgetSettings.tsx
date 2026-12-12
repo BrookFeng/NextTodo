@@ -9,12 +9,12 @@ import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
-import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
+import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
 import { NextTodo, type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
 import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
-import { useAccent, useDark } from "../theme";
+import { useDark, useNativeLook } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
@@ -447,7 +447,7 @@ function Preview({
 }) {
   const { board } = useView();
   const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
-  const c = widgetColors(look, dark, nativePalettes(useAccent()));
+  const c = widgetColors(look, dark, useNativeLook());
   const taskColor = useTaskColor();
   const counts = useCountdown();
   const countdown = (t: Task) => (written === "follow" ? counts(t) : written === "countdown");
@@ -466,6 +466,8 @@ function Preview({
             "--scale": SCALES[size],
             "--w-divider": c.divider,
             "--w-primary": c.primary,
+            // HarmonyOS's cards are in the system's font whatever the theme's (docs/harmonyos.md).
+            fontFamily: app === "harmony" ? "sans-serif" : undefined,
           }}
         >
           {headed && (

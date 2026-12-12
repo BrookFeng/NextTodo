@@ -15,7 +15,6 @@ data class Palette(
     val secondaryContainer: Color,
     val onSecondaryContainer: Color,
     val surface: Color,
-    val group: Color,
     val surfaceContainer: Color,
     val surfaceHigh: Color,
     val surfaceHighest: Color,
@@ -44,7 +43,6 @@ data class Palette(
             secondaryContainer = Color(0xFFCEE9DB),
             onSecondaryContainer = Color(0xFF082016),
             surface = Color(0xFFF5FBF6),
-            group = Color(0xFFFFFFFF),
             surfaceContainer = Color(0xFFE9EFEA),
             surfaceHigh = Color(0xFFE4EAE5),
             surfaceHighest = Color(0xFFDEE4DF),
@@ -68,7 +66,6 @@ data class Palette(
             secondaryContainer = Color(0xFF334B40),
             onSecondaryContainer = Color(0xFFCEE9DB),
             surface = Color(0xFF0F1512),
-            group = Color(0xFF1B211E),
             surfaceContainer = Color(0xFF222825),
             surfaceHigh = Color(0xFF2A302D),
             surfaceHighest = Color(0xFF343A37),
@@ -86,7 +83,7 @@ data class Palette(
 
         fun from(o: JSONObject, folders: Map<String, Tint>, tags: Map<String, Color>) = Palette(
             o.color("primary"), o.color("onPrimary"), o.color("primaryContainer"), o.color("onPrimaryContainer"),
-            o.color("secondaryContainer"), o.color("onSecondaryContainer"), o.color("surface"), o.color("group"),
+            o.color("secondaryContainer"), o.color("onSecondaryContainer"), o.color("surface"),
             o.color("surfaceContainer"), o.color("surfaceHigh"), o.color("surfaceHighest"), o.color("onSurface"),
             o.color("onSurfaceVariant"), o.color("outline"), o.color("rail"), o.color("segOn"), o.color("error"),
             o.color("errorContainer"), o.color("warn"), o.color("onWarn"), o.color("divider"), folders, tags,
@@ -99,17 +96,18 @@ data class Palette(
  * the ground of one ended, none in colours kept before there was one. */
 data class Tint(val mark: Color, val onMark: Color, val block: Color, val onBlock: Color, val later: Color, val ended: Color?)
 
-/** The palettes of the app's theme colour, as the app last handed them over (`Widget.setPalettes`). */
-data class Palettes(val light: Palette, val dark: Palette) {
+/** The app's look, as the app last handed it over (`Widget.setPalettes`): the colours of its theme and theme
+ * colour, and whether the theme's text is in a serif font. */
+data class Palettes(val light: Palette, val dark: Palette, val serif: Boolean = false) {
     /** The palette for a light background, or a dark one. */
     fun onto(light: Boolean) = if (light) this.light else dark
 
     companion object {
         val EMERALD = Palettes(Palette.light, Palette.dark)
 
-        /** As the app gives them: `{light, dark, folders: {<path>: {mark: {on, light, dark}, block:
+        /** As the app gives them: `{light, dark, serif, folders: {<path>: {mark: {on, light, dark}, block:
          * {light, onLight, textLight, dark, onDark, textDark, faintLight, faintDark}}}, tags: {<name>: {light,
-         * dark}}}`, a colour `#rrggbb`; kept before there were `tags` and the faint ones, none of those. */
+         * dark}}}`, a colour `#rrggbb`; kept before there were `tags`, the faint ones and `serif`, none of those. */
         fun from(o: JSONObject): Palettes {
             val folders = o.getJSONObject("folders").let { f -> f.keys().asSequence().associateWith(f::getJSONObject) }
             val tints = { dark: Boolean ->
@@ -125,7 +123,7 @@ data class Palettes(val light: Palette, val dark: Palette) {
             }
             val tags = o.optJSONObject("tags")?.let { t -> t.keys().asSequence().associateWith(t::getJSONObject) }.orEmpty()
             val light = Palette.from(o.getJSONObject("light"), tints(false), tags.mapValues { it.value.color("light") })
-            return Palettes(light, Palette.from(o.getJSONObject("dark"), tints(true), tags.mapValues { it.value.color("dark") }))
+            return Palettes(light, Palette.from(o.getJSONObject("dark"), tints(true), tags.mapValues { it.value.color("dark") }), o.optBoolean("serif"))
         }
     }
 }

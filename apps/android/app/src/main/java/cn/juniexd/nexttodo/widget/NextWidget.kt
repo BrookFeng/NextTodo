@@ -201,6 +201,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 color = if (ticked) colors.done else colors.text,
                 fontSize = 15.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
+                fontFamily = colors.font,
             )
             // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
             val doneToday = context.getString(R.string.done_today).takeIf { item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true }
@@ -216,10 +217,10 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 (item.due ?: item.dueBy)?.today(now) == true -> colors.today
                 else -> colors.secondary
             }
-            val metaStyle = TextStyle(color = color, fontSize = 12.sp * scale)
+            val metaStyle = TextStyle(color = color, fontSize = 12.sp * scale, fontFamily = colors.font)
             val late = item.due != null && item.dueBy != null
-            val lateStyle = TextStyle(color = colors.today, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium)
-            val stepStyle = TextStyle(color = colors.secondary, fontSize = 12.sp * scale)
+            val lateStyle = TextStyle(color = colors.today, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font)
+            val stepStyle = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             if (compact) {
                 Row(GlanceModifier.fillMaxWidth().padding(start = indent, top = 7.dp * scale, bottom = 7.dp * scale), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
@@ -279,7 +280,7 @@ private fun More(context: Context, more: Int, first: Boolean, indent: Dp, scale:
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://home"))) {
         if (!first) Divider(indent)
-        Text(context.resources.getQuantityString(R.plurals.more, more, more), GlanceModifier.padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale), style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale), maxLines = 1)
+        Text(context.resources.getQuantityString(R.plurals.more, more, more), GlanceModifier.padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale), style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale, fontFamily = colors.font), maxLines = 1)
     }
 }
 
@@ -289,7 +290,7 @@ internal val CIRCLE = 36.dp
 /** In place of the list, all the rest of the widget: tapped, it opens the app. */
 @Composable
 internal fun ColumnScope.Note(text: String, onClick: Action) {
-    Text(text, GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp).clickable(onClick), style = TextStyle(color = LocalColors.current.secondary, fontSize = 14.sp))
+    Text(text, GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = EDGE, vertical = 12.dp).clickable(onClick), style = TextStyle(color = LocalColors.current.secondary, fontSize = 14.sp, fontFamily = LocalColors.current.font))
 }
 
 /** Marks a task done (docs/android.md#原生发出的改动), and fetches the list again. The task shows as

@@ -109,7 +109,7 @@ internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scal
     Text(
         title,
         GlanceModifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp * scale, bottom = 2.dp).clickable(open(context, "nexttodo://calendar")),
-        style = TextStyle(color = color, fontSize = 12.sp * scale, fontWeight = FontWeight.Bold),
+        style = TextStyle(color = color, fontSize = 12.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font),
         maxLines = 1,
     )
 }
@@ -122,15 +122,15 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
         if (!first) Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider))
         val ink = if (entry.mine) colors else colors.theirs
-        val title = TextStyle(color = ink.text, fontSize = 15.sp * scale)
-        val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale)
+        val title = TextStyle(color = ink.text, fontSize = 15.sp * scale, fontFamily = colors.font)
+        val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
         // A later time is due when the one now is done: it is late only by that one, which is not its own.
         val time = when {
             tiny -> null
             overdue -> (if (narrow) entry.due.shortLabel(context, now, countdown) else entry.due.label(context, now, countdown)).upperFirst()
             else -> entry.due.time?.hhmm()
         }
-        val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale)
+        val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
@@ -148,7 +148,7 @@ internal fun AgendaMore(context: Context, more: Int, scale: Float) {
     Text(
         context.resources.getQuantityString(R.plurals.more, more, more),
         GlanceModifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 8.dp * scale).clickable(open(context, "nexttodo://calendar")),
-        style = TextStyle(color = LocalColors.current.secondary, fontSize = 13.sp * scale),
+        style = TextStyle(color = LocalColors.current.secondary, fontSize = 13.sp * scale, fontFamily = LocalColors.current.font),
         maxLines = 1,
     )
 }

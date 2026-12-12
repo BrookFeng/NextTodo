@@ -105,14 +105,14 @@ internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<Image
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }
 
-/** The hours' column, on the left: as wide as the widest hour drawn bold, or “全天”, in the size they are
- * drawn at, which grows with the system's font size too (not in step, from Android 14), and then its
+/** The hours' column, on the left: as wide as the widest hour drawn bold, or “全天”, in the size and `face` they
+ * are drawn in, which grows with the system's font size too (not in step, from Android 14), and then its
  * margin. */
-private fun gutter(context: Context, scale: Float): Dp {
+private fun gutter(context: Context, scale: Float, face: Typeface): Dp {
     val metrics = context.resources.displayMetrics
     val paint = Paint().apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = face
     }
     return (maxOf(paint.measureText("20:00"), paint.measureText(context.getString(R.string.all_day))) / metrics.density).dp + 6.dp
 }
@@ -137,7 +137,7 @@ private fun TimelineContent(context: Context, week: Week) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
         }
-        val gutter = gutter(context, scale)
+        val gutter = gutter(context, scale, LocalColors.current.face(FontWeight.Bold))
         // Heights in dp as the text in them grows, with the system's font size too, as in the month.
         val grow = scale * context.resources.configuration.fontScale
         // No day is picked: the grid shows all seven, and a widget redrawn opens at its list's top.
@@ -187,6 +187,7 @@ private fun Hour(label: String, now: Boolean, width: Dp, grid: Action, scale: Fl
             fontSize = 10.sp * scale,
             fontWeight = if (now) FontWeight.Bold else FontWeight.Normal,
             textAlign = TextAlign.End,
+            fontFamily = colors.font,
         ),
         maxLines = 1,
     )
@@ -219,7 +220,15 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
 @Composable
 private fun CutText(context: Context, text: String, color: ColorProvider, bold: Boolean, lines: Int, scale: Float) {
     val views = RemoteViews(context.packageName, R.layout.widget_cut_text)
-    views.setTextViewText(R.id.text, SpannableString(text).apply { setSpan(if (bold) StyleSpan(Typeface.BOLD) else TypefaceSpan("sans-serif-medium"), 0, length, 0) })
+    // In the theme's font, a serif one with no medium; bold over it.
+    val face = if (LocalColors.current.font != null) "serif" else if (!bold) "sans-serif-medium" else null
+    views.setTextViewText(
+        R.id.text,
+        SpannableString(text).apply {
+            face?.let { setSpan(TypefaceSpan(it), 0, length, 0) }
+            if (bold) setSpan(StyleSpan(Typeface.BOLD), 0, length, 0)
+        },
+    )
     views.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, 10f * scale)
     views.setInt(R.id.text, "setMaxLines", lines)
     // As Glance colours its own: by day and by night from Android 12, before as it is now.

@@ -27,7 +27,7 @@ import { onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { DeviceNotice } from "./plugins/here";
-import { type WidgetLook, nativePalettes } from "./domain/widget-look";
+import type { NativeLook, WidgetLook } from "./domain/widget-look";
 import type { Preset } from "./domain/accent";
 import { roles } from "./domain/color";
 import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
@@ -35,7 +35,7 @@ import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
-import { accent, onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
+import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
@@ -473,11 +473,11 @@ const LABELLED = 400;
 /** The first day of the widgets' data, from which they are given what is written with the days. */
 const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, start).from;
 
-/** The colours the widgets and the reminder card take (docs/android/widgets.md): the accent's, light and
+/** The colours the widgets and the reminder card take (docs/android/widgets.md): `look`, light and
  * dark; unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
  * their circles and dots (`roles`) and their blocks in the calendar; and by its name each tag's marked on
  * the month that has a colour. */
-function nativeColors(board: Board) {
+function nativeColors(board: Board, look: NativeLook) {
   const prefs = prefsOf(board);
   const folders = !taskColorsOn() ? [] : board.folderTree().flatMap((f) => {
     const hex = folderColor(board, f);
@@ -489,7 +489,7 @@ function nativeColors(board: Board) {
     const { light, dark } = roles(hex);
     return [[s.name, { light, dark }]];
   });
-  return { ...nativePalettes(accent()), folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
+  return { ...look, folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
 }
 
 /** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
@@ -530,8 +530,14 @@ let updateNow: (() => void) | undefined;
 /** Has the session's update run, the widgets' filters having changed. */
 let updateWidgets: (() => void) | undefined;
 
-/** The theme or the accent changed here, as they are being picked too: the widgets take their colours anew. */
-export const lookChanged = () => widgetsHere && updateWidgets?.();
+/** The look here, light and dark, the widgets take their colours from: given as the app starts. */
+let look: () => NativeLook;
+
+/** The widgets take their colours from `read`, anew each time the look `changes`, as it is being picked too. */
+export function paintWith(read: () => NativeLook, changes: (l: () => void) => void) {
+  look = read;
+  changes(() => updateWidgets?.());
+}
 
 /** Brings the reminders, widgets and calendar up to date at once, not when the changes settle: the
  * quick add card closes after adding, its page with it. */
@@ -605,8 +611,8 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
         await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks }) });
         labelled = days;
       }
-      const colors = JSON.stringify(nativeColors(board));
-      if (!inCard && colors !== painted) {
+      const colors = !inCard && JSON.stringify(nativeColors(board, look()));
+      if (colors && colors !== painted) {
         await NextTodo.updateColors({ colors });
         painted = colors;
       }

@@ -151,7 +151,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         Row(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow).clickable(calendar), verticalAlignment = Alignment.CenterVertically) {
             val weekdays = context.weekdays()
             for (w in if (week.weekStart == DayOfWeek.SUNDAY) listOf(weekdays.last()) + weekdays.dropLast(1) else weekdays) {
-                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center))
+                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center, fontFamily = LocalColors.current.font))
             }
         }
         val start = first.minusDays(intoWeek(first, week.weekStart))
@@ -164,19 +164,20 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         }
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
         // The paddings stay as they are as the text grows; the day's number does not.
-        val room = row - textLine(context, 12f * scale, MEDIUM) - CELL_TOP - 1.dp
+        val colors = LocalColors.current
+        val room = row - textLine(context, 12f * scale, colors.face(colors.medium)) - CELL_TOP - 1.dp
         // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each
         // side's margin and padding off it apart.
         val px = { dp: Dp -> (dp.value * context.resources.displayMetrics.density).toInt() }
         val titles = px(size.width) / 7 - 2 * px(DAY_MARGIN) - 2 * px(LABEL_PADDING)
         // A line as high as the fonts here make one, where labels are cut to it.
-        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) firstLine(context, "国", titles, 10f * scale, MEDIUM) + 2.dp else LINE * grow
+        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) firstLine(context, "国", titles, 10f * scale, colors.face(colors.medium)) + 2.dp else LINE * grow
         // As many lines as there is room for under a day's number, a view each, all the days' together in what the
         // weeks leave of `WEEK_VIEWS`; none, a dot each, as the app's month, should there be room for them.
         val spare = WEEK_VIEWS - weeks * (ROW_VIEWS + 7 * DAY_VIEWS)
         val lines = ((room / label).toInt().coerceIn(0, MOST_LINES) downTo 0).first { n -> listed.sumOf { minOf(it.size, n) } <= spare }
-        val dots = room >= textLine(context, DOT_SIZE, Typeface.DEFAULT) + DOTS_TOP
-        val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
+        val dots = room >= textLine(context, DOT_SIZE, colors.face()) + DOTS_TOP
+        val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(colors.divider))
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
             for (w in 0 until weeks) {
                 Row(line.defaultWeight().fillMaxWidth()) {
@@ -245,19 +246,19 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
                 .clickable(if (turns) actionRunCallback<TurnMonthAction>(actionParametersOf(ByKey to step)) else calendar),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale))
+            Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale, fontFamily = colors.font))
         }
     }
     Row(GlanceModifier.fillMaxWidth().height(HEAD), verticalAlignment = Alignment.CenterVertically) {
         arrow("‹", -1, true)
         Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
             // No year, the months a few apart: four cells may be as narrow as 250dp.
-            Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
         arrow("›", 1, false)
         if (by != 0) {
             Box(text.padding(start = 2.dp, end = 4.dp).clickable(actionRunCallback<ThisMonthAction>()), contentAlignment = Alignment.Center) {
-                Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
             }
         }
         // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, `3 overdue`, cut short should
@@ -267,7 +268,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
             text.defaultWeight().padding(start = 4.dp, end = 4.dp).clickable(if (late) open(context, "nexttodo://calendar/month/$today") else calendar),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (late) Text(context.resources.getQuantityString(R.plurals.overdue_count, overdue, overdue), style = TextStyle(color = colors.overdue, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
+            if (late) Text(context.resources.getQuantityString(R.plurals.overdue_count, overdue, overdue), style = TextStyle(color = colors.overdue, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
         }
         Buttons(context, look, refresh, add, HEAD_TOP, HEAD_UNDER)
     }
@@ -300,8 +301,8 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
                 val small = GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = listOfNotNull(mark, label?.say).joinToString(" ") }
                 Text(
                     text,
-                    if (cut) small.height(firstLine(context, text, titles, 8f * scale, Typeface.DEFAULT)) else small,
-                    style = TextStyle(color = color, fontSize = 8.sp * scale),
+                    if (cut) small.height(firstLine(context, text, titles, 8f * scale, colors.face())) else small,
+                    style = TextStyle(color = color, fontSize = 8.sp * scale, fontFamily = colors.font),
                     maxLines = if (cut) 2 else 1,
                 )
                 label?.holiday?.let { HolidayMark(context, it, false, !inMonth, scale) }
@@ -317,7 +318,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
                 val shown = if (entries.size <= lines) entries.size else lines - 1
                 for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, !entries[i].mine, titles, scale)
                 if (shown < entries.size) {
-                    Text("+${entries.size - shown}", GlanceModifier.padding(start = 3.dp, top = 1.dp), style = TextStyle(color = colors.secondary, fontSize = 9.sp * scale), maxLines = 1)
+                    Text("+${entries.size - shown}", GlanceModifier.padding(start = 3.dp, top = 1.dp), style = TextStyle(color = colors.secondary, fontSize = 9.sp * scale, fontFamily = colors.font), maxLines = 1)
                 }
             }
         }
@@ -339,7 +340,8 @@ private fun DayNumber(number: Int, inMonth: Boolean, today: Boolean, scale: Floa
         style = TextStyle(
             color = if (today) colors.onPrimary else if (inMonth) colors.text else colors.done,
             fontSize = 12.sp * scale,
-            fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
+            fontWeight = if (today) FontWeight.Bold else colors.medium,
+            fontFamily = colors.font,
         ),
     )
 }
@@ -359,18 +361,17 @@ private fun Label(title: String, state: State, path: String?, theirs: Boolean, w
     val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Text(
         title,
-        if (cut) label.height(firstLine(LocalContext.current, title, width, 10f * scale, MEDIUM) + 2.dp) else label,
+        if (cut) label.height(firstLine(LocalContext.current, title, width, 10f * scale, colors.face(colors.medium)) + 2.dp) else label,
         style = TextStyle(
             color = text,
             fontSize = 10.sp * scale,
-            fontWeight = FontWeight.Medium,
+            fontWeight = colors.medium,
             textDecoration = if (state == State.DONE) TextDecoration.LineThrough else TextDecoration.None,
+            fontFamily = colors.font,
         ),
         maxLines = if (cut) 2 else 1,
     )
 }
-
-private val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 
 /** How high a line of `sp` large text in `face` is, with the system's font size: as a `TextView` with its font
  * padding has it. */
@@ -412,7 +413,7 @@ private fun Dots(entries: List<Pair<Entry, State>>) {
         if (runs.lastOrNull()?.first == c) runs[runs.lastIndex] = c to runs.last().second + 1 else runs += c to 1
     }
     Row(GlanceModifier.fillMaxWidth().padding(top = DOTS_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
-        runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = DOT_SIZE.sp)) }
+        runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = DOT_SIZE.sp, fontFamily = colors.font)) }
     }
 }
 
