@@ -128,7 +128,7 @@
 
 /* ---------- 玻璃 ---------- */
 /* `--backdrop`, the background over its colour, `--surface`, come from theme.ts, as do how much the glass
-   blurs, `--glass`, and how opaque its cards are, `--glass-alpha`. Where the desktop shows through, the
+   blurs, `--glass`, the cards `--card-glass`, and how opaque the cards are, `--glass-alpha`. Where the desktop shows through, the
    background is clear. */
 :root[data-theme="glass"] {
   --group-bg: rgba(255, 255, 255, var(--glass-alpha));
@@ -175,7 +175,7 @@
 :root[data-theme="glass"] :where(.row-inner, .chain-item) { background: transparent; }
 :root[data-theme="glass"] .row.swiping > .row-inner { background: var(--surface); }
 :root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
-:root[data-theme="glass"] .group { border-radius: 24px; }
+:root[data-theme="glass"] .group { border-radius: 24px; -webkit-backdrop-filter: var(--card-glass); backdrop-filter: var(--card-glass); }
 :root[data-theme="glass"] .group-title { margin-inline: 30px; }
 /* What opens over the page is thicker glass than the cards, whatever their opacity: what is under it doesn't
    read through, nor does the dimming under a sheet made full darken it. */

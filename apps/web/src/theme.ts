@@ -107,11 +107,15 @@ const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "
 /** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
 let showing: Scheme | undefined;
 
-/** How much the glass blurs and how opaque its cards are. */
-const glassLook = (g: Glass) => ({
-  "--glass": g.blur ? `blur(${(g.blur * 0.44).toFixed(1)}px) saturate(1.8)` : "none",
-  "--glass-alpha": String(g.opacity / 100),
-});
+/** Whether the cards are frosted, as the bars and the dialogs are: not on Android and HarmonyOS over the gradient,
+ * where their blur hardly shows, and frosting each card as the list scrolls took half its frames (docs/ui/themes.md#玻璃). */
+const frostedCards = (g: Glass) => kindHere(g) !== "gradient" || !/Android|HarmonyOS|OpenHarmony/.test(navigator.userAgent);
+
+/** How much the glass blurs, the cards' too, and how opaque the cards are. */
+function glassLook(g: Glass) {
+  const glass = g.blur ? `blur(${(g.blur * 0.44).toFixed(1)}px) saturate(1.8)` : "none";
+  return { "--glass": glass, "--card-glass": frostedCards(g) ? glass : "none", "--glass-alpha": String(g.opacity / 100) };
+}
 
 /** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
  * the accent makes it, and the glass's background, but for a picture, which is read later. */
