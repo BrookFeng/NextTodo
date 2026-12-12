@@ -53,13 +53,14 @@ export type CalendarTarget = "own" | number;
 
 /** What reminders are allowed: `notify`, to show; `exact`, to come on time; and whether the reminder
  * card is on and allowed to draw over other apps (`overlay`). On Android, whether their channel is turned
- * down (`quiet`): no banner or no sound. */
+ * down (`quiet`): no banner or no sound; and whether their notifications stay when cleared (`ongoing`). */
 export interface ReminderSettings {
   notify: boolean;
   exact: boolean;
   card: boolean;
   overlay: boolean;
   quiet?: boolean;
+  ongoing?: boolean;
 }
 
 /** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
@@ -93,6 +94,8 @@ interface NextTodoPlugin {
   openReminderSound(): Promise<void>;
   /** Turns the reminder card on or off (docs/android/reminders.md#弹窗提醒). */
   setCard(o: { on: boolean }): Promise<void>;
+  /** Has reminders' notifications stay when notifications are cleared, or not (docs/android/reminders.md#通知). */
+  setOngoing(o: { on: boolean }): Promise<void>;
   /** The system page that allows drawing over other apps, which the card needs. */
   openOverlaySettings(): Promise<void>;
   /** Signing in as `user`: the changes the widget and reminders made for anyone else go, before the

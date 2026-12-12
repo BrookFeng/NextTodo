@@ -81,6 +81,7 @@ export function NotificationSettings() {
         <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
         <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}
+        <Switch label={tr("常驻通知")} sub={tr("一键清除通知时保留提醒，完成、稍后提醒或点开后收起")} on={state.ongoing === true} onChange={(on) => NextTodo.setOngoing({ on }).then(check)} />
       </div>
     </>
   );

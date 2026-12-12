@@ -127,6 +127,9 @@ object Reminders {
     /** Whether the reminder card is on (docs/android/reminders.md#弹窗提醒). */
     private const val CARD = "card"
 
+    /** Whether reminders' notifications stay when notifications are cleared (docs/android/reminders.md#通知). */
+    private const val ONGOING = "ongoing"
+
     /** Reminders that came due for the card while the phone was locked or its screen off, by task:
      * their time. The card shows them once it is unlocked. */
     private const val LOCKED = "locked"
@@ -382,7 +385,7 @@ object Reminders {
             } else if (shown.tag != task) {
                 // Shown by an earlier version, by the task's number: again by its id, without a sound.
                 manager.cancel(shown.tag, shown.id)
-                post(context, r, quiet = true, again = true)
+                post(context, r, quiet = true, again = true, ongoing = shown.isOngoing)
             } else if (
                 extras.getCharSequence(Notification.EXTRA_TITLE).toString() != r.title ||
                 extras.getCharSequence(Notification.EXTRA_TEXT).toString() != r.body ||
@@ -391,7 +394,7 @@ object Reminders {
                 occurrence(extras) != r.occurrence ||
                 extras.getString(LANGUAGE) != Language.of(context)
             ) {
-                post(context, r, quiet = shown.notification.channelId == Channels.DUE_QUIET, again = true)
+                post(context, r, quiet = shown.notification.channelId == Channels.DUE_QUIET, again = true, ongoing = shown.isOngoing)
             }
         }
         schedule(context)
@@ -457,7 +460,7 @@ object Reminders {
         schedule(context)
         val card = card(context)
         val present = present(context)
-        for (r in due) post(context, r, quiet = card && present, again = false)
+        for (r in due) post(context, r, quiet = card && present, again = false, ongoing = ongoingOn(context))
         digest?.let { post(context, it, digest(context).getBoolean("hide")) }
         for (n in notices(context).filter { it.at <= now && noticed(it, mark) }) post(context, n, again = false)
         if (!card) return emptyList()
@@ -601,6 +604,12 @@ object Reminders {
         prefs(context).edit().putBoolean(CARD, on).commit()
     }
 
+    fun ongoingOn(context: Context) = prefs(context).getBoolean(ONGOING, false)
+
+    fun setOngoing(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(ONGOING, on).commit()
+    }
+
     /** Whether reminders go on the card: on, allowed, and not to disturb. Otherwise the banner does. */
     private fun card(context: Context) =
         cardOn(context) && Settings.canDrawOverlays(context) &&
@@ -642,7 +651,7 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).notify(DIGEST_TAG, 0, notification)
     }
 
-    private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean) {
+    private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean, ongoing: Boolean) {
         val uri = Uri.parse("nexttodo://task/${r.task}")
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(context, if (quiet) Channels.DUE_QUIET else Channels.DUE)
@@ -656,6 +665,7 @@ object Reminders {
             .setShowWhen(true)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOngoing(ongoing)
             .setOnlyAlertOnce(again)
         val ready = r.ready(LocalDateTime.now())
         val speaking = Language.speaking(context)
