@@ -39,10 +39,11 @@ if [ "${1:-}" = --install ]; then
 fi
 
 # The version, as the other apps of the same commit have it (docs/harmonyos.md#更新); hvigorfile.ts
-# writes it in.
+# writes it in. Not incremental: hvigor's pack.info task doesn't count that version among its inputs and
+# would keep the last build's pack.info, which sideloading tools read the version from.
 version=$(<../../deploy/version).$(git rev-list --count HEAD)
 rm -rf build
-NEXTTODO_VERSION=$version hvigor assembleHap --mode module -p product=default -p buildMode=release
+NEXTTODO_VERSION=$version hvigor assembleHap --no-incremental --mode module -p product=default -p buildMode=release
 mkdir -p build
 cp entry/build/default/outputs/default/entry-default-unsigned.hap build/NextTodo-harmony.hap
 echo "已构建 build/NextTodo-harmony.hap（$version）"
