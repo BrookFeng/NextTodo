@@ -22,8 +22,10 @@ export function signedIn(kept: AppKept): boolean {
   return token !== undefined && ended()?.token !== token;
 }
 
-/** Whether due dates are written as the days left (“倒数日”), as the look says or as the app does. */
-export const countdown = (kept: AppKept): boolean => kept.look.due === 'follow' ? kept.countdown : kept.look.due === 'countdown';
+/** Whether the due date of a task with `tags` is written as the days left (“倒数日”), as the look says or as
+ * the app does. */
+export const countdown = (kept: AppKept, tags: string[] = []): boolean => kept.look.due === 'follow' ?
+  kept.countdown || tags.some((t) => (kept.countdownTags ?? []).includes(t)) : kept.look.due === 'countdown';
 
 /** The header's title of the card `id`, of `c`: none when the look leaves it out or there is no room; the
  * one folder it lists, with no tags; or else the name of its kind, `name`. */

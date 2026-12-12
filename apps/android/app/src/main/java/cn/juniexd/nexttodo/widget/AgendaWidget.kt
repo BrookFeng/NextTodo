@@ -86,7 +86,7 @@ private fun AgendaContent(context: Context, shown: Agendas) {
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
                     for (day in shown.days) {
                         item { DayTitle(context, day.date, now.toLocalDate(), look.scale) }
-                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown, compact, narrow, tiny, look.scale) }
+                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown.of(entry.tags), compact, narrow, tiny, look.scale) }
                     }
                     if (shown.more > 0) item { AgendaMore(context, shown.more, look.scale) }
                 }

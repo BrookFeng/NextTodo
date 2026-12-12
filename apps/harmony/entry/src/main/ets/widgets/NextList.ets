@@ -62,7 +62,6 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   const rows = listed(id, kept, list, ticking).map((p) => p.task);
   const total = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq)).length;
   const more = Math.max(0, total - rows.length) + (list?.more ?? 0);
-  const counting = countdown(kept);
   const auto = card.dimension !== formInfo.FormDimension.Dimension_4_4 || new Colors(look, kept.colors, false).byFolder(rows.map((t) => t.folder));
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : auto;
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === token);
@@ -80,7 +79,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   };
   // Narrow, in a line, the deadline alone and short.
   const short = narrow(card) && oneLine;
-  const written = (due: DueBy): string =>
+  const written = (due: DueBy, counting: boolean): string =>
     short ? shortLabel(due, now, counting, say, language) : label(due, now, counting, say, language);
   const row = (t: Task): TaskRow => {
     const at = occurrence(t.due, t.completions);
@@ -88,8 +87,9 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     const doneToday = t.completions?.last === isoDay(now) && t.due !== undefined && day(t.due.date).getTime() > midnight(now).getTime() ?
       say.getStringSync($r('app.string.done_today').id) : undefined;
     // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
-    const dueText = t.due !== undefined ? upperFirst(written(t.due)) :
-      t.due_by !== undefined ? say.getStringSync($r('app.string.follow_up_due').id, written(t.due_by)) : undefined;
+    const counting = countdown(kept, t.due !== undefined ? t.tags : t.due_by?.tags);
+    const dueText = t.due !== undefined ? upperFirst(written(t.due, counting)) :
+      t.due_by !== undefined ? say.getStringSync($r('app.string.follow_up_due').id, written(t.due_by, counting)) : undefined;
     const folder = t.folder !== '/' && !oneLine ? folderName(t.folder) : undefined;
     return {
       task: t.id,

@@ -143,6 +143,9 @@ export function tagsOf(tasks: readonly Task[], styles: readonly TagStyle[]): Tag
 
 /** The tags marked on the month, in the order the settings list them: of those a day's tasks have, the
  * first is written with it (docs/design/tags.md#颜色和日历标记). */
+/** The tags whose tasks' due dates are written as the days left (docs/design/tags.md#颜色和日历标记). */
+export const countdownTags = (styles: readonly TagStyle[]): Tag[] => styles.filter((s) => s.countdown).map((s) => s.name);
+
 export function markedTags(styles: readonly TagStyle[]): Tag[] {
   const marking = new Set(styles.filter((s) => s.mark).map((s) => s.name));
   return grouped(tagsOf([], styles), styles).flatMap(([, list]) => list.map((u) => u.name).filter((name) => marking.has(name)));

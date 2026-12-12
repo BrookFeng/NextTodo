@@ -9,10 +9,11 @@ export interface Due extends DueBy {
   repeat?: Object;
 }
 
-/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止). */
+/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), and that task's tags. */
 export interface DueBy {
   date: string;
   time?: string;
+  tags?: string[];
 }
 
 /** A task as the `next` tool's data has it, and the page's `widgetTasks`. */
@@ -26,6 +27,7 @@ export interface Task {
   completions?: Completions;
   /** Which step it is along its dependencies, `[2, 5]`. */
   step?: number[];
+  tags?: string[];
 }
 
 export interface Completions {
@@ -161,8 +163,10 @@ export interface AppKept {
   look: Look;
   /** The palettes as the page gives them (`nativeColors`); emerald's till then. */
   colors?: Object;
-  /** Whether the app writes due dates as the days left (“倒数日”). */
+  /** Whether the app writes every task's due date as the days left (“倒数日”). */
   countdown: boolean;
+  /** The tags whose tasks' due dates the app writes as the days left; none before the app said. */
+  countdownTags?: string[];
   /** Each card's, by its id. */
   filters: Record<string, Chosen>;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from

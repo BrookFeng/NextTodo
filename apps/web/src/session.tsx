@@ -22,6 +22,7 @@ import type { Task } from "./api/types/Task";
 import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
 import { Rejected } from "./domain/apply";
+import { countdownTags } from "./domain/tags";
 import { prefsOf, weekStartOf } from "./prefs";
 import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
@@ -701,7 +702,7 @@ export function useCountdown(): (t: Task) => boolean {
   const prefs = usePrefs();
   const due = useWidgetDue();
   const on = useBuiltIn("countdown");
-  const counted = new Set(prefs.tag_styles?.filter((s) => s.countdown).map((s) => s.name));
+  const counted = new Set(countdownTags(prefs.tag_styles ?? []));
   return (t) => (due === "follow" ? on && (prefs.countdown_all === true || !!t.tags?.some((g) => counted.has(g))) : due === "countdown");
 }
 

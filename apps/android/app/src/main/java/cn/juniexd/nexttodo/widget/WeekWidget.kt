@@ -121,9 +121,9 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
             Box(GlanceModifier.fillMaxSize().clickable(calendar)) {}
             LazyColumn(GlanceModifier.fillMaxWidth()) {
                 if (late.isNotEmpty()) item { DayTitle(context, null, today, look.scale) }
-                itemsIndexed(late) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown, compact, look.scale) }
+                itemsIndexed(late) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown.of(entry.tags), compact, look.scale) }
                 if (due.isNotEmpty()) item { DayTitle(context, day, today, look.scale) }
-                itemsIndexed(due) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown, compact, look.scale) }
+                itemsIndexed(due) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown.of(entry.tags), compact, look.scale) }
                 if (entries.size > Agenda.MOST) item { AgendaMore(context, entries.size - Agenda.MOST, look.scale) }
             }
         }

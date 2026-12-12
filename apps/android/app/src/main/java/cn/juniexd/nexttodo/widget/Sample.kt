@@ -26,7 +26,7 @@ object Sample {
     fun shown(context: Context): Shown {
         val now = now()
         val speaking = Language.speaking(context)
-        val items = entries(speaking, now.toLocalDate()).map { Item(it.id, it.title, it.folder, it.due, null, null, null, null) }
+        val items = entries(speaking, now.toLocalDate()).map { Item(it.id, it.title, it.folder, it.due, null, null, null, null, it.tags) }
         return Shown(true, items, 0, emptySet(), Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, speaking)
     }
 

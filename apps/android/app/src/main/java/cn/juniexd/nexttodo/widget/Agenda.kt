@@ -55,7 +55,7 @@ data class Day(val date: LocalDate?, val entries: List<Entry>)
  * `more` there are; or that the app is signed out. With the `look` the user chose. As of `now`, to
  * the minute, which the days and what is late go by: a part of it, so that the widget is drawn again
  * as the time alone moves on. */
-data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null)
+data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null)
 
 /** What the “一周” widget shows: its seven `days`, what is due on each of them, open and due before
  * today for the days before it, and what is overdue; the tasks being ticked off; what is written with
@@ -76,7 +76,7 @@ data class Week(
     val weekStart: DayOfWeek,
     val look: Look,
     val palettes: Palettes,
-    val countdown: Boolean,
+    val countdown: Countdown,
     val now: LocalDateTime,
     val speaking: Context,
     val title: String?,

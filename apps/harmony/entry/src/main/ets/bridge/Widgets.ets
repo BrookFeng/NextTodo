@@ -83,6 +83,7 @@ interface PageTask {
   due_by?: DueBy;
   completions?: Completions;
   step?: number[];
+  tags?: string[];
 }
 
 const taskOf = (t: PageTask): Task => ({
@@ -93,6 +94,7 @@ const taskOf = (t: PageTask): Task => ({
   due_by: t.due_by,
   completions: t.completions,
   step: t.step,
+  tags: t.tags,
 });
 
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
@@ -168,6 +170,7 @@ export async function updateColors(args: Args): Promise<undefined> {
 export async function updateCountdown(args: Args): Promise<undefined> {
   updateApp((k) => {
     k.countdown = args['on'] as boolean;
+    k.countdownTags = args['tags'] as string[];
   });
   await draw();
   return undefined;

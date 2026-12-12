@@ -119,7 +119,6 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
   const today = isoDay(now);
   const l = lists(id, kept, now, ticking);
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === kept.session?.token);
-  const counting = countdown(kept);
   const language = languageOf(say);
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
@@ -148,7 +147,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
       title: e.title,
       later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
       // Overdue from a day before the one it is listed on, it says which.
-      time: e.later !== true && e.due.date < on ? upperFirst(label(e.due, now, counting, say, language)) : e.due.time,
+      time: e.later !== true && e.due.date < on ? upperFirst(label(e.due, now, countdown(kept, e.tags), say, language)) : e.due.time,
       folder: oneLine || e.folder === '/' ? undefined : folderName(e.folder),
       circle: circle,
       light: tone(false),

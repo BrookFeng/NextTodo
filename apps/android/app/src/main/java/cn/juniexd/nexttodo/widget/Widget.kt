@@ -88,15 +88,21 @@ data class Filter(val folders: String?, val tags: String?, val within: Int? = nu
 
 /** A task as the widget shows it, in the folder at `folder`. `dueBy` is the deadline of a task after it that it is to make, should
  * that come first (docs/design/dates.md#后续的截止); `lastDone` the last day a repeating one was done, and
- * `occurrence` the time shown; `step`, which step it is along its dependencies, such as `2/5`. */
-data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?)
+ * `occurrence` the time shown; `step`, which step it is along its dependencies, such as `2/5`. `dueTags`
+ * are the tags of the task whose deadline it writes, its own or that after it. */
+data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?, val dueTags: List<String>)
+
+/** Which tasks' due dates are written as the days left: `all`, or those with one of `tags` (docs/ui.md#事项行). */
+data class Countdown(val all: Boolean, val tags: Set<String>) {
+    fun of(tags: List<String>) = all || tags.any(this.tags::contains)
+}
 
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
  * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`), and `within` as
  * the filter has it. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -149,8 +155,11 @@ object Widget {
     /** The palettes the app last handed over, as JSON. */
     private const val PALETTES = "palettes"
 
-    /** Whether due dates are written as the days left, as the app last said. */
+    /** Whether every task's due date is written as the days left, as the app last said. */
     private const val COUNTDOWN = "countdown"
+
+    /** The tags whose tasks' due dates are written as the days left, as the app last said. */
+    private const val COUNTDOWN_TAGS = "countdownTags"
 
     /** When what the widget says of the time, drawn with `items` at `now`, comes to be otherwise: at the
      * next midnight, for dates read as from today, or as a task falls due; never, when it says nothing
@@ -180,17 +189,20 @@ object Widget {
         restyle(context) { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
     }
 
-    /** Whether the widgets write due dates as the days left: as the look's `due` says, by default the app's
-     * “倒数日” (docs/ui.md#事项行). */
+    /** Which tasks' due dates the widgets write as the days left: as the look's `due` says, by default as the
+     * app's “倒数日” does (docs/ui.md#事项行). */
     fun countdown(context: Context) = when (look(context).due) {
-        "date" -> false
-        "countdown" -> true
-        else -> prefs(context).getBoolean(COUNTDOWN, false)
+        "date" -> Countdown(false, emptySet())
+        "countdown" -> Countdown(true, emptySet())
+        else -> kept(prefs(context))
     }
 
-    /** Keeps `on` as `countdown`, and draws the widgets again should it have changed. */
-    suspend fun setCountdown(context: Context, on: Boolean) =
-        restyle(context) { prefs -> (prefs.getBoolean(COUNTDOWN, false) != on).also { if (it) prefs.edit().putBoolean(COUNTDOWN, on).apply() } }
+    private fun kept(prefs: SharedPreferences) = Countdown(prefs.getBoolean(COUNTDOWN, false), prefs.getStringSet(COUNTDOWN_TAGS, null).orEmpty())
+
+    /** Keeps `countdown` as the app's, and draws the widgets again should it have changed. */
+    suspend fun setCountdown(context: Context, countdown: Countdown) = restyle(context) { prefs ->
+        (kept(prefs) != countdown).also { if (it) prefs.edit().putBoolean(COUNTDOWN, countdown.all).putStringSet(COUNTDOWN_TAGS, countdown.tags).apply() }
+    }
 
     /** Keeps `language` as `Language`'s, and draws the widgets again should it have changed. */
     suspend fun setLanguage(context: Context, language: String) = restyle(context) { Language.set(context, language) }
@@ -311,10 +323,11 @@ object Widget {
         val done = Done.of(prefs)
         return (0 until list.length()).map(list::getJSONObject).map { t ->
             val due = t.optJSONObject("due")?.let { Due.from(it) }
-            val dueBy = t.optJSONObject("due_by")?.let { Due.from(it) }
+            val by = t.optJSONObject("due_by")
             val lastDone = t.optJSONObject("completions")?.let { LocalDate.parse(it.getString("last")) }
             val step = t.optJSONArray("step")?.let { "${it.getInt(0)}/${it.getInt(1)}" }
-            Item(t.getString("id"), t.getString("title"), t.getString("folder"), due, dueBy, lastDone, Occurrence.of(t), step)
+            val tags = (if (due == null) by else t)?.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+            Item(t.getString("id"), t.getString("title"), t.getString("folder"), due, by?.let { Due.from(it) }, lastDone, Occurrence.of(t), step, tags)
         }.filter { !Done.hides(done, it.id, it.occurrence) }
     }
 

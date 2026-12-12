@@ -404,11 +404,15 @@ pub fn due_by(b: &Board, t: &Task, (by, d): (&Task, &Due)) -> String {
     format!(" · {said}")
 }
 
-/// The data of the deadline `d` of `by`, which the task before it is to make.
+/// The data of the deadline `d` of `by`, which the task before it is to make; with `by`'s tags, by which
+/// the widgets write it as the days left or not (docs/ui.md#事项行).
 pub fn due_by_view((by, d): (&Task, &Due)) -> Value {
     let mut v = json!({ "date": d.date, "number": by.number, "title": by.title });
     if let Some(at) = &d.at {
         v["time"] = json!(at.time);
+    }
+    if !by.tags.is_empty() {
+        v["tags"] = json!(by.tags);
     }
     v
 }

@@ -113,7 +113,6 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
   }
   const more = all.reduce((n, d) => n + d.entries.length, 0) - (MOST - left);
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : card.dimension !== formInfo.FormDimension.Dimension_4_4;
-  const counting = countdown(kept);
   const language = languageOf(say);
   const tones = (e: Entry, dark: boolean): DueTone => {
     const colors = new Colors(look, kept.colors, dark, e.mine === false);
@@ -125,7 +124,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
     title: e.title,
     later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
     // Narrow, the day short.
-    time: !late ? e.due.time : upperFirst(narrow(card) ? shortLabel(e.due, now, counting, say, language) : label(e.due, now, counting, say, language)),
+    time: !late ? e.due.time : upperFirst(narrow(card) ? shortLabel(e.due, now, countdown(kept, e.tags), say, language) : label(e.due, now, countdown(kept, e.tags), say, language)),
     folder: oneLine || e.folder === '/' ? undefined : folderName(e.folder),
     light: tones(e, false),
     dark: tones(e, true),

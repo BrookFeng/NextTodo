@@ -22,6 +22,7 @@ import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
+import cn.juniexd.nexttodo.widget.Countdown
 import cn.juniexd.nexttodo.widget.Filter
 import cn.juniexd.nexttodo.widget.Look
 import cn.juniexd.nexttodo.widget.MonthWidgetReceiver
@@ -337,12 +338,14 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Whether the widgets write due dates as the days left: `on`, the app's “倒数日”. */
+    /** Which tasks' due dates the widgets write as the days left, as the app's “倒数日” has it: all, `on`,
+     * or those with one of `tags`. */
     @PluginMethod
     fun updateCountdown(call: PluginCall) {
-        val on = call.getBoolean("on")!!
+        // No `tags` from an older web app.
+        val countdown = Countdown(call.getBoolean("on")!!, call.getArray("tags")?.toList<String>().orEmpty().toSet())
         work(call, R.string.updating_countdown) {
-            Widget.setCountdown(context, on)
+            Widget.setCountdown(context, countdown)
             JSObject()
         }
     }

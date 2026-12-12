@@ -31,7 +31,7 @@ import { type WidgetLook, nativePalettes } from "./domain/widget-look";
 import { type Preset, accentOf } from "./domain/accent";
 import { roles } from "./domain/color";
 import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
-import { markedTags } from "./domain/tags";
+import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
@@ -119,8 +119,10 @@ interface NextTodoPlugin {
   updateDays(o: { days: string }): Promise<void>;
   /** Hands the widgets and the reminder card their colours (`nativeColors`), as JSON. */
   updateColors(o: { colors: string }): Promise<void>;
-  /** Has the widgets write due dates as the days left, or not: “倒数日” (docs/ui.md#事项行). */
-  updateCountdown(o: { on: boolean }): Promise<void>;
+  /** Which tasks' due dates the widgets write as the days left, as `useCountdown` says: all of them, `on`
+   * (as pages from before `tags` call it: a newer APK may run one), or those with one of `tags`
+   * (docs/ui.md#事项行). */
+  updateCountdown(o: { on: boolean; tags: Tag[] }): Promise<void>;
   /** Has the widgets, the notifications and the native screens speak `language`, this page's
    * (docs/design/languages.md#用哪种). */
   setLanguage(o: { language: Language }): Promise<void>;
@@ -405,6 +407,7 @@ const widgetTasks = (board: Board, filter: WidgetFilter) =>
       due: t.due,
       completions: t.completions,
       step: board.step(t),
+      ...(t.tags && { tags: t.tags }),
       ...dueBy(board, t),
     }));
 
@@ -412,7 +415,7 @@ const widgetTasks = (board: Board, filter: WidgetFilter) =>
  * (docs/design/dates.md#后续的截止). */
 function dueBy(board: Board, t: Task) {
   const by = board.dueBy().get(t.id);
-  return by && { due_by: { date: by.due.date, ...(by.due.time && { time: by.due.time }), number: by.number, title: by.title } };
+  return by && { due_by: { date: by.due.date, ...(by.due.time && { time: by.due.time }), number: by.number, title: by.title, ...(by.tags && { tags: by.tags }) } };
 }
 
 /** The days the widgets' data has: from the first of last month's six weeks to the last of the month
@@ -572,8 +575,8 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
   let labelled: string | undefined;
   // And the colours they were last given, as JSON.
   let painted: string | undefined;
-  // And whether they were last told to write due dates as the days left.
-  let counted: boolean | undefined;
+  // And which due dates they were last told to write as the days left, as JSON.
+  let counted: string | undefined;
   const update = async () => {
     // With the change the copy is as of, read together before any wait: the widgets keep lists they
     // fetched since, should the copy be behind the server.
@@ -599,10 +602,11 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
         await NextTodo.updateColors({ colors });
         painted = colors;
       }
-      const countdown = builtInHere(board, "countdown") && prefs.countdown_all === true;
-      if (!inCard && countdown !== counted) {
-        await NextTodo.updateCountdown({ on: countdown });
-        counted = countdown;
+      const counting = builtInHere(board, "countdown");
+      const countdown = { on: counting && prefs.countdown_all === true, tags: counting ? countdownTags(prefs.tag_styles ?? []) : [] };
+      if (!inCard && JSON.stringify(countdown) !== counted) {
+        await NextTodo.updateCountdown(countdown);
+        counted = JSON.stringify(countdown);
       }
     }
     const says = telling(false);

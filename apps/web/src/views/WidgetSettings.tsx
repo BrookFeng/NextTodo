@@ -13,7 +13,7 @@ import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSiz
 import { NextTodo, type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
 import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
 import { useKept } from "../kept";
-import { useBuiltIn, useCountdown, usePrefs, useView, useWeekStart } from "../session";
+import { useCountdown, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
@@ -442,18 +442,15 @@ function Preview({
   /** Whether tasks have a second line with their folder. */
   folders: boolean;
   due: WidgetDue;
-  /** The desktop's widget: “跟随” goes by tags' “倒数日” too, where Android's go by “倒数日” alone; in its
-   * colour as the theme's, glass's is its backdrop. */
+  /** The desktop's widget: in its colour as the theme's, glass's is its backdrop. */
   desktop?: boolean;
 }) {
   const { board } = useView();
   const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
-  const [counting, prefs] = [useBuiltIn("countdown"), usePrefs()];
-  const followed = counting && prefs.countdown_all === true;
   const counts = useCountdown();
-  const countdown = (t: Task) => (written === "follow" ? (desktop ? counts(t) : followed) : written === "countdown");
+  const countdown = (t: Task) => (written === "follow" ? counts(t) : written === "countdown");
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
