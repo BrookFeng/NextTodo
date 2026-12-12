@@ -8,6 +8,8 @@ mod app_icon;
 mod attachments;
 mod card;
 mod cli;
+#[cfg(not(target_os = "linux"))]
+mod clipboard;
 mod frame;
 mod lan;
 mod language;
@@ -251,6 +253,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    #[cfg(not(target_os = "linux"))]
+    let builder = builder.manage(clipboard::Marked::default());
     builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
@@ -278,6 +282,12 @@ pub fn run() {
             panel::hide_panel,
             panel::panel_pinned,
             panel::pin_panel,
+            #[cfg(not(target_os = "linux"))]
+            clipboard::clipboard_mark,
+            #[cfg(not(target_os = "linux"))]
+            clipboard::clipboard_offer,
+            #[cfg(target_os = "macos")]
+            clipboard::clipboard_text,
             reminders::set_reminders,
             reminders::clear_reminders,
             reminders::reminder_cards,

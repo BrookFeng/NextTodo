@@ -35,6 +35,7 @@ import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
+import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
 import { ADD_PLUGIN_LINK, addPluginUrl, pluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
@@ -86,6 +87,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               <Tidied />
               <Updates />
               {app === "desktop" && <SaveBack />}
+              {offersClipboard && <ClipboardOffers />}
               <WhatsNew outside={outside} />
               {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
             </>

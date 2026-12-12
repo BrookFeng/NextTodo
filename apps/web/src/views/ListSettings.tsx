@@ -14,6 +14,7 @@ import { UNDO_SNACKS } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
+import { CLIPBOARD_OFFERS, offersClipboard } from "./clipboard-offers";
 import { FolderPicker } from "./pickers";
 import { type SwipeAction, useSwipeAction } from "./rows";
 import { tr } from "../i18n";
@@ -64,6 +65,7 @@ export function Lists() {
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
+      {offersClipboard && <ClipboardSwitch />}
       <h2 className="group-title">{tr("新事项")}</h2>
       <div className="group">
         <div className="row">
@@ -219,5 +221,20 @@ function AddTo() {
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
     </>
+  );
+}
+
+/** Whether the main window offers what was copied elsewhere with a date or time in it (docs/desktop.md#剪贴板里的事项). */
+function ClipboardSwitch() {
+  const [off] = useKept(CLIPBOARD_OFFERS);
+  return (
+    <div className="group settings">
+      <Switch
+        label={tr("识别剪贴板")}
+        sub={tr("回到 NextTodo 时，剪贴板里有带日期或时间的文字，询问是否添加")}
+        on={off !== "off"}
+        onChange={(on) => keep(CLIPBOARD_OFFERS, on ? null : "off")}
+      />
+    </div>
   );
 }

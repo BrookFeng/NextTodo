@@ -19,6 +19,7 @@
     <string name="month_widget_name">Month</string>
     <string name="month_widget_description">What\'s due each day, month by month</string>
     <string name="quick_add">Quick add</string>
+    <string name="add_to_nexttodo">Add to NextTodo</string>
 
     <string name="open_to_sign_in">Open NextTodo to sign in</string>
     <string name="nothing_ready">Nothing ready</string>

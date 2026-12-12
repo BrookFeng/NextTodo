@@ -26,6 +26,9 @@ export function useBack(layer: Layer, step: (() => void) | null) {
   }, [on, layer]);
 }
 
+/** Whether something is open on `layer`, such as a dialog or a menu. */
+export const opened = (layer: Layer) => steps.some((s) => s.layer === LAYERS.indexOf(layer));
+
 /** Takes the step on top, if it is on layer `least` or over it; false when there is none. */
 export function back(least: Layer = "page"): boolean {
   const top = steps.reduce<(typeof steps)[number] | undefined>((top, s) => (!top || s.layer >= top.layer ? s : top), undefined);

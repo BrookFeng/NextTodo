@@ -35,6 +35,7 @@ import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
+import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
 import { useMarking } from "./marks";
 import { assignable } from "./share";
@@ -52,11 +53,12 @@ export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId |
  * for what is next, which adds to a folder picked beside it. */
 export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
 
-/** Puts what another app shared (`takeShared`) into the add box at `place`: the text after what it has,
- * and the files staged. Such text goes to AI organizing where it is on (`aiOn`) and set up, being a passage
- * or a screenshot more often than a title. */
+/** Puts what another app shared (`takeShared`), or on the desktop what the user agreed to add from the
+ * clipboard (docs/desktop.md#剪贴板里的事项), into the add box at `place`: the text after what it has, and
+ * the files staged. Such text goes to AI organizing where it is on (`aiOn`) and set up, being a passage or
+ * a screenshot more often than a title. */
 export async function takeSharedInto(user: string, place: string, aiOn: boolean, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
-  const { text, files, errors } = await takeShared();
+  const { text, files, errors } = app === "desktop" ? { text: takeAgreed(), files: [], errors: [] } : await takeShared();
   for (const e of errors) snack(e);
   if (!text && !files.length) return;
   const ai = aiOn && (await aiSetUp(user));
@@ -367,7 +369,8 @@ export function QuickAdd({
   // Android's quick add card opens with `?add` to type a new task straight away, and so does the
   // desktop app's panel each time it opens: on Android with the keyboard up, which focusing alone does
   // not bring. The HarmonyOS app opens what is next with `?add&shared` to take what another app shared
-  // (docs/harmonyos.md#分享到-nexttodo).
+  // (docs/harmonyos.md#分享到-nexttodo), and the desktop app's main window to take the clipboard's text
+  // (docs/desktop.md#剪贴板里的事项).
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const asked = params.has("add");

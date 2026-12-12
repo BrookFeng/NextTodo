@@ -203,6 +203,20 @@ export const openMain = (path: string) => invoke<void>("open_main", { path });
 /** Closes the panel, giving the focus back to the app it was opened from (`src-tauri/src/panel.rs`). */
 export const hidePanel = () => invoke<void>("hide_panel");
 
+/** What was copied in another app while the main window was away (docs/desktop.md#剪贴板里的事项): its
+ * text, or on macOS, unread, that the system takes it for an event, as of its change count `change`. */
+export type ClipboardOffer = { kind: "text"; text: string } | { kind: "event"; change: number };
+
+/** Not on Linux (`src-tauri/src/clipboard.rs`). */
+export const clipboard = {
+  /** Notes how it is as the main window loses the focus. */
+  mark: () => invoke<void>("clipboard_mark"),
+  /** What was copied since, once. */
+  offer: () => invoke<ClipboardOffer | null>("clipboard_offer"),
+  /** On macOS, its text as of `change`, which the system may ask the user to allow; none once changed. */
+  text: (change: number) => invoke<string | null>("clipboard_text", { change }),
+};
+
 /** Whether the panel stays open as other windows and apps take the focus (docs/desktop.md#置顶). */
 export const panelPin = {
   pinned: () => invoke<boolean>("panel_pinned"),

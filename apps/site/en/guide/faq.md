@@ -226,7 +226,7 @@ From Outlook, Google Calendar and others that export .ics files, open the export
 
 ### Can I add tasks straight from WeChat? {#wechat}
 
-Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo" adds them too.
+Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo", or selecting text and choosing "Add to NextTodo" in the menu, adds them too. On a Mac or Windows, copy text with a date or time in it and come back to NextTodo, and it asks whether to add it; turn this off in "Settings → Lists and adding" if you don't want it.
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 

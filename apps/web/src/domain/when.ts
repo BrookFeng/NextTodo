@@ -46,7 +46,6 @@ const DAY_OF = new RegExp(`(\\d{1,2}|${ZH_DAY_NUM})\\s*号(?![楼线店门院馆
 const EN_DAY = new RegExp(`(today|tomorrow)|(?:(next)\\s+)?(${Object.keys(EN_WEEK).join("|")})`, "iy");
 const JOIN = /\s*(?:at\s+)?/iy;
 const PERIOD = /(上午|早上|中午|下午|晚上)\s*/y;
-const AFTER_PERIOD = /(?:上午|早上|中午|下午|晚上)\s*$/;
 const EN_TIME = /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/iy;
 const ZH_TIME = new RegExp(`(\\d{1,2}|${ZH_NUM})(?:[:：](\\d{2})|\\s*点(?:(钟)|\\s*(半|一刻|三刻)|\\s*(\\d{1,2}|${ZH_NUM})\\s*分|(\\d{2}|${ZH_TWO}))?)`, "y");
 const QUARTERS: Record<string, number> = { 半: 30, 一刻: 15, 三刻: 45 };
@@ -140,6 +139,14 @@ function clock(h: number, m: number, period?: Period): string | null {
   return h <= 23 && m <= 59 ? `${pad(h)}:${pad(m)}` : null;
 }
 
+/** Where what is written before `j` in `text` ends, past the spaces: only so far back, the text being as long
+ * as a whole document copied. */
+function writtenTo(text: string, j: number) {
+  let k = j;
+  while (k > 0 && /\s/.test(text[k - 1])) k--;
+  return k;
+}
+
 /** The time written at `i` in `text`, after a day if `dated`, in the part of the day `implied` if it does not
  * say, and where it ends. */
 function timeAt(text: string, i: number, dated: boolean, implied?: Period): { time: string; to: number } | null {
@@ -149,7 +156,8 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period): { ti
   // Not the 3 of 13 点 or 十三点, nor of 中午3点, which is no time, nor 第3点, which is a point made. The 五 of
   // 周五 before it is the day's.
   const prev = text[j - 1] ?? "";
-  if (/[\p{N}A-Za-z]/u.test(prev) || (!dated && ZH_DIGIT.test(prev)) || (!p && AFTER_PERIOD.test(text.slice(0, j))) || text.slice(0, j).trimEnd().endsWith("第")) return null;
+  const k = writtenTo(text, j);
+  if (/[\p{N}A-Za-z]/u.test(prev) || (!dated && ZH_DIGIT.test(prev)) || (!p && text.slice(Math.max(0, k - 2), k) in PERIODS) || text[k - 1] === "第") return null;
   const en = at(EN_TIME, text, j);
   if (en && apart(nextChar(text, en[1]))) {
     const h = Number(en[0][1]);
@@ -173,7 +181,9 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period): { ti
 export function findDue(text: string, now: Now, weekStart: WeekStart, plain: readonly string[] = [], taken: readonly Span[] = []): Written | null {
   const today = day(now.today);
   for (let i = 0; i < text.length; i++) {
-    if (taken.some((s) => i >= s.from && i < s.to)) continue;
+    // Nothing written starts with a space; looked past at once, as runs of them, a table's empty cells,
+    // would each be looked back over.
+    if (/\s/.test(text[i]) || taken.some((s) => i >= s.from && i < s.to)) continue;
     const d = dayAt(text, i, today, weekStart);
     const t = timeAt(text, d ? at(JOIN, text, d.to)![1] : i, d !== null, d?.period);
     const w: Written | null = d

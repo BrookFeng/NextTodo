@@ -50,6 +50,7 @@ To jot something down without opening the app, pop up the add box at the bottom 
 - Long-press NextTodo's icon and choose "Quick add".
 - Add the "Quick add" tile to the quick settings.
 - Share text, images or files from another app to "NextTodo".
+- Select text in another app and choose "Add to NextTodo" in the menu that pops up.
 
 After sending, the add box closes and a line at the bottom tells you what happened: which folder it went in, "Sent to AI to add" for AI, or that it will be added later if it hasn't reached the server yet.
 
