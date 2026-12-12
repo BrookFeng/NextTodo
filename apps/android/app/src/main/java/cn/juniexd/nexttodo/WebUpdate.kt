@@ -163,23 +163,26 @@ object WebUpdate {
 class Unavailable(message: String) : IOException(message)
 
 /** The file at `url`; throws `Unavailable` when the server does not give it. */
-fun download(url: String): ByteArray = download(url, hurried = false)
+fun download(url: String): ByteArray = download(url, hurried = false) {}
 
 /** The file at the first of `urls`, the same file in other places, that gives it in good time; and
  * which that was. One that fails, sends nothing for 20 s, or after 10 s would at its pace take over two
- * minutes more, gives way to the next; the last is waited for (docs/design/updates.md#下载源). */
-fun downloadFirst(urls: List<String>): Pair<ByteArray, Int> {
+ * minutes more, gives way to the next; the last is waited for (docs/design/updates.md#下载源). Tells
+ * `percent` how much of the one downloading has come, as it grows, should its size be known; and that
+ * it is not, `null`, on going to the next. */
+fun downloadFirst(urls: List<String>, percent: (Int?) -> Unit): Pair<ByteArray, Int> {
     for ((i, url) in urls.withIndex().toList().dropLast(1)) {
         try {
-            return download(url, hurried = true) to i
+            return download(url, hurried = true, percent) to i
         } catch (e: IOException) {
             Log.w(NextTodoApp.TAG, "downloading $url given up, trying the next", e)
+            percent(null)
         }
     }
-    return download(urls.last(), hurried = false) to urls.lastIndex
+    return download(urls.last(), hurried = false, percent) to urls.lastIndex
 }
 
-private fun download(url: String, hurried: Boolean): ByteArray {
+private fun download(url: String, hurried: Boolean, percent: (Int?) -> Unit): ByteArray {
     val c = URL(url).openConnection() as HttpURLConnection
     try {
         c.connectTimeout = 10_000
@@ -188,12 +191,18 @@ private fun download(url: String, hurried: Boolean): ByteArray {
         val total = c.contentLengthLong
         val out = ByteArrayOutputStream(maxOf(total, 0).toInt())
         val start = SystemClock.elapsedRealtime()
+        var told = -1
         c.inputStream.use { input ->
             val buf = ByteArray(64 * 1024)
             while (true) {
                 val n = input.read(buf)
                 if (n < 0) break
                 out.write(buf, 0, n)
+                val done = if (total > 0) (out.size() * 100L / total).toInt() else -1
+                if (done != told) {
+                    told = done
+                    percent(done)
+                }
                 val ms = SystemClock.elapsedRealtime() - start
                 if (hurried && total > 0 && ms > 10_000 && (total - out.size()) * ms / out.size() > 120_000) {
                     throw IOException("too slow: ${out.size()} of $total bytes in $ms ms")

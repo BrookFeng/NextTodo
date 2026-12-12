@@ -3,11 +3,12 @@
 //! docs/desktop.md#更新, docs/local.md#更新 and docs/design/updates.md#下载源.
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use tauri::ipc::Channel;
 use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_http::reqwest;
@@ -108,10 +109,18 @@ pub struct Found {
     mirror: Option<Mirror>,
 }
 
+/// How far the download of `version` has come, for the page to show: the percent, when its size is known.
+#[derive(Clone, Serialize)]
+pub struct Progress {
+    version: String,
+    percent: Option<u8>,
+}
+
 /// Downloads the version `from` offers when it is newer, and returns it; nothing when this one is the
-/// newest. The latest release's comes from the place that gives it faster.
+/// newest. The latest release's comes from the place that gives it faster. Tells `progress` how far
+/// the download has come.
 #[tauri::command]
-pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, from: From) -> Result<Found, Failure> {
+pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, from: From, progress: Channel<Progress>) -> Result<Found, Failure> {
     // `tauri dev` runs from the build folder, not a bundle: the released app would be installed over
     // the folder, and the one running would no longer be what macOS knows it as.
     if tauri::is_dev() {
@@ -141,7 +150,7 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, from: Fro
     for (i, (mirror, at)) in places.iter().enumerate() {
         update.download_url = Url::parse(at).map_err(|e| Failure::Unavailable.logged("update address invalid", e))?;
         update.proxy = proxy(at).await?;
-        match download(&update, i + 1 < places.len()).await {
+        match download(&update, i + 1 < places.len(), &progress).await {
             Ok(bytes) => {
                 got = Some((bytes, *mirror));
                 break;
@@ -223,12 +232,21 @@ async fn proxy(url: &str) -> Result<Option<Url>, Failure> {
 
 /// The update downloaded, and checked against its signature. `hurried`, it gives up on a place that
 /// sends nothing for 20 s, or after 10 s would at its pace take over two minutes more, for the next.
-async fn download(update: &Update, hurried: bool) -> Result<Vec<u8>, Failure> {
-    let (got, total) = (AtomicU64::new(0), AtomicU64::new(0));
+async fn download(update: &Update, hurried: bool, progress: &Channel<Progress>) -> Result<Vec<u8>, Failure> {
+    let (got, total, told) = (AtomicU64::new(0), AtomicU64::new(0), AtomicU8::new(u8::MAX));
+    // A page gone meanwhile has nothing to show it on.
+    let tell = |percent| drop(progress.send(Progress { version: update.version.clone(), percent }));
+    tell(None);
     let fetching = async {
         let counted = |n: usize, of: Option<u64>| {
-            got.fetch_add(n as u64, Ordering::Relaxed);
+            let n = got.fetch_add(n as u64, Ordering::Relaxed) + n as u64;
             total.store(of.unwrap_or(0), Ordering::Relaxed);
+            if let Some(of) = of.filter(|&of| of > 0) {
+                let percent = (n * 100 / of).min(100) as u8;
+                if told.swap(percent, Ordering::Relaxed) != percent {
+                    tell(Some(percent));
+                }
+            }
         };
         update.download(counted, || {}).await.map_err(|e| match e {
             tauri_plugin_updater::Error::Reqwest(e) => {

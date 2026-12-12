@@ -12,7 +12,7 @@ import { Info } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
-import { appVersion, check, failureText, install, newer, restart, useChecked, useChecking, usePending, useWorker } from "../updates";
+import { appVersion, check, failureText, install, newer, progressText, restart, useChecked, useChecking, usePending, useProgress, useWorker } from "../updates";
 import { Changelog } from "./Changelog";
 import { tr } from "../i18n";
 
@@ -20,6 +20,7 @@ export function About() {
   const { snack } = useFeedback();
   const copy = useCopy();
   const pending = usePending();
+  const progress = useProgress();
   const { user } = useSession();
   const server = useServerVersions();
   const worker = useWorker();
@@ -73,11 +74,13 @@ export function About() {
               <span className="folder-main">
                 <span>{pending.kind === "restart" ? tr("新版本已准备好") : tr("有新版本")}</span>
                 <span className="folder-sub">
-                  {tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 中更新"), sideload: tr("用侧载工具重新安装") }[pending.kind] })}
+                  {progress && pending.kind === "apk"
+                    ? progressText(progress)
+                    : tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 中更新"), sideload: tr("用侧载工具重新安装") }[pending.kind] })}
                 </span>
               </span>
-              {pending.kind === "apk" && (
-                <button className="text-btn" onClick={() => void install(pending.url, snack)}>
+              {pending.kind === "apk" && !progress && (
+                <button className="text-btn" onClick={() => void install(pending, snack)}>
                   {tr("下载安装")}
                 </button>
               )}
@@ -156,6 +159,9 @@ function LastCheck() {
   const checking = useChecking();
   const checked = useChecked();
   const pending = usePending();
+  const progress = useProgress();
+  // The desktop app's download, under way while it checks.
+  if (progress && !pending) return <span className="folder-sub full">{progressText(progress)}</span>;
   const text = checking
     ? tr("正在检查更新…")
     : !checked

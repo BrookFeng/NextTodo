@@ -2,7 +2,7 @@
 // and on Android and HarmonyOS the lists the home-screen widgets show, the changes they made and the tasks
 // written into the system calendar. See docs/android.md, docs/ios.md and docs/harmonyos.md.
 
-import type { PermissionState } from "@capacitor/core";
+import type { PermissionState, PluginListenerHandle } from "@capacitor/core";
 import { App, convertFileSrc, registerPlugin, webFetch } from "./capacitor";
 import { navigate } from "wouter/use-browser-location";
 import { api, app, connectedLocally, keepComputer, moveServer, pairedComputer, serverUrl, syncToken } from "./api/http";
@@ -169,6 +169,8 @@ interface NextTodoPlugin {
    * download was under way already. `started: false` when the app may not install apps yet, and the
    * settings page that allows it opened instead. */
   installApp(o: { url: string; elsewhere?: string }): Promise<{ started: boolean; elsewhere?: boolean }>;
+  /** Follows `installApp`'s download: the `percent` come, as it grows, should the size be known. */
+  addListener(event: "installProgress", f: (e: { percent?: number }) => void): Promise<PluginListenerHandle>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;

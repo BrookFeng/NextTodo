@@ -8,7 +8,7 @@
 
 import { getVersion } from "@tauri-apps/api/app";
 // Not `native.ts`'s: these commands fail with a kind (`Failure` there), which `failureText` puts in words.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
 import { CapacitorHttp } from "./capacitor";
@@ -29,7 +29,11 @@ export type Failure = "offline" | "unavailable" | "install";
  * of the web app has been downloaded, for the next start. */
 type Checked = { at: number; failure: Failure | null; staged: boolean; server: boolean } | null;
 
+/** A new version downloading: how much of it has come, when its size is known. */
+type Progress = { version: string; percent: number | null } | null;
+
 let pending: Pending = null;
+let progress: Progress = null;
 let lastChecked: Checked = null;
 let staged = false;
 const listeners = new Set<() => void>();
@@ -44,6 +48,16 @@ const told = () => {
 export const usePending = () => useSyncExternalStore(subscribe, () => pending);
 export const useChecked = () => useSyncExternalStore(subscribe, () => lastChecked);
 export const useChecking = () => useSyncExternalStore(subscribe, () => checking);
+export const useProgress = () => useSyncExternalStore(subscribe, () => progress);
+
+/** What `p` says, as the server's upgrade has it (docs/design/updates.md). */
+export const progressText = (p: NonNullable<Progress>) =>
+  p.percent === null ? tr("正在下载 {{version}}…", { version: p.version }) : tr("正在下载 {{version}}，{{v1}}%", { version: p.version, v1: p.percent });
+
+const track = (p: Progress) => {
+  progress = p;
+  told();
+};
 
 /** In a browser, the service worker that keeps the web app for opening offline; none in the apps, nor
  * where the browser gives none (docs/web.md#经-http-打开). */
@@ -226,7 +240,9 @@ async function checkWorker(r: ServiceWorkerRegistration) {
  * comes from faster. */
 async function checkDesktop(of: string) {
   const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/desktop.json` };
-  const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from });
+  const downloading = new Channel(track);
+  // Its messages may come after the answer.
+  const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from, progress: downloading }).finally(() => ((downloading.onmessage = () => {}), track(null)));
   if (got.mirror) keep(got.mirror);
   if (got.version) set({ kind: "restart", version: got.version });
 }
@@ -277,12 +293,15 @@ export function started() {
   if (app === "android") void NextTodo.webReady();
 }
 
-/** Downloads the APK at `url` and opens the system installer, saying what happens meanwhile. One of the
- * latest release comes from the place it comes from faster. */
-export async function install(url: string, snack: (s: string) => void) {
-  snack(tr("正在下载新版本…"));
+/** Downloads the APK `apk` offers and opens the system installer, following the download
+ * (`useProgress`) and saying what goes wrong. One of the latest release comes from the place it comes
+ * from faster. */
+export async function install({ version, url }: { version: string; url: string }, snack: (s: string) => void) {
+  if (progress) return;
   const [first, then] = mirrors();
   const released = url.startsWith(GITHUB);
+  track({ version, percent: null });
+  const following = await NextTodo.addListener("installProgress", ({ percent }) => track({ version, percent: percent ?? null }));
   try {
     const got = await NextTodo.installApp(released ? { url: on(url, first), elsewhere: on(url, then) } : { url });
     if (released && got.elsewhere !== undefined) keep(got.elsewhere ? then : first);
@@ -291,6 +310,9 @@ export async function install(url: string, snack: (s: string) => void) {
   } catch (e) {
     console.warn("new version not downloaded", e);
     snack(failureText(tr("下载新版本"), failureOf(e)));
+  } finally {
+    await following.remove();
+    track(null);
   }
 }
 

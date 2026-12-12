@@ -41,15 +41,18 @@ import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One APK download at a time, whichever activity asked for it: each one has a plugin of its own. */
-private val installing = AtomicBoolean(false)
+/** The APK download under way, whichever activity asked for it (each one has a plugin of its own): from
+ * where, and whether it came from the place after the first. One at a time. */
+private var installing: Pair<List<String>, Deferred<Boolean>>? = null
+private val installingLock = Any()
 
 /** Whether the APKs earlier runs of the app downloaded have gone. This run's stay: an installer may
  * not have read them yet. */
@@ -495,7 +498,10 @@ class NextTodoPlugin : Plugin() {
     /** Downloads the APK at `url`, or at `elsewhere` should that fail or be slow (`downloadFirst`), and
      * hands it to the system installer, resolving whether it came from `elsewhere`. Without the
      * permission to install apps, opens the page that allows it instead and resolves `started: false`.
-     * One download at a time: asked again meanwhile, it resolves at once. */
+     * One download at a time: asked again meanwhile for the same APK, by the page loaded again say, it
+     * waits for that one, which it hears the progress of, and resolves without `elsewhere`; for another,
+     * it fails as unavailable for now. Tells `installProgress` listeners the
+     * `percent` come as it grows, should the size be known, and none when it is not. */
     @PluginMethod
     fun installApp(call: PluginCall) {
         if (!context.packageManager.canRequestPackageInstalls()) {
@@ -505,27 +511,38 @@ class NextTodoPlugin : Plugin() {
             return
         }
         val urls = listOfNotNull(call.getString("url")!!, call.getString("elsewhere"))
-        if (!installing.compareAndSet(false, true)) return call.resolve(JSObject().put("started", true))
-        work(call, R.string.downloading_version) {
-            try {
-                val dir = File(context.cacheDir, "update")
-                if (!cleared) {
-                    dir.deleteRecursively()
-                    cleared = true
-                }
-                dir.mkdirs()
-                // A file of its own, which nothing writes while the installer reads it.
-                val apk = File.createTempFile("NextTodo-", ".apk", dir)
-                val (bytes, from) = downloadFirst(urls)
-                apk.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-                val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                context.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                JSObject().put("started", true).put("elsewhere", from > 0)
-            } finally {
-                installing.set(false)
+        val joined = synchronized(installingLock) {
+            val running = installing?.takeIf { it.second.isActive }
+            when {
+                running == null -> CoroutineScope(Dispatchers.IO).async { downloadApk(urls) }.also { installing = urls to it } to true
+                running.first == urls -> running.second to false
+                else -> null
             }
         }
+        work(call, R.string.downloading_version) {
+            val (download, mine) = joined ?: throw Unavailable("another APK is downloading")
+            val elsewhere = download.await()
+            JSObject().put("started", true).apply { if (mine) put("elsewhere", elsewhere) }
+        }
+    }
+
+    /** Downloads the APK from the first of `urls` that gives it in good time and hands it to the system
+     * installer; whether it came from the place after the first. */
+    private fun downloadApk(urls: List<String>): Boolean {
+        val dir = File(context.cacheDir, "update")
+        if (!cleared) {
+            dir.deleteRecursively()
+            cleared = true
+        }
+        dir.mkdirs()
+        // A file of its own, which nothing writes while the installer reads it.
+        val apk = File.createTempFile("NextTodo-", ".apk", dir)
+        val (bytes, from) = downloadFirst(urls) { percent -> notifyListeners("installProgress", JSObject().apply { if (percent != null) put("percent", percent) }) }
+        apk.writeBytes(bytes)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+        context.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        return from > 0
     }
 
     /** Local mode (`Local`): the server's address, the session's token, the local user and the epoch,
