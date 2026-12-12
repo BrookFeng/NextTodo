@@ -978,6 +978,7 @@
   "已发送至 {{sent}}，10 分钟内有效": "Sent to {{sent}}; valid for 10 minutes",
   "已同步到服务器": "Synced to the server",
   "已同步到网盘": "Synced to the cloud drive",
+  "已启用“{{name}}”": "Turned on “{{name}}”",
   "已在 {{count}} 台设备上启用_one": "On {{count}} device",
   "已在 {{count}} 台设备上启用_other": "On {{count}} devices",
   "已在 {{device}} 上启用": "On {{device}}",

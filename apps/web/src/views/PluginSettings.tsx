@@ -126,7 +126,7 @@ export function PluginsPage() {
       <Fold open={shown}>
         <div className="group settings">
           {builtIns.map((p) =>
-            p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} />,
+            p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} settings={SETTINGS[p]} />,
           )}
         </div>
       </Fold>

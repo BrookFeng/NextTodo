@@ -17,7 +17,7 @@ import { useSession, useView } from "../session";
 import { Box, Select, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
 import { language, tr } from "../i18n";
-import { pluginUrl } from "./nav";
+import { type SettingsSection, pluginUrl, settingsUrl } from "./nav";
 
 /** What a plugin says, in the app's language or else the other. */
 export const said = (l: Localized) => l[language] ?? Object.values(l)[0]!;
@@ -59,16 +59,20 @@ export function useEnable() {
   const commit = (id: PluginId, on: Enabled) => {
     try {
       store.commit([{ op: "plugin.enable", plugin: id, on }]);
+      return true;
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
       snack(e.message);
+      return false;
     }
   };
-  return (id: PluginId, on: Enabled) => {
+  // Whether it is done now: not when refused, nor while the user is asked to confirm.
+  return (id: PluginId, on: Enabled): boolean => {
     const m = board.snapshot.plugins.find((p) => p.id === id)?.package;
     if (!m?.unconfirmed || on === "none" || !m.manifest.permissions?.length) return commit(id, on);
     const body = tr("从备份导入的插件，启用前请确认其权限：{{permissions}}。{{caution}}", { permissions: allows(m.manifest).join(tr("、")), caution: caution(m.manifest) });
     void confirm({ title: tr("启用“{{name}}”？", { name: installedName(m.manifest) }), body, ok: tr("启用插件") }).then((ok) => ok && commit(id, on));
+    return false;
   };
 }
 
@@ -113,16 +117,22 @@ export function Row(r: { id: string; name: string; sub: string; on: boolean; dis
 }
 
 
-/** The row of a plugin on the account, built in or installed; `blocked`, not to be turned on. */
-export function PluginRow({ id, name, about, blocked }: { id: PluginId; name: string; about: string; blocked?: boolean }) {
+/** The row of a plugin on the account, built in or installed; `blocked`, not to be turned on; `settings`, where
+ * its settings are, offered on turning it on. */
+export function PluginRow({ id, name, about, blocked, settings }: { id: PluginId; name: string; about: string; blocked?: boolean; settings?: SettingsSection }) {
+  const [, navigate] = useLocation();
   const { board } = useView();
+  const { snack } = useFeedback();
   const turn = useTurn(id);
+  const change = (here: boolean) => {
+    if (turn(here) && here && settings) snack({ text: tr("已启用“{{name}}”", { name }), action: tr("设置"), onAction: () => navigate(settingsUrl(settings)) });
+  };
   const here = onHere(board, id);
   const me = thisDevice(board.me);
   const { on } = enabling(board.snapshot.plugins, id);
   const others = here ? [] : (board.snapshot.devices ?? []).filter((d) => d.id !== me && covers(on, d.id, d.kind));
   const extra = others.length === 1 ? tr("已在 {{device}} 上启用", { device: shownName(others[0]) }) : others.length > 1 ? tr("已在 {{count}} 台设备上启用", { count: others.length }) : undefined;
-  return <Row id={id} name={name} sub={about} on={here} disabled={blocked} extra={extra} onChange={turn} />;
+  return <Row id={id} name={name} sub={about} on={here} disabled={blocked} extra={extra} onChange={change} />;
 }
 
 type Which = "all" | "phones" | "computers" | "devices" | "none";
