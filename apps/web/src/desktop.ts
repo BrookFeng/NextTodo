@@ -248,6 +248,9 @@ export const savingBack = {
 /** Shows a path on this computer, written in a description, selected in the file manager. */
 export const reveal = (written: string) => invoke<void>("reveal", { written });
 
+/** The files, or the folders, the user picks to link to in a description; none when they cancel. */
+export const pickPaths = (folders: boolean) => invoke<string[]>("pick_paths", { folders });
+
 /** Asks where to save the file; where it went, nothing when the user cancelled. */
 export const saveAttachment = (a: Pick<Attachment, "id" | "name">, file: Blob) => handOver<string | null>("save_attachment", a, file);
 

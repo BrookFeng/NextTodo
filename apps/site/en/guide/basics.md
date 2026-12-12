@@ -40,7 +40,7 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 
 - Change the title.
 - Write a description. Tap its text to edit it in place, with the cursor before the character tapped; tap elsewhere to save and see it laid out again. Descriptions support Markdown: lines starting with `- [ ] ` are checklist items, ticked with a tap; the buttons below the edit box turn lines into a checklist, a list or a numbered list.
-- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run.
+- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, **Link files on this computer** below the attachments adds links to the files or folders you pick.
 - Add images and files, see [Attachments](#attachments).
 - Tap the folder path at the top to move it to another folder; tap the arrow after the path to open the folder it's in ("Show in folder" in the right-click menu does the same).
 - Below the title is how the task stands, like "Ready" and "3 days left"; below that, a row of chips shows the due date, start, reminders, tags and so on that are set: tap one to change it, or the "+" at the end to add one not set yet; see [Due dates and reminders](#due-dates-and-reminders) and [Start time](#start-time).

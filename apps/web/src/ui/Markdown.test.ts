@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
+import { pathLink } from "../attach";
 import { Description } from "./Markdown";
 
 // Where elements were written is said for placing the cursor, not looked at here.
@@ -38,6 +39,23 @@ test("a link to a path on a computer keeps it, for the desktop app to show, with
   expect(shown("[官网](https://example.com)")).toContain('target="_blank"');
   expect(shown("[手册](//example.com/manual)")).toContain('target="_blank"');
   expect(shown("![图](file://nas/a.png)")).not.toContain("nas");
+});
+
+test("a link put in for a picked file or folder shows that path, named as it, whatever its characters", () => {
+  const html = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const button = (path: string, name: string) => `<button type="button" class="md-link" title="${html(path)}">${html(name)}</button>`;
+  for (const [path, name] of [
+    ["/Users/me/项目 资料/合同 (终版).pdf", "合同 (终版).pdf"],
+    ["D:\\资料\\北京", "北京"],
+    ["C:\\a\\!b\\[x]&<y>", "[x]&<y>"],
+    ["D:\\", "D:"],
+    ["\\\\nas\\合同", "合同"],
+    ["/tmp/AB%20CD%.pdf", "AB%20CD%.pdf"],
+    ["/tmp/a&copy;\\b.pdf", "a&copy;\\b.pdf"],
+    ["/tmp/_a_ *b* `c` ~~d~~ <a@example.com>", "_a_ *b* `c` ~~d~~ <a@example.com>"],
+  ]) expect(shown(pathLink(path))).toContain(button(path, name));
+  expect(shown(pathLink("/tmp/a\nb"))).toContain(button("/tmp/a\nb", "a b"));
+  expect(shown(`${pathLink("/a")}\n${pathLink("/b")}`)).toMatch(/title="\/a".*<br\/>\n.*title="\/b"/);
 });
 
 test("links and pictures written without an address are to the base given, a plugin's repository; with none, the words alone", () => {

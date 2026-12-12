@@ -77,26 +77,32 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const { store } = useSession();
   const undo = useUndo();
   /** Puts text where the description is being edited, while it is. */
-  const editing = useRef<((text: string) => void) | null>(null);
-  const refer = (a: Attachment) => {
-    const ref = reference(a);
-    if (editing.current) editing.current(ref);
-    else {
-      // On a line of its own after what is there.
-      const description = store.getView().board.task(id)!.description.trimEnd();
-      const c = checkDescription(description ? `${description}\n\n${ref}` : ref);
+  const editing = useRef<((text: string) => boolean) | null>(null);
+  /** Puts `text` in the description, saying so with `done`: where it is being edited, else on a line of
+   * its own after what is there. */
+  const put = (text: string, done: string) => {
+    if (editing.current) {
+      if (!editing.current(text)) return;
+    } else {
+      // Deleted meanwhile, as while the files were being picked.
+      const task = store.getView().board.task(id);
+      if (!task) return snack(tr("该事项已删除"));
+      const description = task.description.trimEnd();
+      const c = checkDescription(description ? `${description}\n\n${text}` : text);
       if (!c.ok) return snack(c.error);
       if (!update({ description: c.value })) return;
     }
-    snack(tr("已在描述中引用"));
+    snack(done);
   };
+  const refer = (a: Attachment) => put(reference(a), tr("已在描述中引用"));
+  const link = (links: string) => put(links, tr("已在描述中添加链接"));
   const addFiles = useAddFiles();
   const add = (files: File[]) => addFiles(id, files);
   // In a folder shared with the user only to view: everything shows, nothing changes; a panel open
   // when it came to be so closes.
   const viewing = !!t && !board.editable(t.folder_id);
   if ((closing || viewing) && panel) setPanel(null);
-  const attachments = useAttachments(id, refer, add, !viewing);
+  const attachments = useAttachments(id, refer, link, add, !viewing);
   const dropping = useFileDrop(id, viewing ? null : add);
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);

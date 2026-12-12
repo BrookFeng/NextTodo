@@ -11,6 +11,7 @@ import {
   ExternalLink,
   FileText,
   File as FileIcon,
+  Folder as FolderIcon,
   FolderOpen,
   Image as ImageIcon,
   Images,
@@ -31,7 +32,7 @@ import type { Attachment } from "../api/types/Attachment";
 import type { AttachmentId } from "../api/types/AttachmentId";
 import type { Mutation } from "../api/types/Mutation";
 import type { TaskId } from "../api/types/TaskId";
-import { PICTURES, type Planned, addOps, bytesOf, isPicture, plan, split } from "../attach";
+import { PICTURES, type Planned, addOps, bytesOf, isPicture, pathLink, plan, split } from "../attach";
 import * as desktop from "../desktop";
 import { checkFileName } from "../domain/text";
 import { useCommit, useConnection, useSession, useUndo, useView } from "../session";
@@ -342,6 +343,32 @@ export function ChooseFiles({ className, label, onAdd, children }: { className: 
   );
 }
 
+/** In the desktop app, linking files or folders on this computer from a description, with the button
+ * `children` makes: `onLink` gets the links, a line each (docs/ui/attachments.md). Nothing elsewhere,
+ * where they would not open. */
+export function LinkPaths({ className, label, onLink, children }: { className: string; label?: string; onLink(links: string): void; children: ReactNode }) {
+  const { snack } = useFeedback();
+  if (app !== "desktop") return null;
+  const pick = (folders: boolean) => () =>
+    void desktop.pickPaths(folders).then(
+      (paths) => paths.length > 0 && onLink(paths.map(pathLink).join("\n")),
+      (e: unknown) => snack(forUser(tr("选择文件"), e)),
+    );
+  return (
+    <MenuButton
+      className={className}
+      label={label}
+      align="start"
+      items={[
+        { icon: FileIcon, label: tr("文件"), onSelect: pick(false) },
+        { icon: FolderIcon, label: tr("文件夹", { context: "pick" }), onSelect: pick(true) },
+      ]}
+    >
+      {children}
+    </MenuButton>
+  );
+}
+
 /** The state of a file not uploaded yet, over its thumbnail: uploading, or offline. */
 function Waiting() {
   const offline = useConnection() === "offline";
@@ -433,9 +460,10 @@ export function FileRow({ a, waiting, menu, sub, onOpen }: { a: Attachment; wait
 }
 
 /** Task `task`'s attachments: the section in its details, below the description, and opening one, as
- * from a reference to it. `refer` puts a reference to one in the description; `onAdd` adds files. Not
- * `editing` where the task can only be viewed (docs/ui/sharing.md): the section is there only with some. */
-export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onAdd: (files: File[]) => void, editing: boolean) {
+ * from a reference to it. `refer` puts a reference to one in the description, `onLink` links to paths
+ * there; `onAdd` adds files. Not `editing` where the task can only be viewed (docs/ui/sharing.md): the
+ * section is there only with some. */
+export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onLink: (links: string) => void, onAdd: (files: File[]) => void, editing: boolean) {
   const { board } = useView();
   const { store } = useSession();
   const actions = useAttachmentActions(() => editing, refer);
@@ -473,6 +501,14 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
                   {tr("添加附件")}
                 </div>
               </ChooseFiles>
+            )}
+            {editing && (
+              <LinkPaths className="row add-row" onLink={onLink}>
+                <div className="row-inner">
+                  <Icon of={Plus} />
+                  {tr("链接电脑上的文件")}
+                </div>
+              </LinkPaths>
             )}
           </div>
         </>

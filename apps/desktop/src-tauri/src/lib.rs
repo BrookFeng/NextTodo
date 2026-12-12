@@ -307,6 +307,7 @@ pub fn run() {
             attachments::reveal_opened,
             attachments::listening_for_opened,
             attachments::save_attachment,
+            reveal::pick_paths,
             reveal::reveal,
             cli::cli_status,
             cli::install_cli,

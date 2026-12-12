@@ -205,12 +205,12 @@ export function DescriptionView({
 
 /** What a task's description has besides a folder's: its attachments, referred to in it and added by
  * pasting or dropping files in it, and while it is edited, `onEditing` given what puts text where the
- * cursor is. */
+ * cursor is, saying whether it could: not when that makes the description too long. */
 type Files = {
   attachments: Attachment[];
   onFiles(files: File[]): Adding;
   onAttachment(a: Attachment): void;
-  onEditing(insert: ((text: string) => void) | null): void;
+  onEditing(insert: ((text: string) => boolean) | null): void;
 };
 
 /** The task's description in its details: with none, a line that starts writing one. */
@@ -303,15 +303,24 @@ export function DescriptionEdit({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saves once, when leaving
     [],
   );
-  /** Puts `text` in place of what is from `from` to `to` in the editor, the cursor after it. */
-  const insert = (text: string, [from, to]: [number, number]) => {
+  /** Puts `links`, Markdown links, in place of what is from `from` to `to` in the editor, the cursor
+   * after them: apart from a “!” or “\\” before, which would make them a picture or not links at all.
+   * Whether it could: not when the description would be too long. */
+  const insert = (links: string, [from, to]: [number, number]) => {
+    // As the box has it, which the positions are of: its line breaks are "\n" whatever the draft's.
+    const was = area.current!.value;
+    const text = /[!\\]$/.test(was.slice(0, from)) ? ` ${links}` : links;
+    const next = was.slice(0, from) + text + was.slice(to);
+    const c = checkDescription(next);
+    if (!c.ok) return (snack(c.error), false);
     // In the editor at once, for the cursor to be after it before a key typed next goes in.
-    flushSync(() => setDraft((d) => d && { ...d, text: d.text.slice(0, from) + text + d.text.slice(to) }));
+    flushSync(() => setDraft((d) => d && { ...d, text: next }));
     area.current!.setSelectionRange(from + text.length, from + text.length);
+    return true;
   };
   useEffect(() => {
     if (draft === null || !files) return;
-    files.onEditing((text) => insert(text, [area.current!.selectionStart, area.current!.selectionEnd]));
+    files.onEditing((links) => insert(links, [area.current!.selectionStart, area.current!.selectionEnd]));
     return () => files.onEditing(null);
   });
   /** Adds `list` and refers to them in place of what is selected; takes back the references to those

@@ -180,8 +180,24 @@ export function seesAny(files: Staged[], vision: boolean): boolean {
 export const addOps = (files: Staged[], to: { task_id: TaskId } | { job_id: AiJobId }): Op[] =>
   files.map((f) => ({ op: "attachment.add", id: f.id, name: f.name, type: f.type, size: f.size, ...to }));
 
+/** `name` as a link's words, as it is: what Markdown would take for its own escaped, control characters
+ * spaces. */
+const words = (name: string) => name.replace(/\p{Cc}/gu, " ").replace(/[\\`*_[\]<>&~]/g, "\\$&");
+
 /** A reference to an attachment in a description: a Markdown link. */
-export const reference = (a: { id: string; name: string }) => `[${a.name.replace(/[[\]\\]/g, "\\$&")}](attachment:${a.id})`;
+export const reference = (a: { id: string; name: string }) => `[${words(a.name)}](attachment:${a.id})`;
+
+/** A link in a description to a path on this computer, which the desktop app shows in the file manager
+ * (docs/ui.md#其他), named as the file or folder: a backslash is a character of names but on Windows. The
+ * path in angle brackets, for the spaces in it; percent signs and control characters percent-encoded, as
+ * the link's address is read decoded; `&` escaped, or it would begin a character reference; a backslash
+ * escaped only where Markdown would take it as escaping what follows, so that Windows paths read as
+ * written. */
+export function pathLink(path: string) {
+  const name = path.split(path.startsWith("/") ? "/" : /[\\/]/).findLast(Boolean) ?? path;
+  const to = path.replace(/[%\p{Cc}]/gu, encodeURIComponent).replace(/\\(?=[!-/:-@[-`{-~]|$)|[<>&]/g, "\\$&");
+  return `[${words(name)}](<${to}>)`;
+}
 
 /** The files in what was pasted or dropped. */
 export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];

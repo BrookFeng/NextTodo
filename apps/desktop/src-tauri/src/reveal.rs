@@ -7,7 +7,8 @@ use std::process::Command;
 
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
-use tauri::{AppHandle, Manager, Url};
+use tauri::{AppHandle, Manager, Url, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
 /// Shows `written` selected in the file manager: a path, `~/` the home folder, or a `file:` URL.
 #[tauri::command]
@@ -29,6 +30,21 @@ pub async fn reveal(app: AppHandle, written: String) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The files, or folders, the user picks in `window` to link to in a description; none when they cancel.
+#[tauri::command]
+pub async fn pick_paths(window: WebviewWindow, folders: bool) -> Result<Vec<String>, String> {
+    let dialog = window.dialog().file().set_parent(&window);
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || if folders { dialog.blocking_pick_folders() } else { dialog.blocking_pick_files() })
+            .await
+            .map_err(|e| for_user(&tr!("选择文件"), &e))?;
+    picked
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| p.into_path().map(|p| p.display().to_string()).map_err(|e| for_user(&tr!("选择文件"), &e)))
+        .collect()
 }
 
 #[cfg(target_os = "macos")]

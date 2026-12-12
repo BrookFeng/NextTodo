@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { Bell, Calendar, CalendarClock, FileText, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
+import { Bell, Calendar, CalendarClock, FileText, FolderSymlink, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -23,7 +23,7 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { ListButtons } from "../ui/md-lists";
-import { StagedFiles } from "./attachments";
+import { LinkPaths, StagedFiles } from "./attachments";
 import { Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import { StartEditor } from "./due";
@@ -185,6 +185,18 @@ export function NewTaskPage(p: {
             <div className="d-sec">
               <h3>{tr("附件")}</h3>
               {p.clip}
+              <LinkPaths
+                className="qa-btn icon"
+                label={tr("链接电脑上的文件")}
+                onLink={(links) => {
+                  const text = set.description?.trimEnd();
+                  const c = checkDescription(text ? `${text}\n\n${links}` : links);
+                  if (!c.ok) return snack(c.error);
+                  onSet({ ...set, description: c.value });
+                }}
+              >
+                <Icon of={FolderSymlink} size={16} />
+              </LinkPaths>
             </div>
             <StagedFiles files={p.staged} onRemove={p.onUnstage} />
             <Links
