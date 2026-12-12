@@ -12,6 +12,7 @@ import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow, useThreeColumns } from "../ui/hooks";
+import { AddedBody, addedAt } from "./added";
 import { Icon } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchTools, batchTitle, useBatch } from "./batch";
@@ -77,10 +78,16 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setQuery(q);
     batch.end();
   };
-  // Quick add (`/?add`) is on the page of what to do next, the calendar on a day (`/calendar?view=`) and
-  // a batch's details (`?batch=`) on theirs, which a search covers.
+  // Quick add (`/?add`) is on the page of what to do next and the calendar on a day (`/calendar?view=`)
+  // on theirs, which a search covers; as is the page of tasks just added, opened.
   const [params] = useSearchParams();
-  if ((params.has("add") || params.has("batch") || (location === "/calendar" && params.has("view"))) && query) setQuery("");
+  if ((params.has("add") || (location === "/calendar" && params.has("view"))) && query) setQuery("");
+  const added = addedAt(location);
+  const [was, setWas] = useState(location);
+  if (location !== was) {
+    setWas(location);
+    if (added !== undefined) setQuery("");
+  }
   // And a task to show, on its folder's: each time it is asked, a search made while it waits staying.
   const request = useRevealRequest();
   const [asked, setAsked] = useState(request);
@@ -98,6 +105,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const at =
     location === "/done"
       ? "done"
+      : added !== undefined
+        ? "added"
       : location === "/calendar" && calendar
         ? "calendar"
         : pluginPage !== undefined
@@ -164,6 +173,12 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     main = (
       <Page title={batch.on ? batchTitle(batch.tasks.length) : tr("已完成")} actions={actions}>
         <DoneBody now={now} />
+      </Page>
+    );
+  } else if (added !== undefined) {
+    main = (
+      <Page key={location} title={tr("新添加的事项")}>
+        <AddedBody change={added} now={now} />
       </Page>
     );
   } else if (at === "calendar") {

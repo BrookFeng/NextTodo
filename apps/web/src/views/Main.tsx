@@ -43,6 +43,7 @@ import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
 import { PluginBackgrounds } from "./PluginBackgrounds";
+import { addedUrl } from "./added";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -133,9 +134,9 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             if (plugin) return snack({ text: plugin.text, action: tr("查看"), onAction: () => navigate(pluginUrl(plugin.id)), news: true });
             const via = through(e, board);
             if (via === null || !told(e)) continue;
-            // What was added: the one task, or the change in History, listing them.
+            // What was added: the one task, or the page listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
-            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => navigate(`${settingsUrl("log")}?batch=${e.seq}`) : undefined;
+            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => navigate(addedUrl(board.me, e.id, added)) : undefined;
             return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
           }
           const notice = concerning(e, board);

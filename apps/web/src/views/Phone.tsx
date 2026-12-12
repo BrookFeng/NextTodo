@@ -36,6 +36,7 @@ import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, Plugi
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
+import { AddedBody, addedAt } from "./added";
 
 /** The tabs, in the order of the tab bar. */
 const TABS = ["next", "calendar", "folders", "plugins", "settings"];
@@ -56,6 +57,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const calendar = useBuiltIn("calendar");
   const plugins = usePluginsTab();
   const pluginPage = usePluginPageAt(location);
+  const added = addedAt(location);
   const tabs = TABS.filter((t) => (t !== "calendar" || calendar) && (t !== "plugins" || plugins));
   const tab = location.startsWith("/folders") || listing !== undefined
     ? "folders"
@@ -69,7 +71,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done") : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, anim: "" });
   if (page.tab !== tab || page.depth !== depth) {
     const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
@@ -79,6 +81,16 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
 
   let screen: ReactNode;
   if (location === "/done") screen = <DoneScreen key="done" anim={anim} now={now} />;
+  else if (added !== undefined) {
+    screen = (
+      <Screen key={location} title={tr("新添加的事项")} nav={<Back to="/" label={tr("接下来")} />} anim={anim}>
+        <div className="hero">
+          <h1 className="large-title">{tr("新添加的事项")}</h1>
+        </div>
+        <AddedBody change={added} now={now} />
+      </Screen>
+    );
+  }
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
   else if (tab === "plugins") {
     // Turned off here or removed meanwhile, say.

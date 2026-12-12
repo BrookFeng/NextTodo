@@ -5,7 +5,6 @@
 
 import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pencil, Plus, Repeat, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useLocation, useSearchParams } from "wouter";
 import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
@@ -56,14 +55,6 @@ export function LogPage() {
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   /** The batch whose details are open. */
   const [open, setOpen] = useState<number | null>(null);
-  // `?batch=12`, as 查看 on a snackbar of what was added has it: that batch open.
-  const [params] = useSearchParams();
-  const [location, navigate] = useLocation();
-  const linked = Number(params.get("batch") ?? NaN);
-  if (Number.isInteger(linked) && linked !== open) setOpen(linked);
-  useEffect(() => {
-    if (Number.isInteger(linked)) navigate(location, { replace: true });
-  }, [linked, location, navigate]);
   /** Answers to what was asked for another list are dropped: before the filter changed, changes
    * came in or the first page came. */
   const asked = useRef(0);
