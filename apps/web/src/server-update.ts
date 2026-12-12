@@ -3,7 +3,7 @@
 // to (docs/local/lan.md), is older than the app; and upgrading it from the settings.
 
 import { useSyncExternalStore } from "react";
-import { api, app, fetchServer, serverUrl } from "./api/http";
+import { api, app, connectedLocally, fetchServer, serverUrl } from "./api/http";
 import type { UpgradeStatus } from "./api/types/UpgradeStatus";
 import type { Version } from "./api/types/Version";
 import { check, newer } from "./updates";
@@ -35,6 +35,9 @@ const subscribe = (f: () => void) => {
 };
 
 export const useServerVersions = () => useSyncExternalStore(subscribe, () => (versions?.of === serverUrl() ? versions : null));
+
+/** Calls `f` as the server's version is heard; returns how to stop. */
+export const onServerVersions = (f: () => void) => subscribe(f);
 
 async function json<T>(res: Promise<Response>): Promise<T> {
   const r = await res;
@@ -111,12 +114,23 @@ export function tooOld(): string | null {
   return app && v !== null && newer(MIN_SERVER, v) ? v : null;
 }
 
-/** Whether the server keeps every device on the list, saying which app it is and whether a phone or a
- * computer, those without the privacy lock on too: those after 0.1.625 do (docs/design/plugins.md#启用和设备).
- * An app's, as far as it has said; the web app's is the one it comes from. */
-export function keepsAllDevices(): boolean {
+/** Which devices the server keeps on the list, by the version it was built from, between two releases too
+ * (docs/design/plugins.md#启用和设备): `all`, every device, saying which app it is and whether a phone or a
+ * computer, with the plugins on for them, from 0.1.739; `computers`, web and desktop apps, those without the privacy lock on too, from
+ * 0.1.662; `locked`, before, only those with it on. Null for an app's server not heard yet, or a computer
+ * from before `GET /version`. The web app's is the one it comes from, local mode's the app's own. */
+export function devicesKept(): "all" | "computers" | "locked" | null {
+  if (!app || connectedLocally()) return "all";
   const v = versions?.of === serverUrl() ? versions.server : null;
-  return !app || v === null || newer(v, "0.1.625");
+  if (v === null) return null;
+  return newer(v, "0.1.738") ? "all" : newer(v, "0.1.661") ? "computers" : "locked";
+}
+
+/** Whether an app's server, or the computer it is connected to, is older than the app: a change it turns
+ * down as invalid is then most likely one it can't read yet (docs/design/updates.md). */
+export function olderThanApp(): boolean {
+  const v = versions?.of === serverUrl() ? versions.server : null;
+  return !!app && v !== null && newer(import.meta.env.WEB_VERSION, v);
 }
 
 export function useTooOld(): string | null {

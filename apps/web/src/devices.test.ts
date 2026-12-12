@@ -9,11 +9,11 @@ import type { Session } from "./session";
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("document", { documentElement: {}, activeElement: null, addEventListener: () => {} });
 vi.stubGlobal("HTMLElement", class {});
-// Whether the server keeps every device on the list: those after 0.1.625 do.
-let allKept = true;
-vi.mock("./server-update", () => ({ keepsAllDevices: () => allKept }));
+// Which devices the server keeps on the list, by its version.
+let kept: "all" | "computers" | "locked" | null = "all";
+vi.mock("./server-update", () => ({ devicesKept: () => kept, onServerVersions: () => () => {} }));
 
-const { isLocked, lockNow, lockedBy, turnOff, turnOn } = await import("./lock");
+const { isLocked, lockNow, lockedBy, turnOff, turnOn, unlock } = await import("./lock");
 const { lockable, takeUnlockedBy, thisDevice, watchDevices } = await import("./devices");
 
 const MINUTE = 60_000;
@@ -24,7 +24,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve));
 const stops: (() => void)[] = [];
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
-  allKept = true;
+  kept = "all";
 });
 
 /** The user's session in a tab, with `devices` as the server has them, and what it is asked to change,
@@ -86,13 +86,45 @@ test("the local user's device stays on the list as the lock is turned off, not t
 });
 
 test("a server before every device was on the list hears only whether it is the desktop app, and only with a PIN", async () => {
-  allKept = false;
+  kept = "locked";
   const s = session([]);
   await s.watch();
   expect(s.made).toEqual([{ op: "device.set", id: thisDevice("u"), name: expect.any(String), desktop: false, locked: false }]);
   turnOff();
   await settled();
   expect(s.made.at(-1)).toEqual({ op: "device.remove", id: thisDevice("u") });
+});
+
+test("a server keeping web and desktop apps without a PIN, but not which app, hears of one and answers what it asks", async () => {
+  kept = "computers";
+  turnOff();
+  const s = session([me({ pin: false, request: { lock: true, by: "iPad", at: 5 } })]);
+  await s.watch();
+  expect([isLocked(), lockedBy()]).toEqual([true, "iPad"]);
+  expect(s.made).toEqual([{ op: "device.set", id: thisDevice("u"), name: expect.any(String), desktop: false, pin: false, locked: true, answered: 5 }]);
+});
+
+test("while the server's version is not known it goes by the oldest server, taking nothing off the list", async () => {
+  kept = null;
+  const s = session([me({ request: { lock: true, by: "iPad", at: 7 } })]);
+  await s.watch();
+  expect([isLocked(), lockedBy()]).toEqual([true, "iPad"]);
+  const set = { op: "device.set", id: thisDevice("u"), name: expect.any(String), desktop: false };
+  expect(s.made).toEqual([{ ...set, locked: true, answered: 7 }]);
+  unlock();
+  await settled();
+  expect(s.made).toEqual([{ ...set, locked: true, answered: 7 }, { ...set, locked: false }]);
+  turnOff();
+  await settled();
+  expect(s.made).toHaveLength(2);
+});
+
+test("the local user's device is not locked from another once its PIN is off, having no password to unlock it by", async () => {
+  turnOff();
+  const s = session([me({ request: { lock: true, by: "iPad", at: 8 } })], true);
+  await s.watch();
+  expect(isLocked()).toBe(false);
+  expect(s.made).toEqual([expect.objectContaining({ op: "device.set", pin: false, locked: false, answered: 8 })]);
 });
 
 test("without a PIN it locks only as asked from another device, for the password to unlock", async () => {

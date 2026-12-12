@@ -8,7 +8,7 @@ import type { Board } from "./domain/board";
 import { builtInOn, covers, enabling, turned } from "./domain/plugins";
 import { prefsOf, regionOf } from "./prefs";
 import { dailyDigest, setDailyDigest } from "./remind-settings";
-import { keepsAllDevices } from "./server-update";
+import { devicesKept, onServerVersions } from "./server-update";
 import type { Session } from "./session";
 
 /** Whether built-in plugin `b` is on on this device. */
@@ -36,7 +36,7 @@ export function watchOldDigest(session: Session): () => void {
     const { on, moved = [] } = dailyDigest();
     const me = thisDevice(board.me);
     const devices = board.snapshot.devices ?? [];
-    if (saving || !on || moved.includes(board.me) || session.leaving || session.connection !== "online" || !keepsAllDevices() || !devices.some((d) => d.id === me)) return;
+    if (saving || !on || moved.includes(board.me) || session.leaving || session.connection !== "online" || devicesKept() !== "all" || !devices.some((d) => d.id === me)) return;
     const was = enabling(board.snapshot.plugins, "daily_summary");
     const next = turned(was, me, thisKind, devices, true);
     if (next !== was.on) session.store.commit([{ op: "plugin.enable", plugin: "daily_summary", on: next }]);
@@ -48,9 +48,10 @@ export function watchOldDigest(session: Session): () => void {
     });
   };
   move();
-  const [offStore, offConnection] = [session.store.subscribe(() => queueMicrotask(move)), session.watchConnection(move)];
+  const [offStore, offConnection, offVersions] = [session.store.subscribe(() => queueMicrotask(move)), session.watchConnection(move), onServerVersions(move)];
   return () => {
     offStore();
     offConnection();
+    offVersions();
   };
 }

@@ -23,7 +23,7 @@ import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { KeptPluginTheme } from "../plugins/theme";
-import { useServerVersions } from "../server-update";
+import { olderThanApp, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
 import { Card } from "./Card";
@@ -116,7 +116,14 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
-      rejected: (_, e) => snack(tr("保存失败：{{message}}", { message: e.message })),
+      rejected: (m, e) => {
+        // This device's entry on the list, kept up by the app itself: the user did nothing to be told about.
+        if (m.ops.every((op) => op.op === "device.set")) return;
+        if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
+        if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
+        else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
+        else snack(tr("服务器版本较旧，无法保存，请联系管理员升级服务器"));
+      },
       unsaved: () => snack(tr("无法保存到本机，关闭页面前请保持联网")),
       told: (text) => snack(text),
       appFailed: (e) => snack(forUser(widgetsHere ? tr("更新提醒和小组件") : tr("更新提醒"), e)),

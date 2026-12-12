@@ -9,7 +9,7 @@ import type { Plugin } from "./api/types/Plugin";
 import type { Board } from "./domain/board";
 import type { Session } from "./session";
 
-vi.mock("./server-update", () => ({ keepsAllDevices: () => true }));
+vi.mock("./server-update", () => ({ devicesKept: () => "all", onServerVersions: () => () => {} }));
 
 const { digestTime, watchOldDigest } = await import("./builtins");
 const { thisDevice, thisKind } = await import("./devices");

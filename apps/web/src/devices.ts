@@ -3,7 +3,7 @@
 // (docs/design.md#远程锁定和解锁).
 
 import { v7 as uuidv7 } from "uuid";
-import { app, deviceName } from "./api/http";
+import { app, deviceName, phoneApp } from "./api/http";
 import type { Device } from "./api/types/Device";
 import type { DeviceApp } from "./api/types/DeviceApp";
 import type { DeviceId } from "./api/types/DeviceId";
@@ -11,7 +11,7 @@ import type { DeviceKind } from "./api/types/DeviceKind";
 import type { Op } from "./api/types/Op";
 import { isLocked, lockFrom, onLock, privacyLock, unlock } from "./lock";
 import { invoke } from "./native";
-import { keepsAllDevices } from "./server-update";
+import { devicesKept, onServerVersions } from "./server-update";
 import type { Session } from "./session";
 import type { Store } from "./sync/store";
 
@@ -81,9 +81,11 @@ export async function requestOf(d: Device, me: Device | undefined): Promise<Extr
   return { op: "device.request", id: d.id, lock: !d.locked, by: me ? shownName(me) : await thisDeviceName(), at: Date.now() };
 }
 
-/** Keeps this device on the user's list as it is, and does what its others ask of it. A server before
- * every device was on the list keeps only web and desktop apps with the privacy lock on, which say only
- * whether they are the desktop app. One window of the desktop app does it, every tab of a browser. */
+/** Keeps this device on the user's list as it is, and does what its others ask of it, as the server keeps
+ * the list (`devicesKept`). A server before every device was on the list keeps only web and desktop apps,
+ * which say only whether they are the desktop app, and before those without the privacy lock on, only those
+ * with it on, the local user's too. Not knowing it yet, it goes by the oldest, but takes nothing off: the
+ * server may well keep it. One window of the desktop app does it, every tab of a browser. */
 export function watchDevices(session: Session): () => void {
   const id = thisDevice(session.user.id);
   // Said once as it starts, for the server to know which session it is of, then as it changes: on the
@@ -93,11 +95,13 @@ export function watchDevices(session: Session): () => void {
     const devices = devicesOf(session.store);
     // Signing out, it is coming off the list.
     if (!devices || session.leaving) return;
+    const kept = devicesKept();
+    if (kept !== "all" && phoneApp) return;
+    const all = kept === "all";
     const mine = devices.find((d) => d.id === id);
     const pin = privacyLock() !== null;
-    const all = keepsAllDevices();
-    if (!pin && !all) {
-      if (mine) session.store.commit([{ op: "device.remove", id }]);
+    if (!pin && (kept === null || kept === "locked" || (kept === "computers" && session.user.local))) {
+      if (mine && kept !== null) session.store.commit([{ op: "device.remove", id }]);
       return;
     }
     const asked = mine?.request;
@@ -106,7 +110,8 @@ export function watchDevices(session: Session): () => void {
       const now = Date.now();
       localStorage.setItem(DONE, JSON.stringify([...done.filter(([, when]) => now - when < DAY_MS), [asked.at, now]]));
       if (asked.lock) {
-        if (!isLocked()) lockFrom(asked.by);
+        // The local user's not without a PIN, having no password to unlock it by: asked before it was off.
+        if (!isLocked() && (pin || !session.user.local)) lockFrom(asked.by);
       } else if (Date.now() - asked.at < UNLOCK_WITHIN_MS && isLocked()) {
         unlockedBy = asked.by;
         unlock();
@@ -127,8 +132,8 @@ export function watchDevices(session: Session): () => void {
     if (stopped) return;
     // Later: what it does changes the data and the lock, which tell it again.
     const later = () => queueMicrotask(() => stopped || sync(name));
-    const [offStore, offLock] = [session.store.subscribe(later), onLock(later)];
-    off = () => (offStore(), offLock());
+    const [offStore, offLock, offVersions] = [session.store.subscribe(later), onLock(later), onServerVersions(later)];
+    off = () => (offStore(), offLock(), offVersions());
     sync(name);
   });
   return () => {
