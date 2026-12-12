@@ -164,7 +164,7 @@ struct Card {
         .padding({ left: EDGE })
         .onClick(() => this.open(v.opens))
       if (v.refresh) {
-        SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+        SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
           .fontSize(20)
           .fontColor([t.secondary])
           .height('100%')
@@ -663,7 +663,7 @@ struct Card {
         .padding({ left: 4, right: 4 })
         .onClick(() => this.open(m.overdue !== undefined ? `nexttodo://calendar/month/${m.today}` : this.calendarOf(m, m.months[i])))
       if (v.refresh) {
-        SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+        SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
           .fontSize(20)
           .fontColor([t.secondary])
           .height('100%')

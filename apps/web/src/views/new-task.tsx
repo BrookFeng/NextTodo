@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { Bell, Calendar, CalendarClock, FileText, FolderSymlink, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
+import { Bell, CirclePlay, Clock, FileText, FolderSymlink, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -40,9 +40,9 @@ export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "bef
 export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setting; due?: Due; board: Board; now: Date; onOpen(c: Chip): void; onClear(c: Chip): void }) {
   const reminders = reminderLabels({ due: due ?? null, start: set.start ?? null, start_time: set.start_time, start_reminders: set.start_reminders, remind_at: set.remind_at }, now);
   const chips: [Chip, LucideIcon, string][] = [];
-  if (due) chips.push(["due", Calendar, dueText(due, null, now)]);
+  if (due) chips.push(["due", Clock, dueText(due, null, now)]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
-  if (set.start) chips.push(["start", CalendarClock, upperFirst(startLabel(set.start, set.start_time, now))]);
+  if (set.start) chips.push(["start", CirclePlay, upperFirst(startLabel(set.start, set.start_time, now))]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
   if (set.description) chips.push(["description", FileText, tr("描述")]);
   if (set.before?.length) chips.push(["before", GitMerge, tr("前置 {{count}} 项", { count: set.before.length })]);

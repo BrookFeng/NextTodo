@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarClock, CheckCheck, ChevronDown, ChevronRight, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -168,7 +168,7 @@ export function TaskRow({
   if (t.done_at === null && board.notStarted(t)) {
     meta.push(
       <span key="start">
-        <Icon of={CalendarClock} size={14} />
+        <Icon of={CirclePlay} size={14} />
         {upperFirst(startLabel(t.start!, t.start_time, now))}
       </span>,
     );

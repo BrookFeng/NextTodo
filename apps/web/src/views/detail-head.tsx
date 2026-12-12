@@ -1,7 +1,7 @@
 // The top of a task's details and of the new task page (docs/ui.md#详情): the folder it is in, and what is
 // set for it as chips, each opening where it is set, a last one adding what is not.
 
-import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, type LucideIcon, Plus, Repeat, Tag as TagIcon, Users } from "lucide-react";
+import { ArrowUpRight, Bell, CalendarCheck, CirclePlay, Clock, type LucideIcon, Plus, Repeat, Tag as TagIcon, Users } from "lucide-react";
 import { useState } from "react";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
@@ -114,8 +114,8 @@ export function PropChips({
   };
   const unset: [boolean, MenuItem][] = onOpen
     ? [
-        [ended && !t.due && !t.due_after, { icon: Calendar, label: tr("截止时间"), onSelect: () => onOpen("due") }],
-        [!t.start, { icon: CalendarClock, label: tr("开始时间"), onSelect: () => onOpen("start") }],
+        [ended && !t.due && !t.due_after, { icon: Clock, label: tr("截止时间"), onSelect: () => onOpen("due") }],
+        [!t.start, { icon: CirclePlay, label: tr("开始时间"), onSelect: () => onOpen("start") }],
         [!ended && !reminders.length, { icon: Bell, label: tr("提醒"), onSelect: () => setReminding(true) }],
         [!ended && !t.due_after && !t.due?.repeat, { icon: Repeat, label: tr("重复"), onSelect: () => onOpen("due") }],
         [!t.tags?.length, { icon: TagIcon, label: tr("标签"), onSelect: () => onOpen("tags") }],
@@ -125,16 +125,16 @@ export function PropChips({
   const add = unset.filter(([on]) => on).map(([, item]) => item);
   return (
     <div className="d-chips">
-      {(t.due || t.due_after) && chip(Calendar, dueText(t.due, t.due_after, now), "due", dueClass(t, now))}
+      {(t.due || t.due_after) && chip(Clock, dueText(t.due, t.due_after, now), "due", dueClass(t, now))}
       {t.done_at !== null && chip(CalendarCheck, upperFirst(t.dropped ? tr("{{when}} 放弃", { when: formatEnded(t.done_at, now) }) : tr("{{when}} 完成", { when: formatEnded(t.done_at, now) })), "doneAt")}
       {onOpen
         ? !ended && <Reminders task={t} now={now} update={update} chip={{ open: reminding, onOpenChange: setReminding }} />
         : reminders.length > 0 && chip(Bell, remindersLabel(reminders))}
-      {t.start && chip(CalendarClock, startText(t, now), "start")}
+      {t.start && chip(CirclePlay, startText(t, now), "start")}
       {t.tags?.length ? <TagChips tags={t.tags} onClick={onOpen && (() => onOpen("tags"))} /> : null}
       <BadgeChips task={t.id} />
       {shared && t.assignees.length > 0 && chip(Users, namesOf(board, t.assignees), "assignees")}
-      {onOpen && !ended && !t.due && !t.due_after && chip(Calendar, tr("截止时间"), "due", "ghost")}
+      {onOpen && !ended && !t.due && !t.due_after && chip(Clock, tr("截止时间"), "due", "ghost")}
       {add.length > 0 && (
         <MenuButton label={tr("添加")} className="set-chip add" align="start" items={add}>
           <Icon of={Plus} size={18} />

@@ -19,7 +19,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "./graph.css";
-import { CalendarClock, Check as CheckIcon, Clock, Folder as FolderIcon, Link } from "lucide-react";
+import { Check as CheckIcon, CirclePlay, Clock, Folder as FolderIcon, Link } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
@@ -201,7 +201,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
     if (!outside && status === "waiting" && board.notStarted(t)) {
       meta = (
         <span className="n-meta">
-          <Icon of={CalendarClock} size={12} />
+          <Icon of={CirclePlay} size={12} />
           {upperFirst(startLabel(t.start!, t.start_time, now))}
         </span>
       );

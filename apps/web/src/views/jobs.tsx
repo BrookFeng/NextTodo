@@ -2,7 +2,7 @@
 // at the top of their folder and of what is next; and what can be done with each. See
 // docs/ai.md#整理请求.
 
-import { CircleAlert, FilePlus, ListChecks, LoaderCircle, RotateCcw, Sparkles, Trash2, WandSparkles } from "lucide-react";
+import { CircleAlert, FilePlus, Lightbulb, LoaderCircle, RotateCw, Sparkles, Trash2, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useAiVision } from "../ai";
@@ -41,7 +41,7 @@ function status(j: AiJob): string {
   return j.to_tidy ? `${j.error}` : tr("整理失败：{{error}}", { error: j.error });
 }
 
-const STATE_ICONS = { waiting: Sparkles, running: LoaderCircle, failed: CircleAlert, ready: ListChecks };
+const STATE_ICONS = { waiting: Sparkles, running: LoaderCircle, failed: CircleAlert, ready: Lightbulb };
 
 /** What can be done with a job, here and in its details. */
 function useJobActions() {
@@ -108,12 +108,12 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
   const retries = j.state === "failed" && !j.to_tidy;
   const menu: MenuItem[] = [
     ...(j.to_tidy ? [{ icon: WandSparkles, label: TO_TIDY, onSelect: onTidy }] : []),
-    ...(retries ? [{ icon: RotateCcw, label: tr("重试"), onSelect: () => actions.retry(j) }] : []),
+    ...(retries ? [{ icon: RotateCw, label: tr("重试"), onSelect: () => actions.retry(j) }] : []),
     ...(retries && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: tr("按原文添加"), onSelect: () => actions.addAsIs(j, board) }] : []),
     ...(j.state === "ready"
       ? [
-          { icon: ListChecks, label: tr("查看建议"), onSelect: onOpen },
-          { icon: RotateCcw, label: tr("重新整理"), onSelect: () => actions.retry(j) },
+          { icon: Lightbulb, label: tr("查看建议"), onSelect: onOpen },
+          { icon: RotateCw, label: tr("重新整理"), onSelect: () => actions.retry(j) },
         ]
       : []),
     { icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(j) },

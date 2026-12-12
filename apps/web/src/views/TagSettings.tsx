@@ -2,7 +2,7 @@
 // another place or group; each one's group, colour and whether its tasks are marked on the month
 // calendar, renaming and deleting it; making one before any task has it, and a group of some.
 
-import { Calendar, ChevronRight, Ellipsis, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronRight, Ellipsis, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { Tag } from "../api/types/Tag";
@@ -221,7 +221,7 @@ function TagRow({ use, onOpen }: { use: TagUse; onOpen(): void }) {
         <span className="row-value">
           {marked && (
             <span className="tag-marked" title={tr("在月历上标出")}>
-              <Icon of={Calendar} size={14} />
+              <Icon of={CalendarDays} size={14} />
             </span>
           )}
           {tr("{{count}} 项", { count: use.open })}

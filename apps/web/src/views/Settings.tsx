@@ -1,6 +1,6 @@
 // The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Puzzle, Server, Sparkles, Tag } from "lucide-react";
+import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Puzzle, Server, Sparkles, Tag } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
@@ -63,7 +63,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
   log: History,
   lock: Lock,
   appearance: Palette,
-  lists: ListChecks,
+  lists: ListPlus,
   tags: Tag,
   reminders: Bell,
   widget: LayoutGrid,

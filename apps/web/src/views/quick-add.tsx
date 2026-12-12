@@ -1,7 +1,7 @@
 // The quick-add bar: adds tasks to a folder or hands content to AI organizing, with attachments if
 // any. In the calendar, new tasks are due on the day picked, at its time if it has one.
 
-import { ArrowUp, CalendarDays, ChevronDown, ChevronUp, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, Clock, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -609,7 +609,7 @@ export function QuickAdd({
   const dated = !ai && (
     <Tip label={tr("截止时间")}>
       <button type="button" className={`qa-btn icon${due ? " set" : ""}`} onClick={() => setDating(true)}>
-        <Icon of={CalendarDays} size={16} />
+        <Icon of={Clock} size={16} />
       </button>
     </Tip>
   );
