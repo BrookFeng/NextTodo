@@ -4,6 +4,7 @@
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
+import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
 import { lockNow, usePrivacyLock } from "../lock";
@@ -88,6 +89,17 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setWas(location);
     if (added !== undefined) setQuery("");
   }
+  // And what the app opens here from elsewhere, the panel or a reminder, each time.
+  const opened = useHistoryState<{ opened?: number } | null>()?.opened;
+  const [seen, setSeen] = useState(opened);
+  if (opened !== seen) {
+    setSeen(opened);
+    if (opened) setQuery("");
+  }
+  // Gone back to, it isn't opened again.
+  useEffect(() => {
+    if (opened && history.state?.opened === opened) history.replaceState({ ...history.state, opened: undefined }, "");
+  }, [opened]);
   // And a task to show, on its folder's: each time it is asked, a search made while it waits staying.
   const request = useRevealRequest();
   const [asked, setAsked] = useState(request);

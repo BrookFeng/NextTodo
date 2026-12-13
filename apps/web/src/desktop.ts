@@ -323,7 +323,8 @@ export async function listen() {
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
   // Not under what covers it, the details or a list, which it shows again as they were.
   if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
-  await here.listen<string>("open", (e) => navigate(e.payload));
+  // Each time anew, for the page to show it over a search (views/Desktop.tsx).
+  await here.listen<string>("open", (e) => navigate(e.payload, { state: { opened: Date.now() } }));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
 }
 
