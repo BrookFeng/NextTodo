@@ -1,7 +1,7 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
 import { ChevronRight, ChevronsDownUp, FolderPlus, Folders, List, Workflow } from "lucide-react";
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
@@ -26,7 +26,7 @@ import { useOpenAttachment } from "./attachments";
 import { BatchButton, useChoice, useListed } from "./batch";
 import { Chain, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
-import { moved, useRowDrag } from "./drag";
+import { moved, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
@@ -149,7 +149,7 @@ export function NextBody({ now }: { now: Date }) {
               <FoldTitle label={label} className={cls} open={open} folded={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
-              <div className="group">
+              <IntoGroup tasks={tasks}>
                 {tasks.map((t) => {
                   const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null);
                   const unfolded = follows && chains.open.has(t.id);
@@ -176,7 +176,7 @@ export function NextBody({ now }: { now: Date }) {
                     </Fragment>
                   );
                 })}
-              </div>
+              </IntoGroup>
             </Fold>
           </section>
         );
@@ -444,6 +444,25 @@ export function FolderGraph(props: { folder: FolderId | null; across: boolean; n
 }
 
 /** The user's completed tasks from every folder, the latest first, by the day they were completed. */
+/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
+function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
+  const { board } = useView();
+  const actions = useTaskActions();
+  const choice = useChoice();
+  const sidebar = useWide();
+  const list = useRef<HTMLDivElement>(null);
+  useIntoDrag(list, ".row.task", {
+    off: !sidebar || choice.on,
+    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(tasks[from].folder_id) && board.editable(folder),
+    into: (from, folder) => actions.move(tasks[from], folder),
+  });
+  return (
+    <div className="group" ref={list}>
+      {children}
+    </div>
+  );
+}
+
 export function DoneBody({ now }: { now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
@@ -459,11 +478,11 @@ export function DoneBody({ now }: { now: Date }) {
   return [...days].map(([day, tasks]) => (
     <section key={day}>
       <h2 className="group-title">{day}</h2>
-      <div className="group">
+      <IntoGroup tasks={tasks}>
         {tasks.map((t) => (
           <TaskRow key={t.id} task={t} board={board} now={now} path batchable selected={selected === t.id} actions={actions} />
         ))}
-      </div>
+      </IntoGroup>
     </section>
   ));
 }
@@ -481,7 +500,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   return (
     <>
       <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
-      <div className="group">
+      <IntoGroup tasks={hits}>
         {hits.map((t) => (
           <TaskRow
             key={t.id}
@@ -494,7 +513,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
             actions={actions}
           />
         ))}
-      </div>
+      </IntoGroup>
       {attachment.viewer}
     </>
   );

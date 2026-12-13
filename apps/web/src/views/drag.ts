@@ -284,13 +284,12 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         s.rows[r].style.transform = k === r ? "" : `translateY(${(k - r) * s.height}px)`;
       });
     };
-    // Near the top or bottom of the scrolling area, keep scrolling while the row is held there.
+    // Near the top or bottom of the scrolling area, keep scrolling while the row is held there; and where it
+    // goes anew each frame, as the sidebar may scroll under it too.
     const scroll = () => {
       const step = edgeStep(scroller, l!.x, l!.y);
-      if (step) {
-        scroller.scrollTop += step;
-        layout();
-      }
+      if (step) scroller.scrollTop += step;
+      layout();
       l!.frame = requestAnimationFrame(scroll);
     };
     const drags = hearDrags(el, rows, {
@@ -370,6 +369,16 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       drags.stop();
     };
   }, [list, rows]);
+}
+
+/** Drags the children of `list` that match `rows` into a place elsewhere only, a folder in the sidebar
+ * say: they keep the order the app gives them, as those of Next do (docs/ui/drag.md). */
+export function useIntoDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Pick<Drag, "canInto" | "into" | "off">) {
+  useRowDrag(list, rows, {
+    ...drag,
+    places: (from) => [{ at: from, rows: () => [...list.current!.querySelectorAll(`:scope > ${rows}`).keys()] }],
+    drop() {},
+  });
 }
 
 export interface TreeDrag {

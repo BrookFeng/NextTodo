@@ -6,6 +6,8 @@
 /* While a folder is dragged up or down its list, what the folders there have unfolded folds away. */
 .reorderable.reordering > .fold { display: none; }
 .reorderable > .row[data-lifted] { visibility: hidden; }
+/* Where the rows don't make way, as in Next: it stays, faint, as it goes into a folder. */
+.row[data-lifted] { opacity: .4; }
 /* A copy of the row follows the pointer over the page, which its group would cut off past its corners;
    over the row it would go into, it lets that show through. */
 .drag-ghost { position: fixed; z-index: 45; margin: 0; border-radius: 14px; overflow: hidden; background: var(--group-bg); box-shadow: var(--shadow-3); pointer-events: none; transition: width .18s var(--ease), left .18s var(--ease); }
