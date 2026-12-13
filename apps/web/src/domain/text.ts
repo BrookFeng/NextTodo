@@ -109,6 +109,12 @@ export function checkDescription(s: string): Checked {
   return { ok: true, value };
 }
 
+/** `description` with `text` after it, apart, checked. */
+export function appended(description: string, text: string): Checked {
+  const before = description.trimEnd();
+  return checkDescription(before ? `${before}\n\n${text}` : text);
+}
+
 /** An attachment's name, which is the file's name when it is saved: not a path. */
 /** As long as an attachment's name may be. */
 const MAX_FILE_NAME = 200;

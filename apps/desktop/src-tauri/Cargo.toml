@@ -62,9 +62,9 @@ objc2 = "0.6.5"
 block2 = "0.6.2"
 # Looking up AppKit's constant for an event on the clipboard, which macOS before 15.4 has not (src/clipboard.rs).
 libc = "0.2.191"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSEvent", "NSGraphics", "NSImage", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSEvent", "NSGraphics", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-quartz-core"] }
 # The app icon in the Dock (src/app_icon.rs).
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSSet", "NSString"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSSet", "NSString"] }
 # A docked widget shows only what is beside the Dock or the menu bar (src/widget/dock.rs).
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor"] }
@@ -101,6 +101,9 @@ tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
 windows = { version = "0.62.2", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Media_Audio", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6.1"
+# The paths of folders dropped on a page, which WebView2 tells for the files posted to it (src/reveal.rs);
+# as Wry has it.
+webview2-com = "0.39.1"
 
 [lints.rust]
 # Denied, not forbidden: Win32 calls, which the windows crate marks unsafe, are let through where they

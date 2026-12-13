@@ -8,7 +8,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
-import { filesIn, filesPasted, reference } from "../attach";
+import { dropped, filesPasted, reference } from "../attach";
 import { checkDescription, checkTitle } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
@@ -448,7 +448,8 @@ export function DescriptionEdit({
           onDrop={
             files &&
             ((e) => {
-              const list = filesIn(e.dataTransfer);
+              // Folders go on to the details, which link them where it is written then.
+              const list = dropped(e.dataTransfer).files;
               if (!list.length) return;
               e.preventDefault();
               addHere(files, list, [e.currentTarget.selectionStart, e.currentTarget.selectionStart]);

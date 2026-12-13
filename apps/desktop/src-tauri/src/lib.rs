@@ -95,6 +95,8 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     // (docs/ui/themes.md#玻璃); the page paints it otherwise.
     config.transparent = cfg!(any(target_os = "macos", target_os = "windows"));
     let window = common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
+    #[cfg(windows)]
+    reveal::tell_dropped_paths(&window)?;
     if let Err(e) = main_window::restore(&window) {
         tracing::warn!("main window not put where it was left: {e}");
     }
@@ -330,6 +332,8 @@ pub fn run() {
             attachments::save_attachment,
             reveal::pick_paths,
             reveal::reveal,
+            #[cfg(target_os = "macos")]
+            reveal::dragged_paths,
             safety::watch_page,
             safety::stuck_pages,
             cli::cli_status,

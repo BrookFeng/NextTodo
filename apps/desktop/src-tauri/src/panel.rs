@@ -40,7 +40,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         // Rounded: on macOS and Linux the page draws the corners, clear outside them; Windows 11 rounds
         // those of a window with a shadow itself.
         .transparent(cfg!(any(target_os = "macos", target_os = "linux")));
-    crate::common(builder).build()?;
+    let _panel = crate::common(builder).build()?;
+    #[cfg(windows)]
+    crate::reveal::tell_dropped_paths(&_panel)?;
     Ok(())
 }
 

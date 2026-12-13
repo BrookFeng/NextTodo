@@ -343,6 +343,19 @@ export function ChooseFiles({ className, label, onAdd, children }: { className: 
   );
 }
 
+/** Links to `folders`, dropped in, for `link` to put in a description, as {@link LinkPaths} makes them;
+ * where the app can't tell their paths, says folders are no attachments (docs/ui/attachments.md). */
+export function useLinkDropped() {
+  const { snack } = useFeedback();
+  return (folders: File[], link: (links: string) => void) => {
+    if (!folders.length) return;
+    void (app === "desktop" ? desktop.droppedPaths(folders) : Promise.resolve([])).then(
+      (paths) => (paths.length ? link(paths.map(pathLink).join("\n")) : snack(tr("文件夹不能作为附件"))),
+      (e: unknown) => snack(forUser(tr("链接电脑上的文件"), e)),
+    );
+  };
+}
+
 /** In the desktop app, linking files or folders on this computer from a description, with the button
  * `children` makes: `onLink` gets the links, a line each (docs/ui/attachments.md). Nothing elsewhere,
  * where they would not open. */

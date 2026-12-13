@@ -14,9 +14,9 @@ import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
 import { doneToday, skippable } from "../domain/repeat";
-import { draggingFiles, filesIn, reference } from "../attach";
+import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
-import { checkDescription } from "../domain/text";
+import { appended } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -24,7 +24,7 @@ import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
-import { useAddFiles, useAttachments } from "./attachments";
+import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";
 import { Calendar as DatePicker, DatesEditor, TimeRow } from "./due";
 import { useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
@@ -87,8 +87,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       // Deleted meanwhile, as while the files were being picked.
       const task = store.getView().board.task(id);
       if (!task) return snack(tr("该事项已删除"));
-      const description = task.description.trimEnd();
-      const c = checkDescription(description ? `${description}\n\n${text}` : text);
+      const c = appended(task.description, text);
       if (!c.ok) return snack(c.error);
       if (!update({ description: c.value })) return;
     }
@@ -103,7 +102,12 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const viewing = !!t && !board.editable(t.folder_id);
   if ((closing || viewing) && panel) setPanel(null);
   const attachments = useAttachments(id, refer, link, add, !viewing);
-  const dropping = useFileDrop(id, viewing ? null : add);
+  const linkDropped = useLinkDropped();
+  const take = ({ files, folders }: Dropped) => {
+    if (files.length) void add(files);
+    linkDropped(folders, link);
+  };
+  const dropping = useFileDrop(id, viewing ? null : take);
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   const shared = board.sharedRoot(t.folder_id);
@@ -409,25 +413,25 @@ function completionsLabel(t: Task, now: Date): string {
   return tr("共 {{count}} 次，{{v1}}", { count, v1: doneToday(t, isoDate(now)) ? tr("今天已完成") : tr("上次是{{v1}}", { v1: formatDay(day(last).getTime(), now) }) });
 }
 
-/** Files dropped on the details are added to the task; while they are dragged over, `on`. One dropped
- * in the description's editor is added there, which also refers to it. Files pasted while nothing
- * that takes text has the focus are added too. None of it without `add`, where the task can only be viewed. */
-function useFileDrop(task: TaskId, add: ((files: File[]) => unknown) | null) {
+/** What is dropped on the details is for `take`, and files pasted while nothing that takes text has the
+ * focus; while files are dragged over, `on`. One dropped in the description's editor goes there. None of
+ * it without `take`, where the task can only be viewed. */
+function useFileDrop(task: TaskId, take: ((d: Dropped) => void) | null) {
   const [on, setOn] = useState(false);
   // Entering a child of the details leaves the one before.
   const depth = useRef(0);
-  const latest = useRef(add);
+  const latest = useRef(take);
   useEffect(() => {
-    latest.current = add;
+    latest.current = take;
   });
-  const taking = add !== null;
+  const taking = take !== null;
   useEffect(() => {
     if (!taking) return;
     const paste = (e: ClipboardEvent) => {
       const files = filesIn(e.clipboardData);
       if (!files.length || (e.target as Element).closest("input, textarea, [contenteditable]")) return;
       e.preventDefault();
-      latest.current?.(files);
+      latest.current?.({ files, folders: [] });
     };
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
@@ -448,10 +452,11 @@ function useFileDrop(task: TaskId, add: ((files: File[]) => unknown) | null) {
       if (!ours(e)) return;
       depth.current = 0;
       setOn(false);
-      // The description's editor has taken them.
-      if (e.defaultPrevented) return;
+      const d = dropped(e.dataTransfer);
+      // The description's editor has taken the files.
+      const taken = e.defaultPrevented;
       e.preventDefault();
-      latest.current?.(filesIn(e.dataTransfer));
+      latest.current?.(taken ? { files: [], folders: d.folders } : d);
     },
   };
   return { on, handlers: taking ? handlers : {} };

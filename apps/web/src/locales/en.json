@@ -1335,6 +1335,7 @@
   "文件夹“{{name}}”无法恢复：取代它的文件夹中已加入内容，请先移出": "The folder “{{name}}” can't be restored: things were put into the folder that replaced it since; move them out first",
   "文件夹“{{v1}}”": "Folder “{{v1}}”",
   "文件夹不存在": "The folder doesn't exist",
+  "文件夹不能作为附件": "A folder can't be an attachment",
   "文件夹不能移入自身或其子文件夹": "A folder can't move into itself or its subfolders",
   "文件夹内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）": "The folder holds too much; up to {{MAX_OPS}} items can be copied at once (folders, tasks, dependencies and attachments together)",
   "文件夹名称不能包含 /": "Folder names can't contain /",

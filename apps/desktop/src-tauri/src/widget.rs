@@ -331,6 +331,8 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
     #[cfg(windows)]
     let builder = builder.owner_raw(desktop());
     let widget = crate::common(builder).build()?;
+    #[cfg(windows)]
+    crate::reveal::tell_dropped_paths(&widget)?;
     if let Err(e) = configure(&widget, frame) {
         widget.destroy()?;
         return Err(e);

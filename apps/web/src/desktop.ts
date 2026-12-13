@@ -271,6 +271,35 @@ export const reveal = (written: string) => invoke<void>("reveal", { written });
 /** The files, or the folders, the user picks to link to in a description; none when they cancel. */
 export const pickPaths = (folders: boolean) => invoke<string[]>("pick_paths", { folders });
 
+let drops = 0;
+
+/** The paths of `folders`, just dropped on the page, whose drop event doesn't give them
+ * (docs/desktop.md#附件): none on Linux, whose web view has no way to them. */
+export async function droppedPaths(folders: File[]): Promise<string[]> {
+  if (desktopOs === "macOS") {
+    // What was dragged last, if it is these: one by each one's name, or none.
+    const dragged = await invoke<string[]>("dragged_paths");
+    const name = (path: string) => path.slice(path.lastIndexOf("/") + 1).normalize();
+    const paths: string[] = [];
+    for (const f of folders) {
+      const i = dragged.findIndex((p) => name(p) === f.name.normalize());
+      if (i < 0) return [];
+      paths.push(...dragged.splice(i, 1));
+    }
+    return paths;
+  }
+  if (desktopOs !== "Windows") return [];
+  // Each its own, for one dropped before another is told.
+  const asked = `dropped-paths:${++drops}`;
+  let told: (r: { Ok: string[] } | { Err: string }) => void = () => {};
+  const paths = new Promise<{ Ok: string[] } | { Err: string }>((resolve) => (told = resolve));
+  await getCurrentWindow().once<{ Ok: string[] } | { Err: string }>(asked, (e) => told(e.payload));
+  window.chrome!.webview.postMessageWithAdditionalObjects(asked, folders);
+  const r = await paths;
+  if ("Err" in r) throw new Error(r.Err);
+  return r.Ok;
+}
+
 /** Asks where to save the file; where it went, nothing when the user cancelled. */
 export const saveAttachment = (a: Pick<Attachment, "id" | "name">, file: Blob) => handOver<string | null>("save_attachment", a, file);
 
@@ -313,6 +342,8 @@ declare global {
   interface Window {
     /** The page a desktop widget just added was chosen to show, set by the app as it opens it. */
     nexttodoFirstPage?: string;
+    /** WebView2's, in the Windows app. */
+    chrome?: { webview: { postMessageWithAdditionalObjects(message: string, objects: File[]): void } };
   }
 }
 

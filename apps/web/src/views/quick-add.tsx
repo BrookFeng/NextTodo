@@ -18,13 +18,13 @@ import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
-import { type Span, blank, checkJobText, checkTitle, without } from "../domain/text";
+import { type Span, appended, blank, checkJobText, checkTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
-import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
+import { type Dropped, addOps, draggingFiles, dropped, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
 import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
@@ -34,7 +34,7 @@ import { Icon } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { addedTo, pickAddTo, useAddTo } from "./add-to";
-import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
+import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
 import { useMarking } from "./marks";
@@ -104,13 +104,13 @@ function Marked({ text, spans, scroller }: { text: string; spans: Span[]; scroll
   );
 }
 
-/** Files dragged in anywhere on the page but on the details, which take them for their task, for `add`
- * as they are dropped; while they are dragged there, `on`. None while `off`. */
-function useDropAnywhere(add: (files: File[]) => unknown, off: boolean) {
+/** What is dragged in anywhere on the page but on the details, which take it for their task, for `take`
+ * as it is dropped; while files are dragged there, `on`. None while `off`. */
+function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
   const [on, setOn] = useState(false);
-  const latest = useRef(add);
+  const latest = useRef(take);
   useEffect(() => {
-    latest.current = add;
+    latest.current = take;
   });
   useEffect(() => {
     if (off) return;
@@ -128,7 +128,7 @@ function useDropAnywhere(add: (files: File[]) => unknown, off: boolean) {
       setOn(false);
       if (!ours(e)) return;
       e.preventDefault();
-      void latest.current(filesIn(e.dataTransfer));
+      latest.current(dropped(e.dataTransfer));
     };
     document.addEventListener("dragenter", enter);
     document.addEventListener("dragleave", leave);
@@ -223,7 +223,21 @@ export function QuickAdd({
       void addFiles(list);
     },
   };
-  const dropping = useDropAnywhere(addFiles, hide);
+  // Folders dropped in are linked in the description (docs/ui/attachments.md), as it is kept by then;
+  // not for AI organizing, which reads the text and the files.
+  const linkDropped = useLinkDropped();
+  const takeDropped = ({ files, folders }: Dropped) => {
+    void addFiles(files);
+    if (ai && folders.length) return snack(tr("文件夹不能作为附件"));
+    linkDropped(folders, (links) => {
+      const s = setting(user.id, place);
+      const c = appended(s.description ?? "", links);
+      if (!c.ok) return snack(c.error);
+      keepSet({ ...s, description: c.value });
+      snack(tr("已在描述中添加链接"));
+    });
+  };
+  const dropping = useDropAnywhere(takeDropped, hide);
   /** Whether the files staged can go; one the server turned down has to be taken out first. */
   const canSend = () => {
     const refused = staged.find((f) => f.error);

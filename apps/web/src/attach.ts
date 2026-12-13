@@ -202,6 +202,25 @@ export function pathLink(path: string) {
 /** The files in what was pasted or dropped. */
 export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];
 
+/** What was dropped: the files, and the folders, which are no attachments (docs/ui/attachments.md). */
+export interface Dropped {
+  files: File[];
+  folders: File[];
+}
+
+export function dropped(data: DataTransfer | null): Dropped {
+  const d: Dropped = { files: [], folders: [] };
+  for (const item of data?.items ?? []) {
+    const file = item.kind === "file" ? item.getAsFile() : null;
+    const entry = item.webkitGetAsEntry();
+    // A package, as a Keynote document, WebKit gives as a folder holding the package zipped: a file. A
+    // folder holds nothing, also one named .zip.
+    const zipped = file?.type === "application/zip" && file.size > 0;
+    if (file) (entry?.isDirectory && !zipped ? d.folders : d.files).push(file);
+  }
+  return d;
+}
+
 /** The files pasted into a text box, none when text comes with them: cells copied from Excel or WPS
  * come with a picture of them too, and the text is what is meant. Text that is only the files' names,
  * a line each, is a file manager's; a copied picture comes with text that isn't in it, as Safari gives

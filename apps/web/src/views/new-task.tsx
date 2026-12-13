@@ -12,7 +12,7 @@ import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
-import { checkDescription } from "../domain/text";
+import { appended, checkDescription } from "../domain/text";
 import { useView } from "../session";
 import type { Setting, Staged } from "../sync/drafts";
 import { useBack } from "../ui/back";
@@ -190,8 +190,7 @@ export function NewTaskPage(p: {
                 className="qa-btn icon"
                 label={tr("链接电脑上的文件")}
                 onLink={(links) => {
-                  const text = set.description?.trimEnd();
-                  const c = checkDescription(text ? `${text}\n\n${links}` : links);
+                  const c = appended(set.description ?? "", links);
                   if (!c.ok) return snack(c.error);
                   onSet({ ...set, description: c.value });
                 }}
