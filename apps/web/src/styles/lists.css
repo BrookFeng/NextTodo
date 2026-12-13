@@ -496,8 +496,16 @@ label.row { cursor: pointer; }
 /* A panel's room above and below on what it shows, none while that is nothing. */
 .plugin-panel { padding: 0 16px; }
 /* A plugin's screenshots on its page, in a row scrolled sideways, and its README, read rather than written. */
-.plugin-shots { display: flex; gap: 8px; margin: 0 16px 12px; overflow-x: auto; scrollbar-width: none; }
-.plugin-shots button { flex: none; padding: 0; cursor: zoom-in; }
+.plugin-shots { position: relative; margin: 0 16px 12px; }
+.plugin-shots > div { display: flex; gap: 8px; overflow-x: auto; }
+.plugin-shots > div > button { flex: none; padding: 0; cursor: zoom-in; }
+.shots-step { position: absolute; top: 50%; width: 36px; height: 36px; margin-top: -18px; border-radius: 18px; display: grid; place-items: center; background: var(--surface-high); color: var(--on-surface); box-shadow: var(--shadow-3); }
+.shots-step.prev { left: 8px; } .shots-step.next { right: 8px; }
+.shots-step:hover { background: var(--surface-highest); }
+/* What doesn't fit goes on to the next line, and a name longer than the line is cut. */
+.plugin-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.plugin-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 2px; }
+.plugin-title > .m-tag { flex: none; gap: 3px; margin: 0; }
 .plugin-shots img { display: block; height: 200px; border: 1px solid var(--outline-variant); border-radius: 10px; }
 .plugin-readme .md { cursor: auto; }
 /* Folded, 4 lines of the Markdown (15px, 1.65) under its padding, fading out where they are cut. */

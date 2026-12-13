@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, type LucideIcon, Palette, Plug, Search, Timer, Wrench } from "lucide-react";
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -33,6 +33,7 @@ import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
@@ -78,15 +79,15 @@ export function InstalledGroup() {
  * them (docs/design/plugins.md#安装和更新). */
 const fromGitHub = () => !(webLocal && local.inLocalMode());
 
-const CATEGORIES: [Category, string][] = [
-  ["view", tr("视图")],
-  ["focus", tr("专注")],
-  ["habit", tr("习惯")],
-  ["stats", tr("统计")],
-  ["reminder", tr("提醒")],
-  ["integration", tr("集成")],
-  ["theme", tr("主题")],
-  ["tool", tr("工具")],
+const CATEGORIES: [Category, string, LucideIcon][] = [
+  ["view", tr("视图"), LayoutGrid],
+  ["focus", tr("专注"), Timer],
+  ["habit", tr("习惯"), CalendarCheck],
+  ["stats", tr("统计"), ChartColumn],
+  ["reminder", tr("提醒"), Bell],
+  ["integration", tr("集成"), Plug],
+  ["theme", tr("主题"), Palette],
+  ["tool", tr("工具"), Wrench],
 ];
 
 export function AddPluginPage() {
@@ -138,6 +139,12 @@ export function AddPluginPage() {
       {install.element}
     </>
   );
+}
+
+/** Who made a listed plugin: the GitHub user whose repository it is, as the list checks. */
+function madeBy(p: ListedPlugin) {
+  const author = p.id.slice(0, p.id.indexOf("/"));
+  return p.screens.length === 1 ? tr("制作者：{{author}} · {{only}}", { author, only: p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑") }) : tr("制作者：{{author}}", { author });
 }
 
 /** The community list: searched, of a category, newest first. */
@@ -201,9 +208,17 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
             <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p.id))}>
               <div className="row-inner">
                 <span className="folder-main">
-                  <span>{said(p.name)}</span>
+                  <span className="plugin-title">
+                    <span>{said(p.name)}</span>
+                    {CATEGORIES.filter(([c]) => p.categories.includes(c)).map(([c, label, icon]) => (
+                      <span key={c} className="m-tag">
+                        <Icon of={icon} size={12} />
+                        {label}
+                      </span>
+                    ))}
+                  </span>
                   <span className="folder-sub full">{said(p.description)}</span>
-                  <span className="folder-sub full">{p.screens.length === 1 ? tr("{{author}} · {{only}}", { author: p.author.name, only: p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑") }) : p.author.name}</span>
+                  <span className="folder-sub full">{madeBy(p)}</span>
                 </span>
                 <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>
               </div>
@@ -392,26 +407,54 @@ function Introduction({ file, m, repo }: { file: FileId; m: Manifest; repo?: str
   );
 }
 
-/** Screenshots in a row, each opening them full screen. */
+/** Screenshots in a row, each opening them full screen. A mouse's wheel doesn't scroll it sideways:
+ * there arrows page through it, at the ends with more to see. */
 function Screenshots({ file, paths, name }: { file: FileId; paths: string[]; name: string }) {
   const [viewing, setViewing] = useState<number | null>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ back: false, on: false });
+  const mouse = !useMedia("(pointer: coarse)");
+  const measure = () => setMore(beyond(row.current!));
+  useLayoutEffect(() => {
+    const el = row.current!;
+    const resized = new ResizeObserver(() => setMore(beyond(el)));
+    resized.observe(el);
+    return () => resized.disconnect();
+  }, []);
+  const page = (by: 1 | -1) => row.current!.scrollBy({ left: by * row.current!.clientWidth * 0.8, behavior: "smooth" });
   return (
     <>
       <div className="plugin-shots">
-        {paths.map((path, n) => (
-          <Screenshot key={path} file={file} path={path} onOpen={() => setViewing(n)} />
-        ))}
+        <div ref={row} onScroll={measure}>
+          {paths.map((path, n) => (
+            <Screenshot key={path} file={file} path={path} onLoad={measure} onOpen={() => setViewing(n)} />
+          ))}
+        </div>
+        {mouse && more.back && (
+          <button type="button" className="shots-step prev" aria-label={tr("向左滚动")} onClick={() => page(-1)}>
+            <Icon of={ChevronLeft} />
+          </button>
+        )}
+        {mouse && more.on && (
+          <button type="button" className="shots-step next" aria-label={tr("向右滚动")} onClick={() => page(1)}>
+            <Icon of={ChevronRight} />
+          </button>
+        )}
       </div>
       {viewing !== null && <ScreenshotViewer file={file} paths={paths} name={name} start={viewing} onClose={() => setViewing(null)} />}
     </>
   );
 }
 
-function Screenshot({ file, path, onOpen }: { file: FileId; path: string; onOpen(): void }) {
+/** Whether `row` has more to either side than it shows. Zoomed, its widths are rounded apart from where it
+ * scrolls to: scrolled to the end, as much as 1.3 px seemed left. */
+const beyond = (row: HTMLElement) => ({ back: row.scrollLeft > 2, on: row.scrollWidth - row.scrollLeft - row.clientWidth > 2 });
+
+function Screenshot({ file, path, onLoad, onOpen }: { file: FileId; path: string; onLoad(): void; onOpen(): void }) {
   const url = usePackageImage(file, path, "screenshot");
   return url ? (
     <button type="button" onClick={onOpen}>
-      <img src={url} alt="" />
+      <img src={url} alt="" onLoad={onLoad} />
     </button>
   ) : null;
 }
