@@ -43,6 +43,15 @@ const ZH_WEEK = /(下|这|本)?(?:周|星期|礼拜)([一二三四五六日天])
 const MONTH_DAY = new RegExp(`(\\d{1,2}|十[一二]?|[一二三四五六七八九])(?:\\s*月\\s*(\\d{1,2}|${ZH_DAY_NUM})\\s*[日号]|\\/(\\d{1,2})(?![\\d/]))`, "y");
 // Not 3 号楼, 2 号线, 五号电池 and the like.
 const DAY_OF = new RegExp(`(\\d{1,2}|${ZH_DAY_NUM})\\s*号(?![楼线店门院馆厅房室位床台车机码字球窗口电])`, "y");
+// The end of a month, 12月底 or 下个月底; of a year, 年底 or 明年年底; and the start of the next, 下月初 and
+// 明年初 (这个月初 is gone, or as good as).
+// Not 底薪.
+const ZH_MONTH_END = /(?:(\d{1,2}|十[一二]?|[一二三四五六七八九])\s*|(本|这个?|下个?))?月(?:底(?!薪)|末|(初))/y;
+const ZH_YEAR_END = /(今|明)?年年?(?:底(?!薪)|末|(初))/y;
+// What makes a bare 月底 or 年底 some other one's, besides a date or a number before it: 3个月底, 每月底, 去年底;
+// a full-width number too, as in １２月底, a date not read.
+const OF_ANOTHER = /[\p{N}个上每去前]/u;
+const EN_END = /end\s+of\s+(?:(?:the|this)\s+)?(next\s+)?(month|year)/iy;
 const EN_DAY = new RegExp(`(today|tomorrow)|(?:(next)\\s+)?(${Object.keys(EN_WEEK).join("|")})`, "iy");
 const JOIN = /\s*(?:at\s+)?/iy;
 const PERIOD = /(上午|早上|中午|下午|晚上)\s*/y;
@@ -181,6 +190,8 @@ function dayAt(text: string, i: number, today: Date, weekStart: WeekStart): Day 
   // number in Chinese, as the 二月 of 十二月, nor 第五号.
   const last = text.slice(0, i).trimEnd().slice(-1);
   const inDate = /[\d/年月第]/.test(last) || ZH_DIGIT.test(last);
+  const end = endAt(text, i, today, inDate, inDate || OF_ANOTHER.test(last));
+  if (end) return end;
   const md = !inDate && at(MONTH_DAY, text, i);
   if (md) {
     const [m, d] = [num(md[0][1]) - 1, num(md[0][2] ?? md[0][3])];
@@ -200,6 +211,36 @@ function dayAt(text: string, i: number, today: Date, weekStart: WeekStart): Day 
   if (!en || !apart(nextChar(text, en[1]))) return null;
   const [, word, next, wd] = en[0].map((s) => s?.toLowerCase());
   return { date: word ? plus(today, word === "today" ? 0 : 1) : weekday(today, EN_WEEK[wd], next !== undefined, weekStart), to: en[1] };
+}
+
+/** The end of a month or a year written at `i` in `text`, or the first day of the next, and where it ends; not
+ * where it is part of a date written before, `inDate`, nor a bare 月底 or 年底 that is `another`'s. */
+function endAt(text: string, i: number, today: Date, inDate: boolean, another: boolean): Day | null {
+  const [y, m] = [today.getFullYear(), today.getMonth()];
+  const month = at(ZH_MONTH_END, text, i);
+  if (month) {
+    const [, n, which, start] = month[0];
+    const next = which?.startsWith("下") ?? false;
+    if ((n === undefined ? which === undefined && another : inDate) || (start && !next)) return null;
+    if (start) return { date: new Date(y, m + 1, 1), to: month[1] };
+    if (n === undefined) return { date: new Date(y, m + (next ? 2 : 1), 0), to: month[1] };
+    const of = num(n) - 1;
+    if (of < 0 || of > 11) return null;
+    // This year's, or next year's when it is gone.
+    const ends = new Date(y, of + 1, 0);
+    return { date: ends >= today ? ends : new Date(y + 1, of + 1, 0), to: month[1] };
+  }
+  const year = at(ZH_YEAR_END, text, i);
+  if (year) {
+    const [, which, start] = year[0];
+    if ((which === undefined && another) || (start && which !== "明")) return null;
+    return { date: start ? new Date(y + 1, 0, 1) : new Date(which === "明" ? y + 1 : y, 11, 31), to: year[1] };
+  }
+  if (!apart(prevChar(text, i))) return null;
+  const en = at(EN_END, text, i);
+  if (!en || !apart(nextChar(text, en[1]))) return null;
+  const next = en[0][1] !== undefined;
+  return { date: en[0][2].toLowerCase() === "month" ? new Date(y, m + (next ? 2 : 1), 0) : new Date(next ? y + 1 : y, 11, 31), to: en[1] };
 }
 
 /** `h:m`, in the part of the day `period`, as `HH:MM`; none if it is no time of it. */

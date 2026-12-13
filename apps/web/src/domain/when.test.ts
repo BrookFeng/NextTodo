@@ -86,6 +86,19 @@ describe("a due written in a title", () => {
     ["Leave in an hour", "in an hour", "2026-12-08", "11:00", "Leave"],
     ["Stretch in half an hour", "in half an hour", "2026-12-08", "10:30", "Stretch"],
     ["Renew in 3 days at 9am", "in 3 days at 9am", "2026-12-11", "09:00", "Renew"],
+    ["月底交报告", "月底", "2026-12-31", undefined, "交报告"],
+    ["这个月底下午3点结账", "这个月底下午3点", "2026-12-31", "15:00", "结账"],
+    ["下个月底续费", "下个月底", "2027-01-31", undefined, "续费"],
+    ["3月底体检", "3月底", "2027-03-31", undefined, "体检"],
+    ["十二月末盘点", "十二月末", "2026-12-31", undefined, "盘点"],
+    ["下月初交房租", "下月初", "2027-01-01", undefined, "交房租"],
+    ["年底述职", "年底", "2026-12-31", undefined, "述职"],
+    ["明年年底买房", "明年年底", "2027-12-31", undefined, "买房"],
+    ["明年初出发", "明年初", "2027-01-01", undefined, "出发"],
+    ["一年底薪 明天下午三点讨论", "明天下午三点", "2026-12-09", "15:00", "一年底薪讨论"],
+    ["Pay rent end of the month", "end of the month", "2026-12-31", undefined, "Pay rent"],
+    ["Review end of next month", "end of next month", "2027-01-31", undefined, "Review"],
+    ["Plan the trip end of year", "end of year", "2026-12-31", undefined, "Plan the trip"],
   ])("%s", (text, written, date, time, rest) => {
     expect(read(text)).toEqual({ written, date, time, rest });
   });
@@ -141,6 +154,22 @@ describe("a due written in a title", () => {
     "Sit in an hour-long meeting",
     "Check in 2 hours before departure",
     "Check-in 2 hours before departure",
+    "每月底对账",
+    "上个月底的账",
+    "3个月底",
+    "去年底的账",
+    "2025年底的发票",
+    "2026年12月底",
+    "2025年十二月末的票",
+    "2026 年 12 月底盘点",
+    "2025 年底总结",
+    "１２月底还款",
+    "２０２５年底的票",
+    "今年底薪上调",
+    "13月底",
+    "这个月初",
+    "年初计划",
+    "Write the end of monthly report",
   ])("not in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
   });
