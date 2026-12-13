@@ -384,8 +384,9 @@ Once set up, verify an email address yourself in "Settings → Reminders" to try
 
 With a QQ bot set up, everyone can link their QQ in "Settings → Reminders → QQ" and get [QQ reminders](./basics#qq). The server needs no public address, but its outgoing IP must be fixed and added to the bot's IP allowlist.
 
-1. Sign up on the [QQ Open Platform](https://q.qq.com) and create a bot. In its development settings, note the AppID and AppSecret and add the server's public IP to the IP allowlist; allow private chats in its usage scope, and copy its share link.
-2. Open "Settings → Server" with an administrator's account, tap "QQ bot" in the "Email and push" group, and fill in the AppID, the AppSecret and the share link.
+1. Sign up on the [QQ Open Platform](https://q.qq.com) and create a bot. In its development settings, note the AppID and AppSecret and add the server's public IP to the IP allowlist; allow private chats in its usage scope, and copy its share link if it has one.
+   - A personal developer's bot stays in its sandbox and has no share link: add the people who will use it under its sandbox settings, and they add the bot by scanning its QR code in QQ.
+2. Open "Settings → Server" with an administrator's account, tap "QQ bot" in the "Email and push" group, and fill in the AppID, the AppSecret and the share link (leave it empty if there is none).
 3. Tap "Test", and once it says "Connected", "Save". It takes effect at once.
 
 - If the test fails, the dialog shows what the QQ Open Platform answered, such as a wrong AppSecret or an IP not on the allowlist.

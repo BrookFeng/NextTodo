@@ -9,6 +9,7 @@ export type QqBotSettings = { app_id: string,
  */
 secret: string, 
 /**
- * Where users add the bot.
+ * Where users add the bot: none for one in its sandbox, which those its administrator adds there add
+ * by its QR code.
  */
-share: string, };
+share: string | null, };

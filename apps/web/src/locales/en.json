@@ -1763,7 +1763,7 @@
   "用户名": "Username",
   "用户名 {{username}}": "Username {{username}}",
   "用户名 {{username}} · {{host}}": "Username {{username}} · {{host}}",
-  "用户绑定时由此添加机器人": "Users add the bot here when linking",
+  "用户绑定时由此添加机器人，没有可不填": "Users add the bot here when linking; leave empty if it has none",
   "用时 {{duration}}": "Took {{duration}}",
   "用时 {{v1}}": "Took {{v1}}",
   "用此链接订阅的日历将不再更新。": "Calendars subscribed with this link stop updating.",

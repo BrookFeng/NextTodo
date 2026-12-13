@@ -454,7 +454,7 @@ function BindQq({ bound, onClose, onBound }: { bound: number | null; onClose(): 
           <button type="button" className="text-btn" onClick={onClose}>
             {tr("取消")}
           </button>
-          {code && (
+          {code?.share && (
             <a className="filled-btn" href={code.share} target="_blank" rel="noreferrer">
               {tr("打开 QQ")}
             </a>

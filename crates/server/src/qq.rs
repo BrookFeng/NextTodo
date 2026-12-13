@@ -45,8 +45,9 @@ pub struct Bot {
     pub app_id: String,
     /// Given, never read back: empty where the one kept stays.
     pub secret: String,
-    /// Where users add the bot.
-    pub share: String,
+    /// Where users add the bot: none for one in its sandbox, which those its administrator adds there add
+    /// by its QR code.
+    pub share: Option<String>,
 }
 
 /// A user's QQ, bound to the bot (docs/design/push.md#绑定-qq).
@@ -402,8 +403,8 @@ pub struct QqOrigin {
 pub struct QqCode {
     /// Six digits.
     code: String,
-    /// Where the user adds the bot.
-    share: String,
+    /// Where the user adds the bot, if it has a link.
+    share: Option<String>,
 }
 
 /// A code for the user to send the bot, to bind their QQ with (docs/design/push.md#绑定-qq).
@@ -436,8 +437,12 @@ impl Bot {
         if !(1..=20).contains(&app_id.len()) || !app_id.bytes().all(|b| b.is_ascii_digit()) {
             return Err(invalid(tr!("AppID 是一串数字"), "app_id"));
         }
-        let share = channels::link(&self.share).filter(|s| s.starts_with("https://"));
-        let share = share.ok_or_else(|| invalid(tr!("分享链接须为 https:// 开头的网址"), "share"))?;
+        let share = self.share.map(|s| {
+            channels::link(&s)
+                .filter(|s| s.starts_with("https://"))
+                .ok_or_else(|| invalid(tr!("分享链接须为 https:// 开头的网址"), "share"))
+        });
+        let share = share.transpose()?;
         let secret = match self.secret.trim() {
             "" => kept(c)?.filter(|k| k.app_id == app_id).map(|k| k.secret),
             given if given.len() <= 200 && !given.contains(char::is_whitespace) => Some(given.to_owned()),

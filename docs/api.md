@@ -30,7 +30,7 @@
 | PATCH | `/me` | 改显示名 `{display_name}` → 用户。用户带着 `email`（[验证过的邮箱](design/push.md#邮箱)，没有是 `null`）和 `qq`（[绑定 QQ](design/push.md#绑定-qq) 的时刻，没绑定是 `null`） |
 | POST | `/me/email` | 往 `{address}` 发验证码 → 204；1 分钟内发过或 24 小时内发满 10 次时 429，发不出去时 502，服务器没配发信邮箱时 404。只能用会话 |
 | POST | `/me/email/verify` | `{code}`：验证码对了，邮箱换成发验证码的那个地址，打开邮件提醒 → 用户；不对、过期或输错 5 次时 400（`field` 是 `code`）。只能用会话 |
-| POST | `/me/qq` | 要一个[绑定 QQ](design/push.md#绑定-qq) 的绑定码：`{origin}`（设备连接的地址，提醒里的链接用）→ `{code, share}`，6 位数字，10 分钟内有效，原来的作废；`share` 是机器人的分享链接。服务器没配 QQ 机器人时 404。只能用会话 |
+| POST | `/me/qq` | 要一个[绑定 QQ](design/push.md#绑定-qq) 的绑定码：`{origin}`（设备连接的地址，提醒里的链接用）→ `{code, share}`，6 位数字，10 分钟内有效，原来的作废；`share` 是机器人的分享链接，管理员没填的是 `null`。服务器没配 QQ 机器人时 404。只能用会话 |
 | GET | `/me/channels` | 服务器提供的每种[提醒方式](design/push.md#设置页)的设置：`[{kind, enabled, remind, digest, filter, hide, quiet, target?}]`，没改过的是默认的；`kind` 依次是 `email`（服务器配了发信邮箱才有）、`qq`（配了 QQ 机器人才有）、`feishu`、`dingtalk`、`wecom`、`webhook`，后四种的 `target` 是填的 `{url, secret?, body?, origin}`，没填过没有。只能用会话 |
 | PUT | `/me/channels/{kind}` | 改这种方式的设置，只给要改的：`enabled`、`remind`、`hide` 是布尔；`digest` 是每日汇总的发送时间 `HH:MM`，`null` 为不发；`filter` 是 `{folders?, tags?}`，`{}` 为全部；`quiet` 是免打扰 `{from, to}`，`null` 为关，开始和结束相同时 400；`target` 是群机器人和 Webhook 发到哪里 `{url, secret?, body?, origin}`，邮件和 QQ 的给了 400，地址不合[规定](design/push.md#群机器人和-webhook)时 400（`field` 是 `url`、`body` 或 `origin`） → 改后的设置。打开邮件要先验证过邮箱，QQ 要先绑定过，别的要先填过 `target`，否则 400（`field` 是 `enabled`）；服务器不提供时 404。只能用会话 |
 | POST | `/me/channels/{kind}/test` | 往这种方式发一条测试消息 → 204；邮件发到验证过的邮箱，QQ 发到绑定的 QQ，别的发到 `target`，没有时 400，发不出去时 502，别的方式的 `message` 写明对方回复了什么。只能用会话 |

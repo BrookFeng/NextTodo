@@ -136,6 +136,11 @@ async fn a_qq_bound_by_the_code_its_user_sends_the_bot_gets_their_reminders() {
     let r = put(bot("1024", "s3cret")).await;
     assert_eq!((r.status, r.body["secret"].clone()), (StatusCode::OK, json!("")), "{}", r.body);
     assert_eq!(put(bot("1024", "")).await.status, StatusCode::OK, "the secret kept");
+    let sandboxed = |share: Value| json!({ "app_id": "1024", "secret": "", "share": share });
+    let r = put(sandboxed(Value::Null)).await;
+    assert_eq!((r.status, r.body["share"].clone()), (StatusCode::OK, Value::Null), "a bot in its sandbox has no link");
+    assert_eq!(put(sandboxed(json!("qq.com"))).await.body["details"]["field"], "share");
+    assert_eq!(put(bot("1024", "")).await.status, StatusCode::OK);
     nexttodo_server::spawn(qq::run(t.state.clone()));
     let identified = next(&mut qq.identified).await;
     assert_eq!((identified["op"].clone(), identified["d"]["token"].clone()), (json!(2), json!("QQBot t1")));

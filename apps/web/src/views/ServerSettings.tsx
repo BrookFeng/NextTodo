@@ -544,7 +544,7 @@ function PushSettings() {
 /** Sets the QQ bot, after trying it if the administrator likes; its secret is kept where none is typed
  * and the AppID stays. */
 function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; onSaved(bot: QqBotSettings | null): void; onClose(): void }) {
-  const [form, setForm] = useState<QqBotSettings>(() => kept ?? { app_id: "", secret: "", share: "" });
+  const [form, setForm] = useState<QqBotSettings>(() => kept ?? { app_id: "", secret: "", share: null });
   const [ok, setOk] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<Busy | null>(null);
@@ -557,7 +557,7 @@ function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; o
     setOk("");
     setError("");
   };
-  const typed: QqBotSettings = { app_id: form.app_id.trim(), secret: form.secret.trim(), share: form.share.trim() };
+  const typed: QqBotSettings = { app_id: form.app_id.trim(), secret: form.secret.trim(), share: form.share?.trim() || null };
   const run = async (what: Busy, f: () => Promise<void>) => {
     setBusy(what);
     try {
@@ -622,9 +622,9 @@ function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; o
       </label>
       <label className="field">
         <span>
-          {tr("分享链接")} <span className="hint">{tr("用户绑定时由此添加机器人")}</span>
+          {tr("分享链接")} <span className="hint">{tr("用户绑定时由此添加机器人，没有可不填")}</span>
         </span>
-        <input value={form.share} placeholder="https://" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ share: e.target.value })} />
+        <input value={form.share ?? ""} placeholder="https://" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ share: e.target.value })} />
       </label>
       {ok && <p className="form-ok">{ok}</p>}
       {error && <p className="form-error">{error}</p>}

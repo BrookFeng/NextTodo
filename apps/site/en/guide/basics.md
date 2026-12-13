@@ -222,7 +222,7 @@ To change the email, tap the "Email" row on that page. Emails pass through the s
 If the server's admin set up a QQ bot, it can message your reminders to your QQ:
 
 1. Open "Settings → Reminders", tap "QQ" under "Email and push", and turn on "QQ reminders".
-2. "Link QQ" shows a 6-digit link code. Tap "Open QQ" to add the bot and send it the code; once the bot answers that it's linked, the dialog closes by itself.
+2. "Link QQ" shows a 6-digit link code. Tap "Open QQ" to add the bot (without that button, your administrator gives you the bot to add by its QR code) and send it the code; once the bot answers that it's linked, the dialog closes by itself.
 
 The daily digest, folders and tags, hide content and quiet hours work as for email. To use another QQ, tap the "QQ account" row and link again. No "QQ" row means the server has no QQ bot yet: ask the admin to set one up as in [Send QQ reminders](./server#qq).
 

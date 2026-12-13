@@ -6,6 +6,6 @@ export type QqCode = {
  */
 code: string, 
 /**
- * Where the user adds the bot.
+ * Where the user adds the bot, if it has a link.
  */
-share: string, };
+share: string | null, };
