@@ -102,6 +102,16 @@ For tasks alone, yes. The free plan limits requests and monthly traffic, and sev
 
 No. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS. See [Sync through a cloud drive](./local#drive) for what to fill in.
 
+
+### WebDAV on a NAS behind a tunnel or reverse proxy says "The drive refused the request (HTTP 415)" {#webdav-proxy}
+
+Turning on sync through a drive makes a few folders on it. Tunnels like Cloudflare's pass requests on to the NAS chunked, and the NAS's WebDAV won't take a chunked "make a folder" request, so it answers 415.
+
+- Cloudflare Tunnel: in Zero Trust, open the tunnel's public hostname and turn on "Disable Chunked Encoding" under "Additional application settings → HTTP Settings"; with a config file, add `noChunkedEncoding: true` under `originRequest`.
+- Other tunnels and reverse proxies: look for a similar setting, so that requests aren't passed on chunked.
+
+If syncing then says "The drive, or a proxy or tunnel in between, is failing for now (HTTP 502)", the NAS is most likely checking where a "move a file" request moves it to, and through the proxy the scheme (`http`, `https`) or port doesn't match its own: have the proxy rewrite the address in the `Destination` header to the NAS's own, or pass requests on to the NAS with the same scheme and port as outside.
+
 ### Can I sync the data file directly with a tool like Syncthing? {#syncthing}
 
 No. When both devices have changed things, syncing the data file keeps only one side's, losing the other's changes. Cloud drive sync keeps batches of changes on the drive, which each device merges into its own data in order, never replacing one device's data with another's whole. When two devices change the same thing in the same task (like its title), the one synced later wins, and the earlier text can be found in [History](./basics#log).

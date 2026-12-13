@@ -102,6 +102,16 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 不能。网盘要支持 WebDAV 或 S3 才能用来同步，比如坚果云（WebDAV）、七牛云这类对象存储（S3），或者 NAS 上开的 WebDAV。填法见[借网盘同步](./local#drive)。
 
+
+### NAS 的 WebDAV 经内网穿透或反向代理，提示“网盘拒绝了请求（HTTP 415）” {#webdav-proxy}
+
+开启借网盘同步时，NextTodo 要在网盘里建几个文件夹。Cloudflare 隧道这类内网穿透会把请求改成分块传输再转给 NAS，NAS 上的 WebDAV 不接受分块传来的“建文件夹”请求，就回 415。
+
+- Cloudflare 隧道：在 Zero Trust 里打开这个隧道的公共主机名，在“Additional application settings → HTTP Settings”里打开“Disable Chunked Encoding”；用配置文件的，在 `originRequest` 下加 `noChunkedEncoding: true`。
+- 其他内网穿透和反向代理：找类似的设置，转发时不改成分块传输。
+
+之后同步时提示“网盘或中间的代理、内网穿透暂时出错（HTTP 502）”的，多半是 NAS 核对“移动文件”请求里的目标地址，经代理时协议（`http`、`https`）或端口和它自己的对不上：在代理上把请求头 `Destination` 里的地址改成 NAS 自己的，或者让代理转给 NAS 时用和外面一样的协议和端口。
+
 ### 能用 Syncthing 这类工具直接同步数据文件吗？ {#syncthing}
 
 不能。两台设备都改过时，直接同步数据文件只会留下一边的，另一边的改动就丢了。借网盘同步在网盘里存的是一批批改动，各台设备按顺序合进自己的数据，不会拿一台设备的数据整个替换另一台的。两台设备改了同一项的同一处（比如标题）时，以后同步上去的为准，原来的内容在[改动记录](./basics#log)里找得到。
