@@ -115,7 +115,7 @@ Apps the tool signs expire: after 14 days with a Huawei account not verified wit
 
 ### Reminders {#harmonyos-reminders}
 
-HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo writes them into the system calendar. The first time you set a reminder, the app asks to read and write calendars: tap "Allow". Reminders go into a calendar named "NextTodo reminders", and the calendar notifies you on time, without the app running; tapping the notification opens the event in the calendar, and the notification has no "Done".
+HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo writes them into the system calendar. The first time you set a reminder, the app asks to read and write calendars: tap "Allow". Reminders go into a calendar named "NextTodo reminders", and the calendar notifies you on time, without the app running; tapping the notification opens the event in the calendar, and the notification has no "Done". If they're easy to miss, see the [FAQ](./faq#harmonyos-alerts).
 
 ### Home screen cards {#harmonyos-widgets}
 

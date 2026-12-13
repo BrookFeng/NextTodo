@@ -192,6 +192,16 @@ The computer app must be running. Closing its window is fine: it's still in the 
 
 Yes, with a server: reminders by email, QQ and to DingTalk, Feishu and other group bots are sent by the server, whichever app you use. Set them up under "Email and push" in "Settings → Reminders"; see [Email reminders](./basics#email). Local mode has no server, so none of these work there. The HarmonyOS app's own reminders are written into the system calendar, which pops up the notifications; see [Reminders on HarmonyOS](./install#harmonyos-reminders).
 
+### Reminders on HarmonyOS are easy to miss {#harmonyos-alerts}
+
+On HarmonyOS, reminders come from the system Calendar and look the way its notifications are set: some phones don't show its banners by default, only on the lock screen and in the notification shade, where they're easy to miss. Open Calendar's notification settings, under Settings → Notifications and status bar (通知和状态栏) → Calendar, or in Calendar from the menu at the top right, Settings, Notifications:
+
+- tick banners (横幅通知), so they pop up at the top of the screen;
+- turn silent notifications (静默通知) off, pick a ringtone (铃声) and turn vibration (振动) on;
+- to keep them at the top of the shade, set priority notifications (优先通知).
+
+HarmonyOS doesn't let sideloaded apps set alarms, and Calendar has no option to make an event ring like one, so a reminder can't keep ringing until you dismiss it.
+
 ## AI
 
 ### Do I have to host the AI myself? {#ai-setup}
