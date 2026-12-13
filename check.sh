@@ -85,6 +85,41 @@ changelogs() {
 # For the desktop app's shell and the Android app, which carry it: once, before they run at once.
 [[ -d apps/web/dist ]] || (cd apps/web && pnpm exec vite build)
 
+# Cargo never clears what it built for an earlier Cargo.lock, feature set or command, nor the incremental
+# state of a crate built so no longer: on 2026-12-13 target/debug had grown to 418 GB. What was not built
+# again for a while goes, built again when wanted: incremental state after 3 days, a crate's build or a
+# build script's run after 21. Under the locks cargo builds under, those a cargo holds passed over; not
+# at all while a cargo runs, which may be running tests it built long ago and holds no lock for.
+python3 -I - target apps/desktop/src-tauri/target <<'EOF'
+import fcntl, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+def old(p, days):
+    return time.time() - p.stat().st_mtime > days * 86400
+
+held = []
+for target in map(Path, sys.argv[1:]):
+    for lock in [*target.glob("*/.cargo-build-lock"), *target.glob("*/*/.cargo-build-lock")]:
+        f = lock.open()
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.append((lock.parent, f))
+        except BlockingIOError:
+            f.close()
+found = subprocess.run(["pgrep", "-qx", "cargo"])
+if found.returncode != 1:
+    found.check_returncode()
+    sys.exit()
+for profile, _ in held:
+    for d in profile.glob("incremental/*"):
+        if d.is_dir() and old(d, 3):
+            shutil.rmtree(d)
+    # build/<crate>/<hash>, as cargo lays it out since 1.100; not what an older one left.
+    for unit in profile.glob("build/*/*"):
+        if re.fullmatch("[0-9a-f]{16}", unit.name) and unit.is_dir() and all(old(p, 21) for p in [unit, *unit.glob("*/invoked.timestamp")]):
+            shutil.rmtree(unit)
+EOF
+
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
 checks=(rust web plugin desktop android links changelogs)

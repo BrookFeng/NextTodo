@@ -106,7 +106,7 @@ More in the [guide](https://juniexd.github.io/NextTodo/en/guide/).
 
 | What | Command |
 |---|---|
-| Run every check (Rust, the server built for the browser, generated types, the web app, the desktop app's shell, Android native lint, doc links) | `pnpm install --frozen-lockfile && ./check.sh` |
+| Run every check (Rust, the server built for the browser, generated types, the web app, the desktop app's shell, Android native lint, doc links), first clearing build caches not rebuilt for a while | `pnpm install --frozen-lockfile && ./check.sh` |
 | Turn on the commit checks (commit messages, changes to Android's native part) | `git config core.hooksPath .githooks` |
 | Start a development server (`127.0.0.1:8080`) | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | Make an admin | `cargo run -p nexttodo-server -- --data .dev-data create-admin <username>` |
