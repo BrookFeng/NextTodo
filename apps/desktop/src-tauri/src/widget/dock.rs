@@ -205,16 +205,22 @@ fn pressing() -> bool {
 /// Moves a docked widget, shown only in `work`, where its screen has no Dock or menu bar: it may be at
 /// the edge it docks at, where the rest would show through them, and a Dock shorter than the screen shows
 /// what is beside it. Both at once on the main thread, for the two never to be seen apart: the NSWindow
-/// moved here, as Tao would move it only later, in a dispatch of its own.
+/// moved here, as Tao would move it only later, in a dispatch of its own. `inside` the edge, some or all
+/// of the way, it is over the menu bar too, as macOS keeps the top of a window under it from going past it;
+/// and takes no clicks, for the menu bar or the Dock it is over: it opens by where the pointer is. Out, it is
+/// over the windows only (`on_top`), what is cut of a widget taller than the screen not over the Dock.
 #[cfg(target_os = "macos")]
-fn move_to(window: &WebviewWindow, at: Rect, work: Rect) {
+fn move_to(window: &WebviewWindow, at: Rect, work: Rect, inside: bool) {
     use objc2_core_foundation::CGPoint;
     use objc2_core_graphics::{CGDisplayPixelsHigh, CGMainDisplayID};
     let made = window.clone();
     let moved = window.run_on_main_thread(move || {
         let Some(ns) = super::ns_window(&made) else { return };
+        // Before it moves, which the level it has limits.
+        ns.setLevel(if inside { objc2_app_kit::NSStatusWindowLevel } else { objc2_app_kit::NSFloatingWindowLevel });
         // From the top left of the main screen as Tao counts, to Cocoa's bottom left.
         ns.setFrameTopLeftPoint(CGPoint::new(at.x, CGDisplayPixelsHigh(CGMainDisplayID()) as f64 - at.y));
+        ns.setIgnoresMouseEvents(inside);
         let shown = at.meet(work);
         clip(&ns, (shown != at).then_some((at, shown)));
     });
@@ -225,7 +231,7 @@ fn move_to(window: &WebviewWindow, at: Rect, work: Rect) {
 
 /// Moves a docked widget: only at edges with nothing at them (`CLIPS`), slid in it is off the screen.
 #[cfg(not(target_os = "macos"))]
-fn move_to(window: &WebviewWindow, at: Rect, _work: Rect) {
+fn move_to(window: &WebviewWindow, at: Rect, _work: Rect, _inside: bool) {
     if let Err(e) = window.set_position(PhysicalPosition::new(at.x.round() as i32, at.y.round() as i32)) {
         tracing::warn!("docked widget not moved: {e}");
     }
@@ -272,6 +278,7 @@ fn unclip(window: &WebviewWindow) {
     let made = window.clone();
     let shown = window.run_on_main_thread(move || {
         if let Some(ns) = super::ns_window(&made) {
+            ns.setIgnoresMouseEvents(false);
             clip(&ns, None);
         }
     });
@@ -405,7 +412,7 @@ fn go(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from: 
     // In at once: the window first, or the page could draw the bar on it all still in sight a moment. Out,
     // the page goes first anyway: the window moves at the next step.
     if time.is_zero() && !out {
-        move_to(window, place.shut, place.work);
+        move_to(window, place.shut, place.work, true);
     }
     tell(app, label, window, place, from, if out { 0.0 } else { place.length() }, time);
     State::Sliding { place, from, out, start: Instant::now(), time }
@@ -503,7 +510,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     sliding = true;
                     Some(go(app, &label, &window, place, at, true))
                 } else {
-                    move_to(&window, place.window(at), place.work);
+                    move_to(&window, place.window(at), place.work, at > 0.0);
                     if part < 1.0 {
                         sliding = true;
                         Some(State::Sliding { place, from, out, start, time })
@@ -528,6 +535,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     slide(&label, false);
                     #[cfg(target_os = "macos")]
                     unclip(&window);
+                    on_top(&window);
                     tell(app, &label, &window, place, 0.0, 0.0, Duration::ZERO);
                     Some(State::Open { away: None })
                 }
@@ -545,7 +553,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     // The screen changed and the edge is still free: in it as it is now.
                     Some(now_at) if now_at.edge == place.edge => {
                         super::keep(app, &label, frame(now_at.open, window.scale_factor().unwrap_or(1.0)));
-                        move_to(&window, now_at.shut, now_at.work);
+                        move_to(&window, now_at.shut, now_at.work, true);
                         tell(app, &label, &window, now_at, now_at.length(), now_at.length(), Duration::ZERO);
                         Some(State::Shut { place: now_at, over: None })
                     }
@@ -575,12 +583,12 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     };
                     // Let go of, all of it in sight.
                     let at = if !at.at(place.open) && !pressing() {
-                        move_to(&window, place.open, place.work);
+                        move_to(&window, place.open, place.work, false);
                         place.open
                     } else {
                         at
                     };
-                    let away = (!(on_it(at) || in_use)).then(|| away.unwrap_or(now));
+                    let away = (!(on_it(at.meet(place.work)) || in_use)).then(|| away.unwrap_or(now));
                     if away.is_some_and(|since| now - since >= LEAVE) {
                         // Where it was left is where it opens.
                         super::keep(app, &label, frame(place.open, window.scale_factor().unwrap_or(1.0)));
