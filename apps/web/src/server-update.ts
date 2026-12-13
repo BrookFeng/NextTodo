@@ -126,6 +126,14 @@ export function devicesKept(): "all" | "computers" | "locked" | null {
   return newer(v, "0.1.738") ? "all" : newer(v, "0.1.661") ? "computers" : "locked";
 }
 
+/** Whether the server signs the user's other devices out at once, and those not used for 90 days by itself:
+ * since the release after 1.0.822 (docs/design.md#账号). False for an app's server not heard yet. */
+export function signsOutDevices(): boolean {
+  if (!app) return true;
+  const v = versions?.of === serverUrl() ? versions.server : null;
+  return v !== null && newer(v, "1.0.822");
+}
+
 /** Whether an app's server, or the computer it is connected to, is older than the app: a change it turns
  * down as invalid is then most likely one it can't read yet (docs/design/updates.md). */
 export function olderThanApp(): boolean {

@@ -19,7 +19,7 @@ use nexttodo_core::i18n;
 use nexttodo_core::model::{Device, Language, MutationId, Plugin, Prefs};
 use nexttodo_core::ops::Mutation;
 use nexttodo_core::tr;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
@@ -39,6 +39,8 @@ use crate::{mutate, store};
 const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 /// Often enough that reverse proxies do not close an idle connection.
 const PING_EVERY: Duration = Duration::from_secs(30);
+/// How often a connection notes its token as used, which it is all along.
+const USED_EVERY_MS: i64 = 24 * 3600 * 1000;
 /// No pong or message for this long ends the connection.
 const SILENT_LIMIT: Duration = Duration::from_secs(75);
 #[cfg(not(target_family = "wasm"))]
@@ -331,14 +333,17 @@ async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<Strin
 /// false once the connection is closed: after telling the client to download everything again (it
 /// reconnects from its new snapshot), or on an error.
 async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64, first: bool) -> Result<bool, L::Error> {
-    let (owner, token, since) = (auth.user_id.clone(), auth.token_id.clone(), *sent);
+    let (owner, token, since, now) = (auth.user_id.clone(), auth.token_id.clone(), *sent, st.clock.now());
     let read = st.db.call(move |c| {
         // A token revoked or a session signed out since `hello` gets nothing more.
-        let valid: bool =
-            c.query_row("SELECT EXISTS (SELECT 1 FROM tokens WHERE id = ?1 AND user_id = ?2)", params![token, owner], |r| r.get(0))?;
-        if !valid {
+        let last_used: Option<Option<i64>> = c
+            .query_row("SELECT last_used_at FROM tokens WHERE id = ?1 AND user_id = ?2", params![token, owner], |r| r.get(0))
+            .optional()?;
+        let Some(last_used) = last_used else {
             return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
-        }
+        };
+        // Connected, it is in use, asking for nothing as it may for months: so it lasts (docs/design.md#账号).
+        auth::used(c, &token, last_used, now, USED_EVERY_MS)?;
         let batch = changes_since(c, &owner, since)?;
         let account = if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?, store::plugins(c, &owner)?)) } else { None };
         Ok((batch, account))

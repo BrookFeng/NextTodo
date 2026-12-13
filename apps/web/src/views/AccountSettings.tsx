@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from "uuid";
 import { ApiError, OFFLINE, api, fetchExport, native } from "../api/http";
 import type { ImportBackup } from "../api/types/ImportBackup";
 import type { SessionName } from "../api/types/SessionName";
+import type { SignedOut } from "../api/types/SignedOut";
 import type { TokenInfo } from "../api/types/TokenInfo";
 import type { User } from "../api/types/User";
 import { isoDate } from "../domain/dates";
@@ -18,6 +19,7 @@ import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
 import { addAccount } from "./accounts";
+import { signsOutDevices, useServerVersions } from "../server-update";
 import { edits, underName, useEditDevice } from "./device-edit";
 import { Action, Password } from "../ui/controls";
 import { tr } from "../i18n";
@@ -28,7 +30,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const [error, failed] = useFailure();
   const { tokens: sessions, load, revoke } = useTokens("session", failed);
   const [password, setPassword] = useState(false);
-  const { prompt } = useFeedback();
+  const { prompt, confirm, snack } = useFeedback();
   const edit = useEditDevice();
   const commit = useCommit();
   const { board } = useView();
@@ -40,6 +42,18 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const named = (t: TokenInfo) => {
     const device = deviceOf(t);
     return device ? (device.alias ?? own(t)) : t.name;
+  };
+  useServerVersions();
+  // Not on a server from before it does.
+  const signsOut = signsOutDevices();
+  const others = sessions?.filter((t) => !t.current).length ?? 0;
+  const signOutOthers = async () => {
+    const body = tr("除本机以外的 {{count}} 台设备都需要重新登录。", { count: others });
+    if (!(await confirm({ title: tr("退出其他所有设备？"), body, ok: tr("退出"), danger: true }))) return;
+    await api<SignedOut>("POST", "/auth/logout-others").then(({ count }) => {
+      snack(tr("已退出 {{count}} 台设备", { count }));
+      return load();
+    }, failed);
   };
   const rename = async () => {
     const name = await prompt({ title: tr("修改显示名"), label: tr("显示名"), value: user.display_name, ok: tr("保存"), check: checkDisplayName });
@@ -125,8 +139,14 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
             />
           );
         })}
+        {/* Connected to a desktop, its own session would go too: devices are signed out there (docs/local/lan.md#已连接的设备). */}
+        {signsOut && !user.local && others > 0 && (
+          <button className="row danger" onClick={() => void signOutOthers()}>
+            <div className="row-inner">{tr("退出其他所有设备")}</div>
+          </button>
+        )}
       </div>
-      {!!sessions?.length && <p className="group-note">{tr("点按设备可修改名称和备注。")}</p>}
+      {!!sessions?.length && <p className="group-note">{signsOut ? tr("点按设备可修改名称和备注。90 天没用过的设备会自动退出。") : tr("点按设备可修改名称和备注。")}</p>}
       {!user.local && <Backups />}
       {native && (
         <div className="group" style={{ marginTop: 24 }}>

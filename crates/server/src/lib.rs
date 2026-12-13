@@ -268,6 +268,7 @@ pub fn app(state: AppState) -> Router {
         .route("/auth/pair", post(auth::pair))
         .route("/auth/agent-code", post(auth::agent_login))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/logout-others", post(auth::logout_others))
         .route("/me", get(auth::me).patch(auth::update_me))
         .route("/auth/password", post(auth::change_password))
         .route("/auth/verify", post(auth::verify))

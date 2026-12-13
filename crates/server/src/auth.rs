@@ -1,5 +1,6 @@
 //! Accounts, sessions, API tokens and invites.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use argon2::Argon2;
@@ -32,6 +33,8 @@ const COOKIE: &str = "nt_session";
 const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 /// Skip writing `last_used_at` when it was updated less than this long ago.
 const LAST_USED_RESOLUTION_MS: i64 = 60_000;
+/// How long a session not used lasts (docs/design.md#账号).
+const SESSION_UNUSED_MS: i64 = 90 * 24 * 3600 * 1000;
 
 pub(crate) fn random_string(len: usize) -> String {
     (0..len).map(|_| char::from(BASE62[rand::random_range(0..BASE62.len())])).collect()
@@ -251,7 +254,7 @@ pub async fn authenticate(state: &AppState, secret: String, asked: Option<Langua
                 )
                 .optional()?
                 .ok_or_else(|| ApiError::unauthenticated(tr!("登录已失效，请重新登录")))?;
-            used(c, &auth.token_id, last_used, now)?;
+            used(c, &auth.token_id, last_used, now, LAST_USED_RESOLUTION_MS)?;
             Ok(auth)
         })
         .await?;
@@ -275,7 +278,7 @@ pub async fn calendar_user(state: &AppState, secret: String) -> Result<String, A
                 )
                 .optional()?
                 .ok_or_else(|| ApiError::unauthenticated(tr!("订阅链接错误或已停用")))?;
-            used(c, &id, last_used, now)?;
+            used(c, &id, last_used, now, LAST_USED_RESOLUTION_MS)?;
             Ok((user, language_of(set.as_deref().and_then(i18n::language), None, system.as_deref().and_then(i18n::language))))
         })
         .await?;
@@ -283,9 +286,9 @@ pub async fn calendar_user(state: &AppState, secret: String) -> Result<String, A
     Ok(user)
 }
 
-/// Notes that token `id` was used `now`, last `last_used`: once a minute at most.
-fn used(c: &Connection, id: &str, last_used: Option<i64>, now: i64) -> rusqlite::Result<()> {
-    if last_used.is_none_or(|t| now - t >= LAST_USED_RESOLUTION_MS) {
+/// Notes that token `id` was used `now`, last `last_used`: once `every` so many milliseconds at most.
+pub(crate) fn used(c: &Connection, id: &str, last_used: Option<i64>, now: i64, every: i64) -> rusqlite::Result<()> {
+    if last_used.is_none_or(|t| now - t >= every) {
         c.execute("UPDATE tokens SET last_used_at = ?1 WHERE id = ?2", params![now, id])?;
     }
     Ok(())
@@ -693,24 +696,66 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
             let tx = c.transaction()?;
             // While hashing, this session may have been signed out, or the password changed from
             // another device; then the old password checked above no longer counts.
-            let signed_in: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM tokens WHERE id = ?1)", [&auth.token_id], |r| r.get(0))?;
-            if !signed_in {
-                return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
-            }
+            still_signed_in(&tx, &auth)?;
             let changed = tx
                 .execute("UPDATE users SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3", params![hash, auth.user_id, stored])?;
             if changed == 0 {
                 return Err(ApiError::conflict(tr!("密码已在其他设备上修改，请使用新密码重试")));
             }
-            tx.execute(
-                "DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND id <> ?3",
-                params![auth.user_id, TokenKind::Session, auth.token_id],
-            )?;
+            sign_out_others(&tx, &auth)?;
             tx.commit()?;
             hub.changed(&auth.user_id);
             Ok(StatusCode::NO_CONTENT)
         })
         .await
+}
+
+/// That the session `auth` holds is signed in still: it may have been signed out from another device
+/// since it was checked.
+fn still_signed_in(c: &Connection, auth: &Auth) -> Result<(), ApiError> {
+    let signed_in: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM tokens WHERE id = ?1)", [&auth.token_id], |r| r.get(0))?;
+    if signed_in { Ok(()) } else { Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录"))) }
+}
+
+/// Deletes the sessions of the user `auth` is of but its own: how many.
+fn sign_out_others(c: &Connection, auth: &Auth) -> rusqlite::Result<usize> {
+    c.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND id <> ?3", params![auth.user_id, TokenKind::Session, auth.token_id])
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct SignedOut {
+    /// How many devices were signed out.
+    count: usize,
+}
+
+/// Signs out the user's other devices: those they may have lost, or no longer use.
+pub async fn logout_others(State(st): State<AppState>, auth: Auth) -> Result<Json<SignedOut>, ApiError> {
+    auth.require_session()?;
+    let hub = st.hub.clone();
+    st.db
+        .call(move |c| {
+            // Not when another device has just signed this one out, doing the same.
+            let tx = c.transaction()?;
+            still_signed_in(&tx, &auth)?;
+            let count = sign_out_others(&tx, &auth)?;
+            tx.commit()?;
+            hub.changed(&auth.user_id);
+            Ok(Json(SignedOut { count }))
+        })
+        .await
+}
+
+/// Signs out the sessions not used for 90 days by `now`, as each day: the users they were of. In `local`
+/// mode not the computer's own, which it signs in again with as it starts, taking over its name and
+/// devices: they would be gone.
+pub fn expire_sessions(c: &Connection, now: i64, local: bool) -> rusqlite::Result<Vec<String>> {
+    let mut expired = c.prepare(
+        "DELETE FROM tokens WHERE kind = ?1 AND coalesce(last_used_at, created_at) < ?2 AND NOT (?3 AND name = ?4)
+         RETURNING user_id",
+    )?;
+    let users = expired.query_map(params![TokenKind::Session, now - SESSION_UNUSED_MS, local, crate::local::SESSION], |r| r.get(0))?;
+    users.collect::<rusqlite::Result<BTreeSet<String>>>().map(|users| users.into_iter().collect())
 }
 
 #[derive(Serialize, TS)]

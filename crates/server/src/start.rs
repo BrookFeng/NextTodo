@@ -22,7 +22,7 @@ use crate::drive::Route;
 use crate::error::ApiError;
 #[cfg(not(target_family = "wasm"))]
 use crate::files::{self, Files};
-use crate::{AppState, MUTATION_RETENTION_MS, attachments, db};
+use crate::{AppState, MUTATION_RETENTION_MS, attachments, auth, db};
 #[cfg(not(target_family = "wasm"))]
 use crate::{Clock, Db, snapshots::Daily};
 
@@ -95,8 +95,8 @@ pub fn background(state: AppState) {
 }
 
 /// Once at start and then every day: clears the old part of the mutation log and the files no longer
-/// used, snapshots the database where the state says, and checks plugins from GitHub for updates. A
-/// failure is logged and tried again the next day.
+/// used, signs out the sessions not used for long, snapshots the database where the state says, and
+/// checks plugins from GitHub for updates. A failure is logged and tried again the next day.
 async fn daily(state: AppState) {
     let mut tick = crate::rt::interval(Duration::from_secs(24 * 3600));
     loop {
@@ -105,6 +105,13 @@ async fn daily(state: AppState) {
         // a failure is already logged by the error conversion
         if let Ok(cleared) = state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await {
             tracing::info!(cleared, "pruned mutation log");
+        }
+        let (now, hub, local) = (state.clock.now(), state.hub.clone(), state.local.is_some());
+        let expired = state.db.call(move |c| Ok(auth::expire_sessions(c, now, local)?)).await;
+        if let Ok(users) = expired {
+            // Their sync connections check their tokens again, and close.
+            users.iter().for_each(|u| hub.changed(u));
+            tracing::info!(users = users.len(), "expired unused sessions");
         }
         let (files, now) = (state.files.clone(), state.clock.now());
         match state.drive.route().await {

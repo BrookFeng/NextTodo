@@ -648,6 +648,52 @@ async fn changing_the_password_signs_out_other_devices() {
 }
 
 #[tokio::test]
+async fn signing_out_the_other_devices_keeps_this_one_and_api_tokens() {
+    let t = TestApp::new();
+    let here = t.admin().await;
+    let phone = t.login("alice", "correct horse").await.body["secret"].as_str().unwrap().to_owned();
+    let laptop = t.login("alice", "correct horse").await.body["secret"].as_str().unwrap().to_owned();
+    let token = t.call("POST", "/tokens", Some(&here), Some(json!({ "name": "Claude Code", "scope": "write" }))).await.body;
+    let agent = token["secret"].as_str().unwrap();
+
+    assert_eq!(t.call("POST", "/auth/logout-others", Some(agent), None).await.status, StatusCode::FORBIDDEN);
+    let out = t.call("POST", "/auth/logout-others", Some(&here), None).await;
+    assert_eq!((out.status, out.body["count"].clone()), (StatusCode::OK, json!(2)));
+    assert_eq!(t.call("GET", "/me", Some(&here), None).await.status, StatusCode::OK);
+    for other in [&phone, &laptop] {
+        assert_eq!(t.call("GET", "/me", Some(other), None).await.status, StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(t.call("GET", "/me", Some(agent), None).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_session_not_used_for_90_days_is_signed_out() {
+    const DAY: i64 = 24 * 3600 * 1000;
+    let t = TestApp::new();
+    let used = t.admin().await;
+    let idle = t.login("alice", "correct horse").await.body["secret"].as_str().unwrap().to_owned();
+    let host = json!({ "username": "alice", "password": "correct horse", "device": "主机" });
+    let host = t.call("POST", "/auth/login", None, Some(host)).await.body["secret"].as_str().unwrap().to_owned();
+    let token = t.call("POST", "/tokens", Some(&used), Some(json!({ "name": "Claude Code", "scope": "write" }))).await.body;
+    let agent = token["secret"].as_str().unwrap();
+
+    t.advance(60 * DAY);
+    assert_eq!(t.call("GET", "/me", Some(&used), None).await.status, StatusCode::OK);
+    t.advance(30 * DAY + 1);
+    let now = t.state.clock.now();
+    let expire = |local| t.state.db.call(move |c| Ok(auth::expire_sessions(c, now, local)?));
+    // In local mode a computer long off signs in again as it starts, taking over its old session's name.
+    assert_eq!(expire(true).await.unwrap().len(), 1);
+    assert_eq!(t.call("GET", "/me", Some(&idle), None).await.status, StatusCode::UNAUTHORIZED);
+    let kept = t.state.db.call(|c| Ok(c.query_row("SELECT count(*) FROM tokens WHERE name = '主机'", [], |r| r.get::<_, i64>(0))?)).await;
+    assert_eq!(kept.unwrap(), 1, "the computer's own session is kept in local mode");
+    expire(false).await.unwrap();
+    assert_eq!(t.call("GET", "/me", Some(&host), None).await.status, StatusCode::UNAUTHORIZED, "on a server it is one like any");
+    assert_eq!(t.call("GET", "/me", Some(&used), None).await.status, StatusCode::OK);
+    assert_eq!(t.call("GET", "/me", Some(agent), None).await.status, StatusCode::OK, "API tokens don't expire");
+}
+
+#[tokio::test]
 async fn a_device_checks_the_password_without_signing_in_again() {
     let t = TestApp::new();
     let here = t.admin().await;

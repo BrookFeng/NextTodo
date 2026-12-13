@@ -25,6 +25,7 @@
 | POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/agent-code` | 不用登录：凭[接入码](design/agent-setup.md#接入码)生成 API 令牌：`{code, name}` → `{token, secret}`，同 `POST /tokens`，权限是接入码的。接入码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
+| POST | `/auth/logout-others` | 注销这个用户除当前会话以外的所有会话 → `{count}`，注销了几个；API 令牌和日历订阅不受影响。只能用会话，API 令牌调用返回 403 |
 | GET | `/me` | 当前用户 |
 | PATCH | `/me` | 改显示名 `{display_name}` → 用户。用户带着 `email`（[验证过的邮箱](design/push.md#邮箱)，没有是 `null`）和 `qq`（[绑定 QQ](design/push.md#绑定-qq) 的时刻，没绑定是 `null`） |
 | POST | `/me/email` | 往 `{address}` 发验证码 → 204；1 分钟内发过或 24 小时内发满 10 次时 429，发不出去时 502，服务器没配发信邮箱时 404。只能用会话 |

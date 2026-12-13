@@ -20,7 +20,7 @@ pub use native::Local;
 const USERNAME: &str = "local";
 /// The app's session's name: to the devices that connect to it, the one they connect to. Kept as it
 /// is, to find it by; `device` says it in the language spoken.
-const SESSION: &str = "主机";
+pub(crate) const SESSION: &str = "主机";
 
 #[derive(Debug)]
 pub enum StartError {
