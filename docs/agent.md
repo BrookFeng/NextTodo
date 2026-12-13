@@ -258,6 +258,8 @@ $ nexttodo graph 工作
   | Linux arm64 | `nexttodo-linux-arm64` |
   | Windows x64 | `nexttodo-windows-x64.exe` |
 
+  Windows 上在资源管理器里双击它（不带参数，窗口是为它开的）时，它不打印帮助就关掉，而是说明这是命令行工具、App 要下载 `NextTodo-windows-x64-setup.exe`，按回车再关：发布页上两个文件挨着，有人下错了以为 App 打不开。
+
 - **从源码**：装了 Rust 的，运行 `cargo install --git https://github.com/JunieXD/NextTodo nexttodo-cli`。
 
 装好后登录，再把 skill 装给 agent：

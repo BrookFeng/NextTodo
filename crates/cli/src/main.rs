@@ -2,6 +2,8 @@
 //! all the work; this only sends the arguments and prints the result. See `docs/agent.md`.
 
 mod args;
+#[cfg(windows)]
+mod explorer;
 mod files;
 mod mcp;
 mod server;
@@ -541,6 +543,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
 
 fn main() -> ExitCode {
     i18n::speak(i18n::system());
+    #[cfg(windows)]
+    if std::env::args_os().len() == 1 && explorer::alone() {
+        return explorer::explain();
+    }
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
