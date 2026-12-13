@@ -5,16 +5,19 @@
 // open beside, in another window, is no such thing. Such notes pause plugins until the user turns those
 // off or goes on.
 //
-// On Android the page doesn't hear that the app went to the recent apps: it runs on there, visible and
-// focused, and is killed as it is swiped away, its note left. The app watches its page, by the id it goes by,
-// for getting stuck or its renderer going, and only such a page's note counts: the others are dropped, by
-// the app's page, not the quick add card's, which runs no plugins.
+// On Android and HarmonyOS the page doesn't hear that the app went to the recent apps: it runs on there,
+// visible and focused, and is killed as it is swiped away, its note left; in the desktop app it hears nothing
+// of the app quitting. The app watches its pages, by the ids they go by, for getting stuck or their renderer
+// going, and only such a page's note counts: the others are dropped, by the app's pages, not the quick add
+// card's, which runs no plugins. The phones watch their page from the start, the desktop app each page while
+// it notes plugins.
 
 import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { app } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
 import { NextTodo, inCard } from "../mobile";
+import { invoke } from "../native";
 import { webLocks } from "../sync/locks";
 
 const RUNNING = "nexttodo.pluginsRunning";
@@ -23,6 +26,7 @@ const RUNNING = "nexttodo.pluginsRunning";
 type Notes = Record<string, PluginId[]>;
 
 let me = "";
+const watchedPhone = app === "android" || app === "harmony";
 const lock = (page: string) => `nexttodo.page ${page}`;
 
 export type Paused = { by: "url" } | { by: "checking" } | { by: "stuck"; plugins: PluginId[] } | null;
@@ -50,7 +54,7 @@ export async function startSafety() {
   // Held till the page is gone.
   void webLocks.request(lock(me), () => new Promise(() => {}));
   // From the start: it may get stuck before it notes anything.
-  if (app === "android" && !inCard) void NextTodo.watch({ page: me });
+  if (watchedPhone && !inCard) void NextTodo.watch({ page: me });
   document.addEventListener("visibilitychange", note);
   addEventListener("pagehide", () => {
     const n = notes();
@@ -59,13 +63,16 @@ export async function startSafety() {
   });
   if (paused || !Object.keys(notes()).length) return;
   paused = { by: "checking" };
+  // The notes as of now: a page starting meanwhile, in another window, may note its plugins after the locks
+  // were looked at, its own not among them.
+  const pages = Object.keys(notes());
   const [{ held }, troubled] = await Promise.all([
     webLocks.query(),
-    app === "android" ? NextTodo.troubled({ pages: Object.keys(notes()) }).then((t) => t.pages) : null,
+    watchedPhone ? NextTodo.troubled({ pages }).then((t) => t.pages) : app === "desktop" ? invoke<string[]>("stuck_pages", { pages }) : null,
   ]);
   const live = new Set(held?.map((l) => l.name));
   const n = notes();
-  const left = Object.keys(n).filter((page) => !live.has(lock(page)));
+  const left = pages.filter((page) => page in n && !live.has(lock(page)));
   gone = troubled ? left.filter((page) => troubled.includes(page)) : left;
   if (gone.length < left.length && !inCard) {
     for (const page of left) if (!gone.includes(page)) delete n[page];
@@ -100,6 +107,7 @@ function note() {
   if (running.length && document.visibilityState === "visible") n[me] = running;
   else delete n[me];
   write(n);
+  if (app === "desktop") void invoke<void>("watch_page", { page: n[me] ? me : null });
 }
 
 /** Notes frame `key` of `plugin` running, till the call it returns. */

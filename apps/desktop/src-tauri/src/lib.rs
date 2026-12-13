@@ -20,6 +20,7 @@ mod panel;
 mod proxy;
 mod reminders;
 mod reveal;
+mod safety;
 mod seen;
 mod shortcut;
 mod tray_click;
@@ -255,6 +256,14 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_notification::init());
     #[cfg(not(target_os = "linux"))]
     let builder = builder.manage(clipboard::Marked::default());
+    // A page whose renderer went loads again, as it would without this.
+    #[cfg(target_os = "macos")]
+    let builder = builder.on_web_content_process_terminate(|webview| {
+        safety::gone(webview.app_handle(), webview.label());
+        if let Err(e) = webview.reload() {
+            tracing::warn!("reloading a page whose renderer went: {e}");
+        }
+    });
     builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
@@ -321,6 +330,8 @@ pub fn run() {
             attachments::save_attachment,
             reveal::pick_paths,
             reveal::reveal,
+            safety::watch_page,
+            safety::stuck_pages,
             cli::cli_status,
             cli::install_cli,
             shortcut::shortcut,
@@ -357,6 +368,7 @@ pub fn run() {
             let start = None;
             language::start(app.handle());
             reminders::load(app.handle());
+            safety::start(app.handle())?;
             window(app.handle(), start)?;
             panel::build(app.handle())?;
             // Both are made hidden, which their pages are not told.

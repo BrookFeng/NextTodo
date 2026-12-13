@@ -5,6 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { forgetAttachments } from '../bridge/Attachments';
 import { openLocal, writeOut } from '../bridge/Local';
 import { localOn } from '../bridge/Preferences';
+import { watching } from '../bridge/Safety';
 import { pull } from '../bridge/Server';
 import { keepShared } from '../bridge/Shared';
 import { completeFromCard } from '../bridge/Widgets';
@@ -82,6 +83,7 @@ export default class EntryAbility extends UIAbility {
 
   onForeground(): void {
     Shell.active = true;
+    watching(true);
     Shell.emit('appStateChange', new State(true));
     Shell.emit('resume');
     if (localOn()) {
@@ -92,6 +94,7 @@ export default class EntryAbility extends UIAbility {
 
   onBackground(): void {
     Shell.active = false;
+    watching(false);
     Shell.emit('appStateChange', new State(false));
     Shell.emit('pause');
     if (localOn()) {

@@ -26,9 +26,9 @@ export class Shell {
     Shell.window.on('avoidAreaChange', () => Shell.writeInsets());
   }
 
-  /** Runs `script` in the page. */
-  static run(script: string): void {
-    Shell.controller?.runJavaScript(script);
+  /** Runs `script` in the page: done when the page has run it. */
+  static run(script: string): Promise<string> | undefined {
+    return Shell.controller?.runJavaScript(script);
   }
 
   /** Tells the page of `name`, if it listens. */

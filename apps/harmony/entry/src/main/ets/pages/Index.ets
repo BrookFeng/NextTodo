@@ -1,6 +1,7 @@
 import { Want } from '@kit.AbilityKit';
 import { webview } from '@kit.ArkWeb';
 import { Bridge } from '../bridge/Bridge';
+import { rendererGone } from '../bridge/Safety';
 import { ORIGIN, servePages } from '../shell/Pages';
 import { Shell } from '../shell/Shell';
 
@@ -60,6 +61,7 @@ struct Index {
         .onPageBegin(() => Shell.loading())
         .onPageEnd(() => Shell.writeInsets())
         .onLoadIntercept((event) => openOutside(event.data))
+        .onRenderExited(() => rendererGone())
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .width('100%')
         .height('100%')

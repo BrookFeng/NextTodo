@@ -11,6 +11,7 @@ import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLoca
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
 import { clearReminders, setReminders } from './Reminders';
+import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
   clearWidgets, setWidgetFilter, setWidgetLook, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
@@ -171,4 +172,6 @@ export const nextTodoPlugin: Plugin = {
     await forget();
     return undefined;
   }),
+  'watch': watch,
+  'troubled': troubledOf,
 };
