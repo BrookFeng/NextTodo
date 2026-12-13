@@ -131,7 +131,7 @@ Some requests are the same every time, like "start titles with the module name" 
 There are two places to edit them, opening the same editor:
 
 - The "Notes" group in "Settings → AI": "Global" is the top level's notes; below are the folders with notes. Click "Add notes for a folder", pick a folder and write. You can write them before setting up a provider.
-- The "…" button at the top of a folder page (or right-click the folder on a computer), then "AI notes".
+- The "…" button at the top of a folder page (or right-click the folder on a computer), then "AI notes" (under "More", except at the top level).
 
 In the editor, parent folders' notes are listed first in gray, marked "Also uses". Each can be up to 2000 characters. Save it empty, or click "Clear notes", to remove them. Connected to a server, changing notes needs a connection.
 

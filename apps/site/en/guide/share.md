@@ -38,7 +38,7 @@ With "View only", the title is headed "shared by Alice · View only", there's no
 Tasks in a shared folder can be assigned to one person or several:
 
 - Tick them from the task's details: "+" then "Assignees", or the assignees' chip once set, from the owner and the members who can edit.
-- To set many at once, choose "Batch actions" in the folder's "…" menu, pick the tasks, and tap "Assignees".
+- To set many at once, choose "Batch actions" in the folder's "…" menu, pick the tasks, and tap "Assignees…" under "More".
 
 A task with assignees shows their avatars on the right of the list. One without can be done by anyone who can edit.
 

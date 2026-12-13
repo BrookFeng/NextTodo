@@ -15,7 +15,7 @@ When something breaks down into steps that come one after another, write each st
 
 To see fewer tasks at once, tap the filter icon to the right of the Next title (right of the search icon on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's.
 
-For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
+For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" under "More" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
 
 Next groups tasks by due time; tap a group's title to fold it, and again to unfold it. When a task has follow-ups not yet done, a down arrow sits at the right end of its row: tap it to list the chain after it right there, without going into the folder.
 
@@ -113,21 +113,21 @@ For things that didn't happen and won't, tap "Drop task" at the bottom of the de
 
 ## Batch actions
 
-To complete, chain, move or delete several tasks at once:
+To complete, reschedule, chain, move or delete several tasks at once:
 
-1. Choose "Batch actions" in the "…" menu at the top of a folder page. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac).
+1. Choose "Batch actions" in the "…" menu at the top of a folder page, or tap the "Batch actions" button by the title of Next. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac).
 2. Tap the tasks. On computers, Shift-click picks a range.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
-"Chain" links them in the order they're on the page, top to bottom, each waiting for the one before. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
-- **New**: tap the "…" button at the top of a folder page and choose "New subfolder"; at the top level it's "New folder". On computers you can also right-click a folder in the left column.
-- **Rename, move, delete**: in the same menu. Deleting a folder deletes the tasks in it too; it asks first, and can be undone.
-- **Description**: "Add description" in the same menu, for what goes in the folder or the project's background, in Markdown. It sits under the folder's title, one line until you tap "Expand"; tap the text to edit it in place. AI adding and organizing take it into account, and agents can read it.
-- **Color and icon**: "Color and icon…" in the same menu, from 14 colors and 40 icons, or a color of your own; the folder list, the left column and the folder path under tasks show it, so you know the folder at a glance.
-- **Copy**: "Copy…" in the same menu copies the folder with its subfolders, tasks, attachments and dependencies, handy for processes you go through again and again: put the price review, stamping and legal representative's signature a contract needs in a folder as a template, and copy and rename it each time. Tasks in the copy are all open, fixed dates stay as they were, and due dates "After prerequisites" are worked out afresh in the copy; copying can be undone.
+- **New**: tap the "…" button at the top of a folder page and choose "New" in the row of icons at the top of the menu ("New subfolder" in a folder shared with you); at the top level it's "New folder". On computers you can also right-click a folder in the left column.
+- **Rename, move, delete**: in the same row at the top of the menu. Deleting a folder deletes the tasks in it too; it asks first, and can be undone.
+- **Description**: "Add description" under "More" in the same menu, for what goes in the folder or the project's background, in Markdown. It sits under the folder's title, one line until you tap "Expand"; tap the text to edit it in place. AI adding and organizing take it into account, and agents can read it.
+- **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the left column and the folder path under tasks show it, so you know the folder at a glance.
+- **Copy**: "Copy…" under "More" copies the folder with its subfolders, tasks, attachments and dependencies, handy for processes you go through again and again: put the price review, stamping and legal representative's signature a contract needs in a folder as a template, and copy and rename it each time. Tasks in the copy are all open, fixed dates stay as they were, and due dates "After prerequisites" are worked out afresh in the copy; copying can be undone.
 - **Order**: on phones, long-press a row to pick it up and drag it; on computers, drag with the mouse. Tasks move only within what their dependencies allow: past that they spring back, and it says which task is in the way.
 - **Drag into folders**: drag a task or folder onto a folder, and let go when that row changes color to move it in. On computers you can also drag onto folders in the left column; folders in the left column can be dragged to reorder them or move them into other folders.
 

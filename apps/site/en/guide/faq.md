@@ -234,7 +234,7 @@ Without AI, common phrasings in the add box such as "report tomorrow 3pm" or "me
 
 ### Can I make a process a template to reuse? {#template}
 
-Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders).
+Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" under "More" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders).
 
 ### Can I make subtasks? {#subtasks}
 

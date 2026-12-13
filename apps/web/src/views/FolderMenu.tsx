@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { ArrowDownUp, CirclePlay, Clock, Copy, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Paperclip, Pencil, Plus, Trash2, Users, WandSparkles } from "lucide-react";
+import { ArrowDownUp, CirclePlay, Clock, Copy, Ellipsis, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Paperclip, Pencil, Plus, Trash2, Users, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -243,13 +243,22 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
   );
 }
 
-/** `ai` is null while the AI plugin is off here. */
-type FolderActions = { editing: { create: MenuItem; ai: { tidy: MenuItem; note: MenuItem } | null } | null; rest: MenuItem[]; panel: ReactNode };
+interface FolderActions {
+  /** Its menu (docs/ui.md#交互细节): the folder page's "…", with `batch`, choosing its tasks there in place of
+   * tidying them, which the page has as a button of its own; or, without, its right-click menu. */
+  menu(batch?: MenuItem): MenuItem[];
+  /** Tidying its tasks with AI, unless the AI plugin is off here or the user can only view them. */
+  tidy: MenuItem | null;
+  /** Whether the user can change what it holds, not only view it. */
+  editable: boolean;
+  panel: ReactNode;
+}
 
-/** The actions on `folder`, and the panel that moving, tidying or sharing it opens: making a folder in
- * it and the two of AI, unless it is shared with the user only to view, and the rest; in the root, only
- * its attachments more; in a folder someone shares with the user, not changing that folder itself, which
- * is its owner's to do. None for a folder deleted meanwhile, say on another device. */
+/** The actions on `folder`, and the panel that moving, tidying or sharing it opens: in the root, making a
+ * folder in it, the two of AI and its attachments; in a folder of the user's own, the most used in a row
+ * of icons and those used less under 更多…; in one someone shares with the user, not changing that folder
+ * itself, which is its owner's to do; in one shared with the user only to view, the few left. None for a
+ * folder deleted meanwhile, say on another device. */
 function useFolderActions(folder: FolderId | null): FolderActions | null {
   const commit = useCommit();
   const undo = useUndo();
@@ -271,12 +280,11 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const setPrefs = useSetPrefs();
   // A page of the main window's, which the menu bar panel has no room for.
   const attaching = useBuiltIn("attachments") && !inPanel ? [{ icon: Paperclip, label: tr("附件"), onSelect: () => navigate(attachmentsUrl(folder)) }] : [];
-  const ai = useBuiltIn("ai")
-    ? {
-        tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
-        note: { icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start },
-      }
-    : null;
+  const aiOn = useBuiltIn("ai");
+  const tidying = aiOn ? { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) } : null;
+  const noting = aiOn ? [{ icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start }] : [];
+  /** Choosing tasks on the folder page, or tidying them in the right-click menu. */
+  const either = (batch?: MenuItem) => (batch ? [batch] : tidying ? [tidying] : []);
   if (folder === null) {
     const panel = (
       <>
@@ -284,7 +292,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {note.panel}
       </>
     );
-    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ai }, rest: attaching, panel };
+    const create = { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) };
+    return { menu: (batch) => [create, ...(batch ? [] : either()), ...noting, ...(batch ? [batch] : []), ...attaching], tidy: tidying, editable: true, panel };
   }
   const f = board.folder(folder);
   if (!f) return null;
@@ -321,31 +330,33 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
       snack(away ? tr("“{{name}}”已在“接下来”中显示", { name: f.name }) : tr("“{{name}}”已不在“接下来”中显示", { name: f.name }));
     },
   };
+  const sharingItem = shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : [];
   const viewing = !board.editable(f.id);
   if (viewing && (moving || styling)) {
     setMoving(false);
     setStyling(false);
   }
+  const create = { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) };
+  const more = (items: MenuItem[]): MenuItem => ({ icon: Ellipsis, label: tr("更多"), items });
+  const menu = (batch?: MenuItem): MenuItem[] =>
+    viewing
+      ? [...sharingItem, ...attaching, ...(theirs ? [copying] : []), ...plugins.items]
+      : theirs
+        ? [create, ...either(batch), ...sharingItem, ...attaching, more([...describing, ...noting, copying, hiding, ...plugins.items])]
+        : [
+            { ...create, label: tr("新建"), row: true },
+            { icon: Pencil, label: tr("重命名"), row: true, onSelect: rename },
+            { icon: FolderInput, label: tr("移动"), row: true, onSelect: () => setMoving(true) },
+            { icon: Trash2, label: tr("删除"), danger: true, row: true, onSelect: remove },
+            ...either(batch),
+            ...sharingItem,
+            ...attaching,
+            more([{ icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) }, ...describing, ...noting, copying, hiding, ...plugins.items]),
+          ];
   return {
-    editing: viewing ? null : { create: { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) }, ai },
-    rest: [
-      ...attaching,
-      ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
-      ...(theirs
-        ? [...(viewing ? [] : describing), hiding, copying]
-        : viewing
-          ? [hiding]
-          : [
-              { icon: Pencil, label: tr("重命名"), onSelect: rename },
-              { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
-              ...describing,
-              hiding,
-              copying,
-              { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
-              { icon: Trash2, label: tr("删除文件夹"), danger: true, onSelect: remove },
-            ]),
-      ...plugins.items,
-    ],
+    menu,
+    tidy: viewing ? null : tidying,
+    editable: !viewing,
     panel: (
       <>
         {tidy.panel}
@@ -369,16 +380,15 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const batch = useBatch();
   const opened = useOpenFolders(board.me);
   if (!actions) return null;
-  const { editing, rest, panel } = actions;
+  const { tidy, editable, panel } = actions;
   // Its tasks, and those of the folders unfolded in it that can be chosen, not only to view (docs/ui.md#布局).
   const any = (f: FolderId | null): boolean =>
     board.contents(f).length > 0 || [...board.subfolders(f), ...(f === null ? board.sharedWithMe() : [])].some((s) => opened.has(s.id) && board.editable(s.id) && any(s.id));
   const choose = () => (any(folder) ? batch.start() : snack(tr("此处暂无事项")));
-  const items = [...(editing ? [editing.create, ...(editing.ai ? [editing.ai.note] : []), { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
-  const tidy = editing?.ai?.tidy;
+  const items = actions.menu(editable ? { icon: ListChecks, label: tr("批量操作"), onSelect: choose } : undefined);
   return (
     <>
-      {editing && <SortButton folder={folder} />}
+      {editable && <SortButton folder={folder} />}
       {tidy && (
         <Tip label={tidy.label}>
           <button className="icon-btn" onClick={tidy.onSelect}>
@@ -414,8 +424,7 @@ function SortButton({ folder }: { folder: FolderId | null }) {
 /** Right-clicking `children`, a row standing for the folder (`null` for the root), opens its menu. */
 export function FolderContextMenu({ folder, children }: { folder: FolderId | null; children: ReactElement }) {
   const actions = useFolderActions(folder);
-  const editing = actions?.editing;
-  const items = actions ? [...(editing ? [editing.create, ...(editing.ai ? [editing.ai.tidy, editing.ai.note] : [])] : []), ...actions.rest] : [];
+  const items = actions?.menu() ?? [];
   return (
     <>
       <ContextMenu items={items}>{children}</ContextMenu>
