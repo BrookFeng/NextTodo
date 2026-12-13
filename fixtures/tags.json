@@ -33,6 +33,71 @@
   ]
  },
  {
+  "name": "开头的标签连同后面隔开的逗号拿掉",
+  "text": "#早上，买菜",
+  "rest": "买菜",
+  "tags": [
+   "早上"
+  ]
+ },
+ {
+  "name": "结尾的标签连同前面隔开的逗号拿掉",
+  "text": "买菜, #早上",
+  "rest": "买菜",
+  "tags": [
+   "早上"
+  ]
+ },
+ {
+  "name": "两个逗号之间的标签拿掉后只留一个",
+  "text": "买菜，#早上、顺便取快递",
+  "rest": "买菜，顺便取快递",
+  "tags": [
+   "早上"
+  ]
+ },
+ {
+  "name": "左边有逗号、右边没有时后文原样",
+  "text": "Buy milk, #home then cook",
+  "rest": "Buy milk, then cook",
+  "tags": [
+   "home"
+  ]
+ },
+ {
+  "name": "两个逗号之间的标签拿掉时后面的空白留着",
+  "text": "Call mom, #home, not tonight",
+  "rest": "Call mom, not tonight",
+  "tags": [
+   "home"
+  ]
+ },
+ {
+  "name": "结尾的逗号连同前面隔开的一起拿掉",
+  "text": "买菜，#早上，",
+  "rest": "买菜",
+  "tags": [
+   "早上"
+  ]
+ },
+ {
+  "name": "结尾连着几个标签和逗号",
+  "text": "买菜，#早上，#家务，",
+  "rest": "买菜",
+  "tags": [
+   "早上",
+   "家务"
+  ]
+ },
+ {
+  "name": "单独一行的标签不吞掉下一行",
+  "text": "安排：\n#工作\n- 写报告",
+  "rest": "安排：\n- 写报告",
+  "tags": [
+   "工作"
+  ]
+ },
+ {
   "name": "英文标点也结束标签",
   "text": "buy milk #home, then cook",
   "rest": "buy milk, then cook",
@@ -175,7 +240,7 @@
  {
   "name": "紧跟在中文标点后面的也算",
   "text": "买菜，#早上",
-  "rest": "买菜，",
+  "rest": "买菜",
   "tags": [
    "早上"
   ]

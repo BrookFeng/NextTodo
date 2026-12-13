@@ -51,12 +51,25 @@ export function starts(chars: string[]): number[] {
   return at;
 }
 
-/** `text` without what `span` covers, nor the blanks before it, or at the start those after it: as a tag
- * goes (docs/design/tags.md#加标签). The rest of the text is where it was. */
+// What sets apart what is written in a title, as 早上 in `#早上，买菜`, and blanks.
+const SEPARATOR = /[,，、;；:：]/;
+const APART = /[\s,，、;；:：]/;
+const LEADING_APART = /^[\s,，、;；:：]+/;
+const LEADING_SEPARATORS = /^\s*[,，、;；:：]+/;
+
+/** `text` without what `span` covers, nor the blanks before it, or at the start those after it; and at the
+ * start or the end the separators setting it apart, one of two between, as `crates/core/src/tags.rs` has
+ * it: as a tag goes (docs/design/tags.md#加标签). The rest of the text is where it was. */
 export function without(text: string, { from, to }: Span): string {
   const before = text.slice(0, from).trimEnd();
-  const after = text.slice(to);
-  return before ? before + after : after.trimStart();
+  let after = text.slice(to);
+  if (!before) return after.replace(LEADING_APART, "");
+  if (SEPARATOR.test(before.slice(-1))) after = after.replace(LEADING_SEPARATORS, "");
+  if (after.trim()) return before + after;
+  // Looked back at a character at a time: a regular expression would try again at each of many blanks.
+  let end = before.length;
+  while (end > 0 && APART.test(before[end - 1])) end--;
+  return before.slice(0, end);
 }
 
 /** A tag, as `crates/core/src/model/mod.rs` checks it: given as `#早上`, it is `早上`. */

@@ -21,12 +21,13 @@ export const useWide = () => useMedia(across(phoneScreen() ? 1000 : 640));
 /** The desktop layout's details in a column of their own, not over the middle. */
 export const useThreeColumns = () => useMedia(across(1000));
 
-/** The current time, updated every minute, for labels like “今天” and “3 分钟前”. */
+/** The current time, updated as each minute starts, for labels like “今天” and “3 分钟前”, and a due written
+ * as 5分钟后. */
 export function useNow(): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
+    const timer = setTimeout(() => setNow(new Date()), 60_000 - (now.getTime() % 60_000));
+    return () => clearTimeout(timer);
+  }, [now]);
   return now;
 }

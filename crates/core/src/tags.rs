@@ -56,9 +56,14 @@ fn opens(before: &[char]) -> bool {
     word.last().is_none_or(|c| !c.is_ascii() && !has("://") && !has("www."))
 }
 
+/// What sets apart what is written in a title, as 早上 in `#早上，买菜`: it goes with it at the start or the
+/// end, and one of two around it.
+const SEPARATORS: [char; 7] = [',', '，', '、', ';', '；', ':', '：'];
+
 /// `text` without the tags written in it, trimmed, and those tags, each once, in order. A tag is
-/// written with `#` or `＃`, and goes with the blanks before it, or at the start those after it; a `#`
-/// right after ASCII, or before what is no tag, stays.
+/// written with `#` or `＃`, and goes with the blanks before it, or at the start those after it, and at
+/// the start or the end with the separators setting it apart, one of two between; a `#` right after
+/// ASCII, or before what is no tag, stays.
 pub fn take_tags(text: &str) -> (String, Vec<Tag>) {
     let chars: Vec<char> = text.chars().collect();
     let (mut rest, mut tags) = (String::new(), Vec::new());
@@ -72,10 +77,19 @@ pub fn take_tags(text: &str) -> (String, Vec<Tag>) {
                     tags.push(tag);
                 }
                 i = end;
+                let blanks = (i..chars.len()).find(|&j| !chars[j].is_whitespace()).unwrap_or(chars.len());
                 if rest.is_empty() {
-                    while chars.get(i).is_some_and(|c| c.is_whitespace()) {
+                    while chars.get(i).is_some_and(|c| c.is_whitespace() || SEPARATORS.contains(c)) {
                         i += 1;
                     }
+                } else if rest.ends_with(SEPARATORS) && chars.get(blanks).is_some_and(|c| SEPARATORS.contains(c)) {
+                    i = blanks;
+                    while chars.get(i).is_some_and(|c| SEPARATORS.contains(c)) {
+                        i += 1;
+                    }
+                }
+                if chars[i..].iter().all(|c| c.is_whitespace()) {
+                    rest.truncate(rest.trim_end_matches(|c: char| c.is_whitespace() || SEPARATORS.contains(&c)).len());
                 }
                 continue;
             }

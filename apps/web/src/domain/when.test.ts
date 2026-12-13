@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { without } from "./text";
 import { findDue } from "./when";
 
@@ -52,6 +52,40 @@ describe("a due written in a title", () => {
     ["明天十三点开会", "明天十三点", "2026-12-09", "13:00", "开会"],
     ["十二月二十五日聚会", "十二月二十五日", "2026-12-25", undefined, "聚会"],
     ["二十五号还信用卡", "二十五号", "2026-12-25", undefined, "还信用卡"],
+    ["5分钟以后，提醒我测试", "5分钟以后", "2026-12-08", "10:05", "提醒我测试"],
+    ["十五分钟后 回电话", "十五分钟后", "2026-12-08", "10:15", "回电话"],
+    ["半小时后开会", "半小时后", "2026-12-08", "10:30", "开会"],
+    ["半个钟头之后出门", "半个钟头之后", "2026-12-08", "10:30", "出门"],
+    ["两个小时之后交报告", "两个小时之后", "2026-12-08", "12:00", "交报告"],
+    ["一个半小时后出发", "一个半小时后", "2026-12-08", "11:30", "出发"],
+    ["3 天后交报告", "3 天后", "2026-12-11", undefined, "交报告"],
+    ["三天后下午3点复诊", "三天后下午3点", "2026-12-11", "15:00", "复诊"],
+    ["交报告，明天", "明天", "2026-12-09", undefined, "交报告"],
+    ["开会，明天，带电脑", "明天", "2026-12-09", undefined, "开会，带电脑"],
+    ["Call mom, in 2 hours, not tonight", "in 2 hours", "2026-12-08", "12:00", "Call mom, not tonight"],
+    ["Buy milk, tomorrow then cook", "tomorrow", "2026-12-09", undefined, "Buy milk, then cook"],
+    ["两小时后面试", "两小时后", "2026-12-08", "12:00", "面试"],
+    ["设闹钟5分钟后叫我", "5分钟后", "2026-12-08", "10:05", "设闹钟叫我"],
+    ["倒计时5分钟后提醒我", "5分钟后", "2026-12-08", "10:05", "倒计时提醒我"],
+    ["Call mom in 3 days 3pm", "in 3 days 3pm", "2026-12-11", "15:00", "Call mom"],
+    ["1小时30分钟后吃药", "1小时30分钟后", "2026-12-08", "11:30", "吃药"],
+    ["1 小时 30 分钟后吃药", "1 小时 30 分钟后", "2026-12-08", "11:30", "吃药"],
+    ["一个小时三十分钟后吃药", "一个小时三十分钟后", "2026-12-08", "11:30", "吃药"],
+    ["2天3小时后", "2天3小时后", "2026-12-10", "13:00", ""],
+    ["订蛋糕一个 2天后下午3点取", "2天后下午3点", "2026-12-10", "15:00", "订蛋糕一个取"],
+    ["面包2个 15分钟后取", "15分钟后", "2026-12-08", "10:15", "面包2个取"],
+    ["Nap in 2 hours 30 minutes", "in 2 hours 30 minutes", "2026-12-08", "12:30", "Nap"],
+    ["Call mom in 1 day and an hour", "in 1 day and an hour", "2026-12-09", "11:00", "Call mom"],
+    ["复习1小时 2天后下午3点开始", "2天后下午3点", "2026-12-10", "15:00", "复习1小时开始"],
+    ["学英语30分钟 15分钟后开始", "15分钟后", "2026-12-08", "10:15", "学英语30分钟开始"],
+    ["培训第一天 30分钟后开场", "30分钟后", "2026-12-08", "10:30", "培训第一天开场"],
+    ["培训第 1 天 30 分钟后开场", "30 分钟后", "2026-12-08", "10:30", "培训第 1 天开场"],
+    ["1 天 0 小时 30 分钟后开抢", "1 天 0 小时 30 分钟后", "2026-12-09", "10:30", "开抢"],
+    ["Call mom in 5 minutes", "in 5 minutes", "2026-12-08", "10:05", "Call mom"],
+    ["Check in 2 hrs", "in 2 hrs", "2026-12-08", "12:00", "Check"],
+    ["Leave in an hour", "in an hour", "2026-12-08", "11:00", "Leave"],
+    ["Stretch in half an hour", "in half an hour", "2026-12-08", "10:30", "Stretch"],
+    ["Renew in 3 days at 9am", "in 3 days at 9am", "2026-12-11", "09:00", "Renew"],
   ])("%s", (text, written, date, time, rest) => {
     expect(read(text)).toEqual({ written, date, time, rest });
   });
@@ -91,6 +125,22 @@ describe("a due written in a title", () => {
     "买大一号的鞋",
     "把字体调小一号",
     "下午一点点",
+    "九十分钟后",
+    "1234分钟后",
+    "0分钟后",
+    "半分钟后",
+    "半天后再说",
+    "5分钟前",
+    "Done within 5 minutes",
+    "1.5小时后开会",
+    "计划2小时后端开发",
+    "2小时后台维护",
+    "Call mom in an hour and a half",
+    "Call mom in 1 day and 1.5 hours",
+    "Participate in a day-long workshop",
+    "Sit in an hour-long meeting",
+    "Check in 2 hours before departure",
+    "Check-in 2 hours before departure",
   ])("not in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
   });
@@ -109,9 +159,27 @@ describe("a due written in a title", () => {
     expect(read("😀tomorrow 3pm report")).toMatchObject({ written: "tomorrow 3pm", date: "2026-12-09", time: "15:00" });
   });
 
+  test("a while in what is taken is no part of one after it", () => {
+    expect(findDue("#每日一小时 2天后下午3点练琴", now, "monday", [], [{ from: 0, to: 6 }])).toMatchObject({ date: "2026-12-10", time: "15:00" });
+  });
+
   test("none is read in what is taken, as a tag", () => {
     const text = "任务 #周五 明天";
     expect(findDue(text, now, "monday", [], [{ from: 3, to: 6 }])).toMatchObject({ from: 7, date: "2026-12-09" });
+  });
+
+  test("one so many minutes from now is that minute, past midnight too, and none without the time now", () => {
+    expect(findDue("20分钟后", { today: now.today, time: "23:50" }, "monday")).toMatchObject({ date: "2026-12-09", time: "00:10" });
+    expect(findDue("20分钟后", { today: now.today }, "monday")).toBeNull();
+    expect(findDue("3天后", { today: now.today }, "monday")).toMatchObject({ date: "2026-12-11" });
+  });
+
+  test("so many hours from now are as many as the clocks go by, changed or not", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    // The clocks go forward an hour at 2:00 on 8 March 2026, and back on 1 November.
+    expect(findDue("3小时后起床", { today: "2026-03-08", time: "00:30" }, "monday")).toMatchObject({ date: "2026-03-08", time: "04:30" });
+    expect(findDue("3小时后起床", { today: "2026-11-01", time: "00:30" }, "monday")).toMatchObject({ date: "2026-11-01", time: "02:30" });
   });
 
   test("a time without a day is today's while still to come", () => {

@@ -2,7 +2,7 @@
 
 import type { WeekStart } from "../api/types/WeekStart";
 import { type Now, before } from "./board";
-import { day, isoDate } from "./dates";
+import { day, isoDate, isoTime, minutesOf } from "./dates";
 import type { Span } from "./text";
 
 /** A due written in a text, and the day and time it means. */
@@ -49,6 +49,16 @@ const PERIOD = /(上午|早上|中午|下午|晚上)\s*/y;
 const EN_TIME = /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/iy;
 const ZH_TIME = new RegExp(`(\\d{1,2}|${ZH_NUM})(?:[:：](\\d{2})|\\s*点(?:(钟)|\\s*(半|一刻|三刻)|\\s*(\\d{1,2}|${ZH_NUM})\\s*分|(\\d{2}|${ZH_TWO}))?)`, "y");
 const QUARTERS: Record<string, number> = { 半: 30, 一刻: 15, 三刻: 45 };
+// A part of a while: 3天, 5分钟, 两个小时, 一个半小时, 半个钟头; after it the blanks before the next part.
+const ZH_PART = new RegExp(`(?:(\\d{1,3}|${ZH_NUM})\\s*(?:(天)|(分钟)|(?:个(?:\\s*(半))?\\s*)?(?:小时|钟头))|半(?:\\s*个)?\\s*(?:小时|钟头))\\s*`, "y");
+// What ends a while from now: 后, 以后, 之后; not the 后 of 后端 or 后台.
+const ZH_LATER = /[以之]?后(?![端台])/y;
+const EN_IN = /in\s+/iy;
+const EN_PART = /(?:(\d{1,3})\s*(?:(days?)|(minutes?|mins?)|hours?|hrs?)|an?\s+(?:(day)|hour)|(half)\s+an\s+hour)/iy;
+const EN_AND = /\s*(?:,\s*)?(?:and\s+)?/iy;
+// What makes it part of a while not read, as in an hour and a half or in 1.5 hours, or one from another time than
+// now, as in 2 hours before departure; not a time of the day, as in 3 days 3pm.
+const EN_ON = /\s*(?:,\s*)?(?:and\s+)?(?:a\s+half\b|\d+(?:\.\d+)?\s*(?:minutes?|mins?|hours?|hrs?|days?)\b|before\b|after\b)/iy;
 
 /** Where `re` matches `text` at `i`, and where that ends. */
 function at(re: RegExp, text: string, i: number): [RegExpExecArray, number] | null {
@@ -90,8 +100,70 @@ export function weekday(today: Date, wd: number, next: boolean, weekStart: WeekS
 /** The first of `dates` there is, and is not over by `today`. */
 const soonest = (today: Date, dates: [Date, number][]) => dates.find(([d, n]) => d.getDate() === n && d >= today)?.[0] ?? null;
 
+/** A day written in a text, where it ends, and the part of the day it says, as 今晚 does, or the time, as
+ * 5分钟后 does. */
+interface Day {
+  date: Date;
+  to: number;
+  period?: Period;
+  time?: string;
+}
+
+/** How long is written at `i` in `text`, as 3天后 or in 5 minutes: its parts added up, written from days down
+ * to minutes, as 1小时30分钟后; in days and minutes, and where it ends. A part written after one as long or
+ * shorter is a while of its own: the 2天后 of 复习1小时 2天后. */
+function durationAt(text: string, i: number): { days: number; minutes: number; to: number } | null {
+  const prev = prevChar(text, i);
+  // Not the 十 of 九十分钟后, the 234 of 1234分钟后, the 5 of 1.5小时后, nor the 一天 of 第一天 or 第 1 天.
+  if ((prev && (/[\p{N}.．]/u.test(prev) || ZH_DIGIT.test(prev))) || text[writtenTo(text, i) - 1] === "第") return null;
+  // How long each part is by the unit, which goes down part by part.
+  let [days, minutes, j, unit] = [0, 0, i, Infinity];
+  for (let part = at(ZH_PART, text, j); part; part = at(ZH_PART, text, j)) {
+    const [, n, day, mins, half] = part[0];
+    const each = day ? 1440 : mins ? 1 : 60;
+    if (each >= unit) break;
+    const count = n === undefined ? 0 : num(n);
+    if (day) days += count;
+    else minutes += n === undefined ? 30 : mins ? count : count * 60 + (half ? 30 : 0);
+    [j, unit] = [part[1], each];
+  }
+  if (j > i) {
+    const later = at(ZH_LATER, text, j);
+    return later && (days || minutes) ? { days, minutes, to: later[1] } : null;
+  }
+  // Nor the in of check-in.
+  const opening = apart(prev) && prev !== "-" && at(EN_IN, text, i);
+  if (!opening) return null;
+  j = opening[1];
+  for (let part = at(EN_PART, text, j); part; part = at(EN_PART, text, at(EN_AND, text, j)![1])) {
+    const [, n, day, mins, aDay, half] = part[0];
+    const each = day || aDay ? 1440 : mins ? 1 : 60;
+    if (each >= unit) break;
+    const count = n === undefined ? 1 : Number(n);
+    if (day || aDay) days += count;
+    else minutes += half ? 30 : mins ? count : count * 60;
+    [j, unit] = [part[1], each];
+  }
+  // Nor what is part of a word, as the in a day of a day-long workshop.
+  const ends = apart(nextChar(text, j)) && text[j] !== "-" && !at(EN_ON, text, j);
+  return j > opening[1] && ends && (days || minutes) ? { days, minutes, to: j } : null;
+}
+
+/** The day so long from `today` at `time` as is written at `i` in `text`, and the minute when it says minutes
+ * or hours, which it can only at a `time`: so long after, past a change of the clocks too. */
+function laterAt(text: string, i: number, today: Date, time: string | undefined): Day | null {
+  const d = durationAt(text, i);
+  if (!d) return null;
+  const day = plus(today, d.days);
+  if (!d.minutes) return { date: day, to: d.to };
+  if (time === undefined) return null;
+  const then = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutesOf(time));
+  const moment = new Date(then.getTime() + d.minutes * 60_000);
+  return { date: moment, to: d.to, time: isoTime(moment) };
+}
+
 /** The day written at `i` in `text`, where it ends, and the part of the day it says, as 今晚 does. */
-function dayAt(text: string, i: number, today: Date, weekStart: WeekStart): { date: Date; to: number; period?: Period } | null {
+function dayAt(text: string, i: number, today: Date, weekStart: WeekStart): Day | null {
   const prev = prevChar(text, i);
   const zh = at(ZH_DAY, text, i);
   if (zh) {
@@ -184,10 +256,12 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     // Nothing written starts with a space; looked past at once, as runs of them, a table's empty cells,
     // would each be looked back over.
     if (/\s/.test(text[i]) || taken.some((s) => i >= s.from && i < s.to)) continue;
-    const d = dayAt(text, i, today, weekStart);
-    const t = timeAt(text, d ? at(JOIN, text, d.to)![1] : i, d !== null, d?.period);
+    const d = laterAt(text, i, today, now.time) ?? dayAt(text, i, today, weekStart);
+    // None follows one to the minute.
+    const t = d?.time ? null : timeAt(text, d ? at(JOIN, text, d.to)![1] : i, d !== null, d?.period);
+    const time = t?.time ?? d?.time;
     const w: Written | null = d
-      ? { from: i, to: t?.to ?? d.to, date: isoDate(d.date), ...(t && { time: t.time }) }
+      ? { from: i, to: t?.to ?? d.to, date: isoDate(d.date), ...(time && { time }) }
       : t && { from: i, to: t.to, date: isoDate(before(now, now.today, t.time) ? today : plus(today, 1)), time: t.time };
     if (!w || taken.some((s) => w.from < s.to && s.from < w.to)) continue;
     if (!plain.includes(text.slice(w.from, w.to))) return w;
