@@ -29,18 +29,6 @@ function note(b: Float32Array, rate: number, start: number, pitch: number | ((t:
   }
 }
 
-/** A bell: an FM pair with an inharmonic ratio, its brightness dying away with it. */
-function bell(b: Float32Array, rate: number, pitch: number, decay: number) {
-  let carrier = 0;
-  let modulator = 0;
-  for (let i = 0; i < b.length; i++) {
-    const a = envelope(i / rate, 0.003, decay);
-    modulator += (2 * Math.PI * pitch * 1.4) / rate;
-    carrier += (2 * Math.PI * pitch) / rate;
-    b[i] += a * Math.sin(carrier + 2.2 * a * Math.sin(modulator));
-  }
-}
-
 /** A wood block: two short partials and a click of filtered noise. */
 function knock(b: Float32Array, rate: number, pitch: number) {
   note(b, rate, 0, pitch, b.length / rate, 0.035, [[1, 1], [2.76, 0.35]], 0.001);
@@ -53,7 +41,17 @@ function knock(b: Float32Array, rate: number, pitch: number) {
 }
 
 const SHAPES: Record<Sound, [seconds: number, draw: (b: Float32Array, rate: number) => void]> = {
-  ding: [0.7, (b, r) => bell(b, r, 1568, 0.22)],
+  ding: [
+    1.2,
+    (b, r) => {
+      // A short strike, then the octave above ringing on; near its double octave, a glassy flash and a
+      // faint partial that rings as long as the note.
+      note(b, r, 0, 1175, 0.3, 0.035, [[1, 1], [0.5, 0.13], [3.95, 0.08]], 0.002);
+      note(b, r, 0.13, 2350, 1.07, 0.16, [[1, 1], [0.5, 0.1]], 0.0015);
+      note(b, r, 0.13, 2350 * 3.96, 0.2, 0.02, [[1, 0.17]], 0.0015);
+      note(b, r, 0.13, 2350 * 3.96, 1.07, 0.16, [[1, 0.045]], 0.0015);
+    },
+  ],
   crisp: [
     0.45,
     (b, r) => {
