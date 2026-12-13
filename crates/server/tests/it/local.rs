@@ -41,6 +41,34 @@ async fn existing(dir: &Path, users: &[&str]) -> AppState {
     state
 }
 
+/// A server on a runtime of its own, as in an app's process, to stop as the process ending does: its
+/// tasks first, its lock after (as `nexttodo_stop` on iOS). A `Local` dropped alone leaves its tasks
+/// writing to the database beside the next server started on it.
+struct Process {
+    runtime: tokio::runtime::Runtime,
+    local: Local,
+}
+
+impl Process {
+    async fn start(dir: &Path) -> Process {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let dir = dir.to_owned();
+        let local = runtime.spawn(async move { Local::start(&dir).await.unwrap() }).await.unwrap();
+        Process { runtime, local }
+    }
+
+    async fn stop(self) {
+        let Process { runtime, local } = self;
+        // Dropping a runtime waits for its blocking threads, which async code may not.
+        nexttodo_server::spawn_blocking(move || {
+            drop(runtime);
+            drop(local);
+        })
+        .await
+        .unwrap();
+    }
+}
+
 async fn call(local: &Local, method: &str, path: &str, token: &str, body: Option<Value>) -> (u16, Value) {
     let (url, token) = (format!("{}/api/v1{path}", local.url), token.to_owned());
     let method = method.to_owned();
@@ -341,10 +369,9 @@ async fn jobs_cut_short_have_failed_by_the_first_request() {
 #[tokio::test]
 async fn the_epoch_stays_with_the_database() {
     let (dir, other) = (data_dir(), data_dir());
-    let first = Local::start(&dir).await.unwrap();
-    let epoch = first.epoch.clone();
-    // Its lock goes with it, as when the process ends.
-    drop(first);
+    let first = Process::start(&dir).await;
+    let epoch = first.local.epoch.clone();
+    first.stop().await;
     assert_eq!(Local::start(&dir).await.unwrap().epoch, epoch);
     assert_ne!(Local::start(&other).await.unwrap().epoch, epoch);
     clean([dir, other]);
@@ -537,9 +564,9 @@ async fn a_restore_goes_on_where_it_was_cut_short() {
 async fn a_restore_that_cannot_go_on_deletes_nothing() {
     use std::os::unix::fs::PermissionsExt;
     let (dir, file) = (data_dir(), data_dir().with_extension("db"));
-    let local = Local::start(&dir).await.unwrap();
-    local.backup(file.clone()).await.unwrap();
-    drop(local);
+    let app = Process::start(&dir).await;
+    app.local.backup(file.clone()).await.unwrap();
+    app.stop().await;
     nexttodo_server::backup::prepare(&dir, &file).unwrap();
     nexttodo_server::backup::commit(&dir).unwrap();
     let before = names(&dir);
@@ -555,9 +582,9 @@ async fn a_restore_that_cannot_go_on_deletes_nothing() {
 #[tokio::test]
 async fn a_backup_that_wont_do_changes_nothing() {
     let dir = data_dir();
-    let local = Local::start(&dir).await.unwrap();
-    let epoch = local.epoch.clone();
-    drop(local);
+    let app = Process::start(&dir).await;
+    let epoch = app.local.epoch.clone();
+    app.stop().await;
     let source = data_dir();
     let newer = source.join("newer.db");
     let other = source.join("other.db");
