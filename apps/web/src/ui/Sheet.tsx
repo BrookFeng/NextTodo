@@ -48,7 +48,8 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
     }
     cover(covered, 1);
     const was = document.activeElement;
-    sheet.current!.focus();
+    // Still below, sliding in: scrolled to, what is under it would be scrolled away until it is in.
+    sheet.current!.focus({ preventScroll: true });
     return () => {
       cover(covered, -1);
       if (was instanceof HTMLElement) was.focus();
