@@ -4,7 +4,7 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -109,13 +109,19 @@ pub fn clicked(app: &AppHandle) {
 #[cfg(target_os = "macos")]
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// Another window or app has taken the focus: it hides, unless pinned. Pinned, the app it gives the
-/// focus back to as it closes is the one in front now (macOS).
+/// Another window or app has taken the focus: it hides, unless pinned or for a file dialog of its own,
+/// which gives the focus back as it closes. Pinned, the app it gives the focus back to as it closes is the
+/// one in front now (macOS).
 pub fn blurred(window: &Window) {
     #[cfg(target_os = "macos")]
     let closing = CLOSING.swap(false, Ordering::Relaxed);
     #[cfg(not(target_os = "macos"))]
     let closing = false;
+    #[cfg(not(target_os = "linux"))]
+    if !closing && asking(&crate::webview(window)) {
+        ASKING.store(true, Ordering::Relaxed);
+        return;
+    }
     if !closing && pinned(window.app_handle()).unwrap_or(false) {
         #[cfg(target_os = "macos")]
         {
@@ -126,6 +132,47 @@ pub fn blurred(window: &Window) {
     }
     *window.state::<Hidden>().0.lock().unwrap() = Some(Instant::now());
     let _ = crate::seen::hide(&crate::webview(window));
+}
+
+/// A file dialog of its own is up, or was: as one closes, macOS may give the focus to the app's window in
+/// front, a widget docked say, rather than back to it.
+#[cfg(not(target_os = "linux"))]
+static ASKING: AtomicBool = AtomicBool::new(false);
+
+/// A window of the app has the focus: given back to the panel, should its file dialog have left it elsewhere
+/// as it closed. A dialog on the panel only, still up, leaves the other windows to be used meanwhile.
+#[cfg(not(target_os = "linux"))]
+pub fn focused(window: &Window) {
+    if !ASKING.load(Ordering::Relaxed) {
+        return;
+    }
+    let panel = window.app_handle().get_webview_window(LABEL).expect("made as the app starts");
+    let elsewhere = window.label() != LABEL && panel.is_visible().unwrap_or(false);
+    if elsewhere && asking(&panel) {
+        return;
+    }
+    ASKING.store(false, Ordering::Relaxed);
+    if elsewhere {
+        let _ = panel.set_focus();
+    }
+}
+
+/// Whether a file dialog is up, the page's (`<input type="file">`) or the shell's: wry runs the page's
+/// modal, the dialog plugin puts the shell's on the window that asked.
+#[cfg(target_os = "macos")]
+fn asking(panel: &tauri::WebviewWindow) -> bool {
+    let mtm = objc2::MainThreadMarker::new().expect("on the main thread");
+    objc2_app_kit::NSApplication::sharedApplication(mtm).modalWindow().is_some()
+        || crate::widget::ns_window(panel).is_some_and(|ns| ns.attachedSheet().is_some())
+}
+
+/// Whether a file dialog is up, which turns off the window it belongs to while it is: the page's file
+/// picker or the shell's.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "a Win32 call")]
+fn asking(panel: &tauri::WebviewWindow) -> bool {
+    // SAFETY: the panel's own window handle.
+    panel.hwnd().is_ok_and(|hwnd| !unsafe { windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(hwnd) }.as_bool())
 }
 
 /// The file there while it is pinned (docs/desktop.md#置顶).

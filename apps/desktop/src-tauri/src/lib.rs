@@ -426,7 +426,11 @@ pub fn run() {
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
-                WindowEvent::Focused(true) => local::focused(window.app_handle()),
+                WindowEvent::Focused(true) => {
+                    #[cfg(not(target_os = "linux"))]
+                    panel::focused(window);
+                    local::focused(window.app_handle());
+                }
                 #[cfg(windows)]
                 WindowEvent::Resized(_) => {
                     if let Err(e) = seen::tell(&webview(window)) {

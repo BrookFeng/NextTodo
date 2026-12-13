@@ -382,8 +382,8 @@ fn placement(app: &AppHandle, widgets: &[Widget]) -> Frame {
         .unwrap_or_else(|| corner(app, SIZE, 0))
 }
 
-/// The NSWindow of a widget, or of the reminder card, found among the app's, on the main thread; none once it
-/// has closed. Tao has no setting for what it is asked here.
+/// The NSWindow of a window of the app's, found among them, on the main thread; none once it has closed.
+/// Tao has no setting for what it is asked here.
 #[cfg(target_os = "macos")]
 pub(crate) fn ns_window(widget: &tauri::WebviewWindow) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     let ns = widget.ns_window().ok()?;
