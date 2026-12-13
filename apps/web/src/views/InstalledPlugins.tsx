@@ -311,7 +311,11 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <h2 className="group-title">{tr("关于")}</h2>
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
-        <Info label={tr("来源")} value={github ? tr("GitHub · {{repo}}", { repo: id }) : tr("本地文件")} />
+        {github ? (
+          <Link href={`https://github.com/${id}`} label={tr("来源")} value={tr("GitHub · {{repo}}", { repo: id })} />
+        ) : (
+          <Info label={tr("来源")} value={tr("本地文件")} />
+        )}
         {k.release?.published_at !== undefined && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
         <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
         {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
@@ -362,10 +366,13 @@ export function InstalledPage({ id }: { id: PluginId }) {
 }
 
 /** A row opening `href` in the system's browser. */
-function Link({ href, label }: { href: string; label: string }) {
+function Link({ href, label, value }: { href: string; label: string; value?: string }) {
   return (
     <a className="row" href={href} target="_blank" rel="noreferrer">
-      <div className="row-inner">{label}</div>
+      <div className="row-inner">
+        <span>{label}</span>
+        {value && <span className="row-value">{value}</span>}
+      </div>
     </a>
   );
 }
@@ -654,7 +661,9 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
         {checked.release && (
           <>
             <br />
-            {tr("来自 GitHub：{{repo}}", { repo: checked.plugin })}
+            <a href={`https://github.com/${checked.plugin}`} target="_blank" rel="noreferrer">
+              {tr("来自 GitHub：{{repo}}", { repo: checked.plugin })}
+            </a>
           </>
         )}
       </p>
