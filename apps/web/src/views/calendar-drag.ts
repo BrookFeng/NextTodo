@@ -194,8 +194,10 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         const now = latest.current.can(s.task.id);
         if (!drop || !s.on || !now || moved(now, s.task)) return;
         const day = s.by && now.due ? shifted(now.due.date, s.by, s.on.dataset.day!) : s.on.dataset.day!;
-        if (s.slot === undefined) return latest.current.drop(now, day, "allday" in s.on.dataset ? null : undefined);
-        latest.current.drop(now, day, timeAt(s.at(s.slot)));
+        const at = s.slot !== undefined ? timeAt(s.at(s.slot)) : "allday" in s.on.dataset ? null : undefined;
+        // Put back where it was, it stays as it is: one due some days after its prerequisites, too.
+        if (day === now.due?.date && (at === undefined || (at ?? undefined) === now.due.time)) return;
+        latest.current.drop(now, day, at);
       },
     });
 

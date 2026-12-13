@@ -1,8 +1,8 @@
-// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page or on what is done, then
-// completed, reopened, chained, moved, assigned or deleted together, as one change that one undo takes
-// back.
+// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or on what is done,
+// then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
+// change that one undo takes back.
 
-import { Check as CheckIcon, FolderInput, Link, type LucideIcon, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, Ellipsis, FolderInput, Link, ListChecks, type LucideIcon, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
@@ -16,11 +16,14 @@ import { isoDate } from "../domain/dates";
 import { lastTime, occurrence } from "../domain/repeat";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
+import { useNow } from "../ui/hooks";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
 import { useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
+import { dayLabel, pastUntil, rescheduled, sameDue, useDays } from "./reschedule";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
 import { tr } from "../i18n";
@@ -29,12 +32,15 @@ import { playDone } from "../ui/sounds";
 const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 
 
-/** A page batch operations are on: a folder's (`null` for the root), or what is done. */
-type Place = FolderId | null | "done";
+/** A page batch operations are on: a folder's (`null` for the root), “接下来”, or what is done. */
+type Place = FolderId | null | "next" | "done";
 
+/** As the pages are routed: a page batch operations start on that is neither what is done nor a folder's
+ * is “接下来”, as is the calendar's address while the calendar is off. */
 function placeAt(location: string): Place {
   if (location === "/done") return "done";
-  return location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  if (location === "/folders") return null;
+  return location.match(/^\/folders\/([^/]+)$/)?.[1] ?? "next";
 }
 
 interface Chosen {
@@ -66,12 +72,13 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   // Leaving the page ends it, and so does the folder's being shared with the user only to view from now on.
   const { store } = useSession();
   const place = chosen && placeAt(chosen.at);
-  const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && !store.getView().board.editable(place));
+  const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && place !== "next" && !store.getView().board.editable(place));
   if (chosen && (chosen.at !== location || viewing)) setChosen(null);
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {
-    // Chosen in the list, with no task open.
-    if (view !== "list") setView("list");
+    // Chosen in the list, with no task open; the view kept for folders isn't “接下来”'s to change.
+    const place = placeAt(location);
+    if (place !== "next" && place !== "done" && view !== "list") setView("list");
     if (selected) close();
     setChosen({ at: location, ids: new Set(first ? [first] : []), anchor: first ?? null });
   };
@@ -107,6 +114,17 @@ export function useChoice() {
         return { ...c, ids, anchor: id };
       });
     },
+    /** Chooses all of `ids`, a group of them, or lets them go if all are. */
+    group(ids: TaskId[]) {
+      setChosen((c) => {
+        if (!c) return c;
+        const all = ids.every((id) => c.ids.has(id));
+        const chosen = new Set(c.ids);
+        for (const id of ids) if (all) chosen.delete(id);
+        else chosen.add(id);
+        return { ...c, ids: chosen };
+      });
+    },
   };
 }
 
@@ -127,18 +145,12 @@ export function useBatch() {
   };
 }
 
-interface BatchAction {
-  icon: LucideIcon;
-  label: string;
-  danger?: boolean;
-  /** How many have to be chosen for it, one if not said. */
-  least?: number;
-  run(): void;
-}
+/** Something to do, or a menu of things to. */
+type BatchAction = { icon: LucideIcon; label: string; danger?: boolean; disabled: boolean } & ({ run(): void; items?: never } | { items: MenuItem[]; run?: never });
 
 /** What can be done to the tasks chosen on `place`, each asked first; and the panel to pick a folder
  * or people in. Done, the batch ends. */
-function useBatchActions(place: Place, chosen: Task[], end: () => void): { actions: BatchAction[]; panel: ReactNode } {
+function useBatchActions(place: Place, chosen: Task[], end: () => void): { actions: BatchAction[]; remove(): void; panel: ReactNode } {
   const { store } = useSession();
   const commit = useCommit();
   const undo = useUndo();
@@ -146,7 +158,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const marking = useMarking();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
-  const [tagging, setTagging] = useState(false);
+  // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
+  const [tagging, setTagging] = useState<Task[] | null>(null);
   const [tagged, setTagged] = useState(false);
   const board = () => store.getView().board;
   const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
@@ -155,7 +168,9 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const still = (tasks: Task[]) =>
     tasks.flatMap((was) => {
       const t = board().task(was.id);
-      return t && (place === "done" ? t.done_at !== null : t.folder_id === was.folder_id && board().inSubtree(t.folder_id, place)) ? [t] : [];
+      if (!t) return [];
+      const here = place === "done" ? t.done_at !== null : t.folder_id === was.folder_id && (place === "next" ? board().editable(t.folder_id) : board().inSubtree(t.folder_id, place));
+      return here ? [t] : [];
     });
   /** Says what was done, with the undo, and ends the batch. */
   const done = (r: { id: MutationId }, text: string) => {
@@ -213,6 +228,26 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, tr("已恢复 {{count}} 项", { count: going.length }));
   };
 
+  const open = chosen.filter((t) => t.done_at === null);
+  /** To `date`, each as one alone is (docs/ui.md#事项菜单), but those repeating until before it. */
+  const reschedule = (date: string) => {
+    if (!fits(open.length)) return;
+    const was = new Map(open.map((t) => [t.id, t]));
+    const going = still(open).filter((t) => t.done_at === null && sameDue(t, was.get(t.id)!));
+    const late = going.filter((t) => pastUntil(t, date)).length;
+    const ops = going.flatMap((t) => (pastUntil(t, date) ? [] : (rescheduled(board(), t, date) ?? [])));
+    const text = [ops.length > 0 && tr("已将 {{count}} 项移到 {{when}}", { count: ops.length, when: dayLabel(date) }), late > 0 && tr("{{count}} 项重复到早于这天，未改", { count: late })].filter(Boolean).join(tr("，"));
+    if (!ops.length) {
+      if (late) snack(text);
+      return end();
+    }
+    const r = commit(ops);
+    if (r) done(r, text);
+  };
+  // The day each is due already, if one.
+  const dues = new Set(open.map((t) => t.due?.date));
+  const days = useDays(isoDate(useNow()), reschedule, dues.size === 1 ? [...dues][0] : undefined);
+
   /** The links `tasks` lack to be one after another, in the order given. */
   const links = (tasks: Task[]) => tasks.slice(1).flatMap((t, i): Op[] => (board().before(t).some((p) => p.id === tasks[i].id) ? [] : [{ op: "dep.add", before: tasks[i].id, after: t.id }]));
 
@@ -230,16 +265,19 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const move = (folder: FolderId | null) => {
-    if (!chosen.length || !fits(chosen.length)) return;
+    // Those there already keep their place.
+    const going = chosen.filter((t) => t.folder_id !== folder);
+    if (!going.length) return end();
+    if (!fits(going.length)) return;
     // Last there, in the order they were listed.
     const keys = lastKeys(
       board()
         .contents(folder)
         .map((t) => t.sort_key),
-      chosen.length,
+      going.length,
     );
-    const r = commit(chosen.map((t, i): Op => ({ op: "task.update", id: t.id, folder_id: folder, sort_key: keys[i] })));
-    if (r) done(r, tr("已将 {{count}} 项移至“{{v1}}”{{v2}}", { count: chosen.length, v1: board().folderName(folder), v2: lost(r.effects) }));
+    const r = commit(going.map((t, i): Op => ({ op: "task.update", id: t.id, folder_id: folder, sort_key: keys[i] })));
+    if (r) done(r, tr("已将 {{count}} 项移至“{{v1}}”{{v2}}", { count: going.length, v1: board().folderName(folder), v2: lost(r.effects) }));
   };
 
   /** Makes `users` the assignees of each, in place of those it had. */
@@ -258,7 +296,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
 
   /** Puts tag `name` on each, or takes it off each, at once: the panel stays open for more. */
   const tag = (name: Tag, on: boolean) => {
-    const going = still(chosen).filter((t) => !!t.tags?.includes(name) !== on);
+    const going = still(tagging ?? []).filter((t) => !!t.tags?.includes(name) !== on);
     if (!fits(going.length)) return false;
     const r = going.length > 0 && commit(going.map((t): Op => ({ op: "task.update", id: t.id, ...(on ? { tag: [name] } : { untag: [name] }) })));
     if (!r) return false;
@@ -277,24 +315,39 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, tr("已删除 {{count}} 项", { count: going.length }));
   };
 
-  const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), run: reopen };
-  const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, run: remove };
-  if (place === "done") return { actions: [reopening, deleting], panel: null };
-  const allDone = chosen.length > 0 && chosen.every((t) => t.done_at !== null);
-  const shared = board().sharedRoot(place);
+  const none = chosen.length === 0;
+  const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), disabled: none, run: reopen };
+  const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, disabled: none, run: remove };
+  if (place === "done") return { actions: [reopening, deleting], remove, panel: null };
+  const allDone = !none && open.length === 0;
+  // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
+  // to where they all are.
+  const shared = place !== "next" && board().sharedRoot(place);
+  const from = new Set(chosen.map((t) => t.folder_id));
+  const current = place !== "next" ? place : from.size === 1 ? [...from][0] : undefined;
   return {
     actions: [
-      allDone ? reopening : { icon: CheckIcon, label: tr("完成"), run: complete },
-      { icon: Link, label: tr("串联"), least: 2, run: chain },
-      { icon: FolderInput, label: tr("移动到"), run: () => setMoving(true) },
-      { icon: TagIcon, label: tr("标签"), run: () => setTagging(true) },
-      ...(shared ? [{ icon: Users, label: tr("负责人"), run: () => setAssigning(true) }] : []),
+      allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: none, run: complete },
+      { icon: CalendarArrowRight, label: tr("改期"), disabled: open.length === 0, items: days.items },
+      { icon: FolderInput, label: tr("移动到"), disabled: none, run: () => setMoving(true) },
       deleting,
+      {
+        icon: Ellipsis,
+        label: tr("更多"),
+        disabled: none,
+        items: [
+          { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
+          { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
+          ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),
+        ],
+      },
     ],
+    remove,
     panel: (
       <>
-        {moving && <FolderPicker mode="move" current={place} onPick={move} onClose={() => setMoving(false)} />}
-        {tagging && <TagPicker tasks={chosen} onTag={tag} onClose={() => (setTagging(false), tagged && end())} />}
+        {days.dialog}
+        {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
+        {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}
@@ -307,6 +360,18 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       </>
     ),
   };
+}
+
+/** The button in a page's title row that starts choosing there. */
+export function BatchButton() {
+  const batch = useBatch();
+  return (
+    <Tip label={tr("批量操作")}>
+      <button className="icon-btn" onClick={() => batch.start()}>
+        <Icon of={ListChecks} />
+      </button>
+    </Tip>
+  );
 }
 
 /** The title while choosing. */
@@ -337,14 +402,26 @@ export function BatchBar() {
   return (
     <>
       <nav className="tabbar batch-bar" style={{ gridTemplateColumns: `repeat(${actions.length}, 1fr)` }}>
-        {actions.map((a) => (
-          <button key={a.label} className={`tab${a.danger ? " danger" : ""}`} disabled={batch.tasks.length < (a.least ?? 1)} onClick={a.run}>
-            <span className="tab-ic">
-              <Icon of={a.icon} size={22} />
-            </span>
-            <span className="tab-label">{a.label}</span>
-          </button>
-        ))}
+        {actions.map((a) => {
+          const body = (
+            <>
+              <span className="tab-ic">
+                <Icon of={a.icon} size={22} />
+              </span>
+              <span className="tab-label">{a.label}</span>
+            </>
+          );
+          const className = `tab${a.danger ? " danger" : ""}`;
+          return a.items ? (
+            <MenuButton key={a.label} className={className} items={a.items} disabled={a.disabled}>
+              {body}
+            </MenuButton>
+          ) : (
+            <button key={a.label} className={className} disabled={a.disabled} onClick={a.run}>
+              {body}
+            </button>
+          );
+        })}
       </nav>
       {panel}
     </>
@@ -355,8 +432,7 @@ export function BatchBar() {
  * the keys for them. */
 export function BatchTools() {
   const batch = useBatch();
-  const { actions, panel } = useBatchActions(batch.place!, batch.tasks, batch.end);
-  const remove = actions.find((a) => a.danger)!.run;
+  const { actions, remove, panel } = useBatchActions(batch.place!, batch.tasks, batch.end);
   const { toggleAll, end, all, tasks } = batch;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -378,12 +454,24 @@ export function BatchTools() {
       <button className="text-btn" onClick={toggleAll}>
         {all ? tr("全不选") : tr("全选")}
       </button>
-      {actions.map((a) => (
-        <button key={a.label} className={`tonal-btn${a.danger ? " danger-text" : ""}`} disabled={tasks.length < (a.least ?? 1)} onClick={a.run}>
-          <Icon of={a.icon} size={18} />
-          {a.label}
-        </button>
-      ))}
+      {actions.map((a) => {
+        const body = (
+          <>
+            <Icon of={a.icon} size={18} />
+            {a.label}
+          </>
+        );
+        const className = `tonal-btn${a.danger ? " danger-text" : ""}`;
+        return a.items ? (
+          <MenuButton key={a.label} className={className} items={a.items} disabled={a.disabled}>
+            {body}
+          </MenuButton>
+        ) : (
+          <button key={a.label} className={className} disabled={a.disabled} onClick={a.run}>
+            {body}
+          </button>
+        );
+      })}
       <button className="text-btn" onClick={end}>
         {tr("退出", { context: "batch" })}
       </button>

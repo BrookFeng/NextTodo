@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -21,7 +21,7 @@ import { useWide } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Icon, Inbound, Outbound } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
-import { ContextMenu, type MenuItem } from "../ui/menu";
+import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
 import { useKept } from "../kept";
 import { useChoice } from "./batch";
 import { nearest, useRowDrag } from "./drag";
@@ -29,6 +29,7 @@ import { FolderContextMenu } from "./FolderMenu";
 import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
+import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
@@ -51,6 +52,8 @@ export interface RowActions {
   /** Gives it up (docs/design.md#放弃). */
   drop(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
+  /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
+  reschedule(t: Task, date: string, time?: string | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */
   copy(t: Task): void;
   remove(t: Task): void;
@@ -207,9 +210,19 @@ export function TaskRow({
   const inner = useRef<HTMLDivElement>(null);
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  const act = (a: SwipeAction | null) => a && (() => (a === "done" ? actions.toggle(t) : actions.remove(t)));
+  const { menu, days, move, picker } = useTaskMenu(t, now, actions, { selected, path });
+  // A menu a swipe opened: the days to move it to, or all of it.
+  const [held, setHeld] = useState<"days" | "menu" | null>(null);
+  const shownMenu = held === "days" ? days : held === "menu" ? menu : null;
+  const act = (a: SwipeAction | null) => {
+    if (a === "done") return () => actions.toggle(t);
+    if (a === "delete") return () => actions.remove(t);
+    if (a === "reschedule") return days && (() => setHeld("days"));
+    if (a === "move") return move;
+    if (a === "more") return () => setHeld("menu");
+    return null;
+  };
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const { menu, picker } = useTaskMenu(t, now, actions, { selected, path });
   const cls = ["row", "task", status, theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
@@ -241,6 +254,7 @@ export function TaskRow({
             <span className={right ?? undefined}>{right && <SwipeLabel action={right} />}</span>
             <span className={left ?? undefined}>{left && <SwipeLabel action={left} />}</span>
           </div>
+          {shownMenu && <OpenMenu items={shownMenu} onClose={() => setHeld(null)} />}
           <div className="row-inner" ref={inner}>
             <Check
               status={status}
@@ -266,7 +280,7 @@ export function TaskRow({
             {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
             {/* After the avatars, for the times of a day to line up. */}
             {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
-            {chain && (
+            {chain && !choosing && (
               <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
                 <button
                   type="button"
@@ -330,56 +344,69 @@ export function Occurrence({
   );
 }
 
-/** A task's right-click menu, and the folder picker its 移动到… opens: “打开” unless it is `selected`,
- * “在文件夹中显示” in lists that show the `path`; only those where the user can only view it. */
+/** A task's menu (docs/ui.md#事项菜单), which a right click opens, and a swipe set to: “打开” unless it is
+ * `selected`, “在文件夹中显示” in lists that show the `path`; only those where the user can only view it.
+ * With its page of the `days` to move it to, those not done; `move` opening the folder picker; and the
+ * dialogs they open. */
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path }: { selected?: boolean; path?: boolean }) {
   const { board } = useView();
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
+  const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
   const seeing: MenuItem[] = [
     ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in a desktop widget, which keeps to its own view.
     ...(path && !inWidget ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], picker: plugins.dialog };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], days: null, move: null, picker: plugins.dialog };
+  const open = t.done_at === null;
+  const move = () => setMoving(true);
   const menu: MenuItem[] = [
+    open ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) } : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
+    ...(open ? [{ row: true, icon: CalendarArrowRight, label: tr("改期"), items: dates.items }] : []),
+    { row: true, icon: FolderInput, label: tr("移动"), onSelect: move },
+    { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
-    t.done_at === null ? { icon: CheckIcon, label: tr("标为完成"), onSelect: () => actions.toggle(t) } : { icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
     ...(skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(t.done_at === null ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
-    { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
+    ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
-    { icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...plugins.items,
   ];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
+      {dates.dialog}
       {plugins.dialog}
     </>
   );
-  return { menu, picker };
+  return { menu, days: open ? dates.items : null, move, picker };
 }
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
  * swiped by mistake (docs/ui.md#交互细节). */
-export type SwipeAction = "done" | "delete";
+export const SWIPE_ACTIONS = ["done", "reschedule", "move", "more", "delete"] as const;
+export type SwipeAction = (typeof SWIPE_ACTIONS)[number];
 export function useSwipeAction(side: "left" | "right"): [SwipeAction | null, (a: SwipeAction | null) => void] {
   const [kept, keep] = useKept(side === "left" ? "nexttodo.swipeLeft" : "nexttodo.swipeRight");
-  return [kept === "done" || kept === "delete" ? kept : null, (a) => keep(a ?? "none")];
+  return [SWIPE_ACTIONS.find((a) => a === kept) ?? null, (a) => keep(a ?? "none")];
 }
 
+/** Each swipe's icon and name, as under the row swiped and in the settings. */
+export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
+  done: [CheckIcon, tr("完成")],
+  reschedule: [CalendarArrowRight, tr("改期")],
+  move: [FolderInput, tr("移动到")],
+  more: [Ellipsis, tr("更多")],
+  delete: [Trash2, tr("删除")],
+};
+
 function SwipeLabel({ action }: { action: SwipeAction }) {
-  return action === "done" ? (
+  const [icon, label] = SWIPES[action];
+  return (
     <>
-      <Icon of={CheckIcon} size={18} />
-      {tr("完成")}
-    </>
-  ) : (
-    <>
-      <Icon of={Trash2} size={18} />
-      {tr("删除")}
+      <Icon of={icon} size={18} />
+      {label}
     </>
   );
 }

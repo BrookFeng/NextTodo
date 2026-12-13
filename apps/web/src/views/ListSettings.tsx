@@ -16,7 +16,7 @@ import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { CLIPBOARD_OFFERS, offersClipboard } from "./clipboard-offers";
 import { FolderPicker } from "./pickers";
-import { type SwipeAction, useSwipeAction } from "./rows";
+import { SWIPES, SWIPE_ACTIONS, type SwipeAction, useSwipeAction } from "./rows";
 import { tr } from "../i18n";
 
 /** How the lists keep what is done and what one marked done sounds like, where quick add puts a task and where new tasks go in a list, whether
@@ -113,24 +113,13 @@ function Swipes() {
 function SwipeRow({ side, name }: { side: "left" | "right"; name: string }) {
   const [action, setAction] = useSwipeAction(side);
   return (
-    <div className="row">
-      <div className="row-inner controls">
-        {name}
-        <span className="row-value">
-          <Seg<SwipeAction | "none">
-            small
-            label={tr("{{name}}事项", { name })}
-            items={[
-              ["none", tr("无")],
-              ["done", tr("完成")],
-              ["delete", tr("删除")],
-            ]}
-            value={action ?? "none"}
-            onChange={(to) => setAction(to === "none" ? null : to)}
-          />
-        </span>
-      </div>
-    </div>
+    <Select<SwipeAction | "none">
+      look="row"
+      label={name}
+      items={[["none", tr("无")], ...SWIPE_ACTIONS.map((a): [SwipeAction, string] => [a, SWIPES[a][1]])]}
+      value={action ?? "none"}
+      onChange={(to) => setAction(to === "none" ? null : to)}
+    />
   );
 }
 

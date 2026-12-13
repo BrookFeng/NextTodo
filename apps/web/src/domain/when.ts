@@ -80,7 +80,7 @@ function num(s: string): number {
 const plus = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
 
 /** The day of the week `wd` still to come, today the first; the following week's if `next`. */
-function weekday(today: Date, wd: number, next: boolean, weekStart: WeekStart) {
+export function weekday(today: Date, wd: number, next: boolean, weekStart: WeekStart) {
   if (!next) return plus(today, (wd - today.getDay() + 7) % 7);
   const first = weekStart === "sunday" ? 0 : 1;
   const following = plus(today, 7 - ((today.getDay() - first + 7) % 7));

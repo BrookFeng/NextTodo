@@ -1,6 +1,6 @@
 // The phone layout: one page at a time with a tab bar, details in a bottom sheet.
 
-import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, ListChecks, Puzzle, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, Puzzle, Search } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
@@ -16,13 +16,13 @@ import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { NextTodo } from "../mobile";
 import { BackgroundTip } from "./Background";
-import { BatchBar, BatchHead, useBatch } from "./batch";
+import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
 import { CalendarBody, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults, useShownView } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
@@ -242,11 +242,12 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const listed = useFilter(board, "next");
   const connection = useConnection();
   const [, navigate] = useLocation();
+  const batch = useBatch();
   return (
-    <Screen title={tr("接下来")} anim={anim} after={<QuickAdd floats />}>
+    <Screen title={tr("接下来")} anim={anim} choosing={batch.on} after={!batch.on && <QuickAdd floats />}>
       <div className="hero">
         <h1 className="large-title">{tr("接下来")}</h1>
-        <span className="hero-actions">
+        {!batch.on && <span className="hero-actions">
           <Tip label={tr("搜索")}>
             <button className="icon-btn" onClick={() => navigate("/folders?search")}>
               <Icon of={Search} />
@@ -254,12 +255,13 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
           </Tip>
           <FilterButton page="next" />
           <ByFolderButton />
+          <NextBatchButton />
           <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
               <Icon of={History} />
             </button>
           </Tip>
-        </span>
+        </span>}
       </div>
       <p className="subtitle">
         {tr("{{v1}}，{{count}} 项可做", { v1: formatToday(now), count: readyIn(board, listed).length })}
@@ -304,13 +306,7 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
     <Screen title={tr("已完成")} nav={<Back to="/" label={tr("接下来")} />} anim={anim} choosing={batch.on}>
       <div className="hero">
         <h1 className="large-title">{tr("已完成")}</h1>
-        {any && !batch.on && (
-          <Tip label={tr("批量操作")}>
-            <button className="icon-btn" onClick={() => batch.start()}>
-              <Icon of={ListChecks} />
-            </button>
-          </Tip>
-        )}
+        {any && !batch.on && <BatchButton />}
       </div>
       <DoneBody now={now} />
     </Screen>

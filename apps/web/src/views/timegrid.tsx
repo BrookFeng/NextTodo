@@ -316,7 +316,8 @@ function fitTitle(span: HTMLSpanElement) {
 
 /** The task's menu around `children`, on a right click. */
 function TaskMenu({ block, now, actions, children }: { block: Block; now: Date; actions: RowActions; children: React.ReactElement }) {
-  const { menu, picker } = useTaskMenu(block.task, now, actions, { path: true });
+  const { selected } = useSelection();
+  const { menu, picker } = useTaskMenu(block.task, now, actions, { selected: selected === block.task.id, path: true });
   return (
     <>
       <ContextMenu items={menu}>{children}</ContextMenu>

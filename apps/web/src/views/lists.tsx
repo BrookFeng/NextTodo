@@ -16,14 +16,14 @@ import { widgetLabel } from "../desktop";
 import { useKept } from "../kept";
 import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
-import { Select, Seg } from "../ui/controls";
+import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
-import { useListed } from "./batch";
+import { BatchButton, useChoice, useListed } from "./batch";
 import { Chain, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
@@ -68,6 +68,13 @@ export function ByFolderButton() {
   );
 }
 
+/** “接下来”'s 批量操作, when there is something to choose. */
+export function NextBatchButton() {
+  const { board } = useView();
+  const filter = useFilter(board, "next");
+  return readyIn(board, filter).length > 0 && <BatchButton />;
+}
+
 /** `tasks`, in their order, by folder: in the order of the folder tree, those others share with the user
  * last. */
 function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, Task[]][] {
@@ -87,7 +94,9 @@ export function NextBody({ now }: { now: Date }) {
   // In a desktop widget, by when they are due too.
   const within = useWithin(board.me);
   const ready = readyIn(board, filter).filter(madeWithin(board, within, now));
-  const lingering = [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
+  // Not while tasks are being chosen, which those done are not among.
+  const choice = useChoice();
+  const lingering = choice.on ? [] : [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by.
   const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.get(t.id));
@@ -102,6 +111,8 @@ export function NextBody({ now }: { now: Date }) {
   const groups = byFolder
     ? inFolders(board, listed)
     : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0);
+  // Chosen all, or a group at once (docs/ui/batch.md), as unfolded.
+  useListed(groups.flatMap(([g, , , tasks]) => (closed.has(g) ? [] : tasks)));
   // Every job not done yet, wherever it was submitted.
   const jobs = board.snapshot.ai_jobs;
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
@@ -132,7 +143,11 @@ export function NextBody({ now }: { now: Date }) {
         const open = !closed.has(g);
         return (
           <section key={g}>
-            <FoldTitle label={label} className={cls} open={open} folded={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+            {choice.on ? (
+              <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => setGroupClosed(board.me, g, false)} />
+            ) : (
+              <FoldTitle label={label} className={cls} open={open} folded={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+            )}
             <Fold open={open}>
               <div className="group">
                 {tasks.map((t) => {
@@ -147,6 +162,8 @@ export function NextBody({ now }: { now: Date }) {
                         path
                         underFolder={byFolder}
                         step
+                        // Not in a desktop widget, which keeps to its view; nor one done a moment ago, lingering.
+                        batchable={widgetLabel === null && t.done_at === null}
                         dueBy={by(t)}
                         leaving={leaving.has(t.id) && t.done_at !== null}
                         selected={selected === t.id}
@@ -154,7 +171,7 @@ export function NextBody({ now }: { now: Date }) {
                         actions={actions}
                       />
                       <Fold open={unfolded}>
-                        <Chain task={t} board={board} now={now} selected={selected} actions={actions} />
+                        <Chain task={t} board={board} now={now} selected={selected} actions={actions} off={choice.on} />
                       </Fold>
                     </Fragment>
                   );
@@ -165,6 +182,26 @@ export function NextBody({ now }: { now: Date }) {
         );
       })}
     </>
+  );
+}
+
+/** A group's title while tasks are being chosen: choosing all of its `tasks`, unfolded first, or letting
+ * them go. */
+function GroupChoice({ label, className, tasks, open, onOpen }: { label: string; className: string; tasks: Task[]; open: boolean; onOpen(): void }) {
+  const choice = useChoice();
+  const ids = tasks.map((t) => t.id);
+  const chosen = ids.filter((id) => choice.has(id)).length;
+  const choose = () => {
+    if (!open) onOpen();
+    choice.group(ids);
+  };
+  return (
+    <h2 className={`group-title ${className}`}>
+      <button className="fold-title" aria-pressed={chosen === ids.length} onClick={choose}>
+        {label}
+        <Box checked={chosen === ids.length ? true : chosen > 0 && "mixed"} />
+      </button>
+    </h2>
   );
 }
 

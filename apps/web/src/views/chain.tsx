@@ -39,8 +39,9 @@ export function useChains(board: Board) {
   return { open: new Set(parse(kept)), toggle };
 }
 
-/** The open tasks after `task`, the rail going on from its circle in the row above. */
-export function Chain({ task: t, board, now, selected, actions }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions }) {
+/** The open tasks after `task`, the rail going on from its circle in the row above; `off` while tasks are
+ * being chosen, which these are not among. */
+export function Chain({ task: t, board, now, selected, actions, off }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions; off: boolean }) {
   const [all, setAll] = useState(false);
   const wide = useWide();
   const color = useTaskColor();
@@ -65,7 +66,7 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
     return null;
   };
   return (
-    <div className="chain" style={{ "--gutter": `${rail.gutter}px` }}>
+    <div className="chain" inert={off} style={{ "--gutter": `${rail.gutter}px` }}>
       <svg className="rail" width={rail.gutter} height={shown.length * item}>
         {layout ? (
           layout.paths.map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)

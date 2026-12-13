@@ -145,7 +145,7 @@ export function Panel() {
   return (
     <>
       {/* One element as the page changes under a sheet, which covers it (ui/Sheet.tsx). */}
-      <div className="panel-body">
+      <div className={`panel-body${batch.on ? " choosing" : ""}`}>
         <header className="panel-head" data-tauri-drag-region={inWidget ? "deep" : undefined}>
           {batch.on ? (
             <BatchHead />

@@ -145,6 +145,18 @@
 .menu-item.noted { color: var(--on-surface-variant); }
 .menu-note { font-size: 12px; }
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }
+.menu-hint { margin-left: auto; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); }
+.menu-hint + .tick { margin-left: 8px; }
+.menu .tick.more { color: var(--outline); }
+/* The row of icons at the top (docs/ui.md#其他): each its share of the width, its label under it. */
+.menu-row { display: flex; gap: 2px; }
+.menu-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 60px; padding: 0 4px; border-radius: 10px; font-size: 12px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
+.menu-tile[data-highlighted] { background: var(--press); }
+.menu-tile.danger-text { color: var(--error); }
+.menu-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-item[data-disabled] { color: var(--outline); cursor: default; }
+/* Where a menu opened by a swipe hangs from: the row's end, below it. */
+.menu-anchor { position: absolute; right: 16px; bottom: 0; }
 .menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: 400; }
 .menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which
@@ -154,6 +166,9 @@
   .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
   .menu-item :is(svg, .plugin-icon) { width: 16px; height: 16px; }
   .menu-line { margin: 4px 10px; }
+  .menu-tile { height: 48px; gap: 3px; border-radius: 8px; }
+  .menu-tile svg { width: 18px; height: 18px; }
+  .menu-hint { font-size: 12px; }
   .menu.suggest .menu-item { padding-block: 6px; }
   .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }

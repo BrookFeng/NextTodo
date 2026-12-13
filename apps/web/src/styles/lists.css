@@ -18,9 +18,10 @@
 .row.selected > .row-inner { background: var(--secondary-container); }
 /* Batch operations: the box on the right, the row tinted once chosen; what cannot be chosen fades. */
 .row.chosen > .row-inner { background: var(--secondary-container); }
-.folder-row, .row.job, .add-row, .rail-note { transition: opacity .2s; }
-.choosing .folder-row, .choosing .row.job, .choosing .add-row, .choosing .rail-note { opacity: .4; pointer-events: none; }
-.row.task .box { width: 20px; height: 20px; animation: box-in .2s var(--ease); }
+.folder-row, .row.job, .add-row, .rail-note, .chain { transition: opacity .2s; }
+.choosing .folder-row, .choosing .row.job, .choosing .add-row, .choosing .rail-note, .choosing .chain { opacity: .4; pointer-events: none; }
+.row.task .box, .group-title .box { width: 20px; height: 20px; animation: box-in .2s var(--ease); }
+.group-title .box { margin-left: auto; }
 @keyframes box-in { from { transform: scale(.5); opacity: 0; } }
 .row-value { margin-left: auto; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 /* After .row-value, which it greys. */
@@ -36,6 +37,8 @@
 .row.swiping .swipe-bg { color: var(--on-primary); }
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }
+.row.swiping .swipe-bg .reschedule { background: var(--warn); }
+.row.swiping .swipe-bg :is(.move, .more) { background: var(--outline); }
 .row.swiping .row-inner { transition: none; }
 :root[data-scheme="dark"] .row.swiping .swipe-bg { color: var(--surface); }
 

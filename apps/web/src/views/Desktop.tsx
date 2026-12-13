@@ -1,7 +1,7 @@
 // The desktop layout: folders on the left, which can be folded away, the list in the middle, and the
 // open task's details on the right.
 
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, ListChecks, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
@@ -15,7 +15,7 @@ import { useNow, useThreeColumns } from "../ui/hooks";
 import { AddedBody, addedAt } from "./added";
 import { Icon } from "../ui/icons";
 import { inSelection } from "../ui/menu";
-import { BatchTools, batchTitle, useBatch } from "./batch";
+import { BatchButton, BatchTools, batchTitle, useBatch } from "./batch";
 import { useColumns } from "./columns";
 import { Crumbs } from "./crumbs";
 import { Detail } from "./Detail";
@@ -23,7 +23,7 @@ import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults, useShownView } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
@@ -139,15 +139,20 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   } else if (at === "next") {
     main = (
       <Page
-        title={tr("接下来")}
+        title={batch.on ? batchTitle(batch.tasks.length) : tr("接下来")}
         crumbs={formatToday(now)}
         actions={
-          <div className="head-actions">
-            <FilterButton page="next" />
-            <ByFolderButton />
-          </div>
+          batch.on ? (
+            <BatchTools />
+          ) : (
+            <div className="head-actions">
+              <FilterButton page="next" />
+              <ByFolderButton />
+              <NextBatchButton />
+            </div>
+          )
         }
-        add={<QuickAdd key="next" />}
+        add={!batch.on && <QuickAdd key="next" />}
       >
         <NextBody now={now} />
       </Page>
@@ -162,11 +167,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     ) : (
       any && (
         <div className="head-actions">
-          <Tip label={tr("批量操作")}>
-            <button className="icon-btn" onClick={() => batch.start()}>
-              <Icon of={ListChecks} />
-            </button>
-          </Tip>
+          <BatchButton />
         </div>
       )
     );
