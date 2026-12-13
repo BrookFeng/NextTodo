@@ -148,7 +148,7 @@ export function Login({
       return signIn("pair", scanned);
     }
     setForm({ ...form, server: servers[0] ?? "", code });
-    setError({ message: tr("无法连接这台电脑，请确认手机和电脑在同一网络"), field: "server" });
+    setError({ message: tr("无法连接这台电脑，请确认手机和电脑在同一网络，且电脑的防火墙允许 NextTodo"), field: "server" });
     setBusy(false);
   };
 

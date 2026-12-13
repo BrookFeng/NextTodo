@@ -1390,7 +1390,7 @@
   "无法连接 GitHub，请检查网络后重试": "Can't reach GitHub; check your network and try again",
   "无法连接开发服务器": "Can't reach the dev server",
   "无法连接服务器，请检查网络后重试": "Can't reach the server; check your network and try again",
-  "无法连接这台电脑，请确认手机和电脑在同一网络": "Can't reach this computer; make sure the phone and computer are on the same network",
+  "无法连接这台电脑，请确认手机和电脑在同一网络，且电脑的防火墙允许 NextTodo": "Can't reach this computer; make sure the phone and computer are on the same network and the computer's firewall allows NextTodo",
   "无需修改": "Nothing to change",
   "无需权限": "No permissions",
   "无须服务器，可借网盘同步": "No server needed; can sync through a cloud drive",

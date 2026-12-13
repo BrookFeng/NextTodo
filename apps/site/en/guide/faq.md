@@ -112,6 +112,10 @@ To sync a phone and a computer only on your home network, "[Let other devices co
 
 No. Shared folders need a [server](./server), with everyone using accounts on the same one; see [Shared folders](./share).
 
+### Can the web version sync? {#web-sync}
+
+The web's local mode doesn't sync: to move to another device, use a backup file. To use the computer app's data in a browser, open the address the computer's "[Let other devices connect](./local#lan)" shows in the browser; to keep several devices in sync, use the app's [Sync through a cloud drive](./local#drive) or deploy a [server](./server).
+
 ### The computer shows several addresses: which one does the phone use? {#lan-address}
 
 Under "Let other devices connect" are the computer's addresses: the one the system goes online with first, then those of mesh networks like Tailscale and ZeroTier (Tailscale's start with `100.`).
@@ -125,6 +129,11 @@ See [Let other devices connect](./local#lan).
 ### Turning on "Let other devices connect", another program is using the port {#lan-port}
 
 The port is 7878 by default. When another program is using it as you turn this on, the app finds a free one after it and says "Port 7878 is in use; using 7879 instead". Devices connected before keep the old address and need to connect again with the new one. For a port of your choice, change it on the "Port" row.
+
+### After scanning, the phone says it can't reach the computer {#lan-firewall}
+
+- The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other.
+- The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
 
 ### On Android, with NextTodo's network access turned off, local mode won't open {#local-network}
 
@@ -206,7 +215,7 @@ HarmonyOS doesn't let sideloaded apps set alarms, and Calendar has no option to 
 
 ### Do I have to host the AI myself? {#ai-setup}
 
-No. It uses an API key you get from a provider like DeepSeek: fill it in the app's settings, and the provider charges by usage. How to get one and fill it in: see [AI](./ai).
+No, and you don't need a server either: it works in local mode too. It uses an API key you get from a provider like DeepSeek: fill it in the app's settings, and the provider charges by usage. The graph and the order of tasks are the app's own and need no AI. How to get one and fill it in: see [AI](./ai).
 
 <img src="../../../../docs/images/en/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
 
@@ -217,6 +226,10 @@ AI is a feature in the app: write a passage, and the model you set up turns it i
 ### I set up AI on the computer. Can I use it on my phone? {#ai-other-devices}
 
 Yes, depending on where "Settings → AI" keeps the setups: with "Sync to the server" (when connected to a server), they and their API keys are kept on the server, which does the organizing, and every device can use them; with "Sync to the cloud drive" (local mode syncing through a cloud drive), they go into the drive with their API keys, and every device can use them once it has read them in; with "This device only" they stay on that device, and the phone needs them filled in again. Local mode not syncing through a cloud drive has no such choice: the setups stay on that device too. "Sync to the server" needs the server to have an encryption key set, see [Server](./server#ai).
+
+### Which folder do tasks from AI add go into? {#ai-folder}
+
+Into the folder the text names ("put it under Work"). Without one, a task that clearly belongs in another folder goes there too ("send the weekly report to my boss" written at the root, with a Work folder), and when in doubt it stays in the folder picked in the add box. A folder named that doesn't exist isn't made: the task stays in the folder picked.
 
 ### It says "The model didn't return valid JSON" {#not-json}
 
@@ -237,6 +250,10 @@ From Outlook, Google Calendar and others that export .ics files, open the export
 ### Can I add tasks straight from WeChat? {#wechat}
 
 Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo", or selecting text and choosing "Add to NextTodo" in the menu, adds them too. On a Mac or Windows, copy text with a date or time in it and come back to NextTodo, and it asks whether to add it; turn this off in "Settings → Lists and adding" if you don't want it.
+
+### Can content from other apps become tasks automatically? {#from-other-apps}
+
+Yes. NextTodo has an API, a command line and MCP, which do all the app can: write a script that adds what's there, or have an agent like Claude Code read it and add the tasks, see [Connect an agent](./agent).
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 
@@ -295,11 +312,17 @@ Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every t
 
 ### Can widgets be made transparent or resized? {#widgets}
 
-Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
+Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". HarmonyOS has no opacity: its home screen puts a ground of its own under a card, so no wallpaper shows through. On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
 
 ### Can a widget be 2×2? {#widget-size}
 
 Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
+
+To keep a few countdowns in a small widget: give those tasks one tag, then place a Next widget, and in "Settings → Widgets" have it show only that tag with "Due date" set to "Days left". Then shrink it to 2×2.
+
+### Where does the Agenda widget get its events? {#agenda-widget}
+
+They're the tasks with due dates, listed by day: overdue first, then the 7 days from today. There's nothing else to add: a task due in those days shows there.
 
 ### On a vivo phone, NextTodo isn't among the "atomic widgets" {#vivo-widgets}
 
@@ -316,6 +339,14 @@ Tap "Forgot the PIN?" on the lock screen and enter the recovery code you noted w
 ### Can I see my tasks in the iPhone's calendar or Google Calendar? {#calendar-apps}
 
 Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. On Android and HarmonyOS you can also turn on "Add to system calendar" in "Settings → Plugins" to write tasks with due times into the phone's calendar, see [Writing to the system calendar](./install#android-calendar).
+
+### A NextTodo subscription in a calendar app sometimes fails to refresh {#ical-offline}
+
+The subscription comes from the server you're connected to, which must be running and reachable. In local mode it's the address of the computer's "Let other devices connect": while that computer sleeps, the app is closed or it's on another network, the calendar app can't read it, and its next refresh after that works again. The calendar app must also be on the same network as the computer.
+
+### Can important tasks be marked on the calendar? {#calendar-marks}
+
+Yes. Give them one tag (say #important), open it in "Settings → Tags" and turn on "Mark in the month view": on the day such a task is due, the tag's name shows under the date in the month view.
 
 ### Can I count on local mode's backups? {#backup}
 
