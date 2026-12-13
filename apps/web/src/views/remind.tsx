@@ -52,7 +52,8 @@ const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: 
 /** A task's reminders, of all kinds, ticked in their menu and saved at once by `update`: a row, or the
  * chip of them in the details, whose menu `chip.open` holds (`MultiSelect`); without any, the chip shows
  * only while that is open. */
-export function Reminders({ task: t, now, update, chip }: { task: Timing; now: Date; update(fields: TaskFields): void; chip?: { open: boolean; onOpenChange(open: boolean): void } }) {
+/** `text`, what the chip says, put off as it may be; as the reminders are by default. */
+export function Reminders({ task: t, now, update, text, chip }: { task: Timing; now: Date; update(fields: TaskFields): void; text?: string; chip?: { open: boolean; onOpenChange(open: boolean): void } }) {
   const { snack } = useFeedback();
   const [adding, setAdding] = useState(false);
   const timing = t.due_after ?? t.due;
@@ -100,7 +101,7 @@ export function Reminders({ task: t, now, update, chip }: { task: Timing; now: D
         <MultiSelect
           label={tr("提醒")}
           chip={chip && { icon: Bell, ...chip }}
-          text={remindersLabel(reminderLabels(t, now))}
+          text={text ?? remindersLabel(reminderLabels(t, now))}
           groups={groups}
           value={value}
           onChange={pick}

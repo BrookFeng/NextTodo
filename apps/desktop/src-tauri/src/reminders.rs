@@ -41,6 +41,9 @@ const FRESH_WAIT_LOCAL: Duration = Duration::from_secs(15);
 
 /// What has the main window's page mark a task done from the card, its page having no copy of the data.
 const COMPLETE: &str = "complete-reminder";
+/// Tells the main window's page a reminder on the card was seen or put off, for the user's other devices to
+/// follow (docs/design/dates.md#提醒).
+const HANDLED: &str = "reminder-handled";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Reminder {
@@ -53,6 +56,9 @@ pub struct Reminder {
     at: i64,
     /// The task, which a click on the reminder opens; none for a daily digest, which opens 接下来.
     task: Option<String>,
+    /// Put off elsewhere until then (docs/design/dates.md#提醒).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    until: Option<i64>,
     /// What else the card shows of the task, as the page hands it over (`DeviceReminder`): which time of
     /// it, should it repeat, whether it can be done there, what it waits for. Only passed on.
     #[serde(flatten)]
@@ -151,6 +157,9 @@ struct Cards {
 struct Snoozed {
     reminder: Reminder,
     until: i64,
+    /// Taken from the list, put off elsewhere: it goes as the list does (docs/design/dates.md#提醒).
+    #[serde(default)]
+    listed: bool,
 }
 
 struct Again {
@@ -187,6 +196,28 @@ impl Queue {
         let snoozed = std::mem::take(&mut self.cards.snoozed);
         self.cards.snoozed = snoozed.into_iter().filter_map(|s| Some(Snoozed { reminder: handed(&s.reminder)?, ..s })).collect();
         self.card = card;
+        // Put off elsewhere, as one put off here: off the card, not coming again, and not due till then. Not once
+        // that time has gone by: shown then, or set elsewhere too late to. Taken so from the list, it goes as the list
+        // does; put off here, it stays as it was, the list saying so or not (docs/design/dates.md#提醒).
+        let (put_off, reminders): (Vec<_>, Vec<_>) = reminders.into_iter().partition(|r| r.until.is_some_and(|until| until > now));
+        for r in put_off {
+            let until = r.until.expect("partitioned");
+            if self.cards.snoozed.iter().any(|s| s.reminder.is(r.task.as_deref(), r.at) && s.until == until) {
+                continue;
+            }
+            self.cards.shown.retain(|c| !(c.task == r.task && c.at <= r.at));
+            self.again.retain(|a| !(a.reminder.task == r.task && a.reminder.at <= r.at));
+            self.cards.snoozed.retain(|s| s.reminder.task != r.task);
+            self.cards.snoozed.push(Snoozed { reminder: r, until, listed: true });
+        }
+        for r in &reminders {
+            self.cards.snoozed.retain(|s| !(s.listed && s.reminder.is(r.task.as_deref(), r.at) && Some(s.until) != r.until));
+        }
+        // Before its task's put off, a reminder is past, its place taken: not missed.
+        let reminders = reminders
+            .into_iter()
+            .filter(|r| !self.cards.snoozed.iter().any(|s| s.reminder.task == r.task && s.reminder.at > r.at))
+            .collect();
         self.list = kept(&self.list, reminders, self.looked, now);
         self.handed = true;
     }
@@ -398,6 +429,7 @@ pub fn tell_started_hidden(app: &AppHandle) {
         note: None,
         at: now_ms(),
         task: None,
+        until: None,
         card: serde_json::Map::new(),
     };
     if let Err(e) = notify(app, &notice) {
@@ -549,7 +581,15 @@ fn handle(app: &AppHandle, task: Option<&str>, at: i64, then: impl FnOnce(&mut Q
 /// “知道了”: the reminder has been seen.
 #[tauri::command]
 pub fn dismiss_card(app: AppHandle, task: Option<String>, at: i64) {
-    handle(&app, task.as_deref(), at, |_, _| {});
+    handle(&app, task.as_deref(), at, |_, r| handled(&app, &r, None));
+}
+
+/// Tells the main window's page that `r`, a task's, was seen, or put off `until` then.
+fn handled(app: &AppHandle, r: &Reminder, until: Option<i64>) {
+    let Some(task) = &r.task else { return };
+    if let Err(e) = app.emit_to("main", HANDLED, serde_json::json!({ "task": task, "at": r.at, "until": until })) {
+        tracing::warn!("reminder handled on the card not told to the other devices: {e}");
+    }
 }
 
 /// Marks the reminder's task done, by the main window's page, which has the data.
@@ -562,12 +602,14 @@ pub fn complete_card(app: AppHandle, task: String, at: i64) {
     });
 }
 
-/// Puts the reminder off `minutes`, on this computer only, in place of the task's put off before.
+/// Puts the reminder off `minutes`, in place of the task's put off before.
 #[tauri::command]
 pub fn snooze_card(app: AppHandle, task: String, at: i64, minutes: u32) {
     handle(&app, Some(&task), at, |queue, reminder| {
+        let until = now_ms() + i64::from(minutes) * 60_000;
+        handled(&app, &reminder, Some(until));
         queue.cards.snoozed.retain(|s| s.reminder.task.as_deref() != Some(&task));
-        queue.cards.snoozed.push(Snoozed { reminder, until: now_ms() + i64::from(minutes) * 60_000 });
+        queue.cards.snoozed.push(Snoozed { reminder, until, listed: false });
     });
 }
 
@@ -696,7 +738,15 @@ mod tests {
     use super::*;
 
     fn reminder(task: &str, at: i64) -> Reminder {
-        Reminder { title: task.into(), body: String::new(), note: None, at, task: Some(task.into()), card: serde_json::Map::new() }
+        Reminder {
+            title: task.into(),
+            body: String::new(),
+            note: None,
+            at,
+            task: Some(task.into()),
+            until: None,
+            card: serde_json::Map::new(),
+        }
     }
 
     fn tasks(list: Vec<Reminder>) -> Vec<String> {
@@ -814,8 +864,10 @@ mod tests {
         for r in [reminder("kept", 100), reminder("done", 100), reminder("moved", 100), digest(100)] {
             queue.on_card(&r);
         }
-        queue.cards.snoozed =
-            vec![Snoozed { reminder: reminder("put-off", 100), until: 500 }, Snoozed { reminder: reminder("deleted", 100), until: 500 }];
+        queue.cards.snoozed = vec![
+            Snoozed { reminder: reminder("put-off", 100), until: 500, listed: false },
+            Snoozed { reminder: reminder("deleted", 100), until: 500, listed: false },
+        ];
         let renamed = Reminder { title: "renamed".into(), ..reminder("kept", 100) };
         let handed = vec![renamed, reminder("moved", 200), digest(100), reminder("put-off", 100)];
         queue.hand(handed.clone(), None, true, 300);
@@ -844,9 +896,82 @@ mod tests {
     #[test]
     fn a_tasks_reminder_come_takes_the_place_of_its_put_off_one() {
         let mut queue = on_card();
-        queue.cards.snoozed =
-            vec![Snoozed { reminder: reminder("a", 100), until: 500 }, Snoozed { reminder: reminder("b", 100), until: 500 }];
+        queue.cards.snoozed = vec![
+            Snoozed { reminder: reminder("a", 100), until: 500, listed: false },
+            Snoozed { reminder: reminder("b", 100), until: 500, listed: false },
+        ];
         queue.on_card(&reminder("a", 300));
         assert_eq!(queue.cards.snoozed.iter().map(|s| s.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("b")]);
+    }
+
+    #[test]
+    fn put_off_elsewhere_it_leaves_the_card_and_comes_then_but_not_once_that_has_gone_by() {
+        let mut queue = Queue { every: Some(5), ..on_card() };
+        for r in [reminder("a", 100), reminder("b", 100)] {
+            queue.on_card(&r);
+            queue.shown(&r, 0, 1000);
+        }
+        queue.cards.snoozed = vec![Snoozed { reminder: reminder("a", 100), until: 3000, listed: false }];
+        let put_off = Reminder { until: Some(5000), ..reminder("a", 100) };
+        queue.hand(vec![put_off.clone(), reminder("b", 100)], Some(5), true, 2000);
+        assert_eq!(shown(&queue), [(Some("b"), 100)]);
+        assert_eq!(queue.again.iter().map(|a| a.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("b")]);
+        assert_eq!(queue.cards.snoozed.iter().map(|s| (s.reminder.task.as_deref(), s.until)).collect::<Vec<_>>(), [(Some("a"), 5000)]);
+        // Come since, and on the card again: a list still saying so leaves it there.
+        queue.cards.snoozed.clear();
+        queue.on_card(&reminder("a", 100));
+        queue.hand(vec![put_off, reminder("b", 100)], Some(5), true, 6000);
+        assert_eq!(shown(&queue), [(Some("b"), 100), (Some("a"), 100)]);
+        assert!(queue.cards.snoozed.is_empty());
+        // Missed here, and put off elsewhere till a time gone by as well: missed all the same.
+        let mut asleep = Queue::default();
+        asleep.hand(vec![reminder("a", 100)], None, false, 50);
+        asleep.hand(vec![Reminder { until: Some(5000), ..reminder("a", 100) }], None, false, 6000);
+        assert_eq!(tasks(asleep.list), ["a"]);
+    }
+
+    fn snoozed(queue: &Queue) -> Vec<(Option<&str>, i64)> {
+        queue.cards.snoozed.iter().map(|s| (s.reminder.task.as_deref(), s.until)).collect()
+    }
+
+    #[test]
+    fn taken_from_the_list_a_put_off_goes_as_the_list_does_and_one_put_off_here_stays() {
+        let mut queue = on_card();
+        let listed = |task, until| Snoozed { reminder: reminder(task, 100), until, listed: true };
+        queue.cards.snoozed = vec![
+            listed("revoked", 5000),
+            listed("overtaken", 5000),
+            listed("same", 3000),
+            Snoozed { listed: false, ..listed("here", 5000) },
+        ];
+        let handed = vec![
+            reminder("revoked", 100),
+            Reminder { until: Some(3000), ..reminder("overtaken", 100) },
+            Reminder { until: Some(3000), ..reminder("same", 100) },
+            Reminder { until: Some(3000), ..reminder("here", 100) },
+        ];
+        queue.hand(handed, None, true, 4000);
+        assert_eq!(snoozed(&queue), [(Some("same"), 3000), (Some("here"), 5000)]);
+        // Said so by the page as it sends it, then taken back, as by an older server: put off here, it stays.
+        let mut queue = on_card();
+        queue.cards.snoozed = vec![Snoozed { reminder: reminder("a", 100), until: 5000, listed: false }];
+        queue.hand(vec![Reminder { until: Some(5000), ..reminder("a", 100) }], None, true, 2000);
+        queue.hand(vec![reminder("a", 100)], None, true, 2100);
+        assert_eq!(snoozed(&queue), [(Some("a"), 5000)]);
+    }
+
+    #[test]
+    fn a_later_reminder_put_off_elsewhere_while_asleep_takes_the_place_of_the_earlier_missed() {
+        let mut queue = Queue { every: Some(5), ..on_card() };
+        queue.hand(vec![reminder("a", 100), reminder("a", 200)], Some(5), true, 50);
+        queue.hand(vec![reminder("a", 100), Reminder { until: Some(400), ..reminder("a", 200) }], Some(5), true, 220);
+        assert!(queue.list.is_empty());
+        assert_eq!(snoozed(&queue), [(Some("a"), 400)]);
+        // Shown here already, the earlier leaves the card and comes no more again.
+        let mut queue = Queue { every: Some(5), ..on_card() };
+        queue.on_card(&reminder("a", 100));
+        queue.shown(&reminder("a", 100), 0, 150);
+        queue.hand(vec![reminder("a", 100), Reminder { until: Some(400), ..reminder("a", 200) }], Some(5), true, 220);
+        assert!(queue.cards.shown.is_empty() && queue.again.is_empty());
     }
 }

@@ -714,6 +714,7 @@
   "接口返回 {{status}}：{{message}}": "The API returned {{status}}: {{message}}",
   "接口返回的内容无法识别": "Can't read what the API returned",
   "接口返回的模型列表无法识别": "Can't read the list of models the API returned",
+  "推迟到的时刻要晚于提醒的时刻": "The snooze time must be after the reminder time",
   "描述_log": "Description",
   "描述不能包含控制字符": "The description can't contain control characters",
   "描述不能超过 20000 个字": "The description can't be longer than 20000 characters",

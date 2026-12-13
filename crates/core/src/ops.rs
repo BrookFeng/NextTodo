@@ -602,6 +602,16 @@ pub enum Op {
         #[schemars(transform = or_null)]
         badge: Option<Badge>,
     },
+    /// Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the
+    /// others to follow (docs/design/dates.md#提醒).
+    #[serde(rename = "reminder.handle")]
+    ReminderHandle {
+        task: TaskId,
+        at: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        until: Option<i64>,
+    },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

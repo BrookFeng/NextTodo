@@ -27,6 +27,7 @@ import type { FileId } from "../api/types/FileId";
 import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
@@ -72,6 +73,7 @@ export interface Data {
   pluginData: Map<string, PluginData>;
   /** By `badgeKey`. */
   badges: Map<string, PluginBadge>;
+  handles: Map<TaskId, ReminderHandle>;
 }
 
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
@@ -109,6 +111,7 @@ export function fromSnapshot(s: Base): Data {
     plugins: new Map(s.plugins.map((p) => [p.id, p])),
     pluginData: new Map(s.plugin_data.map((d) => [dataKey(d.plugin, d.key), d])),
     badges: new Map(s.plugin_badges.map((b) => [badgeKey(b.plugin, b.task), b])),
+    handles: new Map(s.reminder_handles.map((h) => [h.task, h])),
   };
 }
 
@@ -127,6 +130,7 @@ export function toSnapshot(d: Data): Base {
     plugins: [...d.plugins.values()],
     plugin_data: [...d.pluginData.values()],
     plugin_badges: [...d.badges.values()],
+    reminder_handles: [...d.handles.values()],
   };
 }
 
@@ -145,6 +149,7 @@ export function copy(d: Data): Data {
     plugins: new Map(d.plugins),
     pluginData: new Map(d.pluginData),
     badges: new Map(d.badges),
+    handles: new Map(d.handles),
   };
 }
 
@@ -234,6 +239,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [was, v] = [(e.before ?? e.after)!, e[side]];
       if (v) d.badges.set(badgeKey(was.plugin, was.task), v);
       else d.badges.delete(badgeKey(was.plugin, was.task));
+      return;
+    }
+    case "reminder_handle": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.handles.set(was.task, v);
+      else d.handles.delete(was.task);
     }
   }
 }
@@ -844,6 +855,17 @@ class Applier {
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
       }
+      case "reminder.handle": {
+        if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"), "until");
+        const t = this.d.tasks.get(op.task);
+        if (!t) throw new Rejected("not_found", tr("事项不存在"));
+        // Ended, it has none to handle, nor once reopened.
+        if (t.done_at !== null) return;
+        const was = this.d.handles.get(op.task);
+        const after: ReminderHandle = { task: op.task, at: op.at, ...(op.until !== undefined && { until: op.until }) };
+        if (!same(was, after)) this.push({ kind: "reminder_handle", before: was ?? null, after });
+        return;
+      }
       case "undo":
         this.undo(op.mutation);
         return;
@@ -1159,6 +1181,7 @@ class Applier {
     for (const a of [...this.d.attachments.values()].filter((a) => a.task_id !== null && ids.has(a.task_id))) this.deleteAttachment(a);
     for (const c of [...this.d.completions.values()]) if (ids.has(c.task_id)) this.deleteCompletion(c);
     for (const b of [...this.d.badges.values()]) if (ids.has(b.task)) this.push({ kind: "plugin_badge", before: b, after: null });
+    for (const h of [...this.d.handles.values()]) if (ids.has(h.task)) this.push({ kind: "reminder_handle", before: h, after: null });
     for (const t of tasks) this.push({ kind: "task", before: t, after: null });
     for (const j of [...this.d.jobs.values()].filter((j) => j.folder_id !== null && depth.has(j.folder_id))) this.deleteJob(j);
     const folders = [...depth].sort((a, b) => b[1] - a[1]).map(([f]) => this.d.folders.get(f)!);
@@ -1189,6 +1212,11 @@ class Applier {
     // The number the new owner gives it, or gives back, comes with the server's copy.
     if (to.owner !== from.owner) t.number = 0;
     this.push({ kind: "task", before, after: { ...t, updated_at: this.cx.now, updated_by: this.cx.me, updated_via: null } });
+    // Done, or a time of it done or moved, its reminders seen or put off count no more, nor once it is reopened, nor as
+    // the next time's at the same moment (docs/design/dates.md#提醒).
+    const movedOn = (before.done_at === null && t.done_at !== null) || !same(occurrence(before), occurrence(t));
+    const handled = movedOn && this.d.handles.get(t.id);
+    if (handled) this.push({ kind: "reminder_handle", before: handled, after: null });
   }
 
   private deleteTask(id: TaskId) {
@@ -1198,6 +1226,8 @@ class Applier {
     for (const a of [...this.d.attachments.values()]) if (a.task_id === id) this.deleteAttachment(a);
     for (const c of [...this.d.completions.values()]) if (c.task_id === id) this.deleteCompletion(c);
     for (const b of [...this.d.badges.values()]) if (b.task === id) this.push({ kind: "plugin_badge", before: b, after: null });
+    const handled = this.d.handles.get(id);
+    if (handled) this.push({ kind: "reminder_handle", before: handled, after: null });
     this.push({ kind: "task", before: this.task(id), after: null });
   }
 
@@ -1468,7 +1498,7 @@ class Applier {
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge") {
+      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "reminder_handle") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));

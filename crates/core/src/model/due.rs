@@ -2,7 +2,7 @@
 
 use crate::tr;
 
-use super::{Date, Repeat, Time};
+use super::{Date, Repeat, TaskId, Time};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -75,6 +75,18 @@ pub fn start_reminders(time: Option<&Time>, reminders: Vec<Remind>) -> Result<Ve
     on.sort_by(|a, b| b.days.cmp(&a.days).then_with(|| a.time.cmp(&b.time)));
     let before = at.into_iter().flat_map(|at| at.remind_before.into_iter().rev()).map(|before| Remind::Before(RemindBefore { before }));
     Ok(on.into_iter().map(Remind::On).chain(before).collect())
+}
+
+/// The user's latest handling of a task's reminder at `at` elsewhere too (docs/design/dates.md#提醒): seen, or
+/// put off `until` then; in milliseconds since 1970-01-01.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ReminderHandle {
+    pub task: TaskId,
+    pub at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub until: Option<i64>,
 }
 
 /// The reminders a task gets as it is given a due date or a start (docs/design/dates.md#提醒): by one at a

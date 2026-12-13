@@ -38,7 +38,8 @@ use crate::ai::settings::Synced;
 /// browser is on the list of devices, saying which it is and whether a phone or a computer; some
 /// switches of the settings are built-in plugins, turned on by device; a folder may have a description.
 /// 23: a device may have a note; a folder may sort its tasks otherwise than by hand, the root by the
-/// settings that go with the account; a repeating task may be paused.
+/// settings that go with the account; a repeating task may be paused; how a reminder was handled goes
+/// to the user's other devices.
 pub(crate) const FORMAT: i64 = 23;
 
 #[derive(Debug, Serialize, Deserialize)]

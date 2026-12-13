@@ -170,7 +170,8 @@ impl Cx<'_> {
                     | Effect::Device(_)
                     | Effect::Plugin(_)
                     | Effect::PluginData(_)
-                    | Effect::PluginBadge(_) => false,
+                    | Effect::PluginBadge(_)
+                    | Effect::ReminderHandle(_) => false,
                     Effect::Attachment(Change::Created(a) | Change::Deleted(a) | Change::Updated { before: a, .. }) => {
                         !jobs.contains(&a.id)
                     }
@@ -436,7 +437,8 @@ impl Cx<'_> {
                 | Effect::Device(_)
                 | Effect::Plugin(_)
                 | Effect::PluginData(_)
-                | Effect::PluginBadge(_) => {}
+                | Effect::PluginBadge(_)
+                | Effect::ReminderHandle(_) => {}
                 Effect::Share(change) => {
                     let unshared = |s: &Share| Share { members: Vec::new(), viewers: Vec::new(), ..s.clone() };
                     let (b, a) = match change {

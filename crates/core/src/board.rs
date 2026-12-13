@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 use crate::model::{
     AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, PluginBadge,
-    PluginData, Prefs, Share, SortBy, SortKey, Task, TaskId, Time,
+    PluginData, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -48,6 +48,10 @@ pub struct Snapshot {
     /// The user's plugins' badges on the tasks the user sees.
     #[serde(default)]
     pub plugin_badges: Vec<PluginBadge>,
+    /// How the user last handled each task's reminders, of the tasks the user sees; none from a server
+    /// before it kept them.
+    #[serde(default)]
+    pub reminder_handles: Vec<ReminderHandle>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -148,6 +152,7 @@ pub struct Board<'a> {
     prefs: &'a Prefs,
     plugins: &'a [Plugin],
     only_mine: &'a [FolderId],
+    handles: HashMap<TaskId, &'a ReminderHandle>,
 }
 
 impl<'a> Board<'a> {
@@ -221,7 +226,13 @@ impl<'a> Board<'a> {
             prefs: &s.prefs,
             plugins: &s.plugins,
             only_mine: s.prefs.calendar_only_mine.as_deref().unwrap_or_default(),
+            handles: s.reminder_handles.iter().map(|h| (h.task, h)).collect(),
         }
+    }
+
+    /// How the user last handled the reminder of `task` at `at`, elsewhere too.
+    pub fn handle(&self, task: TaskId, at: i64) -> Option<&'a ReminderHandle> {
+        self.handles.get(&task).copied().filter(|h| h.at == at)
     }
 
     /// The times repeating tasks were done.

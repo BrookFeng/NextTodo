@@ -6,8 +6,8 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId, FileSize,
-    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginId, Role, Share, SortKey,
-    Task, TaskId,
+    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginId, ReminderHandle, Role,
+    Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -293,6 +293,9 @@ impl Cx<'_> {
         for (owner, b) in store::subtree_badges(self.c, id)? {
             self.carry_badge(&owner, b, &from.side(), &to.side());
         }
+        for (owner, h) in store::subtree_handles(self.c, id)? {
+            self.carry_handle(&owner, h, &from.side(), &to.side());
+        }
         Ok(())
     }
 
@@ -300,6 +303,11 @@ impl Cx<'_> {
     /// them if they don't.
     fn carry_badge(&mut self, owner: &str, b: PluginBadge, from: &Side, to: &Side) {
         self.push(Effect::PluginBadge(Change::Updated { before: b.clone(), after: b }), from.only(owner), to.only(owner), true);
+    }
+
+    /// Takes `owner`'s handling `h` of a reminder along with its task, as `carry_badge` does.
+    fn carry_handle(&mut self, owner: &str, h: ReminderHandle, from: &Side, to: &Side) {
+        self.push(Effect::ReminderHandle(Change::Updated { before: h.clone(), after: h }), from.only(owner), to.only(owner), true);
     }
 
     /// Takes a job of `owner`'s out of a folder they can no longer change: organizing goes on at their root,
@@ -347,6 +355,9 @@ impl Cx<'_> {
         // Gone with their tasks.
         for (owner, b) in store::subtree_badges(self.c, id)? {
             self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner]), Side::default(), false);
+        }
+        for (owner, h) in store::subtree_handles(self.c, id)? {
+            self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
         }
         for t in store::subtree_tasks(self.c, id)? {
             self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -408,7 +419,16 @@ impl Cx<'_> {
         after.updated_via = self.via.clone();
         store::update_task(self.c, &new_owner, &after)?;
         let id = after.id;
+        let moved_on = before.done_at.is_none() && after.done_at.is_some() || before.occurrence() != after.occurrence();
         self.push(Effect::Task(Change::Updated { before: Box::new(before), after: Box::new(after) }), from.side(), to.side(), false);
+        // Done, or a time of it done or moved, its reminders seen or put off count no more, nor once it is reopened,
+        // nor as the next time's at the same moment (docs/design/dates.md#提醒).
+        if moved_on {
+            for (owner, h) in store::task_handles(self.c, id)? {
+                store::delete_reminder_handle(self.c, &owner, id)?;
+                self.push(Effect::ReminderHandle(Change::Deleted(h)), from.side().only(&owner), Side::default(), false);
+            }
+        }
         if to != from {
             for a in store::task_attachments(self.c, id)? {
                 self.push(Effect::Attachment(Change::Updated { before: a.clone(), after: a }), from.side(), to.side(), true);
@@ -418,6 +438,9 @@ impl Cx<'_> {
             }
             for (owner, b) in store::task_badges(self.c, id)? {
                 self.carry_badge(&owner, b, &from.side(), &to.side());
+            }
+            for (owner, h) in store::task_handles(self.c, id)? {
+                self.carry_handle(&owner, h, &from.side(), &to.side());
             }
         }
         Ok(())
@@ -446,6 +469,10 @@ impl Cx<'_> {
         }
         for (owner, b) in store::task_badges(self.c, id)? {
             self.delete_plugin_badge(&owner, b)?;
+        }
+        // Gone with it.
+        for (owner, h) in store::task_handles(self.c, id)? {
+            self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
         }
         store::delete_task(self.c, id)?;
         self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -562,6 +589,16 @@ impl Cx<'_> {
     pub(super) fn delete_plugin_badge(&mut self, owner: &str, b: PluginBadge) -> Result<(), ApiError> {
         store::delete_plugin_badge(self.c, owner, &b)?;
         self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Puts `after` in place of `before`, how the user handled a reminder of its task.
+    pub(super) fn put_reminder_handle(&mut self, before: Option<ReminderHandle>, after: ReminderHandle) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_reminder_handle(self.c, self.user, &after)?;
+        self.push_own(Effect::ReminderHandle, before, after);
         Ok(())
     }
 

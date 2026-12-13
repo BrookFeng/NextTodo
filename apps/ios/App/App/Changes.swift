@@ -1,7 +1,7 @@
 import Foundation
 
-/// Changes made natively, without the app's page: tasks marked done on a reminder
-/// (docs/ios.md#原生发出的改动). They go to the server in the order made; offline they are kept, and sent
+/// Changes made natively, without the app's page: tasks marked done on a reminder, and reminders put off
+/// there, for the user's other devices to follow (docs/ios.md#原生发出的改动). They go to the server in the order made; offline they are kept, and sent
 /// with the next one or as the app comes to the front; the page takes them in too when it opens. One
 /// thing at a time, on `queue`.
 enum Changes {
@@ -21,30 +21,39 @@ enum Changes {
         case refused(String)
     }
 
+    /// A reminder of a task put off: the one at `at`, until then.
+    private struct Handle: Codable {
+        let at: Int64
+        let until: Int64
+    }
+
     /// A change kept to send: `task` done on `today`, the user's day there, its time `occurrence` should
-    /// it repeat (none in one kept by an earlier version). `what` names it for the user, as in
-    /// `完成“交房租”`, and `user` is who was signed in, once the page has said.
+    /// it repeat (none in one kept by an earlier version); or its reminder put off, `handle`. `what` names it
+    /// for the user, as in `完成“交房租”`, and `user` is who was signed in, once the page has said.
     private struct Change: Codable {
         let id: String
         let task: String
-        let today: String
+        let today: String?
         let occurrence: Occurrence?
+        let handle: Handle?
         let what: String
         var user: String?
 
         /// As the server and the page take it: should the list it was done from be behind, that time
         /// done already, the server does not do the next (docs/api.md#改动).
         var ops: [[String: Any]] {
-            var op: [String: Any] = ["op": "task.update", "id": task, "done": true, "today": today]
+            if let handle { return [["op": "reminder.handle", "task": task, "at": handle.at, "until": handle.until]] }
+            var op: [String: Any] = ["op": "task.update", "id": task, "done": true]
+            op["today"] = today
             op["occurrence"] = occurrence?.json
             return [op]
         }
     }
 
     /// What `KEPT` holds, oldest first: in a format of its own, which later versions read in. One not
-    /// read, of another format, counts as none.
+    /// read, of another format, counts as none. Format 1 had only tasks done.
     private struct Kept: Codable {
-        static let current = 1
+        static let current = 2
         var format = current
         let changes: [Change]
     }
@@ -52,7 +61,7 @@ enum Changes {
     private static var kept: [Change] {
         get {
             let read = UserDefaults.standard.data(forKey: KEPT).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
-            return read.flatMap { $0.format == Kept.current ? $0.changes : nil } ?? []
+            return read.flatMap { (1...Kept.current).contains($0.format) ? $0.changes : nil } ?? []
         }
         set { UserDefaults.standard.set(try! JSONEncoder().encode(Kept(changes: newValue)), forKey: KEPT) }
     }
@@ -70,7 +79,7 @@ enum Changes {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
-        let change = Change(id: Server.uuid7(), task: task, today: day.string(from: Date()), occurrence: occurrence, what: tr("completing", title), user: user)
+        let change = Change(id: Server.uuid7(), task: task, today: day.string(from: Date()), occurrence: occurrence, handle: nil, what: tr("completing", title), user: user)
         kept.append(change)
         // Once kept, before it may be sent: a list handed over behind it leaves that time out.
         Reminders.queue.sync { Reminders.completing(id: change.id, task: task, occurrence: occurrence) }
@@ -79,6 +88,17 @@ enum Changes {
         // Unless signed in again meanwhile, maybe as someone else, whose reminders these are.
         if token != nil, Server.token == token { Reminders.queue.sync { Reminders.completed(task: task, occurrence: occurrence) } }
         return outcome
+    }
+
+    /// Tells the user's other devices the reminder of `task`, titled `title`, at `at` was put off `until` then
+    /// (docs/design/dates.md#提醒).
+    static func snooze(task: String, title: String, at: Int64, until: Int64) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        // Its `what` is never told: turned down, it goes untold.
+        let change = Change(id: Server.uuid7(), task: task, today: nil, occurrence: nil, handle: Handle(at: at, until: until), what: title, user: user)
+        kept.append(change)
+        Reminders.queue.sync { Reminders.snoozing(id: change.id, task: task) }
+        send()
     }
 
     /// Sends the changes kept, in order, until one cannot go: what became of `mine`. Without a session
@@ -104,6 +124,9 @@ enum Changes {
                 // Before it goes from the queue: stopped in between, nothing is left out that is not sent.
                 Reminders.queue.sync { Reminders.unmark(id: id) }
                 kept.removeAll { $0.id == id }
+                // A reminder put off here all the same, only not followed elsewhere, as by an older server:
+                // nothing to tell (docs/ios.md#原生发出的改动).
+                if change.handle != nil { continue }
                 if id == mine {
                     outcome = .refused(e.message)
                 } else {

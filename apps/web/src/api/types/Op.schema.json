@@ -1353,6 +1353,33 @@
       ]
     },
     {
+      "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow (docs/design/dates.md#提醒).",
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "op": {
+          "type": "string",
+          "const": "reminder.handle"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "until": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "task",
+        "at"
+      ]
+    },
+    {
       "type": "object",
       "properties": {
         "mutation": {

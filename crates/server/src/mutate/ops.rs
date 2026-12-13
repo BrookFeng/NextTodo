@@ -7,7 +7,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind,
     FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginData,
-    PluginId, Prefs, Previous, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    PluginId, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -853,6 +853,17 @@ impl Cx<'_> {
                     }
                     None => before.map_or(Ok(()), |b| self.delete_plugin_badge(self.user, b)),
                 }
+            }
+            Op::ReminderHandle { task, at, until } => {
+                if until.is_some_and(|until| until <= *at) {
+                    return Err(ApiError::invalid(tr!("推迟到的时刻要晚于提醒的时刻"), Some("until".into())));
+                }
+                // Ended, it has none to handle, nor once reopened.
+                if self.seen_task(*task)?.done_at.is_some() {
+                    return Ok(());
+                }
+                let before = store::load_reminder_handle(self.c, self.user, *task)?;
+                self.put_reminder_handle(before, ReminderHandle { task: *task, at: *at, until: *until })
             }
             Op::Undo { mutation } => self.undo(*mutation),
         }

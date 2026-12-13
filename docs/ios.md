@@ -58,14 +58,15 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 标题、内容同 Android。点通知进入 App 并打开这个事项（经 Capacitor 的 `appUrlOpen`，地址同 Android 的 `nexttodo://task/<id>`）。
 - 长按或下拉通知出现操作：“完成”（不打开 App，改动见[原生发出的改动](#原生发出的改动)），“15 分钟后提醒”“1 小时后提醒”“3 小时后提醒”。等待中的事项没有“完成”。
 - 没有提醒卡片和自定义推迟：iOS 的通知操作只能是固定的按钮，App 也不能在别的应用上层弹出界面。三档取自 Android 稍后提醒的预设。
-- 推迟的规则同 Android 的[稍后提醒](android/reminders.md#稍后提醒)：只推迟这台手机上的这一次，记在原生的 `UserDefaults` 里；提醒时刻没变的，推迟照旧，变了作废。一个事项同时只有一条推迟，后推迟的换掉先推迟的。推迟到的时刻之前同一事项还有下一个提醒的，推迟作废，下一个照常弹出：App 不运行时也一样，排定时就不排这条推迟。推迟的通知按列表里现在的内容重新生成，推迟期间打开了隐藏通知内容的，再弹出时也是隐藏的。
+- 推迟的规则同 Android 的[稍后提醒](android/reminders.md#稍后提醒)：只推迟这一次，记在原生的 `UserDefaults` 里，也作为[原生发出的改动](#原生发出的改动)发给服务端，别的设备跟着推迟（[处理跟着账号](design/dates.md#提醒)）；交来的列表里别处推迟了的带着推迟到的时刻，同样排定，已经弹出的收回；提醒时刻没变的，推迟照旧，变了作废。一个事项同时只有一条推迟，后推迟的换掉先推迟的。推迟到的时刻之前同一事项还有下一个提醒的，推迟作废，下一个照常弹出：App 不运行时也一样，排定时就不排这条推迟。推迟的通知按列表里现在的内容重新生成，推迟期间打开了隐藏通知内容的，再弹出时也是隐藏的。
 - 通知的代理（`UNUserNotificationCenterDelegate`）在 App 启动时就设好（`ios.handleApplicationNotifications: false`，不用 Capacitor 的），所以 App 没在运行、由通知操作在后台启动时也收得到。
 
 ### 原生发出的改动
 
 通知上的“完成”不经过网页，由原生调用 `POST /mutations`，规则同 [Android](android.md#原生发出的改动)：原生生成改动 ID，按用户记下；连不上服务器、5xx、超时或限流（408、429）时先存下（`UserDefaults`）；App 打开会话和回到前台时把它们接过去；补发时才被拒绝的，发一条通知写明是哪一项、为什么。
 
-- 存下的格式：`UserDefaults` 里一份 JSON `{"format": 1, "changes": [{id, task, today, occurrence, what, user}]}`，`task` 是完成的事项，`today` 是点完成那天，`occurrence` 是完成的这一次（重复的事项才有，旧版本存的没有），`what` 是通知里写的“完成“交房租””，`user` 是当时登录的人。读不了的（格式不对，或 `format` 不是 1）当作没有，不会让 App 崩溃，也不会照旧的意思发出新版本存的改动；以后改格式时升 `format`，把旧的读进来。
+- 通知上的推迟也这样发出（`reminder.handle`），条件和被拒绝时同 [Android](android.md#原生发出的改动)。
+- 存下的格式：`UserDefaults` 里一份 JSON `{"format": 2, "changes": [{id, task, today, occurrence, handle, what, user}]}`，`handle` 是推迟（`{at, until}`，提醒的时刻和推迟到的时刻），有它的没有 `today`、`occurrence`；`format` 为 1 的照样读入（那时只有完成）。`task` 是完成或推迟的事项，`today` 是点完成那天，`occurrence` 是完成的这一次（重复的事项才有，旧版本存的没有），`what` 是通知里写的“完成“交房租””，`user` 是当时登录的人。读不了的（格式不对，或 `format` 不是 1、2）当作没有，不会让 App 崩溃，也不会照旧的意思发出新版本存的改动；以后改格式时升 `format`，把旧的读进来。
 - 存下的在下次点“完成”和 App 回到前台时补发。iOS 没有 WorkManager 那样联网后叫醒 App 的办法，不在后台自己补发；App 回到前台时页面也会接过去发出，两边由服务端按 ID 去重。
 - 系统在后台处理通知操作时给 App 约 30 秒。本机模式下，这时服务端还没启动的，先启动它。
 

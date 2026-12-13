@@ -9,9 +9,10 @@ import type { DigestTask } from "../api/types/DigestTask";
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
 import type { Task } from "../api/types/Task";
+import type { TaskId } from "../api/types/TaskId";
 import type { Telling } from "../api/types/Telling";
 import { type Board, nowOf } from "./board";
-import { day, formatDue, isoDate, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel, upperFirst } from "./dates";
+import { day, formatDue, formatMoment, isoDate, isoTime, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel, upperFirst } from "./dates";
 import { occurrence } from "./repeat";
 import { tr } from "../i18n";
 
@@ -118,6 +119,34 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   });
 }
 
+/** What says `t`'s reminder put off, elsewhere too, comes again (docs/design/dates.md#提醒): `已推迟到 15:30`, with
+ * the date when not today; none once that has come, or another of its reminders has since. */
+export function snoozed(board: Board, t: Task, now: Date): string | undefined {
+  const list = remindersOf(board, t, "brief");
+  const last = lastCome(list, now.getTime());
+  for (const r of list) {
+    const until = putOff(board, r, last);
+    if (until === undefined || until <= now.getTime()) continue;
+    const d = new Date(until);
+    return tr("已推迟到 {{v1}}", { v1: isoDate(d) === isoDate(now) ? isoTime(d) : formatMoment(until, now) });
+  }
+}
+
+/** The latest of each task's reminders come by `now`. */
+function lastCome(list: Reminder[], now: number): Map<TaskId, number> {
+  const last = new Map<TaskId, number>();
+  for (const r of list) {
+    const at = r.at.getTime();
+    if (at <= now && at > (last.get(r.task.id) ?? -Infinity)) last.set(r.task.id, at);
+  }
+  return last;
+}
+
+/** When `r` was put off to, elsewhere too; not once the next of its task's has come, `last` saying the latest of
+ * each task's come (docs/design/dates.md#提醒). */
+const putOff = (board: Board, r: Reminder, last: Map<TaskId, number>) =>
+  (last.get(r.task.id) ?? -Infinity) > r.at.getTime() ? undefined : board.handle(r.task.id, r.at.getTime())?.until;
+
 /** What a task's reminders go by, and those reminders: a task, or one being written. */
 export type Timing = Pick<Task, "due" | "due_after" | "start" | "start_time" | "start_reminders" | "remind_at">;
 
@@ -172,21 +201,32 @@ export function digests(board: Board, time: string): DailyDigest[] {
  * alike of what is left once some are done there. */
 /** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
  * time should the task repeat, whether the task waits for prerequisites as the reminder comes (a repeating one may
- * hold it up again by then), and for its start, which the device reads by its own clock. */
-export const deviceReminders = (board: Board, says: Telling, now = Date.now()): DeviceReminder[] =>
-  reminders(board, says).map((r) => ({
-    task: r.task.id,
-    at: r.at.getTime(),
-    occurrence: r.occurrence,
-    completable: r.completable,
-    title: r.title,
-    body: r.body,
-    note: r.note,
-    // By the clock, not the board's moment, which may lag behind it.
-    waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
-    start: r.task.start,
-    start_time: r.task.start_time,
-  }));
+ * hold it up again by then), and for its start, which the device reads by its own clock. Those the user saw
+ * are left out, and those put off say until when (docs/design/dates.md#提醒). */
+export function deviceReminders(board: Board, says: Telling, now = Date.now()): DeviceReminder[] {
+  const list = reminders(board, says);
+  const last = lastCome(list, now);
+  return list.flatMap((r) => {
+    const handle = board.handle(r.task.id, r.at.getTime());
+    if (handle && handle.until === undefined) return [];
+    return [
+      {
+        task: r.task.id,
+        at: r.at.getTime(),
+        occurrence: r.occurrence,
+        completable: r.completable,
+        title: r.title,
+        body: r.body,
+        note: r.note,
+        // By the clock, not the board's moment, which may lag behind it.
+        waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
+        start: r.task.start,
+        start_time: r.task.start_time,
+        until: putOff(board, r, last),
+      },
+    ];
+  });
+}
 
 /** The daily digests at `time` the device shows (docs/android/reminders.md), none for none, and whether
  * they hide what they are of: the device says them, as `digestText` does, of what is left by then. */

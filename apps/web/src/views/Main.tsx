@@ -125,8 +125,9 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
       rejected: (m, e) => {
-        // This device's entry on the list, kept up by the app itself: the user did nothing to be told about.
-        if (m.ops.every((op) => op.op === "device.set")) return;
+        // This device's entry on the list, kept up by the app itself, and a reminder handled here, which the other
+        // devices don't follow on an older server: the user did nothing to be told about.
+        if (m.ops.every((op) => op.op === "device.set" || op.op === "reminder.handle")) return;
         if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
         if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
         else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
@@ -141,7 +142,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // Nor the devices the privacy lock locks from elsewhere, which say so themselves; nor what plugins have
         // and keep, which shows so and isn't undone.
         const told = (e: LogEntry) =>
-          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge"));
+          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge" || x.kind === "reminder_handle"));
         // The latest worth telling.
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {

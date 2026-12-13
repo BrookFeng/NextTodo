@@ -14,6 +14,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import cn.juniexd.nexttodo.reminders.Reminder
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
@@ -78,6 +79,13 @@ object Changes {
         return outcome
     }
 
+    /** Tells the user's other devices reminder `r` was seen, or put off `until` then (docs/design/dates.md#提醒). */
+    suspend fun handle(context: Context, r: Reminder, until: Long?) {
+        val op = JSONObject().put("op", "reminder.handle").put("task", r.task).put("at", r.at).put("until", until)
+        // Its `what` is never told: turned down, it goes untold.
+        submit(context, op, r.title) { id -> Reminders.handling(context, id, r.task) }
+    }
+
     /** Submits `op` as a change, after those kept from before; `noted` is told its id once it is kept,
      * before it is sent. */
     private suspend fun submit(context: Context, op: JSONObject, what: String, noted: (id: String) -> Unit): Outcome = sending.withLock {
@@ -120,6 +128,9 @@ object Changes {
                 // Before it goes from the queue: stopped in between, nothing is left out that is not sent.
                 Reminders.unmark(context, id)
                 keep(context, kept(context).objects().filter { it.getString("id") != id })
+                // A reminder handled here all the same, only not followed elsewhere, as by an older server: nothing
+                // to tell (docs/android.md#原生发出的改动).
+                if (change.getJSONArray("ops").objects().all { it.getString("op") == "reminder.handle" }) continue
                 val message = forUser(Language.speaking(context), change.getString("what"), e)
                 if (id == mine) outcome = Outcome.Refused(message) else refused(context, change, message)
             } catch (e: IOException) {

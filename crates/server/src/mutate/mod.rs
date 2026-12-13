@@ -458,6 +458,7 @@ impl Done {
                     Effect::Plugin(change) => sided(change, b, a, s.kept).map(Effect::Plugin),
                     Effect::PluginData(change) => sided(change, b, a, s.kept).map(Effect::PluginData),
                     Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
+                    Effect::ReminderHandle(change) => sided(change, b, a, s.kept).map(Effect::ReminderHandle),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
                     Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),
                 }

@@ -112,6 +112,8 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::PluginData(Change::Deleted(d)) => store::delete_plugin_data(c, user, d)?,
         Effect::PluginBadge(Change::Created(b) | Change::Updated { after: b, .. }) => store::put_plugin_badge(c, user, b)?,
         Effect::PluginBadge(Change::Deleted(b)) => store::delete_plugin_badge(c, user, b)?,
+        Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. }) => store::put_reminder_handle(c, user, h)?,
+        Effect::ReminderHandle(Change::Deleted(h)) => store::delete_reminder_handle(c, user, h.task)?,
         Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())

@@ -23,8 +23,8 @@ enum Reminders {
     private static let center = UNUserNotificationCenter.current()
     /// The list last handed over, as JSON.
     private static let LIST = "reminders.list"
-    /// The reminders put off on this phone, by task, as JSON `{task: {at, until}}`: one a task, which the
-    /// next of its reminders to come takes the place of.
+    /// The reminders put off, by task, as JSON `{task: {at, until, listed?}}`: one a task, which the next of its
+    /// reminders to come takes the place of.
     private static let SNOOZED = "reminders.snoozed"
     /// The daily digests last handed over, less the tasks done here since, as JSON.
     private static let DIGESTS = "reminders.digests"
@@ -35,6 +35,9 @@ enum Reminders {
     private static let NOTICED = "reminders.noticed"
     /// The times of tasks done here, as JSON of `[Done]`. A list handed over behind one leaves it out.
     private static let DONE_HERE = "reminders.done"
+    /// The reminders put off here, as JSON of `[Snoozing]`. While a list handed over is behind one, the
+    /// task's put off here stands.
+    private static let SNOOZING_HERE = "reminders.snoozing"
     /// The most the system keeps scheduled for an app.
     private static let MOST = 64
     /// Minutes after which a reminder not handled comes again; none for never (docs/ios.md#提醒).
@@ -64,7 +67,8 @@ enum Reminders {
     /// should the task repeat, the same for a task's reminders of one time; `completable`, whether it can
     /// be done from the reminder, which a repeating task's at a time of its own can't, being of none of
     /// its times, none from an earlier version; `note`, the line of the task's description it shows, when
-    /// the settings say so; `waiting`, how many of its prerequisites are not done.
+    /// the settings say so; `waiting`, how many of its prerequisites are not done; `until`, when it was put
+    /// off to elsewhere (docs/design/dates.md#提醒).
     private struct Reminder: Codable {
         let task: String
         let at: Int64
@@ -76,6 +80,7 @@ enum Reminders {
         let waiting: Int
         let start: String?
         let start_time: String?
+        let until: Int64?
 
         /// What the notification says under the title.
         var text: String { [body, note].compactMap { $0 }.joined(separator: "\n") }
@@ -134,6 +139,25 @@ enum Reminders {
         completed(task: task, occurrence: occurrence)
     }
 
+    /// A reminder of `task` put off here, told the other devices by change `id`, which became change `seq` on
+    /// the server; none while not sent.
+    private struct Snoozing: Codable {
+        let id: String
+        let task: String
+        var seq: Int64?
+    }
+
+    private static var snoozingHere: [Snoozing] {
+        get { UserDefaults.standard.data(forKey: SNOOZING_HERE).map { try! JSONDecoder().decode([Snoozing].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try! JSONEncoder().encode(newValue), forKey: SNOOZING_HERE) }
+    }
+
+    /// A reminder of `task` is being put off here, by change `id`.
+    static func snoozing(id: String, task: String) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        snoozingHere.append(Snoozing(id: id, task: task))
+    }
+
     /// Change `id` became change `seq` on the server.
     static func sent(id: String, seq: Int64) {
         dispatchPrecondition(condition: .onQueue(queue))
@@ -142,18 +166,26 @@ enum Reminders {
             if d.id == id { d.seq = seq }
             return d
         }
+        snoozingHere = snoozingHere.map { s in
+            var s = s
+            if s.id == id { s.seq = seq }
+            return s
+        }
     }
 
     /// Change `id` was turned down: its time is to be done still.
     static func unmark(id: String) {
         dispatchPrecondition(condition: .onQueue(queue))
         doneHere.removeAll { $0.id == id }
+        snoozingHere.removeAll { $0.id == id }
     }
 
     /// Put off: until when, the reminder at `at`.
     private struct Snooze: Codable {
         let at: Int64
         let until: Int64
+        /// Taken from the list, put off elsewhere: it goes as the list does (docs/design/dates.md#提醒).
+        var listed: Bool?
     }
 
     private static var snoozed: [String: Snooze] {
@@ -207,6 +239,25 @@ enum Reminders {
         let before = Set(stored.map { id(task: $0.task, at: $0.at) })
         var kept = handled.filter { key, _ in list.contains { id(task: $0.task, at: $0.at) == key } }
         for r in list where r.at <= now && (restart || !before.contains(id(task: r.task, at: r.at))) { kept[id(task: r.task, at: r.at)] = now }
+        // Put off elsewhere, as if put off here, unless put off here since; not once that time has gone by: shown
+        // then, or set elsewhere too late to be. Taken so from the list, it goes as the list does; put off here, it
+        // stays as it was, the list saying so or not.
+        let mine = snoozingHere.filter { $0.seq.map { $0 > seq } ?? true }
+        snoozingHere = mine
+        var put = snoozed
+        var putOff: Set<String> = []
+        for r in list where !mine.contains(where: { $0.task == r.task }) {
+            let s = put[r.task].flatMap { $0.at == r.at ? $0 : nil }
+            guard let until = r.until, until > now else {
+                if let s, s.listed == true, s.until != r.until { put[r.task] = nil }
+                continue
+            }
+            if s?.until == until { continue }
+            put[r.task] = Snooze(at: r.at, until: until, listed: true)
+            kept[id(task: r.task, at: r.at)] = now
+            putOff.insert(id(task: r.task, at: r.at))
+        }
+        snoozed = put
         handled = kept
         stored = list
         storedDigests = digests
@@ -229,7 +280,7 @@ enum Reminders {
         var gone: [String] = []
         for n in shown {
             let c = n.request.content
-            guard let r = wanted[id(task: task(of: c), at: at(of: c))], occurrence(of: c) == r.occurrence else {
+            guard let r = wanted[id(task: task(of: c), at: at(of: c))], occurrence(of: c) == r.occurrence, !putOff.contains(id(task: r.task, at: r.at)) else {
                 gone.append(n.request.identifier)
                 continue
             }
@@ -340,6 +391,7 @@ enum Reminders {
         UserDefaults.standard.removeObject(forKey: SNOOZED)
         UserDefaults.standard.removeObject(forKey: HANDLED)
         UserDefaults.standard.removeObject(forKey: DONE_HERE)
+        UserDefaults.standard.removeObject(forKey: SNOOZING_HERE)
         center.removeAllPendingNotificationRequests()
         let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || [DIGEST, NOTICE].contains($0.request.content.categoryIdentifier) }
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
@@ -364,13 +416,15 @@ enum Reminders {
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
-    /// Shows the reminder of `content` again `minutes` from now, on this phone only, as it is now: its
-    /// content hidden since, say.
-    static func snooze(content: UNNotificationContent, minutes: Int) {
+    /// Shows the reminder of `content` again `minutes` from now, as it is now: its content hidden since, say.
+    /// Returns when.
+    static func snooze(content: UNNotificationContent, minutes: Int) -> Int64 {
         dispatchPrecondition(condition: .onQueue(queue))
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        snoozed[task(of: content)] = Snooze(at: at(of: content), until: now + Int64(minutes) * 60_000)
+        let until = now + Int64(minutes) * 60_000
+        snoozed[task(of: content)] = Snooze(at: at(of: content), until: until)
         seen(content, now: now)
+        return until
     }
 
     /// The reminder of `content` opened: it no longer comes again.
@@ -525,26 +579,31 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
             return done()
         }
         let task = Reminders.task(of: request.content)
-        switch response.actionIdentifier {
-        case "done":
+        // A change sent from here: in local mode the server answers, started, or started again where it was
+        // should the system have taken its port while the app was suspended. Should it not, the change is
+        // kept for later.
+        let change = { (send: @escaping () -> Void) in
             Local.queue.async {
-                // In local mode the server answers: started, or started again where it was should the
-                // system have taken its port while the app was suspended. Should it not, the change is
-                // kept for later.
                 if Local.on {
                     if Local.running { _ = Local.resume() } else { _ = try? Local.open() }
                 }
                 Changes.queue.async {
-                    if case let .refused(message)? = Changes.complete(task: task, title: request.content.title, occurrence: Reminders.occurrence(of: request.content)) {
-                        Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: tr("completing", request.content.title), message: message) }
-                    }
+                    send()
                     DispatchQueue.main.async(execute: done)
+                }
+            }
+        }
+        switch response.actionIdentifier {
+        case "done":
+            change {
+                if case let .refused(message)? = Changes.complete(task: task, title: request.content.title, occurrence: Reminders.occurrence(of: request.content)) {
+                    Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: tr("completing", request.content.title), message: message) }
                 }
             }
         case let action where action.hasPrefix("snooze-"):
             Reminders.queue.async {
-                Reminders.snooze(content: request.content, minutes: Int(action.dropFirst("snooze-".count))!)
-                DispatchQueue.main.async(execute: done)
+                let until = Reminders.snooze(content: request.content, minutes: Int(action.dropFirst("snooze-".count))!)
+                change { Changes.snooze(task: task, title: request.content.title, at: Reminders.at(of: request.content), until: until) }
             }
         case UNNotificationDefaultActionIdentifier:
             Opening.open(URL(string: "nexttodo://task/\(task)")!)

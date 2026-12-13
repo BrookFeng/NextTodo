@@ -126,7 +126,8 @@ impl Names {
             | Effect::Device(_)
             | Effect::Plugin(_)
             | Effect::PluginData(_)
-            | Effect::PluginBadge(_) => {}
+            | Effect::PluginBadge(_)
+            | Effect::ReminderHandle(_) => {}
         }
     }
 
@@ -619,7 +620,8 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         | Effect::Device(_)
         | Effect::Plugin(_)
         | Effect::PluginData(_)
-        | Effect::PluginBadge(_) => Vec::new(),
+        | Effect::PluginBadge(_)
+        | Effect::ReminderHandle(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
         Effect::AiJob(Change::Updated { after: j, .. }) => vec![match j.state {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
@@ -645,7 +647,8 @@ fn number(e: &Effect, n: &Names) -> Option<i64> {
         | Effect::Device(_)
         | Effect::Plugin(_)
         | Effect::PluginData(_)
-        | Effect::PluginBadge(_) => None,
+        | Effect::PluginBadge(_)
+        | Effect::ReminderHandle(_) => None,
         Effect::Completion(Link::Added(r) | Link::Removed(r)) => n.tasks.get(&r.task_id).map(|(number, _)| *number),
         Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)) => Some(t.number),
         Effect::Dependency(Link::Added(d) | Link::Removed(d)) => n.tasks.get(&d.before).map(|(number, _)| *number),
@@ -1006,7 +1009,8 @@ fn detail(e: &Effect, n: &Names) -> Vec<LogItem> {
         | Effect::Device(_)
         | Effect::Plugin(_)
         | Effect::PluginData(_)
-        | Effect::PluginBadge(_) => {
+        | Effect::PluginBadge(_)
+        | Effect::ReminderHandle(_) => {
             return found
                 .into_iter()
                 .map(|(kind, text, _)| LogItem {

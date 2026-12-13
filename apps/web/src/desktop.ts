@@ -8,6 +8,7 @@ import { app, desktopOs } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { AttachmentId } from "./api/types/AttachmentId";
 import type { DeviceReminder } from "./api/types/DeviceReminder";
+import type { TaskId } from "./api/types/TaskId";
 import type { Language } from "./api/types/Language";
 import type { Op } from "./api/types/Op";
 import type { AppIcon, Notices } from "./mobile";
@@ -128,6 +129,16 @@ export function watch(
       }
     })
     .catch(failed);
+  // Seen or put off on the card, for the other devices to follow (docs/design/dates.md#提醒).
+  const handled = getCurrentWindow()
+    .listen<{ task: TaskId; at: number; until: number | null }>("reminder-handled", ({ payload: { task, at, until } }) => {
+      try {
+        commit([{ op: "reminder.handle", task, at, ...(until !== null && { until }) }]);
+      } catch (e) {
+        failed(e);
+      }
+    })
+    .catch(failed);
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -148,6 +159,7 @@ export function watch(
     (await unlisten)?.();
     (await asked)?.();
     (await completed)?.();
+    (await handled)?.();
     // Those due but not shown yet go too.
     await invoke("clear_reminders", { made: notices.made() });
   };

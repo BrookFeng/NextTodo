@@ -36,6 +36,10 @@ struct Case {
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
+    /// How the user handled reminders elsewhere: `{task, at, until?}`, the task by name, the moments
+    /// as `2026-11-12 20:00`.
+    #[serde(default)]
+    handles: Vec<Value>,
     expect: Expect,
 }
 
@@ -73,6 +77,9 @@ struct Expect {
     digest: Option<Vec<String>>,
     /// Each reminder as the device takes it, by when it comes, as of today at `time`.
     device: Option<Vec<DeviceWant>>,
+    /// Of those, the ones put off elsewhere: `[task, when it comes, until]`.
+    #[serde(default)]
+    snoozed: Vec<(String, String, String)>,
     /// The daily digests at 21:00 the device takes: when, and what each lists.
     digests: Option<Vec<(String, Vec<String>)>>,
 }
@@ -161,8 +168,18 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
         .iter()
         .map(|r| json!({ "task_id": names.id(r["task"].as_str().unwrap()), "due": r["due"], "done": r["done"], "again": r["again"].as_u64().unwrap_or(0) }))
         .collect();
+    let moment = |v: &Value| {
+        let (date, time) = v.as_str().unwrap().split_once(' ').unwrap();
+        Utc.moment(&Date::try_from(date.to_owned()).unwrap(), &Time::try_from(time.to_owned()).unwrap())
+    };
+    let handles: Vec<Value> = case
+        .handles
+        .iter()
+        .map(|h| json!({ "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment) }))
+        .collect();
     serde_json::from_value(json!({
         "folders": folders, "tasks": tasks, "dependencies": dependencies, "completions": completions, "ai_jobs": [], "shares": shares, "people": people,
+        "reminder_handles": handles,
         "prefs": {
             "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
             "hidden_from_next": case.hidden_from_next.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
@@ -274,15 +291,19 @@ fn board_matches_fixtures() {
         };
         if let Some(want) = &case.expect.device {
             let now = Utc.moment(&board.now().today, board.now().time.as_ref().unwrap()).unwrap();
-            let mut got: Vec<_> = reminders::device_reminders(&board, &Utc, Telling::Brief, now)
-                .into_iter()
+            let device = reminders::device_reminders(&board, &Utc, Telling::Brief, now);
+            let mut got: Vec<_> = device
+                .iter()
                 .map(|r| {
-                    let occurrence = r.occurrence.map(|o| format!("{} #{}", o.due.as_str(), o.completions));
+                    let occurrence = r.occurrence.as_ref().map(|o| format!("{} #{}", o.due.as_str(), o.completions));
                     (names.name(board.task(r.task).unwrap()), minute(r.at), r.completable, occurrence, r.waiting)
                 })
                 .collect();
             got.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
             assert_eq!(&got, want, "{c}: device reminders");
+            let snoozed: Vec<_> =
+                device.iter().filter_map(|r| Some((names.name(board.task(r.task).unwrap()), minute(r.at), minute(r.until?)))).collect();
+            assert_eq!(snoozed, case.expect.snoozed, "{c}: snoozed");
         }
         if let Some(want) = &case.expect.digests {
             let got: Vec<(String, Vec<String>)> =
@@ -344,6 +365,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         hidden_from_next: Vec::new(),
         root_sort: None,
         completions: Vec::new(),
+        handles: Vec::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };
     let mut names = Names::default();

@@ -8,8 +8,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
     DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person,
-    Plugin, PluginBadge, PluginData, PluginId, Prefs, Release, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task,
-    TaskId, Time, Weekdays,
+    Plugin, PluginBadge, PluginData, PluginId, Prefs, Release, Remind, ReminderHandle, Repeat, RepeatFrom, RepeatUnit, Role, Share,
+    SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
@@ -967,6 +967,50 @@ pub fn delete_plugin_badge(c: &Connection, owner: &str, b: &PluginBadge) -> rusq
     Ok(())
 }
 
+fn reminder_handle_row(r: &Row) -> rusqlite::Result<ReminderHandle> {
+    Ok(ReminderHandle { task: r.get(0)?, at: r.get(1)?, until: r.get(2)? })
+}
+
+const HANDLES: &str = "SELECT task_id, at, until FROM reminder_handles";
+
+/// How each user handled the reminders of task `task`, with whose each is.
+pub fn task_handles(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<(String, ReminderHandle)>> {
+    all(c, "SELECT task_id, at, until, owner_id FROM reminder_handles WHERE task_id = ?1 ORDER BY owner_id", [task], |r| {
+        Ok((r.get(3)?, reminder_handle_row(r)?))
+    })
+}
+
+/// How each user handled the reminders of the tasks in the subtree rooted at `id`, with whose each is.
+pub fn subtree_handles(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<(String, ReminderHandle)>> {
+    all(
+        c,
+        &format!(
+            "{SUBTREE} SELECT task_id, at, until, owner_id FROM reminder_handles
+             WHERE task_id IN (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub)) ORDER BY task_id, owner_id"
+        ),
+        [id],
+        |r| Ok((r.get(3)?, reminder_handle_row(r)?)),
+    )
+}
+
+pub fn load_reminder_handle(c: &Connection, owner: &str, task: TaskId) -> rusqlite::Result<Option<ReminderHandle>> {
+    c.query_row(&format!("{HANDLES} WHERE owner_id = ?1 AND task_id = ?2"), params![owner, task], reminder_handle_row).optional()
+}
+
+pub fn put_reminder_handle(c: &Connection, owner: &str, h: &ReminderHandle) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO reminder_handles (owner_id, task_id, at, until) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (owner_id, task_id) DO UPDATE SET at = ?3, until = ?4",
+        params![owner, h.task, h.at, h.until],
+    )?;
+    Ok(())
+}
+
+pub fn delete_reminder_handle(c: &Connection, owner: &str, task: TaskId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM reminder_handles WHERE owner_id = ?1 AND task_id = ?2", params![owner, task])?;
+    Ok(())
+}
+
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
@@ -1346,6 +1390,12 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             ),
             [user],
             plugin_badge_row,
+        )?,
+        reminder_handles: all(
+            c,
+            &format!("{SHARED} {HANDLES} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id"),
+            [user],
+            reminder_handle_row,
         )?,
     })
 }

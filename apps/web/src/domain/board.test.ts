@@ -26,6 +26,7 @@ interface Case {
   root_sort?: SortBy;
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number }[];
+  handles?: { task: string; at: string; until?: string }[];
   expect: {
     status?: Record<string, string>;
     unlocks?: Record<string, string[]>;
@@ -52,6 +53,7 @@ interface Case {
     /** Each reminder as the device takes it, by when it comes: `[task, "2026-11-12 20:00", completable,
      * "2026-11-12 #3" of the time of a repeating task, prerequisites waited for]`, as of today at `time`. */
     device?: [string, string, boolean, string | null, number][];
+    snoozed?: [string, string, string][];
     /** The daily digests at 21:00 the device takes: when, and what each lists. */
     digests?: [string, string[]][];
   };
@@ -110,7 +112,9 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
-  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, devices: [], plugins: [], plugin_data: [], plugin_badges: [] };
+  const moment = (s: string) => new Date(s.replace(" ", "T")).getTime();
+  const handles = (c.handles ?? []).map((h) => ({ task: id(h.task), at: moment(h.at), ...(h.until && { until: moment(h.until) }) }));
+  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, devices: [], plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: handles };
 }
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
@@ -167,7 +171,8 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   const minute = (ms: number) => `${isoDate(new Date(ms))} ${isoTime(new Date(ms))}`;
   test.runIf(c.expect.device)("device reminders", () => {
     const now = new Date(`${board.now.today}T${board.now.time}`).getTime();
-    const got = deviceReminders(board, "brief", now).map((r) => [
+    const device = deviceReminders(board, "brief", now);
+    const got = device.map((r) => [
       board.task(r.task)!.title,
       minute(r.at),
       r.completable,
@@ -175,6 +180,8 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
       r.waiting,
     ]);
     expect(got).toEqual(c.expect.device);
+    const snoozed = device.flatMap((r) => (r.until === undefined ? [] : [[board.task(r.task)!.title, minute(r.at), minute(r.until)]]));
+    expect(snoozed).toEqual(c.expect.snoozed ?? []);
   });
   test.runIf(c.expect.digests)("device digests", () => {
     const got = deviceDigests(board, "21:00", false).list.map((d) => [minute(d.at), d.tasks.map((t) => t.title)]);

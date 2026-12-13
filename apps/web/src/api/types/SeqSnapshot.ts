@@ -10,6 +10,7 @@ import type { Plugin } from "./Plugin.js";
 import type { PluginBadge } from "./PluginBadge.js";
 import type { PluginData } from "./PluginData.js";
 import type { Prefs } from "./Prefs.js";
+import type { ReminderHandle } from "./ReminderHandle.js";
 import type { Share } from "./Share.js";
 import type { Task } from "./Task.js";
 
@@ -54,4 +55,9 @@ plugin_data: Array<PluginData>,
 /**
  * The user's plugins' badges on the tasks the user sees.
  */
-plugin_badges: Array<PluginBadge>, };
+plugin_badges: Array<PluginBadge>, 
+/**
+ * How the user last handled each task's reminders, of the tasks the user sees; none from a server
+ * before it kept them.
+ */
+reminder_handles: Array<ReminderHandle>, };

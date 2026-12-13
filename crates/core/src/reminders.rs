@@ -5,6 +5,7 @@
 //! `fixtures/board.json` and `fixtures/notes.json` hold both to the same.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use ts_rs::TS;
 
 use crate::board::{Board, Now};
@@ -85,15 +86,31 @@ pub struct DeviceReminder {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub start_time: Option<Time>,
+    /// Put off until then, elsewhere too (docs/design/dates.md#提醒).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub until: Option<i64>,
 }
 
 /// Every reminder there is as the device takes it, those past too, earliest first, saying as much as
-/// `telling` says; `now`, the moment it is, the prerequisites of those past counted as of then.
+/// `telling` says; `now`, the moment it is, the prerequisites of those past counted as of then. Those the
+/// user saw are left out, and those put off say until when.
 pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64) -> Vec<DeviceReminder> {
-    reminders(b, zone)
-        .into_iter()
+    let list = reminders(b, zone);
+    // A reminder put off is so no more once the next of its task's has come (docs/design/dates.md#提醒).
+    let mut last_come = HashMap::new();
+    for r in list.iter().filter(|r| r.at <= now) {
+        let last = last_come.entry(r.task.id).or_insert(r.at);
+        *last = (*last).max(r.at);
+    }
+    list.into_iter()
         .filter_map(|r| {
             let t = r.task;
+            let handle = b.handle(t.id, r.at);
+            if handle.is_some_and(|h| h.until.is_none()) {
+                return None;
+            }
+            let until = handle.and_then(|h| h.until).filter(|_| last_come.get(&t.id).is_none_or(|&last| last <= r.at));
             // Of a repeating task, one at a time of its own is of none of its times.
             let completable = !(r.own && t.due.as_ref().is_some_and(|d| d.repeat.is_some()));
             let (title, body, note) = match telling {
@@ -112,6 +129,7 @@ pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64)
                 waiting: b.waiting_on(t, &zone.now(r.at.max(now))?),
                 start: t.start.clone(),
                 start_time: t.start_time.clone(),
+                until,
             })
         })
         .collect()

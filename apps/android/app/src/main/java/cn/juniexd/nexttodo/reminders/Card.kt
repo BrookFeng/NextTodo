@@ -149,11 +149,11 @@ object Card {
                             complete(context, r)
                         },
                         snooze = {
-                            Reminders.snooze(context, r, it)
+                            snooze(context, r, it)
                             next(r.task)
                         },
                         dismiss = {
-                            Reminders.dismiss(context, r)
+                            dismiss(context, r)
                             next(r.task)
                         },
                         next = { next(r.task) },
@@ -203,6 +203,18 @@ object Card {
         window = null
         queue.clear()
         completing = null
+    }
+
+    /** Puts `r` off `minutes`, on the user's other devices too. */
+    fun snooze(context: Context, r: Reminder, minutes: Int) {
+        val until = Reminders.snooze(context, r, minutes)
+        background.launch { Changes.handle(context, r, until) }
+    }
+
+    /** “知道了”, on the user's other devices too. */
+    fun dismiss(context: Context, r: Reminder) {
+        Reminders.dismiss(context, r)
+        background.launch { Changes.handle(context, r, null) }
     }
 
     /** Marks `r`'s task done, as the notification's “完成” does. */
@@ -275,11 +287,11 @@ class SnoozeActivity : ComponentActivity() {
                         Card.complete(applicationContext, r)
                     },
                     snooze = {
-                        Reminders.snooze(this, r, it)
+                        Card.snooze(applicationContext, r, it)
                         finish()
                     },
                     dismiss = {
-                        Reminders.dismiss(this, r)
+                        Card.dismiss(applicationContext, r)
                         finish()
                     },
                     next = ::finish,

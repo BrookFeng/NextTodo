@@ -9,6 +9,7 @@ import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Share } from "../api/types/Share";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
@@ -105,6 +106,7 @@ export class Board {
   private readonly attached = new Map<TaskId, Attachment[]>();
   private readonly records = new Map<TaskId, Completion[]>();
   private readonly badged = new Map<TaskId, PluginBadge[]>();
+  private readonly handles: ReadonlyMap<TaskId, ReminderHandle>;
 
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
@@ -151,6 +153,7 @@ export class Board {
     // Only an installed plugin puts badges on.
     const installed = new Map(snapshot.plugins.flatMap((p) => (p.package ? [[p.id, p.package.installed_at]] : [])));
     for (const b of snapshot.plugin_badges) push(this.badged, b.task, b);
+    this.handles = new Map(snapshot.reminder_handles.map((h) => [h.task, h]));
     for (const list of this.badged.values()) list.sort((a, b) => installed.get(a.plugin)! - installed.get(b.plugin)! || cmp(a.plugin, b.plugin));
   }
 
@@ -169,6 +172,12 @@ export class Board {
       .filter((task) => this.inSubtree(task.folder_id, f))
       .flatMap((task) => this.attachments(task.id).map((attachment) => ({ attachment, task })))
       .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
+  }
+
+  /** How the user last handled the reminder of task `t` at `at`, elsewhere too. */
+  handle(t: TaskId, at: number): ReminderHandle | undefined {
+    const h = this.handles.get(t);
+    return h?.at === at ? h : undefined;
   }
 
   /** The plugins' badges on task `t`, in the order the plugins were installed. */
