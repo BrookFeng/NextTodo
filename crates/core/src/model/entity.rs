@@ -44,6 +44,11 @@ pub struct Task {
     /// Given up rather than done (docs/design.md#放弃); only once it has ended.
     #[serde(default)]
     pub dropped: bool,
+    /// A repeating task left alone for a while (docs/design/repeat.md#暂停); only while it repeats and is
+    /// to do.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub paused: bool,
     /// The day it can start: it waits until then (docs/design/dates.md#开始时间). Not after the due date.
     #[serde(default)]
     pub start: Option<Date>,
@@ -96,6 +101,11 @@ pub struct Task {
 }
 
 impl Task {
+    /// Whether it has a due date that repeats.
+    pub fn repeats(&self) -> bool {
+        self.due.as_ref().is_some_and(|d| d.repeat.is_some())
+    }
+
     /// The time it is due now, should it repeat.
     pub fn occurrence(&self) -> Option<Occurrence> {
         let due = self.due.as_ref().filter(|d| d.repeat.is_some())?;

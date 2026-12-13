@@ -38,7 +38,7 @@
 .d-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
-.pill.waiting { background: var(--surface-highest); color: var(--on-surface-variant); }
+.pill:is(.waiting, .paused) { background: var(--surface-highest); color: var(--on-surface-variant); }
 .pill.done, .pill.dropped { background: var(--surface-highest); color: var(--outline); }
 .prop .row-inner { min-height: 50px; gap: 12px; }
 .prop svg { color: var(--on-surface-variant); }

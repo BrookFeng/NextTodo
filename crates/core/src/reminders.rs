@@ -47,7 +47,7 @@ pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone) -> Vec<Reminder<'a>> {
 /// day lists (docs/design/dates.md#提醒), as the web app's `digests` has it.
 pub fn digest<'a>(b: &Board<'a>, date: &Date) -> Vec<&'a Task> {
     let mut left: Vec<&Task> =
-        b.tasks().filter(|t| t.done_at.is_none() && b.mine(t) && t.due.as_ref().is_some_and(|d| d.date <= *date)).collect();
+        b.tasks().filter(|t| t.done_at.is_none() && !t.paused && b.mine(t) && t.due.as_ref().is_some_and(|d| d.date <= *date)).collect();
     b.by_due(&mut left);
     left
 }
@@ -381,7 +381,7 @@ struct Until<'t> {
 
 /// The reminders of `t`, one at each moment, but for those before the first date there is.
 fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminder<'a>> {
-    if t.done_at.is_some() || !b.mine(t) {
+    if t.done_at.is_some() || t.paused || !b.mine(t) {
         return Vec::new();
     }
     let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.at.as_ref().map(|a| &a.time), starts: false });

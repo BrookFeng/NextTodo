@@ -127,6 +127,11 @@ today?: Date,
  */
 occurrence?: Occurrence, 
 /**
+ * Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;
+ * the due date it is taken up with is given along with it.
+ */
+paused?: boolean, 
+/**
  * User ids to add to its assignees and to take off them, those it has then: two people
  * assigning at once both count.
  */

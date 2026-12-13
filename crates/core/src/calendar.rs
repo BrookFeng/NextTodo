@@ -17,7 +17,7 @@ pub struct DueOn<'a> {
 /// then in folder order and manual order. A repeating one is due again each time on from its due
 /// date, as if done on the day, up to the day it repeats until.
 pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, Vec<DueOn<'a>>> {
-    let mut tasks: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none() && b.on_calendar(t)).collect();
+    let mut tasks: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none() && !t.paused && b.on_calendar(t)).collect();
     b.sort(&mut tasks);
     let mut days: BTreeMap<Date, Vec<DueOn>> = BTreeMap::new();
     for task in tasks {
@@ -98,8 +98,10 @@ pub struct Agenda<'a> {
 /// before it have what is overdue from then on.
 pub fn agenda<'a>(b: &Board<'a>, from: &Date, days: u32) -> Agenda<'a> {
     let before = from.min(&b.now().today);
-    let mut overdue: Vec<&Task> =
-        b.tasks().filter(|t| t.done_at.is_none() && b.on_calendar(t) && t.due.as_ref().is_some_and(|d| d.date < *before)).collect();
+    let mut overdue: Vec<&Task> = b
+        .tasks()
+        .filter(|t| t.done_at.is_none() && !t.paused && b.on_calendar(t) && t.due.as_ref().is_some_and(|d| d.date < *before))
+        .collect();
     b.by_due(&mut overdue);
     Agenda { overdue, days: due_between(b, from, &from.plus(days - 1)) }
 }

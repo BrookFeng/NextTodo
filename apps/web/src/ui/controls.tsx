@@ -1,4 +1,4 @@
-import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Plus, X } from "lucide-react";
+import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause, Plus, X } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
 import { type ComponentProps, type ReactNode, useContext, useState } from "react";
 import type { Status } from "../domain/board";
@@ -35,14 +35,14 @@ export function Check({
     <button
       className={look.className}
       style={left === undefined ? look.style : { ...look.style, left }}
-      aria-label={status === "done" || status === "dropped" ? tr("标为待办") : tr("标为完成")}
+      aria-label={status === "done" || status === "dropped" ? tr("标为待办") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("标为完成")}
       disabled={!onToggle}
       onClick={(e) => {
         e.stopPropagation();
         onToggle?.();
       }}
     >
-      <Icon of={status === "dropped" ? X : CheckIcon} size={large ? 18 : 15} width={2.6} />
+      {status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? X : CheckIcon} size={large ? 18 : 15} width={2.6} />}
     </button>
   );
 }

@@ -2,6 +2,7 @@
 
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
+import type { Op } from "../api/types/Op";
 import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
 import { formatDue, nthWeekday } from "./dates";
@@ -135,6 +136,22 @@ export const lastTime = (due: Due, today: string) => due.repeat !== undefined &&
 /** Where skipping the time due `due` moves it `today`, never back: skipped early, one counted from the
  * day done is counted from its due date. Null when that was the last time. */
 export const skipTo = (due: Due, today: string) => (due.repeat ? nextDue(due.repeat, due.date, due.date > today ? due.date : today) : null);
+
+/** The due date a paused task due `due` is taken up again with `today`, as `Repeat::resumed` in Rust
+ * (docs/design/repeat.md#暂停); null when it stays as it is. */
+export function resumeTo(r: Repeat, due: string, today: string): string | null {
+  if (due >= today) return null;
+  const next = r.from === "due" ? nextDue(r, due, today) : today;
+  return next !== null && !(r.until && next > r.until) ? next : null;
+}
+
+/** The change taking paused task `t` up again `today`: a past due date, and the start with it, moved on
+ * from today (docs/design/repeat.md#暂停). */
+export function resumeOp(t: Task, today: string): Extract<Op, { op: "task.update" }> {
+  const next = t.due?.repeat ? resumeTo(t.due.repeat, t.due.date, today) : null;
+  if (!t.due || !next) return { op: "task.update", id: t.id, paused: false };
+  return { op: "task.update", id: t.id, paused: false, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
+}
 
 /** Whether a task can skip to its next time `today`: it repeats, is to do, and this isn't the last time. */
 export const skippable = (t: Task, today: string) => t.done_at === null && t.due !== null && skipTo(t.due, today) !== null;

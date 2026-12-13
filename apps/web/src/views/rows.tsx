@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Pause, Play, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -49,6 +49,9 @@ export interface RowActions {
   endRepeat(t: Task): void;
   /** Moves a repeating task on to its next time without counting it done. */
   skip(t: Task): void;
+  /** Pauses a repeating task, or takes it up again (docs/design/repeat.md#暂停). */
+  pause(t: Task): void;
+  resume(t: Task): void;
   /** Gives it up (docs/design.md#放弃). */
   drop(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
@@ -64,7 +67,7 @@ const FOUND_SHOWN = 3;
 
 /** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
 export function dueClass(t: Task, now: Date): string {
-  if (t.done_at !== null || !t.due) return "";
+  if (t.done_at !== null || t.paused || !t.due) return "";
   const kind = dueKind(t.due, now);
   return kind === "overdue" || kind === "today" ? kind : "";
 }
@@ -124,6 +127,9 @@ export function TaskRow({
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
+  if (status === "paused") meta.push(<span key="paused">{tr("已暂停")}</span>);
+  // Its time, should it have been, is no time to do it in while it is paused.
+  const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
   if (t.done_at === null && doneToday(t, isoDate(now))) {
     meta.push(
@@ -133,7 +139,7 @@ export function TaskRow({
       </span>,
     );
   }
-  if (!dueTimeOnly && t.due) {
+  if (dated && t.due) {
     meta.push(
       <span key="due" className={dueClass(t, now)}>
         <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
@@ -146,14 +152,14 @@ export function TaskRow({
           {tr("晚于后续")}
         </span>,
       );
-  } else if (!dueTimeOnly && dueBy) {
+  } else if (dated && dueBy) {
     meta.push(
       <span key="due" className={dueClass(dueBy, now)}>
         <Icon of={Clock} size={14} />
         {tr("后续 {{v1}}", { v1: dueLabel(dueBy.due, now, counts(dueBy)) })}
       </span>,
     );
-  } else if (!dueTimeOnly && t.due_after) {
+  } else if (dated && t.due_after) {
     meta.push(
       <span key="due">
         <Icon of={Clock} size={14} />
@@ -168,7 +174,7 @@ export function TaskRow({
       </span>,
     );
   }
-  if (t.done_at === null && board.notStarted(t)) {
+  if (status === "waiting" && board.notStarted(t)) {
     meta.push(
       <span key="start">
         <Icon of={CirclePlay} size={14} />
@@ -215,7 +221,8 @@ export function TaskRow({
   const [held, setHeld] = useState<"days" | "menu" | null>(null);
   const shownMenu = held === "days" ? days : held === "menu" ? menu : null;
   const act = (a: SwipeAction | null) => {
-    if (a === "done") return () => actions.toggle(t);
+    // Not resuming a paused one, which the circle does.
+    if (a === "done") return t.paused ? null : () => actions.toggle(t);
     if (a === "delete") return () => actions.remove(t);
     if (a === "reschedule") return days && (() => setHeld("days"));
     if (a === "move") return move;
@@ -362,12 +369,17 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const menu: MenuItem[] = [
-    open ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) } : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
+    t.paused
+      ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
+      : open
+        ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
+        : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
     ...(open ? [{ row: true, icon: CalendarArrowRight, label: tr("改期"), items: dates.items }] : []),
     { row: true, icon: FolderInput, label: tr("移动"), onSelect: move },
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
-    ...(skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
+    ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
+    ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
     ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },

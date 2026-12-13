@@ -87,7 +87,7 @@ export function firstWords(description: string): string | undefined {
 /** The reminders of an unfinished task of the user's (docs/design/sharing.md), one at each moment,
  * saying as much as `telling` says. */
 function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
-  if (t.done_at !== null || !board.mine(t)) return [];
+  if (t.done_at !== null || t.paused || !board.mine(t)) return [];
   const due = t.due;
   const start = startOf(t);
   const until = (d: Due, starts: boolean) => (at: Date) => {
@@ -158,7 +158,7 @@ const DIGEST_DAYS = 7;
  * day with none. */
 export function digests(board: Board, time: string): DailyDigest[] {
   const open = board
-    .byDue(board.snapshot.tasks.filter((t) => t.done_at === null && board.mine(t)))
+    .byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && board.mine(t)))
     .flatMap((t) => (t.due ? [{ task: t.id, occurrence: occurrence(t), title: t.title, date: t.due.date }] : []));
   const today = day(board.now.today);
   const [h, m] = time.split(":").map(Number);

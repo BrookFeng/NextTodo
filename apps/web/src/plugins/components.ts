@@ -401,7 +401,8 @@ class NtTask extends HTMLElement {
     if (!this.#root) return;
     const id = this.getAttribute("task");
     const t = (await (data ??= nt.data())).tasks.find((t) => t.id === id);
-    const due = t?.due ? await nt.format.due(t.due) : "";
+    const paused = t?.status === "paused";
+    const due = paused ? (nt.context.language === "en" ? "Paused" : "已暂停") : t?.due ? await nt.format.due(t.due) : "";
     this.#root.innerHTML = `<style>
       :host { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
       ${HIDDEN}
@@ -410,12 +411,14 @@ class NtTask extends HTMLElement {
       .dot.ready { border-color: var(--nt-primary); }
       .dot.done { border-color: var(--nt-primary); background: var(--nt-primary); color: var(--nt-on-primary); }
       .dot.waiting { border-style: dashed; }
+      .dot.paused { color: var(--nt-text-variant); }
+      .paused ~ .title { color: var(--nt-text-variant); }
       .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }
       .due { font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
     </style>${
       t
-        ? `<span class="dot ${t.status}">${t.status === "done" ? svg("check", 14) : ""}</span><span class="title">${text(t.title)}</span><span class="due">${text(due)}</span>`
+        ? `<span class="dot ${t.status}">${t.status === "done" ? svg("check", 14) : paused ? svg("pause", 10) : ""}</span><span class="title">${text(t.title)}</span><span class="due">${text(due)}</span>`
         : ""
     }`;
   }

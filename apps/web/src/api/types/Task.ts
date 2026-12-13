@@ -23,6 +23,11 @@ done_at: number | null,
  */
 dropped: boolean, 
 /**
+ * A repeating task left alone for a while (docs/design/repeat.md#暂停); only while it repeats and is
+ * to do.
+ */
+paused?: boolean, 
+/**
  * The day it can start: it waits until then (docs/design/dates.md#开始时间). Not after the due date.
  */
 start: Date | null, 

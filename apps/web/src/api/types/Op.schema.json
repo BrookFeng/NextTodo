@@ -269,6 +269,10 @@
           "type": "string",
           "const": "task.update"
         },
+        "paused": {
+          "description": "Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;\nthe due date it is taken up with is given along with it.",
+          "type": "boolean"
+        },
         "remind_at": {
           "description": "All the reminders at times of their own, in place of those there are.",
           "type": "array",

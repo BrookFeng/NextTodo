@@ -437,6 +437,13 @@ class Applier {
           }
           t.due_after = op.due_after ?? undefined;
         }
+        // Paused only while it repeats, the repeat taken off with the due date or before it ends
+        // (docs/design/repeat.md#暂停).
+        if (!t.due?.repeat) t.paused = undefined;
+        if (op.paused !== undefined) {
+          if (op.paused && (!t.due?.repeat || t.done_at !== null)) throw new Rejected("invalid", tr("只有待办的重复事项能暂停"), "paused");
+          t.paused = op.paused || undefined;
+        }
         if (op.sort_key !== undefined) t.sort_key = op.sort_key;
         if (op.assign?.length || op.unassign?.length) {
           if (t.folder_id !== before.folder_id && t.folder_id) this.folder(t.folder_id);
@@ -455,7 +462,8 @@ class Applier {
         // Done from a list behind the task: that time of a repeating one is done already, or gone
         // (docs/api.md#改动).
         const time = occurrence(before);
-        const behind = !!op.occurrence && !!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions);
+        const behind = !!op.occurrence && (!!t.paused || (!!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions)));
+        if (op.done && t.paused && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }), "done");
         // Done once given up, it was done after all, ending when it did; not a time of a repeating one
         // a list behind showed, which giving it up ended (docs/api.md#改动).
         if (op.done && t.dropped) {
@@ -1167,7 +1175,9 @@ class Applier {
   /** Changes a task. One moved into or out of a shared folder loses its dependencies and the
    * assignees who can't see it now, and belongs to the owner of where it is. */
   private updateTask(before: Task, changed: Task) {
-    const after = dueAfter(changed);
+    const given = dueAfter(changed);
+    // Paused only while it repeats and is to do (docs/design/repeat.md#暂停), however it came to end.
+    const after = given.paused && (given.done_at !== null || !given.due?.repeat) ? { ...given, paused: undefined } : given;
     if (same(before, after)) return;
     checkTask(after);
     if (after.folder_id !== before.folder_id && after.folder_id !== null) this.folder(after.folder_id);
@@ -1355,7 +1365,7 @@ class Applier {
           this.createTask({ ...t, updated_at: now, updated_by: this.cx.me, updated_via: null });
         } else {
           const cur = this.d.tasks.get(e.before.id);
-          const fields = ["folder_id", "title", "description", "done_at", "dropped", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
+          const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
           const { before, after } = e;
           // A date correction may reschedule a repeat even when its summary stays the same.
           const moved = edited.has(before.id) && (!same(before.due, after.due) || before.start !== after.start || before.done_at !== after.done_at);

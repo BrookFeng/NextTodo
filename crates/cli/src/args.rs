@@ -78,9 +78,13 @@ pub enum Command {
     #[command(about = tr!("放弃：不再执行，与完成一样不再阻挡后续；重复的事项整体结束"))]
     Drop(DropArgs),
     #[command(about = tr!("重新打开已完成或放弃的事项"))]
-    Reopen(ReopenArgs),
+    Reopen(TasksArgs),
     #[command(about = tr!("跳过重复事项的这一次：顺延到下一次，不算完成"))]
-    Skip(SkipArgs),
+    Skip(TasksArgs),
+    #[command(about = tr!("暂停重复事项：一段时间不做，期间不提醒、不阻挡后续"))]
+    Pause(TasksArgs),
+    #[command(about = tr!("恢复暂停的重复事项：截止已过的从今天接着算"))]
+    Resume(TasksArgs),
     #[command(about = tr!("新建文件夹，缺少的上级一并新建"))]
     Mkdir(MkdirArgs),
     #[command(about = tr!("文件夹或附件改名"))]
@@ -462,13 +466,7 @@ pub struct DropArgs {
 }
 
 #[derive(Args)]
-pub struct ReopenArgs {
-    #[arg(required = true, value_parser = task, help = task_help())]
-    pub tasks: Vec<String>,
-}
-
-#[derive(Args)]
-pub struct SkipArgs {
+pub struct TasksArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
 }

@@ -1,12 +1,26 @@
 //! Moving a repeating task's due date on when it is done (docs/design/repeat.md#重复), and the counting of
 //! days it takes. The web app has a TypeScript twin, `apps/web/src/domain/repeat.ts`; both are checked
-//! against `fixtures/repeat.json`.
+//! against `fixtures/repeat.json` and `fixtures/resume.json`.
 
 use crate::holidays::{Holiday, Region};
 use crate::lunar;
 use crate::model::{Date, Period, Repeat, RepeatFrom, days_in_month};
 
 impl Repeat {
+    /// The due date a paused task due `due` is taken up again with `today` (docs/design/repeat.md#暂停):
+    /// the first time from today on, as if done today, or today when it counts from the day done. None
+    /// when it stays as it is: not past yet, or no time left before `until`.
+    pub fn resumed(&self, due: &Date, today: &Date) -> Option<Date> {
+        if due >= today {
+            return None;
+        }
+        let next = match self.from {
+            RepeatFrom::Due => self.next(due, today)?,
+            RepeatFrom::Done => today.clone(),
+        };
+        self.until.as_ref().is_none_or(|until| &next <= until).then_some(next)
+    }
+
     /// The due date after `due`, the task done `today`: a step on from the start, or as many as it
     /// takes to reach today, so that the times missed are made up for at once and today's is still to
     /// do. On some days of the week or month, a step is to the next of them: later

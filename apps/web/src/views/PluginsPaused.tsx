@@ -39,7 +39,7 @@ export function PluginsPaused() {
         {names.length > 1 ? tr("全部停用") : tr("停用", { context: "plugin" })}
       </button>
       <button className="text-btn" onClick={resume}>
-        {tr("恢复")}
+        {tr("恢复", { context: "pause" })}
       </button>
     </div>
   );

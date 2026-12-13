@@ -523,6 +523,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         done_at,
         today: None,
         occurrence: None,
+        paused: None,
         assign,
         unassign,
         tag,
@@ -810,6 +811,7 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
                 done_at: if repeating { None } else { done_at },
                 today,
                 occurrence: None,
+                paused: None,
                 assign: Vec::new(),
                 unassign: Vec::new(),
                 tag: Vec::new(),
@@ -871,6 +873,9 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
         let (Some(due @ Due { repeat: Some(repeat), .. }), None) = (&t.due, t.done_at) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 不是待办的重复事项", r = r)));
         };
+        if t.paused {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 已暂停，请先用 resume 恢复", r = r)));
+        }
         // Skipped early, one counted from the day done is counted from its due date: never back.
         let Some(next) = repeat.next(&due.date, today.max(&due.date)) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已是最后一次，不能跳过；如不再执行，请用 done 的 end_repeat 结束重复", r = r)));
@@ -895,6 +900,72 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
             done_at: None,
             today: None,
             occurrence: None,
+            paused: None,
+            assign: Vec::new(),
+            unassign: Vec::new(),
+            tag: Vec::new(),
+            untag: Vec::new(),
+        });
+    }
+    Ok(ops.into())
+}
+
+pub fn pause(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
+    set_paused(w, a, true)
+}
+
+pub fn resume(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
+    set_paused(w, a, false)
+}
+
+/// Pauses repeating tasks, those paused already staying so, or takes them up again from today, past due
+/// dates moving on (docs/design/repeat.md#暂停).
+fn set_paused(w: &WriteCx, a: TasksArgs, paused: bool) -> Result<Write, ApiError> {
+    if a.tasks.is_empty() {
+        return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
+    }
+    let today = match paused {
+        true => None,
+        false => Some(w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())))?),
+    };
+    let mut seen = HashSet::new();
+    let mut ops = Vec::new();
+    for r in &a.tasks {
+        let t = find_task(w.board, r)?;
+        if !seen.insert(t.id) {
+            continue;
+        }
+        let (Some(due @ Due { repeat: Some(repeat), .. }), None) = (&t.due, t.done_at) else {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 不是待办的重复事项", r = r)));
+        };
+        if t.paused == paused {
+            if paused {
+                continue;
+            }
+            return Err(ApiError::conflict(tr!("事项 {{r}} 没有暂停", r = r)));
+        }
+        let next = today.and_then(|today| repeat.resumed(&due.date, today));
+        ops.push(Op::TaskUpdate {
+            id: t.id,
+            folder_id: None,
+            title: None,
+            description: None,
+            start: next.as_ref().and_then(|next| t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), next)))),
+            start_time: None,
+            start_reminders: None,
+            remind_at: None,
+            due: next.map(|next| {
+                let mut due = due.clone();
+                due.moved_on(next);
+                Some(due)
+            }),
+            due_after: None,
+            sort_key: None,
+            done: None,
+            done_at: None,
+            today: None,
+            occurrence: None,
+            paused: Some(paused),
             assign: Vec::new(),
             unassign: Vec::new(),
             tag: Vec::new(),
@@ -1012,6 +1083,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             done_at: None,
             today: None,
             occurrence: None,
+            paused: None,
             assign: Vec::new(),
             unassign: Vec::new(),
             tag: Vec::new(),

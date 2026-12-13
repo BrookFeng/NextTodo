@@ -201,6 +201,8 @@ enum Kind {
     TaskDone,
     TaskDropped,
     TaskReopened,
+    TaskPaused,
+    TaskResumed,
     TaskRepeated,
     TaskMoved,
     TaskEdited,
@@ -243,6 +245,8 @@ impl Kind {
             Kind::TaskDropped => tr!("放弃", context = "log"),
             Kind::TaskReopened => tr!("重新打开", context = "log"),
             Kind::TaskRepeated => tr!("顺延", context = "log"),
+            Kind::TaskPaused => tr!("暂停", context = "log"),
+            Kind::TaskResumed => tr!("恢复", context = "log"),
             Kind::TaskMoved => tr!("移动", context = "log"),
             Kind::TaskEdited => tr!("修改", context = "log"),
             Kind::TaskDeleted => tr!("删除", context = "log"),
@@ -282,6 +286,8 @@ impl Kind {
             Kind::TaskDropped => tr!("放弃 {{count}} 项", count = count),
             Kind::TaskReopened => tr!("重新打开 {{count}} 项", count = count),
             Kind::TaskRepeated => tr!("顺延 {{count}} 项", count = count),
+            Kind::TaskPaused => tr!("暂停 {{count}} 项", count = count),
+            Kind::TaskResumed => tr!("恢复 {{count}} 项", count = count),
             Kind::TaskMoved => tr!("移动 {{count}} 项", count = count),
             Kind::TaskEdited => tr!("修改 {{count}} 项", count = count),
             Kind::TaskDeleted => tr!("删除 {{count}} 项", count = count),
@@ -327,6 +333,8 @@ impl Kind {
             | Kind::TaskDropped
             | Kind::TaskReopened
             | Kind::TaskRepeated
+            | Kind::TaskPaused
+            | Kind::TaskResumed
             | Kind::TaskMoved
             | Kind::TaskEdited
             | Kind::AttachmentRenamed
@@ -357,6 +365,8 @@ impl Kind {
             Kind::TaskDropped => "task_dropped",
             Kind::TaskReopened => "task_reopened",
             Kind::TaskRepeated => "task_repeated",
+            Kind::TaskPaused => "task_paused",
+            Kind::TaskResumed => "task_resumed",
             Kind::TaskMoved => "task_moved",
             Kind::TaskEdited => "task_edited",
             Kind::TaskDeleted => "task_deleted",
@@ -498,6 +508,12 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                     found.push((if dropped { Kind::TaskDropped } else { Kind::TaskDone }, n.item(t), n.task(t)))
                 }
                 (Some(_), None) => found.push((Kind::TaskReopened, n.item(t), n.task(t))),
+                _ => {}
+            }
+            // A pause cleared by ending the task or its repeat is not a resume.
+            match (before.paused, t.paused) {
+                (false, true) => found.push((Kind::TaskPaused, n.item(t), n.task(t))),
+                (true, false) if t.done_at.is_none() && t.repeats() => found.push((Kind::TaskResumed, n.item(t), n.task(t))),
                 _ => {}
             }
             if let Some(date) = moved_on(before, t) {

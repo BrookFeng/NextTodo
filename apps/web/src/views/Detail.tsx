@@ -40,7 +40,7 @@ import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
 import { PluginTaskMenu } from "./plugin-menus";
 
-const STATUS = { ready: tr("可做"), waiting: tr("等待中"), done: tr("已完成"), dropped: tr("已放弃") };
+const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), done: tr("已完成"), dropped: tr("已放弃") };
 
 type Panel = "folder" | "tags" | "assignees" | "start" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
 
@@ -111,7 +111,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   const shared = board.sharedRoot(t.folder_id);
-  const countdown = t.due && t.done_at === null ? dueIn(t.due, now) : null;
+  // None while paused, nor overdue (docs/design/repeat.md#暂停).
+  const countdown = t.due && status !== "paused" && t.done_at === null ? dueIn(t.due, now) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
@@ -244,9 +245,14 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
                   <div className="row-inner">{tr("撤销上一次完成")}</div>
                 </button>
               )}
-              {skippable(t, isoDate(now)) && (
+              {!t.paused && skippable(t, isoDate(now)) && (
                 <button className="row end-repeat" onClick={() => actions.skip(t)}>
                   <div className="row-inner">{tr("跳过这一次")}</div>
+                </button>
+              )}
+              {t.due?.repeat && t.done_at === null && (
+                <button className="row end-repeat" onClick={() => (t.paused ? actions.resume(t) : actions.pause(t))}>
+                  <div className="row-inner">{t.paused ? tr("恢复", { context: "pause" }) : tr("暂停")}</div>
                 </button>
               )}
               {t.due?.repeat && (

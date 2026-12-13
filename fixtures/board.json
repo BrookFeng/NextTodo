@@ -1,5 +1,38 @@
 [
   {
+    "name": "暂停的重复事项不挡着后续，不进接下来",
+    "folders": [],
+    "tasks": [
+      { "id": "背单词", "key": "a0", "due": { "date": "2026-11-10", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-09" }, "paused": true },
+      { "id": "阅读", "key": "a1" },
+      { "id": "浇花", "key": "a2", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "paused": true }
+    ],
+    "deps": [["背单词", "阅读"], ["浇花", "阅读"]],
+    "expect": {
+      "status": { "背单词": "paused", "阅读": "ready", "浇花": "paused" },
+      "unlocks": { "背单词": [], "浇花": [] },
+      "next": ["阅读"]
+    }
+  },
+  {
+    "name": "暂停的后续不算前置要赶的截止，也不算完成后可做；放弃时照样一起放弃。暂停的事项到了开始时间也不用重新算可做的事项",
+    "today": "2026-11-13",
+    "folders": [],
+    "tasks": [
+      { "id": "报名", "key": "a0" },
+      { "id": "背单词", "key": "a1", "due": { "date": "2026-11-10", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "paused": true },
+      { "id": "晨跑", "key": "a2", "start": "2026-11-15", "due": { "date": "2026-11-16", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "paused": true }
+    ],
+    "deps": [["报名", "背单词"]],
+    "expect": {
+      "status": { "报名": "ready", "背单词": "paused", "晨跑": "paused" },
+      "unlocks": { "报名": [] },
+      "open_after": { "报名": ["背单词"] },
+      "due_by": {},
+      "next": ["报名"]
+    }
+  },
+  {
     "name": "依赖决定状态和顺序",
     "folders": [],
     "tasks": [

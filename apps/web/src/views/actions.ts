@@ -13,7 +13,7 @@ import { copyTask } from "../domain/copy";
 import { follow, formatDue, inOrder, isoDate, startInOrder, took } from "../domain/dates";
 import { dueDefaults, startDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
-import { movedOn, nextStart, occurrence, skipTo } from "../domain/repeat";
+import { movedOn, nextStart, occurrence, resumeOp, skipTo } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -61,6 +61,8 @@ export function useTaskActions(): RowActions & {
         ok: tr("标为完成"),
       });
       if (!ok) return;
+      // Paused elsewhere meanwhile, it can only end (docs/design/repeat.md#暂停).
+      if (!endRepeat && board().task(t.id)?.paused) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
     }
     const readyBefore = new Set(board().next().map((x) => x.id));
     const by = board().dueBy().get(t.id);
@@ -87,7 +89,7 @@ export function useTaskActions(): RowActions & {
     if (!r) return;
     if (!completing) {
       marking.pop(t.id);
-      snack({ text: tr("已恢复“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text: tr("已重新打开“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
     // Done meanwhile elsewhere, or that time of it, it changed nothing.
@@ -118,6 +120,17 @@ export function useTaskActions(): RowActions & {
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
+  /** Takes a paused task up again, a past due date moving on from today (docs/design/repeat.md#暂停). */
+  const resume = (task: Task) => {
+    const t = board().task(task.id);
+    if (!t) return;
+    const op = resumeOp(t, isoDate(new Date()));
+    const r = commit([op]);
+    if (!r) return;
+    const text = op.due ? tr("已恢复，下一次：{{v1}}", { v1: formatDue(op.due, new Date()) }) : tr("已恢复");
+    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+  };
+
   return {
     // Opening the open task again closes it.
     open: (t) => (selected === t.id ? close() : select(t.id)),
@@ -131,7 +144,24 @@ export function useTaskActions(): RowActions & {
       else navigate(url, { replace: !wide && history.state?.sheet === true, state: { reveal: t.id } });
     },
 
-    toggle: (t) => setDone(t, false),
+    // Paused, it is taken up again rather than done (docs/design/repeat.md#暂停).
+    toggle: (t) => (t.paused ? resume(t) : setDone(t, false)),
+    resume: (t) => resume(t),
+
+    /** Pauses a repeating task: the tasks after it no longer wait for it. */
+    pause(task) {
+      const t = board().task(task.id);
+      if (!t) return;
+      const readyBefore = new Set(board().next().map((x) => x.id));
+      const r = commit([{ op: "task.update", id: t.id, paused: true }]);
+      if (!r) return;
+      const unlocked = board()
+        .next()
+        .filter((x) => !readyBefore.has(x.id));
+      marking.flash(unlocked.map((x) => x.id));
+      const text = [tr("已暂停“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+    },
     endRepeat: (t) => setDone(t, true),
 
     /** Gives the task up, asking first whether those after it still open go too: one change

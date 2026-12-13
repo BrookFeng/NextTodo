@@ -446,8 +446,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("done", args, j)
         }
         Command::Drop(DropArgs { tasks, with_after }) => write("drop", json!({ "tasks": tasks, "with_after": with_after }), j),
-        Command::Reopen(ReopenArgs { tasks }) => write("reopen", json!({ "tasks": tasks }), j),
-        Command::Skip(SkipArgs { tasks }) => write("skip", json!({ "tasks": tasks }), j),
+        Command::Reopen(TasksArgs { tasks }) => write("reopen", json!({ "tasks": tasks }), j),
+        Command::Skip(TasksArgs { tasks }) => write("skip", json!({ "tasks": tasks }), j),
+        Command::Pause(TasksArgs { tasks }) => write("pause", json!({ "tasks": tasks }), j),
+        Command::Resume(TasksArgs { tasks }) => write("resume", json!({ "tasks": tasks }), j),
         Command::Mkdir(MkdirArgs { path, description }) => {
             let mut args = json!({ "path": path });
             if let Some(d) = description {

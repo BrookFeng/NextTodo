@@ -519,7 +519,7 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
  * (the root is all of them), and where each is. */
 const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
   board.snapshot.tasks.flatMap((t) =>
-    t.done_at === null && t.due && board.mine(t) && folders.some((f) => board.inSubtree(t.folder_id, f))
+    t.done_at === null && !t.paused && t.due && board.mine(t) && folders.some((f) => board.inSubtree(t.folder_id, f))
       ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );

@@ -213,6 +213,10 @@ impl World {
             all("tasks").iter().filter(|t| !t["due"]["repeat"].is_null()).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
         repeating.sort();
         seen.insert("repeating".into(), repeating.into());
+        let mut paused: Vec<String> =
+            all("tasks").iter().filter(|t| t["paused"] == true).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
+        paused.sort();
+        seen.insert("paused".into(), paused.into());
         let mut order: Vec<(String, String)> = all("tasks")
             .iter()
             .map(|t| (t["sort_key"].as_str().unwrap().to_owned(), self.names[t["id"].as_str().unwrap()].clone()))

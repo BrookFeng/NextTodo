@@ -205,6 +205,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
           {upperFirst(startLabel(t.start!, t.start_time, now))}
         </span>
       );
+    } else if (!outside && status === "paused") {
+      meta = <span className="n-meta">{tr("已暂停")}</span>;
     } else if (!outside && t.due) {
       meta = (
         <span className={`n-meta ${dueClass(t, now)}`}>

@@ -1,11 +1,16 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/repeat.json";
+import resumes from "../../../../fixtures/resume.json";
 import type { Repeat } from "../api/types/Repeat";
-import { firstPicked, nextDue, nextStart } from "./repeat";
+import { firstPicked, nextDue, nextStart, resumeTo } from "./repeat";
 
 test.each(cases)("$name", (c) => {
   expect(nextDue(c.repeat as Repeat, c.due, c.today)).toBe(c.next);
   if (c.start) expect(nextStart({ date: c.due, time: c.time, repeat: c.repeat as Repeat }, c.start, c.start_time, c.next!)).toBe(c.next_start);
+});
+
+test.each(resumes)("$name", (c) => {
+  expect(resumeTo(c.repeat as Repeat, c.due, c.today)).toBe(c.resumed);
 });
 
 test("the first day picked for a repeat is on or after the date, a month's last for the days it lacks", () => {

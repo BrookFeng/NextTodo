@@ -169,6 +169,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 // 事项
 { "id": "…", "number": 5, "folder_id": "…", "title": "设计问卷", "description": "…", "done_at": null, "dropped": false, "start": "2026-10-30", "start_time": "09:00",
   // done_at 是结束的时间，待办为 null；dropped 是[放弃](design.md#放弃)了，这时 done_at 是放弃的时间
+  // 重复的事项[暂停](design/repeat.md#暂停)了时另有 "paused": true
   // 开始时间的日期和几点几分：没设时 start 为 null，只有日期时没有 start_time，见 design/dates.md#开始时间
   "start_reminders": [{ "before": 30 }], "remind_at": [{ "date": "2026-11-28", "time": "15:00" }],
   // 按开始时间算的提醒，写法同 due 的 reminders（提前多久的要有 start_time），只能在有 start 时设；排法不同：按日子的在前、提前多久的在后，各自按到点的先后排，不随 start_time 变；remind_at 是指定时间的提醒，
@@ -221,7 +222,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`sort_by`、`color`、`icon` 给 `null` 表示改回默认（`sort_by` 的默认是自定义）；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` 和 `sort_by` |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
 | `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
-| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
+| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`paused`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
 | `task.drop` | `id` | [放弃](design.md#放弃)：结束并标为放弃，重复的事项去掉重复，不记完成；已完成的改成放弃、结束的时间不变，已经放弃的不变。连同后续一起放弃是一个改动里的几个 `task.drop` |
 | `completion.update` | `task_id`、`due`、`again`、`done` | 改一条[完成记录](design/repeat.md#重复)完成的那天；找不到记录返回 404；`done` 晚于“今天”（见下）返回 400。改的是修改前最晚做完的那次（按 `done`、`due`、`again` 依次比较）、事项还在重复、下一次从完成那天算的，截止和开始换成从新的日子算出的下一次；超过 `until` 则结束重复，截止改为这条记录的 `due`，开始随之平移，`done_at` 记为现在。修改后 `completions.last` 取所有记录中最大的 `done`。`done` 不能早于 `1970-01-01`，见[完成时间](design.md#完成时间) |
 | `task.delete` | `id` | 连同相关依赖 |
@@ -252,6 +253,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `undo` | `mutation` | 撤销一个改动：按相反顺序把它的变化恢复回去，恢复时同样要通过所有规则。要改回去的东西已经不存在的跳过；要恢复的事项或文件夹原来所在的文件夹、要恢复的依赖连着的事项已经被删除时，整个撤销不生效 |
 
 `task.update` 把有[重复](design/repeat.md#重复)的事项标为完成（`done: true`）时不记完成时间，而是按 `today`（发出改动的设备上的当天，`YYYY-MM-DD`）把截止日期顺延到下一次，`completions` 的次数加一、日期记为 `today`；这时缺了 `today` 返回 400。顺延出的下一次晚于重复的 `until` 时，这次就是最后一次：次数同样加一、日期记为 `today`，然后去掉重复、记完成时间。同一个改动里的 `due` 先生效，所以去掉重复的同时 `done: true` 就是结束重复并完成：记完成时间，不动 `completions`，也不看 `today`。别的事项只用 `today` 定下[前置完成后的截止](#前置完成后的截止)。带上 `occurrence`（要完成的那一次：`{due, completions}`，它的截止日期和那时完成过的次数）时，用操作前的事项判断是哪一次，匹配后按操作给的截止和重复完成。操作前的重复事项已经不是这一次的，这次完成不生效，改动照样成功：那一次已经在别处完成、跳过或改了日期，再完成就会把下一次也完成掉。只看日期不够：从完成那天算的提前完成了，下一次可能还是同一天截止。App 和网页上勾选完成（包括批量完成）、手机的通知、提醒卡片和小组件上的“完成”都给重复的事项带着它：列表可能过时，几台设备也可能离线时各自完成了同一次；结束重复并完成不带；不重复的事项不看 `occurrence`。[放弃](design.md#放弃)了的事项不再有下一次，带 `occurrence` 的完成对它不生效，不带的把它改成完成。已结束（完成或放弃）的事项不能有重复，截止日期不能晚于重复的 `until`，新建或修改出这样的事项返回 400。
+
+`paused: true/false` [暂停](design/repeat.md#暂停)或恢复重复的事项，只改这个标记；恢复时从今天接着算的截止和开始由客户端算好，在同一个操作里用 `due`、`start` 给出。同一个操作里先改截止，再看 `paused`，最后看 `done`：暂停没有重复或已结束的事项返回 400；改完以后没有重复了的（清除了截止、去掉了重复、做完了最后一次、放弃），暂停一起去掉。暂停中的事项，带 `occurrence` 的完成不生效，同那一次已经过时；不带的返回 400。
 
 `done_at` 是[完成时间](design.md#完成时间)（毫秒）：和 `done: true` 一起给时代替收到时的时间；单独给时改已结束的事项的完成（放弃）时间。不能与 `done: false` 一起给；新建时必须给 `done: true`。早于 `1970-01-01`（小于 0）、晚于服务端当前时间、不满足上述条件或给重复中的事项时返回 400（`field` 是 `done_at`）。重复的事项补记哪天的完成，`today` 给那天。
 

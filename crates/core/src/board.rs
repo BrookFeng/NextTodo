@@ -59,6 +59,8 @@ pub enum Status {
         on: usize,
         not_started: bool,
     },
+    /// A repeating task left alone for a while (docs/design/repeat.md#暂停).
+    Paused,
     Done,
     /// Given up (docs/design.md#放弃): ended as done is.
     Dropped,
@@ -112,10 +114,10 @@ pub fn comes_round(t: &Task) -> bool {
     again(t).is_some()
 }
 
-/// Whether the tasks after `t` wait for it as of `now`: it is not done, and if it repeats, it has not
-/// been done yet or its current occurrence has begun (docs/design/repeat.md#重复).
+/// Whether the tasks after `t` wait for it as of `now`: it is not done nor paused, and if it repeats, it
+/// has not been done yet or its current occurrence has begun (docs/design/repeat.md#重复).
 pub fn holds_up(t: &Task, now: &Now) -> bool {
-    t.done_at.is_none() && again(t).is_none_or(|(date, time)| !now.before(date, time))
+    t.done_at.is_none() && !t.paused && again(t).is_none_or(|(date, time)| !now.before(date, time))
 }
 
 /// A snapshot indexed for lookups, as of `now`, for the user `me`. `None` as a folder means the root,
@@ -338,6 +340,9 @@ impl<'a> Board<'a> {
         if t.done_at.is_some() {
             return if t.dropped { Status::Dropped } else { Status::Done };
         }
+        if t.paused {
+            return Status::Paused;
+        }
         let on = self.waiting_on(t, &self.now);
         let not_started = t.start.as_ref().is_some_and(|s| self.now.before(s, t.start_time.as_ref()));
         if on == 0 && !not_started { Status::Ready } else { Status::Waiting { on, not_started } }
@@ -555,7 +560,7 @@ impl<'a> Board<'a> {
         let mut first: HashMap<TaskId, (&'a Task, &'a Due)> = HashMap::new();
         // Those after a task before it.
         for id in self.in_order().iter().rev().filter(|id| self.holds_up(self.tasks[*id])) {
-            let after = self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none());
+            let after = self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none() && !a.paused);
             let soonest = after
                 .flat_map(|a| [a.due.as_ref().map(|d| (a, d)), first.get(&a.id).copied()])
                 .flatten()
@@ -577,12 +582,12 @@ impl<'a> Board<'a> {
             .tasks
             .values()
             .copied()
-            .filter(|t| t.done_at.is_none() && self.on_calendar(t))
+            .filter(|t| t.done_at.is_none() && !t.paused && self.on_calendar(t))
             .filter_map(|t| Some((t.start.as_ref()?, t.start_time.as_ref())));
         let again = self
             .after
             .iter()
-            .filter(|(_, after)| after.iter().any(|a| self.tasks[a].done_at.is_none()))
+            .filter(|(id, after)| !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].paused))
             .filter_map(|(id, _)| again(self.tasks[id]));
         starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min()
     }

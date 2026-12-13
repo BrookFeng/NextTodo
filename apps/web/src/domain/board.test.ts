@@ -14,7 +14,7 @@ interface Case {
   today?: string;
   time?: string;
   folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy }[];
-  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
+  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
@@ -90,6 +90,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     description: "",
     done_at: t.done_at ?? null,
     dropped: t.dropped ?? false,
+    paused: t.paused,
     start: t.start ?? null,
     start_time: t.start_time,
     due: t.due ?? null,

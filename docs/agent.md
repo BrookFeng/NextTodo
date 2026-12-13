@@ -55,6 +55,8 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `edit` | `edit <事项> [--title] [-d 描述 \| --replace 原文 新文… \| --append 文本] [--start \| --no-start] [--due \| --due-after \| --no-due] [--remind \| --no-remind] [--repeat [--repeat-from] [--repeat-until] \| --no-repeat] [--this-time] [--assign 用户名…] [--unassign 用户名…] [--tag 标签…] [--untag 标签…] [--done-at 时间]` | `task`、`title?`、`description?`、`replace?`、`append?`、`start?`、`due?`、`due_after?`、`remind?`、`repeat?`、`repeat_from?`、`repeat_until?`、`this_time?`、`assign?`、`unassign?`、`tag?`、`untag?`、`done_at?` | 修改事项；`due`、`due_after`、`remind`、`repeat` 给 `null` 表示清除；按截止日期算的重复事项改 `due` 的日期时，`this_time` 为 true 是[仅修改本次](design/repeat.md#重复)，下一次仍按原来的日子算，`show` 里写“仅修改本次，原为 2026-12-15”，不给是修改本次及以后；描述的改法见[同时修改](#同时修改)；负责人、标签在现有的上面加、减；`done_at` 改已结束的事项的完成时间，重复事项只改最晚完成的那条记录（只用日期，改其他记录用 [HTTP API](api.md#改动)），写法同 `done` 的 `at`；只给日期时，已结束的事项保留原来的钟点 |
 | `done` | `done <事项…> [--end-repeat] [--at 日期 [时间]]` | `tasks`、`today?`、`end_repeat?`、`at?` | 标为完成，输出因此变成可做的事项；重复的事项改为顺延，输出下一次的截止时间；做的是 `repeat_until` 前的最后一次的，直接完成。有重复事项且不给 `at` 时，必须给 `today`（用户当地的日期），命令行自动带上本机日期。`end_repeat` 让重复的事项结束重复、直接完成，用于打卡的长期事项全部做完时，见[总体设计](design/repeat.md#重复)。`at` 是完成于哪天（`2026-11-26`）或哪个时刻（`2026-11-26 14:00`），用于忘了勾、过后补记，日期不能早于 1970-01-01，也不能晚于现在；只给日期时钟点用现在的；重复的事项记为那天的完成，从完成那天算的从那天顺延，见[完成时间](design.md#完成时间) |
 | `skip` | `skip <事项…>` | `tasks`、`today` | 跳过重复事项的这一次：和完成一样顺延到下一次，但不算完成，见[总体设计](design/repeat.md#重复)。已是最后一次的报错，用 `done --end-repeat`；不重复的事项报错。命令行自动带上本机日期 |
+| `pause` | `pause <事项…>` | `tasks` | [暂停](design/repeat.md#暂停)重复的事项：不进 `next`、日历，不提醒，不挡着后续，截止日期不变。不重复的、已结束的报错，已暂停的不变 |
+| `resume` | `resume <事项…>` | `tasks`、`today` | 恢复暂停的重复事项：截止已经过了的从今天接着算下一次，输出新的截止时间。没暂停的报错。命令行自动带上本机日期 |
 | `drop` | `drop <事项…> [--with-after]` | `tasks`、`with_after?` | [放弃](design.md#放弃)：不做了，和完成一样不再挡着后续，输出因此变成可做的事项；重复的事项整个结束，只是这次不做用 `skip`。`with_after` 连同还没结束的后续（后续的后续也算）一起放弃。已经结束的报错 |
 | `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项 |
 | `mkdir` | `mkdir <路径> [-d 描述]` | `path`、`description?` | 新建文件夹，路径上缺的层级一起建；已存在时报错；`description` 是最后一层的描述 |
@@ -187,10 +189,10 @@ $ nexttodo graph 工作
 
 | 工具 | 数据 |
 |---|---|
-| 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`done`、`dropped`，`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名），有标签时另有 `tags`；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时）有值时才有 |
+| 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`paused`、`done`、`dropped`（`paused` 见[暂停](design/repeat.md#暂停)），`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名），有标签时另有 `tags`；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时）有值时才有 |
 | `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner`、`members` 和其中只读的 `viewers`（用户名），设了颜色或图标的另有 `color`、`icon`，有描述的另有 `description`（第一行） |
 | `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；文件夹有描述时另有 `description`（全文）；[排序方式](design.md#排序)不是自定义时另有 `sort_by`（`due`、`start`、`created`）；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner`、`members` 和 `viewers` |
-| `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title, tags?}`（那一项的截止和编号、标题、标签）；我的事项和[日历里别人的事项](design/sharing.md)里有还没到开始时间的，或者有后续没结束的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序、`due_by` 或日程里哪些能做可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
+| `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title, tags?}`（那一项的截止和编号、标题、标签）；我的事项和[日历里别人的事项](design/sharing.md)里有还没到开始时间的，或者有后续没结束、没[暂停](design/repeat.md#暂停)的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变；暂停的都不算），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序、`due_by` 或日程里哪些能做可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
 | `agenda` | `{overdue: [事项], days: [{date, tasks: [事项], done?: [事项]}], marks}`：`overdue` 是截止日期在今天和 `from` 以前、还没完成的，按截止时间；`days` 只有有事项的日子，按日期；`done` 只在给了 `done` 时有，那天没有就不写，按截止时间，完成记录另有 `done_on`（那一次完成的日期）；每天里有具体时间的按时间排在前面；重复事项以后的一次另有 `later: true`，它的 `due` 仍是现在这一次的；不是我的事项的另有 `mine: false`，只读文件夹里的另有 `editable: false`；`marks` 是这几天里有节日、节气或放假、补班的日子，`{date, name?, festival?, term?, holiday?}`，按日期，`holiday` 是 `off`（放假）或 `work`（补班），按设置里的[节假日](design/repeat.md#其他地区)，不标时没有；`name` 是中国大陆以外的地区那天的假期名，如“独立日补假”，和节日同名的不另写 `festival`；不受 `folders` 限制 |
 | `show` | 事项加上 `created_at, updated_at`；`description`、`created_by`、`updated_by`（用户名，自己时没有）、`created_via`、`updated_via`（令牌名，没用令牌时没有）、`before: [事项]`、`after: [事项]` 有内容时才有 |
 | `search` | `{tasks: [事项], total}`；附件的名称对上的事项另有 `attachments: [{id, name}]` |
@@ -219,9 +221,9 @@ $ nexttodo graph 工作
 | `folder_styled` | `folder`：路径；`color`、`icon`：改成的值，改回默认的是 `null`，没改的没有 |
 | `folder_moved` | `folder`：原路径；`to`：新路径 |
 | `folder_described` | `folder`：路径 |
-| `task_created`、`task_done`、`task_dropped`、`task_reopened`、`task_deleted` | `task`：编号 |
+| `task_created`、`task_done`、`task_dropped`、`task_reopened`、`task_paused`、`task_resumed`、`task_deleted` | `task`：编号；`task_paused`、`task_resumed` 是[暂停](design/repeat.md#暂停)和恢复 |
 | `task_moved` | `task`；`to`：文件夹路径；换了编号时另有 `number`：新编号 |
-| `task_repeated` | `task`；`due`：重复事项完成或跳过后顺延到的截止日期；按完成日算的提前完成时，可能和原来同一天或更早 |
+| `task_repeated` | `task`；`due`：重复事项完成、跳过或[恢复](design/repeat.md#暂停)后顺延到的截止日期；按完成日算的提前完成时，可能和原来同一天或更早 |
 | `task_edited` | `task`；`fields`：改了的字段，`title`、`description`、`start`（开始日期或时刻）、`due`（含按截止算的提醒）、`reminders`（按开始时间算的和指定时间的提醒）、`completions`（重复事项完成的次数，撤销一次完成时会变）、`assignees`、`order`（在同一文件夹里的顺序） |
 | `attachment_added`、`attachment_deleted` | `attachment`：附件 ID；`name`：名称；`task`：所属事项的编号，属于 AI 整理请求的是 `null` |
 | `attachment_renamed` | `attachment`；`name`：新名称 |

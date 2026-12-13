@@ -23,7 +23,7 @@ export const API_VERSION = "1.0";
 export type Place = "page" | "view" | "panel" | "menu" | "settings" | "background";
 
 /** What a task is, as the lists show it (docs/design.md#派生状态). */
-export type Status = "ready" | "waiting" | "done" | "dropped";
+export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
 
 export interface Context {
   place: Place;

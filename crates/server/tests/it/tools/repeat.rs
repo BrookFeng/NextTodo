@@ -189,6 +189,46 @@ async fn a_time_skipped_moves_on_without_counting_as_done() {
 }
 
 #[tokio::test]
+async fn a_paused_task_holds_nothing_up_and_takes_up_again_from_today() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "背单词", "start": "2026-11-15", "due": "2026-11-16", "repeat": "1w" })).await;
+    t.ok(&s, "add", json!({ "title": "考四级", "after": [1] })).await;
+    t.ok(&s, "add", json!({ "title": "交房租", "due": "2026-11-16" })).await;
+    assert_eq!(t.tool(&s, "pause", json!({ "tasks": [3] })).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.tool(&s, "resume", json!({ "tasks": [1], "today": "2026-11-18" })).await.status, StatusCode::CONFLICT);
+
+    // Paused, it holds nothing up, and can be neither done nor skipped.
+    let paused = t.ok(&s, "pause", json!({ "tasks": [1] })).await;
+    assert!(text(&paused).starts_with("暂停 #1 背单词") && text(&paused).contains("解锁 #2 考四级"), "{}", text(&paused));
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1, "today": "2026-11-18" })).await["data"]["status"], "paused");
+    assert_eq!(t.ok(&s, "show", json!({ "task": 2 })).await["data"]["status"], "ready");
+    for tool in ["done", "skip"] {
+        let r = t.tool(&s, tool, json!({ "tasks": [1], "today": "2026-11-18" })).await;
+        assert!(r.status.is_client_error(), "{tool}: {}", r.body);
+    }
+
+    // Taken up again weeks later, it is due the first time from today, the start as far before, and
+    // holds up what waits on it again.
+    let r = t.tool(&s, "resume", json!({ "tasks": [1] })).await;
+    assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("today")), "{}", r.body);
+    let resumed = t.ok(&s, "resume", json!({ "tasks": [1], "today": "2026-12-02" })).await;
+    assert!(text(&resumed).starts_with("恢复 #1 背单词\n顺延 #1 背单词 → 2026-12-07"), "{}", text(&resumed));
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!((shown["data"]["start"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("2026-12-06"), Some("2026-12-07")));
+    assert_ne!(shown["data"]["status"], "paused");
+    assert_eq!(t.ok(&s, "show", json!({ "task": 2 })).await["data"]["status"], "waiting");
+
+    // Undone, it is paused again where it was.
+    t.ok(&s, "undo", json!({ "batch": resumed["data"]["batch"] })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!((shown["data"]["status"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("paused"), Some("2026-11-16")));
+    // Its repeat ended, the pause goes with it.
+    t.ok(&s, "done", json!({ "tasks": [1], "end_repeat": true, "today": "2026-12-02" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["status"], "done");
+}
+
+#[tokio::test]
 async fn a_repeat_by_the_lunar_calendar_moves_on_by_it_and_says_so() {
     let t = TestApp::new();
     let s = t.admin().await;

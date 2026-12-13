@@ -81,7 +81,7 @@ export interface Span {
  * repeating ones will be, their start moved with them; in folder order and manual order. */
 export function spansBetween(board: Board, from: string, to: string, now: Date, shows: Shows): Span[] {
   const spans: Span[] = [];
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.due && t.start && shows.task(t) && (t.done_at === null || shows.ended)))) {
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.due && t.start && shows.task(t) && (t.done_at === null ? !t.paused : shows.ended)))) {
     const add = (start: string, due: string, later: boolean) =>
       start < due && due >= from && start <= to && spans.push({ block: blockOf(board, task, due, now, later), from: start, to: due });
     add(task.start!, task.due!.date, false);

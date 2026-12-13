@@ -17,7 +17,7 @@ import { isoDate, isoTime } from "./dates";
 import { nextDue, nextStart } from "./repeat";
 import { tr } from "../i18n";
 
-export type Status = "ready" | "waiting" | "done" | "dropped";
+export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
 
 /** Folder rank in the tree, manual order, id. */
 type Key = [number, string, string];
@@ -65,11 +65,11 @@ function again(t: Task): Moment | null {
  * time has come round again, which takes back no due date it gave them (docs/design/dates.md#前置完成后的截止). */
 export const comesRound = (t: Task) => again(t) !== null;
 
-/** Whether the tasks after `t` wait for it `now`: it is not done, and if it repeats, it has not been
+/** Whether the tasks after `t` wait for it `now`: it is not done nor paused, and if it repeats, it has not been
  * done yet or its current occurrence has begun (docs/design/repeat.md#重复). */
 export function holdsUp(t: Task, now: Now): boolean {
   const a = again(t);
-  return t.done_at === null && (!a || !before(now, a.date, a.time));
+  return t.done_at === null && !t.paused && (!a || !before(now, a.date, a.time));
 }
 
 /** A snapshot indexed for lookups, as of a moment, the user's `now`, for the user `me`. `null` as a
@@ -272,12 +272,12 @@ export class Board {
   }
 
   /** The tasks after `t` still open and theirs, not past one ended: those giving it up can give up
-   * with it (docs/design.md#放弃). */
-  openAfter(t: Task): Task[] {
+   * with it (docs/design.md#放弃); without `paused`, not past a paused one either, which waits for nothing. */
+  openAfter(t: Task, paused = true): Task[] {
     const found = new Map<TaskId, Task>();
     const todo = this.after(t);
     for (let a = todo.pop(); a; a = todo.pop()) {
-      if (a.done_at === null && a.id !== t.id && !found.has(a.id)) {
+      if (a.done_at === null && (paused || !a.paused) && a.id !== t.id && !found.has(a.id)) {
         found.set(a.id, a);
         todo.push(...this.after(a));
       }
@@ -309,6 +309,7 @@ export class Board {
 
   status(t: Task): Status {
     if (t.done_at !== null) return t.dropped ? "dropped" : "done";
+    if (t.paused) return "paused";
     return this.waitingOn(t) === 0 && !this.notStarted(t) ? "ready" : "waiting";
   }
 
@@ -324,10 +325,11 @@ export class Board {
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at === null && this.onCalendar(t) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (t.done_at === null && !t.paused && this.onCalendar(t) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
     }
     for (const [id, after] of this.dependents) {
-      const a = after.some((x) => this.tasks.get(x)!.done_at === null) && again(this.tasks.get(id)!);
+      const t = this.tasks.get(id)!;
+      const a = !t.paused && after.some((x) => this.tasks.get(x)!.done_at === null && !this.tasks.get(x)!.paused) && again(t);
       if (a) moments.push(a);
     }
     let next: Moment | null = null;
@@ -359,7 +361,7 @@ export class Board {
   /** Tasks that become ready once this one is done. */
   unlocks(t: Task): Task[] {
     if (!this.holdsUp(t) || this.heldAgain(t)) return [];
-    return this.after(t).filter((a) => a.done_at === null && this.waitingOn(a) === 1 && !this.notStarted(a));
+    return this.after(t).filter((a) => a.done_at === null && !a.paused && this.waitingOn(a) === 1 && !this.notStarted(a));
   }
 
   /** Each task holding up open tasks after it, directly or through others holding them up, and the one
@@ -375,7 +377,7 @@ export class Board {
         let soonest: Dated | undefined;
         for (const a of this.dependents.get(id) ?? []) {
           const after = this.tasks.get(a)!;
-          if (after.done_at !== null) continue;
+          if (after.done_at !== null || after.paused) continue;
           for (const c of [dated(after) ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
         }
         if (soonest) first.set(id, soonest);

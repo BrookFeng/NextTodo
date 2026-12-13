@@ -151,7 +151,7 @@ export function NextBody({ now }: { now: Date }) {
             <Fold open={open}>
               <IntoGroup tasks={tasks}>
                 {tasks.map((t) => {
-                  const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null);
+                  const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && !a.paused);
                   const unfolded = follows && chains.open.has(t.id);
                   return (
                     <Fragment key={t.id}>

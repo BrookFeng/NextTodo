@@ -694,7 +694,8 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
     for (i, t) in nodes.iter().enumerate() {
         let class = match b.status(t) {
             Status::Ready => "ready",
-            Status::Waiting { .. } => "waiting",
+            // Grey as the app draws it.
+            Status::Waiting { .. } | Status::Paused => "waiting",
             Status::Done | Status::Dropped => "done",
         };
         let mut label = format!("{} {}", b.label(t), escape(t.title.as_str()));

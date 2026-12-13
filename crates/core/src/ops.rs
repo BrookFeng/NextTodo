@@ -236,6 +236,11 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         occurrence: Option<Occurrence>,
+        /// Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;
+        /// the due date it is taken up with is given along with it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        paused: Option<bool>,
         /// User ids to add to its assignees and to take off them, those it has then: two people
         /// assigning at once both count.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]

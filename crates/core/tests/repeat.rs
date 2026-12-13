@@ -24,6 +24,24 @@ struct Case {
     start_time: Option<Time>,
 }
 
+#[derive(Deserialize)]
+struct Resume {
+    name: String,
+    repeat: Repeat,
+    due: Date,
+    today: Date,
+    /// `null` when the due date stays as it is.
+    resumed: Option<Date>,
+}
+
+#[test]
+fn takes_up_paused_tasks_as_the_fixtures_say() {
+    let cases: Vec<Resume> = serde_json::from_str(include_str!("../../../fixtures/resume.json")).unwrap();
+    for c in cases {
+        assert_eq!(c.repeat.resumed(&c.due, &c.today), c.resumed, "{}", c.name);
+    }
+}
+
 #[test]
 fn repeats_as_the_fixtures_say() {
     let cases: Vec<Case> = serde_json::from_str(include_str!("../../../fixtures/repeat.json")).unwrap();

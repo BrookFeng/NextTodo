@@ -39,14 +39,14 @@ export function useChains(board: Board) {
   return { open: new Set(parse(kept)), toggle };
 }
 
-/** The open tasks after `task`, the rail going on from its circle in the row above; `off` while tasks are
+/** The open tasks after `task`, not past a paused one, the rail going on from its circle in the row above; `off` while tasks are
  * being chosen, which these are not among. */
 export function Chain({ task: t, board, now, selected, actions, off }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions; off: boolean }) {
   const [all, setAll] = useState(false);
   const wide = useWideWindow();
   const color = useTaskColor();
   const countdown = useCountdown();
-  const after = board.order([t, ...board.openAfter(t)], () => false).slice(1);
+  const after = board.order([t, ...board.openAfter(t, false)], () => false).slice(1);
   const shown = all ? after : after.slice(0, MOST);
   // The task's own row is above; its lines leave from the top, bending within the first item's height.
   const item = ITEM * textScale();

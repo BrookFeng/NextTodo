@@ -2,7 +2,7 @@
 // then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
 // change that one undo takes back.
 
-import { CalendarArrowRight, Check as CheckIcon, Ellipsis, FolderInput, Link, ListChecks, type LucideIcon, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, Ellipsis, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
 import { inPanel } from "../desktop";
@@ -14,7 +14,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS, lastKeys } from "../domain/apply";
 import { isoDate } from "../domain/dates";
-import { lastTime, occurrence } from "../domain/repeat";
+import { lastTime, occurrence, resumeOp } from "../domain/repeat";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
@@ -182,7 +182,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const complete = async () => {
-    const todo = chosen.filter((t) => t.done_at === null);
+    // Paused, it is not done (docs/design/repeat.md#暂停).
+    const todo = chosen.filter((t) => t.done_at === null && !t.paused);
     if (!fits(todo.length)) return;
     const waiting = todo.filter((t) => board().status(t) === "waiting").length;
     // Done the last time, a repeating task is done for good instead.
@@ -192,7 +193,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     // The times seen: one done elsewhere while the dialog is open is not done again, nor the next.
     const seen = new Map(todo.map((t) => [t.id, occurrence(t)]));
     if (!(await confirm({ title: tr("将 {{count}} 项标为完成？", { count: todo.length }), body, ok: tr("标为完成") }))) return;
-    const going = still(todo).filter((t) => t.done_at === null);
+    const going = still(todo).filter((t) => t.done_at === null && !t.paused);
     if (!going.length) return end();
     const readyBefore = new Set(board().next().map((t) => t.id));
     const by = new Map(going.map((t) => [t.id, board().dueBy().get(t.id)]));
@@ -228,10 +229,29 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const going = still(todo).filter((t) => t.done_at !== null);
     if (!going.length) return end();
     const r = commit(going.map((t): Op => ({ op: "task.update", id: t.id, done: false })));
-    if (r) done(r, tr("已恢复 {{count}} 项", { count: going.length }));
+    if (r) done(r, tr("已重新打开 {{count}} 项", { count: going.length }));
   };
 
   const open = chosen.filter((t) => t.done_at === null);
+  const pausable = (t: Task) => t.done_at === null && !!t.due?.repeat && !t.paused;
+  /** Pauses the repeating tasks chosen, or takes them up again (docs/design/repeat.md#暂停). */
+  const setPaused = async (on: boolean) => {
+    const todo = chosen.filter((t) => (on ? pausable(t) : t.paused));
+    if (!fits(todo.length)) return;
+    const count = todo.length;
+    const asked = on
+      ? { title: tr("暂停 {{count}} 项？", { count }), body: tr("暂停期间不进“接下来”、日历和小组件，也不提醒。"), ok: tr("暂停") }
+      : { title: tr("恢复 {{count}} 项？", { count }), body: tr("截止已过的从今天接着算下一次。"), ok: tr("恢复", { context: "pause" }) };
+    if (!(await confirm(asked))) return;
+    const going = still(todo).filter((t) => (on ? pausable(t) : t.paused));
+    if (!going.length) return end();
+    const readyBefore = new Set(board().next().map((t) => t.id));
+    const today = isoDate(new Date());
+    const r = commit(going.map((t): Op => (on ? { op: "task.update", id: t.id, paused: true } : resumeOp(t, today))));
+    if (!r) return;
+    marking.flash(board().next().flatMap((t) => (readyBefore.has(t.id) ? [] : [t.id])));
+    done(r, on ? tr("已暂停 {{count}} 项", { count: going.length }) : tr("已恢复 {{count}} 项", { count: going.length }));
+  };
   /** To `date`, each as one alone is (docs/ui.md#事项菜单), but those repeating until before it. */
   const reschedule = (date: string) => {
     if (!fits(open.length)) return;
@@ -330,7 +350,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const current = place !== "next" ? place : from.size === 1 ? [...from][0] : undefined;
   return {
     actions: [
-      allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: none, run: complete },
+      allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: open.every((t) => t.paused), run: complete },
       { icon: CalendarArrowRight, label: tr("改期"), disabled: open.length === 0, items: days.items },
       { icon: FolderInput, label: tr("移动到"), disabled: none, run: () => setMoving(true) },
       deleting,
@@ -340,6 +360,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         disabled: none,
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
+          ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
+          ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
           ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),
         ],

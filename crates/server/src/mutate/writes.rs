@@ -380,6 +380,8 @@ impl Cx<'_> {
     /// is `had`, undoing such a move, and still free.
     pub(super) fn update_task(&mut self, before: Task, owner: &str, mut after: Task, had: Option<i64>) -> Result<(), ApiError> {
         after.due = due_after(&after).unwrap_or(after.due);
+        // Paused only while it repeats and is to do (docs/design/repeat.md#暂停), however it came to end.
+        after.paused &= after.done_at.is_none() && after.repeats();
         if after == before {
             return Ok(());
         }
