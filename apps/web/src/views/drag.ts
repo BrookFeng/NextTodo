@@ -13,6 +13,8 @@ const EDGE = 56;
 const SCROLL_STEP = 8;
 /** How long a folder folded away is held over before it unfolds. */
 const UNFOLD_MS = 700;
+/** How wide a row dragged out of its list is, over the folder tree say, so as to leave the folders seen. */
+const OUT_WIDTH = 220;
 
 /** What a row standing for a place takes in: its `data-into`, a folder's id, or none for the root; or a
  * group of tags, `tag:` and its name. */
@@ -221,8 +223,13 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       rows: HTMLElement[];
       height: number;
       from: number;
+      startX: number;
       startY: number;
       startScroll: number;
+      /** Where the row was, how wide, and how far into it the pointer took it. */
+      left: number;
+      width: number;
+      grab: number;
       x: number;
       y: number;
       places: Place[];
@@ -238,8 +245,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       frame: number;
     } | null = null;
 
-    // The other rows make way where the row may go, or stay put while it is over a folder; its copy
-    // follows the pointer anyway.
+    // The other rows make way where the row may go, or stay put while it is over a folder or out of the
+    // list; its copy follows the pointer anyway, narrower out of the list.
     const layout = () => {
       const s = l!;
       const dy = s.y - s.startY + scroller.scrollTop - s.startScroll;
@@ -250,6 +257,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       const under = intoUnder(s.x, s.y, s.row);
       const elsewhere = under && !el.contains(under) ? under : null;
       const box = el.getBoundingClientRect();
+      const column = scroller.getBoundingClientRect();
+      const out = s.x < column.left || s.x > column.right;
       const here = s.nests && i !== s.from && part > 0.25 && part < 0.75 && s.x >= box.left && s.x <= box.right ? s.rows[i] : undefined;
       // A folder, whether or not the row may go into it: let go on one it may not, it goes back.
       const over = elsewhere ?? (here && "into" in here.dataset ? here : null);
@@ -258,11 +267,16 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       light(s.into, taken);
       s.into = taken;
       s.ghost.classList.toggle("into", !!taken);
-      s.ghost.style.transform = `translateY(${s.y - s.startY}px)`;
+      const width = out ? Math.min(OUT_WIDTH, s.width) : s.width;
+      // Narrower, the pointer stays on it, a little in from its end: its left end moves along as it narrows.
+      const grab = out ? Math.min(s.grab, width - 24) : s.grab;
+      s.ghost.style.width = `${width}px`;
+      s.ghost.style.left = `${s.left + s.grab - grab}px`;
+      s.ghost.style.transform = `translate(${s.x - s.startX}px, ${s.y - s.startY}px)`;
       // Before row `i` by its top half, after it by its bottom half; as places in the list without the
       // row lifted, those below it are one further up.
       const beside = i === s.from || !s.nests ? i : i - Number(i > s.from) + Number(part >= 0.5);
-      s.target = over ? s.from : Math.min(Math.max(beside, 0), s.rows.length - 1);
+      s.target = over || out ? s.from : Math.min(Math.max(beside, 0), s.rows.length - 1);
       const place = nearest(s.places, s.target);
       if (place === s.shown) return;
       s.shown = place;
@@ -300,7 +314,26 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         const off = row.getBoundingClientRect().top - box.top;
         Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top + off}px`, width: `${box.width}px` });
         el.closest(".app")!.append(ghost);
-        l = { row, rows: all, height: row.offsetHeight, from, startY: y + off, startScroll: scroller.scrollTop, x, y, places, nests, target: from, into: null, ghost, frame: 0 };
+        l = {
+          row,
+          rows: all,
+          height: row.offsetHeight,
+          from,
+          startX: x,
+          startY: y + off,
+          startScroll: scroller.scrollTop,
+          left: box.left,
+          width: box.width,
+          grab: x - box.left,
+          x,
+          y,
+          places,
+          nests,
+          target: from,
+          into: null,
+          ghost,
+          frame: 0,
+        };
         row.dataset.lifted = "";
         layout();
         l.frame = requestAnimationFrame(scroll);

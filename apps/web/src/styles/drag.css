@@ -8,7 +8,7 @@
 .reorderable > .row[data-lifted] { visibility: hidden; }
 /* A copy of the row follows the pointer over the page, which its group would cut off past its corners;
    over the row it would go into, it lets that show through. */
-.drag-ghost { position: fixed; z-index: 45; margin: 0; border-radius: 14px; overflow: hidden; background: var(--group-bg); box-shadow: var(--shadow-3); pointer-events: none; }
+.drag-ghost { position: fixed; z-index: 45; margin: 0; border-radius: 14px; overflow: hidden; background: var(--group-bg); box-shadow: var(--shadow-3); pointer-events: none; transition: width .18s var(--ease), left .18s var(--ease); }
 .drag-ghost.into { opacity: .6; }
 .row[data-drop] > .row-inner, .desk .row[data-drop] > .row-inner { background: var(--primary-container); }
 .sb-item[data-drop] { background: var(--primary-container); color: var(--on-primary-container); }
