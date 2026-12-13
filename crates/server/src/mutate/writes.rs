@@ -354,7 +354,7 @@ impl Cx<'_> {
         }
         // Gone with their tasks.
         for (owner, b) in store::subtree_badges(self.c, id)? {
-            self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner]), Side::default(), false);
+            self.push(Effect::PluginBadge(Change::Deleted(b)), space.side().only(&owner), Side::default(), false);
         }
         for (owner, h) in store::subtree_handles(self.c, id)? {
             self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
@@ -467,10 +467,10 @@ impl Cx<'_> {
         for r in store::task_completions(self.c, id)? {
             self.push(Effect::Completion(Link::Removed(r)), space.side(), Side::default(), false);
         }
-        for (owner, b) in store::task_badges(self.c, id)? {
-            self.delete_plugin_badge(&owner, b)?;
-        }
         // Gone with it.
+        for (owner, b) in store::task_badges(self.c, id)? {
+            self.push(Effect::PluginBadge(Change::Deleted(b)), space.side().only(&owner), Side::default(), false);
+        }
         for (owner, h) in store::task_handles(self.c, id)? {
             self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
         }
@@ -585,10 +585,10 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Takes badge `b` off, `owner`'s: the user's, or anyone's as its task goes.
-    pub(super) fn delete_plugin_badge(&mut self, owner: &str, b: PluginBadge) -> Result<(), ApiError> {
-        store::delete_plugin_badge(self.c, owner, &b)?;
-        self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner.to_owned()]), Side::default(), false);
+    /// Takes badge `b` off, the user's.
+    pub(super) fn delete_plugin_badge(&mut self, b: PluginBadge) -> Result<(), ApiError> {
+        store::delete_plugin_badge(self.c, self.user, &b)?;
+        self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 

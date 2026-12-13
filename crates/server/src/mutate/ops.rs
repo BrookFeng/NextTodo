@@ -788,7 +788,7 @@ impl Cx<'_> {
                 }
                 for b in store::badges_of(self.c, self.user, plugin)? {
                     if !previous.badges.contains_key(&b.task) {
-                        self.delete_plugin_badge(self.user, b)?;
+                        self.delete_plugin_badge(b)?;
                     }
                 }
                 for (task, Badge { text, color }) in previous.badges {
@@ -816,7 +816,7 @@ impl Cx<'_> {
                     return Err(ApiError::invalid(tr!("内置插件不可删除，可停用"), Some("plugin".into())));
                 }
                 for b in store::badges_of(self.c, self.user, plugin)? {
-                    self.delete_plugin_badge(self.user, b)?;
+                    self.delete_plugin_badge(b)?;
                 }
                 // Kept from a removal before, the data goes now unless kept again.
                 if !keep_data {
@@ -851,7 +851,7 @@ impl Cx<'_> {
                         let after = PluginBadge { plugin: plugin.clone(), task: *task, text: text.clone(), color: *color };
                         self.put_plugin_badge(before, after)
                     }
-                    None => before.map_or(Ok(()), |b| self.delete_plugin_badge(self.user, b)),
+                    None => before.map_or(Ok(()), |b| self.delete_plugin_badge(b)),
                 }
             }
             Op::ReminderHandle { task, at, until } => {

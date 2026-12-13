@@ -296,6 +296,42 @@ async fn a_member_badges_what_they_see_and_the_badge_comes_and_goes_with_it() {
 }
 
 #[tokio::test]
+async fn a_members_badge_out_of_his_sight_is_not_told_gone_with_its_task() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    let (home, private, tiles, paint) = (id(), id(), id(), id());
+    t.mutate(
+        &alice,
+        json!([
+            { "op": "folder.create", "id": home, "name": "装修" },
+            { "op": "folder.create", "id": private, "name": "私人" },
+            { "op": "task.create", "id": tiles, "title": "买瓷砖", "folder_id": home },
+            { "op": "task.create", "id": paint, "title": "买油漆", "folder_id": home },
+        ]),
+    )
+    .await;
+    t.ok(&alice, "share", json!({ "folder": "/装修", "users": ["bob"], "view": true })).await;
+    let generation = installed(&t, &bob).await;
+    for task in [&tiles, &paint] {
+        let op = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
+        assert_eq!(t.mutate(&bob, json!([op])).await.status, StatusCode::OK);
+        t.mutate(&alice, json!([{ "op": "task.update", "id": task, "folder_id": private }])).await;
+    }
+
+    // Bob's badge effects of what Alice does next.
+    let badges = async |ops: Value| {
+        let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
+        assert_eq!(t.mutate(&alice, ops).await.status, StatusCode::OK);
+        let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
+        let effects = changes["changes"].as_array().unwrap().iter().flat_map(|c| c["effects"].as_array().unwrap().clone());
+        effects.filter(|e| e["kind"] == "plugin_badge").count()
+    };
+    assert_eq!(badges(json!([{ "op": "task.delete", "id": tiles }])).await, 0, "deleted out of his sight");
+    assert_eq!(badges(json!([{ "op": "folder.delete", "id": private }])).await, 0, "gone with a folder out of his sight");
+}
+
+#[tokio::test]
 async fn a_plugins_changes_say_so_and_are_found_by_it() {
     let t = TestApp::new();
     let s = t.admin().await;
