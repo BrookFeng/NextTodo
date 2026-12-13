@@ -1,6 +1,6 @@
 // 改期: tasks due on another day, picked from a few or on a month (docs/ui.md#事项菜单).
 
-import { Calendar1, CalendarDays, CalendarRange, Sunrise } from "lucide-react";
+import { CalendarDays, CalendarRange, type LucideIcon, Sunrise } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Due } from "../api/types/Due";
 import type { Op } from "../api/types/Op";
@@ -12,6 +12,7 @@ import { weekday } from "../domain/when";
 import { dueDefaults } from "../remind-settings";
 import { useWeekStart } from "../session";
 import { Modal } from "../ui/feedback";
+import { Today } from "../ui/icons";
 import type { MenuItem } from "../ui/menu";
 import { Calendar } from "./due";
 import { tr } from "../i18n";
@@ -70,8 +71,8 @@ export function useDays(today: string, onPick: (date: string) => void, due?: str
   // What picking a day on the month does, as it was when opened: for the tasks as they were then.
   const [picking, setPicking] = useState<{ onPick(date: string): void } | null>(null);
   const [date, setDate] = useState("");
-  const days: [typeof Calendar1, string, string][] = [
-    [Calendar1, tr("今天"), today],
+  const days: [LucideIcon, string, string][] = [
+    [Today, tr("今天"), today],
     [Sunrise, tr("明天"), plus(today, 1)],
     [CalendarRange, tr("下周一"), isoDate(weekday(day(today), 1, true, weekStart))],
   ];

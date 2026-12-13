@@ -1,7 +1,7 @@
 // The calendar page (docs/ui/calendar.md): a month, a week or a year, what is due and done on each day,
 // and the day picked listed under it.
 
-import { Calendar1, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
+import { ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
@@ -19,7 +19,7 @@ import { useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
 import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, Today } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
 import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
@@ -253,7 +253,7 @@ export function CalendarBody({
         ) : (
           <Tip label={tr("今天")}>
             <button type="button" className="icon-btn sm go-today" disabled={current} onClick={() => setPicked(today)}>
-              <Icon of={Calendar1} size={18} />
+              <Icon of={Today} size={18} />
             </button>
           </Tip>
         )}
