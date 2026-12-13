@@ -321,10 +321,12 @@ function TargetDialog({
   };
   const wrong = (field: string) => error?.field === field;
   const form = useId();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <Modal
       title={bot?.title ?? TITLES.webhook}
       onClose={onClose}
+      focus={field}
       footer={
         <>
           {error && (
@@ -352,7 +354,7 @@ function TargetDialog({
             </span>
           )}
           <input
-            autoFocus
+            ref={field}
             inputMode="url"
             autoCapitalize="off"
             spellCheck={false}
@@ -539,10 +541,12 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
   };
   const wrong = (field: string) => error?.field === field;
   const form = useId();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <Modal
       title={tr("验证邮箱")}
       onClose={onClose}
+      focus={field}
       footer={
         <>
           {error && (
@@ -568,7 +572,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
           <input
             type="email"
             autoComplete="email"
-            autoFocus
+            ref={field}
             value={address}
             onChange={(e) => (setAddress(e.target.value), setError(null))}
             aria-invalid={wrong("address")}

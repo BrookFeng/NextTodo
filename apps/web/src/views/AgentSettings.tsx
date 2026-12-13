@@ -1,7 +1,7 @@
 // Connecting agents (docs/agent.md): API tokens, the command line, and how to set them up.
 
 import { KeyRound, SquareTerminal } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, app, desktopOs, serverUrl } from "../api/http";
 import type { AgentCode } from "../api/types/AgentCode";
 import type { CreatedToken } from "../api/types/CreatedToken";
@@ -227,10 +227,12 @@ function TokenPage({ onCreated, onBack, onClose }: { onCreated(c: CreatedToken):
     }
   };
   const form = useId();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <Modal
       title={tr("手动生成令牌")}
       onClose={onClose}
+      focus={field}
       onBack={onBack}
       footer={
         <>
@@ -249,7 +251,7 @@ function TokenPage({ onCreated, onBack, onClose }: { onCreated(c: CreatedToken):
           <span>
             {tr("名称")} <span className="hint">{tr("显示在它所做的改动旁，如客户端或脚本的名字")}</span>
           </span>
-          <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
+          <input ref={field} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
         </label>
         <div style={{ margin: "0 16px 14px" }}>
           <Seg<Scope>

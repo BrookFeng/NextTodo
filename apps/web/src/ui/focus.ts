@@ -24,5 +24,9 @@ export function ringsByKeys() {
   addEventListener("pointerdown", () => delete root.dataset.keys, true);
 }
 
+/** A ref that focuses its element as it comes, as `autoFocus` does but without scrolling: in a panel still
+ * sliding in from below, the app would scroll to where the element is then, and back as it comes in. */
+export const focusAtOnce = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
+
 /** Whether `el` shows that it has the focus. */
 export const ringed = (el: Element) => "keys" in root.dataset && el.matches(":focus-visible");

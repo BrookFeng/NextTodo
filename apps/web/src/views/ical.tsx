@@ -1,7 +1,7 @@
 // Links to subscribe to the calendar with in other calendar apps (docs/design/ical.md).
 
 import { CalendarSync, Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ApiError, api, app, desktopOs, serverUrl } from "../api/http";
 import type { CreatedToken } from "../api/types/CreatedToken";
 import { ago } from "../domain/dates";
@@ -64,10 +64,12 @@ function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onC
     }
   };
   const form = useId();
+  const field = useRef<HTMLInputElement>(null);
   return (
     <Modal
       title={tr("生成订阅链接")}
       onClose={onClose}
+      focus={field}
       footer={
         <>
           {error && <p className="form-error">{error}</p>}
@@ -85,7 +87,7 @@ function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onC
           <span>
             {tr("名称")} <span className="hint">{tr("用于区分，如 iPhone、Google 日历")}</span>
           </span>
-          <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
+          <input ref={field} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
         </label>
       </form>
       <p className="group-note">{tr("Google 日历和 Outlook 经其服务器读取链接，事项标题会经过其服务器，更新可能延迟数小时。")}</p>

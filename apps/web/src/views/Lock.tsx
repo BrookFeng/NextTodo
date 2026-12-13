@@ -29,6 +29,7 @@ import {
   useWrongTries,
 } from "../lock";
 import { Copyable, Password, Select, Switch } from "../ui/controls";
+import { focusAtOnce } from "../ui/focus";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
@@ -86,7 +87,7 @@ function PasswordUnlock() {
     <form onSubmit={submit}>
       <label className={`field${error ? " error" : ""}`}>
         {tr("账号密码")}
-        <Password autoFocus autoComplete="current-password" value={typed} aria-invalid={!!error} onChange={(e) => (setTyped(e.target.value), setError(""))} />
+        <Password ref={focusAtOnce} autoComplete="current-password" value={typed} aria-invalid={!!error} onChange={(e) => (setTyped(e.target.value), setError(""))} />
       </label>
       {error && (
         <p className="form-error" role="alert">
@@ -121,7 +122,7 @@ function PinEntry({ lock, label = "PIN", onPin, onForgot }: { lock: PrivacyLock;
       <label className={`field${wrong ? " error" : ""}`}>
         {label}
         <input
-          autoFocus
+          ref={focusAtOnce}
           type="password"
           inputMode="numeric"
           autoComplete="off"
@@ -193,7 +194,7 @@ function Recover({ lock, password, action, onBack, onRecovered }: { lock: Privac
         {by === "code" ? (
           <input
             key={by}
-            autoFocus
+            ref={focusAtOnce}
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
@@ -204,7 +205,7 @@ function Recover({ lock, password, action, onBack, onRecovered }: { lock: Privac
         ) : (
           <Password
             key={by}
-            autoFocus
+            ref={focusAtOnce}
             autoComplete="current-password"
             value={typed}
             aria-invalid={!!error}
@@ -267,7 +268,7 @@ function NewPin({ onDone, children }: { onDone(pin: string): Promise<void>; chil
         <input
           // A new field for the second time, which password managers take for a new one.
           key={first === null ? "first" : "again"}
-          autoFocus
+          ref={focusAtOnce}
           type="password"
           inputMode="numeric"
           autoComplete="off"
