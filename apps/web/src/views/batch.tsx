@@ -5,6 +5,7 @@
 import { CalendarArrowRight, Check as CheckIcon, Ellipsis, FolderInput, Link, ListChecks, type LucideIcon, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
+import { inPanel } from "../desktop";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
@@ -21,7 +22,7 @@ import { Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
-import { useFolderView, useSelection } from "./nav";
+import { addedAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { dayLabel, pastUntil, rescheduled, sameDue, useDays } from "./reschedule";
 import { AssigneePicker, lost, sharers } from "./share";
@@ -73,7 +74,9 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   const { store } = useSession();
   const place = chosen && placeAt(chosen.at);
   const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && place !== "next" && !store.getView().board.editable(place));
-  if (chosen && (chosen.at !== location || viewing)) setChosen(null);
+  // The tasks a snackbar's 查看 lists cover the panel's page, not leaving it (docs/desktop.md#菜单栏小窗).
+  const left = chosen !== null && chosen.at !== location && !(inPanel && addedAt(location) !== undefined);
+  if (left || viewing) setChosen(null);
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {
     // Chosen in the list, with no task open; the view kept for folders isn't “接下来”'s to change.

@@ -12,7 +12,7 @@ import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow, useThreeColumns } from "../ui/hooks";
-import { AddedBody, addedAt } from "./added";
+import { AddedBody } from "./added";
 import { Icon } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchButton, BatchTools, batchTitle, useBatch } from "./batch";
@@ -30,7 +30,7 @@ import { PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, usePl
 import { said } from "./plugin-switches";
 import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
-import { attachmentsAt, folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { addedAt, attachmentsAt, folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";

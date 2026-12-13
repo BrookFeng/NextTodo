@@ -14,7 +14,7 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
-import { inWidget } from "../desktop";
+import { inPanel, inWidget } from "../desktop";
 import { useCommit, useCountdown, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
@@ -593,20 +593,27 @@ export function RailList({
   });
   return (
     <>
-      {!layout && (
-        <button
-          className="row rail-note"
-          onClick={() => {
-            if (unfolded) navigate(folderUrl(unfolded.folder));
-            setView("graph");
-          }}
-        >
-          <div className="row-inner">
-            {tr("依赖较多，列表中不显示连线")}
-            <span className="text-primary">{tr("查看关系图")}</span>
+      {/* The panel and the widgets have no graph (docs/desktop.md#菜单栏小窗): the main window, a button
+          away, has. */}
+      {!layout &&
+        (inPanel ? (
+          <div className="row rail-note">
+            <div className="row-inner">{tr("依赖较多，列表中不显示连线")}</div>
           </div>
-        </button>
-      )}
+        ) : (
+          <button
+            className="row rail-note"
+            onClick={() => {
+              if (unfolded) navigate(folderUrl(unfolded.folder));
+              setView("graph");
+            }}
+          >
+            <div className="row-inner">
+              {tr("依赖较多，列表中不显示连线")}
+              <span className="text-primary">{tr("查看关系图")}</span>
+            </div>
+          </button>
+        ))}
       <div className="rail-list reorderable" ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
         {layout && (
           <svg className="rail" width={layout.gutter} height={layout.height} style={{ left: indent }}>

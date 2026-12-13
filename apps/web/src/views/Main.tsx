@@ -1,7 +1,7 @@
 // The signed-in app: the layout for the screen size, the desktop app's panel, or Android's quick add
 // card; and what the session reports.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocalRunner } from "../ai";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, webLocal } from "../api/http";
@@ -36,7 +36,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, opensHere, pluginUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -44,7 +44,6 @@ import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
 import { PluginBackgrounds } from "./PluginBackgrounds";
-import { addedUrl } from "./added";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -113,7 +112,12 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     if (by) snack(tr("已在 {{device}} 上解锁", { device: by }));
   }, [snack]);
   const undo = useUndo();
-  const { select } = useSelection();
+  // As the page is when a snackbar's 查看 is clicked, which may be another than when it showed.
+  const { select: selectNow } = useSelection();
+  const select = useRef(selectNow);
+  useEffect(() => {
+    select.current = selectNow;
+  });
   const [, navigate] = useLocation();
   // The tasks added, which a small widget has the main window list, as it does details.
   const showAdded = (url: string) => (opensHere() ? navigate(url) : void openMain(url));
@@ -147,11 +151,11 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
-            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => showAdded(addedUrl(board.me, e.id, added)) : undefined;
+            const view = added.length === 1 ? () => select.current(added[0]) : added.length ? () => showAdded(addedUrl(board.me, e.id, added)) : undefined;
             return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
           }
           const notice = concerning(e, board);
-          if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), news: true });
+          if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select.current(notice.open) : navigate("/")), news: true });
         }
       },
     });

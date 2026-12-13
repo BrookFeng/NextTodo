@@ -26,7 +26,7 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { PLUGIN_PAGES_URL, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { PLUGIN_PAGES_URL, addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
@@ -36,7 +36,7 @@ import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, Plugi
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
-import { AddedBody, addedAt } from "./added";
+import { AddedBody } from "./added";
 
 /** The tabs, in the order of the tab bar. */
 const TABS = ["next", "calendar", "folders", "plugins", "settings"];

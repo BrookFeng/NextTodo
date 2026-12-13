@@ -4,22 +4,12 @@
 // does the page loaded again.
 
 import type { MutationId } from "../api/types/MutationId";
-import type { TaskId } from "../api/types/TaskId";
-import { keepAdded, keptAdded } from "../added";
+import { keptAdded } from "../added";
 import { useView } from "../session";
 import { tr } from "../i18n";
 import { useTaskActions } from "./actions";
 import { useSelection } from "./nav";
 import { TaskRow } from "./rows";
-
-/** Keeps `tasks`, added in `change` by `user`, for their page, and gives its address. */
-export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
-  keepAdded(user, change, tasks);
-  return `/added/${change}`;
-}
-
-/** The change whose added tasks `location` shows, or undefined for another page. */
-export const addedAt = (location: string) => location.match(/^\/added\/([^/]+)$/)?.[1];
 
 export function AddedBody({ change, now }: { change: MutationId; now: Date }) {
   const { board } = useView();

@@ -8,7 +8,9 @@ import type { ChannelKind } from "../api/types/ChannelKind";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { PluginId } from "../api/types/PluginId";
+import type { MutationId } from "../api/types/MutationId";
 import type { TaskId } from "../api/types/TaskId";
+import { keepAdded } from "../added";
 import { inWidget, openMain } from "../desktop";
 import { useView } from "../session";
 import { scale } from "../zoom";
@@ -82,6 +84,16 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
     },
   };
 }
+
+/** Keeps `tasks`, added in `change` by `user`, for the page that lists them (views/added.tsx), and gives
+ * its address. */
+export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
+  keepAdded(user, change, tasks);
+  return `/added/${change}`;
+}
+
+/** The change whose added tasks `location` shows, or undefined for another page. */
+export const addedAt = (location: string) => location.match(/^\/added\/([^/]+)$/)?.[1];
 
 export const folderUrl = (id: string | null) => (id ? `/folders/${id}` : "/folders");
 
