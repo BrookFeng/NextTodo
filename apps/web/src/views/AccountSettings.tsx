@@ -11,7 +11,7 @@ import type { SignedOut } from "../api/types/SignedOut";
 import type { TokenInfo } from "../api/types/TokenInfo";
 import type { User } from "../api/types/User";
 import { isoDate } from "../domain/dates";
-import { checkDisplayName } from "../domain/text";
+import { checkDisplayName, checkUsername } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
@@ -26,7 +26,10 @@ import { tr } from "../i18n";
 
 export function Account({ onSignOut }: { onSignOut(): void }) {
   const session = useSession();
-  const [user, setUser] = useState(session.user);
+  // The session's, also as changed on another device: the session takes that up from the copy before the
+  // copy draws this page again (session.tsx). Changed here, it is set to draw the page again.
+  const user = session.user;
+  const [, drawn] = useState(user);
   const [error, failed] = useFailure();
   const { tokens: sessions, load, revoke } = useTokens("session", failed);
   const [password, setPassword] = useState(false);
@@ -61,7 +64,26 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
     try {
       const updated = await api<User>("PATCH", "/me", { display_name: name });
       session.setUser(updated);
-      setUser(updated);
+      drawn(updated);
+    } catch (e) {
+      failed(e);
+    }
+  };
+  const changeUsername = async () => {
+    const username = await prompt({
+      title: tr("修改用户名"),
+      label: tr("用户名"),
+      value: user.username,
+      hint: tr("之后用新用户名登录，已登录的设备不受影响。"),
+      ok: tr("保存"),
+      check: checkUsername,
+    });
+    if (username === null || username === user.username) return;
+    try {
+      const updated = await api<User>("PATCH", "/me", { username });
+      session.setUser(updated);
+      drawn(updated);
+      snack(tr("用户名已改为 {{username}}", { username }));
     } catch (e) {
       failed(e);
     }
@@ -108,6 +130,14 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
               <div className="row-inner">
                 {identity}
                 <span className="chev">
+                  <Icon of={ChevronRight} size={18} />
+                </span>
+              </div>
+            </button>
+            <button className="row" onClick={changeUsername}>
+              <div className="row-inner">
+                <span>{tr("修改用户名")}</span>
+                <span className="chev" style={{ marginLeft: "auto" }}>
                   <Icon of={ChevronRight} size={18} />
                 </span>
               </div>

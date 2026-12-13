@@ -648,6 +648,24 @@ async fn changing_the_password_signs_out_other_devices() {
 }
 
 #[tokio::test]
+async fn a_new_username_is_the_one_to_sign_in_with() {
+    let t = TestApp::new();
+    let here = t.admin().await;
+    let token = t.call("POST", "/tokens", Some(&here), Some(json!({ "name": "Claude Code", "scope": "write" }))).await.body;
+    let agent = token["secret"].as_str().unwrap();
+    t.user(&here, "bob").await;
+    assert_eq!(t.call("PATCH", "/me", Some(&here), Some(json!({ "username": "bob" }))).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.call("PATCH", "/me", Some(agent), Some(json!({ "username": "alice_j" }))).await.status, StatusCode::FORBIDDEN);
+    let recased = t.call("PATCH", "/me", Some(&here), Some(json!({ "username": "Alice" }))).await;
+    assert_eq!(recased.body["username"], "Alice");
+    let renamed = t.call("PATCH", "/me", Some(&here), Some(json!({ "username": "alice_j" }))).await;
+    assert_eq!(renamed.body["username"], "alice_j");
+    assert_eq!(t.call("GET", "/me", Some(&here), None).await.status, StatusCode::OK, "still signed in");
+    assert_eq!(t.login("alice", "correct horse").await.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(t.login("alice_j", "correct horse").await.status, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn signing_out_the_other_devices_keeps_this_one_and_api_tokens() {
     let t = TestApp::new();
     let here = t.admin().await;

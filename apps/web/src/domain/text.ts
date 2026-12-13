@@ -177,6 +177,12 @@ export function checkNoteText(s: string): Checked {
 
 export const checkDisplayName = (s: string) => line(s, tr("显示名"), 50);
 
+/** As `Username` on the server. */
+export function checkUsername(s: string): Checked {
+  const value = s.trim();
+  return /^\w{3,32}$/.test(value) ? { ok: true, value } : { ok: false, error: tr("用户名须为 3–32 位字母、数字或下划线") };
+}
+
 export const checkTokenName = (s: string) => line(s, tr("令牌名"), 50);
 /** Empty for the name the device gave as it signed in. */
 export const checkDeviceName = (s: string): Checked => (blank(s) ? { ok: true, value: "" } : line(s, tr("设备名称"), 100));

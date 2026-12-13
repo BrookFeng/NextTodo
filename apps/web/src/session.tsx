@@ -16,6 +16,7 @@ import type { LogEntry } from "./api/types/LogEntry";
 import type { Mutation } from "./api/types/Mutation";
 import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
+import type { Person } from "./api/types/Person";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { BuiltIn } from "./api/types/BuiltIn";
 import type { Task } from "./api/types/Task";
@@ -190,6 +191,8 @@ export class Session {
       arrived: (entries) => this.listeners.arrived(entries),
       confirmed: (ms) => this.files.confirmed(ms),
     });
+    this.named = this.store.getView().board.person(user.id);
+    this.store.subscribe(this.followNames);
     this.files = new Files(user.id, this.store, {
       broadcast: (m) => tabs.postMessage(m satisfies Message),
       told: (text) => this.listeners.told(text),
@@ -288,6 +291,19 @@ export class Session {
   /** Keeps the account kept in the app up to date with the session, while it lasts. */
   private note = () => {
     if (!this.ended) void noteAccount(this.user, this.token);
+  };
+
+  /** The user's name and username as the copy last had them. */
+  private named: Person | undefined;
+
+  /** Takes up the user's name and username as the copy's person for the user changes, changed on another
+   * device say: as it changes, not as it differs, the answer to changing them here coming before the copy
+   * hears; also as it changes back to what it was. */
+  private followNames = () => {
+    const me = this.store.getView().board.person(this.user.id);
+    if (!me || me === this.named) return;
+    this.named = me;
+    if (me.display_name !== this.user.display_name || me.username !== this.user.username) this.setUser({ ...this.user, display_name: me.display_name, username: me.username });
   };
 
   setUser(user: User) {

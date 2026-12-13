@@ -624,22 +624,46 @@ pub async fn me(State(st): State<AppState>, auth: Auth) -> Result<Json<User>, Ap
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Profile {
-    display_name: DisplayName,
+    #[serde(default)]
+    #[ts(optional)]
+    display_name: Option<DisplayName>,
+    /// What the user signs in with from now on; the devices signed in stay so.
+    #[serde(default)]
+    #[ts(optional)]
+    username: Option<Username>,
 }
 
-/// Changes the user's display name, which the people they share folders with see too.
+/// Changes the user's display name or username, which the people they share folders with see too.
 pub async fn update_me(State(st): State<AppState>, auth: Auth, Json(req): Json<Profile>) -> Result<Json<User>, ApiError> {
     auth.require_session()?;
+    // The local user's is set again as the app starts.
+    if st.local.is_some() && req.username.is_some() {
+        return Err(ApiError::invalid(tr!("本机模式不能修改用户名"), Some("username".into())));
+    }
     let (hub, now) = (st.hub.clone(), st.clock.now());
     st.db
         .call(move |c| {
             let tx = c.transaction()?;
             let before = store::person(&tx, &auth.user_id)?;
-            let recorded = if req.display_name.0 == before.display_name {
+            if let Some(name) = req.display_name.filter(|n| n.0 != before.display_name) {
+                tx.execute("UPDATE users SET display_name = ?1 WHERE id = ?2", params![name.0, auth.user_id])?;
+            }
+            if let Some(name) = req.username.filter(|n| n.0 != before.username) {
+                // Alice for alice is no one else's.
+                let taken: bool = tx.query_row(
+                    "SELECT EXISTS (SELECT 1 FROM users WHERE username = ?1 AND id <> ?2)",
+                    params![name.0, auth.user_id],
+                    |r| r.get(0),
+                )?;
+                if taken {
+                    return Err(ApiError::conflict(tr!("用户名已被占用")));
+                }
+                tx.execute("UPDATE users SET username = ?1 WHERE id = ?2", params![name.0, auth.user_id])?;
+            }
+            let after = store::person(&tx, &auth.user_id)?;
+            let recorded = if after == before {
                 None
             } else {
-                tx.execute("UPDATE users SET display_name = ?1 WHERE id = ?2", params![req.display_name.0, auth.user_id])?;
-                let after = store::person(&tx, &auth.user_id)?;
                 let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: None };
                 Some(mutate::renamed(&tx, &actor, before, after, now)?)
             };

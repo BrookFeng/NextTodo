@@ -107,6 +107,15 @@ async fn changes_inside_one_batch_read_with_the_folders_of_that_moment() {
 }
 
 #[tokio::test]
+async fn a_new_username_reads_as_the_names_it_was_and_is() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.call("PATCH", "/me", Some(&s), Some(json!({ "username": "alice_j" }))).await;
+    let last = t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0].clone();
+    assert_eq!(last["changes"], json!(["用户改名 用户名 alice → alice_j"]));
+}
+
+#[tokio::test]
 async fn the_log_gives_one_batch_in_full() {
     let t = TestApp::new();
     let s = t.admin().await;

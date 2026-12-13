@@ -585,11 +585,16 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             found
         }
-        Effect::Person(Change::Updated { before, after }) => vec![(
-            Kind::PersonRenamed,
-            format!("{} → {}", before.display_name, after.display_name),
-            json!({ "user": after.username, "name": after.display_name }),
-        )],
+        Effect::Person(Change::Updated { before, after }) => {
+            let mut said = Vec::new();
+            if before.display_name != after.display_name {
+                said.push(format!("{} → {}", before.display_name, after.display_name));
+            }
+            if before.username != after.username {
+                said.push(tr!("用户名 {{from}} → {{to}}", from = before.username, to = after.username));
+            }
+            vec![(Kind::PersonRenamed, said.join(&tr!("，")), json!({ "user": after.username, "name": after.display_name }))]
+        }
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
         Effect::Person(_)
