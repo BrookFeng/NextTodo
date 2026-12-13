@@ -115,7 +115,9 @@ fn answered(app: &AppHandle, label: &str, page: &str) {
     let Pages { watched, stuck } = &mut *pages;
     let Some(w) = watched.get_mut(label).filter(|w| w.page == page) else { return };
     w.answered = Instant::now();
-    if stuck.remove(page) && let Err(e) = safety.write(stuck) {
+    if stuck.remove(page)
+        && let Err(e) = safety.write(stuck)
+    {
         tracing::warn!("noting a page stuck no longer: {e}");
     }
 }
