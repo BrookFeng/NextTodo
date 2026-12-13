@@ -452,7 +452,7 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 - A due time can be a date only; such tasks can remind by the day (like Day before 20:00); reminders some minutes before need an hour first.
 - Tasks past their due time and not done turn red; those due today turn orange.
-- On phones, the system pops up reminders on time without the app open; on Android, without "Exact reminders" allowed, they may come a few minutes late. Tapping "Done" on a notification counts even offline: Android catches up once online, iPhone the next time the app opens. On computers the app must be running, with its window closed and only in the menu bar or tray counting.
+- On phones, the system pops up reminders on time without the app open; on Android 12, without "Exact reminders" allowed, they may come a few minutes late. Tapping "Done" on a notification counts even offline: Android catches up once online, iPhone the next time the app opens. On computers the app must be running, with its window closed and only in the menu bar or tray counting.
 
 ### Sync, undo and deletion
 

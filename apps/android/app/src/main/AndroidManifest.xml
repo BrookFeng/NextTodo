@@ -291,7 +291,8 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <!-- Reminders: docs/android/reminders.md#提醒. The card draws over other apps: #弹窗提醒. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Scanning a QR code to pair with a desktop: docs/android.md#扫码连接. Not needed to install. -->

@@ -14,7 +14,7 @@ Requires Android 8.0 or later.
 
 For reminders on time:
 
-1. Open the app's "Settings → Reminders" and allow "Notifications" and "Exact reminders" as it asks.
+1. Open the app's "Settings → Reminders" and allow "Notifications" as it asks; on Android 12, also "Exact reminders".
 2. On Xiaomi, Redmi and other phones running HyperOS, also tap "Open settings" on the "Autostart and battery" row in "Settings → System", allow autostart, and set the battery saver to "No restrictions".
 
 You can also adjust:

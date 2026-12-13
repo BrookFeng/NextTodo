@@ -155,7 +155,8 @@ class NextTodoPlugin : Plugin() {
         call.resolve(JSObject().put("notify", context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()))
     }
 
-    /** The system page that allows exact alarms, from Android 12 on: before, they are always allowed. */
+    /** The system page that allows exact alarms, on Android 12: before, they are always allowed, and from 13 on
+     * the app holds USE_EXACT_ALARM. */
     @PluginMethod
     fun openExactAlarmSettings(call: PluginCall) {
         context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
