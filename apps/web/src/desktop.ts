@@ -333,15 +333,19 @@ export const desktopWidget = {
   onChange: (changed: (removed: string | null) => void) => getCurrentWindow().listen<string | null>("widgets-changed", ({ payload }) => changed(payload)),
 };
 
-/** Tells the app while this widget is in use, typed in or with a menu or dialog open as it has the
- * focus: at the edge of the screen, it stays out meanwhile (docs/desktop.md#桌面小组件). */
+/** Tells the app while this widget is in use, covered by the details or a list, or typed in or with a menu
+ * or dialog open as it has the focus: at the edge of the screen, it stays out meanwhile
+ * (docs/desktop.md#桌面小组件). */
 export function reportUse() {
-  let was = false;
+  // Not taken for out of use: the page may have loaded again while in use.
+  let was: boolean | undefined;
   const check = () => {
     const a = document.activeElement;
     const typing =
       a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
-    const now = document.hasFocus() && (typing || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]") !== null);
+    const now =
+      document.querySelector(".sheet[aria-modal]") !== null ||
+      (document.hasFocus() && (typing || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]") !== null));
     if (now === was) return;
     was = now;
     void invoke("widget_in_use", { inUse: now });
@@ -351,6 +355,7 @@ export function reportUse() {
   addEventListener("focus", check);
   addEventListener("blur", check);
   new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
+  check();
 }
 
 /** A way into the edge of the screen or out, as the app tells a widget's page (docs/desktop.md#桌面小组件,

@@ -156,7 +156,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month" or "Timeline"; up to 6, each showing its own.
 
-- They can check off tasks and quick add too; click the name at the top to switch views.
+- They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.
 - To keep one above other windows, tick "Always on top" in its view menu.
 - Their look is set in "Settings → Widgets": the background color, opacity, text color and size, whether tasks name their folder, and whether due dates are dates or days left.

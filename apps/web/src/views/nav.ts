@@ -11,6 +11,7 @@ import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
 import { inWidget, openMain } from "../desktop";
 import { useView } from "../session";
+import { scale } from "../zoom";
 
 /** A section of the settings, a page of its own (views/Settings.tsx). */
 export type SettingsSection =
@@ -55,6 +56,15 @@ export const pluginPageUrl = (id: PluginId, page: string) => `${PLUGIN_PAGES_URL
  * calendar for its views. */
 export const inMainWindow = (location: string, id: TaskId) => `${location.startsWith("/calendar/") || location === "/agenda" ? "/calendar" : location}?open=${id}`;
 
+/** Whether this window has the room for the details and the day's list: a widget smaller than 300 × 400,
+ * as its window is sized, has the main window show them, as Android's widgets do
+ * (docs/desktop.md#桌面小组件). */
+export const opensHere = () => !inWidget || (sized(visualViewport!.width, 300) && sized(visualViewport!.height, 400));
+
+/** Whether `css` pixels of the page are `size` of the window or more, zoomed, to a hundredth of a pixel:
+ * the rest is rounding. */
+const sized = (css: number, size: number) => Math.round(css * scale() * 100) >= size * 100;
+
 export function useSelection(): { selected: TaskId | null; select(id: TaskId): void; close(): void } {
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
@@ -62,8 +72,7 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
   return {
     selected,
     select(id) {
-      // A widget, which may be small, has the main window show them (docs/desktop.md#桌面小组件).
-      if (inWidget) return void openMain(inMainWindow(location, id));
+      if (!opensHere()) return void openMain(inMainWindow(location, id));
       // Opening pushes an entry for back to close; switching to another task replaces it.
       navigate(`${location}?t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
     },

@@ -9,7 +9,7 @@ import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { useKept } from "../kept";
 import { useCountdown } from "../session";
-import { useWide } from "../ui/hooks";
+import { useWideWindow } from "../ui/hooks";
 import { tint } from "../ui/tint";
 import { useTaskColor } from "./folder-look";
 import { MAX_LANES, type RowActions, dueClass } from "./rows";
@@ -43,7 +43,7 @@ export function useChains(board: Board) {
  * being chosen, which these are not among. */
 export function Chain({ task: t, board, now, selected, actions, off }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions; off: boolean }) {
   const [all, setAll] = useState(false);
-  const wide = useWide();
+  const wide = useWideWindow();
   const color = useTaskColor();
   const countdown = useCountdown();
   const after = board.order([t, ...board.openAfter(t)], () => false).slice(1);

@@ -9,6 +9,7 @@ import { completionKey } from "../domain/apply";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, lateness, overdue } from "../domain/calendar";
 import { day, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Task } from "../api/types/Task";
+import { openMain } from "../desktop";
 import { useKept } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
@@ -29,7 +30,7 @@ import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./due";
-import { useSelection } from "./nav";
+import { opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow } from "./rows";
 import { TimeGrid } from "./timegrid";
 import { tr } from "../i18n";
@@ -217,6 +218,7 @@ export function CalendarBody({
   const [over, setOver] = useState<string | null>(null);
   const root = useContext(RootContext);
   const showDay = (date: string) => {
+    if (!opensHere()) return void openMain(`/calendar?view=month&on=${date}`);
     flushSync(() => setPicked(date));
     if (compact) setOver(date);
     else page.current!.querySelector(".cal-day")!.scrollIntoView({ behavior: "smooth", block: "start" });

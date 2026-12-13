@@ -17,7 +17,7 @@ import { asShown, moves, sortOp } from "../domain/reorder";
 import { inWidget } from "../desktop";
 import { useCommit, useCountdown, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
-import { useWide } from "../ui/hooks";
+import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Icon, Inbound, Outbound } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
@@ -553,7 +553,7 @@ export function RailList({
   unfolded?: { folder: FolderId; indent: number };
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
-  const layout = railLayout(tasks, board, MAX_LANES[useWide() ? "wide" : "narrow"], folderRows(textScale()));
+  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale()));
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const indent = unfolded?.indent ?? 0;
   const [, setView] = useFolderView();

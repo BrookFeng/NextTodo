@@ -3,7 +3,6 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { useView } from "../session";
-import { inWidget, openMain } from "../desktop";
 import { cmp } from "../domain/board";
 import { day, monthDay } from "../domain/dates";
 import { type Block, fit, laneSpans, spansBetween, weekBlocks } from "../domain/timegrid";
@@ -143,11 +142,7 @@ export function MonthTitles({
               ),
             )}
             {more > 0 &&
-              (inWidget ? (
-                <button type="button" className="tg-label more" tabIndex={d === picked ? 0 : -1} onClick={() => void openMain(`/calendar?view=month&on=${d}`)}>
-                  +{more}
-                </button>
-              ) : precise ? (
+              (precise ? (
                 <button type="button" className="tg-label more" tabIndex={d === picked ? 0 : -1} onClick={(e) => (e.stopPropagation(), onMore(d))}>
                   +{more}
                 </button>

@@ -28,7 +28,7 @@ import { keepShown } from "./prefs";
 import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { measureTextScale } from "./text-scale";
-import { applyZoom } from "./zoom";
+import { followZoom } from "./zoom";
 import { startSafety } from "./plugins/safety";
 
 // What fails to load from here on, the app shows, not index.html.
@@ -48,7 +48,7 @@ ringsByKeys();
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
 // The reminder card is drawn at its own size, which the app sizes its window by.
-if (app === "desktop" && !desktop.inReminderCard) void applyZoom();
+if (app === "desktop" && !desktop.inReminderCard) void followZoom();
 if (desktop.inPanel) {
   document.documentElement.classList.add("in-panel");
   if (desktop.inWidget) {

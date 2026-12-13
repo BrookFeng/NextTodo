@@ -99,9 +99,8 @@ export function Panel() {
   const now = useNow();
   const { selected, close: closeDetail } = useSelection();
   const root = useContext(RootContext);
-  // The tasks a snackbar's 查看 shows, over the page it was on (docs/desktop.md#菜单栏小窗); a widget's
-  // main window shows them.
-  const added = inWidget ? undefined : addedAt(location);
+  // The tasks a snackbar's 查看 shows, over the page it was on (docs/desktop.md#菜单栏小窗).
+  const added = addedAt(location);
   const under = localStorage.getItem(PAGE) ?? "/";
   const gone = folderPage(under);
   const path = useAvailable()(added === undefined ? location : gone && !board.folder(gone) ? "/" : under);

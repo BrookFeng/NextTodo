@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { inPanel } from "../desktop";
 import { textScale } from "../text-scale";
 
 export function useMedia(query: string): boolean {
@@ -16,8 +17,15 @@ export function useMedia(query: string): boolean {
 const across = (px: number) => `(min-width: ${px * textScale()}px)`;
 /** A phone's screen, however it is turned: its short side under 480. */
 const phoneScreen = () => Math.min(screen.width, screen.height) < 480;
-/** The desktop layout: on a phone, turned too, only as wide as three columns take. */
-export const useWide = () => useMedia(across(phoneScreen() ? 1000 : 640));
+/** A window as wide as the desktop layout takes, on a phone, turned too, as three columns: room for more
+ * side by side, in the panel or a widget too. */
+export const useWideWindow = () => useMedia(across(phoneScreen() ? 1000 : 640));
+/** The desktop layout, in a wide window; never in the panel or a widget, which have the phone's however
+ * wide they are. */
+export function useWide() {
+  const wide = useWideWindow();
+  return wide && !inPanel;
+}
 /** The desktop layout's details in a column of their own, not over the middle. */
 export const useThreeColumns = () => useMedia(across(1000));
 

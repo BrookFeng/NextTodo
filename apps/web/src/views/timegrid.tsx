@@ -13,7 +13,7 @@ import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
 import { Modal } from "../ui/feedback";
-import { useWide } from "../ui/hooks";
+import { useWideWindow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { ContextMenu } from "../ui/menu";
 import { blockTint } from "../ui/tint";
@@ -71,7 +71,7 @@ export function TimeGrid({
   onWrite(): void;
 }) {
   const { board } = useView();
-  const wide = useWide();
+  const wide = useWideWindow();
   const noted = useDayShown();
   const actions = useTaskActions();
   const { selected } = useSelection();

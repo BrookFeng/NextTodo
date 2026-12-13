@@ -34,16 +34,22 @@ async function zoomTo(scale: number) {
   document.documentElement.style.setProperty("--zoom", String(scale));
 }
 
-/** Zooms this window as chosen for it. */
-export const applyZoom = () => zoomTo(SCALES[here][zoom(here)]);
+/** How much this window is zoomed, as chosen for it. */
+export const scale = () => SCALES[here][zoom(here)];
 
-/** Chooses for `w`, once this window has zoomed should it be `w`; another window takes it from the
+const applyZoom = () => zoomTo(scale());
+
+/** Zooms this window as chosen for it, and again when chosen in another window, which tells it by the
  * storage event. */
+export function followZoom() {
+  addEventListener("storage", (e) => e.key === key(here) && void applyZoom());
+  return applyZoom();
+}
+
+/** Chooses for `w`, once this window has zoomed should it be `w`. */
 export async function setZoom(w: Zoomed, z: Zoom) {
   if (w === here) await zoomTo(SCALES[w][z]);
   keep(key(w), z);
 }
-
-addEventListener("storage", (e) => e.key === key(here) && void applyZoom());
 
 export const useZoom = (w: Zoomed) => useSyncExternalStore(onKept, () => zoom(w));

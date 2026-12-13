@@ -14,7 +14,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
-import { inPanel } from "../desktop";
+import { inPanel, openMain } from "../desktop";
 import { inCard, widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
 import { type Session, SessionContext, useSession, useUndo } from "../session";
@@ -36,7 +36,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, pluginUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, opensHere, pluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -115,6 +115,8 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const undo = useUndo();
   const { select } = useSelection();
   const [, navigate] = useLocation();
+  // The tasks added, which a small widget has the main window list, as it does details.
+  const showAdded = (url: string) => (opensHere() ? navigate(url) : void openMain(url));
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
@@ -145,7 +147,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
-            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => navigate(addedUrl(board.me, e.id, added)) : undefined;
+            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => showAdded(addedUrl(board.me, e.id, added)) : undefined;
             return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
           }
           const notice = concerning(e, board);
