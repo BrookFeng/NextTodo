@@ -93,11 +93,14 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     press = null;
     // Gone or changed while held.
     if (!el.contains(row) || !g.can(row)) return;
+    // No tap, should lifting it fail; and held only once the gesture has it up, for letting go then to
+    // end no drag.
+    spent = id;
+    g.lift(row, x, y, timer !== undefined);
     row.setPointerCapture(id);
     lifted = { id, touched };
     touched.addEventListener("touchmove", still, { passive: false });
     navigator.vibrate?.(10);
-    g.lift(row, x, y, timer !== undefined);
   };
   const cancelPress = () => {
     if (press) clearTimeout(press.timer);
