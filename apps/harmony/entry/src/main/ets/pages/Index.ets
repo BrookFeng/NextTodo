@@ -45,6 +45,7 @@ struct Index {
         // Local mode's server is at http://127.0.0.1.
         .mixedMode(MixedMode.All)
         .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
+        .zoomAccess(false)
         .javaScriptProxy({
           object: this.bridge,
           name: 'NextTodoHarmony',

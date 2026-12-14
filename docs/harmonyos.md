@@ -26,6 +26,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
   - 令牌和服务器地址：Capacitor Preferences 换成系统的首选项（`@ohos.data.preferences`，App 私有）。
   - App 的事件：打开链接（`nexttodo://…`，从小组件点进来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
   - 键盘：ArkWeb 的 `keyboardAvoidMode` 设为让页面变矮（`RESIZE_CONTENT`），同 Android 的 WebView。
+  - 缩放：关掉 ArkWeb 默认开着的双指缩放（`zoomAccess(false)`），整个页面不跟着放大，同 Android 和 iOS 的 App；关系图、图片查看照样能捏合缩放。
   - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 Android 的 SystemBars；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
 - 本机模式下页面连 `http://127.0.0.1`：ArkWeb 允许混合内容（`mixedMode`），同 Android。
 
