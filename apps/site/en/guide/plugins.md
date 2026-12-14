@@ -17,7 +17,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 
 Developer mode finds the installed plugin by the English name in `plugin.json` and only swaps its pages: after changing `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
 
-Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel and `nt.storage`.
+Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
 
 ## plugin.json
 
