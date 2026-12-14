@@ -198,14 +198,16 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${item.id}"))) {
             if (!first) Divider(indent)
+            // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
+            val isDoneToday = item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true
             val title = TextStyle(
-                color = if (ticked) colors.done else colors.text,
+                // Done for today, fainter, as in the app.
+                color = if (ticked) colors.done else if (isDoneToday) colors.secondary else colors.text,
                 fontSize = 15.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
                 fontFamily = colors.font,
             )
-            // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
-            val doneToday = context.getString(R.string.done_today).takeIf { item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true }
+            val doneToday = context.getString(R.string.done_today).takeIf { isDoneToday }
             // In a line, the folder gives way to the title.
             // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
             val due = item.due?.label(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.label(context, now, countdown)) }

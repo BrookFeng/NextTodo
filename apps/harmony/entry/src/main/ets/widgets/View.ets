@@ -57,6 +57,8 @@ export interface TaskRow {
   title: string;
   /** Ticked off, shown done while it is being completed. */
   ticked: boolean;
+  /** Done for today, a repeating task waiting for its next time: its title fainter, as in the app. */
+  doneToday: boolean;
   /** Its step along its dependencies, `2/5`. */
   step?: string;
   /** The folder, the due date and the like, `学习 · 明天`. */

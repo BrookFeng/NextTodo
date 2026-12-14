@@ -135,7 +135,9 @@ export function TaskRow({
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
-  if (t.done_at === null && board.doneToday(t, isoDate(now))) {
+  // Done for today, as a repeating task done today waits for its next time: shown fainter.
+  const doneToday = t.done_at === null && board.doneToday(t, isoDate(now));
+  if (doneToday) {
     meta.push(
       <span key="today" className="m-done-today">
         <Icon of={CheckIcon} size={14} />
@@ -234,7 +236,7 @@ export function TaskRow({
     return null;
   };
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, note && "noted", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, note && "noted", doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);

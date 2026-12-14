@@ -271,7 +271,7 @@ struct Card {
           Row() {
             Text(row.title)
               .fontSize(15 * v.scale)
-              .fontColor(row.ticked ? t.done : t.text)
+              .fontColor(row.ticked ? t.done : row.doneToday ? t.secondary : t.text)
               .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
