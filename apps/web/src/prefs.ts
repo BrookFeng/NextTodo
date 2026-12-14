@@ -78,6 +78,14 @@ export function keepLook(look: Look) {
 export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
 export const usePluginThemePicked = (): PluginThemeId | null => JSON.parse(useKept(PLUGIN_THEME_PICKED)[0] ?? "null") as PluginThemeId | null;
 export const taskColorsOn = () => localStorage.getItem(TASK_COLORS) !== "off";
+
+/** Whether this device's lists show the first line of a task's description under its title
+ * (docs/ui.md#事项行). */
+const ROW_NOTES = "nexttodo.lookRowNotes";
+export function useRowNotes(): [boolean, (on: boolean) => void] {
+  const [kept, set] = useKept(ROW_NOTES);
+  return [kept === "on", (on) => set(on ? "on" : "off")];
+}
 export const useTaskColorsOn = () => useKept(TASK_COLORS)[0] !== "off";
 export const useTimeGridOn = () => useKept(TIME_GRID)[0] !== "off";
 /** Calls `l` as the folder colours' switch here changes; returns how to stop. */

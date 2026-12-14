@@ -5,7 +5,7 @@ import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
 import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
-import { regionOf, useTaskColorsOn, useTimeGridOn } from "../prefs";
+import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
 import { useBuiltIn, usePrefs, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { app, desktopOs } from "../api/http";
@@ -88,6 +88,7 @@ export function Appearance() {
   const weekStart = useWeekStart();
   const prefs = usePrefs();
   const taskColors = useTaskColorsOn();
+  const [rowNotes, setRowNotes] = useRowNotes();
   // Each plugin's settings, while it is on here (docs/design/plugins.md#内置插件).
   const [countdown, holidays, calendar] = [useBuiltIn("countdown"), useBuiltIn("holidays"), useBuiltIn("calendar")];
   const setPrefs = useSetPrefs();
@@ -183,6 +184,7 @@ export function Appearance() {
       <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setLook({ task_colors: on })} />
+        <Switch label={tr("显示描述")} sub={tr("在列表中的事项标题下显示描述的第一行")} on={rowNotes} onChange={setRowNotes} />
         {countdown && (
           <Switch label={tr("所有事项显示倒数日")} sub={tr("关闭时仅开启倒数日的标签生效")} on={prefs.countdown_all === true} onChange={(on) => setPrefs({ countdown_all: on })} />
         )}

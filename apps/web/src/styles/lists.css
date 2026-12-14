@@ -69,6 +69,7 @@
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
 .task.theirs > .row-inner > :not(.people) { opacity: .55; }
 .task.done .task-title, .task.dropped .task-title { color: var(--outline); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--outline), transparent 40%); }
+.task-note { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
@@ -121,8 +122,11 @@
 
 /* rail list: the dependency gutter */
 .rail-list { position: relative; }
-.rail-list .row-inner { height: calc(64px * var(--text-scale)); min-height: 0; padding-left: var(--gutter); }
-.rail-list .check { position: absolute; z-index: 2; top: calc(32px * var(--text-scale) - 12px); }
+/* As tall as the rail takes each row: 64, 84 with a line of description (domain/rail.ts). */
+.rail-list .row { --row-h: 64px; }
+.rail-list .row.noted { --row-h: 84px; }
+.rail-list .row-inner { height: calc(var(--row-h) * var(--text-scale)); min-height: 0; padding-left: var(--gutter); }
+.rail-list .check { position: absolute; z-index: 2; top: calc(var(--row-h) / 2 * var(--text-scale) - 12px); }
 .rail { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; overflow: visible; transition: opacity .2s; }
 /* A completed task folds away, the rows below moving up; the rail waits for them to settle. */
 .task.leaving { overflow: hidden; animation: fold .3s var(--ease-move) forwards; }

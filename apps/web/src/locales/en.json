@@ -804,6 +804,7 @@
   "在其他日历应用中订阅事项": "Subscribe to tasks in other calendar apps",
   "在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。": "On the other device's sign-in page, choose “Connect to a server”, then scan the QR code or enter the address and pairing code. Valid for 10 minutes, once only.",
   "在列表中左右滑动事项时执行的操作，默认均不启用，以免误触。": "What swiping a task left or right in a list does. Both are off by default to avoid accidents.",
+  "在列表中的事项标题下显示描述的第一行": "Show the first line of the description under each task's title in lists",
   "在别处": "elsewhere",
   "在后台运行": "Runs in the background",
   "在手机桌面长按 NextTodo 图标，从“卡片”中添加。": "Long-press the NextTodo icon on the home screen and add one from “Cards”.",

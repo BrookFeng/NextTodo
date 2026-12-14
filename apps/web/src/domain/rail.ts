@@ -6,6 +6,8 @@ import type { Board } from "./board";
 import { type Edge, edgesAmong } from "./graph";
 
 const ROW = 64;
+/** A row with a line of its description under the title (docs/ui.md#事项行). */
+const NOTED_ROW = 84;
 const LANE = 24;
 const laneX = (c: number) => 28 + c * LANE;
 
@@ -18,10 +20,15 @@ export interface RailRow {
   clear: number;
 }
 
-/** A folder's rows, 64 high, grown as much as the system enlarges text by `scale` (docs/ui.md#轨道). */
-export const folderRows =
-  (scale: number) =>
-  (i: number): RailRow => ({ top: i * ROW * scale, mid: (i + 0.5) * ROW * scale, bottom: (i + 1) * ROW * scale, clear: 12 });
+/** A folder's rows, 64 high, 84 those `noted`, grown as much as the system enlarges text by `scale`
+ * (docs/ui.md#轨道). */
+export function folderRows(scale: number, noted: boolean[] = []): (i: number) => RailRow {
+  const tops = [0];
+  return (i) => {
+    for (let k = tops.length; k <= i + 1; k++) tops.push(tops[k - 1] + (noted[k - 1] ? NOTED_ROW : ROW) * scale);
+    return { top: tops[i], mid: (tops[i] + tops[i + 1]) / 2, bottom: tops[i + 1], clear: 12 };
+  };
+}
 
 /** A line bending from lane `x0` to `x1` between heights `y0` and `y1`. */
 const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + (3 * (y1 - y0)) / 5} ${x1} ${y0 + (2 * (y1 - y0)) / 5} ${x1} ${y1}`;

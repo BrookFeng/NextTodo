@@ -210,8 +210,8 @@ export function moved(count: number, from: number, to: number): number[] {
   return rows;
 }
 
-/** Drags the children of `list` that match `rows`, all as tall as each other. A drag stops without
- * a drop when rows come, go or move meanwhile. */
+/** Drags the children of `list` that match `rows`. A drag stops without a drop when rows come, go, move
+ * or change height meanwhile, as when a description comes in from another device. */
 export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Drag) {
   const latest = useRef(drag);
   useEffect(() => {
@@ -224,11 +224,14 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
     let l: {
       row: HTMLElement;
       rows: HTMLElement[];
-      height: number;
+      /** Where each row's top was, from the first's, and how tall each was: rows with a line of
+       * description are taller. */
+      tops: number[];
+      heights: number[];
       from: number;
       startX: number;
       startY: number;
-      startScroll: number;
+      listTop: number;
       /** Where the row was, how wide, and how far into it the pointer took it. */
       left: number;
       width: number;
@@ -246,20 +249,24 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       /** What follows the pointer in place of the row, which its group would cut off past its edges. */
       ghost: HTMLElement;
       frame: number;
+      /** The heights of the list and its rows as measured, which the places go by. */
+      sizes: Map<Element, number>;
     } | null = null;
 
     // The other rows make way where the row may go, or stay put while it is over a folder or out of the
     // list; its copy follows the pointer anyway, narrower out of the list.
     const layout = () => {
       const s = l!;
-      const dy = s.y - s.startY + scroller.scrollTop - s.startScroll;
+      const box = el.getBoundingClientRect();
+      // How far the row went down the list, which may itself have moved, scrolled or with what is above it
+      // grown.
+      const dy = s.y - s.startY + s.listTop - box.top;
       // Which row the lifted row's middle is over, as the rows were, and how far down that row.
-      const at = s.from + 0.5 + dy / s.height;
-      const i = Math.floor(at);
-      const part = at - i;
+      const mid = s.tops[s.from] + s.heights[s.from] / 2 + dy;
+      const i = s.tops.findLastIndex((top) => top <= mid);
+      const part = i < 0 ? 0 : (mid - s.tops[i]) / s.heights[i];
       const under = intoUnder(s.x, s.y, s.row);
       const elsewhere = under && !el.contains(under) ? under : null;
-      const box = el.getBoundingClientRect();
       const column = scroller.getBoundingClientRect();
       const out = s.x < column.left || s.x > column.right;
       const here = s.nests && i !== s.from && part > 0.25 && part < 0.75 && s.x >= box.left && s.x <= box.right ? s.rows[i] : undefined;
@@ -283,8 +290,13 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       const place = nearest(s.places, s.target);
       if (place === s.shown) return;
       s.shown = place;
+      // Each row below those before it in the new order; what lies between two places, such as a chain
+      // unfolded under a task in Next, keeps its height there.
+      let top = 0;
       place.rows().forEach((r, k) => {
-        s.rows[r].style.transform = k === r ? "" : `translateY(${(k - r) * s.height}px)`;
+        const by = top - s.tops[r];
+        s.rows[r].style.transform = Math.abs(by) < 0.5 ? "" : `translateY(${by}px)`;
+        top += s.heights[r] + (k + 1 < s.tops.length ? s.tops[k + 1] - s.tops[k] - s.heights[k] : 0);
       });
     };
     // Near the top or bottom of the scrolling area, keep scrolling while the row is held there; and where it
@@ -314,16 +326,18 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         // How far the row went all the same, near the top: where it would go is reckoned from where it is
         // now, the copy staying under the pointer.
         const off = row.getBoundingClientRect().top - box.top;
+        const boxes = all.map((r) => r.getBoundingClientRect());
         Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top + off}px`, width: `${box.width}px` });
         el.closest(".app")!.append(ghost);
         l = {
           row,
           rows: all,
-          height: row.offsetHeight,
+          tops: boxes.map((b) => b.top - boxes[0].top),
+          heights: boxes.map((b) => b.height),
           from,
           startX: x,
           startY: y + off,
-          startScroll: scroller.scrollTop,
+          listTop: el.getBoundingClientRect().top,
           left: box.left,
           width: box.width,
           grab: x - box.left,
@@ -335,7 +349,9 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
           into: null,
           ghost,
           frame: 0,
+          sizes: new Map([el, ...all].map((r) => [r, r.getBoundingClientRect().height])),
         };
+        for (const r of l.sizes.keys()) resized.observe(r, { box: "border-box" });
         row.dataset.lifted = "";
         layout();
         l.frame = requestAnimationFrame(scroll);
@@ -346,8 +362,11 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         layout();
       },
       end(drop) {
-        const { row, rows, from, target, into, ghost, frame } = l!;
+        const { row, rows, from, target, into, ghost, frame, sizes } = l!;
         l = null;
+        resized.disconnect();
+        // Grown or shrunk just now, before the observer could tell: no drop either.
+        const grew = [...sizes].some(([r, height]) => Math.abs(r.getBoundingClientRect().height - height) > 0.5);
         cancelAnimationFrame(frame);
         spring.stop();
         ghost.remove();
@@ -355,13 +374,16 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         light(into, null);
         el.classList.remove("reordering");
         for (const r of rows) r.style.transform = "";
-        if (!drop) return;
+        if (!drop || grew) return;
         if (into) latest.current.into(from, intoOf(into));
         else latest.current.drop(from, target);
       },
     });
     const rowsChanged = new MutationObserver(() => drags.cancel());
     rowsChanged.observe(el, { childList: true });
+    const resized = new ResizeObserver((sized) => {
+      if (sized.some((e) => Math.abs(e.borderBoxSize[0].blockSize - l!.sizes.get(e.target)!) > 0.5)) drags.cancel();
+    });
     return () => {
       if (l) {
         cancelAnimationFrame(l.frame);
@@ -369,6 +391,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       }
       spring.stop();
       rowsChanged.disconnect();
+      resized.disconnect();
       drags.stop();
     };
   }, [list, rows]);

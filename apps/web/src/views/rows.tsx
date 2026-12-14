@@ -12,6 +12,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
+import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
@@ -39,6 +40,7 @@ import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
+import { useRowNotes } from "../prefs";
 
 export interface RowActions {
   open(t: Task): void;
@@ -123,6 +125,8 @@ export function TaskRow({
   const status = board.status(t);
   const counts = useCountdown();
   const countdown = counts(t) && status !== "done" && status !== "dropped";
+  const [notes] = useRowNotes();
+  const note = notes ? rowNote(t) : undefined;
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
@@ -230,7 +234,7 @@ export function TaskRow({
     return null;
   };
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, note && "noted", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -249,6 +253,7 @@ export function TaskRow({
           </span>
         )}
       </span>
+      {note && <span className="task-note">{note}</span>}
       {meta.length > 0 && <span className="task-meta">{meta}</span>}
     </button>
   );
@@ -541,6 +546,10 @@ export function FolderRow({
   );
 }
 
+/** What a row shows of the task's description, when the lists show it: its first line with words on it.
+ * A row with it is taller, and the rail goes by it (domain/rail.ts). */
+const rowNote = (t: Task) => firstWords(t.description);
+
 /** How many lanes the rail may take before the list goes without it: on a phone, on a computer. */
 export const MAX_LANES = { narrow: 3, wide: 5 };
 
@@ -565,7 +574,9 @@ export function RailList({
   unfolded?: { folder: FolderId; indent: number };
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
-  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale()));
+  const [notes] = useRowNotes();
+  const noted = notes ? tasks.map((t) => rowNote(t) !== undefined) : [];
+  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale(), noted));
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const indent = unfolded?.indent ?? 0;
   const [, setView] = useFolderView();
