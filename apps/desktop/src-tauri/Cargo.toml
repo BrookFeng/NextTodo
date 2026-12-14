@@ -114,9 +114,10 @@ unsafe_code = "deny"
 all = { level = "warn", priority = -1 }
 allow_attributes_without_reason = "warn"
 
-# As in the main workspace: only files and lines in debug builds.
+# As in the main workspace: only files and lines in debug builds, in a .dSYM on macOS.
 [profile.dev]
 debug = "line-tables-only"
+split-debuginfo = "packed"
 
 # Without the symbols: a third smaller (docs/desktop.md#构建).
 [profile.release]
