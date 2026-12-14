@@ -131,7 +131,9 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 - 打开和保存文件：文件取自页面的 `files` 表（没有就先下载），所以下载过的离线也能打开，还没上传完的也能。页面把它分块（每块 512 KB，base64）交给插件的 `writeAttachment`，写进缓存目录的 `attachments/<附件 ID>/<名称>`：一次经桥传整个文件会出问题。先写在旁边，最后一块写完才换上，别的 App 读到的总是完整的文件；页面一次只交一个文件。附件 ID 按 UUID 解析，文件名由 Rust 的同一个函数给出，规则见[桌面 App](desktop.md#附件)。写完再调：
   - `openAttachment`：经 FileProvider 用 `ACTION_VIEW` 交给别的 App，授予临时的读权限；没有能打开的 App 时报“无可打开此类文件的应用”。
   - `saveAttachment`：用 `ACTION_CREATE_DOCUMENT` 让用户选位置，复制进去。
+  - `share`：社区插件的[系统分享](design/plugins.md#这台设备)（WebView 没有 Web Share），文件同样先写好，经 FileProvider 用 `ACTION_SEND`（几个文件时 `ACTION_SEND_MULTIPLE`）交给系统的分享面板，授予临时的读权限。
   - 这些文件在下次启动 App 时删掉。
+- 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
 
 ## 更新

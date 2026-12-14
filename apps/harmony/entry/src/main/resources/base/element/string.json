@@ -57,6 +57,14 @@
       "value": "Saving the attachment"
     },
     {
+      "name": "sharing",
+      "value": "Sharing"
+    },
+    {
+      "name": "vibrating",
+      "value": "Vibrating"
+    },
+    {
       "name": "no_app_for_file",
       "value": "No app can open this kind of file"
     },

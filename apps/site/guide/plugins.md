@@ -73,7 +73,7 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
+| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`）；变了时收到 `context` 事件 |
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs`、插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）和 AI 整理的请求 `ai_jobs`；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹） |
@@ -85,7 +85,8 @@
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
 | `nt.dates` | NextTodo 自己的日期计算，同列表和日历，不要权限：`next(重复, 截止, 今天)` 这天完成后的下一次截止，没有了是 `null`；`times(截止, 从, 到)` 两天之间（含）每一次截止的日子，同日历；`day(日子)` 这天的农历、节日、节气和放假补班（`holiday` 是 `off` 或 `work`），按设置里放假补班的地区。1.2 起 |
-| `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。`attach(事项 ID, 文件, 名字)` 上传并加为附件，得到附件的 ID，名字同界面里添加的一样（照片的系统名和空的名字换成“图片 3”这样的），最大 20 MB，在本机生效后返回，文件随同步上传；要 `attach`。1.2 起 |
+| `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。`attach(事项 ID, 文件, 名字)` 上传并加为附件，得到附件的 ID，名字同界面里添加的一样（照片的系统名和空的名字换成“图片 3”这样的），最大 20 MB，在本机生效后返回，文件随同步上传；要 `attach`。`open({accept, multiple})` 请用户选文件，得到 `File` 的列表，取消时是空的；`save(文件, 名字)` 请用户存下文件，网页上是下载；这两个见下面的[这台设备](#这台设备)。1.2 起 |
+| `nt.device` | `copy(文字)` 复制；`paste()` 读剪贴板里的文字，没有时是 `null`，要 `clipboard`；`share({title, text, url, files})` 系统分享；`vibrate(毫秒)` 震动 1 到 5000 毫秒；`keepAwake(开关)` 插件的界面显示着时不熄屏。见[这台设备](#这台设备)。1.2 起 |
 | `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
 | `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
@@ -143,6 +144,19 @@ function openHabit(habit) {
 
 插件没处理的 Esc（没调 `preventDefault()`）交给 NextTodo：关掉插件所在的对话框，电脑上还关掉事项详情。
 
+### 这台设备
+
+`nt.files.open`、`nt.files.save`、`nt.device.paste` 和 `nt.device.share` 只能在用户正操作插件时用（点进插件，或用 Tab 键移进去）：在点按的处理函数里直接调，中间不要先 `await` 别的，浏览器只认刚点过的一小会儿；插件的界面要显示着，后台里不能用。不然报 `forbidden`。一次点按只弹一个选择或分享的面板：前一个还没返回时再弹，可能报错，也可能一直不返回；要接着弹的，等它返回后请用户再点一下。
+
+```js
+pasteButton.onclick = async () => {
+  const text = await nt.device.paste(); // 要 clipboard 权限
+  if (text) input.value = text;
+};
+```
+
+这台设备做不到的，`nt.context.can` 里是 `false`，调用时报 `unsupported`，先看它，把入口藏起来：读剪贴板在鸿蒙和 Linux 上不能，系统分享在 Linux 和没有系统分享的浏览器里不能、在鸿蒙上不能同时分享文字和文件，震动在电脑上不能，不熄屏要浏览器支持。`copy`、`open`、`save` 哪里都能用；`copy` 在有的浏览器上也要在点按时调。没有震动马达的设备（iPad）上 `vibrate` 什么也不做。
+
 ## 权限
 
 只要用得上的；没要的接口直接报错。安装和更新时，用户看到插件要的权限；新版本多要了权限、网站或第一次有了后台，用户同意后才更新。
@@ -159,6 +173,7 @@ function openHabit(habit) {
 | `settings` | `nt.apply` 里的 `prefs.set`，1.2 起 | 修改设置 |
 | `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
 | `ai` | `nt.apply` 里的 `ai_job.*`，要同时要 `write`，1.2 起 | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
+| `clipboard` | `nt.device.paste`，1.2 起 | 读取剪贴板里的文字 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
 

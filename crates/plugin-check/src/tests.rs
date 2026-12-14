@@ -150,7 +150,8 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
         said_of(
             &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.2""#),
             r#"<script type="module">nt.undo(id); nt.files.attach(t, f, "a.png");
-            nt.apply([{ op: "attachment.delete", id }, { op: 'prefs.set', accent: null }, { op: `share.add` }, { op: "ai_job.create" }])</script>"#
+            nt.apply([{ op: "attachment.delete", id }, { op: 'prefs.set', accent: null }, { op: `share.add` }, { op: "ai_job.create" }]);
+            nt.device.paste()</script>"#
         ),
         [
             "timer.html 使用了 nt.undo：须在 plugin.json 的 permissions 中添加 undo",
@@ -158,7 +159,8 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
             "timer.html 使用了 attachment.*：须在 plugin.json 的 permissions 中添加 attach",
             "timer.html 使用了 prefs.set：须在 plugin.json 的 permissions 中添加 settings",
             "timer.html 使用了 share.*：须在 plugin.json 的 permissions 中添加 share",
-            "timer.html 使用了 ai_job.*：须在 plugin.json 的 permissions 中添加 ai"
+            "timer.html 使用了 ai_job.*：须在 plugin.json 的 permissions 中添加 ai",
+            "timer.html 使用了 nt.device.paste：须在 plugin.json 的 permissions 中添加 clipboard"
         ]
     );
     assert_eq!(

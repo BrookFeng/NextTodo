@@ -523,6 +523,23 @@
         }
       }
     },
+    "sheet_open": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another picker or share sheet is still open"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有一个选择或分享的面板没有关"
+          }
+        }
+      }
+    },
     "snooze_hours": {
       "extractionState": "manual",
       "localizations": {
@@ -611,6 +628,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换本机模式"
+          }
+        }
+      }
+    },
+    "vibrating": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vibrating"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "震动"
           }
         }
       }

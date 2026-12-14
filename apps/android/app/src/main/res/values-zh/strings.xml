@@ -159,5 +159,8 @@
     <string name="reading_attachment">读取附件</string>
     <string name="opening_attachment">打开附件</string>
     <string name="saving_attachment">保存附件</string>
+    <string name="sharing">分享</string>
+    <string name="copying">复制</string>
+    <string name="sheet_open">还有一个选择或分享的面板没有关</string>
     <string name="refreshing">刷新</string>
 </resources>

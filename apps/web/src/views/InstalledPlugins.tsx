@@ -607,6 +607,7 @@ function adds(m: Manifest, before?: Manifest): string[] {
 function limits(m: Manifest): string[] {
   return [
     ...(m.permissions?.includes("notify") ? [tr("网页上无法发送通知"), tr("桌面 App 退出后不发送通知，再次打开时补发"), tr("鸿蒙上点按通知时打开系统日历")] : []),
+    ...(m.permissions?.includes("clipboard") ? [tr("鸿蒙和 Linux 上无法读取剪贴板")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

@@ -80,6 +80,8 @@ function allowed(p: Exclude<Permission, "network">): string {
       return tr("管理共享：把文件夹共享给别人、移除成员");
     case "ai":
       return tr("使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务");
+    case "clipboard":
+      return tr("读取剪贴板里的文字");
   }
 }
 

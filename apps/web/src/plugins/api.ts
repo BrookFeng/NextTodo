@@ -50,8 +50,8 @@ export interface Context {
   theme: { base: "default" | "plain" | "paper" | "glass"; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do. */
-  can: { notify: boolean };
+  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. */
+  can: { notify: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
 }
 
 export interface Data {
@@ -244,6 +244,29 @@ export interface Nt {
     /** Uploads `file` and adds it to task `task` as `name`, named as one added in the app is: a photo's name a
      * system made up, or none, numbered. Up to 20 MB, with `attach`: given once made here, the file uploaded as it syncs. */
     attach(task: TaskId, file: Blob, name: string): Promise<AttachmentId>;
+    /** Asks the user for files, as `<input type="file">` with `accept` and `multiple` does: none when they cancel. Only
+     * while the user is in the plugin, as `nt.device.paste`. Since 1.2. */
+    open(options?: { accept?: string; multiple?: boolean }): Promise<File[]>;
+    /** Asks the user to keep `file` as `name`: a download in a browser, saved where they pick in the apps. Only while the
+     * user is in the plugin, as `nt.device.paste`. Since 1.2. */
+    save(file: Blob, name: string): Promise<void>;
+  };
+  /** This device (docs/design/plugins.md#这台设备): what it can't do, where `context.can` says so, throws `unsupported`.
+   * Since 1.2. */
+  device: {
+    copy(text: string): Promise<void>;
+    /** The text on the clipboard, `null` with none; with `clipboard`. Only while the user is in the plugin: its page,
+     * panel, view or dialog showing, the focus in it, and a real tap or key press just now, called with nothing waited
+     * on before. */
+    paste(): Promise<string | null>;
+    /** In the system's sheet, some text, an address or files; only while the user is in the plugin, as `paste`. Answers
+     * once shared or cancelled; on Windows, once the sheet shows. */
+    share(data: { title?: string; text?: string; url?: string; files?: File[] }): Promise<void>;
+    /** For `ms` milliseconds, 1 to 5000; nothing on a device with no vibration motor. */
+    vibrate(ms: number): Promise<void>;
+    /** The screen stays on while the plugin's page, panel, view or dialog shows, `false` letting it go; not in the
+     * background. */
+    keepAwake(on: boolean): Promise<void>;
   };
   /** NextTodo's own reckoning of days, as its lists and calendar have it. Since 1.2. */
   dates: {

@@ -1,7 +1,7 @@
 // The community's plugins that run on this device (docs/design/plugins.md#启用和设备): installed, turned on
 // here, asking for a version of the API this NextTodo has; none while loading them is paused.
 
-import { app, phoneApp } from "../api/http";
+import { app, desktopOs, phoneApp } from "../api/http";
 import { inPanel, inReminderCard } from "../desktop";
 import { inCard } from "../mobile";
 import type { FolderId } from "../api/types/FolderId";
@@ -58,8 +58,18 @@ export function usePluginPages(): PluginPageOf[] {
   return useRunning().flatMap((plugin) => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page })));
 }
 
-/** Whether plugins can send notifications here. */
-export const canNotify = phoneApp || app === "desktop";
+/** What plugins can do on this device, `nt.context.can` (docs/design/plugins.md#这台设备). */
+export const can = {
+  notify: phoneApp || app === "desktop",
+  // Android's WebView never lets a page read it, its native part does; ArkWeb's and WebKitGTK's ask nobody, nor do
+  // the apps.
+  paste: app === "android" || (app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "clipboard" in navigator && "readText" in navigator.clipboard),
+  // Android's WebView and ArkWeb have no Web Share: their native parts.
+  share: app === "android" || app === "harmony" || "share" in navigator,
+  // WebKit has none: iOS's native part; ArkWeb's is not known to work. A computer has nothing to vibrate.
+  vibrate: app === "ios" || app === "harmony" || (app !== "desktop" && "vibrate" in navigator),
+  keepAwake: "wakeLock" in navigator,
+};
 
 /** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content

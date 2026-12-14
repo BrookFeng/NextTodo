@@ -182,5 +182,8 @@
     <string name="reading_attachment">Reading the attachment</string>
     <string name="opening_attachment">Opening the attachment</string>
     <string name="saving_attachment">Saving the attachment</string>
+    <string name="sharing">Sharing</string>
+    <string name="copying">Copying</string>
+    <string name="sheet_open">Another picker or share sheet is still open</string>
     <string name="refreshing">Refreshing</string>
 </resources>

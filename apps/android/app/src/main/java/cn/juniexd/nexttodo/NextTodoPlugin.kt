@@ -2,7 +2,10 @@ package cn.juniexd.nexttodo
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -80,6 +83,21 @@ private const val ATTACHMENTS = "attachments"
     ],
 )
 class NextTodoPlugin : Plugin() {
+    /** Whether a call waits for an activity's result: Capacitor answers only the latest, another would leave it
+     * unanswered. Each `@ActivityCallback` clears it. */
+    @Volatile private var waiting = false
+
+    override fun startActivityForResult(call: PluginCall, intent: Intent, callbackName: String) {
+        if (waiting) return call.reject(Language.speaking(context).getString(R.string.sheet_open), "busy")
+        waiting = true
+        try {
+            super.startActivityForResult(call, intent, callbackName)
+        } catch (e: Exception) {
+            waiting = false
+            throw e
+        }
+    }
+
     /** Does `work`, which is to `what`, off the bridge's thread: resolves `call` with what it gives, or
      * rejects it with what to tell the user, and the kind of failure as its code (`forUser`, `kind`). */
     private fun work(call: PluginCall, what: Int, work: suspend () -> JSObject) {
@@ -660,6 +678,7 @@ class NextTodoPlugin : Plugin() {
 
     @ActivityCallback
     private fun scanned(call: PluginCall?, result: ActivityResult) {
+        waiting = false
         val text = result.data?.getStringExtra(ScanActivity.TEXT)
         call?.resolve(if (text == null) JSObject() else JSObject().put("text", text))
     }
@@ -677,6 +696,7 @@ class NextTodoPlugin : Plugin() {
     /** Without `call`, lost should the app have been ended meanwhile, no one waits for the backup. */
     @ActivityCallback
     private fun backupTo(call: PluginCall?, result: ActivityResult) {
+        waiting = false
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve()
         work(call, R.string.backing_up) {
@@ -701,6 +721,7 @@ class NextTodoPlugin : Plugin() {
 
     @ActivityCallback
     private fun restoreFrom(call: PluginCall?, result: ActivityResult) {
+        waiting = false
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve(JSObject().put("picked", false))
         work(call, R.string.reading_backup) {
@@ -791,6 +812,7 @@ class NextTodoPlugin : Plugin() {
 
     @ActivityCallback
     private fun saveTo(call: PluginCall?, result: ActivityResult) {
+        waiting = false
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve()
         work(call, R.string.saving_attachment) {
@@ -806,4 +828,55 @@ class NextTodoPlugin : Plugin() {
             it.moveToFirst()
             it.getString(0)
         }
+
+    /** Offers what a plugin shares (docs/design/plugins.md#这台设备), its `title`, `text` and the files written (`files`,
+     * each `{id, name, type}`), to the apps that take them, in the system's sheet: WebView has no Web Share. Answers as
+     * the sheet goes, shared or not. */
+    @PluginMethod
+    fun share(call: PluginCall) {
+        try {
+            val files = call.getArray("files")!!.toList<JSONObject>()
+            val uris = files.map { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", attachment(it.getString("id"), it.getString("name"))) }
+            val several = uris.size > 1
+            val intent = Intent(if (several) Intent.ACTION_SEND_MULTIPLE else Intent.ACTION_SEND)
+                .setType(if (uris.isEmpty()) "text/plain" else files.map { it.getString("type") }.distinct().singleOrNull() ?: "*/*")
+            call.getString("title")?.let { intent.putExtra(Intent.EXTRA_SUBJECT, it).putExtra(Intent.EXTRA_TITLE, it) }
+            // As ACTION_SEND_MULTIPLE has its extras: lists.
+            call.getString("text")?.let { if (several) intent.putStringArrayListExtra(Intent.EXTRA_TEXT, arrayListOf(it)) else intent.putExtra(Intent.EXTRA_TEXT, it) }
+            if (several) intent.putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)) else uris.firstOrNull()?.let { intent.putExtra(Intent.EXTRA_STREAM, it) }
+            uris.firstOrNull()?.let { first ->
+                intent.clipData = ClipData.newRawUri(null, first).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            // Not to NextTodo's own quick add, which takes no files of its own.
+            val chooser = Intent.createChooser(intent, null)
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, QuickAddActivity::class.java)))
+            startActivityForResult(call, chooser, "shared")
+        } catch (e: Exception) {
+            val speaking = Language.speaking(context)
+            call.reject(forUser(speaking, speaking.getString(R.string.sharing), e), kind(e), e)
+        }
+    }
+
+    @ActivityCallback
+    private fun shared(call: PluginCall?, result: ActivityResult) {
+        waiting = false
+        call?.resolve()
+    }
+
+    /** Puts `text` on the clipboard: WebView before Chromium 118 refuses a page's writes, even as the user taps. */
+    @PluginMethod
+    fun copy(call: PluginCall) = work(call, R.string.copying) {
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(null, call.getString("text")))
+        JSObject()
+    }
+
+    /** The text on the clipboard, for a plugin the user asked to read it (docs/design/plugins.md#这台设备): WebView
+     * never lets a page read it. */
+    @PluginMethod
+    fun paste(call: PluginCall) {
+        val clip = context.getSystemService(ClipboardManager::class.java).primaryClip
+        // Its text only: not a file's content, which coerceToText would read.
+        call.resolve(JSObject().apply { clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.let { put("text", it.toString()) } })
+    }
 }

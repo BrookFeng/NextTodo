@@ -122,7 +122,19 @@ const nt: Nt = {
   },
   history: (options) => call("history", options ?? {}),
   undo: (batch) => call("undo", batch),
-  files: { read: (attachment) => call("files.read", attachment), attach: (task, file, name) => call("files.attach", task, file, name) },
+  files: {
+    read: (attachment) => call("files.read", attachment),
+    attach: (task, file, name) => call("files.attach", task, file, name),
+    open: (options) => call("files.open", options ?? {}),
+    save: (file, name) => call("files.save", file, name),
+  },
+  device: {
+    copy: (text) => call("device.copy", text),
+    paste: () => call("device.paste"),
+    share: (data) => call("device.share", data),
+    vibrate: (ms) => call("device.vibrate", ms),
+    keepAwake: (on) => call("device.keepAwake", on),
+  },
   dates: {
     next: (repeat, due, today) => call("dates.next", repeat, due, today),
     times: (due, from, to) => call("dates.times", due, from, to),

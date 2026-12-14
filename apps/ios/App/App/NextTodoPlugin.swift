@@ -1,4 +1,5 @@
 import Capacitor
+import CoreHaptics
 import QuickLook
 import UIKit
 import UniformTypeIdentifiers
@@ -27,7 +28,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage",
+        "appIcon", "setAppIcon", "setLanguage", "vibrate",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -38,6 +39,8 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     private var picked: ((URL?) -> Void)?
     /// The file the preview showing has.
     private var previewing: URL?
+    /// What `vibrate` plays on, kept between calls; on the main thread.
+    private var haptics: CHHapticEngine?
 
     /// The attachments opened in the last run go as the page loads.
     override public func load() {
@@ -232,8 +235,9 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
             } catch {
                 return call.reject(forUser(tr("backing_up"), error))
             }
-            self.pick(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) { saved in
-                try? FileManager.default.removeItem(at: dir)
+            let clear = { _ = try? FileManager.default.removeItem(at: dir) }
+            self.pick(call, UIDocumentPickerViewController(forExporting: [file], asCopy: true), refused: clear) { saved in
+                clear()
                 call.resolve(saved.map { ["saved": $0.lastPathComponent] } ?? [:])
             }
         }
@@ -242,7 +246,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// Asks for a backup, and prepares it to replace the data: `picked`, whether the user picked one.
     /// Works without the server, which may have failed to start.
     @objc func prepareRestore(_ call: CAPPluginCall) {
-        pick(UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)) { file in
+        pick(call, UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)) { file in
             guard let file else { return call.resolve(["picked": false]) }
             self.work(call, tr("reading_backup"), on: Local.queue) {
                 defer { try? FileManager.default.removeItem(at: file) }
@@ -309,7 +313,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         files.async {
             do {
                 let file = try self.attachment(call)
-                self.pick(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) { saved in
+                self.pick(call, UIDocumentPickerViewController(forExporting: [file], asCopy: true)) { saved in
                     call.resolve(saved.map { ["saved": $0.lastPathComponent] } ?? [:])
                 }
             } catch {
@@ -318,10 +322,33 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// Shows `picker`, made on the main thread as UIKit wants: `picked` hears what the user picked, nil
-    /// when they cancelled.
-    private func pick(_ picker: @autoclosure @escaping () -> UIDocumentPickerViewController, _ picked: @escaping (URL?) -> Void) {
+    /// Vibrates for `ms` milliseconds, for a plugin (docs/design/plugins.md#这台设备): WebKit has no `navigator.vibrate`.
+    /// Does nothing on a device without haptics, an iPad, as the web API does.
+    @objc func vibrate(_ call: CAPPluginCall) {
+        guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return call.resolve() }
         DispatchQueue.main.async {
+            do {
+                let engine = try self.haptics ?? CHHapticEngine()
+                self.haptics = engine
+                // Again each time: the system stops it as the app goes to the background.
+                try engine.start()
+                let buzz = CHHapticEvent(eventType: .hapticContinuous, parameters: [], relativeTime: 0, duration: call.getDouble("ms")! / 1000)
+                try engine.makePlayer(with: CHHapticPattern(events: [buzz], parameters: [])).start(atTime: CHHapticTimeImmediate)
+                call.resolve()
+            } catch {
+                call.reject(forUser(tr("vibrating"), error))
+            }
+        }
+    }
+
+    /// Shows `picker` for `call`, made on the main thread as UIKit wants: `picked` hears what the user picked, nil
+    /// when they cancelled. With another sheet up it would neither show nor answer: `call` is refused, after `refused`.
+    private func pick(_ call: CAPPluginCall, _ picker: @autoclosure @escaping () -> UIDocumentPickerViewController, refused: @escaping () -> Void = {}, _ picked: @escaping (URL?) -> Void) {
+        DispatchQueue.main.async {
+            guard self.bridge?.viewController?.presentedViewController == nil else {
+                refused()
+                return call.reject(tr("sheet_open"))
+            }
             self.picked = picked
             let picker = picker()
             picker.delegate = self

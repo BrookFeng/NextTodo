@@ -152,7 +152,7 @@ text_enum!(
     /// What a plugin may do beyond its own place (docs/design/plugins.md#权限).
     Permission {
         Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
-        Settings = "settings", Share = "share", Ai = "ai",
+        Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard",
     }
 );
 
@@ -343,9 +343,10 @@ impl Manifest {
         if networked == self.network.is_empty() || networked != self.network_reason.is_some() {
             return Err(tr!("申请 network 权限时须填写 network 和 network_reason，未申请时不填"));
         }
-        let since_1_2 = [Permission::Undo, Permission::Attach, Permission::Settings, Permission::Share, Permission::Ai];
+        let since_1_2 =
+            [Permission::Undo, Permission::Attach, Permission::Settings, Permission::Share, Permission::Ai, Permission::Clipboard];
         if self.api.parts() < (1, 2) && since_1_2.iter().any(|p| self.permissions.contains(p)) {
-            return Err(tr!("申请 undo、attach、settings、share、ai 权限的插件，接口版本须为 1.2 或更高"));
+            return Err(tr!("申请 undo、attach、settings、share、ai、clipboard 权限的插件，接口版本须为 1.2 或更高"));
         }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Ai) && !has(Permission::Write) {

@@ -4,7 +4,7 @@
 import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.paste, can.share, can.vibrate, can.keepAwake);
 
 const off = [
   nt.on("context", (c) => console.log(c.place)),
@@ -102,6 +102,17 @@ async function draw() {
   drop();
   await nt.ui.close();
 }
+
+// What only a tap gives.
+document.body.addEventListener("click", async () => {
+  const picked: File[] = await nt.files.open({ accept: "image/*", multiple: true });
+  if (picked[0]) await nt.files.save(picked[0], picked[0].name);
+  const pasted: string | null = can.paste ? await nt.device.paste() : null;
+  if (can.share) await nt.device.share({ title: "NextTodo", text: pasted ?? "今天的事", url: "https://example.com", files: picked });
+});
+await nt.device.copy("今天的事");
+if (can.vibrate) await nt.device.vibrate(200);
+if (can.keepAwake) await nt.device.keepAwake(true);
 
 draw().catch((e: NtError) => console.log(e.code, e.message));
 off.forEach((stop) => stop());

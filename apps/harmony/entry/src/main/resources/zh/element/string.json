@@ -45,6 +45,14 @@
       "value": "保存附件"
     },
     {
+      "name": "sharing",
+      "value": "分享"
+    },
+    {
+      "name": "vibrating",
+      "value": "震动"
+    },
+    {
       "name": "no_app_for_file",
       "value": "无可打开此类文件的应用"
     },

@@ -280,6 +280,7 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("prefs.set", "settings", !asked(Permission::Settings) && op("prefs.set")),
         ("share.*", "share", !asked(Permission::Share) && op("share.")),
         ("ai_job.*", "ai", !asked(Permission::Ai) && op("ai_job.")),
+        ("nt.device.paste", "clipboard", !asked(Permission::Clipboard) && uses(html, "nt.device.paste(")),
     ]
     .into_iter()
     .filter_map(|(api, permission, missing)| missing.then_some((api, permission)))

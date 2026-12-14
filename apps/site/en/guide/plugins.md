@@ -73,7 +73,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 
 | API | What it does |
 |---|---|
-| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`); the `context` event tells of a change |
+| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`; since 1.2 also `can.paste`, `can.share`, `can.vibrate`, `can.keepAwake`); the `context` event tells of a change |
 | `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions (deleted ones too, with `deleted: true`, no longer counted; a task's `completions` is how often it was done, deleted ones included), shares and people, since 1.2 also attachments `attachments` (without their files, which `nt.files.read` reads), and with `read` the account's settings `prefs`, the plugins `plugins` (built in and installed, `{id, name, version?, on}`, `on` being whether it is on on this device) and AI's jobs `ai_jobs`; needs `read`, except for the plugin's [own folders](#the-plugin-s-folders); where the user chose a [scope](#permissions), only what is in those folders |
 | `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders. Since 1.2 also attachments (`attachment.update`, `attachment.delete`, with `attach`), the account's settings (`prefs.set`, with `settings`), sharing (`share.*`, with `share`) and AI's jobs (`ai_job.*`, with `ai` and `write`, and AI on on this device), which need these permissions in its own folders too; `share.*` goes on its own, straight to the server: it needs a connection and returns once the server has it, this device's data following as it syncs, and what this device hasn't synced yet (a folder just made, say) the server doesn't know |
@@ -85,7 +85,8 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
 | `nt.dates` | NextTodo's own reckoning of days, as its lists and calendar have it, with no permission: `next(repeat, due, today)` the due date after one done that day, `null` after the last time; `times(due, from, to)` each day between two days (both in) it is due, as the calendar shows; `day(date)` that day's lunar date, festival, solar term and day off or working day (`holiday` is `off` or `work`), in the region the settings have for days off. Since 1.2 |
-| `nt.files` | `read(attachment ID)` reads an attachment's file as a `Blob`; needs `read`, except in its own folders. `attach(task ID, file, name)` uploads a file and adds it to the task, giving the attachment's ID, named as one added in the app is (a photo's system-made name, or none, becomes a numbered one), up to 20 MB, returning once made on this device, the file uploaded as it syncs; needs `attach`. Since 1.2 |
+| `nt.files` | `read(attachment ID)` reads an attachment's file as a `Blob`; needs `read`, except in its own folders. `attach(task ID, file, name)` uploads a file and adds it to the task, giving the attachment's ID, named as one added in the app is (a photo's system-made name, or none, becomes a numbered one), up to 20 MB, returning once made on this device, the file uploaded as it syncs; needs `attach`. `open({accept, multiple})` asks the user for files, giving a list of `File`s, empty when they cancel; `save(file, name)` asks the user to keep a file, a download on the web; for both, see [This device](#this-device) below. Since 1.2 |
+| `nt.device` | `copy(text)` copies; `paste()` reads the text on the clipboard, `null` with none, needs `clipboard`; `share({title, text, url, files})` uses the system's sharing; `vibrate(ms)` vibrates 1 to 5000 ms; `keepAwake(on)` keeps the screen on while the plugin shows. See [This device](#this-device). Since 1.2 |
 | `nt.history(options)` | The history, as agents' `log` has it: newest first, `{limit, before}` to page back, `batch` for one batch in full, `plugin` for what one plugin did, `deleted` for those that deleted; needs `read`, not with a scope. Since 1.2 |
 | `nt.undo(batch)` | Undoes a batch of `nt.history`, as the history does, online; gives the batch undoing it, `null` when nothing was left to undo; needs `undo`, not with a scope. As in the history, except in plugins' folders: what is in hidden ones stays, and view-only ones of other plugins can't change. Since 1.2 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); needs `read`, not with a scope. Since 1.2 |
@@ -143,6 +144,19 @@ function openHabit(habit) {
 
 An Esc the plugin doesn't take (no `preventDefault()`) goes to NextTodo: it closes the dialog the plugin is in, and on computers the task's details too.
 
+### This device
+
+`nt.files.open`, `nt.files.save`, `nt.device.paste` and `nt.device.share` work only while the user is in the plugin (tapped into it, or moved into it with Tab): call them right in the tap's handler, without `await`ing anything first, as the browser counts a tap only for a moment; the plugin has to be showing, not in the background. Otherwise they throw `forbidden`. Show one picker or share sheet per tap: asking for another before the last one returns may throw or never return, depending on the device; wait for it to return and ask the user to tap again.
+
+```js
+pasteButton.onclick = async () => {
+  const text = await nt.device.paste(); // needs the clipboard permission
+  if (text) input.value = text;
+};
+```
+
+What this device can't do is `false` in `nt.context.can` and throws `unsupported`: check it first and hide what can't work. Reading the clipboard can't on HarmonyOS and Linux, sharing can't on Linux and in browsers without the system's sharing, nor share text and files together on HarmonyOS, vibrating can't on computers, keeping the screen on needs the browser's support. `copy`, `open` and `save` work everywhere; some browsers let `copy` only as the user taps too. On a device with no vibration motor (an iPad) `vibrate` does nothing.
+
 ## Permissions
 
 Ask only for what you use; calls without the permission fail. Installing and updating show the user what a plugin asks for, and a version asking for more permissions or sites, or a background for the first time, waits for the user to agree.
@@ -159,6 +173,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `settings` | `prefs.set` in `nt.apply`, since 1.2 | Change settings |
 | `share` | `share.*` in `nt.apply`, with `read` or `write` too, since 1.2 | Manage sharing: share folders with others and remove members |
 | `ai` | `ai_job.*` in `nt.apply`, with `write` too, since 1.2 | Use AI: your tasks and what it hands in go to the AI service you set up |
+| `clipboard` | `nt.device.paste`, since 1.2 | Read the text on the clipboard |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.
 

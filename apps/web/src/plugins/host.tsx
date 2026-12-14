@@ -7,7 +7,7 @@ import { createPortal } from "react-dom";
 import { Select as Choice } from "radix-ui";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
-import { ApiError, api } from "../api/http";
+import { ApiError, api, app } from "../api/http";
 import type { Applied } from "../api/types/Applied";
 import type { Badge } from "../api/types/Badge";
 import type { BadgeColor } from "../api/types/BadgeColor";
@@ -25,7 +25,7 @@ import type { PluginId } from "../api/types/PluginId";
 import type { Repeat } from "../api/types/Repeat";
 import type { RunId } from "../api/types/RunId";
 import type { TaskId } from "../api/types/TaskId";
-import { addOps, bytesOf, plan } from "../attach";
+import { MAX_FILE_SIZE, addOps, bytesOf, plan } from "../attach";
 import { type Base, MAX_OPS, Rejected } from "../domain/apply";
 import { Board, nowOf } from "../domain/board";
 import { BUILT_INS, reach, reads, seenBy, touched, within } from "../domain/plugins";
@@ -37,14 +37,18 @@ import { dateOf, day, dueLabel } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { UserError, language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
+import { writeAttachment } from "../mobile";
+import { NextTodo } from "../native";
 import { useSession, useUndo, useView } from "../session";
 import { type Files, dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
 import { useBack } from "../ui/back";
+import { copyText } from "../ui/clipboard";
 import { SelectMenu } from "../ui/controls";
 import { RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
+import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
@@ -57,7 +61,7 @@ import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
 import { NEEDS, type Needed, readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
-import { canNotify, onDevice } from "./here";
+import { can, onDevice } from "./here";
 import { MOST, cancel, schedule, scheduled } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
@@ -159,19 +163,64 @@ class Refused {
 }
 
 /** Why a plugin without permission `p` can't do what needs it. */
-const denied = (p: Exclude<Needed, "write"> | "undo") =>
+const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard") =>
   new Refused(
     "forbidden",
     p === "undo"
       ? tr("插件无撤销改动的权限")
-      : p === "attach"
-        ? tr("插件无添加和删除附件的权限")
-        : p === "settings"
-          ? tr("插件无修改设置的权限")
-          : p === "share"
-            ? tr("插件无管理共享的权限")
-            : tr("插件无使用 AI 整理的权限"),
+      : p === "clipboard"
+        ? tr("插件无读取剪贴板的权限")
+        : p === "attach"
+          ? tr("插件无添加和删除附件的权限")
+          : p === "settings"
+            ? tr("插件无修改设置的权限")
+            : p === "share"
+              ? tr("插件无管理共享的权限")
+              : tr("插件无使用 AI 整理的权限"),
   );
+
+/** What this device does for a plugin, the browser's or the app's native part, its failure as the plugin's error. */
+async function device<T>(what: string, done: Promise<T>): Promise<T> {
+  try {
+    return await done;
+  } catch (e) {
+    throw new Refused("failed", forUser(what, e));
+  }
+}
+
+const longText = (s: unknown): s is string | undefined => s === undefined || (typeof s === "string" && s.length <= 10_000);
+
+/** `v`, what `nt.device.share` shares: some text, an address or files, up to 10 of 20 MB at most. */
+function shareData(v: unknown): { title?: string; text?: string; url?: string; files: File[] } {
+  const o: { title?: unknown; text?: unknown; url?: unknown; files?: unknown } = typeof v === "object" && v !== null ? v : {};
+  const files = o.files ?? [];
+  const small = (f: unknown): f is File => f instanceof File && f.size <= MAX_FILE_SIZE;
+  if (!longText(o.title) || !longText(o.text) || !longText(o.url) || !Array.isArray(files) || files.length > 10 || !files.every(small))
+    throw new Refused("invalid", tr("应为 {title, text, url, files}：文字最多 10000 字，文件最多 10 个，每个最大 20 MB"));
+  if (o.url !== undefined && !/^https?:\/\//.test(o.url)) throw new Refused("invalid", tr("网址应以 http:// 或 https:// 开头"));
+  if (!o.text && !o.url && !files.length) throw new Refused("invalid", tr("要分享的应有文字、网址或文件"));
+  return { title: o.title, text: o.text, url: o.url, files };
+}
+
+/** The screen kept on for a frame, `nt.device.keepAwake`: wanted (`on`), and the lock had, which the browser lets go as
+ * NextTodo goes to the back; `asked`, the latest asking for one, which alone counts. */
+interface Awake {
+  on: boolean;
+  lock: WakeLockSentinel | null;
+  asked: number;
+}
+
+/** Keeps the screen on for `k`: a lock had meanwhile, or one no longer wanted or asked for again since, let go; none to
+ * be had, no longer wanted. */
+async function keepOn(k: Awake) {
+  const asked = ++k.asked;
+  const lock = await navigator.wakeLock.request("screen").catch((e: unknown) => {
+    if (asked === k.asked) k.on = false;
+    throw e;
+  });
+  if (!k.on || asked !== k.asked || (k.lock && !k.lock.released)) return void lock.release();
+  k.lock = lock;
+}
 
 /** `v`, text of 1 to `max` characters, as a call's argument must be. */
 function text(v: unknown, max: number): string {
@@ -295,7 +344,7 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On): Context {
   const wide = useWide();
   const base = useTheme();
   const dark = useDark();
-  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: canNotify } };
+  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can };
 }
 
 /** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of
@@ -359,6 +408,29 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
     return !!record && onDevice(board, record) && record.package?.file === k.file && record.package.generation === k.generation && record.scope?.join(" ") === plugin.scope?.join(" ");
   });
   const may = (p: Permission) => (p === "read" ? reads(plugin) : !!m.permissions?.includes(p));
+  // As the user taps in it, on show (docs/design/plugins.md#这台设备): the frame has the focus, and the page the browser's
+  // activation the tap gives it too, which the frame can't make up.
+  const tapped = () => {
+    if (at.place === "background" || document.activeElement !== frame.current || !("userActivation" in navigator && navigator.userActivation.isActive))
+      throw new Refused("forbidden", tr("只能在用户正操作插件时使用"));
+  };
+  const awake = useRef<Awake>({ on: false, lock: null, asked: 0 });
+  useEffect(() => {
+    const k = awake.current;
+    // Taken again as NextTodo comes back in front. None to be had, `keepOn` has it off: nothing the user could do.
+    const back = () =>
+      k.on &&
+      document.visibilityState === "visible" &&
+      !(k.lock && !k.lock.released) &&
+      // eslint-disable-next-line no-restricted-syntax -- done in the background, as docs/web.md#出错 has it: to the console
+      keepOn(k).catch((e: unknown) => console.warn("the screen not kept on again", e));
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      document.removeEventListener("visibilitychange", back);
+      k.on = false;
+      void k.lock?.release();
+    };
+  }, []);
   const key = useId();
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
@@ -522,7 +594,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       case "notify.cancel":
       case "notify.list": {
         if (!may("notify")) throw new Refused("forbidden", tr("插件无发送通知的权限"));
-        if (!canNotify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
+        if (!can.notify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
         if (call === "notify.list") return scheduled(user.id, plugin.id, k.generation);
         writing(run);
         if (call === "notify.cancel") {
@@ -656,6 +728,77 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         // Moved out of its reach as it was read.
         if (seen()?.file !== a.file) throw new Refused("not_found", tr("附件不存在"));
         return blob;
+      }
+      case "files.open": {
+        tapped();
+        const o: { accept?: unknown; multiple?: unknown } = typeof args[0] === "object" && args[0] !== null ? args[0] : {};
+        const { accept = "", multiple = false } = o;
+        if (typeof accept !== "string" || typeof multiple !== "boolean") throw new Refused("invalid", tr("选项应为 {accept, multiple}"));
+        return device(tr("选择文件"), pickFiles(accept, multiple));
+      }
+      case "files.save": {
+        tapped();
+        const file = args[0];
+        if (!(file instanceof Blob)) throw new Refused("invalid", tr("应为文件和名字"));
+        const as = { id: uuidv7(), name: text(args[1], 255), type: file.type || "application/octet-stream" };
+        await device(tr("保存文件"), saveFile(as, file, signal));
+        return;
+      }
+      case "device.copy":
+        return device(tr("复制"), copyText(text(args[0], 100_000)));
+      case "device.paste": {
+        if (!may("clipboard")) throw denied("clipboard");
+        if (!can.paste) throw new Refused("unsupported", tr("这台设备无法读取剪贴板"));
+        tapped();
+        // Asked of the browser before anything is waited on, as it counts the tap only so long.
+        const read = app === "android" ? NextTodo.paste().then((r) => r.text ?? "") : navigator.clipboard.readText();
+        return (await device(tr("读取剪贴板"), read)) || null;
+      }
+      case "device.share": {
+        if (!can.share) throw new Refused("unsupported", tr("这台设备无法分享"));
+        tapped();
+        const data = shareData(args[0]);
+        if (app === "harmony" && data.files.length && (data.text || data.url)) throw new Refused("unsupported", tr("鸿蒙上无法同时分享文字和文件"));
+        if (app === "android" || app === "harmony") {
+          const written = async (f: File) => {
+            const as = { id: uuidv7(), name: f.name, type: f.type || "application/octet-stream" };
+            await writeAttachment(as, f);
+            return as;
+          };
+          const sent = async () => {
+            const files = await Promise.all(data.files.map(written));
+            if (signal.aborted) throw signal.reason;
+            return NextTodo.share({ title: data.title, text: [data.text, data.url].filter(Boolean).join("\n") || undefined, files });
+          };
+          return device(tr("分享"), sent());
+        }
+        if (data.files.length && !navigator.canShare({ files: data.files })) throw new Refused("unsupported", tr("这台设备无法分享这类文件"));
+        try {
+          await navigator.share(data.files.length ? data : { title: data.title, text: data.text, url: data.url });
+        } catch (e) {
+          if (e instanceof DOMException && e.name === "AbortError") return;
+          throw new Refused("failed", forUser(tr("分享"), e));
+        }
+        return;
+      }
+      case "device.vibrate": {
+        const ms = args[0];
+        if (typeof ms !== "number" || !Number.isInteger(ms) || ms < 1 || ms > 5000) throw new Refused("invalid", tr("应为 1 到 5000 毫秒"));
+        if (!can.vibrate) throw new Refused("unsupported", tr("这台设备无法震动"));
+        if (app === "ios" || app === "harmony") return device(tr("震动"), NextTodo.vibrate({ ms }));
+        navigator.vibrate(ms);
+        return;
+      }
+      case "device.keepAwake": {
+        const on = args[0];
+        if (typeof on !== "boolean") throw new Refused("invalid", tr("应为 true 或 false"));
+        if (!can.keepAwake) throw new Refused("unsupported", tr("这台设备无法保持亮屏"));
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法保持亮屏"));
+        const k = awake.current;
+        k.on = on;
+        if (!on) return k.lock?.release();
+        if (!k.lock || k.lock.released) await device(tr("保持亮屏"), keepOn(k));
+        return;
       }
       case "dates.next":
         return nextDue(await value<Repeat>("Repeat", args[0]), checked(args[1], checkDate), checked(args[2], checkDate));

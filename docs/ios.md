@@ -95,6 +95,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
   - `openAttachment`：用系统的“快速查看”（`QLPreviewController`）打开，在那里可以分享给别的 App；看不了的文件也能分享出去。
   - `saveAttachment`：用系统的文件选择器（`UIDocumentPickerViewController`，导出副本）让用户选位置，存进“文件”App 里。
   - 这些文件在 App 下次启动时删掉。
+- 社区插件的[震动](design/plugins.md#这台设备)（`vibrate`）由原生用 Core Haptics 放一段连续的触感反馈：WebKit 没有 `navigator.vibrate`；没有触感引擎的设备（iPad）什么也不做。分享和读剪贴板用 WKWebView 自己的。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，WKWebView 自己打开相机；`Info.plist` 写明用途（`NSCameraUsageDescription`）。
 
 ## 备份和恢复

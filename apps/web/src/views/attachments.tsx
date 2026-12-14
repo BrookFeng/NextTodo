@@ -95,11 +95,13 @@ function useFileUrl(file: string, type: string) {
   return { url: now.url, failed: !!now.failed, unreadable: () => setShown({ file, failed: "unreadable" }) };
 }
 
-/** Saves `file`, what `as` says it is: in the apps where the user picks, in a browser as a download.
- * What to say of where it went; nothing when the user cancelled, or when the browser has it. */
-export async function saveFile(as: Pick<Attachment, "id" | "name" | "type">, file: Blob): Promise<string | undefined> {
+/** Saves `file`, what `as` says it is: in the apps where the user picks, in a browser as a download; not once
+ * `signal` is aborted while the file is written. What to say of where it went; nothing when the user cancelled, or
+ * when the browser has it. */
+export async function saveFile(as: Pick<Attachment, "id" | "name" | "type">, file: Blob, signal?: AbortSignal): Promise<string | undefined> {
   if (phoneApp) {
     await writeAttachment(as, file);
+    if (signal?.aborted) throw signal.reason;
     const { saved } = await NextTodo.saveAttachment({ id: as.id, name: as.name, type: as.type });
     return saved && tr("已保存“{{saved}}”", { saved });
   }
@@ -282,7 +284,7 @@ export const choosingFiles = () => choosing;
  * and WebViews before Chromium 113 tell nothing of it cancelled: the files' and photos' choosers are done
  * with once the window is back in front too. Not the camera: asking for it first brings the window back
  * before it opens; it covers the whole screen. */
-function choose(input: HTMLInputElement) {
+function choose(input: HTMLInputElement, open = () => input.click()) {
   choosing = true;
   const resumed = input.capture ? null : App.addListener("resume", () => done());
   const done = () => {
@@ -296,7 +298,25 @@ function choose(input: HTMLInputElement) {
   document.addEventListener("visibilitychange", shown);
   input.addEventListener("change", done);
   input.addEventListener("cancel", done);
-  input.click();
+  try {
+    open();
+  } catch (e) {
+    done();
+    throw e;
+  }
+}
+
+/** For a plugin (docs/design/plugins.md#这台设备): asks for files as an `<input type=file>` with `accept` and `multiple`
+ * does; none once the user cancelled, which WebViews before Chromium 113 don't tell, never answering. */
+export function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
+  const input = Object.assign(document.createElement("input"), { type: "file", accept, multiple, hidden: true });
+  document.body.append(input);
+  return new Promise<File[]>((resolve) => {
+    input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+    input.addEventListener("cancel", () => resolve([]));
+    // Not `click`, which WebKit ignores once the tap's own handler is over: this throws without the tap.
+    choose(input, () => input.showPicker());
+  }).finally(() => input.remove());
 }
 
 /** Choosing files to add, with the button `children` makes: on a touch screen from the camera, the

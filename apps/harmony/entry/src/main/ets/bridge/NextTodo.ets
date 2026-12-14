@@ -1,8 +1,9 @@
 import { bundleManager, Want } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
+import { vibrator } from '@kit.SensorServiceKit';
 import { Shell } from '../shell/Shell';
-import { openAttachment, saveAttachment, writeAttachment } from './Attachments';
+import { openAttachment, saveAttachment, share, writeAttachment } from './Attachments';
 import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCalendar } from './Calendar';
 import { allowed, ask } from './Calendars';
 import { forget, signIn } from './Changes';
@@ -146,6 +147,15 @@ export const nextTodoPlugin: Plugin = {
     return undefined;
   }),
   'saveAttachment': work($r('app.string.saving_attachment'), saveAttachment),
+  'share': work($r('app.string.sharing'), async (args: Args) => {
+    await share(args);
+    return undefined;
+  }),
+  // For a plugin (docs/design/plugins.md#这台设备), as ArkWeb's navigator.vibrate is not known to work.
+  'vibrate': work($r('app.string.vibrating'), async (args: Args) => {
+    await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });
+    return undefined;
+  }),
   'takeShared': work($r('app.string.reading_shared'), takeShared),
   'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
   'calendar': work($r('app.string.reading_calendar_settings'), calendarTarget),

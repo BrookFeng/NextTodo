@@ -300,6 +300,8 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Finding the paired computer when its address has changed: docs/local/lan.md#地址变了. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- Plugins' nt.device.vibrate, through WebView's navigator.vibrate: docs/design/plugins.md#这台设备. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The number on the icon on Huawei's and Honor's launchers: docs/ui.md#应用图标上的数字. -->
     <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" />
     <uses-permission android:name="com.hihonor.android.launcher.permission.CHANGE_BADGE" />

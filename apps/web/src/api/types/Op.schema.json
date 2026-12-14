@@ -2244,7 +2244,8 @@
         "attach",
         "settings",
         "share",
-        "ai"
+        "ai",
+        "clipboard"
       ]
     },
     "PlaceId": {
