@@ -138,6 +138,9 @@ object Reminders {
     /** Whether reminders' notifications stay when notifications are cleared (docs/android/reminders.md#通知). */
     private const val ONGOING = "ongoing"
 
+    /** Whether reminders' notifications sound until seen (docs/android/reminders.md#通知). */
+    private const val INSISTENT = "insistent"
+
     /** Reminders that came due for the card while the phone was locked or its screen off, by task:
      * their time. The card shows them once it is unlocked. */
     private const val LOCKED = "locked"
@@ -666,6 +669,12 @@ object Reminders {
         prefs(context).edit().putBoolean(ONGOING, on).commit()
     }
 
+    fun insistentOn(context: Context) = prefs(context).getBoolean(INSISTENT, false)
+
+    fun setInsistent(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(INSISTENT, on).commit()
+    }
+
     /** Whether reminders go on the card: on, allowed, and not to disturb. Otherwise the banner does. */
     private fun card(context: Context) =
         cardOn(context) && Settings.canDrawOverlays(context) &&
@@ -733,7 +742,12 @@ object Reminders {
         }
         val snooze = Intent(context, SnoozeActivity::class.java).setData(uri)
         builder.addAction(Notification.Action.Builder(null, speaking.getString(R.string.snooze), PendingIntent.getActivity(context, 0, snooze, PendingIntent.FLAG_IMMUTABLE)).build())
-        context.getSystemService(NotificationManager::class.java).notify(r.task, 0, builder.build())
+        val notification = builder.build()
+        // Sounding over and over till the notification is opened, tapped, cleared or handled; not while the
+        // card, on the screen in use, shows it.
+        // Only as it comes: shown again as it is now, it stays silent.
+        if (!quiet && !again && insistentOn(context)) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        context.getSystemService(NotificationManager::class.java).notify(r.task, 0, notification)
     }
 
     /** Shows plugin notification `n`, in place of one shown before; `again`, shown already and only brought up to
