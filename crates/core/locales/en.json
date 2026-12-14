@@ -76,6 +76,8 @@
   "nexttodo 命令行": "nexttodo command line",
   "plugin.json 不符合要求：{{e}}": "plugin.json isn't valid: {{e}}",
   "plugin.json 中的 {{file}} 不在插件包中": "{{file}}, named in plugin.json, isn't in the package",
+  "plugin.json 的 description 中文超过 {{most}} 字：只写一句话介绍，详细的写在 README.md": "The Chinese description in plugin.json is over {{most}} characters: keep it to one sentence and put the details in README.md",
+  "plugin.json 的 description 英文超过 {{most}} 个字符：只写一句话介绍，详细的写在 README.md": "The English description in plugin.json is over {{most}} characters: keep it to one sentence and put the details in README.md",
   "plugin.json 的 {{field}} 须包含中文和英文（zh、en）": "{{field}} in plugin.json should be in both Chinese and English (zh, en)",
   "plugin.json 的版本 {{version}} 和 Release 的标签 {{tag}} 不一致": "The version {{version}} in plugin.json doesn't match the release tag {{tag}}",
   "ref“{{name}}”将被识别为事项编号，请改用非数字的名称": "ref “{{name}}” would be read as a task number; use a name that isn't a number",

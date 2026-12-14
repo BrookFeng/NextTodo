@@ -220,7 +220,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                       </span>
                     ))}
                   </span>
-                  <span className="folder-sub full">{said(p.description)}</span>
+                  <span className="folder-sub">{said(p.description)}</span>
                   <span className="folder-sub full">{madeBy(p)}</span>
                 </span>
                 <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>

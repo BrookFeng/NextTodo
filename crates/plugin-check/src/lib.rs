@@ -86,6 +86,7 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), String> {
     let u = unpack(zip)?;
     let m = &u.manifest;
     let mut said = untranslated(m);
+    said.extend(wordy(m));
     said.extend(images(&u));
     for file in pages(m).collect::<BTreeSet<_>>() {
         let html = String::from_utf8_lossy(u.files.get(file).map_or(&[][..], Vec::as_slice));
@@ -152,6 +153,23 @@ fn untranslated(m: &Manifest) -> Vec<String> {
         .map(|(field, _)| tr!("plugin.json 的 {{field}} 须包含中文和英文（zh、en）", field = field))
         .collect()
 }
+
+/// What of plugin `m`'s description is longer than the one sentence it is to be, which the lists show a line of.
+fn wordy(m: &Manifest) -> Vec<String> {
+    let over = |language, most| m.description.has(language) && m.description.of(language).chars().count() > most;
+    let mut said = Vec::new();
+    if over(Language::Zh, DESCRIPTION_ZH) {
+        said.push(tr!("plugin.json 的 description 中文超过 {{most}} 字：只写一句话介绍，详细的写在 README.md", most = DESCRIPTION_ZH));
+    }
+    if over(Language::En, DESCRIPTION_EN) {
+        said.push(tr!("plugin.json 的 description 英文超过 {{most}} 个字符：只写一句话介绍，详细的写在 README.md", most = DESCRIPTION_EN));
+    }
+    said
+}
+
+/// The longest a plugin's description is to be, in characters (docs/design/plugins.md#开发规范).
+const DESCRIPTION_ZH: usize = 40;
+const DESCRIPTION_EN: usize = 120;
 
 /// The icons of package `u` that are not SVG, and its screenshots not PNG or JPEG, as they are shown.
 fn images(u: &Unpacked) -> Vec<String> {

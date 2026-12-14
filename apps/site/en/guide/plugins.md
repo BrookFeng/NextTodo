@@ -339,6 +339,7 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 - Design for a phone in one hand first, with tap targets of at least 44 px; work in narrow and wide windows alike (see `nt.context.layout`).
 - No colours or fonts of your own; follow light and dark, the theme, the system text size and the interface's language. Use `nt.ui` for toasts, confirmations and picking tasks, folders and days, and `nt.format` for dates.
 - Use NextTodo's words: task, folder, due, start, done; give the name, the description and the interface in Chinese and English at least.
+- Make the `description` one sentence on what the plugin does, at most 40 characters in Chinese and 120 in English: the lists show one line of it; put the details in `README.md`.
 - Ask only for the permissions you use; name the sites you connect to, and use `*` only when any site is truly needed.
 
 ## Versions

@@ -143,6 +143,21 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
 }
 
 #[test]
+fn says_a_description_longer_than_a_sentence() {
+    let page = "<p>25:00</p>";
+    let at_most = POMODORO.replace("专注 25 分钟", &"专".repeat(40)).replace("Focus for 25 minutes", &"f".repeat(120));
+    assert_eq!(said_of(&at_most, page), Vec::<String>::new());
+    let over = POMODORO.replace("专注 25 分钟", &"专".repeat(41)).replace("Focus for 25 minutes", &"f".repeat(121));
+    assert_eq!(
+        said_of(&over, page),
+        [
+            "plugin.json 的 description 中文超过 40 字：只写一句话介绍，详细的写在 README.md",
+            "plugin.json 的 description 英文超过 120 个字符：只写一句话介绍，详细的写在 README.md",
+        ]
+    );
+}
+
+#[test]
 fn says_what_plugin_json_has_in_one_language_and_images_not_shown_as_they_are() {
     let zip = zipped(&[("plugin.json", MANIFEST), ("icon.svg", "icon"), ("pages/week.html", "<p>hi</p>")]);
     assert_eq!(
