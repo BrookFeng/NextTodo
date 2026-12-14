@@ -3,8 +3,8 @@
 
 import type { Badge, Data, Json, NtError, PluginOp, Task } from "@nexttodo/plugin";
 
-const { place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
+const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
 
 const off = [
   nt.on("context", (c) => console.log(c.place)),
@@ -34,7 +34,8 @@ async function draw() {
   const count: Json | undefined = await nt.storage.get("count");
   await nt.storage.set("count", typeof count === "number" ? count + 1 : 1);
   await nt.storage.remove("old");
-  console.log(await nt.storage.keys());
+  const keys: string[] = await nt.storage.keys();
+  console.log(keys);
 
   const badge: Badge = { text: "3", color: "primary" };
   await nt.badges.set(Object.fromEntries(ready.map((t) => [t.id, badge])));
@@ -52,14 +53,18 @@ async function draw() {
   const where = await nt.ui.pickFolder();
   if (where) await nt.ui.open(where);
   const day = await nt.ui.pickDate();
-  if (day) await nt.ui.toast(await nt.format.date(day));
+  const written: string | null = day && (await nt.format.date(day));
+  if (written) await nt.ui.toast(written);
   const due = ready.find((t) => t.due)?.due;
-  if (due) console.log(await nt.format.due(due), await nt.format.due(due, true));
+  const dues: string[] = due ? [await nt.format.due(due), await nt.format.due(due, true)] : [];
+  console.log(dues);
   const notes = document.querySelector("nt-markdown")!;
   notes.setAttribute("text", ready[0]?.description || "- [ ] 写初稿");
-  console.log(await nt.format.markdown("**粗体**"));
+  const html: string = await nt.format.markdown("**粗体**");
+  console.log(html);
   notes.addEventListener("change", (e) => console.log((e as CustomEvent<{ text: string }>).detail.text));
-  if (await nt.ui.confirm("打开主页？")) await nt.ui.openUrl("https://example.com");
+  const sure: boolean = await nt.ui.confirm("打开主页？");
+  if (sure) await nt.ui.openUrl("https://example.com");
   await nt.ui.close();
 }
 

@@ -10,6 +10,7 @@ import type { Folder } from "../api/types/Folder.js";
 import type { FolderId } from "../api/types/FolderId.js";
 import type { Op } from "../api/types/Op.js";
 import type { Person } from "../api/types/Person.js";
+import type { PluginId } from "../api/types/PluginId.js";
 import type { Share } from "../api/types/Share.js";
 import type { Task } from "../api/types/Task.js";
 import type { TaskId } from "../api/types/TaskId.js";
@@ -26,6 +27,9 @@ export type Place = "page" | "view" | "panel" | "menu" | "settings" | "backgroun
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
 
 export interface Context {
+  /** This plugin's id: `owner/repo` installed from GitHub; from a file, `file/` and its English name in lowercase
+   * letters, digits and hyphens. Its own folders have it (docs/design/plugins.md#插件的文件夹). Since 1.1. */
+  plugin: PluginId;
   place: Place;
   /** The page's, view's, panel's or menu item's id in plugin.json; none for the settings and background. */
   id?: string;

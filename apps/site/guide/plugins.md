@@ -4,6 +4,8 @@
 
 一个插件是一个公开的 GitHub 仓库，每个版本是一个 Release，附件 `plugin.zip` 中是 `plugin.json` 和它用到的页面、图标、截图和介绍。用户在“添加插件”中填写仓库地址即可安装，此后每天自动更新，见[使用插件](./using-plugins)。
 
+用 Claude Code、Codex 等 agent 写插件时，把这一页的网址交给它：写插件要知道的都在这一页，完整的类型在 `@nexttodo/plugin` 里。模板里的 `AGENTS.md` 也会让它先读这一页；`nexttodo skill install` 为它装上写插件的 skill，命令行的安装见[接入 agent](./agent)。
+
 ## 五分钟上手
 
 须安装 Node.js 22.12 或更新的版本。还没有 NextTodo 时，安装桌面 App 并选择“在本机使用”即可开发。
@@ -17,8 +19,6 @@
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板和 `nt.storage`。
 
-用 Claude Code、Codex 等 agent 写插件时，运行 `nexttodo skill install` 为它安装写插件的 skill；命令行的安装见[接入 agent](./agent)。
-
 ## plugin.json
 
 在 VS Code 里打开时有字段的提示和校验（Schema 在 `@nexttodo/plugin` 里）。
@@ -28,7 +28,7 @@
 | `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在安装的确认框和插件的详情页。一开始只显示前 4 行，开头先写清插件做什么；开头的一级标题和其他语言 README 的链接不显示 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 语义化版本，和 Release 的标签一致 |
-| `api` | 要的接口版本，如 `"1.0"`：要 1.0 及以后的 1.x |
+| `api` | 要的接口版本，如 `"1.1"`：要 1.1 及以后的 1.x。插件的文件夹、给 agent 的动作和 `nt.context.plugin` 从 1.1 起 |
 | `categories` | 1 到 3 个分类：`view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`、`screenshots` | 图标（SVG 线条图标，只取形状，按界面的文字颜色显示）和最多 5 张截图（PNG 或 JPEG） |
 | `screens` | 适配了哪种设备：`phone` 是手机和平板，`computer` 是电脑，只写试过的 |
@@ -37,8 +37,9 @@
 | `network`、`network_reason` | 要连的网站（`["api.example.com", "*.example.org"]`，`["*"]` 是任意网站）和写给用户看的原因 |
 | `pages`、`views`、`panels`、`menus`、`settings`、`background` | 各扩展点的页面，见下面 |
 | `themes` | 主题，见[主题](#主题) |
+| `agent` | 写给 agent 的说明和动作，见[给 agent 用](#给-agent-用) |
 
-从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名。
+从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名改写成的小写字母、数字和短横线（英文名 `API test` 是 `file/api-test`）。插件里用 `nt.context.plugin`，不自己拼。
 
 ## 扩展点
 
@@ -64,15 +65,16 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `nt.context` | 在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
-| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录、共享和成员；要 `read` |
+| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
+| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录、共享和成员；要 `read`，插件[自己的文件夹](#插件的文件夹)不要 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
-| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：一起生效，算一步撤销；要 `write` |
+| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.update`），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要 |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |
 | `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
+| `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
@@ -91,7 +93,7 @@ for (const t of (await nt.data()).tasks) {
 await nt.badges.set(badges);
 ```
 
-日期按这台设备的时区计算，不用 `toISOString()`：它是 UTC 的日期。
+“今天”怎么算见[常见的坑](#常见的坑)。
 
 ### 事件
 
@@ -115,13 +117,134 @@ await nt.badges.set(badges);
 
 | 权限 | 能做什么 | 安装时写 |
 |---|---|---|
-| 无需权限 | 自己的界面、`nt.storage`、`nt.badges`、主题 | |
+| 无需权限 | 自己的界面、`nt.storage`、`nt.badges`、[自己的文件夹](#插件的文件夹)、主题 | |
 | `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
 | `write` | `nt.apply` 改事项、文件夹、依赖和标签，含 `read` | 修改事项和文件夹 |
 | `network` | 连 `network` 写明的网站，只能用 HTTPS | 连接 api.example.com，和 `network_reason` |
 | `notify` | `nt.notify` | 发送通知 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
+
+## 数据怎么设计
+
+动手之前先想清楚数据放在哪，后面就少返工。
+
+**先用本体的数据。** 事项、文件夹、标签、先后关系、开始和截止、重复、完成记录、描述（Markdown，能有勾选框），本体都有。写得成这些的，用 `nt.apply` 写成这些，不在 `nt.storage` 里另起一套：用户的各台设备、撤销、改动记录、agent、共享的人和别的插件都看得到、用得上，插件删了数据也还在。本体没有的含义记在插件这边，挂在本体的数据上：比如读书进度，书是一个事项，读到第几页存进 `nt.storage`，用事项 ID 作键。
+
+| 要存的 | 存在哪 | 例子 |
+|---|---|---|
+| 用户自己的事项，插件只给一种新的看法或更快的做法 | 用户的文件夹，`nt.data()` 读、`nt.apply` 写，要 `read`、`write` | 看板、四象限 |
+| 插件替用户建、之后由用户自己管的事项 | 插件的 `edit` [文件夹](#插件的文件夹) | 复习计划一键建出的一串事项 |
+| 插件生成、只给用户看的事项 | 插件的 `view` 文件夹 | 周报、统计 |
+| 插件内部的、写得成事项的数据 | 插件的 `hidden` 文件夹 | 习惯和每次打卡 |
+| 写不成事项的 | `nt.storage` | 插件的设置、专注记录、读到第几页 |
+| 事项上给人看的一点状态 | `nt.badges` | 番茄数、“今天” |
+
+**ID**
+
+- 新建事项和文件夹的 ID 用 `nt.id()` 生成（UUIDv7，服务端只收这种），不用 `crypto.randomUUID()`。
+- 删掉的 ID 不再用：删除能撤销，同一个 ID 再用一次，撤销、同步和改动记录就对不上了。要换掉一个事项，新建一个。
+- 引用事项和文件夹存 ID，不存编号和标题，也不把 ID 拼进别的文字：数据导入到别的账号时，原样存着的 ID 会换成新的。
+
+**一次操作，一个 `nt.apply`。** 一组改动一起生效、一起失败，用户撤销时是一步。拆成几个 `nt.apply`，中途出错会留下一半，撤销也要点几次。`nt.apply` 在这台设备上生效后就返回，同步在后面。
+
+**几台设备同时写**
+
+- `nt.storage` 的同一个键，几台设备都写时以后到服务端的为准，离线时写的联网后才到。所以一个键存一件事，不把整份列表或计数放进一个键：两台设备各记一次，后到的整份会盖掉先到的。
+- 一件事只该记一次时（比如一个番茄结束），给它一个开始时就定下的 ID，用 ID 作键写一条记录：几台设备、几个页面都写，也只是同一个键的同一个值。计数从记录算，不另存。
+- 只该在一台设备上做的事（比如往别的服务同步），在 `plugin.json` 写 `"one_device": true`。
+
+## 插件的文件夹
+
+插件可以有自己的文件夹，存它的事项。本体照常管这些事项（重复、完成记录、撤销），插件决定用户和 agent 看不看得到、能不能改。从接口 1.1 起。
+
+```ts
+import type { PluginOp } from "@nexttodo/plugin";
+
+/** 加一个习惯，放进插件存习惯的 hidden 文件夹：建过的就用，没有就在同一次改动里建 */
+export async function addHabit(title: string) {
+  const { folders } = await nt.data();
+  const mine = folders.find((f) => f.plugin?.id === nt.context.plugin && f.plugin.access === "hidden" && f.name === "习惯");
+  const folder = mine?.id ?? nt.id();
+  const ops: PluginOp[] = mine ? [] : [{ op: "folder.create", id: folder, name: "习惯", access: "hidden" }];
+  await nt.apply([...ops, { op: "task.create", id: nt.id(), title, folder_id: folder }]);
+}
+```
+
+- `folder.create` 带上 `access`，就是这个插件的文件夹，`access` 以后不能改；里面的子文件夹和事项都算这个插件的，用户放进去的也算。`nt.data()` 里这样的文件夹带着 `plugin: {id, access}`，`nt.context.plugin` 是自己的 ID：`folders.filter((f) => f.plugin?.id === nt.context.plugin)`。
+- `access` 是插件以外的人（用户、agent、别的插件）能做什么：
+
+  | `access` | 本体里 | 别人能做的 | 例子 |
+  |---|---|---|---|
+  | `edit` | 照常显示 | 同普通的文件夹 | 复习计划插件建出的一串事项，之后用户自己调 |
+  | `view` | 照常显示 | 只能看，同共享里只读的成员 | 周报、统计 |
+  | `hidden` | 不显示 | 什么也做不了 | 习惯和打卡记录 |
+
+- 读写自己的文件夹不要权限：`nt.data()` 里总有它们和里面的一切，没有 `read` 时只有这些；`nt.apply` 只改它们的，不要 `write`。
+- `hidden` 的，本体当它不存在：文件夹列表、接下来、日历、搜索、小组件、每日汇总、提醒、应用图标上的数字和改动记录里都没有，agent 的工具也看不到，别的插件有 `read` 也读不到。要提醒用户的，插件自己用 `nt.notify`。
+- `view` 和 `hidden` 的只能建在根目录，不能移走，里面不能再建插件的文件夹；里面的事项和文件夹不能移出去，外面的也不能移进来，只能在这个插件同样 `access` 的文件夹之间移。要换 `access`，新建一个文件夹，把事项重建过去，用新的 ID。`edit` 的用户能移到别处，还是这个插件的。
+- 同一层的文件夹不能重名，重名时 `nt.apply` 报 `conflict`：`edit`、`view` 的和用户在根目录的文件夹比，`hidden` 的只和这个插件的 `hidden` 文件夹比。
+- 先后关系不跨过 `hidden`：`hidden` 里的事项只能和这个插件 `hidden` 里的事项连。
+- 用户撤销插件的改动时照 `access`：`view` 的撤销不了，`hidden` 的不在改动记录里。
+- 删除插件时，`hidden` 的和插件的数据一起删（用户选了保留数据的留着，重新装上接着用）；`edit`、`view` 的留下，变成普通的文件夹。
+- 数据仍是用户的：备份、导出和 API 都带着插件的文件夹。
+
+## 给 agent 用
+
+agent（Claude Code、Codex 等，经 NextTodo 的 API、命令行或 MCP）不直接改插件的数据和 `hidden` 的文件夹，而是运行插件给的动作，同人在插件的界面里操作。想让 agent 能用的功能，写成动作。从接口 1.1 起，要有后台。
+
+```json
+"permissions": ["read"],
+"background": "background.html",
+"agent": {
+  "about": { "zh": "记录每本书读到第几页。书是带“读书”标签的事项。", "en": "Keeps the page each book is read up to. Books are the tasks tagged Reading." },
+  "actions": [
+    {
+      "id": "read_to",
+      "description": { "zh": "记下一本书读到了第几页", "en": "Logs the page a book is read up to" },
+      "params": {
+        "type": "object",
+        "properties": { "book": { "type": "string", "description": "书的事项 ID" }, "page": { "type": "integer", "minimum": 1 } },
+        "required": ["book", "page"]
+      }
+    },
+    { "id": "books", "description": { "zh": "列出所有的书、它们的 ID 和读到第几页", "en": "Lists every book, its ID and the page read up to" }, "params": { "type": "object" }, "changes": false }
+  ]
+}
+```
+
+```ts
+// background.ts
+// 书是带“读书”标签的事项；进度按书的事项 ID 存，导入到别的账号时 ID 换了，键跟着换
+const books = async () => (await nt.data()).tasks.filter((t) => t.tags?.includes("读书"));
+
+nt.actions.handle("read_to", async (args) => {
+  const { book, page } = args as { book: string; page: number }; // args 已按 params 查过
+  if (!(await books()).some((t) => t.id === book)) throw new Error(`没有 ID 为 ${book} 的书，先用 books 查`);
+  await nt.storage.set(book, page);
+  return { book, page };
+});
+
+nt.actions.handle("books", async () =>
+  Promise.all((await books()).map(async (t) => ({ book: t.id, title: t.title, page: (await nt.storage.get(t.id)) ?? null }))),
+);
+```
+
+- `about` 告诉 agent 插件做什么、它看得见的数据怎么用，可以不写。`actions` 里每个动作 `{id, description, params, changes?, queue?}`：`id` 是 1 到 32 个小写字母、数字和 `_`；`description` 写做什么、什么时候用，中英文；`params` 是参数的 JSON Schema，一个 object，NextTodo 先按它查过 `args` 再交给你。
+- `changes: false` 是只读的动作，只读的令牌也能运行；它运行时插件后台的写入和通知一概报错，插件的其他页面照常。
+- `queue: true` 的，用户没有开着 NextTodo 的设备时，排在服务端等有设备打开时运行，最多等 7 天，agent 只得到“已排队”；只读的不能排队。不排队的这时报错，请用户打开 NextTodo。
+- 动作在用户开着 NextTodo、启用了这个插件、没锁定的一台设备上运行，agent 最多等 30 秒。同一个插件的动作一次运行一个；30 秒没返回的，后台重新载入。
+- 返回的结果是 JSON，最多 100 KB，交给 agent；抛出的错误，`message` 交给 agent，写清哪里不对、怎么改。
+- 改动在返回之前做完：从开始运行到返回，后台做的改动（`nt.apply`、`nt.storage`、`nt.badges`）都算在这次运行里，返回以后做的不算。NextTodo 等这些改动在服务端有了结果再回答 agent，有没生效的就告诉 agent 没做成。其中 `nt.apply` 的改动，改动记录写“插件“读书”（Claude Code）”。
+- 动作和界面用同一份代码做同一件事：界面上不让做的，动作也不做。
+
+## 常见的坑
+
+- “今天”按这台设备的时区算，用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面自己在午夜重画：数据没变，`data` 不会来。
+- `data` 只用来重画，不在里面写数据：插件自己写数据也会引来它，再写一遍就停不下来。`task.*` 只当提示，见[事件](#事件)。
+- 不轮询：重画等 `data`，后台的定时器不短于 1 分钟。
+- 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作。
+- 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。
 
 ## 页面怎么写
 
@@ -151,15 +274,7 @@ await nt.badges.set(badges);
 - 颜色：`surface`、`surface-low`、`surface-container`、`surface-high`、`group`、`text`、`text-variant`、`outline`、`outline-variant`、`warn`、`on-warn`、`error`、`error-container`，写 `#RRGGBB`
 - 字体：`font`，逗号隔开的 1 到 5 个字体名，排在 `base` 的字体前面
 
-文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
-
-## 数据怎么存
-
-- 先用 NextTodo 的数据：事项、文件夹、标签、先后关系、日期、重复和完成记录这些本来就有的，用 `nt.data()` 读、`nt.apply` 写，不在 `nt.storage` 里另起一套；NextTodo 没有的（比如专注记录、插件自己的设置）才存进 `nt.storage`。这样 agent、用户的各台设备、撤销、共享的人和别的插件都看得到，插件删了数据也还在。
-- 引用事项和文件夹存 ID。一次操作的改动放进一个 `nt.apply`，用户撤销时是一步。
-- `data` 只用于重画，不在其中写数据；按数据计算的，事件只当提示，见[事件](#事件)。
-- `nt.storage` 的同一个键，几台设备都写时以后到服务器的为准。一个键存一件事，不把整份列表或计数放进一个键；一件事只该记一次时，用它开始时定下的 ID 作键。
-- 后台少做事，定时器不短于 1 分钟；只该在一台设备上跑的写 `"one_device": true`。
+文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
 ## 各端的差别
 
@@ -189,7 +304,7 @@ await nt.badges.set(badges);
 
 仓库须公开，其他人才能从 GitHub 安装；不公开的插件，请让用户从文件安装。
 
-1. `npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍。
+1. `npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍，没有数据、数据很多时也看一遍。
 2. 改 `plugin.json` 的 `version`，提交（含 `package-lock.json`，发布时按它安装依赖）；打带说明的标签并推送：`git tag -a v1.0.1 -m "更新说明"`，`git push origin v1.0.1`。模板的 GitHub Actions 检查后发 Release，标签的说明就是更新说明。
 3. 想进“添加插件”里的社区插件列表，给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，在 `plugins.json` 里加一项。列表只查格式和规范，不审核。
 

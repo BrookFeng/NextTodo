@@ -4,6 +4,8 @@ Plugins add pages, folder views, panels, menu items, task badges, a settings pag
 
 A plugin is a public GitHub repository, and each version is a release whose `plugin.zip` holds `plugin.json` with the pages, icon, screenshots and description it names. People install it by entering the repository in Add plugin, and it updates by itself every day: see [Use plugins](./using-plugins).
 
+To write a plugin with an agent such as Claude Code or Codex, give it the address of this page: all it needs to know is here, and the full types are in `@nexttodo/plugin`. The template's `AGENTS.md` also has it read this page first; `nexttodo skill install` gives it the skill for writing plugins, and [Connect agents](./agent) installs the command line.
+
 ## Five minutes to your first plugin
 
 You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app and choose Use on this device to develop on it.
@@ -17,8 +19,6 @@ Developer mode finds the installed plugin by the English name in `plugin.json` a
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel and `nt.storage`.
 
-To write a plugin with an agent such as Claude Code or Codex, run `nexttodo skill install` to give it the skill for writing plugins; to install the command line, see [Connect agents](./agent).
-
 ## plugin.json
 
 VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`).
@@ -28,7 +28,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows in the install dialog and on the plugin's page. Only its first 4 lines show at first, so start with what the plugin does; the title it starts with and the links to the README in other languages don't show |
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
-| `api` | The API version it needs, as `"1.0"`: 1.0 or a later 1.x |
+| `api` | The API version it needs, as `"1.1"`: 1.1 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1 |
 | `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |
@@ -37,8 +37,9 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `network`, `network_reason` | The sites it connects to (`["api.example.com", "*.example.org"]`, `["*"]` for any) and why, for the user to read |
 | `pages`, `views`, `panels`, `menus`, `settings`, `background` | The pages of each extension point, see below |
 | `themes` | Themes, see [Themes](#themes) |
+| `agent` | What it tells agents and the actions it offers them, see [For agents](#for-agents) |
 
-A plugin installed from GitHub has the ID `owner/repository`; one installed from a file, `file/` and its English name.
+A plugin installed from GitHub has the ID `owner/repository`; one installed from a file, `file/` and its English name made into lowercase letters, digits and hyphens (`file/api-test` for `API test`). In the plugin, use `nt.context.plugin` rather than putting it together yourself.
 
 ## Extension points
 
@@ -64,15 +65,16 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 
 | API | What it does |
 |---|---|
-| `nt.context` | Where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`); the `context` event tells of a change |
-| `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions, shares and people; needs `read` |
+| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`); the `context` event tells of a change |
+| `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions, shares and people; needs `read`, except for the plugin's [own folders](#the-plugin-s-folders) |
 | `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
-| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API, all or none, undone in one step; needs `write` |
+| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.update`), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog |
+| `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
 
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
@@ -91,7 +93,7 @@ for (const t of (await nt.data()).tasks) {
 await nt.badges.set(badges);
 ```
 
-Dates are this device's: `toISOString()` gives the date in UTC.
+For working out "today", see [Pitfalls](#pitfalls).
 
 ### Events
 
@@ -115,13 +117,134 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 
 | Permission | What it allows | Shown as |
 |---|---|---|
-| None | Its own interface, `nt.storage`, `nt.badges`, themes | |
+| None | Its own interface, `nt.storage`, `nt.badges`, its [own folders](#the-plugin-s-folders), themes | |
 | `read` | `nt.data()`, task events | Read your tasks, folders and shares |
 | `write` | `nt.apply` for tasks, folders, dependencies and tags; includes `read` | Change your tasks and folders |
 | `network` | The sites in `network`, over HTTPS only | Connect to api.example.com, with `network_reason` |
 | `notify` | `nt.notify` | Send notifications |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.
+
+## Designing the data
+
+Decide where the data goes before you start, and you will redo less later.
+
+**Use NextTodo's data first.** Tasks, folders, tags, dependencies, start and due dates, repeats, completions and descriptions (Markdown, with checkboxes) are already there. What can be written as these, write as these with `nt.apply` rather than keeping a copy of your own in `nt.storage`: the user's other devices, undo, history, agents, the people a folder is shared with and other plugins all see and use it, and the data stays when the plugin is removed. Keep what NextTodo has no meaning for on the plugin's side, tied to NextTodo's data: for reading progress, a book is a task, and the page it is read up to goes in `nt.storage`, keyed by the task's ID.
+
+| To keep | Where | For example |
+|---|---|---|
+| The user's own tasks, the plugin offering another view of them or a quicker way | The user's folders: read with `nt.data()`, write with `nt.apply`; needs `read`, `write` | A board, an Eisenhower matrix |
+| Tasks the plugin makes for the user, who then looks after them | The plugin's `edit` [folder](#the-plugin-s-folders) | The tasks of a revision plan made in one go |
+| Tasks the plugin makes for the user to look at only | The plugin's `view` folder | Weekly reports, statistics |
+| The plugin's inner data that can be written as tasks | The plugin's `hidden` folder | Habits and each check-in |
+| What can't be written as tasks | `nt.storage` | The plugin's settings, focus sessions, the page a book is read up to |
+| A little state on a task for people to see | `nt.badges` | The number of pomodoros, "Today" |
+
+**IDs**
+
+- Make the IDs of new tasks and folders with `nt.id()` (a UUIDv7, the only kind the server takes), not `crypto.randomUUID()`.
+- Never use a deleted ID again: deleting can be undone, and an ID used twice puts undo, sync and history out of step. To replace a task, make a new one.
+- Refer to tasks and folders by ID, not by number or title, and don't put IDs inside other text: when the data is imported into another account, the IDs kept as they are become the new ones.
+
+**One action, one `nt.apply`.** Its changes take effect together or not at all, and the user undoes them in one step. Split over several `nt.apply` calls, an error halfway leaves half done, and undoing takes several taps. `nt.apply` returns once the changes are made on this device; syncing comes after.
+
+**Several devices writing**
+
+- When several devices write the same `nt.storage` key, the last to reach the server wins, and what was written offline gets there once back online. So keep one thing in a key, not a whole list or a count: when two devices each record one, the later whole replaces the earlier.
+- For something to be recorded once (a pomodoro ending, say), give it an ID fixed when it starts, and write one record keyed by that ID: written from several devices and pages, it is still the same value under the same key. Count from the records rather than keeping a count.
+- For what should happen on one device only (syncing with another service, say), set `"one_device": true` in `plugin.json`.
+
+## The plugin's folders
+
+A plugin can have folders of its own to keep its tasks in. NextTodo looks after those tasks as ever (repeats, completions, undo), and the plugin decides whether the user and agents see them and can change them. Since API 1.1.
+
+```ts
+import type { PluginOp } from "@nexttodo/plugin";
+
+/** Adds a habit to the plugin's hidden folder of habits: the one made before, or one made in the same change */
+export async function addHabit(title: string) {
+  const { folders } = await nt.data();
+  const mine = folders.find((f) => f.plugin?.id === nt.context.plugin && f.plugin.access === "hidden" && f.name === "Habits");
+  const folder = mine?.id ?? nt.id();
+  const ops: PluginOp[] = mine ? [] : [{ op: "folder.create", id: folder, name: "Habits", access: "hidden" }];
+  await nt.apply([...ops, { op: "task.create", id: nt.id(), title, folder_id: folder }]);
+}
+```
+
+- A `folder.create` with `access` makes the folder the plugin's, and its `access` can't change later; the folders and tasks in it are the plugin's too, those the user puts there included. In `nt.data()` such a folder has `plugin: {id, access}`, and `nt.context.plugin` is the plugin's own ID: `folders.filter((f) => f.plugin?.id === nt.context.plugin)`.
+- `access` says what others than the plugin (the user, agents, other plugins) can do:
+
+  | `access` | In NextTodo | What others can do | For example |
+  |---|---|---|---|
+  | `edit` | Shown as usual | As in any folder | The tasks a revision plan made, which the user then adjusts |
+  | `view` | Shown as usual | Look only, as a read-only member of a shared folder | Weekly reports, statistics |
+  | `hidden` | Not shown | Nothing | Habits and check-ins |
+
+- Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`.
+- NextTodo treats a `hidden` folder as if it weren't there: it is not in the folder list, Next, the calendar, search, widgets, the daily digest, reminders, the app icon's number or history, agents' tools don't see it, and other plugins can't read it even with `read`. To remind the user, the plugin uses `nt.notify` itself.
+- `view` and `hidden` folders are made at the top level only, can't be moved, and hold no other plugin folders; what is in them can't move out, nor anything from outside move in, only between the plugin's folders of the same `access`. To change `access`, make a new folder and make the tasks again in it, with new IDs. The user can move an `edit` folder elsewhere, and it is still the plugin's.
+- Folders side by side can't share a name, and `nt.apply` fails with `conflict` if they would: an `edit` or `view` folder is compared with the user's top-level folders, a `hidden` one only with the plugin's other `hidden` folders.
+- Dependencies don't cross into `hidden`: a task in a `hidden` folder links only with tasks in the plugin's `hidden` folders.
+- When the user undoes a plugin's changes, `access` holds: those in `view` can't be undone, and those in `hidden` aren't in history.
+- Removing the plugin deletes its `hidden` folders with its data (kept if the user chose to keep the data, to go on with when it is installed again); `edit` and `view` folders stay, as ordinary folders.
+- The data is still the user's: backups, exports and the API include the plugin's folders.
+
+## For agents
+
+Agents (Claude Code, Codex and the like, through NextTodo's API, command line or MCP) don't change a plugin's data or `hidden` folders themselves: they run actions the plugin offers, as a person uses the plugin's interface. Whatever agents should be able to do, offer as actions. Since API 1.1; needs a background.
+
+```json
+"permissions": ["read"],
+"background": "background.html",
+"agent": {
+  "about": { "zh": "记录每本书读到第几页。书是带“读书”标签的事项。", "en": "Keeps the page each book is read up to. Books are the tasks tagged Reading." },
+  "actions": [
+    {
+      "id": "read_to",
+      "description": { "zh": "记下一本书读到了第几页", "en": "Logs the page a book is read up to" },
+      "params": {
+        "type": "object",
+        "properties": { "book": { "type": "string", "description": "The book's task ID" }, "page": { "type": "integer", "minimum": 1 } },
+        "required": ["book", "page"]
+      }
+    },
+    { "id": "books", "description": { "zh": "列出所有的书、它们的 ID 和读到第几页", "en": "Lists every book, its ID and the page read up to" }, "params": { "type": "object" }, "changes": false }
+  ]
+}
+```
+
+```ts
+// background.ts
+// Books are the tasks tagged Reading; progress is kept under a book's task ID, so the key changes with the ID when imported into another account
+const books = async () => (await nt.data()).tasks.filter((t) => t.tags?.includes("Reading"));
+
+nt.actions.handle("read_to", async (args) => {
+  const { book, page } = args as { book: string; page: number }; // args were checked against params
+  if (!(await books()).some((t) => t.id === book)) throw new Error(`No book has the ID ${book}: look it up with books`);
+  await nt.storage.set(book, page);
+  return { book, page };
+});
+
+nt.actions.handle("books", async () =>
+  Promise.all((await books()).map(async (t) => ({ book: t.id, title: t.title, page: (await nt.storage.get(t.id)) ?? null }))),
+);
+```
+
+- `about` tells agents what the plugin does and how to use the data they can see; it is optional. Each action in `actions` is `{id, description, params, changes?, queue?}`: `id` is 1 to 32 lowercase letters, digits and `_`; `description` says what it does and when to use it, in Chinese and English; `params` is the JSON Schema of its arguments, an object, which NextTodo checks `args` against before handing them over.
+- `changes: false` makes a read-only action, which read-only tokens can run too; while it runs, the writes and notifications of the plugin's background fail, its other pages going on as usual.
+- One with `queue: true` waits on the server while the user has no device with NextTodo open, and runs once one opens, for up to 7 days; the agent only hears that it is queued. Read-only ones can't queue. Ones that don't queue fail then, asking the user to open NextTodo.
+- An action runs on one of the user's devices with NextTodo open, the plugin on and not locked, and the agent waits up to 30 seconds. A plugin's actions run one at a time; when one hasn't returned in 30 seconds, the background loads anew.
+- What it returns, JSON up to 100 KB, goes to the agent; so does the `message` of what it throws: say what is wrong and how to put it right.
+- Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
+- An action and the interface do the same thing with the same code: what the interface doesn't allow, the action doesn't do either.
+
+## Pitfalls
+
+- "Today" is in this device's time zone: build `YYYY-MM-DD` from `getFullYear()`, `getMonth()` and `getDate()`; `toISOString()` gives the date in UTC, a day off in Beijing before 8 in the morning. A page showing "today" draws itself again at midnight: the data hasn't changed, so no `data` comes.
+- Use `data` to draw again only, not to write: the plugin's own writes bring it too, and writing again then never stops. Take `task.*` as a hint only: see [Events](#events).
+- Don't poll: draw again on `data`, and keep background timers to a minute or longer.
+- Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops.
+- A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
 
 ## Writing pages
 
@@ -151,15 +274,7 @@ Each theme in `themes` is `{id, name, base, light, dark}`: `base` is one of the 
 - Colours: `surface`, `surface-low`, `surface-container`, `surface-high`, `group`, `text`, `text-variant`, `outline`, `outline-variant`, `warn`, `on-warn`, `error`, `error-container`, as `#RRGGBB`
 - Font: `font`, 1 to 5 font names separated by commas, put before those of `base`
 
-A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
-
-## Keeping data
-
-- Use NextTodo's data first: tasks, folders, tags, dependencies, dates, repeats and completions are already there, so read them with `nt.data()` and write them with `nt.apply` rather than keeping a copy of your own in `nt.storage`. Keep in `nt.storage` only what NextTodo has no place for, such as focus sessions or the plugin's own settings. That way agents, the user's other devices, undo, the people a folder is shared with and other plugins all see it, and the data stays when the plugin is removed.
-- Refer to tasks and folders by their IDs. Put the changes of one action in one `nt.apply`, for the user to undo in one step.
-- Use `data` to draw again only, not to write; work from the data, taking events as a hint: see [Events](#events).
-- When several devices write the same `nt.storage` key, the last to reach the server wins. Keep one thing in a key rather than a whole list or a count; for something to be recorded once, key it by an ID fixed when it starts.
-- Do little in the background, with timers no shorter than a minute; set `"one_device": true` for what should run on one device only.
+A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
 
 ## Platforms
 
@@ -189,7 +304,7 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 
 The repository needs to be public for others to install from GitHub; a plugin kept private can be installed from a file.
 
-1. `npm run build` has no errors and `npm run check -- --strict` nothing to say; look at it on a phone and a computer, light and dark, in Chinese and English.
+1. `npm run build` has no errors and `npm run check -- --strict` nothing to say; look at it on a phone and a computer, light and dark, in Chinese and English, with no data and with a lot.
 2. Change `version` in `plugin.json` and commit, `package-lock.json` included, as publishing installs from it; tag with a message and push: `git tag -a v1.0.1 -m "What changed"`, `git push origin v1.0.1`. The template's GitHub Actions check it and publish the release, the tag's message being the release notes.
 3. To be in the community list under Add plugin, open a pull request to [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) adding it to `plugins.json`. The list checks the format and the rules; it doesn't review plugins.
 

@@ -245,12 +245,12 @@ interface Run {
 const CODES: readonly string[] = ["forbidden", "invalid", "not_found", "conflict"] satisfies ErrorCode[];
 
 /** Where a frame is and what it runs on now, as it is told. */
-function useFrameContext({ place, id }: At, on: On): Context {
+function useFrameContext(plugin: PluginId, { place, id }: At, on: On): Context {
   const { user } = useSession();
   const wide = useWide();
   const base = useTheme();
   const dark = useDark();
-  return { place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: canNotify } };
+  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: canNotify } };
 }
 
 /** What a frame shows and where: on what, closing the dialog it is in, and whether it is as tall as what it
@@ -287,7 +287,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
   const frame = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<string | null>(null);
   const [tall, setTall] = useState(0);
-  const context = useFrameContext(at, on);
+  const context = useFrameContext(plugin.id, at, on);
   const may = (p: "read" | "write" | "notify") => !!m.permissions?.includes(p) || (p === "read" && !!m.permissions?.includes("write"));
   const key = useId();
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
