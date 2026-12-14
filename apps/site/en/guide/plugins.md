@@ -182,6 +182,7 @@ export async function addHabit(title: string) {
 
 - Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`.
 - NextTodo treats a `hidden` folder as if it weren't there: it is not in the folder list, Next, the calendar, search, widgets, the daily digest, reminders, the app icon's number or history, agents' tools don't see it, and other plugins can't read it even with `read`. To remind the user, the plugin uses `nt.notify` itself.
+- Tasks in a `hidden` folder are wholly the plugin's, their description too: what the core has no field for (how many times a week for a habit, say) can go in it, made, synced and imported along with the task, and kept as it is when the plugin is rolled back. Put no IDs of other tasks or folders in it: an import gives them new IDs, and those in a description stay as they were.
 - `view` and `hidden` folders are made at the top level only, can't be moved, and hold no other plugin folders; what is in them can't move out, nor anything from outside move in, only between the plugin's folders of the same `access`. To change `access`, make a new folder and make the tasks again in it, with new IDs. The user can move an `edit` folder elsewhere, and it is still the plugin's.
 - Folders side by side can't share a name, and `nt.apply` fails with `conflict` if they would: an `edit` or `view` folder is compared with the user's top-level folders, a `hidden` one only with the plugin's other `hidden` folders.
 - Dependencies don't cross into `hidden`: a task in a `hidden` folder links only with tasks in the plugin's `hidden` folders.
@@ -298,7 +299,7 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 
 - The API has versions, and `api` says which one a plugin needs. Within a major version, things are only added; incompatible changes wait for the next major version, at most once a year, and older plugins keep working for 12 months after it.
 - New APIs are tried under `nt.experimental` first, in developer mode and in plugins installed from a file only.
-- When a new version changes how its data is kept, have it convert the old form as it reads it. When the user rolls a plugin back, its data goes back to before the update.
+- When a new version changes how its data is kept, have it convert the old form as it reads it. When the user rolls a plugin back, its data (`nt.storage` and badges) goes back to before the update; tasks and folders stay as they are. Moving data from `nt.storage` onto the core's, leave the old keys and, each time the background starts, move only what wasn't moved yet: what is added in the old version after a rollback, or added by a device offline on it and synced late, still moves; habits does so.
 
 ## Publishing
 
