@@ -215,8 +215,10 @@ test("a run is answered once the server took the changes made in it, or turned o
     plugin: "file/pomodoro",
     actions: [action],
     run: async (_, args, id) => {
-      store.commit([{ op: "task.create", id: uuidv7(), title: "番茄" }], "file/pomodoro", id);
-      if ((args as { wait?: boolean }).wait) await new Promise<void>((r) => (answer = r));
+      const { wait, own } = args as { wait?: boolean; own?: boolean };
+      // As its own data and badges go: not from the plugin, but in the run all the same.
+      store.commit([{ op: "task.create", id: uuidv7(), title: "番茄" }], own ? undefined : "file/pomodoro", id);
+      if (wait) await new Promise<void>((r) => (answer = r));
       return { ok: null };
     },
   });
@@ -226,11 +228,12 @@ test("a run is answered once the server took the changes made in it, or turned o
     ["r1", { type: "ack", seq: 0 }],
     ["r2", { type: "reject", code: "conflict", message: "这次动作的运行已经结束" }],
   ] as const) {
-    made[0].onmessage!({ data: JSON.stringify({ type: "run", id: run, plugin: "file/pomodoro", action: "start", args: {} }) });
+    made[0].onmessage!({ data: JSON.stringify({ type: "run", id: run, plugin: "file/pomodoro", action: "start", args: { own: run === "r2" } }) });
     await vi.waitFor(() => expect(said("mutate")).toHaveLength(run === "r1" ? 1 : 2));
     await settled();
     expect(said("ran")).toHaveLength(run === "r1" ? 0 : 1);
     const { mutation } = said("mutate").at(-1) as { mutation: { id: string } };
+    expect("run" in mutation).toBe(run === "r1");
     made[0].onmessage!({ data: JSON.stringify({ ...answer, id: mutation.id }) });
     await vi.waitFor(() => expect(said("ran")).toHaveLength(run === "r1" ? 1 : 2));
   }

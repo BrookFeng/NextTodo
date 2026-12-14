@@ -193,8 +193,9 @@ export class Store {
   };
 
   /** Makes a change here at once and queues it for the server. Throws `Rejected` when it cannot
-   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`; in `run`, running its action for an
-   * agent. */
+   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`. Made in `run` of a plugin's action
+   * for an agent, it is answered once this stands with the server (`settled`); the server hears of the run only
+   * with `plugin`, to say whose run it was. */
   commit(ops: Op[], plugin?: PluginId, run?: RunId): { id: MutationId; effects: Effect[] } {
     const now = new Date();
     const made = { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }), ...(plugin && run && { run }) };
@@ -209,7 +210,7 @@ export class Store {
       this.saving.delete(id);
       this.flush();
     });
-    if (plugin && run) this.inRuns.set(run, [...(this.inRuns.get(run) ?? []), id]);
+    if (run) this.inRuns.set(run, [...(this.inRuns.get(run) ?? []), id]);
     return { id, effects };
   }
 

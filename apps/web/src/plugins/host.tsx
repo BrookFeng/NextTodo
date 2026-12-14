@@ -386,7 +386,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (call === "storage.set" && value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
         writing(run);
         await wrote(plugin.id);
-        return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal);
+        return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal, undefined, run);
       }
       case "badges.list":
         return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color }) => ({ task, badge: { text, color } }));
@@ -398,7 +398,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (!ops.length) return;
         writing(run);
         await wrote(plugin.id);
-        return void commit(ops, signal);
+        return void commit(ops, signal, undefined, run);
       }
       case "notify.schedule":
       case "notify.cancel": {
