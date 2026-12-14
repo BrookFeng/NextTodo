@@ -34,7 +34,6 @@ import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
-import cn.juniexd.nexttodo.reminders.Badge
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.io.IOException
 import java.time.LocalDate
@@ -474,12 +473,12 @@ object Widget {
     }
 
     /** The server says the session `token` has ended: unless the app has signed in again since, sign
-     * out, and the widgets ask to sign in again. Signed out and emptied at once, so that what the app hands
+     * out, the reminders taken away, and the widgets ask to sign in again. Signed out and emptied at once, so that what the app hands
      * over, signed in again meanwhile, stays; and drawn again, though the refresh that found it out is
      * replaced meanwhile (`started`). */
     suspend fun ended(context: Context, token: String) = withContext(NonCancellable) {
         if (!writing.withLock { Server.ended(context, token).also { if (it) empty(context) } }) return@withContext
-        Badge.show(context, 0)
+        Reminders.clear(context)
         drawAll(context)
     }
 
