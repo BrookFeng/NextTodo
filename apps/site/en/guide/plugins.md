@@ -155,6 +155,7 @@ A theme whose text can't be read on its backgrounds can't be installed, and `npm
 
 ## Keeping data
 
+- Use NextTodo's data first: tasks, folders, tags, dependencies, dates, repeats and completions are already there, so read them with `nt.data()` and write them with `nt.apply` rather than keeping a copy of your own in `nt.storage`. Keep in `nt.storage` only what NextTodo has no place for, such as focus sessions or the plugin's own settings. That way agents, the user's other devices, undo, the people a folder is shared with and other plugins all see it, and the data stays when the plugin is removed.
 - Refer to tasks and folders by their IDs. Put the changes of one action in one `nt.apply`, for the user to undo in one step.
 - Use `data` to draw again only, not to write; work from the data, taking events as a hint: see [Events](#events).
 - When several devices write the same `nt.storage` key, the last to reach the server wins. Keep one thing in a key rather than a whole list or a count; for something to be recorded once, key it by an ID fixed when it starts.

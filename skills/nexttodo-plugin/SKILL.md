@@ -62,6 +62,7 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 
 ## 数据
 
+- 先用本体的数据：事项、文件夹、标签、先后关系、日期、重复和完成记录，`nt.data()` 读、`nt.apply` 写，不在 `nt.storage` 里另起一套；本体没有的（专注记录、插件自己的设置）才存 `nt.storage`。
 - `nt.storage` 是插件自己的数据，最多 1 MB，同步到用户的各台设备；按 key 存 JSON，值不能是 `null`，删除用 `remove`。
 - 引用事项和文件夹存 ID。新建的事项、文件夹的 ID 用 `nt.id()` 生成：服务端只收 UUIDv7，`crypto.randomUUID()` 生成的会被拒绝。一次操作的改动放进一个 `nt.apply`，用户撤销时是一步。
 - 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。给很多事项加小标签用 `nt.badges.set({事项 ID: 标签或 null, …})` 一次给完，不要逐个 `set`。
