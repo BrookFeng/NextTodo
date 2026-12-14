@@ -126,9 +126,6 @@ export function movedOn(due: Due, next: string): Due {
   return { ...due, date: next, repeat };
 }
 
-/** Whether a repeating task was done `today` and is next due after it: catching up on a time missed
- * leaves it due today still, today's time to do (docs/design/repeat.md#重复). */
-export const doneToday = (t: Task, today: string) => t.completions?.last === today && (t.due?.date ?? "") > today;
 
 /** Whether a task due `due`, done `today`, is done for good: it repeats, and this was the last time. */
 export const lastTime = (due: Due, today: string) => due.repeat !== undefined && nextDue(due.repeat, due.date, today) === null;

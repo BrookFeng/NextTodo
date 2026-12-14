@@ -97,7 +97,7 @@ test("editing a completion so a repeat ends does not add a third completion to t
   const d = fromSnapshot(b.snapshot);
   const now = new Date(2026, 10, 20, 9).getTime();
   apply(d, [{ op: "completion.update", task_id: t.id, due: "2026-11-15", again: 0, done: "2026-11-17" }], {
-    me: ME, now, local: b.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null,
+    me: ME, now, local: b.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined,
   });
   const ended = new Board(toSnapshot(d), b.now, ME);
   expect(ended.task(t.id)?.done_at).toBe(now);
@@ -112,7 +112,7 @@ test("the last repeat's timestamp and completion record stay together from eithe
   const last = { task_id: t.id, due: "2026-11-15", done: "2026-11-15", again: 0 };
   const b = board([t], [previous, last]);
   const d = fromSnapshot(b.snapshot);
-  const cx = { me: ME, now: at(20, 19), local: b.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null };
+  const cx = { me: ME, now: at(20, 19), local: b.now, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined };
   const edit = (ops: Op[], doneAt: number, dates: string[]) => {
     apply(d, ops, cx);
     const changed = new Board(toSnapshot(d), b.now, ME);

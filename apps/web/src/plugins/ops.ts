@@ -9,7 +9,7 @@ import { tr } from "../i18n";
 import type { PluginOp } from "./api";
 
 /** The ops `PluginOp` has. */
-const ALLOWED = /^(folder|task|dep|tag)\.|^completion\.update$/;
+const ALLOWED = /^(folder|task|dep|tag|completion)\./;
 
 /** Text the server checks as it reads it, by the type, which the schema names in `format`. */
 const TEXT: Record<string, (s: string) => Checked> = {

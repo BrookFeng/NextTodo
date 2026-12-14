@@ -6,14 +6,13 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
 import type { Completion } from "../api/types/Completion";
-import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
-import { doneToday, skippable } from "../domain/repeat";
+import { skippable } from "../domain/repeat";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
 import { appended } from "../domain/text";
@@ -116,24 +115,21 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
-  const found = store.completedAt(t.id);
-  // While it repeats, or done for good by that last time itself; not once the repeat ended otherwise,
-  // it was given up, or it was reopened and done again, which taking back an earlier time would undo
-  // too.
-  const takesBack = t.done_at === null ? t.due?.repeat !== undefined : !t.dropped && found !== undefined && found === store.doneBy(t.id);
-  const lastDone = takesBack ? found : undefined;
-  const undoLastDone = (m: MutationId) => {
-    const r = commit([{ op: "undo", mutation: m }]);
+  const lastDone = store.lastDone(t);
+  const undoLastDone = () => {
+    const r = commit([{ op: "completion.undo", task_id: t.id }]);
     if (r) snack({ text: tr("已撤销上一次完成"), action: tr("撤销"), onAction: () => undo(r.id) });
   };
   // The times a repeating task was done, also once it no longer repeats.
-  const record = (t.due?.repeat || t.completions) && (
+  const done = board.completionsOf(t);
+  const today = board.doneToday(t, isoDate(now));
+  const record = (t.due?.repeat || done) && (
     <Prop
       icon={CalendarCheck}
       label={tr("完成记录")}
-      value={completionsLabel(t, now)}
-      cls={t.completions ? "" : "muted"}
-      onClick={t.completions && !viewing ? () => setPanel("completions") : undefined}
+      value={completionsLabel(done, today, now)}
+      cls={done ? "" : "muted"}
+      onClick={done && !viewing ? () => setPanel("completions") : undefined}
     />
   );
 
@@ -175,7 +171,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
             {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
-            {t.due?.repeat && doneToday(t, isoDate(now)) && <span>{tr("今天已完成")}</span>}
+            {t.due?.repeat && today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
               (t.due ? (
@@ -241,7 +237,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
                 <div className="row-inner">{tr("复制一份")}</div>
               </button>
               {lastDone && (
-                <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
+                <button className="row end-repeat" onClick={undoLastDone}>
                   <div className="row-inner">{tr("撤销上一次完成")}</div>
                 </button>
               )}
@@ -314,8 +310,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           if (r) snack({ text: t.dropped ? tr("已修改放弃时间") : tr("已修改完成时间"), action: tr("撤销"), onAction: () => undo(r.id) });
         }} />
       )}
-      {panel === "completions" && t.completions && (
-        <Completions records={board.completions(t.id)} count={t.completions.count} now={now} onClose={() => setPanel(null)} onSave={(c, done) => {
+      {panel === "completions" && done && (
+        <Completions records={board.completions(t.id).filter((c) => !c.deleted)} count={done.count} now={now} onClose={() => setPanel(null)} onSave={(c, done) => {
           if (c.done === done) return;
           const r = commit(completionDateOps(board, t, c, done));
           if (r) snack({ text: tr("已修改完成日期"), action: tr("撤销"), onAction: () => undo(r.id) });
@@ -413,10 +409,10 @@ function Prop({ icon, label, value, cls = "", onClick }: { icon: LucideIcon; lab
 }
 
 /** `共 12 次，上次是昨天`, `共 12 次，今天已完成`. */
-function completionsLabel(t: Task, now: Date): string {
-  if (!t.completions) return tr("暂无完成记录");
-  const { count, last } = t.completions;
-  return tr("共 {{count}} 次，{{v1}}", { count, v1: doneToday(t, isoDate(now)) ? tr("今天已完成") : tr("上次是{{v1}}", { v1: formatDay(day(last).getTime(), now) }) });
+function completionsLabel(done: Task["completions"], today: boolean, now: Date): string {
+  if (!done) return tr("暂无完成记录");
+  const { count, last } = done;
+  return tr("共 {{count}} 次，{{v1}}", { count, v1: today ? tr("今天已完成") : tr("上次是{{v1}}", { v1: formatDay(day(last).getTime(), now) }) });
 }
 
 /** What is dropped on the details is for `take`, and files pasted while nothing that takes text has the

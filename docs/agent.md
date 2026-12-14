@@ -57,7 +57,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `pause` | `pause <事项…>` | `tasks` | [暂停](design/repeat.md#暂停)重复的事项：不进 `next`、日历，不提醒，不挡着后续，截止日期不变。不重复的、已结束的报错，已暂停的不变 |
 | `resume` | `resume <事项…>` | `tasks`、`today` | 恢复暂停的重复事项：截止已经过了的从今天接着算下一次，输出新的截止时间。没暂停的报错。命令行自动带上本机日期 |
 | `drop` | `drop <事项…> [--with-after]` | `tasks`、`with_after?` | [放弃](design.md#放弃)：不做了，和完成一样不再挡着后续，输出因此变成可做的事项；重复的事项整个结束，只是这次不做用 `skip`。`with_after` 连同还没结束的后续（后续的后续也算）一起放弃。已经结束的报错 |
-| `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项 |
+| `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项；还在重复的事项撤销最近一次完成，同详情里的[“撤销上一次完成”](ui/dialogs.md)，找不到能撤销的那次时报错 |
 | `mkdir` | `mkdir <路径> [-d 描述]` | `path`、`description?` | 新建文件夹，路径上缺的层级一起建；已存在时报错；`description` 是最后一层的描述 |
 | `rename` | `rename <文件夹> <新名字>`、`rename --attachment <附件 ID> <新名字>` | `folder?`、`attachment?`、`name` | 文件夹或附件改名，`folder` 和 `attachment` 正好给一个 |
 | `move` | `mv <事项或文件夹…> <目标文件夹>` | `tasks?`、`folders?`、`to` | 移动到已有的文件夹，`/` 是根目录；移进、移出共享的文件夹时去掉连到外面的依赖和看不到的负责人，并换成新主人的编号，输出里写明 |
@@ -188,7 +188,7 @@ $ nexttodo graph 工作
 
 | 工具 | 数据 |
 |---|---|
-| 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`paused`、`done`、`dropped`（`paused` 见[暂停](design/repeat.md#暂停)），`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名），有标签时另有 `tags`；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时）有值时才有 |
+| 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`paused`、`done`、`dropped`（`paused` 见[暂停](design/repeat.md#暂停)），`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名），有标签时另有 `tags`；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时，同 API：做过几次，含删除了[完成记录](design/repeat.md#重复)的那几次，App 按它认是哪一次；`show` 的文字里不算删除了的）有值时才有 |
 | `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner`、`members` 和其中只读的 `viewers`（用户名），设了颜色或图标的另有 `color`、`icon`，有描述的另有 `description`（第一行） |
 | `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；文件夹有描述时另有 `description`（全文）；[排序方式](design.md#排序)不是自定义时另有 `sort_by`（`due`、`start`、`created`）；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner`、`members` 和 `viewers` |
 | `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title, tags?}`（那一项的截止和编号、标题、标签）；我的事项和[日历里别人的事项](design/sharing.md)里有还没到开始时间的，或者有后续没结束、没[暂停](design/repeat.md#暂停)的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变；暂停的都不算），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序、`due_by` 或日程里哪些能做可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
@@ -224,7 +224,7 @@ $ nexttodo graph 工作
 | `task_created`、`task_done`、`task_dropped`、`task_reopened`、`task_paused`、`task_resumed`、`task_deleted` | `task`：编号；`task_paused`、`task_resumed` 是[暂停](design/repeat.md#暂停)和恢复 |
 | `task_moved` | `task`；`to`：文件夹路径；换了编号时另有 `number`：新编号 |
 | `task_repeated` | `task`；`due`：重复事项完成、跳过或[恢复](design/repeat.md#暂停)后顺延到的截止日期；按完成日算的提前完成时，可能和原来同一天或更早 |
-| `task_edited` | `task`；`fields`：改了的字段，`title`、`description`、`start`（开始日期或时刻）、`due`（含按截止算的提醒）、`reminders`（按开始时间算的和指定时间的提醒）、`completions`（重复事项完成的次数，撤销一次完成时会变）、`assignees`、`order`（在同一文件夹里的顺序） |
+| `task_edited` | `task`；`fields`：改了的字段，`title`、`description`、`start`（开始日期或时刻）、`due`（含按截止算的提醒）、`reminders`（按开始时间算的和指定时间的提醒）、`completions`（重复事项完成的次数，撤销一次完成时会变）、`assignees`、`order`（在同一文件夹里的顺序）。改一条完成记录的，`fields` 是 `["completion"]`，另有 `number`（事项编号）、`due`、`again`、`done`：改日子的还有 `before`（原来的日子），删除、恢复的还有 `deleted` |
 | `attachment_added`、`attachment_deleted` | `attachment`：附件 ID；`name`：名称；`task`：所属事项的编号，属于 AI 整理请求的是 `null` |
 | `attachment_renamed` | `attachment`；`name`：新名称 |
 | `attachment_saved` | `attachment`；`task`：所属事项的编号。电脑上改了[存回](design/attachments.md#电脑上改了自动存回)，换了内容 |

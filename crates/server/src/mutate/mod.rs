@@ -250,15 +250,16 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
 
 /// Adds the mutation to the log, made by the actor's plugin if one made it, with what each user it concerns sees of
 /// it, and returns its sequence number. Those who joined or left a shared folder download everything again
-/// from it on.
+/// from it on. Its ops go in as they went (`Done::ops`).
 pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
+    let ops = done.ops(ops);
     let effects = done.effects();
     let plugin = actor.plugin;
     let hidden = hidden(c, actor.user, &effects)?;
     let hidden = (!hidden.is_empty()).then(|| serde_json::to_string(&hidden)).transpose()?;
     c.execute(
         "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, ops, effects, created_at, hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(ops)?, serde_json::to_string(&effects)?, now, hidden],
+        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(&ops)?, serde_json::to_string(&effects)?, now, hidden],
     )?;
     let seq = c.last_insert_rowid();
     let mut to = Vec::new();
@@ -476,6 +477,8 @@ pub struct Done {
     seen: Vec<Seen>,
     /// Who is to download everything again: those who joined or left a shared folder.
     resync: Vec<String>,
+    /// The changes `completion.undo` undid, in order.
+    undid: Vec<MutationId>,
 }
 
 /// One part of a change, with who saw it before and who sees it after.
@@ -525,10 +528,22 @@ impl Done {
     pub(crate) fn replayed(effects: Vec<Effect>, user: &str) -> Done {
         let side = Side::of(vec![user.to_owned()]);
         let seen = effects.into_iter().map(|effect| Seen { effect, before: side.clone(), after: side.clone(), kept: false }).collect();
-        Done { seen, resync: Vec::new() }
+        Done { seen, resync: Vec::new(), undid: Vec::new() }
     }
 
     /// Everything it did.
+    /// `ops`, which made it, as they went: each `completion.undo` run here as the `undo` it was, for the history to tell
+    /// what it undid. Those replayed from the drive went as they were written there.
+    pub(crate) fn ops(&self, ops: &[Op]) -> Vec<Op> {
+        let mut undid = self.undid.iter();
+        ops.iter()
+            .map(|op| match matches!(op, Op::CompletionUndo { .. }).then(|| undid.next()).flatten() {
+                Some(&mutation) => Op::Undo { mutation },
+                None => op.clone(),
+            })
+            .collect()
+    }
+
     pub fn effects(&self) -> Vec<Effect> {
         self.seen.iter().filter(|s| !s.kept).map(|s| s.effect.clone()).collect()
     }

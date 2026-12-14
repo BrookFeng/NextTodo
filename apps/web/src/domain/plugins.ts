@@ -135,6 +135,9 @@ export function onlyOwn(ops: readonly Op[], s: Base, plugin: PluginId): boolean 
       case "task.delete":
         return ownTask(op.id);
       case "completion.update":
+      case "completion.delete":
+      case "completion.restore":
+      case "completion.undo":
         return ownTask(op.task_id);
       case "dep.add":
       case "dep.remove":

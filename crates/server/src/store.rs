@@ -178,7 +178,7 @@ fn dep_row(r: &Row) -> rusqlite::Result<Dependency> {
 }
 
 fn completion_row(r: &Row) -> rusqlite::Result<Completion> {
-    Ok(Completion { task_id: r.get(0)?, due: r.get(1)?, done: r.get(2)?, again: r.get(3)? })
+    Ok(Completion { task_id: r.get(0)?, due: r.get(1)?, done: r.get(2)?, again: r.get(3)?, deleted: r.get(4)? })
 }
 
 fn attachment_row(r: &Row) -> rusqlite::Result<Attachment> {
@@ -607,7 +607,7 @@ pub fn delete_dependency(c: &Connection, d: &Dependency) -> rusqlite::Result<()>
 /// The record of the time task `task` was due on `due`, done that time for the `again`th time over.
 pub fn load_completion(c: &Connection, task: TaskId, due: &Date, again: u32) -> rusqlite::Result<Option<Completion>> {
     c.query_row(
-        "SELECT task_id, due_date, done_on, again FROM completions WHERE task_id = ?1 AND due_date = ?2 AND again = ?3",
+        "SELECT task_id, due_date, done_on, again, deleted FROM completions WHERE task_id = ?1 AND due_date = ?2 AND again = ?3",
         params![task, due, again],
         completion_row,
     )
@@ -621,9 +621,11 @@ pub fn next_again(c: &Connection, task: TaskId, due: &Date) -> rusqlite::Result<
     })
 }
 
+/// The record of the latest time task `task` was done, deleted or not: what its `completions` goes by.
 pub fn latest_completion(c: &Connection, task: TaskId) -> rusqlite::Result<Option<Completion>> {
     c.query_row(
-        "SELECT task_id, due_date, done_on, again FROM completions WHERE task_id = ?1 ORDER BY done_on DESC, due_date DESC, again DESC LIMIT 1",
+        "SELECT task_id, due_date, done_on, again, deleted FROM completions WHERE task_id = ?1
+         ORDER BY done_on DESC, due_date DESC, again DESC LIMIT 1",
         [task],
         completion_row,
     )
@@ -631,7 +633,12 @@ pub fn latest_completion(c: &Connection, task: TaskId) -> rusqlite::Result<Optio
 }
 
 pub fn task_completions(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<Completion>> {
-    all(c, "SELECT task_id, due_date, done_on, again FROM completions WHERE task_id = ?1 ORDER BY due_date, again", [task], completion_row)
+    all(
+        c,
+        "SELECT task_id, due_date, done_on, again, deleted FROM completions WHERE task_id = ?1 ORDER BY due_date, again",
+        [task],
+        completion_row,
+    )
 }
 
 /// The records of the tasks in the subtree rooted at `id`.
@@ -639,7 +646,7 @@ pub fn subtree_completions(c: &Connection, id: FolderId) -> rusqlite::Result<Vec
     all(
         c,
         &format!(
-            "{SUBTREE} SELECT task_id, due_date, done_on, again FROM completions
+            "{SUBTREE} SELECT task_id, due_date, done_on, again, deleted FROM completions
              WHERE task_id IN (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub)) ORDER BY task_id, due_date, again"
         ),
         [id],
@@ -649,8 +656,8 @@ pub fn subtree_completions(c: &Connection, id: FolderId) -> rusqlite::Result<Vec
 
 pub fn insert_completion(c: &Connection, r: &Completion) -> rusqlite::Result<()> {
     c.execute(
-        "INSERT INTO completions (task_id, due_date, again, done_on) VALUES (?1, ?2, ?3, ?4)",
-        params![r.task_id, r.due, r.again, r.done],
+        "INSERT INTO completions (task_id, due_date, again, done_on, deleted) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![r.task_id, r.due, r.again, r.done, r.deleted],
     )?;
     Ok(())
 }
@@ -1441,7 +1448,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         completions: all(
             c,
             &format!(
-                "{SHARED} SELECT task_id, due_date, done_on, again FROM completions
+                "{SHARED} SELECT task_id, due_date, done_on, again, deleted FROM completions
                  WHERE task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id, due_date, again"
             ),
             [user],

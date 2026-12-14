@@ -186,7 +186,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 |---|---|---|
 | 无需权限 | 自己的界面、数据、[文件夹](#插件的文件夹)、小标签和主题 | |
 | `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
-| `write` | `nt.apply` 里的 `folder.*`、`task.*`、`completion.update`、`dep.*`、`tag.*`，含 `read` | 修改事项和文件夹 |
+| `write` | `nt.apply` 里的 `folder.*`、`task.*`、`completion.*`、`dep.*`、`tag.*`，含 `read` | 修改事项和文件夹 |
 | `network` | 连 `network` 写明的网站 | 连接 api.example.com、…（`*` 写“连接任意网站”），下面是作者写的 `network_reason` |
 | `notify` | `nt.notify` | 发送通知 |
 

@@ -428,12 +428,8 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
         add(zone.moment(&r.date, &r.time), due.as_ref(), true);
     }
     let place = t.folder_id.map(|f| b.place(f));
-    let times = t
-        .due
-        .as_ref()
-        .filter(|d| d.repeat.is_some())
-        .and(t.completions.as_ref())
-        .map(|c| tr!("已完成 {{count}} 次", count = c.count.get()));
+    let times =
+        t.due.as_ref().filter(|d| d.repeat.is_some()).and(b.completions_of(t)).map(|c| tr!("已完成 {{count}} 次", count = c.count.get()));
     moments
         .into_iter()
         .filter_map(|(at, says, own)| {

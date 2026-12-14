@@ -283,6 +283,15 @@ pub enum Op {
     TagDelete { name: Tag },
     #[serde(rename = "completion.update")]
     CompletionUpdate { task_id: TaskId, due: Date, again: u32, done: Date },
+    /// Deletes a completion, which no longer counts (docs/design/repeat.md#重复); kept, as deleted.
+    #[serde(rename = "completion.delete")]
+    CompletionDelete { task_id: TaskId, due: Date, again: u32 },
+    /// Brings a deleted completion back.
+    #[serde(rename = "completion.restore")]
+    CompletionRestore { task_id: TaskId, due: Date, again: u32 },
+    /// Undoes the change that did the task the latest time still counting, as the detail's 撤销上一次完成.
+    #[serde(rename = "completion.undo")]
+    CompletionUndo { task_id: TaskId },
     #[serde(rename = "dep.add")]
     DepAdd { before: TaskId, after: TaskId },
     #[serde(rename = "dep.remove")]

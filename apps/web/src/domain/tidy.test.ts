@@ -13,7 +13,7 @@ const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const askedAt = Date.UTC(2026, 10, 9, 2);
-const cx = { me: ME, now: Date.UTC(2026, 10, 20), local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null };
+const cx = { me: ME, now: Date.UTC(2026, 10, 20), local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined };
 const was = (title: string) => ({ title, description: "", due: null });
 
 function task(n: number, title: string, extra: Partial<Task> = {}): Task {

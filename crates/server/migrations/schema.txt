@@ -1157,3 +1157,12 @@ table plugin_runs:
         created_at INTEGER NOT NULL,
         sent_at INTEGER
     ) STRICT
+-- migration 71
+table completions:
+    CREATE TABLE "completions" (
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        due_date TEXT NOT NULL,
+        again INTEGER NOT NULL CHECK (again >= 0),
+        done_on TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+        PRIMARY KEY (task_id, due_date, again)
+    ) STRICT

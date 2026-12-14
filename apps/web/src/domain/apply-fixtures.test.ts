@@ -9,7 +9,7 @@ import type { Access } from "../api/types/Access";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import cases from "../../../../fixtures/apply.json";
-import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastKeys } from "./apply";
+import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastDone, lastKeys } from "./apply";
 
 type Case = {
   name: string;
@@ -128,7 +128,7 @@ const seen = (d: Data) => ({
   done_at: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.done_at])),
   start: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.start])),
   completions: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.completions ?? null])),
-  records: [...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+  records: [...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done, ...(c.deleted ? ["deleted"] : [])]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
   paused: [...d.tasks.values()].filter((t) => t.paused).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
@@ -152,6 +152,8 @@ test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
       const hidden = byPlugins.get(id);
       return hidden ? { plugin: PLUGIN, hidden } : null;
     },
+    // One plugin makes all its changes here: undoing them by it leaves nothing.
+    lastDone: (t, record) => lastDone([...log], t, (id) => (byPlugin ? [] : (byPlugins.get(id) ?? [])), record),
   });
   // Installed, as the server's side has it, for the cases with its folders or changes.
   if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [c.me ?? "alice"]).includes(c.me ?? "alice")) run([{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }], undefined, false);

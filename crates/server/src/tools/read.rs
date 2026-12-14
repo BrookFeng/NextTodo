@@ -443,10 +443,10 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
             (false, Some(took)) => tr!("完成：{{when}}，用时 {{took}}", when = when, took = took),
         });
     }
-    if let Some(c) = &t.completions {
+    if let Some(c) = b.completions_of(t) {
         lines.push(tr!("完成次数：{{count}}，最近 {{last}}", count = c.count.get(), last = c.last.as_str()));
     }
-    let mut records: Vec<&Completion> = snap.completions.iter().filter(|r| r.task_id == t.id).collect();
+    let mut records: Vec<&Completion> = snap.completions.iter().filter(|r| r.task_id == t.id && !r.deleted).collect();
     records.sort_by(|a, b| (&b.done, &b.due).cmp(&(&a.done, &a.due)));
     records.truncate(SHOWN_RECORDS);
     if !records.is_empty() {

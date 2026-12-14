@@ -4,13 +4,14 @@
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    Access, AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin,
-    PluginBadge, PluginData, PluginId, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
+    Access, AiJob, Attachment, BuiltIn, Completion, Completions, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person,
+    Plugin, PluginBadge, PluginData, PluginId, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -278,6 +279,19 @@ impl<'a> Board<'a> {
     /// The times repeating tasks were done.
     pub fn completions(&self) -> &'a [Completion] {
         self.completions
+    }
+
+    /// How often repeating task `t` was done and when last, as shown: its deleted records left out, which
+    /// `completions` counts, as doing it and undoing that left it (docs/design/repeat.md#重复). As `completionsOf` in
+    /// apps/web/src/domain/board.ts.
+    pub fn completions_of(&self, t: &Task) -> Option<Completions> {
+        let c = t.completions.as_ref()?;
+        let records = self.completions.iter().filter(|r| r.task_id == t.id);
+        let deleted: u32 = records.clone().filter(|r| r.deleted).map(|_| 1).sum();
+        let count = NonZeroU32::new(c.count.get().saturating_sub(deleted))?;
+        // The latest kept; none kept, those done before records were kept, on days not known.
+        let latest = records.filter(|r| !r.deleted).max_by(|a, b| (&a.done, &a.due, a.again).cmp(&(&b.done, &b.due, b.again)));
+        Some(Completions { count, last: latest.map_or_else(|| c.last.clone(), |r| r.done.clone()) })
     }
 
     /// The user's settings that go with the account.

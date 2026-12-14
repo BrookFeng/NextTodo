@@ -695,6 +695,11 @@ fn step<T>(
 pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<String>, Vec<Value>) {
     let described = step(effects, names, |e, n, edit| {
         let found = match edit {
+            Some((b, a)) if b.deleted != a.deleted => vec![(
+                Kind::TaskEdited,
+                tr!("{{task}} 的完成记录", task = n.mention(a.task_id)),
+                json!({ "number": number(e, n), "fields": ["completion"], "due": a.due, "again": a.again, "done": a.done, "deleted": a.deleted }),
+            )],
             Some((b, a)) => vec![(
                 Kind::TaskEdited,
                 tr!("{{task}} 的完成日期", task = n.mention(a.task_id)),
@@ -790,6 +795,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
             _ => Subject::Said(seen, i),
         };
         let found = match edit {
+            Some((b, a)) if b.deleted != a.deleted => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completions"] }))],
             Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completion_date"] }))],
             None => describe(e, n),
         };
@@ -969,6 +975,25 @@ impl ChangedField {
 /// Each thing a batch changed, in order, with the names as `step` has them.
 pub fn items(effects: &[Effect], names: &mut Names) -> Vec<LogItem> {
     step(effects, names, |e, n, edit| match edit {
+        Some((b, a)) if b.deleted != a.deleted => vec![LogItem {
+            text: if a.deleted {
+                tr!(
+                    "删除 {{task}} 的完成记录（截止 {{due}}，{{done}} 完成）",
+                    task = n.mention(a.task_id),
+                    due = a.due.as_str(),
+                    done = a.done.as_str()
+                )
+            } else {
+                tr!(
+                    "恢复 {{task}} 的完成记录（截止 {{due}}，{{done}} 完成）",
+                    task = n.mention(a.task_id),
+                    due = a.due.as_str(),
+                    done = a.done.as_str()
+                )
+            },
+            change: if a.deleted { LogChange::Deleted } else { LogChange::Created },
+            fields: Vec::new(),
+        }],
         Some((b, a)) => vec![LogItem {
             text: tr!("修改 {{task}} 的完成记录（截止 {{due}}）", task = n.mention(a.task_id), due = a.due.as_str()),
             change: LogChange::Updated,

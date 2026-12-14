@@ -282,7 +282,7 @@ impl Cx<'_> {
                                 .as_ref()
                                 .ok_or_else(|| ApiError::invalid(tr!("完成重复的事项须提供今天的日期"), Some("today".into())))?;
                             let again = store::next_again(self.c, t.id, &d.date)?;
-                            record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again });
+                            record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again, deleted: false });
                             match r.next(&d.date, today) {
                                 Some(next) => {
                                     // The start date keeps as far before it, at the same time (docs/design/dates.md#开始时间).
@@ -327,8 +327,9 @@ impl Cx<'_> {
             }
             Op::CompletionUpdate { task_id, due, again, done } => {
                 let (before, owner) = self.task(*task_id)?;
-                let old =
-                    store::load_completion(self.c, *task_id, due, *again)?.ok_or_else(|| ApiError::not_found(tr!("该完成记录不存在")))?;
+                let old = store::load_completion(self.c, *task_id, due, *again)?
+                    .filter(|r| !r.deleted)
+                    .ok_or_else(|| ApiError::not_found(tr!("该完成记录不存在")))?;
                 super::check_completion_date(done).map_err(|e| ApiError::invalid(e, Some("done".into())))?;
                 if done > &local.today {
                     return Err(ApiError::invalid(tr!("完成日期不能晚于今天"), Some("done".into())));
@@ -361,6 +362,28 @@ impl Cx<'_> {
                     d.date = date;
                 }
                 self.update_task(before, &owner, t, None)
+            }
+            Op::CompletionDelete { task_id, due, again } | Op::CompletionRestore { task_id, due, again } => {
+                let deleted = matches!(op, Op::CompletionDelete { .. });
+                let (before, owner) = self.task(*task_id)?;
+                let old =
+                    store::load_completion(self.c, *task_id, due, *again)?.ok_or_else(|| ApiError::not_found(tr!("该完成记录不存在")))?;
+                if old.deleted == deleted {
+                    return Ok(());
+                }
+                // The record alone: how often the task was done stays as doing it and undoing that left it, which
+                // undoing goes by; what is shown leaves deleted records out (`Board::completions_of`).
+                let space = self.space(&owner, before.folder_id)?;
+                self.delete_completion(old.clone(), &space)?;
+                self.record_completion(Completion { deleted, ..old })
+            }
+            Op::CompletionUndo { task_id } => {
+                let (t, _) = self.task(*task_id)?;
+                let id = self
+                    .completed_at(&t)?
+                    .ok_or_else(|| ApiError::conflict(tr!("“{{title}}”没有能撤销的那次完成", title = t.title.as_str())))?;
+                self.done.undid.push(id);
+                self.undo(id)
             }
             Op::DepAdd { before, after } => {
                 if before == after {

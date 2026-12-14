@@ -51,7 +51,7 @@ describe("what a plugin sees and changes of the user's todos", () => {
   function world(): Base {
     const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] });
     const by = (plugin: PluginId | undefined, ops: Op[]) =>
-      apply(d, ops, { me: ME, plugin, now: 1000, local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null });
+      apply(d, ops, { me: ME, plugin, now: 1000, local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined });
     by(undefined, [
       { op: "folder.create", id: work, name: "工作" },
       { op: "task.create", id: code, title: "写代码", folder_id: work },

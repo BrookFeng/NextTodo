@@ -216,6 +216,22 @@ export class Board {
     return this.records.get(t) ?? [];
   }
 
+  /** How often repeating task `t` was done and when last, as shown: its deleted records left out, which
+   * `completions` counts, as doing it and undoing that left it (docs/design/repeat.md#重复). */
+  completionsOf(t: Task): Task["completions"] {
+    if (!t.completions) return undefined;
+    const records = this.completions(t.id);
+    const count = t.completions.count - records.filter((c) => c.deleted).length;
+    // The latest kept; none kept, those done before records were kept, on days not known.
+    return count > 0 ? { count, last: records.find((c) => !c.deleted)?.done ?? t.completions.last } : undefined;
+  }
+
+  /** Whether repeating task `t` was done `today` and is next due after it: catching up on a time missed
+   * leaves it due today still, today's time to do (docs/design/repeat.md#重复). */
+  doneToday(t: Task, today: string): boolean {
+    return this.completionsOf(t)?.last === today && (t.due?.date ?? "") > today;
+  }
+
   /** The task with `number` among those of `owner`, a user id. */
   taskByNumber(owner: string, number: number): Task | undefined {
     return this.numbers.get(`${owner}#${number}`);

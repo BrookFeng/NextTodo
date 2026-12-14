@@ -499,8 +499,14 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
     if let Some(at) = &a.done_at {
         let invalid = |message| ApiError::invalid(message, Some("done_at".into()));
         if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-            let r = store::latest_completion(w.c, t.id)?.ok_or_else(|| ApiError::not_found(tr!("该事项无完成记录")))?;
-            completion = Some(Op::CompletionUpdate { task_id: t.id, due: r.due, again: r.again, done: at.date.clone() });
+            let r = w
+                .board
+                .completions()
+                .iter()
+                .filter(|r| r.task_id == t.id && !r.deleted)
+                .max_by(|a, b| (&a.done, &a.due, a.again).cmp(&(&b.done, &b.due, b.again)))
+                .ok_or_else(|| ApiError::not_found(tr!("该事项无完成记录")))?;
+            completion = Some(Op::CompletionUpdate { task_id: t.id, due: r.due.clone(), again: r.again, done: at.date.clone() });
         } else if t.done_at.is_some() {
             done_at = Some(at.at(w.board.now(), w.now, t.done_at).map_err(invalid)?);
         } else {
@@ -793,39 +799,45 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
     let mut ops = Vec::new();
     for r in &tasks {
         let t = find_task(w.board, r)?;
-        if seen.insert(t.id) {
-            let due = t.due.as_ref().filter(|d| end_repeat && d.repeat.is_some()).map(|d| Some(Due { repeat: None, ..d.clone() }));
-            let repeating = !end_repeat && t.due.as_ref().is_some_and(|d| d.repeat.is_some());
-            let today = if repeating {
-                at.as_ref().map(|at| at.date.clone()).or_else(|| w.today.clone())
-            } else if done {
-                w.today.clone()
-            } else {
-                None
-            };
-            ops.push(Op::TaskUpdate {
-                id: t.id,
-                folder_id: None,
-                title: None,
-                description: None,
-                start: None,
-                start_time: None,
-                start_reminders: None,
-                remind_at: None,
-                due,
-                due_after: None,
-                sort_key: None,
-                done: Some(done),
-                done_at: if repeating { None } else { done_at },
-                today,
-                occurrence: None,
-                paused: None,
-                assign: Vec::new(),
-                unassign: Vec::new(),
-                tag: Vec::new(),
-                untag: Vec::new(),
-            });
+        if !seen.insert(t.id) {
+            continue;
         }
+        // Reopened, one still repeating has its latest time taken back (docs/agent.md).
+        if !done && t.done_at.is_none() && t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
+            ops.push(Op::CompletionUndo { task_id: t.id });
+            continue;
+        }
+        let due = t.due.as_ref().filter(|d| end_repeat && d.repeat.is_some()).map(|d| Some(Due { repeat: None, ..d.clone() }));
+        let repeating = !end_repeat && t.due.as_ref().is_some_and(|d| d.repeat.is_some());
+        let today = if repeating {
+            at.as_ref().map(|at| at.date.clone()).or_else(|| w.today.clone())
+        } else if done {
+            w.today.clone()
+        } else {
+            None
+        };
+        ops.push(Op::TaskUpdate {
+            id: t.id,
+            folder_id: None,
+            title: None,
+            description: None,
+            start: None,
+            start_time: None,
+            start_reminders: None,
+            remind_at: None,
+            due,
+            due_after: None,
+            sort_key: None,
+            done: Some(done),
+            done_at: if repeating { None } else { done_at },
+            today,
+            occurrence: None,
+            paused: None,
+            assign: Vec::new(),
+            unassign: Vec::new(),
+            tag: Vec::new(),
+            untag: Vec::new(),
+        });
     }
     Ok(ops.into())
 }

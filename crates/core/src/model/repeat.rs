@@ -203,6 +203,10 @@ pub struct Completion {
     // Missing in what was recorded while a time kept only its latest record: the only one.
     #[serde(default)]
     pub again: u32,
+    /// No longer counted nor shown, kept so that no later record takes its `again`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub deleted: bool,
 }
 
 /// How many units apart the due dates of a repeating task are: 1–365.

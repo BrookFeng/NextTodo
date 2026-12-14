@@ -456,6 +456,80 @@
       ]
     },
     {
+      "description": "Deletes a completion, which no longer counts (docs/design/repeat.md#重复); kept, as deleted.",
+      "type": "object",
+      "properties": {
+        "again": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "due": {
+          "$ref": "#/$defs/Date"
+        },
+        "op": {
+          "type": "string",
+          "const": "completion.delete"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "task_id",
+        "due",
+        "again"
+      ]
+    },
+    {
+      "description": "Brings a deleted completion back.",
+      "type": "object",
+      "properties": {
+        "again": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "due": {
+          "$ref": "#/$defs/Date"
+        },
+        "op": {
+          "type": "string",
+          "const": "completion.restore"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "task_id",
+        "due",
+        "again"
+      ]
+    },
+    {
+      "description": "Undoes the change that did the task the latest time still counting, as the detail's 撤销上一次完成.",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "completion.undo"
+        },
+        "task_id": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "task_id"
+      ]
+    },
+    {
       "type": "object",
       "properties": {
         "after": {

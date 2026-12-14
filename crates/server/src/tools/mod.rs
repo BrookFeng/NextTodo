@@ -158,7 +158,7 @@ tools! {
     Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他记录仅能用 HTTP API 修改。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
     Write "done"(DoneArgs) => write::done, "将事项标为完成，结果中会列出因此变为可做的事项。重复事项不会完成，而是将截止时间顺延到下一次（repeat_until 当天及之前的最后一次直接完成）：提供 at 时按它的日期，未提供 at 时须提供 today；用 at 补记实际完成的当地日期或时刻，未同时提供 today 和 time 时按 UTC 换算；打卡类的长期事项全部完成时用 end_repeat 结束重复并完成。";
     Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不再做，与完成一样结束、不再阻挡后续，结果中会列出因此变为可做的事项；重复事项整体结束，仅本次不做时用 skip。with_after 连同尚未结束的后续一并放弃。";
-    Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项。";
+    Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项；还在重复的事项撤销最近一次完成。";
     Write "skip"(TasksArgs) => write::skip, "跳过重复事项的本次：截止时间顺延到下一次，但不算完成，须提供 today。已是最后一次的不能跳过，不再做时用 done 的 end_repeat。";
     Write "pause"(TasksArgs) => write::pause, "暂停重复事项：一段时间不做，期间不在 next 和日历中、不提醒、不阻挡后续，截止时间不变；以后用 resume 恢复。仅本次不做用 skip，不再做用 done 的 end_repeat。";
     Write "resume"(TasksArgs) => write::resume, "恢复暂停的重复事项，须提供 today：截止已过的从今天接着算下一次（按完成日算的改为今天）。";

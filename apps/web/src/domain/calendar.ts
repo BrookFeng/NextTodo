@@ -84,7 +84,7 @@ export function endedBetween(board: Board, from: string, to: string, shows = sho
   }
   for (const record of board.snapshot.completions) {
     const task = board.task(record.task_id);
-    if (task && shows.task(task) && within(record.due) && !ending.has(record)) add(days, record.due, { task, record });
+    if (task && !record.deleted && shows.task(task) && within(record.due) && !ending.has(record)) add(days, record.due, { task, record });
   }
   const time = (d: DoneOn) => d.task.due?.time ?? "24:00";
   for (const list of days.values()) list.sort((a, b) => cmp(time(a), time(b)));
@@ -133,11 +133,13 @@ export function agenda(board: Board, from: string, days: number, shows = showsAl
 
 /** The record of the time that ended `task`, done for good the last time it repeated: its due date
  * stays that time's, and that time done more than once, the record is the latest. None for a task
- * given up, which was not done; the times it was done before were. */
-const endingRecord = (board: Board, task: Task): Completion | undefined =>
-  task.done_at === null || task.dropped
-    ? undefined
-    : board.completions(task.id).reduce<Completion | undefined>((l, r) => (r.due === task.due?.date && (!l || r.again > l.again) ? r : l), undefined);
+ * given up, which was not done; the times it was done before were. None too once that record is
+ * deleted: an earlier one of that day is its own time, not the end. */
+function endingRecord(board: Board, task: Task): Completion | undefined {
+  if (task.done_at === null || task.dropped) return;
+  const record = board.completions(task.id).reduce<Completion | undefined>((l, r) => (r.due === task.due?.date && (!l || r.again > l.again) ? r : l), undefined);
+  return record?.deleted ? undefined : record;
+}
 
 /** The ending record, while the task's end is still that time's: reopened and done again later, it
  * ended another day, apart from the record. */
@@ -184,7 +186,7 @@ export function doneByDay(board: Board, shown = (t: Task) => board.onCalendar(t)
   }
   for (const record of board.snapshot.completions) {
     const task = board.task(record.task_id);
-    if (task && shown(task) && !last.has(record)) add(days, record.done, { task, record });
+    if (task && !record.deleted && shown(task) && !last.has(record)) add(days, record.done, { task, record });
   }
   return days;
 }

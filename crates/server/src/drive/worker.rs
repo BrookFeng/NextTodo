@@ -882,7 +882,7 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
         at: now,
         via: actor.via.map(str::to_owned),
         plugin,
-        ops,
+        ops: done.ops(&ops),
         effects: done.effects(),
         older: Vec::new(),
     })))

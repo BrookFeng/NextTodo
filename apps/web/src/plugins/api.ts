@@ -59,7 +59,7 @@ export interface Data {
 }
 
 /** What plugins with `write` may change (docs/design/plugins.md#权限). */
-export type PluginOp = Extract<Op, { op: `folder.${string}` | `task.${string}` | `dep.${string}` | `tag.${string}` | "completion.update" }>;
+export type PluginOp = Extract<Op, { op: `folder.${string}` | `task.${string}` | `dep.${string}` | `tag.${string}` | `completion.${string}` }>;
 
 /** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. */
 export interface Badge {

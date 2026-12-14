@@ -50,13 +50,14 @@ pub struct DoneOn<'a> {
 
 /// The record of the time that ended `task`, done for good the last time it repeated: its due date stays
 /// that time's, and that time done more than once, the record is the latest. None for a task given up,
-/// which was not done; the times it was done before were.
+/// which was not done; the times it was done before were. None too once that record is deleted: an
+/// earlier one of that day is its own time, not the end.
 pub fn ending_record<'a>(b: &Board<'a>, task: &Task) -> Option<&'a Completion> {
     if task.done_at.is_none() || task.dropped {
         return None;
     }
     let due = &task.due.as_ref()?.date;
-    b.completions().iter().filter(|r| r.task_id == task.id && r.due == *due).max_by_key(|r| r.again)
+    b.completions().iter().filter(|r| r.task_id == task.id && r.due == *due).max_by_key(|r| r.again).filter(|r| !r.deleted)
 }
 
 /// What was due from `from` to `to`, both in, and has ended, by the day it was due, as the calendar's
@@ -74,7 +75,7 @@ pub fn ended_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date
         days.entry(task.due.as_ref().expect("filtered").date.clone()).or_default().push(DoneOn { task, record: None });
         ending.extend(ending_record(b, task));
     }
-    for record in b.completions() {
+    for record in b.completions().iter().filter(|r| !r.deleted) {
         let Some(task) = b.task(record.task_id).filter(|t| b.on_calendar(t)) else { continue };
         if within(&record.due) && !ending.iter().any(|e| std::ptr::eq(*e, record)) {
             days.entry(record.due.clone()).or_default().push(DoneOn { task, record: Some(record) });

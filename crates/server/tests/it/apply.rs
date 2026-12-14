@@ -232,8 +232,16 @@ impl World {
         seen.insert("done_at".into(), by("tasks", &|t| t["done_at"].clone()));
         seen.insert("start".into(), by("tasks", &|t| t["start"].clone()));
         seen.insert("completions".into(), by("tasks", &|t| t["completions"].clone()));
-        let mut records: Vec<Value> =
-            all("completions").iter().map(|r| json!([self.name(&r["task_id"]), r["due"], r["again"], r["done"]])).collect();
+        let mut records: Vec<Value> = all("completions")
+            .iter()
+            .map(|r| {
+                let mut seen = vec![self.name(&r["task_id"]), r["due"].clone(), r["again"].clone(), r["done"].clone()];
+                if r["deleted"] == true {
+                    seen.push("deleted".into());
+                }
+                Value::from(seen)
+            })
+            .collect();
         records.sort_by_key(Value::to_string);
         seen.insert("records".into(), records.into());
         let mut repeating: Vec<String> =

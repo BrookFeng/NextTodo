@@ -7,7 +7,6 @@ import { useState, useSyncExternalStore } from "react";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate } from "../domain/dates";
-import { doneToday } from "../domain/repeat";
 import { keep, onKept } from "../kept";
 import { useCommit, useView } from "../session";
 import { DatesEditor } from "./due";
@@ -24,7 +23,7 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
   const seen = useSyncExternalStore(onKept, () => localStorage.getItem(PREFIX + board.me) !== null);
   const [editing, setEditing] = useState<TaskId | null>(null);
   const today = isoDate(now);
-  const t = seen ? undefined : ready.find((x) => x.due?.repeat && !x.start && doneToday(x, today));
+  const t = seen ? undefined : ready.find((x) => x.due?.repeat && !x.start && board.doneToday(x, today));
   const task = editing === null ? undefined : board.task(editing);
   return (
     <>

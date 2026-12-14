@@ -94,7 +94,8 @@ export const completionKey = (c: Pick<Completion, "task_id" | "due" | "again">) 
 
 function completionReplacement(previous: Effect | undefined, next: Effect): Completion | undefined {
   if (previous?.kind !== "completion" || !previous.before || previous.after || next.kind !== "completion" || next.before || !next.after) return;
-  if (completionKey(previous.before) === completionKey(next.after) && previous.before.done !== next.after.done) return previous.before;
+  const [b, a] = [previous.before, next.after];
+  if (completionKey(b) === completionKey(a) && (b.done !== a.done || !b.deleted !== !a.deleted)) return b;
 }
 
 export function fromSnapshot(s: Base): Data {
@@ -276,6 +277,9 @@ export interface Context {
   /** The plugin that made mutation `id`, if one did, as far as this copy knows, and where in what it did what
    * went on in plugins' hidden folders is, as `hiddenIn` had it then. */
   pluginOf(id: MutationId): { plugin: PluginId; hidden: number[] } | null;
+  /** Of the changes before this one, the one to undo to take back the last time `t` was done (`lastDone`), its
+   * records as `record` has them now. */
+  lastDone(t: Task, record: (c: Completion) => Completion | undefined): MutationId | undefined;
 }
 
 /** The day and time on the device that made `m`, as the server takes them (`mutate::local`): as given
@@ -537,7 +541,7 @@ class Applier {
       case "completion.update": {
         const before = this.task(op.task_id);
         const old = this.d.completions.get(completionKey(op));
-        if (!old) throw new Rejected("not_found", tr("该完成记录不存在"));
+        if (!old || old.deleted) throw new Rejected("not_found", tr("该完成记录不存在"));
         if (op.done < "1970-01-01") throw new Rejected("invalid", tr("完成日期不能早于 1970-01-01"), "done");
         if (op.done > this.cx.local.today) throw new Rejected("invalid", tr("完成日期不能晚于今天"), "done");
         if (op.done === old.done) return;
@@ -560,6 +564,31 @@ class Applier {
           }
         }
         this.updateTask(before, t);
+        return;
+      }
+      case "completion.delete":
+      case "completion.restore": {
+        // The record alone: how often the task was done stays as doing it and undoing that left it, which undoing
+        // goes by; what is shown leaves deleted records out (`Board.completionsOf`, docs/design/repeat.md#重复).
+        const deleted = op.op === "completion.delete";
+        this.task(op.task_id);
+        const old = this.d.completions.get(completionKey(op));
+        if (!old) throw new Rejected("not_found", tr("该完成记录不存在"));
+        if (!!old.deleted === deleted) return;
+        this.deleteCompletion(old);
+        const { deleted: _, ...kept } = old;
+        this.recordCompletion(deleted ? { ...kept, deleted } : kept);
+        return;
+      }
+      case "completion.undo": {
+        const t = this.task(op.task_id);
+        const id = this.cx.lastDone(t, (c) => this.d.completions.get(completionKey(c)));
+        if (!id) throw new Rejected("conflict", tr("“{{title}}”没有能撤销的那次完成", { title: t.title }));
+        // As "undo".
+        const unbarred = this.unbarred;
+        this.unbarred = this.cx.pluginOf(id) === null;
+        this.undo(id);
+        this.unbarred = unbarred;
         return;
       }
       case "dep.add":
@@ -1470,6 +1499,8 @@ class Applier {
     // time done again before a time kept a record each had its earlier record taken out after the
     // count went up.
     const counted = new Set(effects.flatMap((e) => (e.kind === "task" && e.before && e.after && !same(e.before.completions, e.after.completions) ? [e.before.id] : [])));
+    // Made by it, a task goes with its records: whatever they are now.
+    const madeTasks = new Set(effects.flatMap((e) => (e.kind === "task" && !e.before && e.after ? [e.after.id] : [])));
     const edited = new Set(effects.flatMap((e, i) => {
       const record = completionReplacement(effects[i - 1], e);
       return record ? [record.task_id] : [];
@@ -1520,7 +1551,8 @@ class Applier {
           if (
             cur &&
             (moved || !same(before.completions, after.completions)) &&
-            (!same(cur.completions, after.completions) || !stillLast(before.completions, after.completions, this.completionsSince(id, cur.id, effects.slice(i + 1))))
+            (!same(cur.completions, after.completions) ||
+              !stillLast(before.completions, after.completions, this.completionsSince(id, cur.id, effects.slice(i + 1))))
           ) {
             throw new Rejected("conflict", tr("“{{title}}”此后又完成或撤销过，请先撤销之后的那次", { title: cur.title }));
           }
@@ -1625,7 +1657,7 @@ class Applier {
           const replaced = completionReplacement(effects[i - 1], e);
           if (replaced) skip = i - 1;
           if (cur && this.seenTask(cur.task_id)) {
-            if (replaced && cur.done !== added.done) throw new Rejected("conflict", tr("该完成记录此后又被修改，请先撤销之后的改动"));
+            if (!madeTasks.has(cur.task_id) && !sameRecord(cur, added)) throw new Rejected("conflict", tr("该完成记录此后又被修改，请先撤销之后的改动"));
             this.deleteCompletion(cur);
             if (replaced) this.recordCompletion(replaced);
           }
@@ -1706,7 +1738,7 @@ export const newTaskKeys = (board: Board, folder: FolderId | null, n: number): s
   newKeys(board.contents(folder).map((t) => t.sort_key), n, board.snapshot.prefs);
 
 /** How `effects`, one change, took how often task `id` was done, in order: before each change of it and after. */
-export function countChanges(effects: Effect[], id: TaskId): [Task["completions"], Task["completions"]][] {
+function countChanges(effects: Effect[], id: TaskId): [Task["completions"], Task["completions"]][] {
   return effects.flatMap((e): [Task["completions"], Task["completions"]][] =>
     e.kind === "task" && e.before && e.after?.id === id && !same(e.before.completions, e.after.completions) ? [[e.before.completions, e.after.completions]] : [],
   );
@@ -1722,7 +1754,7 @@ export function stillLast<T>(before: T, after: T, later: [T, T][]): boolean {
 }
 
 /** Which of `changes`, in order, still count: those no change after took back. */
-export function stillCounting<T>(changes: [T, T][]): number[] {
+function stillCounting<T>(changes: [T, T][]): number[] {
   const counting: number[] = [];
   changes.forEach(([b, a], i) => {
     const top = counting.at(-1);
@@ -1731,6 +1763,62 @@ export function stillCounting<T>(changes: [T, T][]): number[] {
   });
   return counting;
 }
+
+/** The change of `log` (in order, with what each did) whose undoing takes back the last time task `t` was done,
+ * as "撤销上一次完成" (docs/ui/dialogs.md) and `completion.undo` do: the last that did it once more and still
+ * counts, as undoing checks it, of that task alone, as undoing one of several done together would take back what
+ * was done to the others since, too; not one that made the task, undoing which deletes it. Once the task is done
+ * for good, only the one that did that: taking back an earlier time would not bring it back to repeating. What of
+ * a change undoing it leaves (`unseen`: in another plugin's hidden folders) is no other change. The records it
+ * left are as it left them, which `record` gives now: else undoing it fails. */
+export function lastDone(
+  log: [MutationId, Effect[]][],
+  t: Task,
+  unseen: (id: MutationId) => number[],
+  record: (c: Completion) => Completion | undefined,
+): MutationId | undefined {
+  if (t.done_at === null ? t.due?.repeat === undefined : t.dropped) return;
+  const changes = log.flatMap(([id, effects]) => countChanges(effects, t.id).map((c) => ({ id, effects, c })));
+  const last = stillCounting(changes.map(({ c }) => c)).at(-1);
+  if (last === undefined) return;
+  const { id, effects, c: [was, now] } = changes[last];
+  const its = (e: Effect) =>
+    (e.kind === "task" && e.before && e.after?.id === t.id) ||
+    (e.kind === "completion" && (e.before ?? e.after)!.task_id === t.id) ||
+    (e.kind === "reminder_handle" && (e.before ?? e.after)!.task === t.id);
+  const left = unseen(id);
+  if ((now?.count ?? 0) <= (was?.count ?? 0) || !same(now, t.completions) || !effects.every((e, i) => left.includes(i) || its(e))) return;
+  const records = new Map<string, Completion | null>();
+  for (const e of effects) if (e.kind === "completion" && (e.before ?? e.after)!.task_id === t.id) records.set(completionKey((e.before ?? e.after)!), e.after);
+  if (![...records.values()].every((c) => !c || sameRecord(record(c), c))) return;
+  return t.done_at === null || id === doneBy(log, t.id) ? id : undefined;
+}
+
+/** The change of `log` that marked task `task` done as it is now, the last of its being done and reopened that
+ * still counts: undoing reopening it takes that back, as undoing the last time it was done takes that back, told
+ * apart by how often it was done changing with it; changing when it was done changes it with the one that marked
+ * it done then. */
+function doneBy(log: [MutationId, Effect[]][], task: TaskId): MutationId | undefined {
+  const turns: { id: MutationId; was: number | null; now: number | null; counted: boolean }[] = [];
+  for (const [id, effects] of log) {
+    for (const e of effects) {
+      if (e.kind !== "task" || !e.before || e.after?.id !== task) continue;
+      const [was, now, counted] = [e.before.done_at, e.after.done_at, !same(e.before.completions, e.after.completions)];
+      const top = turns.at(-1);
+      if (was !== null && now !== null) {
+        if (top?.now === was) top.now = now;
+      } else if (was !== now) {
+        if (top && top.was === now && top.now === was && top.counted === counted) turns.pop();
+        else turns.push({ id, was, now, counted });
+      }
+    }
+  }
+  const top = turns.at(-1);
+  return top?.was === null ? top.id : undefined;
+}
+
+/** Whether record `now` is still as `was`: there, on the same day, deleted or not alike. */
+const sameRecord = (now: Completion | undefined, was: Completion) => now?.done === was.done && !now.deleted === !was.deleted;
 
 /** `cur` with the fields that changed from `before` to `after` set back to `before`, so that undoing
  * a change leaves later changes to other fields alone. */

@@ -39,7 +39,7 @@ use crate::ai::settings::Synced;
 /// switches of the settings are built-in plugins, turned on by device; a folder may have a description.
 /// 23: a device may have a note; a folder may sort its tasks otherwise than by hand, the root by the
 /// settings that go with the account; a repeating task may be paused; how a reminder was handled goes
-/// to the user's other devices.
+/// to the user's other devices; a completion may be deleted and restored, and the latest one undone.
 pub(crate) const FORMAT: i64 = 23;
 
 #[derive(Debug, Serialize, Deserialize)]

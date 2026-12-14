@@ -4,6 +4,7 @@
 
 import { v7 as uuidv7 } from "uuid";
 import type { AttachmentId } from "../api/types/AttachmentId";
+import type { Completion } from "../api/types/Completion";
 import type { Effect } from "../api/types/Effect";
 import type { ErrorBody } from "../api/types/ErrorBody";
 import type { LogEntry } from "../api/types/LogEntry";
@@ -16,8 +17,8 @@ import type { PluginId } from "../api/types/PluginId";
 import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
-import type { TaskId } from "../api/types/TaskId";
-import { type Base, type Data, Rejected, apply, copy, countChanges, fromSnapshot, hiddenIn, localOf, replay, same, stillCounting, toSnapshot } from "../domain/apply";
+import type { Task } from "../api/types/Task";
+import { type Base, type Data, Rejected, apply, copy, completionKey, fromSnapshot, hiddenIn, lastDone, localOf, replay, toSnapshot } from "../domain/apply";
 import { Board, before, cmp, nowOf, shown } from "../domain/board";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
@@ -200,7 +201,18 @@ export class Store {
     const now = new Date();
     const made = { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }), ...(plugin && run && { run }) };
     const pending = { mutation: made, at: now.getTime() };
-    const effects = apply(copy(this.data), ops, this.context(pending));
+    const cx = this.context(pending);
+    const undid: MutationId[] = [];
+    const lastDone = (t: Task, record: (c: Completion) => Completion | undefined) => {
+      const id = cx.lastDone(t, record);
+      if (id) undid.push(id);
+      return id;
+    };
+    const effects = apply(copy(this.data), ops, { ...cx, lastDone });
+    // What `completion.undo` takes back is settled as it is made, as `undo`: applied again after changes from
+    // elsewhere, it would take back another time.
+    let n = 0;
+    made.ops = ops.map((op) => (op.op === "completion.undo" ? { op: "undo", mutation: undid[n++] } : op));
     this.outbox.push(pending);
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,
     // which only works if it is there by then.
@@ -247,52 +259,25 @@ export class Store {
     });
   }
 
-  /** The latest change this copy knows of that did a task one more time, up to `count`: undoing it
-   * takes back the last time a repeating task was done (docs/ui/dialogs.md). Only a change of
-   * that task alone: undoing one of several, done together, would take back what was done to the
-   * others since, too. */
-  completedAt(task: TaskId): MutationId | undefined {
+  /** The change this copy knows of whose undoing, by `plugin` or the user, takes back the last time task `t` was
+   * done (`lastDone`), of those before `before`, applied again after the changes the server took first; its records
+   * as `record` has them. */
+  lastDone(
+    t: Task,
+    before?: MutationId,
+    plugin?: PluginId,
+    record = (c: Completion) => this.data.completions.get(completionKey(c)),
+  ): MutationId | undefined {
+    const pending = this.outbox.map((p) => p.mutation.id);
+    const at = before === undefined ? -1 : pending.indexOf(before);
     // A change stuck in the outbox has no effects here yet.
-    const changes = [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)].flatMap((id) =>
-      countChanges(this.effectsOf(id) ?? [], task).map((c) => ({ id, c })),
-    );
-    const last = stillCounting(changes.map(({ c }) => c)).at(-1);
-    if (last === undefined) return;
-    const { id, c: [was, now] } = changes[last];
-    // The last that still counts, as the server checks it: not one taking a time back, nor one that made the
-    // task too, undoing which deletes it, or changed others than it, its records and how a reminder of it was
-    // handled, which doing it cleared.
-    const its = (e: Effect) =>
-      (e.kind === "task" && e.before && e.after?.id === task) ||
-      (e.kind === "completion" && (e.before ?? e.after)!.task_id === task) ||
-      (e.kind === "reminder_handle" && (e.before ?? e.after)!.task === task);
-    const done = (now?.count ?? 0) > (was?.count ?? 0) && same(now, this.data.tasks.get(task)?.completions);
-    // What undoing it leaves, in a plugin's hidden folders, is no other change.
-    const left = this.pluginOf(id)?.hidden ?? [];
-    return done && this.effectsOf(id)!.every((e, i) => left.includes(i) || its(e)) ? id : undefined;
-  }
-
-  /** The change this copy knows of that marked a task done as it is now, the last of its being done and reopened
-   * that still counts: undoing reopening it takes that back, as undoing the last time it was done takes that
-   * back, told apart by how often it was done changing with it; changing when it was done changes it with the
-   * one that marked it done then. */
-  doneBy(task: TaskId): MutationId | undefined {
-    const turns: { id: MutationId; was: number | null; now: number | null; counted: boolean }[] = [];
-    for (const id of [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)]) {
-      for (const e of this.effectsOf(id) ?? []) {
-        if (e.kind !== "task" || !e.before || e.after?.id !== task) continue;
-        const [was, now, counted] = [e.before.done_at, e.after.done_at, !same(e.before.completions, e.after.completions)];
-        const top = turns.at(-1);
-        if (was !== null && now !== null) {
-          if (top?.now === was) top.now = now;
-        } else if (was !== now) {
-          if (top && top.was === now && top.now === was && top.counted === counted) turns.pop();
-          else turns.push({ id, was, now, counted });
-        }
-      }
-    }
-    const top = turns.at(-1);
-    return top?.was === null ? top.id : undefined;
+    const ids = [...this.log.keys(), ...(at < 0 ? pending : pending.slice(0, at))];
+    // As undoing leaves them.
+    const unseen = (id: MutationId) => {
+      const by = this.pluginOf(id);
+      return by && by.plugin !== plugin ? by.hidden : [];
+    };
+    return lastDone(ids.map((id) => [id, this.effectsOf(id) ?? []]), t, unseen, record);
   }
 
   /** The change still to be confirmed that made attachment `id` as it is, adding it, bringing it back or
@@ -397,7 +382,8 @@ export class Store {
   }
 
   private context(p: Pending) {
-    return { me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf };
+    return { me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf,
+      lastDone: (t: Task, record: (c: Completion) => Completion | undefined) => this.lastDone(t, p.mutation.id, p.mutation.plugin, record) };
   }
 
   /** Whether a change is to say the day and time it is made: where a due date may count from them

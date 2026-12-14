@@ -67,6 +67,9 @@ struct Expect {
     steps: HashMap<String, Option<(usize, usize)>>,
     /// Each task due by another after it, by name: all of them.
     due_by: Option<HashMap<String, String>>,
+    /// How often a repeating task was done and when last, as shown, by name: `{count, last}` or null.
+    #[serde(default)]
+    completions: HashMap<String, Value>,
     /// `2026-11-12` or `2026-11-12 20:00`.
     next_start: Option<String>,
     agenda: Option<AgendaWant>,
@@ -166,7 +169,12 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     let completions: Vec<Value> = case
         .completions
         .iter()
-        .map(|r| json!({ "task_id": names.id(r["task"].as_str().unwrap()), "due": r["due"], "done": r["done"], "again": r["again"].as_u64().unwrap_or(0) }))
+        .map(|r| {
+            json!({
+                "task_id": names.id(r["task"].as_str().unwrap()), "due": r["due"], "done": r["done"], "again": r["again"].as_u64().unwrap_or(0),
+                "deleted": r["deleted"].as_bool().unwrap_or(false),
+            })
+        })
         .collect();
     let moment = |v: &Value| {
         let (date, time) = v.as_str().unwrap().split_once(' ').unwrap();
@@ -242,6 +250,9 @@ fn board_matches_fixtures() {
         let steps = board.steps();
         for (n, want) in &case.expect.steps {
             assert_eq!(steps.get(&task(&mut names, n).id).copied(), *want, "{c}: steps of {n}");
+        }
+        for (n, want) in &case.expect.completions {
+            assert_eq!(&json!(board.completions_of(task(&mut names, n))), want, "{c}: completions of {n}");
         }
         if let Some(want) = &case.expect.due_by {
             let got: HashMap<String, String> =

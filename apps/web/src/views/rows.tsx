@@ -12,7 +12,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
-import { doneToday, skippable } from "../domain/repeat";
+import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useCommit, useCountdown, useUndo, useView } from "../session";
@@ -131,7 +131,7 @@ export function TaskRow({
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
-  if (t.done_at === null && doneToday(t, isoDate(now))) {
+  if (t.done_at === null && board.doneToday(t, isoDate(now))) {
     meta.push(
       <span key="today" className="m-done-today">
         <Icon of={CheckIcon} size={14} />

@@ -1,10 +1,10 @@
 //! Undoing a change: setting back what it changed, part by part, and leaving what changed since.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use nexttodo_core::model::{
-    Access, AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId,
-    PluginId, Repeat, Role, Share, Tag, Task, TaskId, Updated,
+    Access, AiJob, Attachment, AttachmentId, Change, Completion, Completions, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link,
+    MutationId, PluginId, Repeat, Role, Share, Tag, Task, TaskId, Updated,
 };
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -65,6 +65,16 @@ fn restore_tags(cur: &[Tag], b: &[Tag], a: &[Tag]) -> Vec<Tag> {
 /// How often a task was done before a change and after it.
 type Counted = (Option<Completions>, Option<Completions>);
 
+/// How `effects`, one change, took how often task `id` was done, in order: before each change of it and after.
+fn counted(effects: &[Effect], id: TaskId) -> impl Iterator<Item = Counted> + '_ {
+    effects.iter().filter_map(move |e| match e {
+        Effect::Task(Change::Updated { before, after }) if after.id == id && before.completions != after.completions => {
+            Some((before.completions.clone(), after.completions.clone()))
+        }
+        _ => None,
+    })
+}
+
 /// A change as undoing reads it: its number, all it did, what the user was given of that when only some of
 /// it, its operations, and the plugin that made it.
 type Logged = (i64, String, Option<String>, String, Option<PluginId>, Option<String>);
@@ -74,14 +84,53 @@ type Logged = (i64, String, Option<String>, String, Option<PluginId>, Option<Str
 /// it that still counted, or counted itself (docs/design/history.md).
 fn still_last<T: PartialEq>(before: &T, after: &T, later: Vec<(T, T)>) -> bool {
     let changes: Vec<(&T, &T)> = std::iter::once((before, after)).chain(later.iter().map(|(b, a)| (b, a))).collect();
+    still_counting(&changes) == [0]
+}
+
+/// Which of `changes`, in order, still count: those no change after took back. As `stillCounting` in
+/// apps/web/src/domain/apply.ts.
+/// Of `seen`, the change that marked task `task` done as it is now, as `doneBy` in apps/web/src/domain/apply.ts finds
+/// it.
+fn done_by(seen: &[Vec<Effect>], task: TaskId) -> Option<usize> {
+    struct Turn {
+        at: usize,
+        was: Option<i64>,
+        now: Option<i64>,
+        counted: bool,
+    }
+    let mut turns: Vec<Turn> = Vec::new();
+    for (at, effects) in seen.iter().enumerate() {
+        for e in effects {
+            let Effect::Task(Change::Updated { before, after }) = e else { continue };
+            if after.id != task {
+                continue;
+            }
+            let (was, now, counted) = (before.done_at, after.done_at, before.completions != after.completions);
+            if was.is_some() && now.is_some() {
+                if let Some(top) = turns.last_mut().filter(|t| t.now == was) {
+                    top.now = now;
+                }
+            } else if was != now {
+                if turns.last().is_some_and(|t| t.was == now && t.now == was && t.counted == counted) {
+                    turns.pop();
+                } else {
+                    turns.push(Turn { at, was, now, counted });
+                }
+            }
+        }
+    }
+    turns.last().filter(|t| t.was.is_none()).map(|t| t.at)
+}
+
+fn still_counting<T: PartialEq>(changes: &[(T, T)]) -> Vec<usize> {
     let mut counting: Vec<usize> = Vec::new();
     for (i, (b, a)) in changes.iter().enumerate() {
         match counting.last() {
-            Some(&top) if changes[top] == (*a, *b) => _ = counting.pop(),
+            Some(&top) if changes[top].0 == *a && changes[top].1 == *b => _ = counting.pop(),
             _ => counting.push(i),
         }
     }
-    counting == [0]
+    counting
 }
 
 macro_rules! restore {
@@ -113,24 +162,82 @@ impl Cx<'_> {
         Ok(if gone { Folder { plugin: None, ..f } } else { f })
     }
 
+    /// The change whose undoing takes back the last time task `task` was done, as `lastDone` in
+    /// apps/web/src/domain/apply.ts finds it (docs/ui/dialogs.md).
+    pub(super) fn completed_at(&self, task: &Task) -> Result<Option<MutationId>, ApiError> {
+        if if task.done_at.is_none() { task.due.as_ref().and_then(|d| d.repeat.as_ref()).is_none() } else { task.dropped } {
+            return Ok(None);
+        }
+        let mut rows = self.c.prepare(
+            "SELECT m.id, m.effects, d.effects, m.plugin, m.hidden FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
+             WHERE m.effects LIKE ?1 ORDER BY m.seq",
+        )?;
+        let logged = rows
+            .query_map(params![format!("%{}%", task.id), self.user], |r| {
+                Ok((
+                    r.get::<_, MutationId>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<PluginId>>(3)?,
+                    r.get(4)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<(MutationId, String, Option<String>, Option<PluginId>, Option<String>)>>>()?;
+        let mut seen = Vec::new();
+        let mut changes: Vec<(usize, Counted)> = Vec::new();
+        for (i, (_, all, own, _, _)) in logged.iter().enumerate() {
+            let effects: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(all))?;
+            changes.extend(counted(&effects, task.id).map(|c| (i, c)));
+            seen.push(effects);
+        }
+        let pairs: Vec<Counted> = changes.iter().map(|(_, c)| c.clone()).collect();
+        let Some(&last) = still_counting(&pairs).last() else { return Ok(None) };
+        let (i, (was, now)) = &changes[last];
+        let count = |c: &Option<Completions>| c.as_ref().map_or(0, |c| c.count.get());
+        let done = count(now) > count(was) && *now == task.completions;
+        let (id, all, own, plugin, hidden) = &logged[*i];
+        // What undoing it leaves, in a plugin's hidden folders, is no other change.
+        // As undoing it leaves them.
+        let left = if plugin.is_some() && *plugin != self.plugin {
+            super::hidden_seen(&seen[*i], own.as_ref().map(|_| all.clone()), hidden.clone())?
+        } else {
+            Vec::new()
+        };
+        let its = |e: &Effect| match e {
+            Effect::Task(Change::Updated { after, .. }) => after.id == task.id,
+            Effect::Completion(Link::Added(r) | Link::Removed(r)) => r.task_id == task.id,
+            Effect::ReminderHandle(Change::Created(h) | Change::Deleted(h) | Change::Updated { before: h, .. }) => h.task == task.id,
+            _ => false,
+        };
+        let alone = seen[*i].iter().enumerate().all(|(n, e)| left.contains(&n) || its(e));
+        // The records it left as it left them: else undoing it fails.
+        let mut left: BTreeMap<(&Date, u32), Option<&Completion>> = BTreeMap::new();
+        for e in &seen[*i] {
+            match e {
+                Effect::Completion(Link::Added(r)) if r.task_id == task.id => left.insert((&r.due, r.again), Some(r)),
+                Effect::Completion(Link::Removed(r)) if r.task_id == task.id => left.insert((&r.due, r.again), None),
+                _ => None,
+            };
+        }
+        let mut kept = true;
+        for r in left.into_values().flatten() {
+            kept &= store::load_completion(self.c, r.task_id, &r.due, r.again)?.as_ref() == Some(r);
+        }
+        Ok((done && alone && kept && (task.done_at.is_none() || done_by(&seen, task.id) == Some(*i))).then_some(*id))
+    }
+
     /// How often task `id` was done, as each change since changed it, in order, up to this one so far:
     /// `rest`, what came after in the mutation numbered `seq`, then the mutations after it.
     fn completions_since(&self, seq: i64, id: TaskId, rest: &[Effect]) -> Result<Vec<Counted>, ApiError> {
         let mut since = self.c.prepare("SELECT effects FROM mutations WHERE seq > ?1 AND effects LIKE ?2 ORDER BY seq")?;
-        let mut effects = rest.to_vec();
+        let mut changes: Vec<Counted> = counted(rest, id).collect();
         for logged in since.query_map(params![seq, format!("%{id}%")], |r| r.get::<_, String>(0))? {
-            effects.extend(serde_json::from_str::<Vec<Effect>>(&logged?)?);
+            let effects: Vec<Effect> = serde_json::from_str(&logged?)?;
+            changes.extend(counted(&effects, id));
         }
-        effects.extend(self.done.seen.iter().map(|s| s.effect.clone()));
-        Ok(effects
-            .into_iter()
-            .filter_map(|e| match e {
-                Effect::Task(Change::Updated { before, after }) if after.id == id && before.completions != after.completions => {
-                    Some((before.completions, after.completions))
-                }
-                _ => None,
-            })
-            .collect())
+        let done: Vec<Effect> = self.done.seen.iter().map(|s| s.effect.clone()).collect();
+        changes.extend(counted(&done, id));
+        Ok(changes)
     }
 
     /// Restores what a mutation changed, newest change first. Entities that were removed come back
@@ -245,6 +352,14 @@ impl Cx<'_> {
             })
             .collect();
         let edited: HashSet<_> = seen.windows(2).filter_map(|e| Effect::completion_edit(&e[0], &e[1]).map(|(r, _)| r.task_id)).collect();
+        // Made by it, a task goes with its records: whatever they are now.
+        let made_tasks: HashSet<TaskId> = seen
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Task(Change::Created(t)) => Some(t.id),
+                _ => None,
+            })
+            .collect();
         let mut skip = None;
         for (i, effect) in seen.iter().cloned().enumerate().rev() {
             if skip == Some(i) || unseen.contains(&i) {
@@ -373,7 +488,7 @@ impl Cx<'_> {
                         && let Some((t, owner)) = self.visible_task(r.task_id)?
                     {
                         let space = self.space(&owner, t.folder_id)?;
-                        if replaced.is_some() && cur != r {
+                        if !made_tasks.contains(&r.task_id) && cur != r {
                             return Err(ApiError::conflict(tr!("该完成记录此后又被修改，请先撤销之后的改动")));
                         }
                         self.delete_completion(cur, &space)?;

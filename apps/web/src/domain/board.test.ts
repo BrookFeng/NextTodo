@@ -26,7 +26,7 @@ interface Case {
   /** How the root lists its tasks. */
   root_sort?: SortBy;
   /** The times repeating tasks were done, the task by name. */
-  completions?: { task: string; due: string; done: string; again?: number }[];
+  completions?: { task: string; due: string; done: string; again?: number; deleted?: boolean }[];
   handles?: { task: string; at: string; until?: string }[];
   expect: {
     status?: Record<string, string>;
@@ -42,6 +42,8 @@ interface Case {
     steps?: Record<string, [number, number] | null>;
     /** Each task due by another after it, by name: all of them. */
     due_by?: Record<string, string>;
+    /** How often a repeating task was done and when last, as shown, by name: `{count, last}` or null. */
+    completions?: Record<string, Task["completions"] | null>;
     /** `2026-11-12` or `2026-11-12 20:00`. */
     next_start?: string;
     /** From today unless `from` says; by day, a time a repeating task is due later marked `+`; what has
@@ -113,7 +115,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const dependencies = c.deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 }));
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
-  const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
+  const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0, ...(r.deleted && { deleted: true }) }));
   const moment = (s: string) => new Date(s.replace(" ", "T")).getTime();
   const handles = (c.handles ?? []).map((h) => ({ task: id(h.task), at: moment(h.at), ...(h.until && { until: moment(h.until) }) }));
   return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, devices: [], plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: handles };
@@ -148,6 +150,9 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     expect(titles(board.next())).toEqual(c.expect.next ?? []);
     const start = board.nextStart();
     expect(start && [start.date, start.time].filter(Boolean).join(" "), "next start").toEqual(c.expect.next_start ?? null);
+  });
+  test.runIf(c.expect.completions)("completions", () => {
+    for (const [n, want] of Object.entries(c.expect.completions!)) expect(board.completionsOf(task(n)) ?? null, n).toEqual(want);
   });
   test.runIf(c.expect.due_by)("due by", () => {
     expect(Object.fromEntries([...board.dueBy()].map(([id, s]) => [board.task(id)!.title, s.title]))).toEqual(c.expect.due_by);

@@ -108,7 +108,8 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, true), false);
   for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, false) : () => "", true);
   const where = t.folder_id ? board.place(t.folder_id) : "";
-  const times = due?.repeat && t.completions ? tr("已完成 {{count}} 次", { count: t.completions.count }) : "";
+  const done = due?.repeat && board.completionsOf(t);
+  const times = done ? tr("已完成 {{count}} 次", { count: done.count }) : "";
   const note = telling === "described" ? noteOf(t.description) : undefined;
   return [...moments].map(([ms, { says: when, own }]) => {
     const at = new Date(ms);

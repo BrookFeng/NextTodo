@@ -39,7 +39,7 @@ impl Effect {
     pub fn completion_edit<'a>(before: &'a Self, after: &'a Self) -> Option<(&'a Completion, &'a Completion)> {
         match (before, after) {
             (Self::Completion(Link::Removed(b)), Self::Completion(Link::Added(a)))
-                if b.task_id == a.task_id && b.due == a.due && b.again == a.again && b.done != a.done =>
+                if b.task_id == a.task_id && b.due == a.due && b.again == a.again && (b.done != a.done || b.deleted != a.deleted) =>
             {
                 Some((b, a))
             }

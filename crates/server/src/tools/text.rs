@@ -491,6 +491,7 @@ pub fn task_view(b: &Board, t: &Task) -> Value {
     if let Some(at) = t.done_at {
         v["done_at"] = at.into();
     }
+    // As the task has it, which the apps tell the time by (`occurrence`), deleted records counted.
     if let Some(c) = &t.completions {
         v["completions"] = json!(c);
     }
