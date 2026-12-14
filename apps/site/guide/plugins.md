@@ -4,7 +4,15 @@
 
 一个插件是一个公开的 GitHub 仓库，每个版本是一个 Release，附件 `plugin.zip` 中是 `plugin.json` 和它用到的页面、图标、截图和介绍。用户在“添加插件”中填写仓库地址即可安装，此后每天自动更新，见[使用插件](./using-plugins)。
 
-用 Claude Code、Codex 等 agent 写插件时，把这一页的网址交给它：写插件要知道的都在这一页，完整的类型在 `@nexttodo/plugin` 里。模板里的 `AGENTS.md` 也会让它先读这一页；`nexttodo skill install` 为它装上写插件的 skill，命令行的安装见[接入 agent](./agent)。
+## 用 AI 写插件
+
+不会写代码也能做插件，用能改电脑上文件的 AI 工具，如 Claude Code、Codex：
+
+1. 把这一页的网址交给它，说清想要什么，比如“做一个记录每天喝水的面板”。写插件要知道的都在这一页，完整的类型在 `@nexttodo/plugin` 里。
+2. 让它打包（`npm run build`），在“设置 → 插件 → 添加插件 → 从文件安装”里选打出的 `dist/plugin.zip` 试用。不满意就告诉它哪里要改，改完再打包、安装。
+3. 想分享给别人，让它按[发布](#发布)发到 GitHub，再给社区插件列表提 PR，即请列表的仓库收下你加的一项。收下后，别人在“添加插件”里就能找到。
+
+模板里的 `AGENTS.md` 会让它先读这一页；`nexttodo skill install` 为它装上写插件的 skill，命令行的安装见[接入 agent](./agent)。
 
 ## 五分钟上手
 

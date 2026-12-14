@@ -4,7 +4,15 @@ Plugins add pages, folder views, panels, menu items, task badges, a settings pag
 
 A plugin is a public GitHub repository, and each version is a release whose `plugin.zip` holds `plugin.json` with the pages, icon, screenshots and description it names. People install it by entering the repository in Add plugin, and it updates by itself every day: see [Use plugins](./using-plugins).
 
-To write a plugin with an agent such as Claude Code or Codex, give it the address of this page: all it needs to know is here, and the full types are in `@nexttodo/plugin`. The template's `AGENTS.md` also has it read this page first; `nexttodo skill install` gives it the skill for writing plugins, and [Connect agents](./agent) installs the command line.
+## Write a plugin with AI
+
+You can make a plugin without writing code, with an AI tool that edits files on your computer, such as Claude Code or Codex:
+
+1. Give it the address of this page and say what you want, such as "a panel to keep track of the water I drink each day". All it needs to know is here, and the full types are in `@nexttodo/plugin`.
+2. Have it build the plugin (`npm run build`), then choose the `dist/plugin.zip` it makes in Settings → Plugins → Add plugin → Install from file to try it. Tell it what to change if you want something different, then build and install again.
+3. To share it, have it publish the plugin on GitHub as in [Publishing](#publishing), then open a pull request to the community list: a request for the list's repository to take the entry you added. Once it is merged, others find your plugin under Add plugin.
+
+The template's `AGENTS.md` has it read this page first; `nexttodo skill install` gives it the skill for writing plugins, and [Connect agents](./agent) installs the command line.
 
 ## Five minutes to your first plugin
 

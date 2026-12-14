@@ -1,6 +1,6 @@
 # Use plugins
 
-Plugins add features to NextTodo, such as a Pomodoro timer or habits. A plugin and the data it keeps sync to all your devices, and you choose which devices it is on.
+Plugins add features to NextTodo, such as a Pomodoro timer or habits. Plugins are installed on your account: install one on a device and all your devices have it, along with the data it keeps. You choose which devices it is on.
 
 Built-in features such as the calendar, the Chinese calendar, holidays, countdowns and AI are plugins too, turned on and off in Settings → Plugins.
 
