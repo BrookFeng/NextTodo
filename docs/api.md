@@ -208,7 +208,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 改动
 
-`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins.md#插件的数据) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins.md#插件的文件夹)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。
+`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins.md#插件的数据) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins.md#插件的文件夹)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。可选的 `run` 是插件给 agent 的[动作](design/plugins.md#agent-和插件)运行时做的改动的运行 ID（同步协议的 `run` 消息的 `id`），由 App 填，要和 `plugin` 一起：来源写成插件和让它运行的令牌。运行不是这个用户的、这个插件的，或者已经结束（设备回答过）的，返回 409。
 
 ```json
 { "id": "<uuidv7>", "today": "2026-11-24", "time": "23:30", "ops": [
@@ -321,6 +321,9 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式同 `POST /mutations` |
 | 服务端 → 客户端 | `{type: "ack", id, seq}` | 改动已生效，`seq` 是它的序号（重复提交时是第一次生效时的序号） |
 | 服务端 → 客户端 | `{type: "reject", id, code, message, details?}` | 改动本身不成立（格式不对、冲突、事项不存在、只读令牌等），客户端撤回它的本地效果，不再重发。`file_missing` 例外：附件的文件不在服务器上，客户端重新上传后再发同一个改动，见[网页端](web.md#附件) |
+| 客户端 → 服务端 | `{type: "runs", plugins}` | 这台设备现在能运行哪些插件给 agent 的[动作](design/plugins.md#agent-和插件)：插件启用着、后台载入了、没锁定的，它们的 ID；有了才发，变了再发，不发等于没有。只有登录的会话能发 |
+| 服务端 → 客户端 | `{type: "run", id, plugin, action, args, agent}` | 运行插件 `plugin` 的动作 `action`，参数 `args`；`id` 是这次运行的 ID；经 API 令牌运行的带 `agent`，是令牌名。只发给说过能运行这个插件的连接 |
+| 客户端 → 服务端 | `{type: "ran", id, result}` 或 `{type: "ran", id, error: {code, message}}` | 动作的结果，或它抛出的错误；`result` 最多 100 KB。在这次运行做的改动之后发：回答以后，运行就结束了 |
 | 服务端 → 客户端 | `{type: "error", code, message}` | 认证失败、消息无法识别或服务端出错（`internal`），随后服务端关闭连接。提交改动时会话已失效或服务端出错，也是这样而不是 `reject`：错不在改动，客户端留着它，重新登录或重连后再发 |
 
 - 每次 `mutate` 和每次推送前都重新检查令牌：令牌删除、会话退出或改密码登出其他设备后，已有的连接马上收到 `unauthenticated` 错误并关闭，不再收到数据；只读令牌的提交被拒绝。

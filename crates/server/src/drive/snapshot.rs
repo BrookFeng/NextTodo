@@ -120,6 +120,7 @@ const TABLES: &[(&str, Kept)] = &[
     ("channels", Kept::Own),
     ("deliveries", Kept::Own),
     ("invites", Kept::Own),
+    ("plugin_runs", Kept::Own),
     ("pushed", Kept::Own),
     ("sync_runs", Kept::Own),
     ("sync_state", Kept::Own),

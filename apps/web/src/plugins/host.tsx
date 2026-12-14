@@ -16,6 +16,7 @@ import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
+import type { RunId } from "../api/types/RunId";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS, Rejected } from "../domain/apply";
 import { Board } from "../domain/board";
@@ -47,6 +48,7 @@ import { type Served, devFile, useServed } from "./dev";
 import { canNotify } from "./here";
 import { MOST, cancel, schedule } from "./notices";
 import { running } from "./safety";
+import { type FrameRan, serve } from "./actions";
 
 /** Where in a plugin a frame shows: the place, and the id in plugin.json of its page, view, panel or
  * menu item. */
@@ -231,6 +233,14 @@ const wrote = (plugin: string) =>
 
 /** How far ahead a notification can be scheduled; one before now is sent now. */
 const AHEAD_MS = 30 * 24 * 3600_000;
+/** How long the server's agent waits for an action's run (runs::WAIT). */
+const RUN_MS = 30_000;
+
+/** A run of an action for an agent, and whether the action may change things. */
+interface Run {
+  id: RunId;
+  changes: boolean;
+}
 
 const CODES: readonly string[] = ["forbidden", "invalid", "not_found", "conflict"] satisfies ErrorCode[];
 
@@ -257,10 +267,13 @@ interface Shown {
  * builds the plugin, calls under way going with the frame they came from. */
 export function PluginFrame(p: Shown & { onError(message: string): void }) {
   const served = useServed(p.plugin);
-  return <Frame key={served && `${served.address} ${served.version}`} {...p} served={served} />;
+  // Loaded anew, what it asked for going with it, as an action for an agent takes too long in it: it may still be
+  // changing things.
+  const [loads, setLoads] = useState(0);
+  return <Frame key={`${served?.address} ${served?.version} ${loads}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & { onError(message: string): void; served?: Served }) {
+function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
   const [going] = useState(session.goingAsNow);
@@ -311,10 +324,17 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
     return () => void (live = false);
   }, [k.file, at.place, at.id]);
 
-  const commit = (ops: Op[], signal: AbortSignal, by?: PluginId) => {
+  // The run of an action for an agent going on in the background: what the plugin asks for meanwhile is in it, its
+  // changes made in it, and one that changes nothing changes nothing (docs/design/plugins.md#agent-和插件).
+  const inRun = useRef<Run | null>(null);
+  const writing = (run: Run | null) => {
+    if (run && !run.changes) throw new Refused("forbidden", tr("只读的动作运行时不能修改数据"));
+  };
+  // In the run still going: one asked for in it and made once it is over, its result in, is not.
+  const commit = (ops: Op[], signal: AbortSignal, by?: PluginId, run?: Run | null) => {
     if (signal.aborted) throw signal.reason;
     try {
-      return store.commit(ops, by);
+      return store.commit(ops, by, run && run === inRun.current ? run.id : undefined);
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
       throw new Refused(CODES.includes(e.code) ? (e.code as ErrorCode) : "invalid", e.message);
@@ -323,6 +343,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   // The data as it is when asked, a change just taken in from another page with it (events.ts).
   const kept = () => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id);
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
+    const run = inRun.current;
     switch (call) {
       case "data": {
         const { all, board } = store.getView();
@@ -341,13 +362,14 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         return data;
       }
       case "apply": {
+        writing(run);
         await wrote(plugin.id);
         const read = await readOps(args[0]);
         if (!read.ok) throw new Refused(read.code, read.message);
         const was = store.getView();
         if (!may("write") && !onlyOwn(read.ops, was.all, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
         if (!read.ops.length) return;
-        const { id, effects } = commit(read.ops, signal, plugin.id);
+        const { id, effects } = commit(read.ops, signal, plugin.id, run);
         // What the user sees go, not what goes in the plugin's hidden folders.
         const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id)).length;
         if (deleted) snack({ text: tr("{{actor}} 删除了 {{count}} 项", { actor: tr("插件“{{name}}”", { name: said(m.name) }), count: deleted }), action: tr("撤销"), onAction: () => undo(id) });
@@ -362,6 +384,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const value = call === "storage.set" ? args[1] : null;
         if (value === undefined || !json(value)) throw new Refused("invalid", tr("值应为 JSON"));
         if (call === "storage.set" && value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
+        writing(run);
         await wrote(plugin.id);
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal);
       }
@@ -373,6 +396,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const ops: Op[] = Object.entries(given).map(([task, b]) => ({ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task, badge: badge(b) }));
         if (ops.length > MAX_OPS) throw new Refused("invalid", tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
         if (!ops.length) return;
+        writing(run);
         await wrote(plugin.id);
         return void commit(ops, signal);
       }
@@ -380,6 +404,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       case "notify.cancel": {
         if (!may("notify")) throw new Refused("forbidden", tr("插件无发送通知的权限"));
         if (!canNotify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
+        writing(run);
         if (call === "notify.cancel") {
           const id = text(args[0], 64);
           await wrote(plugin.id);
@@ -457,10 +482,62 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   });
 
   const send = (m: ToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
+  const [ready, setReady] = useState(false);
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
     send({ nt: "look", look: look() });
+    setReady(true);
   });
+  // The background, loaded, runs the plugin's actions for agents, one at a time. One that takes too long has the
+  // frame loaded anew; those still waiting then, and as the frame goes, are answered at once, and none are run in it
+  // after.
+  const runs = useRef({ next: 0, answering: new Map<number, (r: FrameRan) => void>() });
+  const stuck = useEffectEvent(() => onStuck());
+  const acts = at.place === "background" && !!m.agent?.actions.length;
+  const [actions] = useState(() => m.agent?.actions ?? []);
+  useEffect(() => {
+    if (!acts || !ready) return;
+    const { answering } = runs.current;
+    let [last, over] = [Promise.resolve(), false];
+    const unserve = serve({
+      plugin: plugin.id,
+      actions,
+      run(action, args, id) {
+        const done = last.then(
+          () =>
+            new Promise<FrameRan>((resolve) => {
+              if (over) return resolve({ error: tr("插件的后台停止了运行") });
+              const n = runs.current.next++;
+              const run = { id, changes: action.changes ?? true };
+              inRun.current = run;
+              const answered = (r: FrameRan) => {
+                clearTimeout(timer);
+                answering.delete(n);
+                if (inRun.current === run) inRun.current = null;
+                resolve(r);
+              };
+              // The server's agent waits no longer.
+              const timer = setTimeout(() => {
+                answered({ error: tr("插件没有在 30 秒内回答") });
+                end();
+                stuck();
+              }, RUN_MS);
+              answering.set(n, answered);
+              send({ nt: "run", id: n, action: action.id, args });
+            }),
+        );
+        last = done.then(() => undefined);
+        return done;
+      },
+    });
+    const end = () => {
+      if (over) return;
+      over = true;
+      unserve();
+      for (const answered of answering.values()) answered({ error: tr("插件的后台停止了运行") });
+    };
+    return end;
+  }, [acts, ready, plugin.id, actions]);
   useEffect(() => {
     // Ends as the frame goes: what it asked for and is still waited on, a lock or a confirmation, does nothing
     // then.
@@ -474,6 +551,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       if (m?.nt === "active") return "userActivation" in navigator && navigator.userActivation.isActive && input();
       if (m?.nt === "height") return Number.isFinite(m.px) && setTall(Math.max(0, m.px));
       if (m?.nt === "ready") return started();
+      if (m?.nt === "ran") return runs.current.answering.get(m.id)?.(m);
       if (m?.nt !== "call" || typeof m.id !== "number") return;
       answer(String(m.call), Array.isArray(m.args) ? m.args : [], gone.signal).then(
         (ok) => send({ nt: "reply", id: m.id, ok }),

@@ -59,10 +59,8 @@ pub enum Command {
     Rollback(RollbackArgs),
     #[command(about = tr!("删除安装的插件"))]
     Uninstall(UninstallArgs),
-    #[command(name = "plugin-data", about = tr!("插件保存的数据：每个键及其 JSON 值"))]
-    PluginData(PluginDataArgs),
-    #[command(name = "plugin-set", about = tr!("写入插件的数据：每个键对应一个 JSON 值，null 表示删除该键"))]
-    PluginSet(PluginSetArgs),
+    #[command(name = "plugin-run", about = tr!("运行插件给 agent 的动作，等它的结果"))]
+    PluginRun(PluginRunArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
     #[command(about = tr!("跟着账号的设置：不指定选项时列出，指定时修改指定项，各设备随之变化"))]
@@ -675,19 +673,13 @@ pub struct UninstallArgs {
 }
 
 #[derive(Args)]
-pub struct PluginDataArgs {
+pub struct PluginRunArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
-}
-
-#[derive(Args)]
-pub struct PluginSetArgs {
-    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
-    pub plugin: String,
-    #[arg(help = tr!("键"))]
-    pub key: String,
-    #[arg(help = tr!("JSON 值，如 3、\"文字\"、{\"a\":1}；null 表示删除该键"))]
-    pub value: String,
+    #[arg(help = tr!("动作的 ID，见 nexttodo plugins"))]
+    pub action: String,
+    #[arg(help = tr!("动作的参数，JSON 对象，如 {\"habit\":\"跑步\"}；没有参数的不给"))]
+    pub args: Option<String>,
 }
 
 #[derive(Args)]

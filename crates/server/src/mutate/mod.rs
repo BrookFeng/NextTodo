@@ -59,9 +59,18 @@ pub struct Recorded {
     pub to: Vec<String>,
 }
 
+/// The agent, if any, whose run of an action of the plugin's mutation `m` was made in: a run not over yet
+/// (docs/design/plugins.md#agent-和插件).
+pub(crate) fn run_agent(c: &Connection, user: &str, m: &Mutation) -> Result<Option<String>, ApiError> {
+    match (&m.plugin, m.run) {
+        (Some(plugin), Some(run)) => crate::runs::agent_of(c, user, plugin, run),
+        _ => Ok(None),
+    }
+}
+
 /// Who makes mutation `m`: `actor`, for the plugin that says it made it, which only the app runs and only
-/// once installed.
-pub(crate) fn maker<'a>(c: &Connection, actor: &Actor<'a>, m: &'a Mutation) -> Result<Actor<'a>, ApiError> {
+/// once installed; via `agent`, the run's, made in one.
+pub(crate) fn maker<'a>(c: &Connection, actor: &Actor<'a>, m: &'a Mutation, agent: Option<&'a str>) -> Result<Actor<'a>, ApiError> {
     if let Some(p) = &m.plugin {
         if actor.via.is_some() {
             return Err(ApiError::forbidden(tr!("API 令牌不能代插件改动")));
@@ -70,7 +79,7 @@ pub(crate) fn maker<'a>(c: &Connection, actor: &Actor<'a>, m: &'a Mutation) -> R
             return Err(ApiError::forbidden(tr!("插件“{{plugin}}”没有安装", plugin = p.as_str())));
         }
     }
-    Ok(Actor { plugin: m.plugin.as_ref(), ..*actor })
+    Ok(Actor { plugin: m.plugin.as_ref(), via: agent.or(actor.via), ..*actor })
 }
 
 pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Result<(Applied, Vec<String>), ApiError> {
@@ -78,7 +87,8 @@ pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Re
     if let Some(applied) = earlier(&tx, actor, m.id)? {
         return Ok((applied, Vec::new()));
     }
-    let actor = &maker(&tx, actor, m)?;
+    let agent = run_agent(&tx, actor.user, m)?;
+    let actor = &maker(&tx, actor, m, agent.as_deref())?;
     let done = run(&tx, actor, &m.ops, now, &local(m, now))?;
     let recorded = record(&tx, actor, m.id, &m.ops, &done, now)?;
     tx.commit()?;

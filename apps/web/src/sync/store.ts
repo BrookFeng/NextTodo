@@ -13,6 +13,7 @@ import type { Op } from "../api/types/Op";
 import type { Device } from "../api/types/Device";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
+import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { TaskId } from "../api/types/TaskId";
@@ -85,6 +86,8 @@ export class Store {
   private localHidden = new Map<MutationId, number[]>();
   /** Changes made here that are not saved yet, and so not sent. */
   private readonly saving = new Set<MutationId>();
+  /** The changes made in runs of plugins' actions not settled yet, by run. */
+  private readonly inRuns = new Map<RunId, MutationId[]>();
   /** Changes handed to `send` since the connection last caught up. */
   private released = new Set<MutationId>();
   /** The last save asked for: saves are written in turn, so this one is the last to be. */
@@ -190,10 +193,12 @@ export class Store {
   };
 
   /** Makes a change here at once and queues it for the server. Throws `Rejected` when it cannot
-   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`. */
-  commit(ops: Op[], plugin?: PluginId): { id: MutationId; effects: Effect[] } {
+   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`; in `run`, running its action for an
+   * agent. */
+  commit(ops: Op[], plugin?: PluginId, run?: RunId): { id: MutationId; effects: Effect[] } {
     const now = new Date();
-    const pending = { mutation: { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }) }, at: now.getTime() };
+    const made = { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }), ...(plugin && run && { run }) };
+    const pending = { mutation: made, at: now.getTime() };
     const effects = apply(copy(this.data), ops, this.context(pending));
     this.outbox.push(pending);
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,
@@ -204,7 +209,24 @@ export class Store {
       this.saving.delete(id);
       this.flush();
     });
+    if (plugin && run) this.inRuns.set(run, [...(this.inRuns.get(run) ?? []), id]);
     return { id, effects };
+  }
+
+  /** Once the changes made here in run `run` stand with the server: whether it took them all. */
+  settled(run: RunId): Promise<boolean> {
+    const made = this.inRuns.get(run) ?? [];
+    this.inRuns.delete(run);
+    return new Promise((resolve) => {
+      const check = () => {
+        const stand = made.map((id) => this.standing(id));
+        if (stand.includes("waiting")) return;
+        off();
+        resolve(!stand.includes("turned down"));
+      };
+      const off = this.subscribe(check);
+      check();
+    });
   }
 
   /** Takes in changes made on this device without the page, by the Android widget and reminders, or by

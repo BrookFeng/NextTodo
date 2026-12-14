@@ -902,6 +902,8 @@ pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &
 /// Deletes plugin `p`: the files of its packages are unused from `now` on.
 pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin, now: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, p.id])?;
+    // What agents asked of it goes too: none of it runs when it comes back.
+    c.execute("DELETE FROM plugin_runs WHERE owner_id = ?1 AND plugin_id = ?2", params![owner, p.id])?;
     plugin_files(Some(p)).into_iter().try_for_each(|f| unused(c, f, now))
 }
 

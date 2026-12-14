@@ -24,6 +24,17 @@ function call<T>(name: Call, ...args: unknown[]): Promise<T> {
 }
 
 const listeners = new Map<keyof Events, Set<(value: never) => void>>();
+const handlers = new Map<string, (args: never) => unknown>();
+
+async function run(id: number, action: string, args: unknown) {
+  const handler = handlers.get(action);
+  if (!handler) return send({ nt: "ran", id, unhandled: true });
+  try {
+    send({ nt: "ran", id, ok: (await handler(args as never)) ?? null });
+  } catch (e) {
+    send({ nt: "ran", id, error: e instanceof Error ? e.message : String(e) });
+  }
+}
 
 addEventListener("message", (e) => {
   if (e.source !== parent) return;
@@ -36,6 +47,7 @@ addEventListener("message", (e) => {
     return;
   }
   if (m.nt === "look") return look(m.look);
+  if (m.nt === "run") return void run(m.id, m.action, m.args);
   if (m.event === "context") Object.assign(nt, { context: m.value });
   const { event, value } = m;
   for (const listener of listeners.get(event) ?? []) (listener as (value: unknown) => void)(value);
@@ -81,6 +93,9 @@ const nt: Nt = {
     },
     openUrl: (url) => call("ui.openUrl", url),
     close: () => call("ui.close"),
+  },
+  actions: {
+    handle: (id, handler) => void handlers.set(id, handler),
   },
   format: {
     date: (date) => call("format.date", date),

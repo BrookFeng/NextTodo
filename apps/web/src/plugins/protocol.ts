@@ -37,12 +37,19 @@ export type FromFrame =
   /** How tall what it shows is, for a panel to fit it. */
   | { nt: "height"; px: number }
   /** Thrown and not caught. */
-  | { nt: "error"; message: string };
+  | { nt: "error"; message: string }
+  /** What the handler of the action of `run` gave, or threw; or, `unhandled`, none handles it. */
+  | { nt: "ran"; id: number; ok: unknown }
+  | { nt: "ran"; id: number; error: string }
+  | { nt: "ran"; id: number; unhandled: true };
 
 export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
   | { nt: "reply"; id: number; error: { code: ErrorCode; message: string } }
   | { nt: "look"; look: Look }
+  /** Run an action for an agent, in the background (docs/design/plugins.md#agent-和插件): checked against its
+   * `params` already. */
+  | { nt: "run"; id: number; action: string; args: unknown }
   | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E] } }[keyof Events];
 
 /** How NextTodo looks now, for the frame to look the same: dark or light, and the public theme variables'

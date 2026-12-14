@@ -4,6 +4,16 @@
   "description": "A plugin's `plugin.json`.",
   "type": "object",
   "properties": {
+    "agent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Agent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "api": {
       "$ref": "#/$defs/ApiVersion"
     },
@@ -143,6 +153,66 @@
     "screens"
   ],
   "$defs": {
+    "Action": {
+      "type": "object",
+      "properties": {
+        "changes": {
+          "description": "Whether it may change anything; one that may not, read-only tokens run too.",
+          "type": "boolean"
+        },
+        "description": {
+          "$ref": "#/$defs/Localized"
+        },
+        "id": {
+          "$ref": "#/$defs/ActionId"
+        },
+        "params": {
+          "description": "The JSON Schema of its arguments, an object.",
+          "type": "object",
+          "additionalProperties": true
+        },
+        "queue": {
+          "description": "Whether it waits, when no device can run it, until one can.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "description",
+        "params"
+      ]
+    },
+    "ActionId": {
+      "type": "string",
+      "format": "ActionId"
+    },
+    "Agent": {
+      "description": "What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).",
+      "type": "object",
+      "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Localized"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Action"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "actions"
+      ]
+    },
     "ApiVersion": {
       "type": "string",
       "format": "ApiVersion"

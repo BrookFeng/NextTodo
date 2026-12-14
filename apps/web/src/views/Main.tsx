@@ -306,11 +306,12 @@ function addedIn(board: Board, folders: (FolderId | null)[]): string {
 }
 
 /** What a change was made through, as History says it: the token, or the plugin, `插件“番茄钟”`, named as
- * the user's own of the same ID is, else by the ID. */
+ * the user's own of the same ID is, else by the ID; running its action for an agent, `插件“番茄钟”（Claude Code）`. */
 function through(entry: LogEntry, board: Board): string | null {
   if (!entry.plugin) return entry.actor;
   const k = board.snapshot.plugins.find((p) => p.id === entry.plugin)?.package;
-  return tr("插件“{{name}}”", { name: k ? installedName(k.manifest) : entry.plugin });
+  const plugin = tr("插件“{{name}}”", { name: k ? installedName(k.manifest) : entry.plugin });
+  return entry.actor ? tr("{{plugin}}（{{agent}}）", { plugin, agent: actorName(entry.actor) }) : plugin;
 }
 
 /** `Claude Code 在“求职”中添加了 4 项`, of a change the user made `through`. */

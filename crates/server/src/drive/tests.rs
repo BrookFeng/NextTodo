@@ -219,7 +219,7 @@ impl Device {
     /// Queues a change of `ops`.
     fn change(&self, ops: serde_json::Value, deadline: Option<Duration>) -> impl Future<Output = Result<Applied, ApiError>> + use<> {
         let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
-        self.drive().mutate(self.maker(), m, deadline.map(|d| Instant::now() + d))
+        self.drive().mutate(self.maker(), m, None, deadline.map(|d| Instant::now() + d))
     }
 
     /// Makes a change of `ops` as an HTTP request does: through the drive while syncing.
@@ -427,7 +427,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
         { "op": "completion.update", "task_id": task, "due": "2020-11-20", "again": 0, "done": "2020-11-19" }
     ] }))
     .unwrap();
-    a.drive().mutate(a.maker(), m, None).await.unwrap();
+    a.drive().mutate(a.maker(), m, None, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
     let commit = super::worker::parse(&bytes).unwrap();
     assert_eq!(commit.format, 23);
@@ -546,7 +546,7 @@ async fn a_change_that_may_be_in_the_drive_is_said_so_and_sent_again_is_answered
     let gate = d.view.gate_next_write();
     d.view.fail_writes([Fault::RequestLost]);
     let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "一" }] })).unwrap();
-    let waiting = d.drive().mutate(d.maker(), m.clone(), Some(Instant::now() + Duration::from_millis(300)));
+    let waiting = d.drive().mutate(d.maker(), m.clone(), None, Some(Instant::now() + Duration::from_millis(300)));
     arrived(gate.arrived).await;
     d.view.set_offline(true);
     gate.open.send(()).unwrap();
@@ -554,7 +554,7 @@ async fn a_change_that_may_be_in_the_drive_is_said_so_and_sent_again_is_answered
     assert_eq!((e.code(), e.describe()), ("outcome_unknown", format!("{}（request_id：{}）", e, m.id)));
     d.view.set_offline(false);
     // Answered once the commit sent is settled: it went in.
-    let again = d.drive().mutate(d.maker(), m, None).await.unwrap();
+    let again = d.drive().mutate(d.maker(), m, None, None).await.unwrap();
     assert_eq!(again.seq, 1);
     caught_up(&store, &devices).await;
     assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
@@ -571,7 +571,7 @@ async fn a_commit_sent_again_and_turned_away_may_still_have_gone_in_the_first_ti
     let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "一" }] })).unwrap();
     // Its deadline is past once it is asked, below, after the write sent again was turned away: it
     // answers as the change stands then.
-    let waiting = d.drive().mutate(d.maker(), m.clone(), Some(Instant::now()));
+    let waiting = d.drive().mutate(d.maker(), m.clone(), None, Some(Instant::now()));
     arrived(first.arrived).await;
     d.view.read_early("g/log/1.json");
     let again = d.view.gate_next_write();
@@ -584,7 +584,7 @@ async fn a_commit_sent_again_and_turned_away_may_still_have_gone_in_the_first_ti
     // Not “not made”: the first one may have gone in, and it did.
     assert_eq!(waiting.await.unwrap_err().code(), "outcome_unknown");
     d.view.set_offline(false);
-    assert_eq!(d.drive().mutate(d.maker(), m, None).await.unwrap().seq, 1);
+    assert_eq!(d.drive().mutate(d.maker(), m, None, None).await.unwrap().seq, 1);
     caught_up(&store, &devices).await;
     assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
     assert_eq!(log(&store), ["g/log/1.json"]);
@@ -646,7 +646,7 @@ async fn a_change_sent_again_is_made_once() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
     let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "一" }] })).unwrap();
-    let (first, again) = (d.drive().mutate(d.maker(), m.clone(), None), d.drive().mutate(d.maker(), m, None));
+    let (first, again) = (d.drive().mutate(d.maker(), m.clone(), None, None), d.drive().mutate(d.maker(), m, None, None));
     assert_eq!(first.await.unwrap().seq, again.await.unwrap().seq);
     caught_up(&store, &devices).await;
     assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
@@ -1048,13 +1048,48 @@ async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_dr
     // What it keeps, and its badges, go along too.
     let task = id();
     let badge = json!({ "op": "plugin.badge", "plugin": "file/habit-tracker", "generation": f, "task": task, "badge": { "text": "3", "color": "primary" } });
-    a.made(json!([{ "op": "task.create", "id": task, "title": "跑步" }, badge])).await.unwrap();
-    a.tool("plugin_set", json!({ "plugin": "file/habit-tracker", "key": "week", "value": [1, 2] }), MutationId(Uuid::now_v7()))
-        .await
-        .unwrap();
+    let set = json!({ "op": "plugin.set", "plugin": "file/habit-tracker", "generation": f, "key": "week", "value": [1, 2] });
+    a.made(json!([{ "op": "task.create", "id": task, "title": "跑步" }, badge, set])).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!((b.count("SELECT count(*) FROM plugin_data"), b.count("SELECT count(*) FROM plugin_badges")), (1, 1));
+}
+
+#[tokio::test]
+async fn a_plugins_change_in_an_agents_run_goes_through_the_drive_as_the_agents() {
+    use base64::Engine;
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let zip = crate::plugins::tests::zipped(&[
+        ("plugin.json", crate::plugins::tests::MANIFEST),
+        ("icon.svg", "<svg/>"),
+        ("pages/week.html", "<p>hi</p>"),
+    ]);
+    let data = base64::engine::general_purpose::STANDARD.encode(zip);
+    a.tool("install", json!({ "data": data }), MutationId(Uuid::now_v7())).await.unwrap();
+    caught_up(&store, &devices).await;
+    // A run handed to a page on a, and one queued on b.
+    let (run, now) = (id(), a.st.clock.now());
+    let runs = "INSERT INTO plugin_runs (id, owner_id, plugin_id, action, args, agent, created_at, sent_at)
+                VALUES (?1, ?2, 'file/habit-tracker', 'check', '{}', 'Claude Code', ?3, ?4)";
+    a.db().hold(|c| c.execute(runs, rusqlite::params![run, a.user, now, now]).unwrap());
+    b.db().hold(|c| c.execute(runs, rusqlite::params![id(), b.user, now, None::<i64>]).unwrap());
+
+    let m: Mutation = serde_json::from_value(json!({
+        "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "跑步" }], "plugin": "file/habit-tracker", "run": run
+    }))
+    .unwrap();
+    let made = crate::sync::mutate(State(a.st.clone()), a.session(), Json(m.clone())).await.unwrap().0;
+    // Answered, the run is over: the same change sent again is answered as it was.
+    a.db().hold(|c| c.execute("DELETE FROM plugin_runs", []).unwrap());
+    assert_eq!(crate::sync::mutate(State(a.st.clone()), a.session(), Json(m)).await.unwrap().0.seq, made.seq);
+    caught_up(&store, &devices).await;
+    assert_eq!(dump(b.db(), "SELECT actor FROM mutations WHERE plugin IS NOT NULL"), [[Value::Text("Claude Code".into())]]);
+
+    // Removed on a, the plugin's queued run on b goes as b hears of it.
+    a.tool("uninstall", json!({ "plugin": "file/habit-tracker" }), MutationId(Uuid::now_v7())).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_eq!(b.count("SELECT count(*) FROM plugin_runs"), 0);
 }
 
 /// A stand-in for GitHub with repository `o/habit`, whose latest release is `latest`: its tag and package.

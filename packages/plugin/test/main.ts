@@ -29,6 +29,8 @@ async function draw() {
     { op: "task.create", id: nt.id(), title: "跑步", folder_id: habits },
   ]);
 
+  nt.actions.handle("today", async ({ day }) => ({ day, minutes: 50 }));
+
   const count: Json | undefined = await nt.storage.get("count");
   await nt.storage.set("count", typeof count === "number" ? count + 1 : 1);
   await nt.storage.remove("old");

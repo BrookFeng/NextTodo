@@ -60,4 +60,11 @@ describe("what a plugin hands nt.apply", () => {
     expect(await wrong({ op: "task.update", id: task, tag: ["#写作"] })).toBe("invalid 第 2 个操作 task.update 有误：tag.0 应写作“写作”");
     expect(await wrong({ op: "task.update", id: task, due: null })).toBe("");
   });
+
+  it("leaves the standard formats to other checks, such as of an action's params", async () => {
+    const v4 = "0190a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b";
+    expect((await readOps([{ op: "task.create", id: v4, title: "写初稿" }])).ok).toBe(false);
+    const { Validator } = await import("@cfworker/json-schema");
+    expect(new Validator({ type: "string", format: "uuid" }, "2020-12").validate(v4).valid).toBe(true);
+  });
 });

@@ -19,12 +19,9 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::args::{
-    AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, PluginDataArgs, SearchArgs, ShowArgs,
-};
+use super::args::{AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, SearchArgs, ShowArgs};
 use super::log::{self, LogItem, Names};
 use super::text::{self, ago, job_item, mention, status_tag, task_brief, task_line, task_view, usernames};
-use super::write::plugin_or_kept;
 use super::{Cx, Output, find_folder, find_task};
 use crate::ai::usage::{self, UsageArgs};
 use crate::attachments::showable_image;
@@ -789,6 +786,43 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             line += &tr!("；主题：{{themes}}", themes = themes);
             d["themes"] = m.themes.iter().map(|t| json!({ "id": t.id, "name": said(&t.name) })).collect();
         }
+        if let Some(agent) = &m.agent {
+            let mut given = json!({ "actions": [] });
+            if let Some(about) = &agent.about {
+                line += &tr!("；给 agent 的说明：{{about}}", about = said(about));
+                given["about"] = json!(said(about));
+            }
+            if !agent.actions.is_empty() {
+                let actions = agent.actions.iter().map(|a| {
+                    let params = Value::Object(a.params.clone());
+                    let mut said_of = tr!(
+                        "{{id}}：{{description}}，参数 {{params}}",
+                        id = a.id.as_str(),
+                        description = said(&a.description),
+                        params = params
+                    );
+                    if !a.changes {
+                        said_of += &tr!("，只读");
+                    }
+                    if a.queue {
+                        said_of += &tr!("，可排队");
+                    }
+                    said_of
+                });
+                line += &tr!("；给 agent 的动作（plugin_run）：{{actions}}", actions = actions.collect::<Vec<_>>().join(&tr!("；")));
+            }
+            for a in &agent.actions {
+                let mut action = json!({ "id": a.id, "description": said(&a.description), "params": a.params });
+                if !a.changes {
+                    action["changes"] = json!(false);
+                }
+                if a.queue {
+                    action["queue"] = json!(true);
+                }
+                given["actions"].as_array_mut().expect("made so").push(action);
+            }
+            d["agent"] = given;
+        }
         if let Some(why) = &k.blocked {
             line += &tr!("；在停用名单上，已停用：{{why}}", why = said(why));
             d["blocked"] = json!(said(why));
@@ -817,16 +851,6 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     }
     lines.push(tr!("隐私锁、写入系统日历：仅可在对应设备上启用或停用"));
     Ok(Output { text: lines.join("\n"), data: json!(data) })
-}
-
-/// What a plugin keeps: each key and its value.
-pub fn plugin_data(c: &Connection, cx: &Cx, a: PluginDataArgs) -> Result<Output, ApiError> {
-    let id = plugin_or_kept(c, cx.user, &a.plugin)?;
-    let data = store::data_of(c, cx.user, &id)?;
-    let mut lines = vec![tr!("{{plugin}} 的数据，{{count}} 项：", count = data.len(), plugin = id.as_str())];
-    lines.extend(data.iter().map(|d| format!("{}: {}", d.key.as_str(), d.value)));
-    let values: serde_json::Map<String, Value> = data.into_iter().map(|d| (d.key.into(), d.value)).collect();
-    Ok(Output { text: lines.join("\n"), data: json!({ "plugin": id, "data": values }) })
 }
 
 /// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
@@ -1039,8 +1063,10 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             _ => None,
         };
         let source = match (&r.plugin, &r.device, r.user == cx.user) {
-            (Some(p), _, true) => plugin_name(c, &r.user, p)?,
-            (Some(p), _, false) => tr!("{{v1}} 的 {{actor}}", v1 = names.person(&r.user), actor = plugin_name(c, &r.user, p)?),
+            (Some(p), _, true) => for_agent(plugin_name(c, &r.user, p)?, r.actor.as_deref()),
+            (Some(p), _, false) => {
+                tr!("{{v1}} 的 {{actor}}", v1 = names.person(&r.user), actor = for_agent(plugin_name(c, &r.user, p)?, r.actor.as_deref()))
+            }
             (None, Some(device), true) if r.actor.is_none() => tr!("{{v1}}（{{v2}}）", v1 = tr!("本人"), v2 = device),
             (None, _, true) => r.actor.as_deref().map_or_else(|| tr!("本人"), actor),
             (None, _, false) => source(&names.person(&r.user), r.actor.as_deref()),
@@ -1193,6 +1219,14 @@ fn plugin_name(c: &Connection, user: &str, id: &PluginId) -> Result<String, ApiE
         .and_then(|p| p.package)
         .map_or_else(|| id.as_str().to_owned(), |k| k.manifest.name.of(i18n::speaking()).to_owned());
     Ok(tr!("插件“{{name}}”", name = name))
+}
+
+/// A plugin's change, made running its action for an agent: `插件“番茄钟”（Claude Code）`.
+fn for_agent(plugin: String, agent: Option<&str>) -> String {
+    match agent {
+        Some(agent) => tr!("{{plugin}}（{{agent}}）", plugin = plugin, agent = actor(agent)),
+        None => plugin,
+    }
 }
 
 /// Someone else's change, by name: `Bob`, or by their token: `Bob 的 Claude Code`.

@@ -35,6 +35,7 @@ pub mod push;
 pub mod qq;
 pub mod reminders;
 pub mod rt;
+pub mod runs;
 pub mod settings;
 #[cfg(not(target_family = "wasm"))]
 pub mod snapshots;
@@ -151,6 +152,8 @@ pub struct AppState {
     pub pairing: Arc<pairing::Pairing>,
     /// The codes agents get their tokens with (docs/design/agent-setup.md#接入码).
     pub agent_codes: Arc<agent_setup::AgentCodes>,
+    /// The devices running plugins' actions for agents, and the runs they were handed (docs/design/plugins.md#agent-和插件).
+    pub runners: Arc<runs::Runners>,
     /// Where email reminders come from, should the server send them (docs/design/push.md).
     #[cfg(feature = "mail")]
     pub mail: Option<Arc<mail::Mail>>,
@@ -186,6 +189,7 @@ impl AppState {
             drive: Arc::default(),
             setup: None,
             pairing: Arc::default(),
+            runners: Arc::default(),
             agent_codes: Arc::default(),
             #[cfg(feature = "mail")]
             mail: None,

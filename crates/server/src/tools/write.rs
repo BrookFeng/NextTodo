@@ -8,9 +8,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
-    AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
-    DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
-    Name, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
+    AddTo, Attachment, AttachmentId, BuiltIn, Change, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due, DueAfter,
+    Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name,
+    Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -21,9 +21,9 @@ use uuid::Uuid;
 
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs, DoneWhen, DropArgs,
-    EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs,
-    RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs,
-    UndoArgs, UninstallArgs, UnshareArgs, task_ref,
+    EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText,
+    RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
+    UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -1674,14 +1674,6 @@ pub fn rollback(w: &WriteCx, a: RollbackArgs) -> Result<Write, ApiError> {
 
 pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PluginRemove { plugin: plugin_or_kept(w.c, w.user, &a.plugin)?, keep_data: a.keep_data.unwrap_or(false) }].into())
-}
-
-pub fn plugin_set(w: &WriteCx, a: PluginSetArgs) -> Result<Write, ApiError> {
-    let plugin = plugin_named(w.c, w.user, &a.plugin)?;
-    let installed = store::load_plugin(w.c, w.user, &plugin)?.and_then(|p| p.package);
-    let generation = installed.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?.generation;
-    let key = DataKey::try_from(a.key).map_err(|e| ApiError::invalid(e, Some("key".into())))?;
-    Ok(vec![Op::PluginSet { plugin, generation, key, value: a.value }].into())
 }
 
 /// The plugin with ID or name `name`, as `plugin_named` finds it; or by its ID one removed, its data kept.

@@ -376,6 +376,21 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | text | TEXT | 文字，1 到 8 个字，一行 |
 | color | TEXT | `primary`、`error`、`warn`、`neutral` |
 
+### plugin_runs
+
+agent 让插件运行的[动作](design/plugins.md#agent-和插件)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT PK | 运行 ID，UUIDv7 |
+| owner_id | TEXT → users | |
+| plugin_id | TEXT | 插件 ID |
+| action | TEXT | 动作 ID |
+| args | TEXT（JSON） | 参数 |
+| agent | TEXT | 让它运行的令牌名 |
+| created_at | INTEGER | |
+| sent_at | INTEGER，可空 | 交给设备的时间；排着的为空 |
+
 ### mutations
 
 改动日志，用于幂等、增量同步和撤销。
@@ -386,7 +401,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | id | TEXT UNIQUE | 客户端生成的改动 ID |
 | owner_id | TEXT → users | 提交改动的用户 |
 | token_id | TEXT | 提交改动的令牌；服务端自己做的改动（AI 整理）为空字符串 |
-| actor | TEXT | 来源显示名的快照：会话为空，API 令牌为令牌名，AI 整理为“AI 整理” |
+| actor | TEXT | 来源显示名的快照：会话为空，API 令牌为令牌名，AI 整理为“AI 整理”，插件为 agent 运行动作时做的为让它运行的令牌名 |
 | plugin | TEXT，可空 | 插件用 `nt.apply` 做的改动：[插件](design/plugins.md#插件的数据) ID，由主体填 |
 | ops | TEXT（JSON），可空 | 提交的操作 |
 | effects | TEXT（JSON），可空 | 实际产生的全部实体变化，见 [API](api.md#变化) |

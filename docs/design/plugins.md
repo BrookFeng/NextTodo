@@ -83,7 +83,7 @@
 | `screens` | 适配了哪种设备：`phone`、`computer`，至少一个，见[适配的设备](#适配的设备) |
 | `one_device` | `true` 时只应在一台设备上启用，见[启用和设备](#启用和设备) |
 | `permissions` | 要的权限，见[权限](#权限) |
-| `agent` | 给 agent 的说明和动作，见[agent 和插件](#agent-和插件) |
+| `agent` | 给 agent 的说明和动作，见[agent 和插件](#agent-和插件)；`api` 要 1.1 或更高 |
 | `network` | 要连的网站：`["api.example.com", "*.example.org"]`，`["*"]` 是任意网站；要了 `network` 权限时必填 |
 | `network_reason` | 写给用户看的一句话：连这些网站做什么、发出去哪些内容，写法同 `name`；要了 `network` 权限时必填 |
 | `pages`、`views`、`panels`、`menus`、`settings`、`background` | 各扩展点的 HTML 文件：页面 `{id, title, icon, file}`，文件夹视图 `{id, title, icon, file}`，面板 `{id, at: "detail" \| "next", file}`，菜单项 `{id, on: "task" \| "folder", title, file}`，设置页和后台各是一个文件 |
@@ -137,7 +137,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | `nt.badges` | `set(事项 ID, {text, color})` 给事项加小标签，`text` 最多 8 个字，`color` 是主题里的 `primary`、`error`、`warn`、`neutral` 之一；`set(事项 ID, null)` 去掉；一次给多个事项的用 `set({事项 ID: 标签或 null, …})`，一起生效，算一次写入；`list()` 列出它在用户看得到的事项上加的。每个插件在每个事项上最多一个 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消，要 `notify`，见下面的“插件的通知”。网页不能发通知：`nt.context.can.notify` 是 `false`，调用时抛出 `unsupported` |
 | `nt.ui` | `open(ID)` 在主体里打开这个事项或文件夹；`toast(文字)` 底部提示条；`confirm(文字)` 确认框；`pickTask()`、`pickFolder()`、`pickDate()` 主体的选择面板；`choose(选项, {at, value})` 主体的下拉菜单，挂在插件里的元素 `at` 下面，选项是 `{value, label}`，`value` 那一项打勾，选了得到选的 `value`，没选得到 `null`；`openUrl(网址)` 先显示网址请用户确认，再用系统浏览器打开（读到的内容可能写在网址里），后台不能用；`close()` 关掉自己的对话框 |
-| `nt.actions` | `handle(动作 ID, 函数)` 实现给 agent 的[动作](#agent-和插件)，只在后台 |
+| `nt.actions` | `handle(动作 ID, 函数)` 实现给 agent 的[动作](#agent-和插件)，只在后台；接口 1.1 起 |
 | `nt.format` | 按主体的写法写日期、时间、截止和剩余天数，如“11月27日截止”“还剩 5 天”，跟着界面语言；`markdown(文字)` 把 Markdown 按事项描述的写法转成 HTML，给 `<nt-markdown>` 用 |
 
 - 写得太快的报错：每个插件在每台设备上，`nt.apply`、`nt.storage`、`nt.badges` 和 `nt.notify` 的写入合起来每分钟最多 60 次（一次调用算一次，不论改了几项），超了直接抛出，免得有 bug 的插件刷爆同步和改动记录。
@@ -299,11 +299,12 @@ API、命令行和 MCP 能列出插件（含内置的）、安装（含从文件
 
 插件的功能，agent 经插件给的动作来用，同人在插件的界面里操作，不直接改插件的数据和 `hidden` 的文件夹：
 
-- `plugin.json` 的 `agent`：`about` 是写给 agent 的说明，插件做什么、看得见的数据怎么用，可以不写；`actions` 是动作的列表，每个 `{id, description, params, changes?, queue?}`。`id` 是 1 到 32 个小写字母、数字和 `_`；`description` 写做什么、什么时候用，写法同 `name`；`params` 是参数的 JSON Schema，一个 object；`changes: false` 是只读的动作，只读的令牌也能用，运行时插件的写入一概报错；`queue: true` 的，没有设备能运行时可以排队。有动作的插件要有后台。
+- `plugin.json` 的 `agent`：`about` 是写给 agent 的说明，插件做什么、看得见的数据怎么用，可以不写；`actions` 是动作的列表，每个 `{id, description, params, changes?, queue?}`。`id` 是 1 到 32 个小写字母、数字和 `_`；`description` 写做什么、什么时候用，写法同 `name`；`params` 是参数的 JSON Schema，一个 object；`changes: false` 是只读的动作，只读的令牌也能用，运行时插件的写入和通知一概报错；`queue: true` 的，没有设备能运行时可以排队。有动作的插件要有后台。
 - 插件在后台用 `nt.actions.handle(动作 ID, async (args) => 结果)` 实现：`args` 主体先按 `params` 查过；结果是 JSON，最多 100 KB；抛出的错误的 `message` 交给 agent。
 - agent 用工具 `plugins` 看每个插件的说明和动作，用 `plugin_run`（插件、动作、参数）运行，等到结果。
-- 在这个用户开着 NextTodo、插件启用着、没锁定的一台设备上运行：服务端把请求转过去，几台都在时先接下的那台运行，结果带回给 agent，最多等 30 秒。没有这样的设备时，`queue` 的存下来，等有这样的设备时运行，agent 得到“已排队”；其余的报错，请用户打开 NextTodo 后再试。排着的 7 天后丢掉。
-- 动作做的改动同插件的其他改动，改动记录里写是哪个插件做的、哪个 agent 让它做的。
+- 在这个用户开着 NextTodo、插件启用着、没锁定的一台设备上运行：设备在[同步连接](../api.md#同步协议)上说它能运行哪些插件的动作，服务端交给其中一台，把结果带回给 agent，最多等 30 秒。没有这样的设备时，`queue` 的排在服务端，有这样的设备连上时交给它，agent 得到“已排队”，看不到结果；其余的报错，请用户打开 NextTodo 后再试。排着的 7 天后丢掉，删除插件时一起丢掉；只读的动作不能排队。本机模式在这台电脑上运行。
+- 设备上同一个插件的动作一次运行一个，每个最多 30 秒，到时没回答的，后台重新载入，免得它还在改。动作从开始运行到返回结果，插件在后台做的改动算在这次运行里，之后做的不算，所以改动要在返回结果之前做完。设备等这些改动在服务端有了结果再回答，有没生效的就告诉 agent 动作没做成；回答以后，带这次运行的改动一概被拒。
+- 动作运行时插件在后台做的改动同插件的其他改动，改动记录的来源写成“插件“习惯打卡”（Claude Code）”，括号里是让它运行的令牌。
 - 不在服务端运行插件的代码：一台服务器上有好几个人，沙箱一旦被绕过，影响的是所有人的数据，也加重服务器的负担。
 
 ## 分期

@@ -13,7 +13,9 @@ use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_server::attachments;
+use nexttodo_server::ws;
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -31,12 +33,30 @@ fn asking(version: &str, permissions: &[&str]) -> Vec<u8> {
         "version": version, "api": "1.0", "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"],
         "permissions": permissions, "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
     });
+    zipped(&[("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())])
+}
+
+fn zipped(files: &[(&str, String)]) -> Vec<u8> {
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())] {
-        z.start_file(name, SimpleFileOptions::default()).unwrap();
+    for (name, text) in files {
+        z.start_file(*name, SimpleFileOptions::default()).unwrap();
         z.write_all(text.as_bytes()).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// A package of Pomodoro giving agents actions: `start`, which may wait for a device, and `today`, read-only.
+fn acting() -> Vec<u8> {
+    let manifest = json!({
+        "name": { "zh": "番茄钟", "en": "Pomodoro" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" },
+        "version": "1.0.0", "api": "1.1", "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"],
+        "background": "background.html",
+        "agent": { "about": { "zh": "开始专注、看今天专注了多久" }, "actions": [
+            { "id": "start", "description": { "zh": "开始一个番茄" }, "params": { "type": "object", "properties": { "title": { "type": "string" } } }, "queue": true },
+            { "id": "today", "description": { "zh": "今天专注了多久" }, "params": { "type": "object" }, "changes": false },
+        ] },
+    });
+    zipped(&[("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("background.html", "<script></script>".into())])
 }
 
 /// A package of a theme alone, Forest: dark green over plain.
@@ -47,12 +67,7 @@ fn forest() -> Vec<u8> {
         "api": "1.0", "categories": ["theme"], "icon": "icon.svg", "screens": ["phone", "computer"],
         "themes": [{ "id": "forest", "name": { "zh": "深林", "en": "Deep forest" }, "base": "plain", "light": values, "dark": values }]
     });
-    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into())] {
-        z.start_file(name, SimpleFileOptions::default()).unwrap();
-        z.write_all(text.as_bytes()).unwrap();
-    }
-    z.finish().unwrap().into_inner()
+    zipped(&[("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into())])
 }
 
 /// Uploads `zip` and has it checked: what `plugin.install` takes, or what was wrong.
@@ -515,22 +530,6 @@ async fn removing_a_plugin_takes_its_badges_and_its_data_unless_kept() {
     assert_eq!(t.snapshot(&s).await["plugin_data"], json!([]));
 }
 
-#[tokio::test]
-async fn agents_read_and_write_a_plugins_data() {
-    let t = TestApp::new();
-    let s = t.admin().await;
-    installed(&t, &s).await;
-    let r = t.ok(&s, "plugin_set", json!({ "plugin": "番茄钟", "key": "goal", "value": { "daily": 8 } })).await;
-    assert!(r["text"].as_str().unwrap().contains("已保存插件的数据：goal"), "{}", r["text"]);
-    let r = t.ok(&s, "plugin_data", json!({ "plugin": "Pomodoro" })).await;
-    assert_eq!(r["data"], json!({ "plugin": "file/pomodoro", "data": { "goal": { "daily": 8 } } }));
-    let r = t.ok(&s, "uninstall", json!({ "plugin": "番茄钟", "keep_data": true })).await;
-    assert!(!r["text"].as_str().unwrap().contains("已删除插件的数据"), "{}", r["text"]);
-    assert_eq!(t.ok(&s, "plugin_data", json!({ "plugin": "file/pomodoro" })).await["data"]["data"]["goal"]["daily"], 8);
-    let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
-    assert!(r["text"].as_str().unwrap().contains("已删除插件的数据 1 项"), "{}", r["text"]);
-}
-
 /// The latest release of the stand-in for GitHub's repository `juniexd/pomodoro`: its tag and the package
 /// attached, if any.
 type Latest = Arc<Mutex<(String, Option<Vec<u8>>)>>;
@@ -807,4 +806,106 @@ async fn the_blocklist_turns_off_what_it_has_and_keeps_it_from_being_installed()
     let p = &t.snapshot(&s).await["plugins"][0];
     assert_eq!((&p["on"], &p["package"]["manifest"]["version"]), (&json!("none"), &json!("1.4.0")));
     assert_eq!((&p["package"]["previous"], &p["package"]["blocked"]), (&Value::Null, &Value::Null));
+}
+
+/// The next message of `kind` the device was told.
+async fn heard(said: &mut mpsc::UnboundedReceiver<String>, kind: &str) -> Value {
+    loop {
+        let m: Value = serde_json::from_str(&said.recv().await.expect("still connected")).unwrap();
+        if m["type"] == kind {
+            return m;
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_agent_runs_a_plugins_action_on_a_device_of_the_users() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let (_, checked) = check(&t, &s, &acting()).await;
+    assert_eq!(t.mutate(&s, json!([install(&checked)])).await.status, StatusCode::OK);
+    let token = async |name: &str, scope: &str| {
+        let made = t.call("POST", "/tokens", Some(&s), Some(json!({ "name": name, "scope": scope }))).await;
+        made.body["secret"].as_str().unwrap().to_owned()
+    };
+    let (writer, reader) = (token("Claude Code", "write").await, token("Codex", "read").await);
+    let listed = t.ok(&reader, "plugins", json!({})).await;
+    assert!(listed["text"].as_str().unwrap().contains("start：开始一个番茄"), "{listed}");
+    let today = json!({ "id": "today", "description": "今天专注了多久", "params": { "type": "object" }, "changes": false });
+    assert_eq!(listed["data"].as_array().unwrap().last().unwrap()["agent"]["actions"][1], today);
+
+    // No device runs it: the one that may wait is queued, the other can't be run now.
+    let r = t.tool(&reader, "plugin_run", json!({ "plugin": "番茄钟", "action": "today" })).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE, "{}", r.body);
+    let r = t.tool(&reader, "plugin_run", json!({ "plugin": "番茄钟", "action": "start" })).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "a read-only token runs only what changes nothing: {}", r.body);
+    let queued = t.ok(&writer, "plugin_run", json!({ "plugin": "番茄钟", "action": "start", "args": { "title": "写报告" } })).await;
+    assert_eq!(queued["data"], json!({ "queued": true }));
+
+    // A device that runs its actions gets the queued run; what the plugin changes in it, it changes for the agent.
+    let (page, heard_by) = mpsc::unbounded_channel();
+    let (say, mut said) = mpsc::unbounded_channel();
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
+    heard(&mut said, "changes").await;
+    page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();
+    let run = heard(&mut said, "run").await;
+    assert_eq!((&run["action"], &run["args"], &run["agent"]), (&json!("start"), &json!({ "title": "写报告" }), &json!("Claude Code")));
+    let made = |run: &Value| {
+        let ops = json!([{ "op": "task.create", "id": id(), "title": "写报告" }]);
+        json!({ "type": "mutate", "mutation": { "id": id(), "ops": ops, "plugin": "file/pomodoro", "run": run["id"] } })
+    };
+    page.send(made(&run).to_string()).unwrap();
+    heard(&mut said, "ack").await;
+    let log = t.ok(&s, "log", json!({})).await;
+    assert!(log["text"].as_str().unwrap().contains("插件“番茄钟”（Claude Code）"), "{log}");
+
+    // An agent waiting gets the device's answer.
+    let (r, ()) = tokio::join!(t.tool(&reader, "plugin_run", json!({ "plugin": "file/pomodoro", "action": "today" })), async {
+        let run = heard(&mut said, "run").await;
+        page.send(json!({ "type": "ran", "id": run["id"], "result": { "minutes": 50 } }).to_string()).unwrap();
+    });
+    assert_eq!((r.status, &r.body["data"]), (StatusCode::OK, &json!({ "result": { "minutes": 50 } })), "{}", r.body);
+
+    // Answered, a run makes no more changes.
+    page.send(json!({ "type": "ran", "id": run["id"], "result": null }).to_string()).unwrap();
+    page.send(made(&run).to_string()).unwrap();
+    let refused = heard(&mut said, "reject").await;
+    assert_eq!(refused["message"], "这次动作的运行已经结束");
+}
+
+#[tokio::test]
+async fn a_plugins_queued_runs_go_with_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let (_, checked) = check(&t, &s, &acting()).await;
+    let start = |title: &str| json!({ "plugin": "番茄钟", "action": "start", "args": { "title": title } });
+    assert_eq!(t.mutate(&s, json!([install(&checked)])).await.status, StatusCode::OK);
+    assert_eq!(t.ok(&s, "plugin_run", start("走了的")).await["data"], json!({ "queued": true }));
+    t.ok(&s, "uninstall", json!({ "plugin": "番茄钟" })).await;
+    assert_eq!(t.mutate(&s, json!([install(&checked)])).await.status, StatusCode::OK);
+    assert_eq!(t.ok(&s, "plugin_run", start("回来后的")).await["data"], json!({ "queued": true }));
+
+    // Handed out in the order asked: the first, if it were still there, would come first.
+    let (page, heard_by) = mpsc::unbounded_channel();
+    let (say, mut said) = mpsc::unbounded_channel();
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
+    heard(&mut said, "changes").await;
+    page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();
+    assert_eq!(heard(&mut said, "run").await["args"], json!({ "title": "回来后的" }));
+}
+
+#[tokio::test]
+async fn an_agent_removes_a_plugin_keeping_its_data_and_then_the_data_too() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let generation = installed(&t, &s).await;
+    assert_eq!(t.mutate(&s, json!([set(&generation, "goal", json!({ "daily": 8 }))])).await.status, StatusCode::OK);
+    let r = t.ok(&s, "uninstall", json!({ "plugin": "番茄钟", "keep_data": true })).await;
+    assert!(!r["text"].as_str().unwrap().contains("已删除插件的数据"), "{}", r["text"]);
+    let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
+    assert!(r["text"].as_str().unwrap().contains("已删除插件的数据 1 项"), "{}", r["text"]);
 }

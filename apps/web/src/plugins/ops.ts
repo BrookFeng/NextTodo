@@ -50,8 +50,9 @@ async function load() {
   // tag given with its `#` say, is turned down for what it is to be: else the server keeps other than
   // this device has, and what the same change goes on to do differs.
   let why = "";
+  const ours: Record<string, (s: string) => boolean> = {};
   for (const [type, check] of Object.entries(TEXT))
-    format[type] = (s) => {
+    ours[type] = (s) => {
       const c = check(s);
       if (!c.ok) why = c.error;
       else if (c.value !== s) why = tr("应写作“{{value}}”", { value: short(c.value) });
@@ -59,10 +60,22 @@ async function load() {
     };
   // The ids, which the schema writes as any UUID: the server takes UUIDv7 only, and this device keeps them as the
   // server writes them, in lower case.
-  format.uuid = (s) => {
+  ours.uuid = (s) => {
     if (V7.test(s)) return true;
     why = tr("ID 应为 nt.id() 生成的 UUIDv7");
     return false;
+  };
+  // With the app's formats only while an op is checked: the same library checks the params of plugins' actions by
+  // the standard ones (actions.ts).
+  const validate = (schema: Validator, op: unknown) => {
+    const standard = { ...format };
+    Object.assign(format, ours);
+    try {
+      return schema.validate(op);
+    } finally {
+      for (const name of Object.keys(ours)) delete format[name];
+      Object.assign(format, standard);
+    }
   };
   return (ops: unknown): Read => {
     if (!Array.isArray(ops)) return invalid(tr("应为一组操作"));
@@ -74,7 +87,7 @@ async function load() {
       if (!schema) return invalid(tr("第 {{n}} 个不是操作", { n: i + 1 }));
       if (!ALLOWED.test(name)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
-      const { valid, errors } = schema.validate(op);
+      const { valid, errors } = validate(schema, op);
       if (valid) continue;
       // Given outermost first, the first not just leading to another.
       const e = errors.find((e) => !LEADING.has(e.keyword)) ?? errors[0];

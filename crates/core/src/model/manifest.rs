@@ -131,6 +131,15 @@ text_type!(
     }
 );
 
+text_type!(
+    /// What a plugin calls one of the actions it gives agents: lowercase letters, digits and underscores.
+    ActionId,
+    |s| {
+        let ok = !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        if ok { Ok(s) } else { Err(tr!("动作 ID 仅可包含小写字母、数字和下划线，最多 32 个字符")) }
+    }
+);
+
 text_enum!(
     /// What a plugin is for, as the community list sorts them.
     Category {
@@ -200,6 +209,44 @@ pub struct Menu {
     pub file: PackagePath,
 }
 
+/// What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Agent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub about: Option<Localized>,
+    pub actions: Vec<Action>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Action {
+    pub id: ActionId,
+    pub description: Localized,
+    /// The JSON Schema of its arguments, an object.
+    #[ts(type = "Record<string, unknown>")]
+    pub params: serde_json::Map<String, serde_json::Value>,
+    /// Whether it may change anything; one that may not, read-only tokens run too.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    #[ts(optional, as = "Option<bool>")]
+    pub changes: bool,
+    /// Whether it waits, when no device can run it, until one can.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub queue: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(b: &bool) -> bool {
+    *b
+}
+
 /// A plugin's `plugin.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(remote = "Self", deny_unknown_fields)]
@@ -255,6 +302,9 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<PluginTheme>>")]
     pub themes: Vec<PluginTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub agent: Option<Agent>,
 }
 
 /// Checked as a whole too, as written.
@@ -306,6 +356,25 @@ impl Manifest {
         }
         for theme in &self.themes {
             theme.check()?;
+        }
+        if let Some(agent) = &self.agent {
+            if self.api.parts() < (1, 1) {
+                return Err(tr!("有给 agent 的说明或动作的插件，接口版本须为 1.1 或更高"));
+            }
+            if !agent.actions.is_empty() && self.background.is_none() {
+                return Err(tr!("有给 agent 的动作的插件须有后台"));
+            }
+            if agent.actions.iter().map(|a| &a.id).collect::<BTreeSet<_>>().len() != agent.actions.len() {
+                return Err(tr!("动作的 ID 不能重复"));
+            }
+            for a in &agent.actions {
+                if a.params.get("type") != Some(&serde_json::Value::from("object")) {
+                    return Err(tr!("动作“{{action}}”的 params 须为 type 是 object 的 JSON Schema", action = a.id.as_str()));
+                }
+                if a.queue && !a.changes {
+                    return Err(tr!("动作“{{action}}”只读，不能排队", action = a.id.as_str()));
+                }
+            }
         }
         let places = [self.pages.len(), self.views.len(), self.panels.len(), self.menus.len(), self.themes.len()];
         if places.iter().all(|&n| n == 0) && self.settings.is_none() && self.background.is_none() {

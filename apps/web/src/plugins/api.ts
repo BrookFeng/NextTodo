@@ -17,7 +17,7 @@ import type { User } from "../api/types/User.js";
 
 /** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
  * to it. */
-export const API_VERSION = "1.0";
+export const API_VERSION = "1.1";
 
 /** Where a frame of a plugin shows (docs/design/plugins.md#扩展点). */
 export type Place = "page" | "view" | "panel" | "menu" | "settings" | "background";
@@ -143,6 +143,13 @@ export interface Nt {
     openUrl(url: string): Promise<void>;
     /** Closes the dialog the plugin is in. */
     close(): Promise<void>;
+  };
+  /** The actions in plugin.json's `agent` that agents run, handled in the background (docs/design/plugins.md#agent-和插件);
+   * since 1.1. */
+  actions: {
+    /** `handler` runs action `id` with `args`, checked against its `params`: what it gives, JSON up to 100 KB, goes
+     * to the agent, and what it throws, its `message`. One that changes nothing can't write while it runs. */
+    handle(id: string, handler: (args: { [key: string]: Json }) => Json | void | Promise<Json | void>): void;
   };
   /** As NextTodo writes them, in the interface's language. */
   format: {

@@ -9,7 +9,7 @@ use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
     DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
     JobKind, JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId,
-    Remind, RemindAt, Role, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    Remind, RemindAt, Role, RunId, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
     or_null, with_pin,
 };
 use crate::tr;
@@ -35,6 +35,11 @@ pub struct Mutation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub plugin: Option<PluginId>,
+    /// The run of an action of the plugin's an agent asked for that it was made in
+    /// (docs/design/plugins.md#agent-和插件).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub run: Option<RunId>,
 }
 
 #[derive(Deserialize)]
@@ -48,6 +53,8 @@ struct MutationFields {
     time: Option<Time>,
     #[serde(default)]
     plugin: Option<PluginId>,
+    #[serde(default)]
+    run: Option<RunId>,
 }
 
 impl TryFrom<MutationFields> for Mutation {
@@ -58,7 +65,8 @@ impl TryFrom<MutationFields> for Mutation {
             0 => Err(tr!("改动至少包含一个操作")),
             n if n > MAX_OPS => Err(tr!("每个改动最多 {{MAX_OPS}} 个操作", MAX_OPS = MAX_OPS)),
             _ if f.time.is_some() && f.today.is_none() => Err(tr!("指定 time 时也须指定 today")),
-            _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time, plugin: f.plugin }),
+            _ if f.run.is_some() && f.plugin.is_none() => Err(tr!("指定 run 时也须指定 plugin")),
+            _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time, plugin: f.plugin, run: f.run }),
         }
     }
 }

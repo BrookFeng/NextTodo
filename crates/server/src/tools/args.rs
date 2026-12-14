@@ -820,20 +820,14 @@ pub struct UninstallArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-pub struct PluginDataArgs {
-    #[schemars(description = "插件的 ID 或名称，见 plugins；删除了、留着数据的用它的 ID")]
-    pub plugin: String,
-}
-
-#[derive(Clone, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct PluginSetArgs {
+pub struct RunArgs {
     #[schemars(description = "安装了的插件的 ID 或名称，见 plugins")]
     pub plugin: String,
-    #[schemars(description = "键，1 到 200 个字")]
-    pub key: String,
-    #[schemars(description = "存的值，任意 JSON；null 删掉这个键")]
-    pub value: serde_json::Value,
+    #[schemars(description = "动作的 ID，见 plugins")]
+    pub action: String,
+    #[serde(default)]
+    #[schemars(description = "动作的参数，照 plugins 里这个动作的 params；没有参数的不给")]
+    pub args: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

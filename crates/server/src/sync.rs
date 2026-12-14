@@ -15,6 +15,7 @@ use crate::auth::Auth;
 use crate::drive::{self, Maker, Route};
 use crate::error::{ApiError, Json};
 use crate::mutate::{self, Applied};
+use crate::runs;
 use crate::store;
 
 #[derive(Serialize, TS)]
@@ -121,7 +122,10 @@ pub async fn mutate(State(st): State<AppState>, auth: Auth, Json(m): Json<Mutati
 /// Makes change `m` as `maker`, through the drive the data syncs through, if it does.
 pub(crate) async fn submit(st: &AppState, maker: Maker, m: Mutation) -> Result<Applied, ApiError> {
     let _direct = match st.drive.route().await {
-        Route::Drive(d) => return d.mutate(maker, m, Some(Instant::now() + drive::WAIT)).await,
+        Route::Drive(d) => {
+            let agent = runs::agent_for(st, &maker, &m).await?;
+            return d.mutate(maker, m, agent, Some(Instant::now() + drive::WAIT)).await;
+        }
         Route::Direct(held) => held,
     };
     let now = st.clock.now();

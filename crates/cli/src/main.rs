@@ -11,7 +11,7 @@ mod server;
 use crate::args::*;
 use crate::files::{attach, download, export, import, install};
 use crate::mcp::mcp;
-use crate::server::{Config, LOCAL, Server, connect, read_config, write_config};
+use crate::server::{Call, Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
 use nexttodo_core::{i18n, tr};
@@ -43,18 +43,18 @@ fn here(args: &mut Value) {
 
 /// Calls read tool `name` and prints what it gives.
 fn read(name: &str, args: Value, out: &Out) -> anyhow::Result<()> {
-    call(name, None, args, out)
+    call(name, Call::Read, args, out)
 }
 
 /// Calls write tool `name`, which makes one change, and prints what it did.
 fn write(name: &str, args: Value, out: &Out) -> anyhow::Result<()> {
-    call(name, Some(&out.change()), args, out)
+    call(name, Call::Write(&out.change()), args, out)
 }
 
-fn call(name: &str, change: Option<&str>, mut args: Value, out: &Out) -> anyhow::Result<()> {
+fn call(name: &str, kind: Call, mut args: Value, out: &Out) -> anyhow::Result<()> {
     here(&mut args);
     let (server, token) = connect()?;
-    let (text, data) = server.tool(name, &token, change, &args)?;
+    let (text, data) = server.tool(name, &token, kind, &args)?;
     if out.json {
         println!("{}", serde_json::to_string_pretty(&data)?);
     } else {
@@ -236,10 +236,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Uninstall(UninstallArgs { plugin, keep_data }) => {
             write("uninstall", json!({ "plugin": plugin, "keep_data": keep_data }), j)
         }
-        Command::PluginData(PluginDataArgs { plugin }) => read("plugin_data", json!({ "plugin": plugin }), j),
-        Command::PluginSet(PluginSetArgs { plugin, key, value }) => {
-            let value: Value = serde_json::from_str(&value).map_err(|e| anyhow!(tr!("值不是有效的 JSON：{{e}}", e = e)))?;
-            write("plugin_set", json!({ "plugin": plugin, "key": key, "value": value }), j)
+        Command::PluginRun(PluginRunArgs { plugin, action, args }) => {
+            let args: Value = match args {
+                Some(a) => serde_json::from_str(&a).map_err(|e| anyhow!(tr!("参数不是有效的 JSON：{{e}}", e = e)))?,
+                None => json!({}),
+            };
+            call("plugin_run", Call::Run, json!({ "plugin": plugin, "action": action, "args": args }), j)
         }
         Command::Device(DeviceArgs { device, name, no_name, note, no_note }) => {
             let mut args = json!({ "device": device });

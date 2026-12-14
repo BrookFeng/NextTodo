@@ -36,6 +36,7 @@ use crate::error::{ApiError, Json, from_value};
 use crate::files::Files;
 use crate::mutate::Actor;
 use crate::plugins::{self, Source};
+use crate::runs::{self, Ran};
 use crate::store;
 use args::*;
 use write::{Write, WriteCx};
@@ -97,6 +98,8 @@ enum Call {
     Write(WriteFn),
     /// `install`, whose package is downloaded or unpacked and kept first, holding nothing meanwhile.
     Install(InstallArgs),
+    /// `plugin_run`, which waits for a device to run the action.
+    Run(RunArgs),
     /// `sync`, which waits for the drive instead of reading the database.
     Sync,
 }
@@ -104,7 +107,7 @@ enum Call {
 macro_rules! tools {
     ($($kind:ident $name:literal($args:ty) => $run:path, $desc:literal;)*) => {
         pub fn list() -> Vec<Tool> {
-            vec![$(Tool { name: $name, description: $desc, kind: tools!(@kind $kind), input_schema: with_common(schema_for_type::<$args>(), tools!(@kind $kind)) }),*]
+            vec![$(Tool { name: $name, description: $desc, kind: tools!(@kind $kind), input_schema: with_common(schema_for_type::<$args>(), tools!(@retried $kind)) }),*]
         }
 
         fn parse_call(name: &str, args: Value) -> Result<Call, ApiError> {
@@ -119,10 +122,17 @@ macro_rules! tools {
     };
     (@kind Sync) => { Kind::Read };
     (@kind Install) => { Kind::Write };
+    (@kind Run) => { Kind::Write };
+    (@retried Read) => { false };
+    (@retried Sync) => { false };
+    // A plugin's action runs as often as it is asked to.
+    (@retried Run) => { false };
+    (@retried $kind:ident) => { true };
     (@kind $kind:ident) => { Kind::$kind };
     (@call Read, $run:path, $args:ident) => { Call::Read(Box::new(move |c, cx| $run(c, cx, $args))) };
     (@call Sync, $run:path, $args:ident) => {{ let _ = $args; Call::Sync }};
     (@call Install, $run:path, $args:ident) => { Call::Install($args) };
+    (@call Run, $run:path, $args:ident) => { Call::Run($args) };
     (@call $kind:ident, $run:path, $args:ident) => { Call::Write(Box::new(move |w| $run(w, $args.clone()))) };
 }
 
@@ -138,8 +148,7 @@ tools! {
     Read "tags"(NoArgs) => read::tags, "用户的标签：可见事项上的标签，以及新建或设置了颜色、标记、倒数日的标签，常用的在前；列出各自的待办数、颜色、是否在月历上标出和倒数日。添加标签前先查看已有哪些，沿用已有的写法。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认附带的提醒、日历中一周的第一天和节假日的地区、保留的最近完成事项数、快速添加放入的文件夹。主题、主题色等外观各设备自己设，不在此列。插件的启用见 plugins。";
     Read "devices"(NoArgs) => read::devices, "用户的设备：名称、手机还是电脑、哪种 App、ID；网页和桌面 App 可远程锁定，另写是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
-    Read "plugin_data"(PluginDataArgs) => read::plugin_data, "插件自己存的数据：每个键和它的 JSON 值，同插件里的 nt.storage。";
-    Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）。隐私锁和写入系统日历只能在那台设备上开关。";
+    Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；装上的插件另有写给 agent 的说明和它给 agent 的动作（用 plugin_run 运行）。隐私锁和写入系统日历只能在那台设备上开关。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理用了多少 token、哪个模型更快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读取一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，text/* 或 application/json 类型的 UTF-8 文本文件（1 MB 以内）返回内容，其他文件仅返回名称、类型和大小。";
@@ -176,13 +185,13 @@ tools! {
     Install "install"(InstallArgs) => write::install, "安装插件，或给装上的换上新版本：从插件包 plugin.zip 安装（data，base64，最多 20 MB），或从 GitHub 仓库安装它最新的 Release（repo）。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "rollback"(RollbackArgs) => write::rollback, "把插件退回上一个版本：插件的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本；只有更新过、留着上一个版本的能退回（见 plugins）。退回前向用户说明，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
-    Write "plugin_set"(PluginSetArgs) => write::plugin_set, "写插件自己的数据，同插件里的 nt.storage.set：一个键一个 JSON 值，null 删掉这个键；每个插件最多 1 MB。先用 plugin_data 看它存了什么、怎么存的。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Run "plugin_run"(RunArgs) => run_action, "运行插件给 agent 的动作（见 plugins），同用户在插件的界面里操作：在用户开着 NextTodo、启用着这个插件的一台设备上运行，最多等 30 秒，返回插件给的结果；没有这样的设备时，可排队的动作排队（看不到结果），其余的报错，请用户打开 NextTodo 后再试。插件的数据和它 hidden 的文件夹只经动作读写。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
 }
 
 /// A tool's arguments and `today` and `time`, which every tool takes (docs/agent.md#引用); a write's
 /// also `request_id` (docs/agent.md#重试).
-fn with_common(schema: Arc<JsonObject>, kind: Kind) -> Arc<JsonObject> {
+fn with_common(schema: Arc<JsonObject>, retried: bool) -> Arc<JsonObject> {
     let mut s = (*schema).clone();
     let properties = s.entry("properties").or_insert_with(|| json!({}));
     properties["today"] = json!({
@@ -193,7 +202,7 @@ fn with_common(schema: Arc<JsonObject>, kind: Kind) -> Arc<JsonObject> {
         "type": "string",
         "description": "用户当地当前的时间，如 18:30，与 today 一起提供：用于判断开始时间是否已到。仅提供 today 时，当天开始的均视为已到；at 和 done_at 的时刻换算须同时提供 today 和 time，否则按 UTC",
     });
-    if kind != Kind::Read {
+    if retried {
         properties["request_id"] = json!({
             "type": "string",
             "description": "本次改动的 ID，UUIDv7，可不提供。返回“可能已生效”时，用错误中给出的 request_id 原样重发：已生效的仅返回第一次的结果，不会再次生效",
@@ -278,6 +287,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
                 .await;
         }
         Call::Sync => return Ok(Reply { output: sync(st).await?, seq: None }),
+        Call::Run(a) => return Ok(Reply { output: run_action(st, &auth, a).await?, seq: None }),
         Call::Write(build) => {
             auth.require_write()?;
             (build, change_id(request_id, id)?.unwrap_or_else(new_id))
@@ -322,6 +332,37 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
             Ok(Reply { output, seq: None })
         })
         .await
+}
+
+/// Runs a plugin's action for an agent on a device of the user's (docs/design/plugins.md#agent-和插件).
+async fn run_action(st: &AppState, auth: &Auth, a: RunArgs) -> Result<Output, ApiError> {
+    let RunArgs { plugin: named, action: wanted, args } = a;
+    let user = auth.user_id.clone();
+    let (plugin, action) = st
+        .db
+        .call(move |c| {
+            let id = write::plugin_named(c, &user, &named)?;
+            let actions = store::load_plugin(c, &user, &id)?.and_then(|p| p.package?.manifest.agent).map(|g| g.actions);
+            let action = actions.into_iter().flatten().find(|x| x.id.as_str() == wanted).ok_or_else(|| {
+                ApiError::not_found(tr!(
+                    "插件“{{plugin}}”没有名为 {{action}} 的动作，见 plugins",
+                    plugin = named.as_str(),
+                    action = wanted.as_str()
+                ))
+            })?;
+            Ok((id, action))
+        })
+        .await?;
+    if action.changes {
+        auth.require_write()?;
+    }
+    match runs::run(st, &auth.user_id, &plugin, &action, Value::Object(args), auth.via().map(str::to_owned)).await? {
+        Ran::Answered(result) => Ok(Output { text: result.to_string(), data: json!({ "result": result }) }),
+        Ran::Queued => Ok(Output {
+            text: tr!("现在没有能运行这个插件的设备，已排队：用户在启用着它的设备上打开 NextTodo 后运行，7 天内没有就丢掉；结果看不到。"),
+            data: json!({ "queued": true }),
+        }),
+    }
 }
 
 /// Syncs now, when syncing through a drive, and says whether what is read after is the latest.
