@@ -238,15 +238,17 @@ fn uses(html: &str, api: &str) -> bool {
     html.match_indices(api).any(|(at, _)| !html[..at].ends_with(|c: char| c.is_alphanumeric() || matches!(c, '_' | '$' | '.')))
 }
 
-/// The `nt` APIs page `html` calls without the permission plugin `m` would need for them, with it.
+/// The `nt` APIs page `html` calls without the permission plugin `m` would need for them, with it. From API
+/// 1.1 on, `nt.data` and `nt.apply` need none for the plugin's own folders, which the text can't tell apart.
 fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
     let asked = |p| m.permissions.contains(&p);
     let reads = asked(Permission::Read) || asked(Permission::Write);
+    let own_folders = m.api.parts() >= (1, 1);
     let events = ['"', '\'', '`'].iter().any(|q| uses(html, &format!("nt.on({q}task.")));
     [
-        ("nt.data", "read", !reads && uses(html, "nt.data(")),
+        ("nt.data", "read", !reads && !own_folders && uses(html, "nt.data(")),
         ("nt.on(\"task.*\")", "read", !reads && events),
-        ("nt.apply", "write", !asked(Permission::Write) && uses(html, "nt.apply(")),
+        ("nt.apply", "write", !asked(Permission::Write) && !own_folders && uses(html, "nt.apply(")),
         ("nt.notify", "notify", !asked(Permission::Notify) && uses(html, "nt.notify.")),
     ]
     .into_iter()

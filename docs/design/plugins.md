@@ -284,7 +284,7 @@ NextTodo 给自由，也定规矩：照着写，插件才像 NextTodo 的一部�
 
 - 开发文档：官网上的“开发插件”（`apps/site/guide/plugins.md`），中英文：五分钟从模板到看到自己的插件、`plugin.json`、扩展点、接口一览（完整的类型和说明在类型包里，编辑器里有提示，官网不另抄一份）、通知、权限、组件和主题变量、主题、数据怎么存、各端的差别、开发规范、版本和迁移、发布和加进社区列表。
 - 模板仓库 `JunieXD/nexttodo-plugin-template`：TypeScript 和 Vite，`npm run dev` 实时预览，`npm run build` 按 NextTodo 支持的最老的浏览器引擎把每个页面打成一个内联好的 HTML 文件、打出 `plugin.zip`，`npm run check` 跑检查工具，推送标签时 GitHub Actions 检查后发 Release。
-- 检查工具：查 `plugin.json`（必填的字段、中英文、分类、适配的设备、图标和截图的格式）、包的大小和文件数、页面有没有从网上加载或引用包里别的文件、用到的接口和连的网站有没有写进权限和 `network`、有没有表单、样式里有没有主题变量以外的颜色、用了哪些弃用的和试用的接口、主题的值和对比度。页面是按文本查的：写在代码里的才查得到，拼出来的网址、换了名字的 `nt` 查不到。服务端安装时、模板和社区列表的 Actions 用的是同一份代码 `crates/plugin-check`：服务端直接用，`@nexttodo/plugin` 里是它编成的 WebAssembly。服务端只拦装不了的：格式不对、主题的值不合或对比度不够。
+- 检查工具：查 `plugin.json`（必填的字段、中英文、分类、适配的设备、图标和截图的格式）、包的大小和文件数、页面有没有从网上加载或引用包里别的文件、用到的接口和连的网站有没有写进权限和 `network`、有没有表单、样式里有没有主题变量以外的颜色、用了哪些弃用的和试用的接口、主题的值和对比度。页面是按文本查的：写在代码里的才查得到，拼出来的网址、换了名字的 `nt` 查不到；从接口 1.1 起不凭 `nt.data`、`nt.apply` 查 `read`、`write`，自己的文件夹不要权限，按文本分不出，运行时照样按权限检查。服务端安装时、模板和社区列表的 Actions 用的是同一份代码 `crates/plugin-check`：服务端直接用，`@nexttodo/plugin` 里是它编成的 WebAssembly。服务端只拦装不了的：格式不对、主题的值不合或对比度不够。
 - npm 包 `@nexttodo/plugin`（`packages/plugin`）：接口和实体的类型，和 App 用的是同一份，实体的由 Rust 生成；`plugin.json` 的 JSON Schema；命令 `nexttodo-plugin`，`build` 打包，`check` 跑检查工具，加 `--strict` 时不合开发规范也算不过，社区列表用这个。组件只有标签和属性，写在 HTML 里，不另给类型；主题变量的名字写在开发文档里。
 - 例子：番茄钟和习惯打卡两个插件开源，在社区列表里，照着写。
 - 开发者模式：网页版和桌面 App 的设置“插件”里可以打开，填开发服务器的地址，存在这台设备上。开发服务器是模板的 `npm run dev`（`nexttodo-plugin dev`，默认 `http://127.0.0.1:5174`）：改了文件就重新打包，提供打好的 `plugin.json` 和页面，允许跨域；`/version` 是打好了几次，NextTodo 每秒问一次。

@@ -113,6 +113,14 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
         ]
     );
     assert_eq!(said(r#"<script type="module">Component.apply(this, a); event.data(); x.nt.notify.y</script>"#), Vec::<String>::new());
+    // From 1.1 on, a plugin reads and writes its own folders with no permission.
+    assert_eq!(
+        said_of(
+            &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.1""#),
+            r#"<script type="module">nt.data().then(() => nt.apply([])); nt.on("task.created", f)</script>"#
+        ),
+        ["timer.html 使用了 nt.on(\"task.*\")：须在 plugin.json 的 permissions 中添加 read"]
+    );
     assert_eq!(
         said(r#"<script type="module">nt.on("task.completed", f); nt.data()</script>"#),
         [
