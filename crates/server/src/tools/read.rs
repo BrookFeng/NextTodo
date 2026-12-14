@@ -762,9 +762,11 @@ pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let plugins = store::plugins(c, cx.user)?;
     let devices = store::devices(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for &b in BuiltIn::ALL {
-        let p = Plugin { id: b.into(), on: b.on(&plugins), package: None };
+        let p = Plugin { id: b.into(), on: b.on(&plugins), package: None, scope: None };
         lines.push(text::plugin(&p, &devices));
         data.push(json!({ "id": b, "name": b.name(), "on": p.on }));
     }
@@ -822,6 +824,10 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
                 given["actions"].as_array_mut().expect("made so").push(action);
             }
             d["agent"] = given;
+        }
+        if let Some(paths) = text::scope(&b, p) {
+            line += &text::scope_said(&paths);
+            d["scope"] = json!(paths);
         }
         if let Some(why) = &k.blocked {
             line += &tr!("；在停用名单上，已停用：{{why}}", why = said(why));
@@ -973,7 +979,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
          WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5) AND (?6 IS NULL OR m.plugin = ?6)
            AND (m.hidden IS NULL OR CASE WHEN d.effects IS NULL THEN json_array_length(m.hidden) < json_array_length(m.effects)
              ELSE EXISTS (SELECT 1 FROM json_each(d.effects) e WHERE NOT ({HIDDEN})) END)
-           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'reminder.handle')))
+           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.scope', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'reminder.handle')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null' AND NOT ({HIDDEN})))

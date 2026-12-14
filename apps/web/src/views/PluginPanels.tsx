@@ -7,7 +7,9 @@ import type { Plugin } from "../api/types/Plugin";
 import type { TaskId } from "../api/types/TaskId";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
+import { reach } from "../domain/plugins";
 import { useRunning } from "../plugins/here";
+import { useView } from "../session";
 import { PluginBlock } from "../plugins/host";
 import { Switch } from "../ui/controls";
 
@@ -26,7 +28,11 @@ function useHidden(): [string[], (plugin: Plugin, panel: Panel, shown: boolean) 
 
 export function PluginPanels({ at, task }: { at: "detail" | "next"; task?: TaskId }) {
   const [hidden] = useHidden();
+  const { board, all } = useView();
+  // In a task's details, not by a plugin whose scope leaves the task out.
+  const folder = task && (board.task(task)?.folder_id ?? null);
   const panels = useRunning()
+    .filter((plugin) => folder === undefined || reach(all, plugin)(folder))
     .flatMap((plugin) => (plugin.package!.manifest.panels ?? []).filter((p) => p.at === at).map((panel) => ({ plugin, panel })))
     .filter(({ plugin, panel }) => !hidden.includes(`${plugin.id} ${panel.id}`));
   return panels.map(({ plugin, panel }) => (

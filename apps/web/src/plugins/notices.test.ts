@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { FileId } from "../api/types/FileId";
 import type { PluginId } from "../api/types/PluginId";
-import { MOST, cancel, kept, lastMade, schedule } from "./notices";
+import { MOST, cancel, kept, lastMade, schedule, scheduled } from "./notices";
 
 const HOUR = 3600_000;
 const now = Date.UTC(2026, 11, 10, 12);
@@ -24,6 +24,20 @@ test("one takes the place of the same plugin's of the same id", () => {
   expect(listed("u", now)).toEqual(["b x 1", "a x 2"]);
   cancel("u", "a" as PluginId, "x");
   expect(listed("u", now)).toEqual(["b x 1"]);
+});
+
+test("a plugin lists its own still to come, of its data now", () => {
+  vi.useFakeTimers({ now });
+  schedule("u", notice("a", "old", now + HOUR, "f"));
+  schedule("u", notice("a", "came", now + HOUR));
+  schedule("u", notice("a", "x", now + 2 * HOUR));
+  schedule("u", { ...notice("a", "y", now + 3 * HOUR), body: "说明" });
+  schedule("u", notice("b", "z", now + HOUR));
+  vi.setSystemTime(now + HOUR);
+  expect(scheduled("u", "a" as PluginId, "g" as FileId)).toEqual([
+    { id: "x", at: now + 2 * HOUR, title: "x" },
+    { id: "y", at: now + 3 * HOUR, title: "y", body: "说明" },
+  ]);
 });
 
 test("one for before now is for now", () => {

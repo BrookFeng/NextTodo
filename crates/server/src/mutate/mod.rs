@@ -456,7 +456,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
             cx.put_plugin_badge(None, b.clone())?;
         }
-        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package) })?;
+        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope })?;
     }
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));

@@ -26,6 +26,8 @@ Before installing, a dialog shows the plugin's introduction and screenshots, and
 | Connect to a website | It can send data to and get data from that website, for the reason its author gives in the dialog. If it can also read your tasks, they may be sent there |
 | Send notifications | It can send notifications on this device at the times it sets |
 
+For plugins that read or change tasks, set **Can read and change** when installing or on the plugin's page: all tasks by default; with **Chosen folders**, the plugin can only read and change tasks in those folders, their subfolders and its own folders.
+
 ## Where plugins show up
 
 <img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under Plugins in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">

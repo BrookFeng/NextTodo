@@ -789,6 +789,15 @@ pub struct EnableArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct ScopeArgs {
+    #[schemars(description = "插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+    #[schemars(description = "插件能读写的文件夹的路径（连同子文件夹），如 [\"/工作\"]；不给时为所有事项")]
+    pub folders: Option<Vec<String>>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct InstallArgs {
     #[schemars(description = "插件包 plugin.zip 的 base64，最多 20 MB：从文件安装。和 repo 只给一个")]
     pub data: Option<String>,

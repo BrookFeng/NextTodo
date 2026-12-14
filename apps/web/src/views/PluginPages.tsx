@@ -2,13 +2,13 @@
 // middle column; on a phone a tab before the settings, listing them, or the page when there is one.
 
 import { Puzzle, Settings } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useLocation } from "wouter";
 import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";
 import { type PluginPageOf, usePluginPages, useRunning } from "../plugins/here";
-import { PluginBlock, usePackageImage } from "../plugins/host";
+import { type Levels, PluginBlock, usePackageImage } from "../plugins/host";
 import { Modal, Tip } from "../ui/feedback";
 import { tr } from "../i18n";
 import { Icon } from "../ui/icons";
@@ -45,11 +45,11 @@ export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; s
   );
 }
 
-/** What page `of` shows, filling the room under its title. */
-export function PluginPageBody({ of }: { of: PluginPageOf }) {
+/** What page `of` shows, filling the room under its title, telling of its levels to go back from. */
+export function PluginPageBody({ of, onLevels }: { of: PluginPageOf; onLevels(levels: Levels | null): void }) {
   return (
     <div className="plugin-page">
-      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} />
+      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} onLevels={onLevels} />
     </div>
   );
 }
@@ -83,13 +83,33 @@ export function InstalledSettings({ id }: { id: PluginId }) {
   return plugin && <PluginBlock plugin={plugin} at={{ place: "settings" }} fit />;
 }
 
-/** Folder `folder` as view `of` shows it, filling the room under its title. */
-export function PluginViewBody({ of, folder }: { of: PluginPageOf; folder: FolderId }) {
+/** Folder `folder` as view `of` shows it, filling the room under its title, telling of its levels to go back from. */
+export function PluginViewBody({ of, folder, onLevels }: { of: PluginPageOf; folder: FolderId; onLevels?(levels: Levels | null): void }) {
   return (
     <div className="plugin-page">
-      <PluginBlock key={`${of.plugin.id} ${of.page.id}`} plugin={of.plugin} at={{ place: "view", id: of.page.id }} on={{ folder }} />
+      <PluginBlock key={`${of.plugin.id} ${of.page.id}`} plugin={of.plugin} at={{ place: "view", id: of.page.id }} on={{ folder }} onLevels={onLevels} />
     </div>
   );
+}
+
+/** What each of `levels` is called, `top` the page under them all, the latest last: one without a title goes by the
+ * one under it. */
+export function levelNames(top: string, levels: Levels | null): string[] {
+  const names = [top];
+  for (const title of levels?.titles ?? []) names.push(title ?? names.at(-1)!);
+  return names;
+}
+
+/** Over a page's title, the way back down its `levels`, called `names`: each but the latest, going back to it. */
+export function LevelCrumbs({ names, levels }: { names: string[]; levels: Levels }) {
+  return names.slice(0, -1).map((name, i) => (
+    <Fragment key={i}>
+      {i > 0 && " / "}
+      <button type="button" className="crumb" onClick={() => levels.back(names.length - 1 - i)}>
+        {name}
+      </button>
+    </Fragment>
+  ));
 }
 
 /** The plugins' pages, a row each: its icon and title, its plugin's name under it when that is another. */

@@ -231,6 +231,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
             write("enable", json!({ "plugin": plugin, "on": on }), j)
         }
+        Command::Scope(ScopeArgs { plugin, folders }) => {
+            let folders = if folders.is_empty() { Value::Null } else { Value::from(folders) };
+            write("scope", json!({ "plugin": plugin, "folders": folders }), j)
+        }
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
         Command::Rollback(RollbackArgs { plugin }) => write("rollback", json!({ "plugin": plugin }), j),
         Command::Uninstall(UninstallArgs { plugin, keep_data }) => {

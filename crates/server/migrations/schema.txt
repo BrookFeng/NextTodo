@@ -1166,3 +1166,11 @@ table completions:
         done_on TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
         PRIMARY KEY (task_id, due_date, again)
     ) STRICT
+-- migration 72
+table plugins:
+    CREATE TABLE plugins (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        "on" TEXT NOT NULL CHECK (json_valid("on")), package TEXT CHECK (package IS NULL OR json_valid(package)), scope TEXT CHECK (scope IS NULL OR json_valid(scope)),
+        PRIMARY KEY (owner_id, id)
+    ) STRICT

@@ -34,15 +34,25 @@ const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("
 
 const invalid = (message: string): Read => ({ ok: false, code: "invalid", message });
 
-let reader: Promise<(ops: unknown) => Read> | undefined;
+type Readers = { ops(ops: unknown): Read; value(type: string, v: unknown): ReadValue<unknown> };
+
+export type ReadValue<T> = { ok: true; value: T } | { ok: false; message: string };
+
+let readers: Promise<Readers> | undefined;
 
 /** `ops`, what a plugin handed in, as ops it may apply, or why not. */
 export function readOps(ops: unknown): Promise<Read> {
-  reader ??= load();
-  return reader.then((read) => read(ops));
+  readers ??= load();
+  return readers.then((r) => r.ops(ops));
 }
 
-async function load() {
+/** `v`, what a plugin handed in, as a value of `type` of the ops' schema (`Due`, `Repeat`), or why not. */
+export function readValue<T>(type: "Due" | "Repeat", v: unknown): Promise<ReadValue<T>> {
+  readers ??= load();
+  return readers.then((r) => r.value(type, v) as ReadValue<T>);
+}
+
+async function load(): Promise<Readers> {
   const [{ Validator, format }, { default: raw }] = await Promise.all([import("@cfworker/json-schema"), import("../api/types/Op.schema.json?raw")]);
   const { oneOf, $defs }: OpSchema = JSON.parse(raw);
   const schemas = new Map<string, Validator>(oneOf.map((s) => [s.properties.op.const, new Validator({ ...s, $defs }, "2020-12")]));
@@ -77,7 +87,21 @@ async function load() {
       Object.assign(format, standard);
     }
   };
-  return (ops: unknown): Read => {
+  /** What `errors` say is wrong, at the first that is not just leading to another, of those given outermost first. */
+  const wrong = (errors: { keyword: string; instanceLocation: string; error: string }[]) => {
+    const e = errors.find((e) => !LEADING.has(e.keyword)) ?? errors[0];
+    const at = e.instanceLocation.slice(2).replaceAll("/", ".");
+    return (at ? `${at} ` : "") + (e.keyword === "format" && why ? why : e.error);
+  };
+  const values = new Map<string, Validator>();
+  const value = (type: string, v: unknown): ReadValue<unknown> => {
+    let schema = values.get(type);
+    if (!schema) values.set(type, (schema = new Validator({ $ref: `#/$defs/${type}`, $defs }, "2020-12")));
+    why = "";
+    const { valid, errors } = validate(schema, v);
+    return valid ? { ok: true, value: v } : { ok: false, message: wrong(errors) };
+  };
+  const ops = (ops: unknown): Read => {
     if (!Array.isArray(ops)) return invalid(tr("应为一组操作"));
     if (ops.length > MAX_OPS) return invalid(tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
     const list: unknown[] = ops;
@@ -88,13 +112,10 @@ async function load() {
       if (!ALLOWED.test(name)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
       const { valid, errors } = validate(schema, op);
-      if (valid) continue;
-      // Given outermost first, the first not just leading to another.
-      const e = errors.find((e) => !LEADING.has(e.keyword)) ?? errors[0];
-      const at = e.instanceLocation.slice(2).replaceAll("/", ".");
-      return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: (at ? `${at} ` : "") + (e.keyword === "format" && why ? why : e.error) }));
+      if (!valid) return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: wrong(errors) }));
     }
     // As the schemas have just found them.
     return { ok: true, ops: list as PluginOp[] };
   };
+  return { ops, value };
 }

@@ -2,15 +2,20 @@
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
+import type { Attachment } from "../api/types/Attachment.js";
+import type { AttachmentId } from "../api/types/AttachmentId.js";
 import type { BadgeColor } from "../api/types/BadgeColor.js";
 import type { Completion } from "../api/types/Completion.js";
 import type { Dependency } from "../api/types/Dependency.js";
 import type { Due } from "../api/types/Due.js";
 import type { Folder } from "../api/types/Folder.js";
 import type { FolderId } from "../api/types/FolderId.js";
+import type { LogBatch } from "../api/types/LogBatch.js";
 import type { Op } from "../api/types/Op.js";
 import type { Person } from "../api/types/Person.js";
 import type { PluginId } from "../api/types/PluginId.js";
+import type { Prefs } from "../api/types/Prefs.js";
+import type { Repeat } from "../api/types/Repeat.js";
 import type { Share } from "../api/types/Share.js";
 import type { Task } from "../api/types/Task.js";
 import type { TaskId } from "../api/types/TaskId.js";
@@ -18,7 +23,7 @@ import type { User } from "../api/types/User.js";
 
 /** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
  * to it. */
-export const API_VERSION = "1.1";
+export const API_VERSION = "1.2";
 
 /** Where a frame of a plugin shows (docs/design/plugins.md#扩展点). */
 export type Place = "page" | "view" | "panel" | "menu" | "settings" | "background";
@@ -56,6 +61,41 @@ export interface Data {
   completions: Completion[];
   shares: Share[];
   people: Person[];
+  /** Of the tasks it has, without their files, which `nt.files.read` reads. Since 1.2. */
+  attachments: Attachment[];
+  /** The account's settings, those set (docs/api.md#跟着账号的设置); with `read`. Since 1.2. */
+  prefs?: Prefs;
+  /** The plugins built in and installed; with `read`. Since 1.2. */
+  plugins?: InstalledPlugin[];
+}
+
+export interface InstalledPlugin {
+  id: PluginId;
+  /** In the interface's language. */
+  name: string;
+  /** An installed one's; none for one built in. */
+  version?: string;
+  /** Whether it is on on this device. */
+  on: boolean;
+}
+
+/** What a change did to what a plugin can read: the tasks and folders it changed, and who made it, the user on one of
+ * their devices, one of their agents, or another member of a shared folder. */
+export interface Changed {
+  tasks: TaskId[];
+  folders: FolderId[];
+  by: "user" | "agent" | "member";
+}
+
+/** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
+ * a working day made up for one. Each as far as the tables go. */
+export interface CalendarDay {
+  lunar?: { month: number; day: number; leap: boolean; text: string };
+  festival?: string;
+  solarTerm?: string;
+  holiday?: "off" | "work";
+  /** The day off's name, outside mainland China, where `festival` names those. */
+  holidayName?: string;
 }
 
 /** What plugins with `write` may change (docs/design/plugins.md#权限). */
@@ -94,11 +134,14 @@ export interface Events {
   /** The data it can read changed, from anywhere: with `read` any of it, without its own; only frames on show
    * hear it, to draw again. */
   data: undefined;
-  /** Done in this device's interface while the plugin runs; with `read`. */
+  /** Done in this device's interface while the plugin runs; with `read`, and not with a scope. */
   "task.created": Task;
   "task.completed": Task;
   "task.updated": Task;
   "task.deleted": Task;
+  /** A change to what it can read, wherever it was made, once the server has it: not one a plugin made. In every frame
+   * and the background, once each; with `read`, and not with a scope. Since 1.2. */
+  changed: Changed;
 }
 
 export interface Nt {
@@ -130,6 +173,8 @@ export interface Nt {
   notify: {
     schedule(n: Notification): Promise<void>;
     cancel(id: string): Promise<void>;
+    /** Those still to come on this device, as scheduled: what a background starting again has asked for before. */
+    list(): Promise<Notification[]>;
   };
   ui: {
     /** Opens a task's details or a folder in NextTodo. */
@@ -147,6 +192,11 @@ export interface Nt {
     openUrl(url: string): Promise<void>;
     /** Closes the dialog the plugin is in. */
     close(): Promise<void>;
+    /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view or a menu item's dialog
+     * (docs/design/plugins.md#运行): going back calls `back` of the latest level and drops it; `title` is shown while
+     * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
+     * one more throws `invalid`. Since 1.2. */
+    onBack(back: () => void, options?: { title?: string }): () => void;
   };
   /** The actions in plugin.json's `agent` that agents run, handled in the background (docs/design/plugins.md#agent-和插件);
    * since 1.1. */
@@ -154,6 +204,28 @@ export interface Nt {
     /** `handler` runs action `id` with `args`, checked against its `params`: what it gives, JSON up to 100 KB, goes
      * to the agent, and what it throws, its `message`. One that changes nothing can't write while it runs. */
     handle(id: string, handler: (args: { [key: string]: Json }) => Json | void | Promise<Json | void>): void;
+  };
+  /** The change log, newest first, as agents' `log` tool gives it: `before` a batch, those before it; `batch`, that one
+   * in full; with `read`, not with a scope. Since 1.2. */
+  history(options?: { limit?: number; before?: number; batch?: number; plugin?: PluginId; deleted?: boolean }): Promise<LogBatch[]>;
+  /** Since 1.2. */
+  files: {
+    /** The file of an attachment in `nt.data()`. */
+    read(attachment: AttachmentId): Promise<Blob>;
+  };
+  /** NextTodo's own reckoning of days, as its lists and calendar have it. Since 1.2. */
+  dates: {
+    /** The due date after one due on `due` repeating as `repeat` is done on `today`; none after the last time. */
+    next(repeat: Repeat, due: string, today: string): Promise<string | null>;
+    /** The days from `from` to `to` (`YYYY-MM-DD`, both in) one due as `due` is due, a repeating one going on as if
+     * done on each, as the calendar shows them. */
+    times(due: Due, from: string, to: string): Promise<string[]>;
+    day(date: string): Promise<CalendarDay>;
+  };
+  /** Other plugins' public data, under keys starting `public:`; with `read`, not with a scope. Since 1.2. */
+  plugins: {
+    keys(plugin: PluginId): Promise<string[]>;
+    get(plugin: PluginId, key: string): Promise<NonNullable<Json> | undefined>;
   };
   /** As NextTodo writes them, in the interface's language. */
   format: {

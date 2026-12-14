@@ -4,6 +4,7 @@
 import { Switch as Toggle } from "radix-ui";
 import type { ReactNode } from "react";
 import { useLocation } from "wouter";
+import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Enabled } from "../api/types/Enabled";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
@@ -18,6 +19,27 @@ import { Box, Select, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
 import { language, tr } from "../i18n";
 import { type SettingsSection, pluginUrl, settingsUrl } from "./nav";
+
+/** The built-in plugins each device turns on for itself alone, kept on it (docs/design/plugins.md#内置插件). */
+export type Own = "system_calendar" | "privacy_lock";
+
+/** A built-in plugin, as the 插件 page lists them. */
+export type BuiltInPlugin = BuiltIn | Own;
+
+/** Each one's name, and what it is for; in the order of the list. */
+export const ABOUT: Record<BuiltInPlugin, [string, string]> = {
+  calendar: [tr("日历"), tr("日历页，含时间轴视图和热力图")],
+  lunar: [tr("农历"), tr("显示农历日期和节气，可按农历重复")],
+  holidays: [tr("节假日"), tr("标注放假和补班，可按法定工作日重复")],
+  countdown: [tr("倒数日"), tr("截止时间显示为剩余天数")],
+  ai: [tr("AI 整理"), tr("用 AI 添加事项、整理文件夹和识别图片")],
+  daily_summary: [tr("每日汇总"), tr("每天定时通知今天截止和已逾期的事项")],
+  attachments: [tr("附件"), tr("文件夹的附件页，按月列出其中事项的附件")],
+  system_calendar: [tr("写入系统日历"), tr("在系统日历中查看带截止时间的事项")],
+  privacy_lock: [tr("隐私锁"), tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")],
+  ical: [tr("日历订阅"), tr("在其他日历应用中订阅事项")],
+  push: [tr("邮件和推送"), tr("通过邮件、QQ 和群机器人发送提醒")],
+};
 
 /** What a plugin says, in the app's language or else the other. */
 export const said = (l: Localized) => l[language] ?? Object.values(l)[0]!;

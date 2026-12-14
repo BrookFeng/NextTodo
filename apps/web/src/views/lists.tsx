@@ -411,23 +411,22 @@ function Unfolded({ folder, holding, depth, now, unfolding }: { folder: FolderId
   );
 }
 
-/** How folder `folder` shows here: as chosen, but as a list for a plugin's view not here now, and at the
- * root, which plugins' views are not for. */
+/** How folder `folder` shows here: as chosen, but as a list for a plugin's view not here now or not for it. */
 export function useShownView(folder: FolderId | null): "list" | "graph" | PluginPageOf {
   const [view] = useFolderView();
-  const views = usePluginViews();
+  const views = usePluginViews(folder);
   if (view === "list" || view === "graph") return view;
-  return (folder !== null && views.find((v) => pluginViewKey(v.plugin.id, v.page.id) === view)) || "list";
+  return views.find((v) => pluginViewKey(v.plugin.id, v.page.id) === view) ?? "list";
 }
 
 /** The switch between the views of `folder`: on a phone a select, once plugins add views to the two. */
 export function FolderViewSeg({ folder }: { folder: FolderId | null }) {
   const [, setView] = useFolderView();
   const shown = useShownView(folder);
-  const views = usePluginViews();
+  const views = usePluginViews(folder);
   const wide = useWide();
   const value = typeof shown === "string" ? shown : pluginViewKey(shown.plugin.id, shown.page.id);
-  const plugins = folder === null ? [] : views.map((v): [FolderView, string] => [pluginViewKey(v.plugin.id, v.page.id), said(v.page.title)]);
+  const plugins = views.map((v): [FolderView, string] => [pluginViewKey(v.plugin.id, v.page.id), said(v.page.title)]);
   if (!wide && plugins.length) return <Select label={tr("视图")} items={[["list", tr("列表")], ["graph", tr("关系图")], ...plugins]} value={value} onChange={setView} />;
   return <Seg label={tr("视图")} items={[["list", tr("列表"), List], ["graph", tr("关系图"), Workflow], ...plugins]} value={value} onChange={setView} />;
 }

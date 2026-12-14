@@ -182,6 +182,37 @@ async fn agents_install_list_turn_on_and_uninstall_plugins() {
 }
 
 #[tokio::test]
+async fn a_plugin_is_let_into_some_folders_alone_and_back_into_all() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let (_, v1) = check(&t, &s, &package("1.0.0")).await;
+    let work = id();
+    t.mutate(&s, json!([install(&v1), { "op": "folder.create", "id": work, "name": "工作" }])).await;
+    let scope = |plugin: &str, folders: Value| json!([{ "op": "plugin.scope", "plugin": plugin, "folders": folders }]);
+    assert_eq!(t.mutate(&s, scope("file/pomodoro", json!([work]))).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["scope"], json!([work]));
+    t.advance(DAY);
+    let (_, v2) = check(&t, &s, &package("1.1.0")).await;
+    t.mutate(&s, json!([install(&v2)])).await;
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["scope"], json!([work]), "an update keeps it");
+
+    // As agents set it, by path; none for all.
+    t.ok(&s, "scope", json!({ "plugin": "番茄钟" })).await;
+    assert_eq!(t.snapshot(&s).await["plugins"][0].get("scope"), None);
+    let r = t.ok(&s, "scope", json!({ "plugin": "番茄钟", "folders": ["/工作"] })).await;
+    assert!(r["text"].as_str().unwrap().contains("只能读写这些文件夹：/工作"), "{}", r["text"]);
+    let r = t.ok(&s, "plugins", json!({})).await;
+    assert!(r["text"].as_str().unwrap().contains("只能读写这些文件夹：/工作"), "{}", r["text"]);
+    assert_eq!(r["data"].as_array().unwrap().last().unwrap()["scope"], json!(["/工作"]));
+    assert_eq!(t.tool(&s, "scope", json!({ "plugin": "番茄钟", "folders": ["/"] })).await.status, StatusCode::BAD_REQUEST);
+
+    assert_eq!(t.mutate(&s, scope("lunar", Value::Null)).await.status, StatusCode::BAD_REQUEST, "built-in plugins have none");
+    assert_eq!(t.mutate(&s, scope("file/tomato", Value::Null)).await.status, StatusCode::NOT_FOUND);
+    // Not a change to the todos: the history leaves it out.
+    assert_eq!(t.ok(&s, "log", json!({})).await["data"].as_array().unwrap().len(), 1, "the folder alone");
+}
+
+#[tokio::test]
 async fn agents_see_the_themes_a_plugin_adds() {
     let t = TestApp::new();
     let s = t.admin().await;

@@ -84,6 +84,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/069_plugin_folders.sql"),
     include_str!("../migrations/070_plugin_runs.sql"),
     include_str!("../migrations/071_completions_deleted.sql"),
+    include_str!("../migrations/072_plugin_scope.sql"),
 ];
 
 #[derive(Clone)]

@@ -436,6 +436,28 @@ async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
 }
 
 #[tokio::test]
+async fn a_plugins_folders_to_read_come_with_it_by_the_new_ids() {
+    use crate::plugins::{check, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (_, checked) = check(&t, &alice, &package("1.0.0")).await;
+    let (work, gone) = (id(), id());
+    let ops = json!([
+        install(&checked),
+        { "op": "folder.create", "id": work, "name": "工作" },
+        { "op": "plugin.scope", "plugin": "file/pomodoro", "folders": [work, gone] },
+    ]);
+    assert_eq!(t.mutate(&alice, ops).await.status, StatusCode::OK);
+    let tar = export(&t, &alice).await;
+
+    let bob = t.user(&alice, "bob").await;
+    let r = import(&t, &bob, &id(), &upload(&t, &bob, &tar).await).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&bob).await;
+    assert_eq!(snap["plugins"][0]["scope"], json!([snap["folders"][0]["id"]]), "a folder deleted before left out");
+}
+
+#[tokio::test]
 async fn a_plugins_folders_come_back_with_what_is_in_them() {
     use crate::plugins::{check, install, package};
     let t = TestApp::new();

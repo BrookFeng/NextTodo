@@ -370,11 +370,11 @@ pub(crate) async fn in_language(req: Request, next: Next) -> Response {
 /// `Authorization`; no cookie (docs/api.md#附件). Nested, as in local mode, the inner layer's headers take
 /// the outer's place.
 pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
-    use axum::http::{Method, header};
+    use axum::http::{HeaderName, Method, header};
     tower_http::cors::CorsLayer::new()
         .allow_origin([HeaderValue::from_static("https://localhost"), HeaderValue::from_static("capacitor://localhost")])
         .allow_methods([Method::GET, Method::POST, Method::PUT, Method::PATCH, Method::DELETE])
-        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, HeaderName::from_static("nexttodo-user")])
         .expose_headers([header::CONTENT_DISPOSITION])
         .max_age(std::time::Duration::from_secs(3600))
 }

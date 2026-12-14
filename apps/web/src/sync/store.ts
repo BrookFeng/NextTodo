@@ -50,6 +50,8 @@ export interface View {
   stuck: Set<MutationId>;
   /** How many changes the server has not confirmed yet. */
   pending: number;
+  /** How many times the copy came anew from the server whole, the changes in it not told of one by one. */
+  fresh: number;
 }
 
 export interface Hooks {
@@ -98,6 +100,8 @@ export class Store {
   private view!: View;
   private data!: Data;
   private readonly listeners = new Set<() => void>();
+  private readonly hearing = new Set<(entries: LogEntry[], before: Base, after: Base) => void>();
+  private fresh = 0;
 
   constructor(
     /** Whose data this is. */
@@ -115,6 +119,14 @@ export class Store {
   static empty(): Saved {
     return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] }, outbox: [], log: [] };
   }
+
+  /** Calls `f` with the changes the server tells of, made here or anywhere else, once the copy has them: without what
+   * went on in plugins' hidden folders, and not at all with what went on only there; and with the server's data
+   * before and after them, without this copy's changes still on their way. */
+  hear = (f: (entries: LogEntry[], before: Base, after: Base) => void) => {
+    this.hearing.add(f);
+    return () => void this.hearing.delete(f);
+  };
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -304,6 +316,7 @@ export class Store {
   receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}) {
     const mine = new Set(this.outbox.map((p) => p.mutation.id));
     const arrived = new Set(entries.map((e) => e.id));
+    const before = toSnapshot(this.base);
     for (const e of entries) {
       replay(this.base, e.effects);
       this.remember(e.id, e.effects, e.plugin, e.hidden ?? []);
@@ -318,10 +331,12 @@ export class Store {
       if (confirmed.length) this.hooks.confirmed(confirmed);
     });
     // Told without what went on in plugins' hidden folders, and not at all of what went on only there.
-    const others = entries.flatMap(({ hidden = [], ...e }) =>
-      mine.has(e.id) || (hidden.length && hidden.length === e.effects.length) ? [] : [{ ...e, effects: e.effects.filter((_, i) => !hidden.includes(i)) }],
+    const shown = entries.flatMap(({ hidden = [], ...e }) =>
+      hidden.length && hidden.length === e.effects.length ? [] : [{ ...e, effects: e.effects.filter((_, i) => !hidden.includes(i)) }],
     );
+    const others = shown.filter((e) => !mine.has(e.id));
     if (others.length) this.hooks.arrived(others);
+    if (shown.length) for (const f of this.hearing) f(shown, before, toSnapshot(this.base));
     this.flush();
   }
 
@@ -378,6 +393,7 @@ export class Store {
     Object.assign(this.base, fromSnapshot(snapshot));
     this.seq = snapshot.seq;
     this.log.clear();
+    this.fresh++;
     void this.changed();
   }
 
@@ -432,7 +448,7 @@ export class Store {
     }
     this.data = d;
     const all = toSnapshot(d);
-    this.view = { board: new Board(shown(all), nowOf(new Date()), this.me), all, stuck, pending: this.outbox.length };
+    this.view = { board: new Board(shown(all), nowOf(new Date()), this.me), all, stuck, pending: this.outbox.length, fresh: this.fresh };
   }
 }
 

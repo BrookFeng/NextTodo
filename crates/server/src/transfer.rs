@@ -357,6 +357,10 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
                 if let Some(k) = p.package.as_mut() {
                     k.file = files[&k.file];
                 }
+                // Into the folders as they are made anew; one gone from the backup, nowhere.
+                if let Some(scope) = p.scope.as_mut() {
+                    *scope = scope.iter().filter_map(|f| folder_ids.get(f).copied()).collect();
+                }
                 p
             })
             .collect(),

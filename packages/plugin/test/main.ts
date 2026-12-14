@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { Badge, Data, Json, NtError, PluginOp, Task } from "@nexttodo/plugin";
+import type { Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
@@ -13,12 +13,29 @@ const off = [
   nt.on("task.completed", (t) => console.log(t.done_at)),
   nt.on("task.updated", (t) => console.log(t.id)),
   nt.on("task.deleted", (t) => console.log(t.id)),
+  nt.on("changed", ({ tasks, folders, by }: Changed) => console.log(tasks.length, folders.length, by)),
 ];
 
 async function draw() {
   const data: Data = await nt.data();
   const { user, folders, tasks, dependencies, completions, shares, people } = data;
   console.log(user.id, folders.length, dependencies.length, completions.length, shares.length, people.length);
+  const attachments: Attachment[] = data.attachments;
+  const prefs: Prefs | undefined = data.prefs;
+  const plugins: InstalledPlugin[] = data.plugins ?? [];
+  console.log(prefs?.week_start, plugins.map(({ id, name, version, on }) => [id, name, version, on]));
+  if (attachments[0]) console.log((await nt.files.read(attachments[0].id)).size);
+  const batches: LogBatch[] = await nt.history({ limit: 10 });
+  const older: LogBatch[] = batches.length ? await nt.history({ before: batches.at(-1)!.batch }) : [];
+  console.log(older.map((b) => [b.batch, b.summary, b.undone]));
+  const daily: Repeat = { every: 1, unit: "day", from: "due" };
+  const next: string | null = await nt.dates.next(daily, "2026-12-14", "2026-12-14");
+  const times: string[] = await nt.dates.times({ date: "2026-12-14", repeat: daily }, "2026-12-14", "2026-12-20");
+  const spring: CalendarDay = await nt.dates.day("2027-02-06");
+  console.log(next, times, spring.lunar?.text, spring.festival, spring.solarTerm, spring.holiday, spring.holidayName);
+  const theirs: string[] = await nt.plugins.keys("juniexd/pomodoro");
+  const minutes: Json | undefined = theirs[0] && (await nt.plugins.get("juniexd/pomodoro", theirs[0]));
+  console.log(minutes);
   const ready = tasks.filter((t) => t.status === "ready");
   const ops: PluginOp[] = ready.slice(0, 1).map((t) => ({ op: "task.update", id: t.id, title: `${t.title}!` }));
   await nt.apply(ops);
@@ -46,6 +63,7 @@ async function draw() {
   if (nt.context.can.notify) {
     await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟" });
     await nt.notify.cancel("break");
+    if ((await nt.notify.list()).some((n) => n.id === "break")) throw new Error("still scheduled");
   }
 
   const picked = await nt.ui.pickTask();
@@ -65,6 +83,8 @@ async function draw() {
   notes.addEventListener("change", (e) => console.log((e as CustomEvent<{ text: string }>).detail.text));
   const sure: boolean = await nt.ui.confirm("打开主页？");
   if (sure) await nt.ui.openUrl("https://example.com");
+  const drop: () => void = nt.ui.onBack(() => console.log("返回"), { title: "详情" });
+  drop();
   await nt.ui.close();
 }
 

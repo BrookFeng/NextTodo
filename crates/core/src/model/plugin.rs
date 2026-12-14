@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DeviceId, DeviceKind, FileId, FileSize, Localized, Manifest, MediaType, PluginVersion, TaskId};
+use super::{DeviceId, DeviceKind, FileId, FileSize, FolderId, Localized, Manifest, MediaType, PluginVersion, TaskId};
 use crate::tr;
 
 text_enum!(
@@ -198,6 +198,11 @@ pub struct Plugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub package: Option<Package>,
+    /// The folders, and all in them, an installed one may read and change beyond its own, as the user chose; all
+    /// without (docs/design/plugins.md#权限).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub scope: Option<Vec<FolderId>>,
 }
 
 impl Plugin {

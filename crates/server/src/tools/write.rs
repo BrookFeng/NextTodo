@@ -22,8 +22,8 @@ use uuid::Uuid;
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs, DoneWhen, DropArgs,
     EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText,
-    RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
-    UninstallArgs, UnshareArgs, task_ref,
+    RenameArgs, RepeatText, Replace, RollbackArgs, ScopeArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs,
+    UndoArgs, UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -230,7 +230,7 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 }
                 _ => continue,
             };
-            lines.push(text::plugin(after, devices));
+            lines.push(text::plugin(after, devices) + &text::scope(b, after).map_or_else(String::new, |paths| text::scope_said(&paths)));
             // Installed, another version, or one imported turned on: what it may do now.
             if let Some(k) = &after.package
                 && before.is_none_or(|b| b.file != k.file || b.unconfirmed)
@@ -1670,6 +1670,23 @@ fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId,
 /// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
 pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PluginEnable { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: enabled(w, a.on)? }].into())
+}
+
+/// Lets a plugin read and change the folders the user named alone, beyond its own; or all.
+pub fn scope(w: &WriteCx, a: ScopeArgs) -> Result<Write, ApiError> {
+    let folders = a
+        .folders
+        .map(|paths| {
+            paths
+                .iter()
+                .map(|p| {
+                    find_folder(w.board, p)?
+                        .ok_or_else(|| ApiError::invalid(tr!("根目录不是文件夹，不给 folders 即为所有事项"), Some("folders".into())))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
+    Ok(vec![Op::PluginScope { plugin: plugin_named(w.c, w.user, &a.plugin)?, folders }].into())
 }
 
 /// Installs the plugin `checked` is a package of, or updates the one installed.

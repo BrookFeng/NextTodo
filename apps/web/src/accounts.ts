@@ -119,7 +119,7 @@ export async function endReplaced(user: User, computer: string | undefined) {
   const was = accounts.find((a) => a.user.id === user.id && same(a, at));
   if (!was || was.local) return;
   try {
-    await api("POST", "/auth/logout", undefined, undefined, was.token);
+    await api("POST", "/auth/logout", undefined, undefined, { token: was.token });
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
   }

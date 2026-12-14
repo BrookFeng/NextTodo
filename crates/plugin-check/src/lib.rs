@@ -239,15 +239,19 @@ fn uses(html: &str, api: &str) -> bool {
 }
 
 /// The `nt` APIs page `html` calls without the permission plugin `m` would need for them, with it. From API
-/// 1.1 on, `nt.data` and `nt.apply` need none for the plugin's own folders, which the text can't tell apart.
+/// 1.1 on, `nt.data`, `nt.apply` and `nt.files.read` need none for the plugin's own folders, which the text can't
+/// tell apart.
 fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
     let asked = |p| m.permissions.contains(&p);
     let reads = asked(Permission::Read) || asked(Permission::Write);
     let own_folders = m.api.parts() >= (1, 1);
-    let events = ['"', '\'', '`'].iter().any(|q| uses(html, &format!("nt.on({q}task.")));
+    let on = |event: &str| ['"', '\'', '`'].iter().any(|q| uses(html, &format!("nt.on({q}{event}")));
     [
         ("nt.data", "read", !reads && !own_folders && uses(html, "nt.data(")),
-        ("nt.on(\"task.*\")", "read", !reads && events),
+        ("nt.on(\"task.*\")", "read", !reads && on("task.")),
+        ("nt.on(\"changed\")", "read", !reads && on("changed")),
+        ("nt.history", "read", !reads && uses(html, "nt.history(")),
+        ("nt.plugins", "read", !reads && uses(html, "nt.plugins.")),
         ("nt.apply", "write", !asked(Permission::Write) && !own_folders && uses(html, "nt.apply(")),
         ("nt.notify", "notify", !asked(Permission::Notify) && uses(html, "nt.notify.")),
     ]

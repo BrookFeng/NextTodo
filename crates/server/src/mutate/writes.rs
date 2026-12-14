@@ -592,7 +592,7 @@ impl Cx<'_> {
     pub(super) fn set_plugin(&mut self, b: BuiltIn, on: Enabled) -> Result<(), ApiError> {
         let id = PluginId::from(b);
         let before = store::load_plugin(self.c, self.user, &id)?;
-        self.put_plugin(before, Plugin { id, on, package: None })
+        self.put_plugin(before, Plugin { id, on, package: None, scope: None })
     }
 
     /// Puts plugin `after` in place of `before`, the user's: installed, turned on elsewhere, updated.

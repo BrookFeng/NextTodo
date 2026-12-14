@@ -1291,6 +1291,30 @@
       ]
     },
     {
+      "description": "Lets an installed plugin read and change folders `folders` and all in them alone, beyond its own; all with\n`null` (docs/design/plugins.md#权限).",
+      "type": "object",
+      "properties": {
+        "folders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FolderId"
+          }
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.scope"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin"
+      ]
+    },
+    {
       "description": "Installs a plugin, or puts another version in place of the one installed: `file`, a package as\n`POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its\nscreens say; an update stays where it was (docs/design/plugins.md#安装和更新).",
       "type": "object",
       "properties": {
@@ -1794,7 +1818,8 @@
       "description": "How many units apart the due dates of a repeating task are: 1–365.",
       "type": "integer",
       "format": "uint32",
-      "minimum": 0
+      "maximum": 365,
+      "minimum": 1
     },
     "FileId": {
       "type": "string",
@@ -2355,9 +2380,10 @@
           "items": {
             "type": "integer",
             "format": "uint8",
-            "maximum": 255,
-            "minimum": 0
-          }
+            "maximum": 31,
+            "minimum": 1
+          },
+          "minItems": 1
         },
         "every": {
           "$ref": "#/$defs/Every"
@@ -2388,6 +2414,155 @@
         }
       },
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "const": "day"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "days": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "unit": {
+                "const": "week"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "days": {
+                "items": {
+                  "maximum": 7
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "lunar": {
+                "const": true
+              }
+            },
+            "required": [
+              "lunar"
+            ]
+          },
+          "then": {
+            "properties": {
+              "days": {
+                "items": {
+                  "maximum": 30
+                }
+              },
+              "unit": {
+                "const": "month"
+              }
+            },
+            "required": [
+              "days"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "legal": {
+                "const": true
+              }
+            },
+            "required": [
+              "legal"
+            ]
+          },
+          "then": {
+            "properties": {
+              "days": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "const": 1
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": 2
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": 3
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": 4
+                    }
+                  },
+                  {
+                    "contains": {
+                      "const": 5
+                    }
+                  }
+                ],
+                "items": {
+                  "maximum": 5
+                }
+              },
+              "every": {
+                "const": 1
+              },
+              "unit": {
+                "const": "week"
+              }
+            },
+            "required": [
+              "days"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "region"
+            ]
+          },
+          "then": {
+            "properties": {
+              "legal": {
+                "const": true
+              }
+            },
+            "required": [
+              "legal"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "moved_from"
+            ]
+          },
+          "then": {
+            "properties": {
+              "from": {
+                "const": "due"
+              }
+            }
+          }
+        }
+      ],
       "required": [
         "every",
         "unit",

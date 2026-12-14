@@ -117,9 +117,21 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
     assert_eq!(
         said_of(
             &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.1""#),
-            r#"<script type="module">nt.data().then(() => nt.apply([])); nt.on("task.created", f)</script>"#
+            r#"<script type="module">nt.data().then(() => nt.apply([])); nt.on("task.created", f); nt.files.read(a); nt.dates.day(d)</script>"#
         ),
         ["timer.html 使用了 nt.on(\"task.*\")：须在 plugin.json 的 permissions 中添加 read"]
+    );
+    // What reaches beyond its own folders needs `read` all the same.
+    assert_eq!(
+        said_of(
+            &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.2""#),
+            r#"<script type="module">nt.on('changed', f); nt.history({}); nt.plugins.get("juniexd/habits", "public:week")</script>"#
+        ),
+        [
+            "timer.html 使用了 nt.on(\"changed\")：须在 plugin.json 的 permissions 中添加 read",
+            "timer.html 使用了 nt.history：须在 plugin.json 的 permissions 中添加 read",
+            "timer.html 使用了 nt.plugins：须在 plugin.json 的 permissions 中添加 read"
+        ]
     );
     assert_eq!(
         said(r#"<script type="module">nt.on("task.completed", f); nt.data()</script>"#),

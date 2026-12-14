@@ -579,6 +579,10 @@ pub enum Op {
     /// Turns a plugin on where `on` says, off with `none` (docs/design/plugins.md#启用和设备).
     #[serde(rename = "plugin.enable")]
     PluginEnable { plugin: PluginId, on: Enabled },
+    /// Lets an installed plugin read and change folders `folders` and all in them alone, beyond its own; all with
+    /// `null` (docs/design/plugins.md#权限).
+    #[serde(rename = "plugin.scope")]
+    PluginScope { plugin: PluginId, folders: Option<Vec<FolderId>> },
     /// Installs a plugin, or puts another version in place of the one installed: `file`, a package as
     /// `POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its
     /// screens say; an update stays where it was (docs/design/plugins.md#安装和更新).

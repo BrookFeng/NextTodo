@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, type LucideIcon, Palette, Plug, Search, Timer, Wrench } from "lucide-react";
+import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, type LucideIcon, Palette, Plug, Search, Timer, Wrench, X } from "lucide-react";
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -11,6 +11,7 @@ import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
 import type { Enabled } from "../api/types/Enabled";
 import type { FileId } from "../api/types/FileId";
+import type { FolderId } from "../api/types/FolderId";
 import type { ListedPlugin } from "../api/types/ListedPlugin";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
@@ -32,15 +33,17 @@ import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
 import { PanelSwitches } from "./PluginPanels";
-import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
 import { language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
+import { FolderGlyph } from "./folder-look";
 import { PictureViewer } from "./picture-viewer";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
+import { FolderPicker } from "./pickers";
 import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
 
 const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机") : tr("电脑"))).join(tr("、"));
@@ -240,7 +243,8 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const errors = useErrors(id);
   const repository = useRepository(id);
   const [notes, setNotes] = useState(false);
-  const k = board.snapshot.plugins.find((p) => p.id === id)?.package;
+  const installed = board.snapshot.plugins.find((p) => p.id === id);
+  const k = installed?.package;
   if (!k) return null;
   const m = k.manifest;
   const github = !id.startsWith("file/");
@@ -308,6 +312,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <Introduction file={k.file} m={m} repo={repo} />
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
+      <ScopeGroup m={m} folders={installed.scope ?? null} onChange={(folders) => store.commit([{ op: "plugin.scope", plugin: id, folders }])} />
       <h2 className="group-title">{tr("关于")}</h2>
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
@@ -361,6 +366,50 @@ export function InstalledPage({ id }: { id: PluginId }) {
           <Notes source={k.release.notes} base={repo ? within(repo, "") : undefined} />
         </Modal>
       )}
+    </>
+  );
+}
+
+/** Which tasks plugin `m` may read and change when it asks to: all, with no `folders`, or those in them, picked one by
+ * one; folders deleted since left out. */
+function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[] | null; onChange(folders: FolderId[] | null): void }) {
+  const { board } = useView();
+  const [picking, setPicking] = useState(false);
+  if (!m.permissions?.some((p) => p === "read" || p === "write")) return null;
+  return (
+    <>
+      <div className="group settings">
+        <Select<"all" | "folders">
+          look="row"
+          label={tr("可读写")}
+          items={[
+            ["all", tr("所有事项")],
+            ["folders", tr("指定文件夹")],
+          ]}
+          value={folders ? "folders" : "all"}
+          onChange={(w) => (w === "all" ? onChange(null) : setPicking(true))}
+        />
+        {folders
+          ?.filter((f) => board.folder(f))
+          .map((f) => (
+            <div key={f} className="row">
+              <div className="row-inner">
+                <FolderGlyph board={board} id={f} size={22} />
+                <span className="folder-main">{board.place(f)}</span>
+                <span className="row-value">
+                  <Tip label={tr("移除")}>
+                    <button type="button" className="icon-btn sm" onClick={() => onChange(folders.filter((x) => x !== f))}>
+                      <Icon of={X} size={18} />
+                    </button>
+                  </Tip>
+                </span>
+              </div>
+            </div>
+          ))}
+        {folders && <Action label={tr("添加文件夹")} onClick={() => setPicking(true)} />}
+      </div>
+      {folders && <p className="group-note">{tr("插件只能读取和修改这些文件夹（含子文件夹）和它自己的文件夹中的事项")}</p>}
+      {picking && <FolderPicker mode="plugin" onPick={(f) => f && onChange([...(folders ?? []).filter((x) => x !== f), f])} onClose={() => setPicking(false)} />}
     </>
   );
 }
@@ -596,11 +645,14 @@ function useInstall(id?: PluginId) {
       return api<CheckedPackage>("POST", "/plugins/check", { file: uploaded }, CHECK_TIMEOUT_MS);
     });
   const fromRepo = (repo: string, key: string) => void (busy === null && check(key, () => api<CheckedPackage>("POST", "/plugins/check", { repo }, CHECK_TIMEOUT_MS)));
-  const install = (c: CheckedPackage, on: Enabled | undefined) => {
+  const install = (c: CheckedPackage, on: Enabled | undefined, scope: FolderId[] | null) => {
     setChecked(null);
     const updating = !!installed(c.plugin);
     try {
-      store.commit([{ op: "plugin.install", plugin: c.plugin, manifest: c.manifest, file: c.file, size: c.size, ...(on && { on }) }]);
+      store.commit([
+        { op: "plugin.install", plugin: c.plugin, manifest: c.manifest, file: c.file, size: c.size, ...(on && { on }) },
+        ...(scope ? [{ op: "plugin.scope" as const, plugin: c.plugin, folders: scope }] : []),
+      ]);
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
       return snack(e.message);
@@ -635,19 +687,30 @@ type Where = "here" | "all" | "phones" | "computers" | "none";
 
 /** What installing `checked` gives: what the plugin is, adds, may do and runs on, where to turn it on unless it
  * is `installed` already, which an update keeps, marking what it asks for more than that. */
-function InstallDialog({ checked, installed, onClose, onInstall }: { checked: CheckedPackage; installed: Manifest | undefined; onClose(): void; onInstall(c: CheckedPackage, on: Enabled | undefined): void }) {
+function InstallDialog({
+  checked,
+  installed,
+  onClose,
+  onInstall,
+}: {
+  checked: CheckedPackage;
+  installed: Manifest | undefined;
+  onClose(): void;
+  onInstall(c: CheckedPackage, on: Enabled | undefined, scope: FolderId[] | null): void;
+}) {
   const { board } = useView();
   const m = checked.manifest;
   const me = thisDevice(board.me);
   const devices = board.snapshot.devices ?? [];
   const [where, setWhere] = useState<Where>(() => (m.one_device ? "here" : defaultOn(m)));
+  const [scope, setScope] = useState<FolderId[] | null>(null);
   const name = installedName(m);
   const footer = (
     <>
       <button className="text-btn" onClick={onClose}>
         {tr("取消")}
       </button>
-      <button className="filled-btn" onClick={() => onInstall(checked, installed ? undefined : where === "here" ? [me] : where)}>
+      <button className="filled-btn" onClick={() => (installed ? onInstall(checked, undefined, null) : onInstall(checked, where === "here" ? [me] : where, scope))}>
         {installed ? tr("更新") : tr("安装")}
       </button>
     </>
@@ -680,6 +743,7 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
       <Listed title={tr("权限")} items={allows(m, installed)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <p className="group-note">{caution(m)}</p>
+      {!installed && <ScopeGroup m={m} folders={scope} onChange={setScope} />}
       <Listed title={tr("适配")} items={[kinds(m), ...limits(m)]} />
       {!installed && devices.length > 1 && (
         <div className="group settings">

@@ -4,8 +4,10 @@
 import { app, phoneApp } from "../api/http";
 import { inPanel, inReminderCard } from "../desktop";
 import { inCard } from "../mobile";
+import type { FolderId } from "../api/types/FolderId";
 import type { Page } from "../api/types/Page";
 import type { Board } from "../domain/board";
+import { reach } from "../domain/plugins";
 import type { Plugin } from "../api/types/Plugin";
 import { useView } from "../session";
 import { pluginPageUrl, pluginUrl } from "../views/nav";
@@ -42,9 +44,13 @@ export interface PluginPageOf {
   page: Page;
 }
 
-/** The folder views of the plugins running here. */
-export function usePluginViews(): PluginPageOf[] {
-  return useRunning().flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
+/** The views of folder `folder` the plugins running here add: none at the root, nor by a plugin whose scope leaves it
+ * out. */
+export function usePluginViews(folder: FolderId | null): PluginPageOf[] {
+  const running = useRunning();
+  const { all } = useView();
+  if (folder === null) return [];
+  return running.filter((p) => reach(all, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
 }
 
 /** The pages of the plugins running here. */

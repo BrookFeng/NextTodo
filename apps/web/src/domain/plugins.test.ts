@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Device } from "../api/types/Device";
+import type { Effect } from "../api/types/Effect";
+import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
+import type { Permission } from "../api/types/Permission";
 import type { PluginId } from "../api/types/PluginId";
 import { type Base, apply, fromSnapshot, toSnapshot } from "./apply";
-import { type Enabling, onlyOwn, seenBy, turned } from "./plugins";
+import { type Enabling, seenBy, touched, turned, within } from "./plugins";
 
 const on = (on: Enabling["on"]): Enabling => ({ on });
 
@@ -89,8 +92,8 @@ describe("what a plugin sees and changes of the user's todos", () => {
       { op: "folder.create", id: id(12), name: "周记", parent_id: id(10), access: "view" },
       { op: "folder.update", id: id(12), parent_id: null },
     ];
-    expect(onlyOwn(own, s, POMODORO)).toBe(true);
-    expect(onlyOwn(own, s, MOOD)).toBe(false);
+    expect(within(own, s, POMODORO)).toBe(true);
+    expect(within(own, s, MOOD)).toBe(false);
   });
 
   it("needs write for anything reaching out of its folders", () => {
@@ -103,6 +106,89 @@ describe("what a plugin sees and changes of the user's todos", () => {
       [{ op: "dep.add", before: run, after: code }],
       [{ op: "folder.create", id: id(10), name: "读书" }],
     ];
-    for (const ops of out) expect(onlyOwn(ops, s, POMODORO), JSON.stringify(ops)).toBe(false);
+    for (const ops of out) expect(within(ops, s, POMODORO), JSON.stringify(ops)).toBe(false);
+  });
+
+  it("with a scope, reads and changes the folders chosen and its own alone, not the top", () => {
+    const s = world();
+    expect(names(seenBy(s, POMODORO, true, [work]))).toEqual([["工作", "习惯", "周报"], ["写代码", "跑步", "总结"]]);
+    expect(names(seenBy(s, POMODORO, true, []))).toEqual([["习惯", "周报"], ["跑步", "总结"]]);
+    const inside: Op[] = [
+      { op: "task.update", id: code, title: "改了" },
+      { op: "folder.create", id: id(10), name: "子", parent_id: work },
+      { op: "task.create", id: id(11), title: "新的", folder_id: id(10) },
+      { op: "task.update", id: run, done: true },
+    ];
+    expect(within(inside, s, POMODORO, [work])).toBe(true);
+    const out: Op[][] = [
+      [{ op: "task.update", id: inbox, title: "改了" }],
+      [{ op: "task.create", id: id(10), title: "新的" }],
+      [{ op: "folder.update", id: work, parent_id: null }],
+      [{ op: "tag.rename", from: "工作", to: "上班" }],
+    ];
+    for (const ops of out) expect(within(ops, s, POMODORO, [work]), JSON.stringify(ops)).toBe(false);
+    // An id made again, going round, which the change turns down after.
+    const again: Op[] = [
+      { op: "folder.create", id: id(10), name: "子", parent_id: work },
+      { op: "folder.create", id: id(10), name: "子", parent_id: id(10) },
+      { op: "task.create", id: id(11), title: "新的", folder_id: id(10) },
+    ];
+    expect(within(again, s, POMODORO, [work])).toBe(false);
+  });
+
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.2", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  /** `s` with Pomodoro installed, with `permissions`, its scope `scope`. */
+  const installed = (s: Base, scope?: string[], permissions: Permission[] = ["read"]): Base => ({
+    ...s,
+    plugins: [{ id: POMODORO, on: "all", ...(scope && { scope }), package: { manifest: { ...manifest, permissions }, file: id(40), size: 1, installed_at: 0, updated_at: 0, generation: id(40) } }],
+  });
+
+  it("tells of the tasks and folders each change heard touched of those it read before or reads after", () => {
+    const s = world();
+    const [was, top] = [code, inbox].map((t) => s.tasks.find((x) => x.id === t)!);
+    const workFolder = s.folders.find((f) => f.id === work)!;
+    const one = (effects: Effect[], b = installed(s, [work])) => touched([effects], b, b, POMODORO)[0];
+    expect(
+      one([
+        { kind: "task", before: was, after: { ...was, title: "改了" } },
+        { kind: "task", before: top, after: { ...top, title: "改了" } },
+        { kind: "folder", before: workFolder, after: { ...workFolder, name: "上班" } },
+        { kind: "dependency", before: null, after: { before: inbox, after: run, created_at: 0 } },
+      ]),
+    ).toEqual({ tasks: [code, run], folders: [work] });
+    // Without a scope, those at the top too; not installed, none.
+    expect(one([{ kind: "task", before: top, after: null }], installed(s)).tasks).toEqual([inbox]);
+    expect(one([{ kind: "task", before: was, after: null }], s).tasks).toEqual([]);
+    // An attachment moved off a task it reads, and the folder shared.
+    const file = { id: id(20), job_id: null, name: "a.png", type: "image/png", size: 3, created_at: 0, file: id(21) };
+    expect(one([{ kind: "attachment", before: { ...file, task_id: code }, after: { ...file, task_id: inbox } }]).tasks).toEqual([code]);
+    expect(one([{ kind: "share", before: null, after: { folder_id: work, owner: ME, members: ["bob"], viewers: [] } }]).folders).toEqual([work]);
+  });
+
+  it("tells of changes heard together by what it read before them or reads after, not what it read only on the way", () => {
+    const s = world();
+    const [was, top] = [code, inbox].map((t) => s.tasks.find((x) => x.id === t)!);
+    const before = installed(s, [work]);
+    // Changed, then moved out: read before.
+    const out = installed({ ...s, tasks: s.tasks.map((t) => (t.id === code ? { ...t, folder_id: null } : t)) }, [work]);
+    const changedThenOut: Effect[][] = [[{ kind: "task", before: was, after: { ...was, title: "改了" } }], [{ kind: "task", before: was, after: { ...was, folder_id: null } }]];
+    expect(touched(changedThenOut, before, out, POMODORO).map((d) => d.tasks)).toEqual([[code], [code]]);
+    // Made at the top, moved in and out again on the way: never told of.
+    const made = { ...top, id: id(30) };
+    const through: Effect[][] = [
+      [{ kind: "task", before: null, after: made }],
+      [{ kind: "task", before: made, after: { ...made, folder_id: work } }],
+      [{ kind: "task", before: { ...made, folder_id: work }, after: made }],
+    ];
+    expect(touched(through, before, installed({ ...s, tasks: [...s.tasks, made] }, [work]), POMODORO).map((d) => d.tasks)).toEqual([[], [], []]);
+    // The scope narrowed with them: made in the folder after, not told of.
+    const later = { ...was, id: id(31) };
+    const narrowed = installed({ ...s, tasks: [...s.tasks, later] }, []);
+    expect(touched([[{ kind: "task", before: null, after: later }]], before, narrowed, POMODORO)[0].tasks).toEqual([]);
+    // Let read only with them: what it could not read before and is gone after, not told of.
+    const gone: Effect[][] = [[{ kind: "task", before: top, after: null }]];
+    const after = installed({ ...s, tasks: s.tasks.filter((t) => t.id !== inbox) });
+    expect(touched(gone, installed(s, undefined, []), after, POMODORO)[0].tasks).toEqual([]);
+    expect(touched(gone, installed(s), after, POMODORO)[0].tasks).toEqual([inbox]);
   });
 });

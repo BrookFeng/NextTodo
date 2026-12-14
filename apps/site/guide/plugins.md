@@ -36,7 +36,7 @@
 | `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在安装的确认框和插件的详情页。一开始只显示前 4 行，开头先写清插件做什么；开头的一级标题和其他语言 README 的链接不显示 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 语义化版本，和 Release 的标签一致 |
-| `api` | 要的接口版本，如 `"1.1"`：要 1.1 及以后的 1.x。插件的文件夹、给 agent 的动作和 `nt.context.plugin` 从 1.1 起 |
+| `api` | 要的接口版本，如 `"1.2"`：要 1.2 及以后的 1.x。插件的文件夹、给 agent 的动作和 `nt.context.plugin` 从 1.1 起，下面写着“1.2 起”的从 1.2 起 |
 | `categories` | 1 到 3 个分类：`view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`、`screenshots` | 图标（SVG 线条图标，只取形状，按界面的文字颜色显示）和最多 5 张截图（PNG 或 JPEG） |
 | `screens` | 适配了哪种设备：`phone` 是手机和平板，`computer` 是电脑，只写试过的 |
@@ -74,16 +74,20 @@
 | 接口 | 做什么 |
 |---|---|
 | `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
-| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员；要 `read`，插件[自己的文件夹](#插件的文件夹)不要 |
+| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs` 和插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
-| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要 |
+| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要 |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
-| `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
+| `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框，`onBack` 登记一层[返回](#返回)（1.2 起） |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
+| `nt.dates` | NextTodo 自己的日期计算，同列表和日历，不要权限：`next(重复, 截止, 今天)` 这天完成后的下一次截止，没有了是 `null`；`times(截止, 从, 到)` 两天之间（含）每一次截止的日子，同日历；`day(日子)` 这天的农历、节日、节气和放假补班（`holiday` 是 `off` 或 `work`），按设置里放假补班的地区。1.2 起 |
+| `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。1.2 起 |
+| `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
+| `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
@@ -109,15 +113,34 @@ await nt.badges.set(badges);
 |---|---|---|
 | `context` | `nt.context` 变化：位置、语言、主题、布局等 | 运行中的页面，含后台 |
 | `data` | 可读取的数据变化，含其他设备和 agent 的改动；没有 `read` 时仅插件自己的数据 | 显示中的界面，后台收不到 |
-| `task.created`、`task.completed`、`task.updated`、`task.deleted` | 用户在这台设备的界面中添加、完成、修改、删除事项；要 `read` | 运行中的页面，含后台 |
+| `task.created`、`task.completed`、`task.updated`、`task.deleted` | 用户在这台设备的界面中添加、完成、修改、删除事项；要 `read`，选了范围的收不到 | 运行中的页面，含后台 |
+| `changed` | 读得到的数据被改了，不论在哪台设备上、由谁改的，服务端存下、这台设备同步到时发出，带着 `{tasks, folders, by}`：改了的事项和文件夹的 ID（删掉的也在），`by` 是 `user`（用户自己，AI 整理也算）、`agent`（用户的 agent 和命令行）或 `member`（共享文件夹里的别人）；插件做的不算；要 `read`，选了范围的收不到。1.2 起 | 运行中的页面，含后台 |
 
-`data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。
+`data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。`changed` 在每台开着的设备上各发一次，插件没运行时的也不补：要对每个改动做一件只该做一次的事（比如往别的服务同步），写 `one_device`，启动时先按数据补上。整份数据重新下载时（加入或退出共享、离线太久），不逐个发 `changed`，后台重新加载，同样在启动时补上。
 
 ### 通知
 
-`nt.notify.schedule({id, at, title, body})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。通知写明是哪个插件的，点开打开插件的第一个页面；用户打开了“隐藏通知内容”时只写插件的名字。
+`nt.notify.schedule({id, at, title, body})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。`nt.notify.list()` 列出这台设备上还排着的，后台重新启动时用它对照：之前排的有哪些已经不要了。通知写明是哪个插件的，点开打开插件的第一个页面；用户打开了“隐藏通知内容”时只写插件的名字。
 
 在各端的 App 上能发，网页上不能，先看 `nt.context.can.notify`，不能发的把入口藏起来。插件在这台设备上停用、删除或退出登录时，排着的和已经弹出的一起收回。
+
+### 返回
+
+页面里有子页面、打开的详情时，用 `nt.ui.onBack(函数, {title})` 登记一层，用户就能同在 NextTodo 里一样返回：手机的返回键和手势、标题栏左上角的返回（电脑上是大标题上面的路径；文件夹视图在电脑上没有，自己放一个返回按钮），对话框里还有 Esc。返回时调最近登记的那层的函数，并去掉这一层；`title` 写在标题栏里。用自己的按钮返回时，调 `onBack` 返回的函数去掉这一层。最多 20 层，标题取前 100 字。1.2 起，页面、文件夹视图和菜单项的对话框里能用。
+
+```js
+function openHabit(habit) {
+  showDetail(habit);
+  const off = nt.ui.onBack(() => showList(), { title: habit.name });
+  // 自己的“返回”按钮：去掉这一层，再回到列表
+  backButton.onclick = () => {
+    off();
+    showList();
+  };
+}
+```
+
+插件没处理的 Esc（没调 `preventDefault()`）交给 NextTodo：关掉插件所在的对话框，电脑上还关掉事项详情。
 
 ## 权限
 
@@ -132,6 +155,14 @@ await nt.badges.set(badges);
 | `notify` | `nt.notify` | 发送通知 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
+
+要了 `read` 或 `write` 的，用户可以在安装时和详情页里选**范围**：所有事项，或几个文件夹（连同子文件夹）。选了文件夹的：
+
+- `nt.data()`、`data` 事件和 `nt.files.read` 只有这些文件夹和插件自己的文件夹里的，根目录的事项不在，上级文件夹读不到的写成在根目录（`parent_id` 为 `null`）；选择面板只列这些，面板、菜单项和文件夹视图只出现在这些事项和文件夹上，小标签只能加在这些事项上。
+- `nt.apply` 只能改这些，别处只跟着变它带来的：等它完成的事项变得可做；删掉的事项，移进或移出共享文件夹的事项和文件夹，它们和别处事项的依赖随之去掉。全局的 `tag.*` 不能用，改标签用 `task.update`；`completion.undo` 也不能用，`completion.delete` 只删完成记录，事项的状态和截止不变。
+- `nt.history`、`nt.plugins` 报 `forbidden`，也收不到 `task.*` 和 `changed`：按 `data` 事件重读 `nt.data()`。
+
+插件照常运行，只是看到的少：不假定根目录或某个文件夹一定在。
 
 ## 数据怎么设计
 
@@ -161,6 +192,12 @@ await nt.badges.set(badges);
 - `nt.storage` 的同一个键，几台设备都写时以后到服务端的为准，离线时写的联网后才到。所以一个键存一件事，不把整份列表或计数放进一个键：两台设备各记一次，后到的整份会盖掉先到的。
 - 一件事只该记一次时（比如一个番茄结束），给它一个开始时就定下的 ID，用 ID 作键写一条记录：几台设备、几个页面都写，也只是同一个键的同一个值。计数从记录算，不另存。
 - 只该在一台设备上做的事（比如往别的服务同步），在 `plugin.json` 写 `"one_device": true`。
+
+**给别的插件用的数据**
+
+- `nt.storage` 里键以 `public:` 开头的，别的插件用 `nt.plugins.get(插件 ID, 键)` 读得到，写不了。1.2 起。
+- 给别的插件用的写成这样的键，比如每天专注了多久、每周打卡的完成情况，格式写进 README，改格式时换个键名。
+- 读的一方：别的插件没装或还没写，读到的是 `undefined`，照常运行；在这台设备上停用了的照样读得到。
 
 ## 插件的文件夹
 
@@ -240,7 +277,7 @@ nt.actions.handle("books", async () =>
 ```
 
 - `about` 告诉 agent 插件做什么、它看得见的数据怎么用，可以不写。`actions` 里每个动作 `{id, description, params, changes?, queue?}`：`id` 是 1 到 32 个小写字母、数字和 `_`；`description` 写做什么、什么时候用，中英文；`params` 是参数的 JSON Schema，一个 object，NextTodo 先按它查过 `args` 再交给你。
-- `changes: false` 是只读的动作，只读的令牌也能运行；它运行时插件后台的写入和通知一概报错，插件的其他页面照常。
+- `changes: false` 是只读的动作，只读的令牌也能运行；它运行时插件后台的写入和排、取消通知一概报错，插件的其他页面照常。
 - `queue: true` 的，用户没有开着 NextTodo 的设备时，排在服务端等有设备打开时运行，最多等 7 天，agent 只得到“已排队”；只读的不能排队。不排队的这时报错，请用户打开 NextTodo。
 - 动作在用户开着 NextTodo、启用了这个插件、没锁定的一台设备上运行，agent 最多等 30 秒。同一个插件的动作一次运行一个；30 秒没返回的，后台重新载入。
 - 返回的结果是 JSON，最多 100 KB，交给 agent；抛出的错误，`message` 交给 agent，写清哪里不对、怎么改。
@@ -274,6 +311,7 @@ nt.actions.handle("books", async () =>
   | `<nt-empty>` | 空状态 | `icon`；插槽 `sub` |
   | `<nt-task>` | 同列表中的事项行，要 `read` | `task`：事项 ID |
   | `<nt-markdown>` | 同事项描述显示 Markdown | `text`；带 `checkable` 时可点按勾选框，`change` 的 `detail.text` 是修改后的文字，由插件保存 |
+- 同 NextTodo 一样，拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，给它写 `user-select: text`。
 - 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-container`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-radius`、`--nt-radius-small`、`--nt-space`。换主题、深浅色和字号时，页面跟着变。
 
 ## 主题

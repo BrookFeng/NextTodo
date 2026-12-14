@@ -6,7 +6,7 @@ import type { Folder } from "../api/types/Folder";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Mutation } from "../api/types/Mutation";
 import type { Task } from "../api/types/Task";
-import { Rejected } from "../domain/apply";
+import { type Base, Rejected } from "../domain/apply";
 import { isoDate } from "../domain/dates";
 import { type Pending, type Saved, Store } from "./store";
 
@@ -137,6 +137,23 @@ test("changes from elsewhere merge under the ones still queued", () => {
   store.receive([{ seq: 5, id: id(50), user: ME, actor: "Claude Code", effects: [other], plugin: null, created_at: 0 }], 5);
   expect(titles()).toEqual(["写终稿", "投稿"]);
   expect(arrived.flat().map((e) => e.actor)).toEqual(["Claude Code"]);
+});
+
+test("those listening hear of each change the server tells of, this copy's own too, with the data the server had before and after them", () => {
+  const { store } = setup();
+  const heard: [string[], string[], string[]][] = [];
+  const titles = (s: Base) => s.tasks.map((t) => t.title);
+  store.hear((entries, before, after) => heard.push([entries.map((e) => e.id), titles(before), titles(after)]));
+  const { id: mine } = store.commit([{ op: "task.create", id: id(1), title: "写初稿" }]);
+  const added = { kind: "task" as const, before: null, after: task(2, "投稿") };
+  const hidden = { kind: "task" as const, before: null, after: task(3, "打卡") };
+  store.receive([{ seq: 1, id: mine, user: ME, actor: null, effects: store.effectsOf(mine)!, plugin: null, created_at: 0 }], 1);
+  store.commit([{ op: "task.create", id: id(4), title: "改稿" }]);
+  store.receive([{ seq: 2, id: id(52), user: ME, actor: "Claude Code", effects: [added], plugin: null, created_at: 0 }, { seq: 3, id: id(53), user: ME, actor: null, effects: [hidden], hidden: [0], plugin: "file/habits", created_at: 0 }], 3);
+  expect(heard).toEqual([
+    [[mine], [], ["写初稿"]],
+    [[id(52)], ["写初稿"], ["写初稿", "投稿", "打卡"]],
+  ]);
 });
 
 test("what went on in plugins' hidden folders is told of only to the plugins", () => {

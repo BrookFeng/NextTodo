@@ -27,7 +27,8 @@ import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-fo
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
+import { LevelCrumbs, PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, levelNames, usePluginPageAt } from "./PluginPages";
+import type { Levels } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
@@ -114,6 +115,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
   const pluginPage = usePluginPageAt(location);
+  const [levels, setLevels] = useState<Levels | null>(null);
   const at =
     location === "/done"
       ? "done"
@@ -198,9 +200,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     main = <CalendarPage now={now} />;
   } else if (at === "plugin") {
     // Turned off here or removed meanwhile, say.
+    const names = levelNames(pluginPage ? said(pluginPage.page.title) : "", levels);
     main = pluginPage ? (
       <Page
-        title={said(pluginPage.page.title)}
+        title={names.at(-1)}
+        crumbs={levels && <LevelCrumbs names={names} levels={levels} />}
         actions={
           <div className="head-actions">
             <PluginSettingsButton of={pluginPage} />
@@ -208,7 +212,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         }
         scroll={false}
       >
-        <PluginPageBody of={pluginPage} />
+        <PluginPageBody of={pluginPage} onLevels={setLevels} />
       </Page>
     ) : (
       <Redirect to="/" replace />

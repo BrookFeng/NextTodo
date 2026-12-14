@@ -182,6 +182,7 @@ tools! {
     Write "device"(DeviceArgs) => write::device, "修改用户的一台设备（见 devices）的名称或备注，用于区分各台设备，仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Write "scope"(ScopeArgs) => write::scope, "设置要了 read、write 权限的插件能读写哪些文件夹（连同子文件夹），其余的事项它读不到、改不了；不给 folders 时为所有事项。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Install "install"(InstallArgs) => write::install, "安装插件，或给装上的换上新版本：从插件包 plugin.zip 安装（data，base64，最多 20 MB），或从 GitHub 仓库安装它最新的 Release（repo）。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "rollback"(RollbackArgs) => write::rollback, "把插件退回上一个版本：插件的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本；只有更新过、留着上一个版本的能退回（见 plugins）。退回前向用户说明，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";

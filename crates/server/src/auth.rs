@@ -207,7 +207,11 @@ impl FromRequestParts<AppState> for Auth {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let secret = presented_secret(&parts.headers).ok_or_else(|| ApiError::unauthenticated(tr!("请先登录")))?;
-        authenticate(state, secret, asked(&parts.headers)).await
+        let auth = authenticate(state, secret, asked(&parts.headers)).await?;
+        match parts.headers.get("nexttodo-user") {
+            Some(user) if user.as_bytes() != auth.user_id.as_bytes() => Err(ApiError::unauthenticated(tr!("本机已切换账号，请重新登录"))),
+            _ => Ok(auth),
+        }
     }
 }
 

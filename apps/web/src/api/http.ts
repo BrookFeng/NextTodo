@@ -301,9 +301,17 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
   throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? tr("服务器错误（{{status}}），请稍后重试", { status: res.status }));
 }
 
-export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS, token = server.token): Promise<T> {
+export async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = TIMEOUT_MS,
+  { token = server.token, user }: { token?: string; user?: string } = {},
+): Promise<T> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body !== undefined && { "Content-Type": "application/json" }) };
   if (token) headers.Authorization = `Bearer ${token}`;
+  // The user the answer is for: once the device signs in as someone else, in another tab say, the server refuses.
+  if (user) headers["NextTodo-User"] = user;
   // Not `AbortSignal.timeout`, which Chromium has from 103 only (docs/web.md#浏览器).
   const timeout = new AbortController();
   const init = {

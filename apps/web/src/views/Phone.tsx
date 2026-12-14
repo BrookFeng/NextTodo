@@ -32,7 +32,8 @@ import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
-import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, PluginViewBody, levelNames, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import type { Levels } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
@@ -57,6 +58,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const calendar = useBuiltIn("calendar");
   const plugins = usePluginsTab();
   const pluginPage = usePluginPageAt(location);
+  const [levels, setLevels] = useState<Levels | null>(null);
+  const names = levelNames(pluginPage ? said(pluginPage.page.title) : "", levels);
   const added = addedAt(location);
   const tabs = TABS.filter((t) => (t !== "calendar" || calendar) && (t !== "plugins" || plugins));
   const tab = location.startsWith("/folders") || listing !== undefined
@@ -105,18 +108,24 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       ) : pluginPage ? (
         <Screen
           key={location}
-          title={said(pluginPage.page.title)}
-          nav={plugins?.to === PLUGIN_PAGES_URL ? <Back to={PLUGIN_PAGES_URL} label={tr("插件")} /> : undefined}
+          title={names.at(-1)!}
+          nav={
+            levels ? (
+              <BackButton label={names.at(-2)!} onClick={() => levels.back()} />
+            ) : plugins?.to === PLUGIN_PAGES_URL ? (
+              <Back to={PLUGIN_PAGES_URL} label={tr("插件")} />
+            ) : undefined
+          }
           anim={anim}
           fill
         >
           <div className="hero">
-            <h1 className="large-title">{said(pluginPage.page.title)}</h1>
+            <h1 className="large-title">{names.at(-1)}</h1>
             <span className="hero-actions">
               <PluginSettingsButton of={pluginPage} />
             </span>
           </div>
-          <PluginPageBody of={pluginPage} />
+          <PluginPageBody of={pluginPage} onLevels={setLevels} />
         </Screen>
       ) : (
         <Redirect to={plugins!.to} replace />
@@ -229,8 +238,13 @@ function Back({ to, label }: { to: string; label: string }) {
   const [, navigate] = useLocation();
   const up = () => navigate(to);
   useBack("page", up);
+  return <BackButton label={label} onClick={up} />;
+}
+
+/** The top bar's way back, to what `label` names. */
+function BackButton({ label, onClick }: { label: string; onClick(): void }) {
   return (
-    <button className="back-btn" onClick={up}>
+    <button className="back-btn" onClick={onClick}>
       <Icon of={ChevronLeft} size={22} />
       <span>{label}</span>
     </button>
@@ -337,6 +351,7 @@ function AttachmentsScreen({ folder, anim }: { folder: FolderId | null; anim: st
 function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | null; anim: string; now: Date; onSearching(on: boolean): void }) {
   const { board } = useView();
   const view = useShownView(folder);
+  const [levels, setLevels] = useState<Levels | null>(null);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const searching = folder === null && (focused || query !== "");
@@ -365,7 +380,8 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   }
   const f = folder ? board.folder(folder)! : null;
   const title = f ? f.name : tr("文件夹");
-  const nav = f && <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : tr("文件夹")} />;
+  // A view's levels, the way back first, under the folder's own title.
+  const nav = f && (levels ? <BackButton label={levelNames(title, levels).at(-2)!} onClick={() => levels.back()} /> : <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : tr("文件夹")} />);
   const batch = useBatch();
   const graph = f !== null && view === "graph";
   const plugin = typeof view === "string" ? null : view;
@@ -428,7 +444,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
       {graph ? (
         <FolderGraph folder={f.id} across={false} now={now} />
       ) : plugin && f ? (
-        <PluginViewBody of={plugin} folder={f.id} />
+        <PluginViewBody of={plugin} folder={f.id} onLevels={setLevels} />
       ) : query.trim() && !batch.on ? (
         <SearchResults query={query} now={now} />
       ) : (

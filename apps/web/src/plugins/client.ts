@@ -24,6 +24,10 @@ function call<T>(name: Call, ...args: unknown[]): Promise<T> {
 }
 
 const listeners = new Map<keyof Events, Set<(value: never) => void>>();
+const levels: { back(): void; title: string | null }[] = [];
+/** As NextTodo shows them (host.tsx). */
+const MOST_LEVELS = 20;
+const told = () => send({ nt: "levels", titles: levels.map((l) => l.title) });
 const handlers = new Map<string, (args: never) => unknown>();
 
 async function run(id: number, action: string, args: unknown) {
@@ -49,6 +53,12 @@ addEventListener("message", (e) => {
   }
   if (m.nt === "look") return look(m.look);
   if (m.nt === "run") return void run(m.id, m.action, m.args);
+  if (m.nt === "back") {
+    const level = levels.pop();
+    if (!level) return;
+    told();
+    return level.back();
+  }
   if (m.event === "context") Object.assign(nt, { context: m.value });
   const { event, value } = m;
   for (const listener of listeners.get(event) ?? []) (listener as (value: unknown) => void)(value);
@@ -80,6 +90,7 @@ const nt: Nt = {
   notify: {
     schedule: (n) => call("notify.schedule", n),
     cancel: (id) => call("notify.cancel", id),
+    list: () => call("notify.list"),
   },
   ui: {
     open: (id) => call("ui.open", id),
@@ -94,9 +105,31 @@ const nt: Nt = {
     },
     openUrl: (url) => call("ui.openUrl", url),
     close: () => call("ui.close"),
+    onBack: (back, { title } = {}) => {
+      if (levels.length === MOST_LEVELS) throw Object.assign(new Error(nt.context.language === "zh" ? "最多 20 层" : "At most 20 levels"), { name: "NtError", code: "invalid" });
+      const level = { back, title: title ?? null };
+      levels.push(level);
+      told();
+      return () => {
+        if (!levels.includes(level)) return;
+        levels.splice(levels.indexOf(level), 1);
+        told();
+      };
+    },
   },
   actions: {
     handle: (id, handler) => void handlers.set(id, handler),
+  },
+  history: (options) => call("history", options ?? {}),
+  files: { read: (attachment) => call("files.read", attachment) },
+  dates: {
+    next: (repeat, due, today) => call("dates.next", repeat, due, today),
+    times: (due, from, to) => call("dates.times", due, from, to),
+    day: (date) => call("dates.day", date),
+  },
+  plugins: {
+    keys: (plugin) => call("plugins.keys", plugin),
+    get: (plugin, key) => call("plugins.get", plugin, key),
   },
   format: {
     date: (date) => call("format.date", date),
@@ -118,6 +151,11 @@ for (const type of ["keydown", "pointerdown"])
     },
     { capture: true, passive: true },
   );
+
+// After the page's own listeners, whichever element or `window` they are on: one may take it.
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !e.isComposing) setTimeout(() => e.defaultPrevented || send({ nt: "escape" }));
+});
 
 addEventListener("error", (e) => send({ nt: "error", message: String(e.message) }));
 addEventListener("unhandledrejection", (e) => send({ nt: "error", message: String(e.reason instanceof Error ? e.reason.message : e.reason) }));

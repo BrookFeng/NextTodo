@@ -505,6 +505,10 @@ export class Session {
     return () => !this.ended && now?.user.id === this.user.id && cachedLogin()?.id === now.id;
   };
 
+  /** Whether the device is signed in as this session's user still: the session has not ended, nor is it signing out
+   * here, nor has someone else signed in since, in another tab say, before this one heard. */
+  signedIn = () => !this.ended && !this.signingOut && cachedLogin()?.user.id === this.user.id;
+
   /** Ends the session here, and forgets the user's data on this device unless `keep`. When the device
    * has signed in as the same user again since, here or in another tab, the data is that sign-in's
    * now: only this session's copy goes. */

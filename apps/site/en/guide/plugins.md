@@ -36,7 +36,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows in the install dialog and on the plugin's page. Only its first 4 lines show at first, so start with what the plugin does; the title it starts with and the links to the README in other languages don't show |
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
-| `api` | The API version it needs, as `"1.1"`: 1.1 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1 |
+| `api` | The API version it needs, as `"1.2"`: 1.2 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1, what says "since 1.2" below since 1.2 |
 | `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |
@@ -74,16 +74,20 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | API | What it does |
 |---|---|
 | `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`); the `context` event tells of a change |
-| `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions (deleted ones too, with `deleted: true`, no longer counted; a task's `completions` is how often it was done, deleted ones included), shares and people; needs `read`, except for the plugin's [own folders](#the-plugin-s-folders) |
+| `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions (deleted ones too, with `deleted: true`, no longer counted; a task's `completions` is how often it was done, deleted ones included), shares and people, since 1.2 also attachments `attachments` (without their files, which `nt.files.read` reads), and with `read` the account's settings `prefs` and the plugins `plugins` (built in and installed, `{id, name, version?, on}`, `on` being whether it is on on this device); needs `read`, except for the plugin's [own folders](#the-plugin-s-folders); where the user chose a [scope](#permissions), only what is in those folders |
 | `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
-| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders |
+| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
-| `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |
-| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog |
+| `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back, `list()` gives those still scheduled (from API 1.2); needs `notify`, see [Notifications](#notifications) |
+| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog, `onBack` registers a level to [go back](#going-back) from (since 1.2) |
 | `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
+| `nt.dates` | NextTodo's own reckoning of days, as its lists and calendar have it, with no permission: `next(repeat, due, today)` the due date after one done that day, `null` after the last time; `times(due, from, to)` each day between two days (both in) it is due, as the calendar shows; `day(date)` that day's lunar date, festival, solar term and day off or working day (`holiday` is `off` or `work`), in the region the settings have for days off. Since 1.2 |
+| `nt.files` | `read(attachment ID)` reads an attachment's file as a `Blob`; needs `read`, except in its own folders. Since 1.2 |
+| `nt.history(options)` | The history, as agents' `log` has it: newest first, `{limit, before}` to page back, `batch` for one batch in full, `plugin` for what one plugin did, `deleted` for those that deleted; needs `read`, not with a scope. Since 1.2 |
+| `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); needs `read`, not with a scope. Since 1.2 |
 
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
@@ -109,15 +113,34 @@ For working out "today", see [Pitfalls](#pitfalls).
 |---|---|---|
 | `context` | `nt.context` changes: the place, language, theme, layout and so on | Pages running, the background too |
 | `data` | What it can read changes, from other devices and agents too; without `read`, its own data only | Interfaces on show, not the background |
-| `task.created`, `task.completed`, `task.updated`, `task.deleted` | The user adds, completes, changes or deletes a task in this device's interface; with `read` | Pages running, the background too |
+| `task.created`, `task.completed`, `task.updated`, `task.deleted` | The user adds, completes, changes or deletes a task in this device's interface; with `read`, not with a scope | Pages running, the background too |
+| `changed` | What it can read was changed, on whichever device and by whoever, once the server has it and this device has synced it, with `{tasks, folders, by}`: the IDs of the tasks and folders changed (deleted ones too), and `by` is `user` (the user, AI organizing too), `agent` (the user's agents and command line) or `member` (another member of a shared folder); not plugins' changes; with `read`, not with a scope. Since 1.2 | Pages running, the background too |
 
-Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint.
+Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint. `changed` comes once on each device open, and not for changes while the plugin wasn't running: to do something once for each change (syncing it to another service, say), set `one_device` and catch up from the data as it starts. When the whole copy is downloaded again (joining or leaving a shared folder, offline too long), changes don't come one by one as `changed`: the background loads again, and catches up as it starts.
 
 ### Notifications
 
-`nt.notify.schedule({id, at, title, body})`: `id` is yours, and scheduling the same `id` again replaces the one before; `at` is in Unix milliseconds, up to 30 days ahead, and one before now (such as `Date.now()`) is sent now; `title` is up to 100 characters and `body` up to 500, plain text. A plugin can have 20 scheduled on a device at most. Each notification says which plugin it is from, and tapping it opens the plugin's first page; where the user hides notification content, it shows only the plugin's name.
+`nt.notify.schedule({id, at, title, body})`: `id` is yours, and scheduling the same `id` again replaces the one before; `at` is in Unix milliseconds, up to 30 days ahead, and one before now (such as `Date.now()`) is sent now; `title` is up to 100 characters and `body` up to 500, plain text. A plugin can have 20 scheduled on a device at most. `nt.notify.list()` lists those still scheduled on this device: when a background starts again, compare against it to find those it asked for before and no longer wants. Each notification says which plugin it is from, and tapping it opens the plugin's first page; where the user hides notification content, it shows only the plugin's name.
 
 The apps send them, the web doesn't: check `nt.context.can.notify` and hide what needs them elsewhere. When the plugin is turned off on the device or removed, or the user signs out, those scheduled and those shown go.
+
+### Going back
+
+When a page has sub-pages or opens a detail, register a level with `nt.ui.onBack(function, {title})`, and the user goes back as elsewhere in NextTodo: the phone's back button and gesture, the back button at the top left of the title bar (on computers, the path above the title; folder views have none there, so give them a back button of your own), and Esc in a dialog. Going back calls the latest level's function and drops the level; `title` goes in the title bar. To go back with your own button, call the function `onBack` returns to drop the level. Up to 20 levels, and the first 100 characters of a title. Since 1.2, in pages, folder views and menu items' dialogs.
+
+```js
+function openHabit(habit) {
+  showDetail(habit);
+  const off = nt.ui.onBack(() => showList(), { title: habit.name });
+  // Your own back button: drop the level, then go back to the list
+  backButton.onclick = () => {
+    off();
+    showList();
+  };
+}
+```
+
+An Esc the plugin doesn't take (no `preventDefault()`) goes to NextTodo: it closes the dialog the plugin is in, and on computers the task's details too.
 
 ## Permissions
 
@@ -132,6 +155,14 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `notify` | `nt.notify` | Send notifications |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.
+
+For plugins asking for `read` or `write`, the user can choose a **scope** when installing and on the plugin's page: all tasks, or some folders (with their subfolders). With folders chosen:
+
+- `nt.data()`, `data` events and `nt.files.read` have only what is in them and in the plugin's own folders, not the tasks at the top; folders whose parent it can't read are at the top (`parent_id` is `null`); pickers list only those, the plugin's panels, menu items and folder views show only on those tasks and folders, and badges go only on those tasks.
+- `nt.apply` can change only those, and elsewhere only what follows from that: tasks waiting on a task it completes become ready, and dependencies between tasks elsewhere and a task it deletes, or a task or folder it moves into or out of a shared folder, go. Global `tag.*` ops aren't allowed: change tags with `task.update`; nor is `completion.undo`, while `completion.delete` removes only the completion record, leaving the task's status and due date as they are.
+- `nt.history` and `nt.plugins` throw `forbidden`, and `task.*` and `changed` don't come: read `nt.data()` again on `data` events.
+
+The plugin runs as before, seeing less: don't count on the top or any folder being there.
 
 ## Designing the data
 
@@ -161,6 +192,12 @@ Decide where the data goes before you start, and you will redo less later.
 - When several devices write the same `nt.storage` key, the last to reach the server wins, and what was written offline gets there once back online. So keep one thing in a key, not a whole list or a count: when two devices each record one, the later whole replaces the earlier.
 - For something to be recorded once (a pomodoro ending, say), give it an ID fixed when it starts, and write one record keyed by that ID: written from several devices and pages, it is still the same value under the same key. Count from the records rather than keeping a count.
 - For what should happen on one device only (syncing with another service, say), set `"one_device": true` in `plugin.json`.
+
+**Data for other plugins**
+
+- Keys in `nt.storage` starting with `public:` other plugins can read with `nt.plugins.get(plugin ID, key)`, not write. Since 1.2.
+- Write what is for other plugins under such keys, such as the minutes focused each day or a week's check-ins; put the format in the README, and change the key's name when it changes.
+- Reading them: a plugin not installed, or not written yet, gives `undefined`, and yours runs on; one turned off on this device can still be read.
 
 ## The plugin's folders
 
@@ -240,7 +277,7 @@ nt.actions.handle("books", async () =>
 ```
 
 - `about` tells agents what the plugin does and how to use the data they can see; it is optional. Each action in `actions` is `{id, description, params, changes?, queue?}`: `id` is 1 to 32 lowercase letters, digits and `_`; `description` says what it does and when to use it, in Chinese and English; `params` is the JSON Schema of its arguments, an object, which NextTodo checks `args` against before handing them over.
-- `changes: false` makes a read-only action, which read-only tokens can run too; while it runs, the writes and notifications of the plugin's background fail, its other pages going on as usual.
+- `changes: false` makes a read-only action, which read-only tokens can run too; while it runs, the writes of the plugin's background, and its scheduling and cancelling of notifications, fail, its other pages going on as usual.
 - One with `queue: true` waits on the server while the user has no device with NextTodo open, and runs once one opens, for up to 7 days; the agent only hears that it is queued. Read-only ones can't queue. Ones that don't queue fail then, asking the user to open NextTodo.
 - An action runs on one of the user's devices with NextTodo open, the plugin on and not locked, and the agent waits up to 30 seconds. A plugin's actions run one at a time; when one hasn't returned in 30 seconds, the background loads anew.
 - What it returns, JSON up to 100 KB, goes to the agent; so does the `message` of what it throws: say what is wrong and how to put it right.
@@ -274,6 +311,7 @@ nt.actions.handle("books", async () =>
   | `<nt-empty>` | An empty state | `icon`; slot `sub` |
   | `<nt-task>` | A task's row as the lists have it, with `read` | `task`: the task's ID |
   | `<nt-markdown>` | Markdown as a task's description shows it | `text`; with `checkable`, checkboxes can be ticked, and `change`'s `detail.text` is the new text, for the plugin to save |
+- As in NextTodo, dragging or double-clicking picks out no text, except in inputs, editable places and `<nt-markdown>`; give other text that should be selectable and copyable `user-select: text`.
 - For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-container`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, and `--nt-font`, `--nt-font-size`, `--nt-line-height`, `--nt-radius`, `--nt-radius-small`, `--nt-space`. The page then follows the theme, light or dark and the text size.
 
 ## Themes

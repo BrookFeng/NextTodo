@@ -725,13 +725,21 @@ impl Cx<'_> {
                 self.on_devices(on)?;
                 let mut after = match &before {
                     Some(p) => Plugin { on: on.clone(), ..p.clone() },
-                    None => Plugin { id: plugin.clone(), on: on.clone(), package: None },
+                    None => Plugin { id: plugin.clone(), on: on.clone(), package: None, scope: None },
                 };
                 // Turned on, what it may do is agreed to.
                 if let Some(k) = after.package.as_mut().filter(|_| *on != Enabled::OFF) {
                     k.unconfirmed = false;
                 }
                 self.put_plugin(before, after)
+            }
+            Op::PluginScope { plugin, folders } => {
+                if plugin.built_in().is_some() {
+                    return Err(ApiError::invalid(tr!("内置插件没有可读写的范围"), Some("plugin".into())));
+                }
+                let before = store::load_plugin(self.c, self.user, plugin)?.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?;
+                let after = Plugin { scope: folders.clone(), ..before.clone() };
+                self.put_plugin(Some(before), after)
             }
             Op::PluginInstall { plugin, manifest, file, size, on } => {
                 if plugin.built_in().is_some() {
@@ -795,7 +803,7 @@ impl Cx<'_> {
                         blocked: None,
                     },
                 };
-                let after = Plugin { id: plugin.clone(), on, package: Some(package) };
+                let after = Plugin { id: plugin.clone(), on, package: Some(package), scope: before.as_ref().and_then(|p| p.scope.clone()) };
                 if after.on != Enabled::OFF {
                     self.not_blocked(Some(&after))?;
                 }

@@ -6,6 +6,7 @@
 
 import type { Op } from "../api/types/Op";
 import type { Completion } from "../api/types/Completion";
+import type { Due } from "../api/types/Due";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
@@ -52,19 +53,24 @@ export function dueBetween(board: Board, from: string, to: string, shows = shows
   const days = new Map<string, DueOn[]>();
   for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t)))) {
     if (!task.due) continue;
-    const { date } = task.due;
-    if (date >= from && date <= to) add(days, date, { task, later: false });
-    // As it goes on when done each time.
-    for (let at = task.due; shows.later && at.repeat; ) {
-      const next = nextDue(at.repeat, at.date, at.date);
-      if (!next || next > to) break;
-      if (next >= from) add(days, next, { task, later: true });
-      at = movedOn(at, next);
-    }
+    for (const date of timesBetween(shows.later ? task.due : { date: task.due.date }, from, to)) add(days, date, { task, later: date !== task.due.date });
   }
   // Stable: in folder order and manual order at the same time.
   const time = (d: DueOn) => d.task.due!.time ?? "24:00";
   for (const list of days.values()) list.sort((a, b) => cmp(time(a), time(b)));
+  return days;
+}
+
+/** The days from `from` to `to` (both in) one due as `due` is: that day, and a repeating one's times after it, as it
+ * goes on when done on each. */
+export function timesBetween(due: Due, from: string, to: string): string[] {
+  const days = due.date >= from && due.date <= to ? [due.date] : [];
+  for (let at = due; at.repeat; ) {
+    const next = nextDue(at.repeat, at.date, at.date);
+    if (!next || next > to) break;
+    if (next >= from) days.push(next);
+    at = movedOn(at, next);
+  }
   return days;
 }
 

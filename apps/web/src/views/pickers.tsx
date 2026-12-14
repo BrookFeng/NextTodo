@@ -24,12 +24,15 @@ export function FolderPicker({
   mode,
   current,
   exclude,
+  only,
   onPick,
   onClose,
 }: {
   mode: "add" | "move" | "note" | "plugin";
   current?: FolderId | null;
   exclude?: FolderId;
+  /** For a plugin limited to some folders, those it reads. */
+  only?: (f: FolderId) => boolean;
   onPick(f: FolderId | null): void;
   onClose(): void;
 }) {
@@ -56,7 +59,7 @@ export function FolderPicker({
   };
   // Those it can be put in: not where the user can only view (docs/ui/sharing.md); for a plugin, any but
   // the root.
-  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null : board.editable(f)));
+  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)));
   const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
     <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]} onClose={onClose}>
@@ -148,11 +151,14 @@ export function FolderCheckRows({
  * folder the panel is at. */
 export function TaskPicker({
   link,
+  only,
   onPick,
   onClose,
 }: {
   /** The task to link to, which way, and how to make one not there yet; without, for a plugin, any task. */
   link?: { task: Task; dir: "pred" | "succ"; onCreate(title: string, folder: FolderId | null): void };
+  /** For a plugin limited to some folders, the tasks it reads. */
+  only?: (t: Task) => boolean;
   onPick(t: Task): void;
   onClose(): void;
 }) {
@@ -174,7 +180,7 @@ export function TaskPicker({
     field.current!.parentElement!.scrollTo(0, 0);
   }, [at, searching]);
   const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
-  const choice = (t: Task) => !link || (!linked.has(t.id) && board.together(t, link.task));
+  const choice = (t: Task) => (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
   const choices = board.snapshot.tasks.filter(choice);
   const row = (t: Task, path: boolean) => {
     const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));

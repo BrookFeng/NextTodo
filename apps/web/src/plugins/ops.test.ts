@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import type { Nt } from "./api";
 import client from "./client.ts?script";
-import { readOps } from "./ops";
+import { readOps, readValue } from "./ops";
 
 /** The `nt` the script NextTodo puts in a plugin's frame makes, the time being `now`. */
 function frame(now: number): Nt {
@@ -59,6 +59,28 @@ describe("what a plugin hands nt.apply", () => {
     expect(await wrong({ op: "task.update", id: task, done: null })).toMatch(/^invalid 第 2 个操作 task.update 有误：done /);
     expect(await wrong({ op: "task.update", id: task, tag: ["#写作"] })).toBe("invalid 第 2 个操作 task.update 有误：tag.0 应写作“写作”");
     expect(await wrong({ op: "task.update", id: task, due: null })).toBe("");
+  });
+
+  it("turns down repeats the server would not read, which would reckon days without end", async () => {
+    const repeat = (r: object) => ({ every: 1, unit: "week", from: "due", ...r });
+    const ok = async (r: object) => (await readValue("Repeat", repeat(r))).ok && (await readOps([{ op: "task.update", id: task, due: { date: "2026-12-14", repeat: repeat(r) } }])).ok;
+    for (const r of [{ days: [1, 3, 5] }, { days: [1, 2, 3, 4, 5], legal: true, region: "HK" }, { days: [5, 4, 3, 2, 1, 1], legal: true }, { unit: "month", days: [1], lunar: true }, { unit: "month", days: [31] }, { moved_from: "2026-12-10" }])
+      expect(await ok(r), JSON.stringify(r)).toBe(true);
+    for (const r of [
+      { every: 0 },
+      { days: [] },
+      { days: [9] },
+      { unit: "day", days: [1] },
+      { unit: "month", days: [32] },
+      { unit: "month", lunar: true },
+      { unit: "month", days: [31], lunar: true },
+      { days: [1, 2], legal: true },
+      { days: [1, 2, 3, 4, 5, 6], legal: true },
+      { days: [1, 2, 3, 4, 5], every: 2, legal: true },
+      { region: "HK" },
+      { from: "done", moved_from: "2026-12-10" },
+    ])
+      expect(await ok(r), JSON.stringify(r)).toBe(false);
   });
 
   it("leaves the standard formats to other checks, such as of an action's params", async () => {

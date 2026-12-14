@@ -6,25 +6,33 @@ import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "
 import { createPortal } from "react-dom";
 import { Select as Choice } from "radix-ui";
 import { useLocation } from "wouter";
-import { ApiError } from "../api/http";
+import { ApiError, api } from "../api/http";
 import type { Badge } from "../api/types/Badge";
 import type { BadgeColor } from "../api/types/BadgeColor";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
+import type { BuiltIn } from "../api/types/BuiltIn";
 import type { FolderId } from "../api/types/FolderId";
+import type { LogBatch } from "../api/types/LogBatch";
+import type { LogEntry } from "../api/types/LogEntry";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
+import type { Repeat } from "../api/types/Repeat";
 import type { RunId } from "../api/types/RunId";
 import type { TaskId } from "../api/types/TaskId";
-import { MAX_OPS, Rejected } from "../domain/apply";
+import { type Base, MAX_OPS, Rejected } from "../domain/apply";
 import { Board } from "../domain/board";
-import { onlyOwn, seenBy } from "../domain/plugins";
+import { BUILT_INS, reach, reads, seenBy, touched, within } from "../domain/plugins";
+import { timesBetween } from "../domain/calendar";
+import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
+import { lunarDate, lunarText } from "../domain/lunar";
+import { nextDue } from "../domain/repeat";
 import { dateOf, day, dueLabel, isoDate } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { language, tr } from "../i18n";
-import { input } from "../lock";
+import { input, isLocked } from "../lock";
 import { useSession, useUndo, useView } from "../session";
 import type { Files } from "../sync/files";
 import { exclusive } from "../sync/locks";
@@ -34,19 +42,20 @@ import { SelectMenu } from "../ui/controls";
 import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Calendar } from "../views/due";
+import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { FolderPicker, TaskPicker } from "../views/pickers";
-import { said, useTurn } from "../views/plugin-switches";
-import type { Context, Data, ErrorCode, Place } from "./api";
+import { ABOUT, onHere, said, useTurn } from "../views/plugin-switches";
+import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Place } from "./api";
 import { srcdoc } from "./frame";
 import { look } from "./look";
 import { files as unzip } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
-import { onTaskEvents } from "./events";
-import { readOps } from "./ops";
+import { type TaskEvent, onTaskEvents } from "./events";
+import { readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
-import { canNotify } from "./here";
-import { MOST, cancel, schedule } from "./notices";
+import { canNotify, onDevice } from "./here";
+import { MOST, cancel, schedule, scheduled } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
@@ -197,6 +206,23 @@ function due(v: unknown): Due {
   return { date: checked(d.date, checkDate), ...(d.time !== undefined && { time: checked(d.time, checkTime) }) };
 }
 
+/** `v`, of `type` in the ops' schema. */
+async function value<T>(type: "Due" | "Repeat", v: unknown): Promise<T> {
+  const read = await readValue<T>(type, v);
+  if (!read.ok) throw new Refused("invalid", read.message);
+  return read.value;
+}
+
+/** What the server answers, its refusal as the plugin's error. */
+async function asked<T>(what: string, answer: Promise<T>): Promise<T> {
+  try {
+    return await answer;
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    throw new Refused(e.status === 400 ? "invalid" : e.status === 404 ? "not_found" : "failed", forUser(what, e));
+  }
+}
+
 const COLORS: BadgeColor[] = ["primary", "error", "warn", "neutral"];
 
 /** `v`, a badge as `nt.badges.set` takes it, its text left for the store to check as the server does. */
@@ -253,14 +279,28 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On): Context {
   return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: canNotify } };
 }
 
-/** What a frame shows and where: on what, closing the dialog it is in, and whether it is as tall as what it
- * shows (`fit`) or fills where it is put. */
+/** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of
+ * them. */
+export interface Levels {
+  titles: (string | null)[];
+  back(n?: number): void;
+}
+
+/** The most levels to go back from a frame shows. */
+const MOST_LEVELS = 20;
+/** A level's title as it is shown, its first 100 characters, found in its first 200 code units without going through a
+ * title of any length; `undefined` for what is none. */
+const level = (t: unknown) => (t === null ? null : typeof t === "string" ? [...t.slice(0, 200)].slice(0, 100).join("") : undefined);
+
+/** What a frame shows and where: on what, closing the dialog it is in, whether it is as tall as what it shows (`fit`)
+ * or fills where it is put, and told of its levels to go back from as they change, none once it is gone. */
 interface Shown {
   plugin: Plugin;
   at: At;
   on?: On;
   onClose?(): void;
   fit?: boolean;
+  onLevels?(levels: Levels | null): void;
 }
 
 /** Plugin `plugin`'s frame `at`, on `on`; in developer mode with its pages from the dev server, anew each time it
@@ -268,15 +308,16 @@ interface Shown {
 export function PluginFrame(p: Shown & { onError(message: string): void }) {
   const served = useServed(p.plugin);
   // Loaded anew, what it asked for going with it, as an action for an agent takes too long in it: it may still be
-  // changing things.
+  // changing things. And with another package or scope: a frame acts by the one it started with alone (`live`).
   const [loads, setLoads] = useState(0);
-  return <Frame key={`${served?.address} ${served?.version} ${loads}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
+  const k = p.plugin.package!;
+  const bound = `${k.file} ${k.generation} ${p.plugin.scope?.join(" ")}`;
+  return <Frame key={`${served?.address} ${served?.version} ${loads} ${bound}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
+function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
-  const [going] = useState(session.goingAsNow);
   const { board, all } = useView();
   const { snack, confirm } = useFeedback();
   const undo = useUndo();
@@ -287,8 +328,18 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
   const frame = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<string | null>(null);
   const [tall, setTall] = useState(0);
+  const [levels, setLevels] = useState<(string | null)[]>([]);
   const context = useFrameContext(plugin.id, at, on);
-  const may = (p: "read" | "write" | "notify") => !!m.permissions?.includes(p) || (p === "read" && !!m.permissions?.includes("write"));
+  // With the package and scope it rendered with alone: once the data has others for it, the frame does no more and hears
+  // no more, till it loads anew with them (PluginFrame's key). Nor once another tab signs in as someone else or locks
+  // NextTodo, before this one has caught up: what the server answers then is no longer this user's to show.
+  const live = useEffectEvent(() => {
+    if (!session.signedIn() || isLocked()) return false;
+    const { all, board } = store.getView();
+    const record = all.plugins.find((p) => p.id === plugin.id);
+    return !!record && onDevice(board, record) && record.package?.file === k.file && record.package.generation === k.generation && record.scope?.join(" ") === plugin.scope?.join(" ");
+  });
+  const may = (p: "read" | "write" | "notify") => (p === "read" ? reads(plugin) : !!m.permissions?.includes(p));
   const key = useId();
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
@@ -331,12 +382,14 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
     if (run && !run.changes) throw new Refused("forbidden", tr("只读的动作运行时不能修改数据"));
   };
   // In the run still going: one asked for in it and made once it is over, its result in, is not.
-  const commit = (ops: Op[], signal: AbortSignal, by?: PluginId, run?: Run | null) => {
+  // `unnamed`: it doesn't read all the tasks, which a loop going through them would name.
+  const commit = (ops: Op[], signal: AbortSignal, by?: PluginId, run?: Run | null, unnamed = false) => {
     if (signal.aborted) throw signal.reason;
     try {
       return store.commit(ops, by, run && run === inRun.current ? run.id : undefined);
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
+      if (e.code === "cycle" && unnamed) throw new Refused("invalid", tr("添加该依赖将形成循环"));
       throw new Refused(CODES.includes(e.code) ? (e.code as ErrorCode) : "invalid", e.message);
     }
   };
@@ -347,17 +400,25 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
     switch (call) {
       case "data": {
         const { all, board } = store.getView();
-        const s = seenBy(all, plugin.id, may("read"));
+        const s = seenBy(all, plugin.id, may("read"), plugin.scope);
         // Its own hidden folders' tasks too, their dependencies kept within them.
         const seen = new Board(seenBy(all, plugin.id, true), board.now, board.me);
+        const plugins = (): InstalledPlugin[] => [
+          ...(Object.keys(BUILT_INS) as BuiltIn[]).map((b) => ({ id: b, name: ABOUT[b][0], on: onHere(board, b) })),
+          ...all.plugins.flatMap(({ id, package: k }) => (k ? [{ id, name: said(k.manifest.name), version: k.manifest.version, on: onHere(board, id) }] : [])),
+        ];
+        // At the top, those whose folder it doesn't read.
+        const ids = new Set(s.folders.map((f) => f.id));
         const data: Data = {
           user,
-          folders: s.folders,
+          folders: s.folders.map((f) => (f.parent_id === null || ids.has(f.parent_id) ? f : { ...f, parent_id: null })),
           tasks: s.tasks.map((t) => ({ ...t, status: seen.status(t) })),
           dependencies: s.dependencies,
           completions: s.completions,
           shares: s.shares,
           people: s.people,
+          attachments: s.attachments,
+          ...(may("read") && { prefs: all.prefs ?? {}, plugins: plugins() }),
         };
         return data;
       }
@@ -366,10 +427,18 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         await wrote(plugin.id);
         const read = await readOps(args[0]);
         if (!read.ok) throw new Refused(read.code, read.message);
+        if (!live()) return;
         const was = store.getView();
-        if (!may("write") && !onlyOwn(read.ops, was.all, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
+        const limit = plugin.scope;
+        // Where it may change things besides its own folders: with `write`, in its scope, or anywhere without one.
+        const also = may("write") ? limit : [];
+        if (also) {
+          // Taking back the change that completed it, with all else that change did.
+          if (read.ops.some((op) => op.op === "completion.undo")) throw new Refused("forbidden", tr("只能修改部分事项的插件不能用 completion.undo，请用 completion.delete"));
+          if (!within(read.ops, was.all, plugin.id, also)) throw new Refused("forbidden", may("write") ? tr("插件只能修改选定的文件夹中的事项") : tr("插件无修改事项的权限"));
+        }
         if (!read.ops.length) return;
-        const { id, effects } = commit(read.ops, signal, plugin.id, run);
+        const { id, effects } = commit(read.ops, signal, plugin.id, run, !may("read") || !!limit);
         // What the user sees go, not what goes in the plugin's hidden folders.
         const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id)).length;
         if (deleted) snack({ text: tr("{{actor}} 删除了 {{count}} 项", { actor: tr("插件“{{name}}”", { name: said(m.name) }), count: deleted }), action: tr("撤销"), onAction: () => undo(id) });
@@ -386,6 +455,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (call === "storage.set" && value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
         writing(run);
         await wrote(plugin.id);
+        if (!live()) return;
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal, undefined, run);
       }
       case "badges.list":
@@ -398,17 +468,26 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (!ops.length) return;
         writing(run);
         await wrote(plugin.id);
+        if (!live()) return;
+        const limit = plugin.scope;
+        if (limit) {
+          const seen = new Set(seenBy(store.getView().all, plugin.id, true, limit).tasks.map((t) => t.id));
+          if (Object.entries(given).some(([task, b]) => b !== null && !seen.has(task))) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
+        }
         return void commit(ops, signal, undefined, run);
       }
       case "notify.schedule":
-      case "notify.cancel": {
+      case "notify.cancel":
+      case "notify.list": {
         if (!may("notify")) throw new Refused("forbidden", tr("插件无发送通知的权限"));
         if (!canNotify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
+        if (call === "notify.list") return scheduled(user.id, plugin.id, k.generation);
         writing(run);
         if (call === "notify.cancel") {
           const id = text(args[0], 64);
           await wrote(plugin.id);
           if (signal.aborted) throw signal.reason;
+          if (!live()) return;
           return cancel(user.id, plugin.id, id);
         }
         const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown };
@@ -418,8 +497,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (typeof n.at !== "number" || !Number.isInteger(n.at) || n.at > now + AHEAD_MS) throw new Refused("invalid", tr("时间应为 30 天以内的 Unix 毫秒"));
         await wrote(plugin.id);
         if (signal.aborted) throw signal.reason;
-        // Signed out or switched away, the app has the last `made` of the user's: none after it.
-        if (!going()) throw new Refused("failed", tr("已退出登录"));
+        if (!live()) return;
         if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body }))
           throw new Refused("invalid", tr("每个插件最多排队 {{count}} 条通知", { count: MOST }));
         return;
@@ -464,7 +542,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));
         // Seen and agreed to first: what a plugin read could go in the address, to a site it may not reach.
         if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开网页"));
-        if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”请求打开 {{url}}", { name: said(m.name), url }), ok: tr("打开") })) && !signal.aborted) window.open(url, "_blank", "noopener");
+        if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”请求打开 {{url}}", { name: said(m.name), url }), ok: tr("打开") })) && !signal.aborted && live()) window.open(url, "_blank", "noopener");
         return;
       }
       case "ui.close":
@@ -476,12 +554,65 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         return dueLabel(due(args[0]), new Date(), args[1] === true);
       case "format.markdown":
         return (await import("./markdown")).markdownHtml(checked(args[0], checkDescription));
+      case "history": {
+        if (!may("read") || plugin.scope) throw new Refused("forbidden", tr("插件无读取改动记录的权限"));
+        const o = args[0] as Record<string, unknown> | null;
+        if (typeof o !== "object" || o === null) throw new Refused("invalid", tr("选项应为 {limit, before, batch, plugin, deleted}"));
+        const { limit, before, batch, plugin: by, deleted } = o;
+        return (await asked(tr("读取改动记录"), api<{ data: LogBatch[] }>("POST", "/tools/log", { limit, before, batch, plugin: by, deleted }, undefined, { user: user.id }))).data;
+      }
+      case "files.read": {
+        const id = text(args[0], 36);
+        const seen = () => seenBy(store.getView().all, plugin.id, may("read"), plugin.scope).attachments.find((a) => a.id === id);
+        const a = seen();
+        if (!a) throw new Refused("not_found", tr("附件不存在"));
+        const blob = await asked(tr("读取附件"), files.blob(a));
+        // Moved out of its reach as it was read.
+        if (seen()?.file !== a.file) throw new Refused("not_found", tr("附件不存在"));
+        return blob;
+      }
+      case "dates.next":
+        return nextDue(await value<Repeat>("Repeat", args[0]), checked(args[1], checkDate), checked(args[2], checkDate));
+      case "dates.times":
+        return timesBetween(await value<Due>("Due", args[0]), checked(args[1], checkDate), checked(args[2], checkDate));
+      case "dates.day": {
+        const date = checked(args[0], checkDate);
+        const region = store.getView().all.prefs?.holiday_region ?? "CN";
+        const [l, f, term, off, name] = [lunarDate(date), festival(date), solarTerm(date), holidayIn(date, region), holidayName(date, region)];
+        const d: CalendarDay = {
+          ...(l && { lunar: { ...l, text: lunarText(l) } }),
+          ...(f && { festival: f }),
+          ...(term && { solarTerm: term }),
+          ...(off && { holiday: off }),
+          ...(name && { holidayName: name }),
+        };
+        return d;
+      }
+      case "plugins.keys":
+      case "plugins.get": {
+        if (!may("read") || plugin.scope) throw new Refused("forbidden", tr("插件无读取其他插件数据的权限"));
+        const of = text(args[0], 200);
+        // Not what one removed left behind; one turned off here may well run elsewhere.
+        const { plugins, plugin_data } = store.getView().board.snapshot;
+        const shared = plugins.some((p) => p.id === of && p.package) ? plugin_data.filter((d) => d.plugin === of && d.key.startsWith("public:")) : [];
+        return call === "plugins.keys" ? shared.map((d) => d.key) : shared.find((d) => d.key === args[1])?.value;
+      }
       default:
         throw new Refused("unsupported", tr("这台设备上的 NextTodo 尚不支持 {{call}}", { call }));
     }
   });
 
   const send = (m: ToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
+  const back = (n = 1) => {
+    for (let i = 0; i < n; i++) send({ nt: "back" });
+  };
+  // A dialog's levels are its own way back (Modal's `onBack`).
+  useBack("page", (at.place === "page" || at.place === "view") && levels.length ? back : null);
+  const tellLevels = useEffectEvent((titles: (string | null)[]) => onLevels?.(titles.length ? { titles, back } : null));
+  useEffect(() => {
+    tellLevels(levels);
+    return () => tellLevels([]);
+  }, [levels]);
   const [ready, setReady] = useState(false);
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
@@ -506,7 +637,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
         const done = last.then(
           () =>
             new Promise<FrameRan>((resolve) => {
-              if (over) return resolve({ error: tr("插件的后台停止了运行") });
+              if (over || !live()) return resolve({ error: tr("插件的后台停止了运行") });
               const n = runs.current.next++;
               const run = { id, changes: action.changes ?? true };
               const answered = (r: FrameRan) => {
@@ -542,13 +673,22 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
     // then.
     const gone = new AbortController();
     const heard = (e: MessageEvent) => {
-      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      if (!frame.current || e.source !== frame.current.contentWindow || !live()) return;
       const m = e.data as FromFrame;
       if (m?.nt === "error") return fail(String(m.message));
       // Only as the user did something just now, in the frame or elsewhere on the page: a frame can say so
       // whenever it likes. Firefox before 120 can't tell, and so doesn't count it.
       if (m?.nt === "active") return "userActivation" in navigator && navigator.userActivation.isActive && input();
       if (m?.nt === "height") return Number.isFinite(m.px) && setTall(Math.max(0, m.px));
+      if (m?.nt === "levels") {
+        // Dense, as deep as anyone goes, a title a line long.
+        const titles = Array.isArray(m.titles) ? Array.from(m.titles.slice(0, MOST_LEVELS), level) : [undefined];
+        if (titles.every((t): t is string | null => t !== undefined)) setLevels(titles);
+        return;
+      }
+      // As if pressed here, from the frame the user is in alone.
+      if (m?.nt === "escape")
+        return live() && document.activeElement === frame.current && frame.current.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       if (m?.nt === "ready") return started();
       if (m?.nt === "running") {
         const going = runs.current.answering.get(m.id);
@@ -558,9 +698,9 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
       if (m?.nt === "ran") return runs.current.answering.get(m.id)?.answered(m);
       if (m?.nt !== "call" || typeof m.id !== "number") return;
       answer(String(m.call), Array.isArray(m.args) ? m.args : [], gone.signal).then(
-        (ok) => send({ nt: "reply", id: m.id, ok }),
+        (ok) => live() && send({ nt: "reply", id: m.id, ok }),
         (e: unknown) => {
-          if (gone.signal.aborted) return;
+          if (gone.signal.aborted || !live()) return;
           if (!(e instanceof Refused)) throw e;
           send({ nt: "reply", id: m.id, error: { code: e.code, message: e.message } });
         },
@@ -576,33 +716,63 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
   const told = JSON.stringify(context);
   useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
   useEffect(() => onThemeChange(() => send({ nt: "look", look: look() })), []);
-  const reads = may("read");
+  const reading = may("read");
+  // What changed, told of: not with a scope, as what was then within it can't be told apart from what is now; it reads
+  // what it may now on `data` instead (docs/design/plugins.md#权限).
+  const hears = reading && !plugin.scope;
+  const tell = useEffectEvent((events: TaskEvent[]) => {
+    if (!live()) return;
+    for (const [event, value] of events) send({ nt: "event", event, value });
+  });
   useEffect(() => {
-    if (reads) return onTaskEvents(store, user.id, (events) => events.forEach(([event, value]) => send({ nt: "event", event, value })));
-  }, [reads, store, user.id]);
-  // Drawn again as the data it can read changes, whatever changed it: all of it with `read`, else its own and
-  // its folders', their tasks' states too, which what it can't read changes; the background is not shown.
+    if (hears) return onTaskEvents(store, user.id, tell);
+  }, [hears, store, user.id]);
+  // Each change but plugins', by what it changed of what it read before these changes or reads after them.
+  const heard = useEffectEvent((entries: LogEntry[], before: Base, after: Base) => {
+    if (!live()) return;
+    const theirs = entries.filter((e) => e.plugin === null);
+    touched(
+      theirs.map((e) => e.effects),
+      before,
+      after,
+      plugin.id,
+    ).forEach((did, i) => {
+      const e = theirs[i];
+      const changed: Changed = { ...did, by: e.user !== user.id ? "member" : e.actor !== null && e.actor !== AI_ACTOR ? "agent" : "user" };
+      if (changed.tasks.length || changed.folders.length) send({ nt: "event", event: "changed", value: changed });
+    });
+  });
+  useEffect(() => {
+    if (hears) return store.hear(heard);
+  }, [hears, store]);
+  // Drawn again as the data it can read changes, whatever changed it: all of it with `read` and no scope, else what it
+  // sees, its tasks' states too, which what it can't see changes; the background is not shown.
   const own = useRef<unknown[]>(undefined);
   useEffect(() => {
     if (at.place === "background") return;
-    if (reads) {
+    if (reading && !plugin.scope) {
       send({ nt: "event", event: "data", value: undefined });
       return;
     }
-    const s = seenBy(all, plugin.id, false);
+    const s = seenBy(all, plugin.id, reading, plugin.scope);
     const states = new Board(seenBy(all, plugin.id, true), board.now, board.me);
-    const now = [...all.plugin_data.filter((d) => d.plugin === plugin.id), ...s.folders, ...s.tasks, ...s.tasks.map((t) => states.status(t)), ...s.completions, ...s.dependencies];
+    const now = [
+      ...all.plugin_data.filter((d) => d.plugin === plugin.id),
+      ...[s.folders, s.tasks, s.tasks.map((t) => states.status(t)), s.completions, s.dependencies, s.attachments, s.shares, s.people].flat(),
+      ...(reading ? [all.prefs, ...all.plugins] : []),
+    ];
     const was = own.current;
     own.current = now;
     if (!was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
-  }, [at.place, reads, all, board, plugin.id]);
+  }, [at.place, reading, all, board, plugin.id, plugin.scope]);
 
   if (doc === null) return null;
+  const reached = plugin.scope && reach(all, plugin);
   return (
     <>
       <iframe ref={frame} className="plugin-frame" style={fit ? { height: tall } : undefined} data-empty={(fit && tall === 0) || undefined} sandbox="allow-scripts" srcDoc={doc} title={said(m.name)} />
-      {picking?.kind === "task" && <TaskPicker onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
-      {picking?.kind === "folder" && <FolderPicker mode="plugin" onPick={picking.done} onClose={() => picking.done(null)} />}
+      {picking?.kind === "task" && <TaskPicker only={reached && ((t) => reached(t.folder_id))} onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
+      {picking?.kind === "folder" && <FolderPicker mode="plugin" only={reached} onPick={picking.done} onClose={() => picking.done(null)} />}
       {picking?.kind === "date" && <PickDate onDone={picking.done} />}
       {choosing && <Choose {...choosing} />}
     </>

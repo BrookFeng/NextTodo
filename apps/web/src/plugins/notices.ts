@@ -47,6 +47,14 @@ export function schedule(user: string, n: Omit<Notice, "made">): boolean {
   return true;
 }
 
+/** Plugin `plugin`'s notifications still to come, scheduled while its data was of `generation`. */
+export function scheduled(user: string, plugin: PluginId, generation: FileId) {
+  const now = Date.now();
+  return kept(user, now)
+    .filter((n) => n.plugin === plugin && n.generation === generation && n.at > now)
+    .map(({ id, at, title, body }) => ({ id, at, title, ...(body && { body }) }));
+}
+
 /** The latest `made` given on this device: the app takes one later than it was as it last had the list, due
  * already, for one scheduled for now since, and none other, not those taken off the list since and back again. */
 export const lastMade = () => Number(localStorage.getItem(MADE) ?? 0);

@@ -92,6 +92,16 @@ pub fn device(d: &Device) -> String {
 
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置), a line each, and as the
 /// `set_prefs` tool takes them, with the defaults of those not set.
+/// The paths of the folders plugin `p` may read and change, those still there, when the user chose some.
+pub fn scope(b: &Board, p: &Plugin) -> Option<Vec<String>> {
+    p.scope.as_ref().map(|folders| folders.iter().filter(|f| b.folder(**f).is_some()).map(|f| b.path(Some(*f))).collect())
+}
+
+/// Those paths, after plugin `p`'s line: `；只能读写这些文件夹：/工作、/学习`.
+pub fn scope_said(paths: &[String]) -> String {
+    tr!("；只能读写这些文件夹：{{folders}}", folders = if paths.is_empty() { tr!("无") } else { paths.join(&tr!("、")) })
+}
+
 /// Built-in plugin `b`, on where `on` says, of the user's `devices`: “农历（lunar）：所有设备”.
 /// Plugin `p` and where it is turned on: `农历（lunar）：所有设备`, `番茄钟 1.2.0（file/pomodoro）：所有手机`.
 pub fn plugin(p: &Plugin, devices: &[Device]) -> String {

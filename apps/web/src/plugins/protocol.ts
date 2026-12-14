@@ -15,6 +15,7 @@ export type Call =
   | "badges.list"
   | "notify.schedule"
   | "notify.cancel"
+  | "notify.list"
   | "ui.open"
   | "ui.toast"
   | "ui.confirm"
@@ -26,7 +27,14 @@ export type Call =
   | "ui.close"
   | "format.date"
   | "format.due"
-  | "format.markdown";
+  | "format.markdown"
+  | "history"
+  | "files.read"
+  | "dates.next"
+  | "dates.times"
+  | "dates.day"
+  | "plugins.keys"
+  | "plugins.get";
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }
@@ -36,6 +44,10 @@ export type FromFrame =
   | { nt: "active" }
   /** How tall what it shows is, for a panel to fit it. */
   | { nt: "height"; px: number }
+  /** The titles of the levels to go back from, the latest last. */
+  | { nt: "levels"; titles: (string | null)[] }
+  /** Esc pressed in it, and not taken there: as if pressed in NextTodo. */
+  | { nt: "escape" }
   /** Thrown and not caught. */
   | { nt: "error"; message: string }
   /** The handler of the action of `run` starts: what the frame asks for from here up to `ran` is in the run, and
@@ -50,6 +62,8 @@ export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
   | { nt: "reply"; id: number; error: { code: ErrorCode; message: string } }
   | { nt: "look"; look: Look }
+  /** Go back from the latest level. */
+  | { nt: "back" }
   /** Run an action for an agent, in the background (docs/design/plugins.md#agent-和插件): checked against its
    * `params` already. */
   | { nt: "run"; id: number; action: string; args: unknown }
