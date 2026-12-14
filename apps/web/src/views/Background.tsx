@@ -113,7 +113,7 @@ function Row({ title, sub, action }: { title: string; sub: string; action?: [str
       <div className="row-inner">
         <span className="folder-main">
           <span>{title}</span>
-          <span className="folder-sub">{sub}</span>
+          <span className="folder-sub full">{sub}</span>
         </span>
         {action && (
           <button className="text-btn" onClick={action[1]}>
