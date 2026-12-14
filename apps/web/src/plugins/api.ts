@@ -2,6 +2,7 @@
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
+import type { AiJob } from "../api/types/AiJob.js";
 import type { Attachment } from "../api/types/Attachment.js";
 import type { AttachmentId } from "../api/types/AttachmentId.js";
 import type { BadgeColor } from "../api/types/BadgeColor.js";
@@ -68,6 +69,8 @@ export interface Data {
   prefs?: Prefs;
   /** The plugins built in and installed; with `read`. Since 1.2. */
   plugins?: InstalledPlugin[];
+  /** AI organizing's jobs, with `read` and no scope. Since 1.2. */
+  ai_jobs?: AiJob[];
 }
 
 export interface InstalledPlugin {
@@ -99,8 +102,26 @@ export interface CalendarDay {
   holidayName?: string;
 }
 
-/** What plugins with `write` may change (docs/design/plugins.md#权限). */
-export type PluginOp = Extract<Op, { op: `folder.${string}` | `task.${string}` | `dep.${string}` | `tag.${string}` | `completion.${string}` }>;
+/** What plugins may hand `nt.apply`, each with the permission it needs (docs/design/plugins.md#权限): with `write` the
+ * tasks, folders, dependencies, tags and times done, which in its own folders need none; since 1.2, with `attach` the
+ * attachments, with `settings` the account's settings, with `share` the sharing, sent to the server at once, and with `ai`,
+ * which needs `write` too, AI organizing. */
+export type PluginOp = Extract<
+  Op,
+  {
+    op:
+      | `folder.${string}`
+      | `task.${string}`
+      | `dep.${string}`
+      | `tag.${string}`
+      | `completion.${string}`
+      | "attachment.update"
+      | "attachment.delete"
+      | "prefs.set"
+      | `share.${string}`
+      | `ai_job.${string}`;
+  }
+>;
 
 /** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. On the row it goes with
  * the tags, under the title, where it is left out when there is no room; with `place: "title"`, right after the title,
@@ -153,8 +174,12 @@ export interface Nt {
   on<E extends keyof Events>(event: E, listener: (value: Events[E]) => void): () => void;
   /** The copy on this device; with `read`. */
   data(): Promise<Data>;
-  /** Made together, one step to undo; with `write`. */
+  /** Made together, one step to undo; each with its permission (`PluginOp`). */
   apply(ops: PluginOp[]): Promise<void>;
+  /** Undoes batch `batch` of `history`, online, as the change log does but held to plugins' folders' `access`: what
+   * is in hidden ones stays, view-only ones of other plugins can't be changed. The batch undoing it, none when there
+   * was nothing left to undo; with `undo`, which comes with `write`, not with a scope. Since 1.2. */
+  undo(batch: number): Promise<number | null>;
   /** A new id for what `apply` creates: a UUIDv7, the only kind the server takes. */
   id(): string;
   /** The plugin's own data, up to 1 MB, on all the user's devices. */
@@ -216,6 +241,9 @@ export interface Nt {
   files: {
     /** The file of an attachment in `nt.data()`. */
     read(attachment: AttachmentId): Promise<Blob>;
+    /** Uploads `file` and adds it to task `task` as `name`, named as one added in the app is: a photo's name a
+     * system made up, or none, numbered. Up to 20 MB, with `attach`: given once made here, the file uploaded as it syncs. */
+    attach(task: TaskId, file: Blob, name: string): Promise<AttachmentId>;
   };
   /** NextTodo's own reckoning of days, as its lists and calendar have it. Since 1.2. */
   dates: {

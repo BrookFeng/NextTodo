@@ -1141,12 +1141,19 @@ class Applier {
   }
 
   private createJob(j: AiJob) {
+    this.jobTarget(j.folder_id);
     this.push({ kind: "ai_job", before: null, after: j });
   }
 
   private updateJob(before: AiJob, after: AiJob) {
     if (same(before, after)) return;
+    if (after.folder_id !== before.folder_id) this.jobTarget(after.folder_id);
     this.push({ kind: "ai_job", before, after: { ...after, updated_at: this.cx.now } });
+  }
+
+  /** As `Cx::job_target`: AI's results don't go in a plugin's hidden folder. */
+  private jobTarget(f: FolderId | null) {
+    if (this.area(f)?.access === "hidden") throw new Rejected("invalid", tr("AI 整理不能用在插件隐藏的文件夹里"));
   }
 
   private push(e: Effect) {

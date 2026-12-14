@@ -74,9 +74,9 @@
 | 接口 | 做什么 |
 |---|---|
 | `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
-| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs` 和插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
+| `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs`、插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）和 AI 整理的请求 `ai_jobs`；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
-| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要 |
+| `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹） |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color, place?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），不给是同标签一起；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
@@ -85,8 +85,9 @@
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
 | `nt.dates` | NextTodo 自己的日期计算，同列表和日历，不要权限：`next(重复, 截止, 今天)` 这天完成后的下一次截止，没有了是 `null`；`times(截止, 从, 到)` 两天之间（含）每一次截止的日子，同日历；`day(日子)` 这天的农历、节日、节气和放假补班（`holiday` 是 `off` 或 `work`），按设置里放假补班的地区。1.2 起 |
-| `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。1.2 起 |
+| `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。`attach(事项 ID, 文件, 名字)` 上传并加为附件，得到附件的 ID，名字同界面里添加的一样（照片的系统名和空的名字换成“图片 3”这样的），最大 20 MB，在本机生效后返回，文件随同步上传；要 `attach`。1.2 起 |
 | `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
+| `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
 | `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
@@ -153,14 +154,19 @@ function openHabit(habit) {
 | `write` | `nt.apply` 改事项、文件夹、依赖和标签，含 `read` | 修改事项和文件夹 |
 | `network` | 连 `network` 写明的网站，只能用 HTTPS | 连接 api.example.com，和 `network_reason` |
 | `notify` | `nt.notify` | 发送通知 |
+| `undo` | `nt.undo`，要同时要 `write`，1.2 起 | 撤销改动 |
+| `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete`（移到别的事项的，要读得到这个附件），1.2 起 | 添加和删除附件 |
+| `settings` | `nt.apply` 里的 `prefs.set`，1.2 起 | 修改设置 |
+| `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
+| `ai` | `nt.apply` 里的 `ai_job.*`，要同时要 `write`，1.2 起 | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
 
 要了 `read` 或 `write` 的，用户可以在安装时和详情页里选**范围**：所有事项，或几个文件夹（连同子文件夹）。选了文件夹的：
 
-- `nt.data()`、`data` 事件和 `nt.files.read` 只有这些文件夹和插件自己的文件夹里的，根目录的事项不在，上级文件夹读不到的写成在根目录（`parent_id` 为 `null`）；选择面板只列这些，面板、菜单项和文件夹视图只出现在这些事项和文件夹上，小标签只能加在这些事项上。
-- `nt.apply` 只能改这些，别处只跟着变它带来的：等它完成的事项变得可做；删掉的事项，移进或移出共享文件夹的事项和文件夹，它们和别处事项的依赖随之去掉。全局的 `tag.*` 不能用，改标签用 `task.update`；`completion.undo` 也不能用，`completion.delete` 只删完成记录，事项的状态和截止不变。
-- `nt.history`、`nt.plugins` 报 `forbidden`，也收不到 `task.*` 和 `changed`：按 `data` 事件重读 `nt.data()`。
+- `nt.data()`、`data` 事件和 `nt.files.read` 只有这些文件夹和插件自己的文件夹里的，根目录的事项不在，上级文件夹读不到的写成在根目录（`parent_id` 为 `null`）；选择面板只列这些，面板、菜单项和文件夹视图只出现在这些事项和文件夹上，小标签只能加在这些事项上；没有 `ai_jobs`。
+- `nt.apply` 只能改这些，别处只跟着变它带来的：等它完成的事项变得可做；删掉的事项，移进或移出共享文件夹的事项和文件夹，它们和别处事项的依赖随之去掉。全局的 `tag.*` 不能用，改标签用 `task.update`；`completion.undo` 也不能用，`completion.delete` 只删完成记录，事项的状态和截止不变。附件的操作和 `nt.files.attach` 只对这些事项；`share.*` 不能用，因为共享直接交给服务端，按服务端那时的文件夹算；`ai_job.*` 也不能用，因为 AI 整理会把事项加到、移到它选的文件夹里；`prefs.set` 照常能用。
+- `nt.history`、`nt.undo`、`nt.plugins` 报 `forbidden`，也收不到 `task.*` 和 `changed`：按 `data` 事件重读 `nt.data()`。
 
 插件照常运行，只是看到的少：不假定根目录或某个文件夹一定在。
 
@@ -185,7 +191,7 @@ function openHabit(habit) {
 - 删掉的 ID 不再用：删除能撤销，同一个 ID 再用一次，撤销、同步和改动记录就对不上了。要换掉一个事项，新建一个。
 - 引用事项和文件夹存 ID，不存编号和标题，也不把 ID 拼进别的文字：数据导入到别的账号时，原样存着的 ID 会换成新的。
 
-**一次操作，一个 `nt.apply`。** 一组改动一起生效、一起失败，用户撤销时是一步。拆成几个 `nt.apply`，中途出错会留下一半，撤销也要点几次。`nt.apply` 在这台设备上生效后就返回，同步在后面。
+**一次操作，一个 `nt.apply`。** 一组改动一起生效、一起失败，用户撤销时是一步。拆成几个 `nt.apply`，中途出错会留下一半，撤销也要点几次。`nt.apply` 在这台设备上生效后就返回，同步在后面；`share.*` 除外，见上面的表。
 
 **几台设备同时写**
 
@@ -226,7 +232,7 @@ export async function addHabit(title: string) {
   | `hidden` | 不显示 | 什么也做不了 | 习惯和打卡记录 |
 
 - 读写自己的文件夹不要权限：`nt.data()` 里总有它们和里面的一切，没有 `read` 时只有这些；`nt.apply` 只改它们的，不要 `write`。
-- `hidden` 的，本体当它不存在：文件夹列表、接下来、日历、搜索、小组件、每日汇总、提醒、应用图标上的数字和改动记录里都没有，agent 的工具也看不到，别的插件有 `read` 也读不到。要提醒用户的，插件自己用 `nt.notify`。
+- `hidden` 的，本体当它不存在：文件夹列表、接下来、日历、搜索、小组件、每日汇总、提醒、应用图标上的数字和改动记录里都没有，agent 的工具也看不到，别的插件有 `read` 也读不到。它不能共享，AI 整理的结果也不能放进去。要提醒用户的，插件自己用 `nt.notify`。
 - `hidden` 里的事项整个归插件，描述也由插件用：本体没有的那点含义（比如习惯每周几次）写进描述，同事项一起建、同步和导入，退回上一个版本时也不变。描述里不放别的事项和文件夹的 ID：导入时它们换了新 ID，描述里的不跟着换。
 - `view` 和 `hidden` 的只能建在根目录，不能移走，里面不能再建插件的文件夹；里面的事项和文件夹不能移出去，外面的也不能移进来，只能在这个插件同样 `access` 的文件夹之间移。要换 `access`，新建一个文件夹，把事项重建过去，用新的 ID。`edit` 的用户能移到别处，还是这个插件的。
 - 同一层的文件夹不能重名，重名时 `nt.apply` 报 `conflict`：`edit`、`view` 的和用户在根目录的文件夹比，`hidden` 的只和这个插件的 `hidden` 文件夹比。

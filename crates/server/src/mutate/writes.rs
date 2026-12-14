@@ -533,6 +533,7 @@ impl Cx<'_> {
     }
 
     pub(super) fn create_job(&mut self, j: AiJob) -> Result<(), ApiError> {
+        self.job_target(j.folder_id)?;
         store::insert_job(self.c, self.user, &j)?;
         let side = Side::of(vec![self.user.to_owned()]);
         self.push(Effect::AiJob(Change::Created(Box::new(j))), Side::default(), side, false);
@@ -544,10 +545,24 @@ impl Cx<'_> {
         if after == before {
             return Ok(());
         }
+        if after.folder_id != before.folder_id {
+            self.job_target(after.folder_id)?;
+        }
         after.updated_at = self.now;
         store::update_job(self.c, &after)?;
         let side = Side::of(vec![owner.to_owned()]);
         self.push(Effect::AiJob(Change::Updated { before: Box::new(before), after: Box::new(after) }), side.clone(), side, false);
+        Ok(())
+    }
+
+    /// Where a job's results go: not in a plugin's hidden folder, whose request the change log and other plugins would
+    /// see (docs/design/plugins.md#插件的文件夹). Checked as jobs are made or moved, however: an op, an undo, an import.
+    fn job_target(&self, folder: Option<FolderId>) -> Result<(), ApiError> {
+        if let Some(f) = folder
+            && self.area(f)?.is_some_and(|a| a.access == Access::Hidden)
+        {
+            return Err(ApiError::invalid(tr!("AI 整理不能用在插件隐藏的文件夹里"), Some("folder_id".into())));
+        }
         Ok(())
     }
 
@@ -726,6 +741,9 @@ impl Cx<'_> {
     /// dependencies on those outside it, as only what is in it is shared.
     pub(super) fn add_member(&mut self, f: &Folder, owner: &str, person: Person) -> Result<(), ApiError> {
         let space = self.space(owner, Some(f.id))?;
+        if space.hidden.is_some() {
+            return Err(ApiError::invalid(tr!("插件隐藏的文件夹不能共享"), None));
+        }
         if space.root.is_some_and(|r| r != f.id) {
             return Err(ApiError::invalid(tr!("共享的文件夹中的文件夹不能再共享"), None));
         }

@@ -2239,7 +2239,12 @@
         "read",
         "write",
         "network",
-        "notify"
+        "notify",
+        "undo",
+        "attach",
+        "settings",
+        "share",
+        "ai"
       ]
     },
     "PlaceId": {

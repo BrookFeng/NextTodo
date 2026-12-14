@@ -39,8 +39,20 @@ describe("what a plugin hands nt.apply", () => {
     expect(await readOps([{ op: "task.create", id, title: "写初稿" }, ...ids.map((id) => ({ op: "task.delete", id }))])).toMatchObject({ ok: true });
   });
 
-  it("turns down the ops plugins may not hand in", async () => {
-    expect(await readOps([{ op: "share.add", folder_id: folder, username: "bob", role: "edit" }])).toMatchObject({ ok: false, code: "forbidden" });
+  it("turns down the ops plugins may not hand in, and takes those it may with a permission", async () => {
+    const off = [
+      { op: "attachment.add", id: task, name: "a.png", type: "image/png", size: 1, task_id: task },
+      { op: "undo", mutation: task },
+      { op: "plugin.set", plugin: "file/x", generation: task, key: "k", value: 1 },
+    ];
+    for (const op of off) expect(await readOps([op])).toMatchObject({ ok: false, code: "forbidden" });
+    const ops = [
+      { op: "share.add", folder_id: folder, username: "bob", role: "edit" },
+      { op: "attachment.delete", id: task },
+      { op: "prefs.set", accent: null },
+      { op: "ai_job.delete", id: task },
+    ];
+    expect(await readOps(ops)).toEqual({ ok: true, ops });
   });
 
   it("says what is wrong, as the app says it of what is typed", async () => {

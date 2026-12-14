@@ -1163,6 +1163,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         }
         data.push(LogBatch {
             batch: r.seq,
+            id: r.id.clone(),
             user: (r.user != cx.user).then(|| names.username(&r.user)),
             actor: r.actor.clone(),
             plugin: r.plugin.clone(),
@@ -1184,6 +1185,8 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
 #[ts(export)]
 pub struct LogBatch {
     batch: i64,
+    /// The change's ID, which an `undo` op takes.
+    id: String,
     user: Option<String>,
     actor: Option<String>,
     /// The plugin that made it, by its ID.

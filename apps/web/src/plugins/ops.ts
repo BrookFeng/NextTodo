@@ -3,13 +3,42 @@
 // writes.
 
 import type { Schema, Validator } from "@cfworker/json-schema";
+import type { Permission } from "../api/types/Permission";
 import { MAX_OPS } from "../domain/apply";
 import { type Checked, checkDate, checkDescription, checkFolderName, checkTag, checkTime, checkTitle } from "../domain/text";
 import { tr } from "../i18n";
 import type { PluginOp } from "./api";
 
-/** The ops `PluginOp` has. */
-const ALLOWED = /^(folder|task|dep|tag|completion)\./;
+/** What the ops a plugin may hand in need. */
+export type Needed = Extract<Permission, "write" | "attach" | "settings" | "share" | "ai">;
+
+/** The permission each op a plugin may hand in needs: `write` but in its own folders (docs/design/plugins.md#权限). */
+export const NEEDS: Record<PluginOp["op"], Needed> = {
+  "folder.create": "write",
+  "folder.update": "write",
+  "folder.delete": "write",
+  "task.create": "write",
+  "task.update": "write",
+  "task.drop": "write",
+  "task.delete": "write",
+  "dep.add": "write",
+  "dep.remove": "write",
+  "tag.rename": "write",
+  "tag.delete": "write",
+  "completion.update": "write",
+  "completion.delete": "write",
+  "completion.restore": "write",
+  "completion.undo": "write",
+  "attachment.update": "attach",
+  "attachment.delete": "attach",
+  "prefs.set": "settings",
+  "share.add": "share",
+  "share.remove": "share",
+  "share.role": "share",
+  "ai_job.create": "ai",
+  "ai_job.retry": "ai",
+  "ai_job.delete": "ai",
+};
 
 /** Text the server checks as it reads it, by the type, which the schema names in `format`. */
 const TEXT: Record<string, (s: string) => Checked> = {
@@ -109,7 +138,7 @@ async function load(): Promise<Readers> {
       const name = typeof op === "object" && op !== null && "op" in op && typeof op.op === "string" ? op.op : "";
       const schema = schemas.get(name);
       if (!schema) return invalid(tr("第 {{n}} 个不是操作", { n: i + 1 }));
-      if (!ALLOWED.test(name)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
+      if (!(name in NEEDS)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
       const { valid, errors } = validate(schema, op);
       if (!valid) return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: wrong(errors) }));

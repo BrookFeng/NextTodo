@@ -952,3 +952,21 @@ async fn an_agent_removes_a_plugin_keeping_its_data_and_then_the_data_too() {
     let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
     assert!(r["text"].as_str().unwrap().contains("已删除插件的数据 1 项"), "{}", r["text"]);
 }
+
+#[tokio::test]
+async fn a_plugins_hidden_folder_is_neither_shared_nor_given_to_ai() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    installed(&t, &alice).await;
+    t.user(&alice, "bob").await;
+    let hidden = id();
+    let by_plugin = |ops: Value| json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" });
+    let made = |ops: Value| t.call("POST", "/mutations", Some(&alice), Some(by_plugin(ops)));
+    let r = made(json!([{ "op": "folder.create", "id": hidden, "name": "习惯", "access": "hidden" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = made(json!([{ "op": "share.add", "folder_id": hidden, "username": "bob" }])).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+    let job = json!({ "op": "ai_job.create", "id": id(), "text": "明天交报告", "local_time": "2026-12-15T09:00:00", "folder_id": hidden });
+    let r = made(json!([job])).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+}

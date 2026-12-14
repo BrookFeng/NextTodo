@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
@@ -24,10 +24,14 @@ async function draw() {
   const prefs: Prefs | undefined = data.prefs;
   const plugins: InstalledPlugin[] = data.plugins ?? [];
   console.log(prefs?.week_start, plugins.map(({ id, name, version, on }) => [id, name, version, on]));
+  const jobs: AiJob[] = data.ai_jobs ?? [];
+  console.log(jobs.map((j) => [j.id, j.state, j.folder_id, j.error]));
   if (attachments[0]) console.log((await nt.files.read(attachments[0].id)).size);
   const batches: LogBatch[] = await nt.history({ limit: 10 });
   const older: LogBatch[] = batches.length ? await nt.history({ before: batches.at(-1)!.batch }) : [];
   console.log(older.map((b) => [b.batch, b.summary, b.undone]));
+  const undoing: number | null = batches[0] ? await nt.undo(batches[0].batch) : null;
+  if (undoing !== null) await nt.undo(undoing);
   const daily: Repeat = { every: 1, unit: "day", from: "due" };
   const next: string | null = await nt.dates.next(daily, "2026-12-14", "2026-12-14");
   const times: string[] = await nt.dates.times({ date: "2026-12-14", repeat: daily }, "2026-12-14", "2026-12-20");
@@ -40,6 +44,16 @@ async function draw() {
   const ops: PluginOp[] = ready.slice(0, 1).map((t) => ({ op: "task.update", id: t.id, title: `${t.title}!` }));
   await nt.apply(ops);
   await nt.apply([{ op: "task.create", id: nt.id(), title: "写初稿" }]);
+  if (ready[0]) {
+    const note = await nt.files.attach(ready[0].id, new Blob(["笔记"], { type: "text/plain" }), "笔记.txt");
+    await nt.apply([{ op: "attachment.update", id: note, name: "读书笔记.txt" }]);
+    await nt.apply([{ op: "attachment.delete", id: note }]);
+  }
+  await nt.apply([{ op: "prefs.set", accent: null }]);
+  if (folders[0]) await nt.apply([{ op: "share.add", folder_id: folders[0].id, username: "bob", role: "view" }]);
+  const job = nt.id();
+  await nt.apply([{ op: "ai_job.create", id: job, text: "明天下午交报告", local_time: "2026-12-15T09:00:00" }]);
+  await nt.apply([{ op: "ai_job.delete", id: job }]);
   const habits = nt.id();
   await nt.apply([
     { op: "folder.create", id: habits, name: "习惯", access: "hidden" },

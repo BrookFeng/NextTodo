@@ -264,6 +264,8 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
     let reads = asked(Permission::Read) || asked(Permission::Write);
     let own_folders = m.api.parts() >= (1, 1);
     let on = |event: &str| ['"', '\'', '`'].iter().any(|q| uses(html, &format!("nt.on({q}{event}")));
+    // An op handed to `nt.apply`, by its name in quotes.
+    let op = |name: &str| ['"', '\'', '`'].iter().any(|q| html.contains(&format!("{q}{name}")));
     [
         ("nt.data", "read", !reads && !own_folders && uses(html, "nt.data(")),
         ("nt.on(\"task.*\")", "read", !reads && on("task.")),
@@ -272,6 +274,12 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("nt.plugins", "read", !reads && uses(html, "nt.plugins.")),
         ("nt.apply", "write", !asked(Permission::Write) && !own_folders && uses(html, "nt.apply(")),
         ("nt.notify", "notify", !asked(Permission::Notify) && uses(html, "nt.notify.")),
+        ("nt.undo", "undo", !asked(Permission::Undo) && uses(html, "nt.undo(")),
+        ("nt.files.attach", "attach", !asked(Permission::Attach) && uses(html, "nt.files.attach(")),
+        ("attachment.*", "attach", !asked(Permission::Attach) && (op("attachment.update") || op("attachment.delete"))),
+        ("prefs.set", "settings", !asked(Permission::Settings) && op("prefs.set")),
+        ("share.*", "share", !asked(Permission::Share) && op("share.")),
+        ("ai_job.*", "ai", !asked(Permission::Ai) && op("ai_job.")),
     ]
     .into_iter()
     .filter_map(|(api, permission, missing)| missing.then_some((api, permission)))

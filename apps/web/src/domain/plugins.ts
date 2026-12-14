@@ -1,5 +1,6 @@
 // Where plugins are turned on (docs/design/plugins.md#启用和设备), as crates/core/src/model/plugin.rs has it, and what each sees and changes of the user's todos.
 
+import type { AttachmentId } from "../api/types/AttachmentId";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Device } from "../api/types/Device";
 import type { DeviceId } from "../api/types/DeviceId";
@@ -114,6 +115,7 @@ export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, sc
     attachments: s.attachments.filter((a) => a.task_id !== null && tasks.has(a.task_id)),
     plugin_badges: s.plugin_badges.filter((b) => tasks.has(b.task)),
     reminder_handles: s.reminder_handles.filter((h) => tasks.has(h.task)),
+    ai_jobs: s.ai_jobs.filter((j) => kept(j.folder_id)),
     shares,
     people: read && !given ? s.people : s.people.filter((p) => shares.some((sh) => sh.owner === p.id || sh.members.includes(p.id))),
   };
@@ -155,8 +157,9 @@ export function touched(changes: readonly (readonly Effect[])[], before: Base, a
 }
 
 /** Whether `ops` change nothing but plugin `plugin`'s own folders, which it may without `write`
- * (docs/design/plugins.md#插件的文件夹), and folders `also`, which its scope gives it; and what is in them.
- * Folders it makes its own on the way count. */
+ * (docs/design/plugins.md#插件的文件夹), and folders `also`, which its scope gives it; and what is in them and the
+ * attachments of their tasks; and the settings, which are in none. Not sharing, which a plugin with a scope can't
+ * manage. Folders it makes its own on the way count. */
 export function within(ops: readonly Op[], s: Base, plugin: PluginId, also: readonly FolderId[] = []): boolean {
   const parent = new Map(s.folders.map((f) => [f.id, f.parent_id]));
   const own = new Set([...s.folders.filter((f) => f.plugin?.id === plugin).map((f) => f.id), ...also]);
@@ -171,6 +174,11 @@ export function within(ops: readonly Op[], s: Base, plugin: PluginId, also: read
     return false;
   };
   const ownTask = (t: TaskId) => folderOf.has(t) && ownFolder(folderOf.get(t));
+  const taskOf = new Map(s.attachments.map((a) => [a.id, a.task_id]));
+  const ownAttachment = (a: AttachmentId) => {
+    const t = taskOf.get(a);
+    return !!t && ownTask(t);
+  };
   return ops.every((op) => {
     switch (op.op) {
       case "folder.create": {
@@ -198,6 +206,12 @@ export function within(ops: readonly Op[], s: Base, plugin: PluginId, also: read
       case "dep.add":
       case "dep.remove":
         return ownTask(op.before) && ownTask(op.after);
+      case "attachment.update":
+        return ownAttachment(op.id) && (op.task_id === undefined || ownTask(op.task_id));
+      case "attachment.delete":
+        return ownAttachment(op.id);
+      case "prefs.set":
+        return true;
       default:
         return false;
     }

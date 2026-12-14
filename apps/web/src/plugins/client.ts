@@ -121,7 +121,8 @@ const nt: Nt = {
     handle: (id, handler) => void handlers.set(id, handler),
   },
   history: (options) => call("history", options ?? {}),
-  files: { read: (attachment) => call("files.read", attachment) },
+  undo: (batch) => call("undo", batch),
+  files: { read: (attachment) => call("files.read", attachment), attach: (task, file, name) => call("files.attach", task, file, name) },
   dates: {
     next: (repeat, due, today) => call("dates.next", repeat, due, today),
     times: (due, from, to) => call("dates.times", due, from, to),

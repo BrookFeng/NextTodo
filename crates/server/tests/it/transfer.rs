@@ -504,9 +504,16 @@ async fn a_plugins_folders_come_back_with_what_is_in_them() {
     let r = t.call("POST", "/mutations", Some(&bob), Some(undo(&undone, &imported))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(seen().await, (vec![named("习惯", "null")], 0, 0));
-    let r = t.call("POST", "/mutations", Some(&bob), Some(undo(&id(), &undone))).await;
+    let redone = id();
+    let r = t.call("POST", "/mutations", Some(&bob), Some(undo(&redone, &undone))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(seen().await, (all, 2, 1));
+
+    // A plugin undoing the user's change leaves what is in hidden folders.
+    let made = json!({ "id": id(), "ops": [{ "op": "undo", "mutation": redone }], "plugin": "file/pomodoro" });
+    let r = t.call("POST", "/mutations", Some(&bob), Some(made)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(seen().await, (vec![named("习惯", "\"hidden\""), named("习惯", "null")], 1, 1));
 }
 
 #[tokio::test]

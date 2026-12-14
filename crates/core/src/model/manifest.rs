@@ -151,7 +151,8 @@ text_enum!(
 text_enum!(
     /// What a plugin may do beyond its own place (docs/design/plugins.md#权限).
     Permission {
-        Read = "read", Write = "write", Network = "network", Notify = "notify",
+        Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
+        Settings = "settings", Share = "share", Ai = "ai",
     }
 );
 
@@ -341,6 +342,20 @@ impl Manifest {
         let networked = self.permissions.contains(&Permission::Network);
         if networked == self.network.is_empty() || networked != self.network_reason.is_some() {
             return Err(tr!("申请 network 权限时须填写 network 和 network_reason，未申请时不填"));
+        }
+        let since_1_2 = [Permission::Undo, Permission::Attach, Permission::Settings, Permission::Share, Permission::Ai];
+        if self.api.parts() < (1, 2) && since_1_2.iter().any(|p| self.permissions.contains(p)) {
+            return Err(tr!("申请 undo、attach、settings、share、ai 权限的插件，接口版本须为 1.2 或更高"));
+        }
+        let has = |p| self.permissions.contains(&p);
+        if has(Permission::Ai) && !has(Permission::Write) {
+            return Err(tr!("申请 ai 权限的插件须同时申请 write：AI 整理会读取和修改事项"));
+        }
+        if has(Permission::Undo) && !has(Permission::Write) {
+            return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
+        }
+        if has(Permission::Share) && !has(Permission::Read) && !has(Permission::Write) {
+            return Err(tr!("申请 share 权限的插件须同时申请 read 或 write：管理共享要看到文件夹和成员"));
         }
         let unique = |ids: Vec<&PlaceId>| ids.len() == ids.iter().collect::<BTreeSet<_>>().len();
         if !(unique(self.pages.iter().map(|p| &p.id).collect())

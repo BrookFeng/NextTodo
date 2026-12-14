@@ -4,6 +4,7 @@
 import type { Nt } from "./types/plugins/api.js";
 
 export type * from "./types/plugins/api.js";
+export type { AiJob } from "./types/api/types/AiJob.js";
 export type { Attachment } from "./types/api/types/Attachment.js";
 export type { AttachmentId } from "./types/api/types/AttachmentId.js";
 export type { Completion } from "./types/api/types/Completion.js";

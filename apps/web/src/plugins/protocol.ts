@@ -30,6 +30,8 @@ export type Call =
   | "format.markdown"
   | "history"
   | "files.read"
+  | "files.attach"
+  | "undo"
   | "dates.next"
   | "dates.times"
   | "dates.day"

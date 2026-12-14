@@ -261,19 +261,16 @@ impl Cx<'_> {
             return Err(ApiError::not_found(tr!("待撤销的改动不存在或已过期")));
         };
         // A change not by a plugin went into plugins' view-only and hidden folders only as the rules have it:
-        // the deadlines prerequisites give, an import; so does undoing it (docs/design/plugins.md#插件的文件夹).
-        let unbarred = std::mem::replace(&mut self.unbarred, plugin.is_none());
+        // the deadlines prerequisites give, an import; so does the user undoing it, not a plugin
+        // (docs/design/plugins.md#插件的文件夹).
+        let unbarred = std::mem::replace(&mut self.unbarred, plugin.is_none() && self.plugin.is_none());
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
         // deleting a tag changed in them is, and so is that undone again.
         let settings_only = serde_json::from_str::<Vec<serde_json::Value>>(&ops)?.iter().all(|o| o["op"] == "prefs.set");
         let seen: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(&all))?;
-        // Undone by others than the plugin that made it, what went on in its hidden folders stays, as they see
-        // none of it (docs/design/plugins.md#插件的文件夹).
-        let unseen = if plugin.is_some() && plugin != self.plugin {
-            super::hidden_seen(&seen, own.map(|_| all.clone()), hidden)?
-        } else {
-            Vec::new()
-        };
+        // Undone by others than the plugin that made it, what went on in hidden folders stays, as they see none
+        // of it (docs/design/plugins.md#插件的文件夹); so it does when a plugin undoes the user's change.
+        let unseen = if plugin != self.plugin { super::hidden_seen(&seen, own.map(|_| all.clone()), hidden)? } else { Vec::new() };
         let all: Vec<Effect> = serde_json::from_str(&all)?;
         let owner = |c: &Change<Share>| match c {
             Change::Created(s) | Change::Deleted(s) | Change::Updated { before: s, .. } => s.owner.clone(),

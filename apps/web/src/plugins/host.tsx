@@ -5,8 +5,10 @@
 import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Select as Choice } from "radix-ui";
+import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { ApiError, api } from "../api/http";
+import type { Applied } from "../api/types/Applied";
 import type { Badge } from "../api/types/Badge";
 import type { BadgeColor } from "../api/types/BadgeColor";
 import type { Due } from "../api/types/Due";
@@ -17,13 +19,15 @@ import type { LogBatch } from "../api/types/LogBatch";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
+import type { Permission } from "../api/types/Permission";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
 import type { Repeat } from "../api/types/Repeat";
 import type { RunId } from "../api/types/RunId";
 import type { TaskId } from "../api/types/TaskId";
+import { addOps, bytesOf, plan } from "../attach";
 import { type Base, MAX_OPS, Rejected } from "../domain/apply";
-import { Board } from "../domain/board";
+import { Board, nowOf } from "../domain/board";
 import { BUILT_INS, reach, reads, seenBy, touched, within } from "../domain/plugins";
 import { timesBetween } from "../domain/calendar";
 import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
@@ -31,10 +35,10 @@ import { lunarDate, lunarText } from "../domain/lunar";
 import { nextDue } from "../domain/repeat";
 import { dateOf, day, dueLabel } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
-import { language, tr } from "../i18n";
+import { UserError, language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
 import { useSession, useUndo, useView } from "../session";
-import type { Files } from "../sync/files";
+import { type Files, dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
 import { useBack } from "../ui/back";
@@ -51,7 +55,7 @@ import { look } from "./look";
 import { files as unzip } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
-import { readOps, readValue } from "./ops";
+import { NEEDS, type Needed, readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
 import { canNotify, onDevice } from "./here";
 import { MOST, cancel, schedule, scheduled } from "./notices";
@@ -153,6 +157,21 @@ class Refused {
     readonly message: string,
   ) {}
 }
+
+/** Why a plugin without permission `p` can't do what needs it. */
+const denied = (p: Exclude<Needed, "write"> | "undo") =>
+  new Refused(
+    "forbidden",
+    p === "undo"
+      ? tr("插件无撤销改动的权限")
+      : p === "attach"
+        ? tr("插件无添加和删除附件的权限")
+        : p === "settings"
+          ? tr("插件无修改设置的权限")
+          : p === "share"
+            ? tr("插件无管理共享的权限")
+            : tr("插件无使用 AI 整理的权限"),
+  );
 
 /** `v`, text of 1 to `max` characters, as a call's argument must be. */
 function text(v: unknown, max: number): string {
@@ -339,7 +358,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
     const record = all.plugins.find((p) => p.id === plugin.id);
     return !!record && onDevice(board, record) && record.package?.file === k.file && record.package.generation === k.generation && record.scope?.join(" ") === plugin.scope?.join(" ");
   });
-  const may = (p: "read" | "write" | "notify") => (p === "read" ? reads(plugin) : !!m.permissions?.includes(p));
+  const may = (p: Permission) => (p === "read" ? reads(plugin) : !!m.permissions?.includes(p));
   const key = useId();
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
@@ -393,6 +412,14 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       throw new Refused(CODES.includes(e.code) ? (e.code as ErrorCode) : "invalid", e.message);
     }
   };
+  // What only the server makes, sharing and undoing a batch of the change log: straight to it, in this plugin's name, as
+  // the app's own sharing is (views/share.tsx), what it made coming back as the copy here syncs. Not once the page has
+  // gone.
+  const online = async (ops: Op[], signal: AbortSignal, run: Run | null) => {
+    if (signal.aborted) throw signal.reason;
+    const made = { id: uuidv7(), ops, ...nowOf(new Date()), plugin: plugin.id, ...(run && run === inRun.current && { run: run.id }) };
+    return asked(tr("提交改动"), api<Applied>("POST", "/mutations", made, undefined, { user: user.id }));
+  };
   // The data as it is when asked, a change just taken in from another page with it (events.ts).
   const kept = () => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id);
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
@@ -418,7 +445,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
           shares: s.shares,
           people: s.people,
           attachments: s.attachments,
-          ...(may("read") && { prefs: all.prefs ?? {}, plugins: plugins() }),
+          ...(may("read") && { prefs: all.prefs ?? {}, plugins: plugins(), ...(!plugin.scope && { ai_jobs: s.ai_jobs }) }),
         };
         return data;
       }
@@ -430,14 +457,29 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         if (!live()) return;
         const was = store.getView();
         const limit = plugin.scope;
-        // Where it may change things besides its own folders: with `write`, in its scope, or anywhere without one.
-        const also = may("write") ? limit : [];
-        if (also) {
-          // Taking back the change that completed it, with all else that change did.
-          if (read.ops.some((op) => op.op === "completion.undo")) throw new Refused("forbidden", tr("只能修改部分事项的插件不能用 completion.undo，请用 completion.delete"));
-          if (!within(read.ops, was.all, plugin.id, also)) throw new Refused("forbidden", may("write") ? tr("插件只能修改选定的文件夹中的事项") : tr("插件无修改事项的权限"));
+        const needs = new Set(read.ops.map((op) => NEEDS[op.op]));
+        for (const p of needs) if (p !== "write" && !may(p)) throw denied(p);
+        if (needs.has("ai")) {
+          if (!onHere(was.board, "ai")) throw new Refused("forbidden", tr("这台设备未启用 AI 整理"));
+          // It picks the folders what it makes goes in, and tidying moves tasks.
+          if (limit) throw new Refused("forbidden", tr("只能修改部分事项的插件不能使用 AI 整理"));
         }
+        if (needs.has("share")) {
+          if (limit) throw new Refused("forbidden", tr("只能修改部分事项的插件不能管理共享"));
+          // Straight to the server, past what the copy here checks of other ops, and ahead of what waits to go.
+          if (needs.size > 1) throw new Refused("invalid", tr("共享的操作要单独提交，不能和别的改动放在一起"));
+        }
+        // Taking back the change that completed it, with all else that change did.
+        if ((limit || !may("write")) && read.ops.some((op) => op.op === "completion.undo")) throw new Refused("forbidden", tr("只能修改部分事项的插件不能用 completion.undo，请用 completion.delete"));
+        // Without `write`, its own folders only; with a scope, those and the folders in it.
+        if (!may("write") && !within(read.ops.filter((op) => NEEDS[op.op] === "write"), was.all, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
+        if (limit && !within(read.ops, was.all, plugin.id, limit)) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
+        // Moved to another task, one it can't read would be read there.
+        const readable = seenBy(was.all, plugin.id, may("read"), limit).attachments;
+        if (read.ops.some((op) => op.op === "attachment.update" && op.task_id !== undefined && !readable.some((a) => a.id === op.id)))
+          throw new Refused("forbidden", tr("插件只能移动它读得到的附件"));
         if (!read.ops.length) return;
+        if (needs.has("share")) return void (await online(read.ops, signal, run));
         const { id, effects } = commit(read.ops, signal, plugin.id, run, !may("read") || !!limit);
         // What the user sees go, not what goes in the plugin's hidden folders.
         const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id)).length;
@@ -560,6 +602,50 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         if (typeof o !== "object" || o === null) throw new Refused("invalid", tr("选项应为 {limit, before, batch, plugin, deleted}"));
         const { limit, before, batch, plugin: by, deleted } = o;
         return (await asked(tr("读取改动记录"), api<{ data: LogBatch[] }>("POST", "/tools/log", { limit, before, batch, plugin: by, deleted }, undefined, { user: user.id }))).data;
+      }
+      case "undo": {
+        writing(run);
+        await wrote(plugin.id);
+        if (!may("undo")) throw denied("undo");
+        if (plugin.scope) throw new Refused("forbidden", tr("只能修改部分事项的插件不能撤销改动"));
+        const batch = args[0];
+        if (!Number.isSafeInteger(batch)) throw new Refused("invalid", tr("应为 nt.history 中的批次号"));
+        const [found] = (await asked(tr("读取改动记录"), api<{ data: LogBatch[] }>("POST", "/tools/log", { batch }, undefined, { user: user.id }))).data;
+        if (!found) throw new Refused("not_found", tr("批次 {{batch}} 不存在或已过期", { batch }));
+        if (!live()) return;
+        const made = await online([{ op: "undo", mutation: found.id }], signal, run);
+        return made.effects.length ? made.seq : null;
+      }
+      case "files.attach": {
+        writing(run);
+        await wrote(plugin.id);
+        if (!may("attach")) throw denied("attach");
+        const [task, blob, name] = [text(args[0], 36), args[1], args[2]];
+        if (!(blob instanceof Blob) || typeof name !== "string") throw new Refused("invalid", tr("应为事项 ID、文件和名字"));
+        if (!live()) return;
+        // Checked again once kept: the task may have moved meanwhile.
+        const reached = () => !plugin.scope || seenBy(store.getView().all, plugin.id, true, plugin.scope).tasks.some((t) => t.id === task);
+        const unreached = () => new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
+        if (!reached()) throw unreached();
+        // Named as one added in the app is, among those the task has.
+        let refused = "";
+        const [planned] = plan([new File([blob], name, { type: blob.type })], store.getView().board.attachments(task).map((a) => a.name), (why) => (refused = why));
+        if (!planned) throw new Refused("invalid", refused);
+        const bytes = await bytesOf(planned).catch((e: unknown) => {
+          throw e instanceof UserError ? new Refused("invalid", e.message) : e;
+        });
+        await files.keep(planned.id, bytes).catch((e: unknown) => {
+          throw new Refused("failed", forUser(tr("添加附件"), e));
+        });
+        if (!live()) return void dropFiles(user.id, [planned.id]);
+        try {
+          if (!reached()) throw unreached();
+          commit(addOps([{ id: planned.id, name: planned.name, type: planned.type, size: bytes.size }], { task_id: task }), signal, plugin.id, run);
+        } catch (e) {
+          void dropFiles(user.id, [planned.id]);
+          throw e;
+        }
+        return planned.id;
       }
       case "files.read": {
         const id = text(args[0], 36);

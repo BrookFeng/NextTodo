@@ -136,6 +136,28 @@ describe("what a plugin sees and changes of the user's todos", () => {
     expect(within(again, s, POMODORO, [work])).toBe(false);
   });
 
+  it("with a scope, changes the attachments of its tasks and the sharing of its folders, and the settings", () => {
+    const s = world();
+    const [atWork, atTop] = [id(20), id(21)];
+    s.attachments = [
+      { id: atWork, task_id: code, name: "稿.png", type: "image/png", size: 1 },
+      { id: atTop, task_id: inbox, name: "单.png", type: "image/png", size: 1 },
+    ].map((a) => ({ ...a, file: a.id, job_id: null, created_at: 0 }));
+    const inside: Op[] = [
+      { op: "attachment.update", id: atWork, name: "终稿.png" },
+      { op: "prefs.set", accent: null },
+      { op: "attachment.delete", id: atWork },
+    ];
+    expect(within(inside, s, POMODORO, [work])).toBe(true);
+    const out: Op[][] = [
+      [{ op: "attachment.delete", id: atTop }],
+      [{ op: "attachment.update", id: atWork, task_id: inbox }],
+      [{ op: "share.add", folder_id: work, username: "bob" }],
+      [{ op: "ai_job.create", id: id(22), text: "整理", local_time: "2026-11-20T09:00", folder_id: work }],
+    ];
+    for (const ops of out) expect(within(ops, s, POMODORO, [work]), JSON.stringify(ops)).toBe(false);
+  });
+
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.2", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   /** `s` with Pomodoro installed, with `permissions`, its scope `scope`. */
   const installed = (s: Base, scope?: string[], permissions: Permission[] = ["read"]): Base => ({

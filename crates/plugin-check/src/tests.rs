@@ -33,6 +33,18 @@ fn turns_down_a_package_it_cannot_install() {
     assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("icon.svg", ICON)])).unwrap_err().contains("pages/week.html"));
     assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("../icon.svg", ICON)])).is_err());
     assert!(repack(&zipped(&[("plugin.json", "{}")])).unwrap_err().contains("plugin.json"));
+    let undoing = POMODORO.replace(r#""screens":["phone"],"#, r#""screens":["phone"],"permissions":["undo"],"#);
+    let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
+    assert!(repack(&zipped(&page)).unwrap_err().contains("1.2"));
+    let organizing = undoing.replace(r#""api":"1.0""#, r#""api":"1.2""#).replace(r#"["undo"]"#, r#"["read","ai"]"#);
+    let page = [("plugin.json", organizing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
+    assert!(repack(&zipped(&page)).unwrap_err().contains("write"));
+    let undoing = organizing.replace(r#"["read","ai"]"#, r#"["read","undo"]"#);
+    let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
+    assert!(repack(&zipped(&page)).unwrap_err().contains("write"));
+    let sharing = organizing.replace(r#"["read","ai"]"#, r#"["share"]"#);
+    let page = [("plugin.json", sharing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
+    assert!(repack(&zipped(&page)).unwrap_err().contains("read"));
 }
 
 /// Pomodoro's plugin.json, its timer page in `timer.html`, with a screenshot.
@@ -131,6 +143,22 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
             "timer.html 使用了 nt.on(\"changed\")：须在 plugin.json 的 permissions 中添加 read",
             "timer.html 使用了 nt.history：须在 plugin.json 的 permissions 中添加 read",
             "timer.html 使用了 nt.plugins：须在 plugin.json 的 permissions 中添加 read"
+        ]
+    );
+    // What 1.2 asks permissions of, in its own folders too.
+    assert_eq!(
+        said_of(
+            &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.2""#),
+            r#"<script type="module">nt.undo(id); nt.files.attach(t, f, "a.png");
+            nt.apply([{ op: "attachment.delete", id }, { op: 'prefs.set', accent: null }, { op: `share.add` }, { op: "ai_job.create" }])</script>"#
+        ),
+        [
+            "timer.html 使用了 nt.undo：须在 plugin.json 的 permissions 中添加 undo",
+            "timer.html 使用了 nt.files.attach：须在 plugin.json 的 permissions 中添加 attach",
+            "timer.html 使用了 attachment.*：须在 plugin.json 的 permissions 中添加 attach",
+            "timer.html 使用了 prefs.set：须在 plugin.json 的 permissions 中添加 settings",
+            "timer.html 使用了 share.*：须在 plugin.json 的 permissions 中添加 share",
+            "timer.html 使用了 ai_job.*：须在 plugin.json 的 permissions 中添加 ai"
         ]
     );
     assert_eq!(

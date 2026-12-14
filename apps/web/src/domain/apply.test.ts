@@ -536,6 +536,17 @@ test("revert undoes what replaying effects did", () => {
   expect(d.tasks.size).toBe(0);
 });
 
+test("AI's results don't go in a plugin's hidden folder", () => {
+  const d = empty();
+  const habits = { ...cx, plugin: "file/habits" };
+  apply(d, [{ op: "folder.create", id: id(1), name: "习惯", access: "hidden" }, { op: "folder.create", id: id(2), name: "读书" }], habits);
+  const job = { op: "ai_job.create", id: id(3), text: "读完第三章", local_time: "2026-11-04 16:30 星期三" } as const;
+  expect(() => apply(d, [{ ...job, folder_id: id(1) }], habits)).toThrow("AI 整理不能用在插件隐藏的文件夹里");
+  apply(d, [{ ...job, folder_id: id(2) }], habits);
+  d.jobs.set(id(3), { ...d.jobs.get(id(3))!, state: "failed" });
+  expect(() => apply(d, [{ op: "ai_job.retry", id: id(3), folder_id: id(1) }], habits)).toThrow("AI 整理不能用在插件隐藏的文件夹里");
+});
+
 test("AI jobs: only a failed one is retried, they go with their folder, and one being organized comes back failed", () => {
   const d = empty();
   const job = (state: "waiting" | "running" | "failed") => ({ ...d.jobs.get(id(2))!, state, error: state === "failed" ? "接口超时" : null });

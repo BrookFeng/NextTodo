@@ -53,14 +53,34 @@ export const installedName = (m: Manifest) => said(m.name);
 export function allows(m: Manifest, before?: Manifest): string[] {
   const had = (p: Permission) => !before || !!before.permissions?.includes(p);
   const words = (m.permissions ?? []).map((p) => {
-    if (p === "read") return tr("读取事项、文件夹和共享") + added(had(p));
-    if (p === "write") return tr("修改事项和文件夹") + added(had(p));
-    if (p === "notify") return tr("发送通知") + added(had(p));
+    if (p !== "network") return allowed(p) + added(had(p));
     const reached = (site: string) => had(p) && (!before || !!before.network?.some((s) => s === site || s === "*"));
     if (m.network?.includes("*")) return tr("连接任意网站") + added(reached("*"));
     return tr("连接 {{sites}}", { sites: (m.network ?? []).map((s) => s + added(reached(s))).join(tr("、")) });
   });
   return words.length ? words : [tr("无需权限")];
+}
+
+/** What permission `p` lets a plugin do, as installing it says. */
+function allowed(p: Exclude<Permission, "network">): string {
+  switch (p) {
+    case "read":
+      return tr("读取事项、文件夹和共享");
+    case "write":
+      return tr("修改事项和文件夹");
+    case "notify":
+      return tr("发送通知");
+    case "undo":
+      return tr("撤销改动");
+    case "attach":
+      return tr("添加和删除附件");
+    case "settings":
+      return tr("修改设置");
+    case "share":
+      return tr("管理共享：把文件夹共享给别人、移除成员");
+    case "ai":
+      return tr("使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务");
+  }
 }
 
 /** After what an update asks for that the version installed didn't. */
