@@ -861,7 +861,7 @@
   "复制邀请链接": "Copy invite link",
   "夏至": "Summer Solstice",
   "外观": "Appearance",
-  "多台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。请先在数据最全的设备上开启，其他设备开启时将替换为网盘中的数据。": "Devices in local mode sync through a cloud drive, with no server; changes reach the others within a minute. Turn it on first on the device with the most data; the others take the data on the drive when they turn it on.",
+  "多台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。请先在数据最全的设备上开启；其他设备开启时，本机数据将被网盘中的数据替换，不合并。": "Devices in local mode sync through a cloud drive, with no server; changes reach the others within a minute. Turn it on first on the device with the most data. On the other devices, turning it on replaces the data on the device with the data on the drive; the two aren't merged.",
   "多数情况下关闭即可，要求复杂或效果不佳时再调高": "Off does for most; turn it up for demanding requests that come out poorly",
   "大": "Large",
   "大寒": "Major Cold",

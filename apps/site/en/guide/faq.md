@@ -88,7 +88,9 @@ This drive overwrites files that are already there. When several devices sync at
 
 ### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
 
-When the drive already has data, the device turning it on later asks first, then replaces all its data with the drive's; the two aren't merged. So turn it on first on the device with the most data, then have the others join.
+When the drive already has data, the device turning it on later asks first, then replaces all its data with the drive's; the two aren't merged: tasks depend on each other, and two copies changed apart can't be made into one. So turn it on first on the device with the most data, then have the others join.
+
+When both devices already have many tasks, copy the tasks on the device joining later as text or take screenshots before turning it on, then hand them to [AI organizing](./ai) to add them again.
 
 ### Does cloud drive sync happen by itself? {#auto-sync}
 
