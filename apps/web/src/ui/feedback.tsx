@@ -225,20 +225,27 @@ function Snackbar(p: { text: string; action?: string; ms: number; onAction(): vo
   useLeave([el]);
   useGoing(el, ms, onClose);
   const acting = action && <button onClick={onAction}>{action}</button>;
+  const closing = (
+    <Tip label={tr("关闭")}>
+      <button className="snack-close" onClick={onClose}>
+        <Icon of={X} size={18} />
+      </button>
+    </Tip>
+  );
   return (
     <div ref={el} className={`snackbar enter${onView ? " two" : ""}`} role="status">
       <span>{text}</span>
-      {!onView && acting}
-      <Tip label={tr("关闭")}>
-        <button className="snack-close" onClick={onClose}>
-          <Icon of={X} size={18} />
-        </button>
-      </Tip>
-      {onView && (
+      {onView ? (
         <div className="snack-actions">
           <button onClick={onView}>{tr("查看")}</button>
           {acting}
+          {closing}
         </div>
+      ) : (
+        <>
+          {acting}
+          {closing}
+        </>
       )}
     </div>
   );

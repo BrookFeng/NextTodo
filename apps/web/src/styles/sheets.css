@@ -247,9 +247,10 @@ a.text-btn { display: inline-flex; align-items: center; }
 .snackbar.enter { animation: snack-in .3s var(--ease); }
 .snackbar.leave { animation: fade-out .16s var(--ease-exit) forwards; pointer-events: none; }
 @keyframes snack-in { from { transform: translateY(16px); opacity: 0; } }
-.snackbar span { flex: 1; padding: 8px 0; white-space: pre-line; }
+.snackbar span { flex: 1; padding: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .snackbar button { height: 36px; padding: 0 12px; border-radius: 18px; color: var(--inverse-primary); font-weight: 600; }
-/* Two buttons and the text would crowd a line: they go under it, at its end. */
-.snackbar.two { flex-wrap: wrap; }
-.snack-actions { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 4px; }
+/* Two buttons and the × go under the text, at its end, only when they don't fit beside it. */
+.snackbar.two { flex-wrap: wrap; row-gap: 0; }
+.snackbar.two span { flex-basis: auto; }
+.snack-actions { margin-left: auto; display: flex; gap: 4px; }
 .snackbar .snack-close { width: 36px; padding: 0; display: grid; place-items: center; color: var(--inverse-on-surface); }
