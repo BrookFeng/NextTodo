@@ -221,6 +221,8 @@ On HarmonyOS, reminders come from the system Calendar and look the way its notif
 - turn silent notifications (静默通知) off, pick a ringtone (铃声) and turn vibration (振动) on;
 - to keep them at the top of the shade, set priority notifications (优先通知).
 
+If you might not feel it in your pocket, turn on "Remind again if not handled" in NextTodo's "Settings → Reminders": after its time a reminder comes 3 more times at the interval you pick, and stops once the task is completed.
+
 HarmonyOS doesn't let sideloaded apps set alarms, and Calendar has no option to make an event ring like one, so a reminder can't keep ringing until you dismiss it.
 
 ## AI

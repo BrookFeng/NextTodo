@@ -178,7 +178,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   const minute = (ms: number) => `${isoDate(new Date(ms))} ${isoTime(new Date(ms))}`;
   test.runIf(c.expect.device)("device reminders", () => {
     const now = new Date(`${board.now.today}T${board.now.time}`).getTime();
-    const device = deviceReminders(board, "brief", now);
+    const device = deviceReminders(board, "brief", { now });
     const got = device.map((r) => [
       board.task(r.task)!.title,
       minute(r.at),

@@ -57,7 +57,7 @@ export async function deleteEvents(calendar: calendarManager.Calendar, gone: (e:
 /** Has `calendar` hold `wanted`, each event known by its identifier: those no longer wanted go, those
  * changed are written again, and new ones are written if `adding` them. */
 export async function writeEvents(calendar: calendarManager.Calendar, wanted: calendarManager.Event[], adding: (e: calendarManager.Event) => boolean): Promise<void> {
-  const written = await calendar.getEvents(ALL, ['id', 'identifier', 'title', 'description', 'startTime', 'endTime', 'isAllDay']);
+  const written = await calendar.getEvents(ALL, ['id', 'identifier', 'title', 'description', 'startTime', 'endTime', 'isAllDay', 'reminderTime']);
   const ids = new Set(wanted.map((w) => w.identifier));
   // Calendar Kit turns down an empty list.
   const gone = written.filter((e) => !ids.has(e.identifier)).map((e) => e.id as number);
@@ -83,5 +83,9 @@ export async function writeEvents(calendar: calendarManager.Calendar, wanted: ca
 
 function changed(e: calendarManager.Event, w: calendarManager.Event): boolean {
   return (e.title ?? '') !== (w.title ?? '') || (e.description ?? '') !== (w.description ?? '') || e.startTime !== w.startTime ||
-    e.endTime !== w.endTime || (e.isAllDay ?? false) !== (w.isAllDay ?? false);
+    e.endTime !== w.endTime || (e.isAllDay ?? false) !== (w.isAllDay ?? false) || times(e) !== times(w);
+}
+
+function times(e: calendarManager.Event): string {
+  return (e.reminderTime ?? []).slice().sort((a, b) => a - b).join();
 }

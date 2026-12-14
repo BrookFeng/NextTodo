@@ -122,7 +122,7 @@ export const nextTodoPlugin: Plugin = {
   'setReminders': work($r('app.string.setting_reminders'), async (args: Args) => {
     // The number whatever the calendar does: its failing is told all the same.
     try {
-      await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string));
+      await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string), args['again'] as number | undefined);
     } finally {
       await setBadge(JSON.parse(args['badge'] as string));
     }

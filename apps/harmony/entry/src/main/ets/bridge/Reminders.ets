@@ -12,6 +12,8 @@ interface Reminder {
   title: string;
   body: string;
   note?: string;
+  /** When it was put off to, elsewhere. */
+  until?: number;
 }
 
 /** The daily digests as `apps/web/src/mobile.ts` gives them, and whether they hide what they are of. */
@@ -45,8 +47,19 @@ const ACCOUNT = 'NextTodo reminders';
 /** The app icon's green. */
 export const GREEN = '#2E8E6C';
 
-/** A reminder as an event in the reminders' calendar: at its time, the calendar reminding then. */
-function event(identifier: string, at: number, title: string, description: string): calendarManager.Event {
+/** How many times a task's reminder comes again after its time, `again` minutes apart, should it be on: fewer than
+ * Android's 5, as seeing it doesn't stop it, the calendar not telling. */
+const AGAIN_TIMES = 3;
+
+/** A reminder as an event in the reminders' calendar: at its time, the calendar reminding then, and `again`
+ * minutes apart after it, should it be given, as the calendar does for a negative time. */
+function event(identifier: string, at: number, title: string, description: string, again?: number): calendarManager.Event {
+  const times: number[] = [0];
+  if (again !== undefined) {
+    for (let i = 1; i <= AGAIN_TIMES; i++) {
+      times.push(-again * i);
+    }
+  }
   return {
     type: calendarManager.EventType.NORMAL,
     identifier,
@@ -54,19 +67,19 @@ function event(identifier: string, at: number, title: string, description: strin
     description,
     startTime: at,
     endTime: at,
-    reminderTime: [0],
+    reminderTime: times,
   };
 }
 
 /** Writes the reminders, daily digests and plugins' notifications in the reminders' calendar, which shows
- * them as they come (docs/harmonyos.md#提醒): those to come; those no longer listed go. The first time there are
- * some, asks for the calendar. */
-export async function setReminders(list: Reminder[], digests: Digests, notices: Notice[]): Promise<void> {
+ * them as they come (docs/harmonyos.md#提醒): those to come; those no longer listed go. A task's comes `again`
+ * should the setting be on. The first time there are some, asks for the calendar. */
+export async function setReminders(list: Reminder[], digests: Digests, notices: Notice[], again?: number): Promise<void> {
   const say = words();
   const wanted = new Map<string, calendarManager.Event>();
   for (const r of list) {
     const id = `${of(r.task, r.occurrence)}${r.at}`;
-    wanted.set(id, event(id, r.at, r.title, r.note === undefined ? r.body : `${r.body}\n${r.note}`));
+    wanted.set(id, event(id, r.until ?? r.at, r.title, r.note === undefined ? r.body : `${r.body}\n${r.note}`, again));
   }
   for (const d of digests.list) {
     const id = `digest ${d.at}`;

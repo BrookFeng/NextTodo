@@ -178,7 +178,7 @@ Reminders you often use can be set as defaults in "Settings → Reminders", pick
 - **Show description**: for things to see on time, like what to bring or an address written in the description; adds the description's first line to notifications.
 - **Hide notification content**: keeps tasks off the lock screen from others' eyes; reminders say only "Task reminders", without the task's title or folder.
 - **Daily digest**: there once "Daily digest" is turned on in [Plugins](./using-plugins). Each day at the time you pick (like 23:30 before bed), notifies you once of the open tasks due today and overdue, staying quiet when they're all done.
-- **Remind again if not handled**: a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. Not on HarmonyOS.
+- **Remind again if not handled**: a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. On HarmonyOS it comes at most 3 more times, even once seen, and stops once the task is completed.
 
 The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts). On the computer, those due while it was off or the app wasn't running pop up when the app next starts, if within the last 72 hours. Tasks past their due time and not done turn red.
 

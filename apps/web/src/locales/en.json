@@ -588,6 +588,7 @@
   "最前": "Top",
   "最后": "Bottom",
   "最多保存 {{MAX_FILTERS}} 个筛选": "Up to {{MAX_FILTERS}} saved filters",
+  "最多再提醒 3 次。完成后不再提醒。": "Up to 3 more times. Stops once you complete it.",
   "最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。": "Up to 5 more times. Stops once you open the notification, complete it or snooze it.",
   "写入 ~/.zshrc 等 shell 配置": "Put in ~/.zshrc or another shell config",
   "写入 App 新建的“NextTodo”日历，仅保存在这台手机上。": "Written to a “NextTodo” calendar the app creates, on this phone only.",

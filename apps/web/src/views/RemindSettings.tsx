@@ -188,20 +188,20 @@ export function RemindSettings() {
               <TimeRow label={tr("每日汇总时间")} value={digest.time} onChange={(time) => setDailyDigest({ ...digest, time })} />
             </div>
           )}
-          {/* The system calendar's own on HarmonyOS. */}
-          {app !== "harmony" && (
-            <>
-              <div className="group settings">
-                <Select
-                  look="row"
-                  label={tr("未处理时再次提醒")}
-                  items={[["off", tr("关")], ...AGAIN_MINUTES.map((m): [string, string] => [String(m), tr("每 {{count}} 分钟", { count: m })])]}
-                  value={again === null ? "off" : String(again)}
-                  onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
-                />
-              </div>
-              {again !== null && <p className="group-note">{tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}</p>}
-            </>
+          <div className="group settings">
+            <Select
+              look="row"
+              label={tr("未处理时再次提醒")}
+              items={[["off", tr("关")], ...AGAIN_MINUTES.map((m): [string, string] => [String(m), tr("每 {{count}} 分钟", { count: m })])]}
+              value={again === null ? "off" : String(again)}
+              onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
+            />
+          </div>
+          {again !== null && (
+            <p className="group-note">
+              {/* The system calendar reminds on HarmonyOS, and doesn't tell the app the reminder was seen. */}
+              {app === "harmony" ? tr("最多再提醒 3 次。完成后不再提醒。") : tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}
+            </p>
           )}
           {cardHere && (
             <div className="group settings">

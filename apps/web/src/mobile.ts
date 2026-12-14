@@ -647,7 +647,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
       recount = atNextChange(badge, now, changed);
     }
     await NextTodo.setReminders({
-      reminders: JSON.stringify(deviceReminders(board, says)),
+      reminders: JSON.stringify(deviceReminders(board, says, { takenOver: app !== "harmony" })),
       digest: JSON.stringify(deviceDigests(board, time, says === "hidden")),
       // Of the plugins as they are now, with the latest `made`: one scheduled meanwhile, by a plugin turned on
       // since the copy above was read, is in the list as its `made` is in the bound.

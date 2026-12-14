@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import notes from "../../../../fixtures/notes.json";
-import { HIDDEN, digestText, digests, noteOf, reminders } from "./reminders";
+import { HIDDEN, deviceReminders, digestText, digests, noteOf, reminders } from "./reminders";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -152,4 +152,26 @@ test("a daily digest each day from yesterday to a week on lists the open tasks d
 // The server says the same of the description for the device to show (crates/core/tests/notes.rs).
 test.each(notes)("a reminder shows the first line of the description with words on it, without its Markdown marks: $name", ({ description, note }) => {
   expect(noteOf(description)).toBe(note ?? undefined);
+});
+
+test("on HarmonyOS a task's reminder put off elsewhere goes once its next one has come, as the next takes over, though that one was seen", () => {
+  const at = (time: string) => new Date(`2026-11-03T${time}`).getTime();
+  const board = (handle: { at: number; until?: number }) =>
+    new Board(
+      {
+        folders: [],
+        tasks: [task(1, { remind_at: [{ date: "2026-11-03", time: "10:00" }, { date: "2026-11-03", time: "10:05" }] })],
+        dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [],
+        reminder_handles: [{ task: task(1, {}).id, ...handle }],
+      },
+      { today: "2026-11-03" },
+      ME,
+    );
+  const listed = (b: Board, now: number, takenOver?: boolean) => deviceReminders(b, "brief", { now, takenOver }).map((r) => [new Date(r.at).getMinutes(), r.until && new Date(r.until).getHours()]);
+  const putOff = board({ at: at("10:00"), until: at("11:00") });
+  expect(listed(putOff, at("10:04"), false)).toEqual([[0, 11], [5, undefined]]);
+  expect(listed(putOff, at("10:06"), false)).toEqual([[5, undefined]]);
+  // Elsewhere each reminder is listed, the one taken over no longer put off.
+  expect(listed(putOff, at("10:06"))).toEqual([[0, undefined], [5, undefined]]);
+  expect(listed(board({ at: at("10:05") }), at("10:06"), false)).toEqual([]);
 });

@@ -203,13 +203,14 @@ export function digests(board: Board, time: string): DailyDigest[] {
 /** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
  * time should the task repeat, whether the task waits for prerequisites as the reminder comes (a repeating one may
  * hold it up again by then), and for its start, which the device reads by its own clock. Those the user saw
- * are left out, and those put off say until when (docs/design/dates.md#提醒). */
-export function deviceReminders(board: Board, says: Telling, now = Date.now()): DeviceReminder[] {
+ * are left out, and those put off say until when (docs/design/dates.md#提醒). Unless `takenOver`, so are those
+ * the next of their task's come has taken over: HarmonyOS's calendar would remind of them again. */
+export function deviceReminders(board: Board, says: Telling, { now = Date.now(), takenOver = true }: { now?: number; takenOver?: boolean } = {}): DeviceReminder[] {
   const list = reminders(board, says);
   const last = lastCome(list, now);
   return list.flatMap((r) => {
     const handle = board.handle(r.task.id, r.at.getTime());
-    if (handle && handle.until === undefined) return [];
+    if ((handle && handle.until === undefined) || (!takenOver && (last.get(r.task.id) ?? -Infinity) > r.at.getTime())) return [];
     return [
       {
         task: r.task.id,
