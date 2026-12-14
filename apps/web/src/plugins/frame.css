@@ -8,6 +8,10 @@
   -webkit-text-size-adjust: 100%;
 }
 body { margin: 0; }
+/* As NextTodo's screens: a drag or a double click picks out no words; what is typed, and what <nt-markdown> shows,
+   is text. A plugin makes more so with `user-select: text`. */
+body { -webkit-user-select: none; user-select: none; cursor: default; }
+:is(input, textarea, [contenteditable], nt-markdown) { -webkit-user-select: text; user-select: text; cursor: auto; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 a { color: var(--nt-primary); }
 button {
