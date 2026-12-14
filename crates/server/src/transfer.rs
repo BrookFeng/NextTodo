@@ -150,7 +150,7 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
     let (made, upload) = st
         .db
         .call(move |c| {
-            let actor = Actor { user: &asked.user_id, token_id: &asked.token_id, via: asked.via() };
+            let actor = Actor { user: &asked.user_id, token_id: &asked.token_id, via: asked.via(), plugin: None };
             // The reply was lost, say: nothing to read again.
             let made = mutate::earlier(c, &actor, id)?.map(|applied| imported(&applied, &[]));
             Ok((made, store::load_file(c, database)?.filter(|f| f.owner == asked.user_id)))
@@ -173,7 +173,7 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
     let made = st
         .db
         .call(move |c| {
-            let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via() };
+            let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via(), plugin: None };
             let backed = import.plugins.clone();
             let (applied, to) = mutate::import(c, &actor, id, import, now)?;
             hub.notify(&to);

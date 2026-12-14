@@ -860,5 +860,29 @@
       "next": ["p", "q", "r", "o"],
       "next_start": "2026-11-18"
     }
+  },
+  {
+    "name": "插件 hidden 的文件夹和里面的一切都不显示，view 的只能看：不进接下来，在日历上",
+    "folders": [
+      { "id": "习惯", "name": "习惯", "key": "a0", "plugin": { "id": "a/habits", "access": "hidden" } },
+      { "id": "跑步记录", "name": "跑步记录", "key": "a0", "parent": "习惯" },
+      { "id": "周报", "name": "周报", "key": "a1", "plugin": { "id": "a/report", "access": "view" } },
+      { "id": "本周", "name": "本周", "key": "a0", "parent": "周报" },
+      { "id": "书单", "name": "书单", "key": "a2", "plugin": { "id": "a/books", "access": "edit" } }
+    ],
+    "tasks": [
+      { "id": "跑步", "key": "a0", "folder": "习惯", "due": { "date": "2026-11-12" } },
+      { "id": "5 公里", "key": "a0", "folder": "跑步记录" },
+      { "id": "总结", "key": "a0", "folder": "本周", "due": { "date": "2026-11-12" } },
+      { "id": "读完三体", "key": "a0", "folder": "书单" },
+      { "id": "写代码", "key": "a1" }
+    ],
+    "deps": [],
+    "expect": {
+      "status": { "总结": "ready", "读完三体": "ready", "写代码": "ready" },
+      "next": ["写代码", "读完三体"],
+      "within": { "/": ["写代码", "总结", "读完三体"] },
+      "agenda": { "from": "2026-11-12", "days": 1, "overdue": [], "due": { "2026-11-12": ["总结*"] } }
+    }
   }
 ]

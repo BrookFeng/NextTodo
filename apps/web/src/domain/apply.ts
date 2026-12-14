@@ -29,6 +29,7 @@ import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { PluginData } from "../api/types/PluginData";
+import type { PluginFolder } from "../api/types/PluginFolder";
 import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
 import type { Previous } from "../api/types/Previous";
@@ -263,6 +264,8 @@ export class Rejected extends UserError {
 export interface Context {
   /** The user making the change. */
   me: string;
+  /** The plugin making it, which may change its own folders (docs/design/plugins.md#插件的文件夹). */
+  plugin?: PluginId;
   now: number;
   /** The day and time on the device that made it. */
   local: Now;
@@ -270,6 +273,9 @@ export interface Context {
   effectsOf(id: MutationId): Effect[] | undefined;
   /** What the changes after mutation `id`, up to the one being made, did, as far as this copy knows. */
   effectsAfter(id: MutationId): Effect[][];
+  /** The plugin that made mutation `id`, if one did, as far as this copy knows, and where in what it did what
+   * went on in plugins' hidden folders is, as `hiddenIn` had it then. */
+  pluginOf(id: MutationId): { plugin: PluginId; hidden: number[] } | null;
 }
 
 /** The day and time on the device that made `m`, as the server takes them (`mutate::local`): as given
@@ -302,6 +308,8 @@ interface Space {
   members: string[];
   /** Those of the members who can only view it. */
   viewers: string[];
+  /** The plugin whose hidden folder it is in (docs/design/plugins.md#插件的文件夹). */
+  hidden: PluginId | null;
 }
 
 const sees = (space: Space, user: string) => space.owner === user || space.members.includes(user);
@@ -315,6 +323,8 @@ function checkAssignees(space: Space, users: string[]) {
 }
 
 class Applier {
+  /** Writing what the rules give, which plugins' folders bar to no one (docs/design/plugins.md#插件的文件夹). */
+  private unbarred = false;
   readonly effects: Effect[] = [];
   /** How many tasks the change makes in each folder with no place given. */
   private readonly unplaced = new Map<FolderId | null, number>();
@@ -345,6 +355,8 @@ class Applier {
       case "folder.create": {
         if (this.d.folders.has(op.id)) throw new Rejected("conflict", tr("文件夹 ID 已存在"));
         const parent = op.parent_id ?? null;
+        const by = this.cx.plugin;
+        if (op.access && !by) throw new Rejected("forbidden", tr("只有插件能有自己的文件夹"));
         if (parent) this.folder(parent);
         const keys = [...this.d.folders.values()].filter((f) => f.parent_id === parent).map((f) => f.sort_key);
         const sort_key = op.sort_key ?? lastKey(keys);
@@ -359,6 +371,7 @@ class Applier {
           created_at: now,
           updated_at: now,
           ...(op.sort_by && { sort_by: op.sort_by }),
+          ...(op.access && by && { plugin: { id: by, access: op.access } }),
         });
         return;
       }
@@ -551,6 +564,9 @@ class Applier {
       }
       case "dep.add":
         if (op.before === op.after) throw new Rejected("invalid", tr("事项不能依赖自己"));
+        if (this.space(this.task(op.before).folder_id).hidden !== this.space(this.task(op.after).folder_id).hidden) {
+          throw new Rejected("invalid", tr("插件 hidden 的文件夹里的事项只能和这个插件 hidden 的文件夹里的事项相连"));
+        }
         if (!this.together(op.before, op.after)) {
           throw new Rejected("invalid", tr("只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间"));
         }
@@ -821,6 +837,20 @@ class Applier {
         for (const b of [...this.d.badges.values()]) if (b.plugin === op.plugin) this.push({ kind: "plugin_badge", before: b, after: null });
         // Kept from a removal before, the data goes now unless kept again.
         if (!op.keep_data) for (const d of [...this.d.pluginData.values()]) if (d.plugin === op.plugin) this.push({ kind: "plugin_data", before: d, after: null });
+        // Its hidden folders go with its data, the others stay as the user's own: as the rules have it, which
+        // plugins' folders bar nothing to.
+        const unbarred = this.unbarred;
+        this.unbarred = true;
+        for (const { id } of [...this.d.folders.values()].filter((f) => f.plugin?.id === op.plugin && this.ownerIn(f.id) === this.cx.me)) {
+          const f = this.d.folders.get(id);
+          if (f?.plugin?.access === "hidden") {
+            if (!op.keep_data) this.deleteFolder(id);
+          } else if (f) {
+            const { plugin: _, ...own } = f;
+            this.updateFolder(f, own);
+          }
+        }
+        this.unbarred = unbarred;
         const was = this.d.plugins.get(op.plugin);
         if (was) this.push({ kind: "plugin", before: was, after: null });
         return;
@@ -866,9 +896,15 @@ class Applier {
         if (!same(was, after)) this.push({ kind: "reminder_handle", before: was ?? null, after });
         return;
       }
-      case "undo":
+      case "undo": {
+        // As `Cx::undo`: a change not by a plugin went into plugins' view-only and hidden folders only as the
+        // rules have it, and so does undoing it.
+        const unbarred = this.unbarred;
+        this.unbarred = this.cx.pluginOf(op.mutation) === null;
         this.undo(op.mutation);
+        this.unbarred = unbarred;
         return;
+      }
     }
   }
 
@@ -920,7 +956,7 @@ class Applier {
     if (to === tag) return;
     for (const t of [...this.d.tasks.values()]) {
       const root = this.root(t.folder_id);
-      if (!t.tags?.includes(tag) || (root && this.d.shares.get(root)!.viewers.includes(this.cx.me))) continue;
+      if (!t.tags?.includes(tag) || (root && this.d.shares.get(root)!.viewers.includes(this.cx.me)) || this.barred(t.folder_id)) continue;
       this.updateTask(t, { ...t, tags: listed(renamed(t.tags, tag, to)) });
     }
     const was = this.d.prefs;
@@ -936,7 +972,13 @@ class Applier {
   /** Whether tasks `a` and `b` are in the same place, where they can be linked: both private, or in
    * the same shared folder. */
   private together(a: TaskId, b: TaskId): boolean {
-    return this.root(this.task(a).folder_id) === this.root(this.task(b).folder_id);
+    // As `Space` has it: the same shared folder, and the same plugin's hidden folders or none.
+    const at = (t: TaskId) => {
+      const f = this.task(t).folder_id;
+      const area = this.area(f);
+      return [this.root(f), area?.access === "hidden" ? area.id : null];
+    };
+    return same(at(a), at(b));
   }
 
   /** The shared folder `f` is in, or is. */
@@ -947,11 +989,45 @@ class Applier {
 
   /** Where what is in folder `f` is, to be changed: not where the user can only view it, which every
    * change of anything finds out by (docs/design/sharing.md). */
+  /** Whose folder `f` is: the owner of the shared folder it is in, else the user's. */
+  private ownerIn(f: FolderId | null): string {
+    const root = this.root(f);
+    return (root === null ? undefined : this.d.shares.get(root)?.owner) ?? this.cx.me;
+  }
+
   private space(f: FolderId | null): Space {
     const root = this.root(f);
     const share = root ? this.d.shares.get(root)! : undefined;
     if (share?.viewers.includes(this.cx.me)) throw new Rejected("forbidden", tr("只能查看该共享文件夹，不能修改"));
-    return { owner: share?.owner ?? this.cx.me, root, members: share?.members ?? [], viewers: share?.viewers ?? [] };
+    if (this.barred(f) === "view") throw new Rejected("forbidden", tr("只能查看插件的文件夹，不能修改"));
+    const area = this.area(f);
+    const hidden = area?.access === "hidden" ? area.id : null;
+    return { owner: share?.owner ?? this.cx.me, root, members: share?.members ?? [], viewers: share?.viewers ?? [], hidden };
+  }
+
+  private area(f: FolderId | null): PluginFolder | undefined {
+    return areaIn(this.d, f);
+  }
+
+  /** As `Cx::area_of`: what is in folder `f`, as it is to be, is in of a plugin's view-only or hidden folders. */
+  private areaOf(f: Folder): PluginFolder | undefined {
+    return f.parent_id === null ? lockedArea(f) : this.area(f.parent_id);
+  }
+
+  /** What the one making the change can't do in folder `f`, another than the plugin whose folder it is:
+   * change it, in a view-only one, or see it, in a hidden one. */
+  private barred(f: FolderId | null): "view" | "hidden" | undefined {
+    if (this.unbarred) return undefined;
+    const area = this.area(f);
+    return area && area.access !== "edit" && area.id !== this.cx.plugin ? area.access : undefined;
+  }
+
+  /** Folder `f` as it comes back, as `Cx::unclaimed` has it: a plugin's, the plugin removed since, as the
+   * user's own; but a hidden one. Someone else's, as the server knows their plugins. */
+  private unclaimed(f: Folder): Folder {
+    if (!f.plugin || f.plugin.access === "hidden" || this.d.plugins.get(f.plugin.id)?.package || this.ownerIn(f.parent_id) !== this.cx.me) return f;
+    const { plugin: _, ...own } = f;
+    return own;
   }
 
   /** The folders in the subtree rooted at `id`, it first, each before its subfolders. */
@@ -968,14 +1044,14 @@ class Applier {
 
   private folder(id: FolderId): Folder {
     const f = this.d.folders.get(id);
-    if (!f) throw new Rejected("not_found", tr("文件夹不存在"));
+    if (!f || this.barred(id) === "hidden") throw new Rejected("not_found", tr("文件夹不存在"));
     this.space(id);
     return f;
   }
 
   private task(id: TaskId): Task {
     const t = this.d.tasks.get(id);
-    if (!t) throw new Rejected("not_found", tr("事项不存在"));
+    if (!t || this.barred(t.folder_id) === "hidden") throw new Rejected("not_found", tr("事项不存在"));
     this.space(t.folder_id);
     return t;
   }
@@ -1074,10 +1150,14 @@ class Applier {
       const t = this.d.tasks.get(id);
       if (!t?.due_after) continue;
       const holding = [...this.d.deps.values()].filter((dep) => dep.after === id && holdsUp(this.d.tasks.get(dep.before)!, local));
+      // As the rules have it, in a plugin's view-only folder too.
+      const unbarred = this.unbarred;
+      this.unbarred = true;
       if (!t.unlocked_on && !holding.length) this.updateTask(t, { ...t, unlocked_on: local.today });
       else if (t.unlocked_on && holding.some((dep) => held.has(depKey(dep.before, id)) && !comesRound(this.d.tasks.get(dep.before)!))) {
         this.updateTask(t, { ...t, unlocked_on: undefined });
       }
+      this.unbarred = unbarred;
     }
   }
 
@@ -1085,13 +1165,23 @@ class Applier {
     for (const o of this.d.folders.values()) {
       // Folders others share are at the top of no tree of the user's.
       const elsewhere = this.d.shares.get(o.id)?.owner !== undefined && this.d.shares.get(o.id)!.owner !== this.cx.me;
-      if (o.id !== f.id && o.parent_id === f.parent_id && o.name === f.name && !elsewhere) {
+      // A plugin's hidden folders at the root are apart from the user's.
+      const apart = (g: Folder) => (g.plugin?.access === "hidden" ? g.plugin.id : "");
+      if (o.id !== f.id && o.parent_id === f.parent_id && o.name === f.name && !elsewhere && apart(o) === apart(f)) {
         throw new Rejected("conflict", tr("同一层级已有名为“{{name}}”的文件夹", { name: f.name }));
       }
     }
   }
 
+  /** As `Cx::placed`: a plugin's view-only or hidden folder at the root, and none in one. */
+  private placed(f: Folder) {
+    if (!f.plugin || f.parent_id === null) return;
+    if (lockedArea(f)) throw new Rejected("invalid", tr("插件 view、hidden 的文件夹只能在根目录"), "parent_id");
+    if (this.area(f.parent_id)) throw new Rejected("invalid", tr("插件 view、hidden 的文件夹里不能再有插件的文件夹"), "parent_id");
+  }
+
   private createFolder(f: Folder) {
+    this.placed(f);
     this.space(f.parent_id);
     this.checkName(f);
     this.push({ kind: "folder", before: null, after: f });
@@ -1120,6 +1210,8 @@ class Applier {
       if (there.root && this.subtree(before.id).some((f) => this.d.shares.has(f.id))) {
         throw new Rejected("invalid", tr("共享的文件夹不能移入另一个共享的文件夹"));
       }
+      this.placed(after);
+      stays(this.areaOf(before), this.areaOf(after), "parent_id");
       // A shared folder takes its space along.
       if (!shared) to = there;
     }
@@ -1205,6 +1297,7 @@ class Applier {
     checkTask(after);
     if (after.folder_id !== before.folder_id && after.folder_id !== null) this.folder(after.folder_id);
     const [from, to] = [this.space(before.folder_id), this.space(after.folder_id)];
+    if (after.folder_id !== before.folder_id) stays(this.area(before.folder_id), this.area(after.folder_id), "folder_id");
     if (from.root !== to.root) {
       for (const dep of [...this.d.deps.values()]) if (dep.before === before.id || dep.after === before.id) this.deleteDependency(dep);
     }
@@ -1326,14 +1419,36 @@ class Applier {
   /** How often task `task` was done, as each change since changed it, in order, up to this one so
    * far: `rest`, what came after in mutation `id`, then the mutations after it. */
   private completionsSince(id: MutationId, task: TaskId, rest: Effect[]) {
-    return [rest, ...this.cx.effectsAfter(id), this.effects]
-      .flat()
-      .flatMap((e) => (e.kind === "task" && e.before && e.after?.id === task && !same(e.before.completions, e.after.completions) ? [[e.before.completions, e.after.completions] as [Task["completions"], Task["completions"]]] : []));
+    return [rest, ...this.cx.effectsAfter(id), this.effects].flatMap((batch) => countChanges(batch, task));
   }
 
   /** Restores what a mutation changed, newest change first, as the server does: removed entities
    * come back unchanged; changes whose target is already gone or back are skipped; bringing
    * something back into a folder or onto a task that is gone fails. */
+
+  /** As `Cx::visible_task`: task `id`, unless it is gone or in a plugin's hidden folder this change doesn't see;
+   * in one the user can only view, turned down. */
+  private seenTask(id: TaskId): Task | undefined {
+    const t = this.d.tasks.get(id);
+    if (!t || this.barred(t.folder_id) === "hidden") return;
+    this.space(t.folder_id);
+    return t;
+  }
+
+  /** As `Cx::visible_folder`: folder `id`, as `seenTask` has tasks. */
+  private seenFolder(id: FolderId): Folder | undefined {
+    const f = this.d.folders.get(id);
+    if (!f || this.barred(id) === "hidden") return;
+    this.space(id);
+    return f;
+  }
+
+  /** As `Cx::visible_attachment`: attachment `id`, as `seenTask` has its task. */
+  private seenAttachment(id: AttachmentId): Attachment | undefined {
+    const a = this.d.attachments.get(id);
+    return a && (a.task_id === null || this.seenTask(a.task_id)) ? a : undefined;
+  }
+
   private undo(id: MutationId) {
     const effects = this.cx.effectsOf(id);
     if (!effects) throw new Rejected("not_found", tr("待撤销的改动不存在或已过期"));
@@ -1360,12 +1475,15 @@ class Applier {
       return record ? [record.task_id] : [];
     }));
     let skip: number | undefined;
+    // As `Cx::undo`: undone by others than the plugin that made it, what went on in its hidden folders stays.
+    const by = this.cx.pluginOf(id);
+    const unseen = new Set(by && by.plugin !== this.cx.plugin ? by.hidden : []);
     for (const [i, e] of [...effects.entries()].reverse()) {
-      if (i === skip) continue;
+      if (i === skip || unseen.has(i)) continue;
       if (e.kind === "folder") {
         if (!e.before) {
           const id = e.after!.id;
-          if (this.d.folders.has(id)) {
+          if (this.seenFolder(id)) {
             if (onlyFoldersOf(id, new Set([id]))) this.deleteFolder(id);
             else made.push(id);
           }
@@ -1377,14 +1495,14 @@ class Applier {
           if (f.parent_id !== null && !this.d.folders.has(f.parent_id)) {
             throw new Rejected("not_found", tr("文件夹“{{name}}”原所在的文件夹已删除", { name: f.name }));
           }
-          this.createFolder({ ...f, updated_at: now });
+          this.createFolder({ ...this.unclaimed(f), updated_at: now });
         } else {
-          const cur = this.d.folders.get(e.before.id);
+          const cur = this.seenFolder(e.before.id);
           if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]));
         }
       } else if (e.kind === "task") {
         if (!e.before) {
-          if (this.d.tasks.has(e.after!.id)) this.deleteTask(e.after!.id);
+          if (this.seenTask(e.after!.id)) this.deleteTask(e.after!.id);
         } else if (!e.after) {
           const t = e.before;
           if (this.d.tasks.has(t.id)) continue;
@@ -1394,7 +1512,7 @@ class Applier {
           counted.add(t.id);
           this.createTask({ ...t, updated_at: now, updated_by: this.cx.me, updated_via: null });
         } else {
-          const cur = this.d.tasks.get(e.before.id);
+          const cur = this.seenTask(e.before.id);
           const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
           const { before, after } = e;
           // A date correction may reschedule a repeat even when its summary stays the same.
@@ -1430,7 +1548,7 @@ class Applier {
         }
       } else if (e.kind === "attachment") {
         if (!e.before) {
-          const cur = this.d.attachments.get(e.after!.id);
+          const cur = this.seenAttachment(e.after!.id);
           if (cur) this.deleteAttachment(cur);
         } else if (!e.after) {
           const a = e.before;
@@ -1441,7 +1559,7 @@ class Applier {
           }
           this.createAttachment(a);
         } else {
-          const cur = this.d.attachments.get(e.before.id);
+          const cur = this.seenAttachment(e.before.id);
           // What it belongs to is one thing, in two fields, as the server has it.
           const moved = e.before.task_id !== e.after.task_id || e.before.job_id !== e.after.job_id;
           const holder = moved ? { task_id: e.before.task_id, job_id: e.before.job_id } : {};
@@ -1454,7 +1572,7 @@ class Applier {
           if (this.d.jobs.has(e.after!.id)) this.deleteJob(this.job(e.after!.id));
         } else if (!e.after) {
           if (!this.d.jobs.has(e.before.id)) this.jobBack(e.before);
-        } else if (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy)) {
+        } else if (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy) && e.before.folder_id === e.after.folder_id) {
           // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
           // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
           // handed to tidying (docs/ai.md#添加).
@@ -1506,18 +1624,18 @@ class Applier {
           const added = e.after!;
           const replaced = completionReplacement(effects[i - 1], e);
           if (replaced) skip = i - 1;
-          if (cur) {
+          if (cur && this.seenTask(cur.task_id)) {
             if (replaced && cur.done !== added.done) throw new Rejected("conflict", tr("该完成记录此后又被修改，请先撤销之后的改动"));
             this.deleteCompletion(cur);
             if (replaced) this.recordCompletion(replaced);
           }
-        } else if (!cur && counted.has(e.before.task_id) && this.d.tasks.has(e.before.task_id)) this.recordCompletion(e.before);
+        } else if (!cur && counted.has(e.before.task_id) && this.seenTask(e.before.task_id)) this.recordCompletion(e.before);
       } else if (!e.before) {
         const dep = this.d.deps.get(depKey(e.after!.before, e.after!.after));
-        if (dep) this.deleteDependency(dep);
+        if (dep && this.seenTask(dep.before)) this.deleteDependency(dep);
       } else if (!e.after) {
         const dep = e.before;
-        if (!this.d.tasks.has(dep.before) || !this.d.tasks.has(dep.after)) {
+        if (!this.seenTask(dep.before) || !this.seenTask(dep.after)) {
           throw new Rejected("not_found", tr("待恢复的依赖所关联的事项已删除"));
         }
         // Moved apart since, they can't be linked again.
@@ -1587,19 +1705,31 @@ export const newKeys = (keys: string[], n: number, prefs: Prefs | undefined): st
 export const newTaskKeys = (board: Board, folder: FolderId | null, n: number): string[] =>
   newKeys(board.contents(folder).map((t) => t.sort_key), n, board.snapshot.prefs);
 
+/** How `effects`, one change, took how often task `id` was done, in order: before each change of it and after. */
+export function countChanges(effects: Effect[], id: TaskId): [Task["completions"], Task["completions"]][] {
+  return effects.flatMap((e): [Task["completions"], Task["completions"]][] =>
+    e.kind === "task" && e.before && e.after?.id === id && !same(e.before.completions, e.after.completions) ? [[e.before.completions, e.after.completions]] : [],
+  );
+}
+
 /** Whether a change that took how often a task was done from `before` to `after` is still the last
  * that counts, as `later`, how changes since took it, have it: each since took back the one before it
  * that still counted, or counted itself (docs/design/history.md). As `still_last` in
  * crates/server/src/mutate/undo.rs; both are checked against fixtures/undo-done.json. */
 export function stillLast<T>(before: T, after: T, later: [T, T][]): boolean {
-  const changes: [T, T][] = [[before, after], ...later];
+  const counting = stillCounting([[before, after], ...later]);
+  return counting.length === 1 && counting[0] === 0;
+}
+
+/** Which of `changes`, in order, still count: those no change after took back. */
+export function stillCounting<T>(changes: [T, T][]): number[] {
   const counting: number[] = [];
   changes.forEach(([b, a], i) => {
     const top = counting.at(-1);
     if (top !== undefined && same(changes[top], [a, b])) counting.pop();
     else counting.push(i);
   });
-  return counting.length === 1 && counting[0] === 0;
+  return counting;
 }
 
 /** `cur` with the fields that changed from `before` to `after` set back to `before`, so that undoing
@@ -1734,6 +1864,68 @@ function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | 
   return same(back, now ?? []) ? now : back;
 }
 
-function same(a: unknown, b: unknown): boolean {
+/** The plugin's view-only or hidden folder `f` is, or is in, as in store::plugin_area: one at the root
+ * (docs/design/plugins.md#插件的文件夹). */
+function areaIn(d: Data, f: FolderId | null): PluginFolder | undefined {
+  if (f === null) return undefined;
+  let root = d.folders.get(f)!;
+  while (root.parent_id !== null) root = d.folders.get(root.parent_id)!;
+  return lockedArea(root);
+}
+
+/** The plugin's, `f` being its view-only or hidden folder. */
+function lockedArea(f: Folder): PluginFolder | undefined {
+  return f.plugin?.access === "edit" ? undefined : f.plugin;
+}
+
+/** As `Cx::stays`: what is in a plugin's view-only or hidden folder stays in it, and nothing comes in from outside. */
+function stays(was: PluginFolder | undefined, is: PluginFolder | undefined, field: string) {
+  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 的文件夹"), field);
+}
+
+/** As `mutate::hidden`: where in `effects`, made in `d` as it is now, what went on in plugins' hidden folders is,
+ * what was deleted known by what they say of it. */
+export function hiddenIn(d: Data, effects: Effect[]): number[] {
+  const gone = new Map(effects.flatMap((e) => (e.kind === "folder" && e.before && !e.after ? [[e.before.id, e.before]] : [])));
+  const tasks = new Map(effects.flatMap((e) => (e.kind === "task" ? [[(e.after ?? e.before)!.id, (e.after ?? e.before)!]] : [])));
+  const folder = (f: FolderId | null): boolean => {
+    for (let at = f; at !== null; ) {
+      const g = gone.get(at);
+      if (!g) return areaIn(d, at)?.access === "hidden";
+      if (g.plugin?.access === "hidden") return true;
+      at = g.parent_id;
+    }
+    return false;
+  };
+  const placed = (f: Folder) => f.plugin?.access === "hidden" || folder(f.parent_id);
+  const task = (id: TaskId) => {
+    const t = tasks.get(id) ?? d.tasks.get(id);
+    return t !== undefined && folder(t.folder_id);
+  };
+  const hidden = (e: Effect): boolean => {
+    switch (e.kind) {
+      case "folder":
+        return e.before && e.after ? placed(e.before) && placed(e.after) : placed((e.before ?? e.after)!);
+      case "task":
+        return e.before && e.after ? folder(e.before.folder_id) && folder(e.after.folder_id) : folder((e.before ?? e.after)!.folder_id);
+      case "dependency":
+        return task((e.before ?? e.after)!.before) && task((e.before ?? e.after)!.after);
+      case "completion":
+        return task((e.before ?? e.after)!.task_id);
+      case "attachment": {
+        const a = (e.after ?? e.before)!;
+        return a.task_id !== null && task(a.task_id);
+      }
+      case "plugin_badge":
+      case "reminder_handle":
+        return task((e.after ?? e.before)!.task);
+      default:
+        return false;
+    }
+  };
+  return effects.flatMap((e, i) => (hidden(e) ? [i] : []));
+}
+
+export function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }

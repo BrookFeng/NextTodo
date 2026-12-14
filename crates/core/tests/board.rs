@@ -129,7 +129,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
             json!({
                 "id": names.id(f["id"].as_str().unwrap()),
                 "parent_id": s(&f["parent"]).map(|p| names.id(&p)),
-                "name": f["name"], "sort_key": f["key"], "sort_by": f["sort"], "created_at": 0, "updated_at": 0,
+                "name": f["name"], "sort_key": f["key"], "sort_by": f["sort"], "plugin": f["plugin"], "created_at": 0, "updated_at": 0,
             })
         })
         .collect();
@@ -201,7 +201,7 @@ fn board_matches_fixtures() {
     let cases: Vec<Case> = serde_json::from_str(include_str!("../../../fixtures/board.json")).unwrap();
     for case in &cases {
         let mut names = Names::default();
-        let snap = snapshot(case, &mut names);
+        let snap = snapshot(case, &mut names).shown();
         let today = Date::try_from(case.today.clone().unwrap_or_else(|| "2026-11-12".into())).unwrap();
         let now = Now { today, time: case.time.clone().map(|t| Time::try_from(t).unwrap()) };
         let me = names.id("me");

@@ -64,9 +64,11 @@
 | color | TEXT，可空 | [颜色](ui.md#文件夹的颜色和图标)：预设的 `red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，或自己调的 `#rrggbb`（写的时候大小写都行，存成小写）；空表示默认 |
 | icon | TEXT，可空 | [图标](ui.md#文件夹的颜色和图标)：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`，依次是界面上那 40 个图标；空表示默认 |
 | description | TEXT | [描述](design.md#文件夹)，Markdown，最长 20000 字；除换行和制表符外不含控制字符；空字符串表示没有 |
+| plugin | TEXT，可空 | [插件的文件夹](design/plugins.md#插件的文件夹)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
+| access | TEXT，可空 | 插件以外的人能做什么：`edit`、`view`、`hidden`；有 `plugin` 时才有 |
 | created_at / updated_at | INTEGER | |
 
-同一个用户同一层的文件夹不重名：唯一索引 `(owner_id, coalesce(parent_id, ''), name)`。
+同一个用户同一层的文件夹不重名：唯一索引 `(owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' THEN plugin ELSE '' END, name)`，根目录里插件 `hidden` 的文件夹只和同一个插件的比。
 
 ### tasks
 
@@ -390,6 +392,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | effects | TEXT（JSON），可空 | 实际产生的全部实体变化，见 [API](api.md#变化) |
 | reply | TEXT（JSON），可空 | 通过工具做的改动：工具的回复，同一个幂等键重发时原样返回 |
 | created_at | INTEGER | |
+| hidden | TEXT（JSON），可空 | `effects` 里哪几条（从 0 起的序号）发生在插件 `hidden` 的[文件夹](design/plugins.md#插件的文件夹)里，[改动记录](design/history.md)里不写；没有的为空，全是的整批不列 |
 
 操作、变化和回复保留 90 天：服务端每天把更早的行的 `ops`、`effects`、`reply` 清空，删掉对应的 `deliveries`，行本身留下，这样很久以前的改动被重新提交时仍然认得出来，不会再生效一次。按序号整段清理，所有用户的 `pruned_seq` 一起推进，只增不减。
 

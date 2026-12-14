@@ -436,6 +436,85 @@ async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
 }
 
 #[tokio::test]
+async fn a_plugins_folders_come_back_with_what_is_in_them() {
+    use crate::plugins::{check, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (_, checked) = check(&t, &alice, &package("1.0.0")).await;
+    assert_eq!(t.mutate(&alice, json!([install(&checked)])).await.status, StatusCode::OK);
+    let (habits, run, weekly) = (id(), id(), id());
+    let repeat = json!({ "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } });
+    let ops = json!([
+        { "op": "folder.create", "id": habits, "name": "习惯", "access": "hidden" },
+        { "op": "task.create", "id": run, "title": "跑步", "folder_id": habits, "due": repeat },
+        { "op": "task.update", "id": run, "done": true, "today": "2026-11-20" },
+        { "op": "folder.create", "id": weekly, "name": "周报", "access": "view" },
+        { "op": "task.create", "id": id(), "title": "总结", "folder_id": weekly },
+    ]);
+    let made = json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" });
+    let r = t.call("POST", "/mutations", Some(&alice), Some(made)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let tar = export(&t, &alice).await;
+
+    let bob = t.user(&alice, "bob").await;
+    t.mutate(&bob, json!([{ "op": "folder.create", "id": id(), "name": "习惯" }])).await;
+    let imported = id();
+    let r = import(&t, &bob, &imported, &upload(&t, &bob, &tar).await).await;
+    assert_eq!((r.status, &r.body["plugins"]), (StatusCode::OK, &json!(["番茄钟"])), "its folders brought in are no data kept: {}", r.body);
+    let seen = async || {
+        let snap = t.snapshot(&bob).await;
+        let mut folders: Vec<(String, String)> = snap["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (f["name"].as_str().unwrap().to_owned(), f["plugin"]["access"].to_string()))
+            .collect();
+        folders.sort();
+        (folders, snap["tasks"].as_array().unwrap().len(), snap["completions"].as_array().unwrap().len())
+    };
+    let named = |name: &str, access: &str| (name.to_owned(), access.to_owned());
+    let all = vec![named("习惯", "\"hidden\""), named("习惯", "null"), named("周报", "\"view\"")];
+    assert_eq!(seen().await, (all.clone(), 2, 1), "the hidden one's name apart");
+
+    // Undone, and that undone, whole, in the plugin's folders too.
+    let undone = id();
+    let undo = |id: &str, of: &str| json!({ "id": id, "ops": [{ "op": "undo", "mutation": of }] });
+    let r = t.call("POST", "/mutations", Some(&bob), Some(undo(&undone, &imported))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(seen().await, (vec![named("习惯", "null")], 0, 0));
+    let r = t.call("POST", "/mutations", Some(&bob), Some(undo(&id(), &undone))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(seen().await, (all, 2, 1));
+}
+
+#[tokio::test]
+async fn a_removed_plugins_folders_come_back_as_removing_it_left_them() {
+    use crate::plugins::{check, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (_, checked) = check(&t, &alice, &package("1.0.0")).await;
+    assert_eq!(t.mutate(&alice, json!([install(&checked)])).await.status, StatusCode::OK);
+    let ops = json!([
+        { "op": "folder.create", "id": id(), "name": "习惯", "access": "hidden" },
+        { "op": "folder.create", "id": id(), "name": "周报", "access": "view" },
+    ]);
+    let r = t.call("POST", "/mutations", Some(&alice), Some(json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let tar = export(&t, &alice).await;
+    let r = t.mutate(&alice, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    let r = import(&t, &alice, &id(), &upload(&t, &alice, &tar).await).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&alice).await;
+    let mut folders: Vec<(&str, String)> =
+        snap["folders"].as_array().unwrap().iter().map(|f| (f["name"].as_str().unwrap(), f["plugin"]["access"].to_string())).collect();
+    folders.sort();
+    let hidden = "\"hidden\"".to_owned();
+    assert_eq!(folders, [("习惯", hidden.clone()), ("习惯 副本", hidden), ("周报", "null".to_owned()), ("周报 副本", "null".to_owned())]);
+}
+
+#[tokio::test]
 async fn an_import_that_wont_do_adds_nothing() {
     let s = source().await;
     let tar = export(&s.t, &s.alice).await;

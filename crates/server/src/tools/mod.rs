@@ -289,7 +289,9 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
             let asking = auth.clone();
             let made = st
                 .db
-                .call(move |c| write::earlier(c, &Actor { user: &asking.user_id, token_id: &asking.token_id, via: asking.via() }, id))
+                .call(move |c| {
+                    write::earlier(c, &Actor { user: &asking.user_id, token_id: &asking.token_id, via: asking.via(), plugin: None }, id)
+                })
                 .await?;
             if let Some(output) = made {
                 return Ok(Reply { output, seq: None });

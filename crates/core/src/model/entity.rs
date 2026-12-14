@@ -1,8 +1,8 @@
 //! Folders, tasks, the people folders are shared with, and dependencies.
 
 use super::{
-    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, Remind, RemindAt, SortBy, SortKey,
-    Tag, TaskId, Time, Title,
+    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, PluginId, Remind, RemindAt, SortBy,
+    SortKey, Tag, TaskId, Time, Title,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -29,7 +29,25 @@ pub struct Folder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sort_by: Option<SortBy>,
+    /// On the folder a plugin made its own; what is in it is that plugin's too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin: Option<PluginFolder>,
 }
+
+/// A plugin's own folder (docs/design/plugins.md#插件的文件夹).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginFolder {
+    pub id: PluginId,
+    pub access: Access,
+}
+
+text_enum!(
+    /// What others than the plugin can do in its folder: users, agents, other plugins; nothing in a
+    /// hidden one, which is as if it were not there.
+    Access { Edit = "edit", View = "view", Hidden = "hidden" }
+);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]

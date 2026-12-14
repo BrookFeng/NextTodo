@@ -21,6 +21,7 @@ const cx = {
   local: { today: "2026-11-20" },
   effectsOf: (m: string) => log.get(m),
   effectsAfter: (m: string) => [...log.entries()].slice([...log.keys()].indexOf(m) + 1).map(([, e]) => e),
+  pluginOf: () => null,
 };
 
 function empty(): Data {

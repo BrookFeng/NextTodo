@@ -166,6 +166,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 // 文件夹
 { "id": "…", "parent_id": null, "name": "毕业论文", "sort_key": "a0", "color": "blue", "icon": "graduation-cap", "created_at": 1730000000000, "updated_at": 1730000000000 }
 // color、icon 没选时为 null，取值见 data-model.md 的 folders
+// 插件的文件夹另有 "plugin": { "id": "所有者/仓库名", "access": "hidden" }，见 design/plugins.md#插件的文件夹
 // 事项
 { "id": "…", "number": 5, "folder_id": "…", "title": "设计问卷", "description": "…", "done_at": null, "dropped": false, "start": "2026-10-30", "start_time": "09:00",
   // done_at 是结束的时间，待办为 null；dropped 是[放弃](design.md#放弃)了，这时 done_at 是放弃的时间
@@ -207,7 +208,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 改动
 
-`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins.md#插件的数据) ID，由 App 填，只用来在改动记录里写明来源。
+`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins.md#插件的数据) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins.md#插件的文件夹)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。
 
 ```json
 { "id": "<uuidv7>", "today": "2026-11-24", "time": "23:30", "ops": [
@@ -218,8 +219,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 | 操作 | 字段 | 说明 |
 |---|---|---|
-| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | 不给 `sort_key` 时排在同一层最后 |
-| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`sort_by`、`color`、`icon` 给 `null` 表示改回默认（`sort_by` 的默认是自定义）；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` 和 `sort_by` |
+| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description`、`access` | 不给 `sort_key` 时排在同一层最后。带 `access`（`edit`、`view`、`hidden`）的是[插件的文件夹](design/plugins.md#插件的文件夹)，只有插件能建，`plugin` 记为改动的插件，`access` 之后不能改；`view`、`hidden` 的只能在根目录 |
+| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`sort_by`、`color`、`icon` 给 `null` 表示改回默认（`sort_by` 的默认是自定义）；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` 和 `sort_by`。插件 `view`、`hidden` 的文件夹不能移动，里面的事项和文件夹不能移出去，外面的也不能移进来（[插件的文件夹](design/plugins.md#插件的文件夹)） |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
 | `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
 | `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`paused`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
@@ -281,7 +282,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 `kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?}`，`package` 是装上的插件的包，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value}`；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color}`，事项删掉时随之删除；只有加它的用户收到）、`reminder_handle`（这个用户在一个事项上处理提醒的记录 `{task, at, until?}`，事项完成或删掉时随之删除；只有这个用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, note?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它，`note` 是用户写的备注；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名、用户名的人（修改）。
 
-每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, plugin, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”，每天[检查插件的更新](design/plugins.md#安装和更新)是“自动更新”），`plugin` 是做这个改动的插件 ID，不是插件做的为空。
+每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, plugin, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”，每天[检查插件的更新](design/plugins.md#安装和更新)是“自动更新”），`plugin` 是做这个改动的插件 ID，不是插件做的为空。`hidden` 是 `effects` 里插件 `hidden` 的[文件夹](design/plugins.md#插件的文件夹)里那些变化的位置，没有就不带：App 照样用它们更新本机的副本给插件用，只是不提示。
 
 ## 错误
 

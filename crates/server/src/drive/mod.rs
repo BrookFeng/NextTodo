@@ -183,7 +183,7 @@ pub(crate) struct Maker {
 
 impl Maker {
     pub(crate) fn actor(&self) -> Actor<'_> {
-        Actor { user: &self.user, token_id: &self.token_id, via: self.via.as_deref() }
+        Actor { user: &self.user, token_id: &self.token_id, via: self.via.as_deref(), plugin: None }
     }
 }
 

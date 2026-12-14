@@ -6,15 +6,15 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
-    DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person,
-    Plugin, PluginBadge, PluginData, PluginId, Prefs, Release, Remind, ReminderHandle, Repeat, RepeatFrom, RepeatUnit, Role, Share,
-    SortKey, Tag, Task, TaskId, Time, Weekdays,
+    Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device,
+    DeviceId, DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText,
+    Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, Prefs, Release, Remind, ReminderHandle, Repeat, RepeatFrom,
+    RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 
-const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by";
+const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access";
 const JOB_COLUMNS: &str =
     "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
@@ -52,6 +52,10 @@ fn folder_row(r: &Row) -> rusqlite::Result<Folder> {
         sort_by: r.get(9)?,
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
+        plugin: match (r.get(10)?, r.get(11)?) {
+            (Some(id), Some(access)) => Some(PluginFolder { id, access }),
+            _ => None,
+        },
     })
 }
 
@@ -248,22 +252,50 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
 
 /// A folder and its owner.
 pub fn load_folder(c: &Connection, id: FolderId) -> rusqlite::Result<Option<(Folder, String)>> {
-    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(10)?)))
+    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(12)?)))
         .optional()
 }
 
 /// Whether another folder next to `f` already has its name.
 pub fn folder_name_taken(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<bool> {
     c.query_row(
-        "SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4)",
-        params![owner, f.parent_id, f.name, f.id],
+        "SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4
+             AND CASE WHEN access = 'hidden' THEN plugin ELSE '' END = ?5)",
+        params![owner, f.parent_id, f.name, f.id, f.plugin.as_ref().filter(|p| p.access == Access::Hidden).map_or("", |p| p.id.as_str())],
         |r| r.get(0),
     )
 }
 
 /// The names of `owner`'s folders at the root.
-pub fn root_folder_names(c: &Connection, owner: &str) -> rusqlite::Result<HashSet<String>> {
-    c.prepare("SELECT name FROM folders WHERE owner_id = ?1 AND parent_id IS NULL")?.query_map([owner], |r| r.get(0))?.collect()
+pub fn root_folder_names(c: &Connection, owner: &str) -> rusqlite::Result<HashSet<(String, String)>> {
+    c.prepare("SELECT CASE WHEN access = 'hidden' THEN plugin ELSE '' END, name FROM folders WHERE owner_id = ?1 AND parent_id IS NULL")?
+        .query_map([owner], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+}
+
+/// Whether `owner` has a plugin's hidden folder (docs/design/plugins.md#插件的文件夹).
+pub fn has_hidden_folders(c: &Connection, owner: &str) -> rusqlite::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND access = 'hidden')", [owner], |r| r.get(0))
+}
+
+/// The plugin's view-only or hidden folder `id` is, or is in: one at the root (docs/design/plugins.md#插件的文件夹).
+pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<PluginFolder>> {
+    c.query_row(
+        "WITH RECURSIVE up(id, parent_id, plugin, access) AS (
+             SELECT id, parent_id, plugin, access FROM folders WHERE id = ?1
+             UNION ALL SELECT f.id, f.parent_id, f.plugin, f.access FROM folders f JOIN up ON f.id = up.parent_id)
+         SELECT plugin, access FROM up WHERE parent_id IS NULL AND access IN ('view', 'hidden')",
+        [id],
+        |r| Ok(PluginFolder { id: r.get(0)?, access: r.get(1)? }),
+    )
+    .optional()
+}
+
+/// The folders plugin `plugin` made its own among `owner`'s.
+pub fn plugin_folders(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<Vec<FolderId>> {
+    c.prepare("SELECT id FROM folders WHERE owner_id = ?1 AND plugin = ?2 ORDER BY id")?
+        .query_map(params![owner, plugin], |r| r.get(0))?
+        .collect()
 }
 
 pub fn folder_id_taken(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
@@ -273,18 +305,45 @@ pub fn folder_id_taken(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
 pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<()> {
     // Its owner's, as is everything in it: one shared with others too.
     c.execute(
-        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![owner, f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by],
+        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![
+            owner,
+            f.id,
+            f.parent_id,
+            f.name,
+            f.sort_key,
+            f.created_at,
+            f.updated_at,
+            f.color,
+            f.icon,
+            f.description,
+            f.sort_by,
+            f.plugin.as_ref().map(|p| &p.id),
+            f.plugin.as_ref().map(|p| p.access)
+        ],
     )?;
     Ok(())
 }
 
 pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8, sort_by = ?9
+        "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8, sort_by = ?9,
+             plugin = ?10, access = ?11
          WHERE id = ?1",
-        params![f.id, f.parent_id, f.name, f.sort_key, f.updated_at, f.color, f.icon, f.description, f.sort_by],
+        params![
+            f.id,
+            f.parent_id,
+            f.name,
+            f.sort_key,
+            f.updated_at,
+            f.color,
+            f.icon,
+            f.description,
+            f.sort_by,
+            f.plugin.as_ref().map(|p| &p.id),
+            f.plugin.as_ref().map(|p| p.access)
+        ],
     )?;
     Ok(())
 }
@@ -301,7 +360,8 @@ pub fn subtree_folders(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Fol
     all(
         c,
         &format!(
-            "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by
+            "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by,
+                 f.plugin, f.access
              FROM folders f JOIN sub ON f.id = sub.id ORDER BY sub.depth DESC"
         ),
         [id],
@@ -867,9 +927,22 @@ pub fn data_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Resu
     )
 }
 
-/// Whether plugin `plugin` keeps anything, installed or removed with its data kept.
+/// Whether plugin `plugin` keeps anything, installed or removed with its data kept: data, or hidden
+/// folders (docs/design/plugins.md#插件的文件夹).
 pub fn has_plugin_data(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<bool> {
-    c.query_row("SELECT EXISTS (SELECT 1 FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2)", params![owner, plugin], |r| r.get(0))
+    c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2)
+             OR EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND plugin = ?2 AND access = 'hidden')",
+        params![owner, plugin],
+        |r| r.get(0),
+    )
+}
+
+/// The plugins that keep anything, as `has_plugin_data`, by ID.
+pub fn plugins_keeping(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginId>> {
+    c.prepare("SELECT plugin_id FROM plugin_data WHERE owner_id = ?1 UNION SELECT plugin FROM folders WHERE owner_id = ?1 AND access = 'hidden' ORDER BY 1")?
+        .query_map([owner], |r| r.get(0))?
+        .collect()
 }
 
 pub fn load_plugin_data(c: &Connection, owner: &str, plugin: &PluginId, key: &DataKey) -> rusqlite::Result<Option<PluginData>> {
@@ -1312,6 +1385,12 @@ pub fn known_by(c: &Connection, user: &str) -> rusqlite::Result<Vec<String>> {
 
 /// All a user can see, in id order: their own data, and the folders shared with them, which there
 /// have no parent.
+/// What the user and their agents see: the snapshot without plugins' hidden folders
+/// (docs/design/plugins.md#插件的文件夹). The devices get all of it, for the plugins.
+pub fn shown(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
+    Ok(snapshot(c, user)?.shown())
+}
+
 pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
     let shares: Vec<(FolderId, String)> = c
         .prepare_cached(
@@ -1341,7 +1420,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             c,
             &format!(
                 "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
-                     name, sort_key, created_at, updated_at, color, icon, description, sort_by
+                     name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access
                  FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
             ),
             [user],

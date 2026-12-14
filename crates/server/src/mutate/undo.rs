@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Repeat, Role,
-    Share, Tag, Task, TaskId, Updated,
+    Access, AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId,
+    PluginId, Repeat, Role, Share, Tag, Task, TaskId, Updated,
 };
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -65,6 +65,10 @@ fn restore_tags(cur: &[Tag], b: &[Tag], a: &[Tag]) -> Vec<Tag> {
 /// How often a task was done before a change and after it.
 type Counted = (Option<Completions>, Option<Completions>);
 
+/// A change as undoing reads it: its number, all it did, what the user was given of that when only some of
+/// it, its operations, and the plugin that made it.
+type Logged = (i64, String, Option<String>, String, Option<PluginId>, Option<String>);
+
 /// Whether a change that took how often a task was done from `before` to `after` is still the last
 /// that counts, as `later`, how changes since took it, have it: each since took back the one before
 /// it that still counted, or counted itself (docs/design/history.md).
@@ -98,6 +102,17 @@ fn was(j: AiJob, now: i64) -> AiJob {
 }
 
 impl Cx<'_> {
+    /// Folder `f` as it comes back into `owner`'s data: a plugin's, the plugin removed there since, as theirs,
+    /// as the removal left the plugin's others; but a hidden one, which no one else sees
+    /// (docs/design/plugins.md#插件的文件夹).
+    pub(super) fn unclaimed(&self, f: Folder, owner: &str) -> Result<Folder, ApiError> {
+        let gone = match &f.plugin {
+            Some(p) if p.access != Access::Hidden => store::load_plugin(self.c, owner, &p.id)?.is_none_or(|p| p.package.is_none()),
+            _ => false,
+        };
+        Ok(if gone { Folder { plugin: None, ..f } } else { f })
+    }
+
     /// How often task `id` was done, as each change since changed it, in order, up to this one so far:
     /// `rest`, what came after in the mutation numbered `seq`, then the mutations after it.
     fn completions_since(&self, seq: i64, id: TaskId, rest: &[Effect]) -> Result<Vec<Counted>, ApiError> {
@@ -126,26 +141,33 @@ impl Cx<'_> {
     /// AI jobs in it aside, with their attachments: those are each their owner's, who undoes their
     /// own. An attachment moved from a job to a task is, to everyone else, made there.
     pub(super) fn undo(&mut self, id: MutationId) -> Result<(), ApiError> {
-        let row: Option<(i64, String, Option<String>, String)> = self
+        let row: Option<Logged> = self
             .c
             .query_row(
-                "SELECT m.seq, m.effects, d.effects, m.ops FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
+                "SELECT m.seq, m.effects, d.effects, m.ops, m.plugin, m.hidden FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
                  WHERE m.id = ?1 AND m.effects IS NOT NULL",
                 params![id, self.user],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )
             .optional()?;
-        let Some((seq, all, own, ops)) = row else {
+        let Some((seq, all, own, ops, plugin, hidden)) = row else {
             return Err(ApiError::not_found(tr!("待撤销的改动不存在或已过期")));
         };
+        // A change not by a plugin went into plugins' view-only and hidden folders only as the rules have it:
+        // the deadlines prerequisites give, an import; so does undoing it (docs/design/plugins.md#插件的文件夹).
+        let unbarred = std::mem::replace(&mut self.unbarred, plugin.is_none());
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
         // deleting a tag changed in them is, and so is that undone again.
         let settings_only = serde_json::from_str::<Vec<serde_json::Value>>(&ops)?.iter().all(|o| o["op"] == "prefs.set");
-        let all: Vec<Effect> = serde_json::from_str(&all)?;
-        let seen: Vec<Effect> = match own {
-            Some(own) => serde_json::from_str(&own)?,
-            None => all.clone(),
+        let seen: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(&all))?;
+        // Undone by others than the plugin that made it, what went on in its hidden folders stays, as they see
+        // none of it (docs/design/plugins.md#插件的文件夹).
+        let unseen = if plugin.is_some() && plugin != self.plugin {
+            super::hidden_seen(&seen, own.map(|_| all.clone()), hidden)?
+        } else {
+            Vec::new()
         };
+        let all: Vec<Effect> = serde_json::from_str(&all)?;
         let owner = |c: &Change<Share>| match c {
             Change::Created(s) | Change::Deleted(s) | Change::Updated { before: s, .. } => s.owner.clone(),
         };
@@ -225,7 +247,7 @@ impl Cx<'_> {
         let edited: HashSet<_> = seen.windows(2).filter_map(|e| Effect::completion_edit(&e[0], &e[1]).map(|(r, _)| r.task_id)).collect();
         let mut skip = None;
         for (i, effect) in seen.iter().cloned().enumerate().rev() {
-            if skip == Some(i) {
+            if skip == Some(i) || unseen.contains(&i) {
                 continue;
             }
             match effect {
@@ -246,6 +268,7 @@ impl Cx<'_> {
                         let owner = self
                             .owner_in(f.parent_id)
                             .map_err(|_| ApiError::not_found(tr!("文件夹“{{name}}”原所在的文件夹已删除", name = f.name.as_str())))?;
+                        let f = self.unclaimed(f, &owner)?;
                         self.create_folder(Folder { updated_at: self.now, ..f }, &owner)?;
                     }
                 }
@@ -411,7 +434,7 @@ impl Cx<'_> {
                 // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
                 // handed to tidying (docs/ai.md#添加).
                 Effect::AiJob(Change::Updated { before, after })
-                    if after.state == JobState::Failed && (before.to_tidy || after.to_tidy) =>
+                    if after.state == JobState::Failed && (before.to_tidy || after.to_tidy) && before.folder_id == after.folder_id =>
                 {
                     match store::load_job(self.c, self.user, after.id)? {
                         Some(cur) if AiJob { updated_at: after.updated_at, ..cur.clone() } == *after => {
@@ -477,10 +500,10 @@ impl Cx<'_> {
             }
         }
         self.numbers.clear();
+        self.unbarred = unbarred;
         Ok(())
     }
 
-    /// Job `j` back as it was, gone since, in its folder if that is still there.
     fn job_back(&mut self, j: AiJob) -> Result<(), ApiError> {
         if let Some(f) = j.folder_id
             && self.visible_folder(f)?.is_none()

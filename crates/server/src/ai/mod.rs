@@ -57,7 +57,7 @@ fn check_completion_mark(done: &Option<CompletionMark>) -> Result<(), ApiError> 
 
 /// Who the changes made for jobs are by.
 fn actor(owner: &str) -> Actor<'_> {
-    Actor { user: owner, token_id: "", via: Some(ACTOR) }
+    Actor { user: owner, token_id: "", via: Some(ACTOR), plugin: None }
 }
 
 fn maker(owner: &str) -> Maker {
@@ -360,7 +360,7 @@ async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, make: S
             let tx = c.transaction()?;
             let actor = actor(&owner);
             let Some((ops, done)) = make(&tx, &actor, now)? else { return Ok(false) };
-            let recorded = mutate::record(&tx, &actor, MutationId(Uuid::now_v7()), &ops, None, &done, now)?;
+            let recorded = mutate::record(&tx, &actor, MutationId(Uuid::now_v7()), &ops, &done, now)?;
             tx.commit()?;
             hub.notify(&recorded.to);
             Ok(true)
@@ -428,7 +428,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
         .db
         .call(move |c| {
             let Some(j) = store::load_job(c, &owner, job)?.filter(|j| j.state == JobState::Running) else { return Ok(None) };
-            let snap = store::snapshot(c, &owner)?;
+            let snap = store::shown(c, &owner)?;
             // Organizing reads no task's status, for which the board needs the user's day.
             let board = Board::new(&snap, Now::utc(j.created_at), &owner);
             let notes = notes_along(&board, &store::ai_notes(c, &owner)?, j.folder_id);
@@ -567,7 +567,7 @@ fn added(
 ) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
     let owner = actor.user;
     let Some(j) = store::load_job(c, owner, job)?.filter(|j| j.state == JobState::Running) else { return Ok(None) };
-    let snap = store::snapshot(c, owner)?;
+    let snap = store::shown(c, owner)?;
     let local = asked(&j);
     let mut ops = Vec::new();
     if !answer.tasks.is_empty() {

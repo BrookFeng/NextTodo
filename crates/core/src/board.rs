@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, PluginBadge,
-    PluginData, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
+    Access, AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin,
+    PluginBadge, PluginData, PluginId, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -52,6 +52,33 @@ pub struct Snapshot {
     /// before it kept them.
     #[serde(default)]
     pub reminder_handles: Vec<ReminderHandle>,
+}
+
+impl Snapshot {
+    /// What the user and their agents see of it: without plugins' hidden folders and all in them
+    /// (docs/design/plugins.md#插件的文件夹).
+    pub fn shown(mut self) -> Self {
+        let mut hidden: HashSet<FolderId> = HashSet::new();
+        let mut found: Vec<FolderId> =
+            self.folders.iter().filter(|f| f.plugin.as_ref().is_some_and(|p| p.access == Access::Hidden)).map(|f| f.id).collect();
+        while let Some(id) = found.pop() {
+            if hidden.insert(id) {
+                found.extend(self.folders.iter().filter(|f| f.parent_id == Some(id)).map(|f| f.id));
+            }
+        }
+        if hidden.is_empty() {
+            return self;
+        }
+        self.folders.retain(|f| !hidden.contains(&f.id));
+        let gone: HashSet<TaskId> = self.tasks.iter().filter(|t| t.folder_id.is_some_and(|f| hidden.contains(&f))).map(|t| t.id).collect();
+        self.tasks.retain(|t| !gone.contains(&t.id));
+        self.dependencies.retain(|d| !gone.contains(&d.before) && !gone.contains(&d.after));
+        self.completions.retain(|c| !gone.contains(&c.task_id));
+        self.attachments.retain(|a| !matches!(a.holder, Holder::Task(t) if gone.contains(&t)));
+        self.plugin_badges.retain(|b| !gone.contains(&b.task));
+        self.reminder_handles.retain(|h| !gone.contains(&h.task));
+        self
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +163,8 @@ pub struct Board<'a> {
     people: HashMap<&'a str, &'a Person>,
     /// The share each folder in a shared folder is in, the shared folder itself too.
     shared: HashMap<FolderId, &'a Share>,
+    /// The plugin each folder in a plugin's view-only folder is that of, that folder itself too.
+    viewed: HashMap<FolderId, &'a PluginId>,
     /// The folders others share with the user, by who shares them and name.
     foreign: Vec<&'a Folder>,
     before: HashMap<TaskId, Vec<TaskId>>,
@@ -175,15 +204,25 @@ impl<'a> Board<'a> {
         foreign.sort_by(|a, b| (username(a), &a.name, a.id).cmp(&(username(b), &b.name, b.id)));
         let mut rank = HashMap::new();
         let mut shared = HashMap::new();
-        let mut stack: Vec<(Option<FolderId>, Option<&Share>)> = foreign.iter().rev().map(|f| (Some(f.id), None)).collect();
-        stack.push((None, None));
-        while let Some((f, within)) = stack.pop() {
+        let mut viewed = HashMap::new();
+        let folder: HashMap<FolderId, &Folder> = s.folders.iter().map(|f| (f.id, f)).collect();
+        let mut stack: Vec<(Option<FolderId>, Option<&Share>, Option<&PluginId>)> =
+            foreign.iter().rev().map(|f| (Some(f.id), None, None)).collect();
+        stack.push((None, None, None));
+        while let Some((f, within, by)) = stack.pop() {
             rank.insert(f, rank.len());
             let within = f.and_then(|id| shares.get(&id).copied()).or(within);
+            let by = match f.and_then(|id| folder[&id].plugin.as_ref()) {
+                Some(p) => (p.access == Access::View).then_some(&p.id),
+                None => by,
+            };
             if let (Some(id), Some(sh)) = (f, within) {
                 shared.insert(id, sh);
             }
-            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within)));
+            if let (Some(id), Some(p)) = (f, by) {
+                viewed.insert(id, p);
+            }
+            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within, by)));
         }
         let mut contents: HashMap<Option<FolderId>, Vec<&Task>> = HashMap::new();
         for t in &s.tasks {
@@ -212,9 +251,10 @@ impl<'a> Board<'a> {
             me,
             tasks: s.tasks.iter().map(|t| (t.id, t)).collect(),
             numbers,
-            folders: s.folders.iter().map(|f| (f.id, f)).collect(),
+            folders: folder,
             people,
             shared,
+            viewed,
             foreign,
             before,
             after,
@@ -313,13 +353,24 @@ impl<'a> Board<'a> {
     /// Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
     /// nobody.
     pub fn mine(&self, t: &Task) -> bool {
-        self.share(t.folder_id).is_none_or(|s| s.edits(self.me) && (t.assignees.is_empty() || t.assignees.iter().any(|a| a == self.me)))
+        self.viewed(t.folder_id).is_none()
+            && self
+                .share(t.folder_id)
+                .is_none_or(|s| s.edits(self.me) && (t.assignees.is_empty() || t.assignees.iter().any(|a| a == self.me)))
     }
 
-    /// Whether it is on the user's calendars: theirs to do, or in a shared folder whose others' tasks
-    /// they have not taken off them (docs/design/sharing.md).
+    /// Whether it is on the user's calendars: theirs to do, in a shared folder whose others' tasks they
+    /// have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder.
     pub fn on_calendar(&self, t: &Task) -> bool {
-        self.mine(t) || self.share(t.folder_id).is_some_and(|s| !self.only_mine.contains(&s.folder_id))
+        self.mine(t)
+            || self.share(t.folder_id).is_some_and(|s| !self.only_mine.contains(&s.folder_id))
+            || self.viewed(t.folder_id).is_some()
+    }
+
+    /// The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
+    /// (docs/design/plugins.md#插件的文件夹).
+    pub fn viewed(&self, f: Option<FolderId>) -> Option<&'a PluginId> {
+        self.viewed.get(&f?).copied()
     }
 
     /// The folders others share with the user.

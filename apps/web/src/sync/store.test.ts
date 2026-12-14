@@ -1,6 +1,8 @@
 import { v7 as uuidv7 } from "uuid";
 import { expect, onTestFinished, test, vi } from "vitest";
+import type { Effect } from "../api/types/Effect";
 import type { ErrorBody } from "../api/types/ErrorBody";
+import type { Folder } from "../api/types/Folder";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Mutation } from "../api/types/Mutation";
 import type { Task } from "../api/types/Task";
@@ -137,6 +139,27 @@ test("changes from elsewhere merge under the ones still queued", () => {
   expect(arrived.flat().map((e) => e.actor)).toEqual(["Claude Code"]);
 });
 
+test("what went on in plugins' hidden folders is told of only to the plugins", () => {
+  const { store, arrived } = setup();
+  const added = (n: number) => ({ kind: "task" as const, before: null, after: task(n, `第 ${n} 项`) });
+  const entry = (seq: number, effects: Effect[], hidden: number[]) => ({ seq, id: id(50 + seq), user: ME, actor: null, effects, hidden, plugin: "file/habits", created_at: 0 });
+  store.receive([entry(1, [added(1)], [0]), entry(2, [added(2), added(3)], [0])], 2);
+  expect(arrived.flat().map((e) => e.effects)).toEqual([[added(3)]]);
+  expect(store.getView().all.tasks.map((t) => t.id)).toEqual([id(1), id(2), id(3)]);
+});
+
+test("undoing a plugin's change waiting to be sent breaks nothing once what it changed is deleted elsewhere", () => {
+  const { store } = setup();
+  const f: Folder = { id: id(9), parent_id: null, name: "书单", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 };
+  const t = task(1, "读书", { folder_id: f.id });
+  const renamed = { ...t, title: "读书笔记" };
+  const entry = (seq: number, effects: Effect[], plugin: string | null): LogEntry => ({ seq, id: id(50 + seq), user: ME, actor: null, effects, plugin, created_at: 0 });
+  store.receive([entry(1, [{ kind: "folder", before: null, after: f }, { kind: "task", before: null, after: t }], null), entry(2, [{ kind: "task", before: t, after: renamed }], "file/habits")], 2);
+  store.commit([{ op: "undo", mutation: id(52) }]);
+  store.receive([entry(3, [{ kind: "task", before: renamed, after: null }, { kind: "folder", before: f, after: null }], null)], 3);
+  expect([store.getView().all.tasks, store.getView().stuck.size]).toEqual([[], 0]);
+});
+
 test("a rejected change leaves the view and is reported", async () => {
   const { store, sent, rejected, titles } = setup();
   store.commit([{ op: "task.create", id: id(1), title: "一", sort_key: "a1" }]);
@@ -206,17 +229,17 @@ test("the last time a repeating task was done is found among the changes, also a
   const { id: second } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-11" }]);
   store.commit([{ op: "task.update", id: id(1), title: "背单词 30 个" }]);
   const count = () => store.getView().board.task(id(1))!.completions?.count;
-  expect([count(), store.completedAt(id(1), 2)]).toEqual([2, second]);
+  expect([count(), store.completedAt(id(1))]).toEqual([2, second]);
 
   const { id: undone } = store.commit([{ op: "undo", mutation: second }]);
-  expect([count(), store.completedAt(id(1), 1)]).toEqual([1, id(70)]);
+  expect([count(), store.completedAt(id(1))]).toEqual([1, id(70)]);
   // Undoing the undo is the last time again.
   const { id: redone } = store.commit([{ op: "undo", mutation: undone }]);
-  expect([count(), store.completedAt(id(1), 2)]).toEqual([2, redone]);
+  expect([count(), store.completedAt(id(1))]).toEqual([2, redone]);
   // Brought back after being deleted, it was not done one more time.
   const { id: deleted } = store.commit([{ op: "task.delete", id: id(1) }]);
   store.commit([{ op: "undo", mutation: deleted }]);
-  expect(store.completedAt(id(1), 2)).toBe(redone);
+  expect(store.completedAt(id(1))).toBe(redone);
 });
 
 test("a time done is not taken back once the task was done again since", () => {
@@ -265,6 +288,15 @@ test("a change that did a task twice is undone whole", () => {
   expect([t.completions, t.due?.date]).toEqual([undefined, "2026-11-10"]);
 });
 
+test("the last time is offered to undo though doing it cleared how its reminder was handled", () => {
+  const due = { date: "2026-11-20", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  store.commit([{ op: "reminder.handle", task: id(1), at: 1000, until: 2000 }]);
+  const { id: done } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-20" }]);
+  expect(store.completedAt(id(1))).toBe(done);
+});
+
+
 test("the last time is not offered to undo when made and done in one change", () => {
   const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
   const { store } = setup();
@@ -272,7 +304,7 @@ test("the last time is not offered to undo when made and done in one change", ()
     { op: "task.create", id: id(1), title: "背单词", sort_key: "a1", due },
     { op: "task.update", id: id(1), done: true, today: "2026-11-10" },
   ]);
-  expect([store.getView().board.task(id(1))!.completions?.count, store.completedAt(id(1), 1)]).toEqual([1, undefined]);
+  expect([store.getView().board.task(id(1))!.completions?.count, store.completedAt(id(1))]).toEqual([1, undefined]);
 });
 
 test("the last time is not offered to undo when done together with other tasks", () => {
@@ -282,7 +314,7 @@ test("the last time is not offered to undo when done together with other tasks",
   store.commit([1, 2].map((n) => ({ op: "task.update" as const, id: id(n), done: true, today: "2026-11-10" })));
   // Undoing both would take back the run done since as well.
   store.commit([{ op: "task.update", id: id(2), done: true, today: "2026-11-11" }]);
-  expect(store.completedAt(id(1), 1)).toBeUndefined();
+  expect(store.completedAt(id(1))).toBeUndefined();
 });
 
 test("a refused change is not queued", () => {
@@ -354,6 +386,19 @@ test("a task becomes ready as its start comes, the view moving on then and not b
   expect([status(), moved]).toEqual(["waiting", 2]);
 });
 
+test("the view moves on as a task in a plugin's hidden folder starts, for the plugin to see", () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 12, 19, 59, 30) });
+  onTestFinished(() => void vi.useRealTimers());
+  const saved = Store.empty();
+  const habits = { id: id(1), parent_id: null, name: "习惯", sort_key: "a1", color: null, icon: null, description: "", created_at: 0, updated_at: 0 };
+  saved.base.folders = [{ ...habits, plugin: { id: "file/habits", access: "hidden" } }];
+  saved.base.tasks = [task(1, "抢票", { folder_id: id(1), start: "2026-11-12", start_time: "20:00" })];
+  const { store } = setup(saved);
+  vi.setSystemTime(new Date(2026, 10, 12, 20, 0, 5));
+  store.tick();
+  expect(store.getView().board.now.time).toBe("20:00");
+});
+
 test("a change adding attachments goes once its files are uploaded, and those after it once the server has it", async () => {
   const { store, sent, uploaded, awaited } = setup();
   store.connected();
@@ -387,12 +432,69 @@ test("a change adding attachments goes once its files are uploaded, and those af
 });
 
 test("the last time of a repeat is what made the task done until it is reopened and done again", () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 10, 9) });
+  onTestFinished(() => void vi.useRealTimers());
   const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
   const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
   const { id: last } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
-  expect([store.completedAt(id(1), 1), store.doneBy(id(1))]).toEqual([last, last]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, last]);
   store.commit([{ op: "task.update", id: id(1), done: false }]);
+  vi.setSystemTime(new Date(2026, 10, 10, 10));
   const { id: again } = store.commit([{ op: "task.update", id: id(1), done: true }]);
   // Done again as it is now, the last time is no longer why.
-  expect([store.completedAt(id(1), 1), store.doneBy(id(1))]).toEqual([last, again]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, again]);
+});
+
+test("the last time of a repeat is what made the task done again once doing it again and reopening it are undone", () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 10, 9) });
+  onTestFinished(() => void vi.useRealTimers());
+  const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  const { id: last } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
+  const { id: reopened } = store.commit([{ op: "task.update", id: id(1), done: false }]);
+  vi.setSystemTime(new Date(2026, 10, 10, 10));
+  const { id: again } = store.commit([{ op: "task.update", id: id(1), done: true }]);
+  store.commit([{ op: "undo", mutation: again }]);
+  store.commit([{ op: "undo", mutation: reopened }]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, last]);
+});
+
+test("the last time of a repeat stays what made the task done as the time it was done is changed", () => {
+  const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  const { id: last } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
+  const at = store.getView().board.task(id(1))!.done_at!;
+  store.commit([{ op: "task.update", id: id(1), done_at: at - 60_000 }]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, last]);
+});
+
+test("the last time of a repeat a plugin did is what made the task done, what it did in its hidden folders aside", () => {
+  const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
+  const habits: Folder = { id: id(9), parent_id: null, name: "习惯", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0, plugin: { id: "file/habits", access: "hidden" } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [habits], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  const { id: last } = store.commit([
+    { op: "task.update", id: id(1), done: true, today: "2026-11-10" },
+    { op: "folder.create", id: id(8), name: "统计", parent_id: habits.id },
+  ], "file/habits");
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, last]);
+});
+
+test("the last time of a repeat is the undo that did it again, its time changed before it was undone", () => {
+  const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  const { id: last } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
+  const at = store.getView().board.task(id(1))!.done_at!;
+  store.commit([{ op: "task.update", id: id(1), done_at: at - 60_000 }]);
+  const { id: undone } = store.commit([{ op: "undo", mutation: last }]);
+  const { id: again } = store.commit([{ op: "undo", mutation: undone }]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([again, again]);
+});
+
+test("the last time of a repeat is what made the task done again once reopening it is undone", () => {
+  const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const, until: "2026-11-10" } };
+  const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] } });
+  const { id: last } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
+  const { id: reopened } = store.commit([{ op: "task.update", id: id(1), done: false }]);
+  store.commit([{ op: "undo", mutation: reopened }]);
+  expect([store.completedAt(id(1)), store.doneBy(id(1))]).toEqual([last, last]);
 });

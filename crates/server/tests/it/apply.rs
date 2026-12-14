@@ -16,7 +16,12 @@ struct Case {
     name: String,
     me: Option<String>,
     #[serde(default)]
-    folders: Vec<(String, Option<String>)>,
+    folders: Vec<GivenFolder>,
+    /// Whether the plugin makes the changes, `prior` and `ops`.
+    #[serde(default)]
+    by_plugin: bool,
+    /// Who installed the plugin: the user the case is about, when it has the plugin's folders or changes.
+    installed: Option<Vec<String>>,
     #[serde(default)]
     shares: Vec<GivenShare>,
     #[serde(default)]
@@ -45,7 +50,17 @@ struct Batch {
     id: String,
     ops: Vec<Value>,
     today: Option<String>,
+    /// Whether the plugin makes it, as all changes are when the case says so.
+    #[serde(default)]
+    by_plugin: bool,
 }
+
+/// Folder, parent, and what others can do in it when it is the plugin's own.
+#[derive(Deserialize)]
+struct GivenFolder(String, Option<String>, #[serde(default)] Option<String>);
+
+/// The plugin the cases' own folders and changes are of, installed from a file.
+const PLUGIN: &str = "file/pomodoro";
 
 /// Task, folder, assignees, tags.
 #[derive(Deserialize)]
@@ -62,6 +77,8 @@ const USERS: [&str; 4] = ["assign", "unassign", "assignees", "user_id"];
 /// The test server with Alice, Bob and Carol, and the ids names stand for.
 struct World {
     t: TestApp,
+    /// Whether the changes submitted are the plugin's.
+    plugin: bool,
     secrets: HashMap<String, String>,
     ids: HashMap<String, String>,
     names: HashMap<String, String>,
@@ -71,7 +88,7 @@ impl World {
     async fn new() -> Self {
         let t = TestApp::new();
         let alice = t.admin().await;
-        let mut w = World { secrets: HashMap::new(), ids: HashMap::new(), names: HashMap::new(), t };
+        let mut w = World { plugin: false, secrets: HashMap::new(), ids: HashMap::new(), names: HashMap::new(), t };
         for name in ["bob", "carol"] {
             let secret = w.t.user(&alice, name).await;
             w.secrets.insert(name.into(), secret);
@@ -131,6 +148,9 @@ impl World {
         if let Some(today) = today {
             m["today"] = today.into();
         }
+        if self.plugin {
+            m["plugin"] = PLUGIN.into();
+        }
         let r = self.t.call("POST", "/mutations", Some(&self.secrets[by]), Some(m)).await;
         (r.status, r.body)
     }
@@ -184,6 +204,13 @@ impl World {
             by("attachments", &|a| self.name(if a["task_id"].is_null() { &a["job_id"] } else { &a["task_id"] })),
         );
         seen.insert("jobs".into(), by("ai_jobs", &|j| j["state"].clone()));
+        seen.insert("job_folders".into(), by("ai_jobs", &|j| self.name(&j["folder_id"])));
+        let access: Map<String, Value> = all("folders")
+            .iter()
+            .filter(|f| !f["plugin"].is_null())
+            .map(|f| (self.names[f["id"].as_str().unwrap()].clone(), f["plugin"]["access"].clone()))
+            .collect();
+        seen.insert("access".into(), access.into());
         let due: Map<String, Value> = all("tasks")
             .iter()
             .filter(|t| !t["due"].is_null())
@@ -255,7 +282,26 @@ impl World {
 /// in, otherwise the user the case is about.
 async fn give(w: &mut World, c: &Case, me: &str) {
     let shared: HashMap<&str, &str> = c.shares.iter().map(|GivenShare(f, owner, ..)| (f.as_str(), owner.as_str())).collect();
-    let parents: HashMap<&str, Option<&str>> = c.folders.iter().map(|(f, p)| (f.as_str(), p.as_deref())).collect();
+    let parents: HashMap<&str, Option<&str>> = c.folders.iter().map(|GivenFolder(f, p, _)| (f.as_str(), p.as_deref())).collect();
+    let access: HashMap<&str, &str> = c.folders.iter().filter_map(|GivenFolder(f, _, a)| Some((f.as_str(), a.as_deref()?))).collect();
+    // What is in the plugin's folders others can't change, the plugin makes.
+    let plugins = |folder: Option<&str>| {
+        let mut cur = folder;
+        while let Some(f) = cur {
+            if let Some(a) = access.get(f) {
+                return *a != "edit";
+            }
+            cur = parents[f];
+        }
+        false
+    };
+    if !access.is_empty() || c.by_plugin {
+        for user in c.installed.clone().unwrap_or_else(|| vec![me.to_owned()]) {
+            let (status, checked) = crate::plugins::check(&w.t, &w.secrets[user.as_str()], &crate::plugins::package("1.0.0")).await;
+            assert_eq!(status, StatusCode::OK, "{checked}");
+            assert_eq!(w.t.mutate(&w.secrets[user.as_str()], json!([crate::plugins::install(&checked)])).await.status, StatusCode::OK);
+        }
+    }
     let owner = |folder: Option<&str>| {
         let mut cur = folder;
         while let Some(f) = cur {
@@ -266,9 +312,11 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         }
         me.to_owned()
     };
-    for (f, parent) in &c.folders {
-        w.given(&owner(Some(f)), vec![json!({ "op": "folder.create", "id": f, "name": f, "parent_id": parent })]).await;
+    for GivenFolder(f, parent, access) in &c.folders {
+        w.plugin = access.is_some() || plugins(parent.as_deref());
+        w.given(&owner(Some(f)), vec![json!({ "op": "folder.create", "id": f, "name": f, "parent_id": parent, "access": access })]).await;
     }
+    w.plugin = false;
     for GivenShare(f, by, members, viewers) in &c.shares {
         let added = members.iter().map(|m| json!({ "op": "share.add", "folder_id": f, "username": m }));
         let ops =
@@ -276,17 +324,23 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.given(by, ops).await;
     }
     let mut task_owner = HashMap::new();
+    let mut task_folder = HashMap::new();
     // In the order given, as the web app's side has them.
     let mut key = None;
     for GivenTask(task, folder, assignees, tags) in &c.tasks {
         let by = owner(folder.as_deref());
         key = Some(SortKey::after(key.as_ref()));
         let op = json!({ "op": "task.create", "id": task, "title": task, "folder_id": folder, "sort_key": key, "assignees": assignees, "tags": tags });
+        w.plugin = plugins(folder.as_deref());
         w.given(&by, vec![op]).await;
+        w.plugin = false;
         task_owner.insert(task.as_str(), by);
+        task_folder.insert(task.as_str(), folder.as_deref());
     }
     for (before, after) in &c.deps {
+        w.plugin = plugins(task_folder[before.as_str()]) || plugins(task_folder[after.as_str()]);
         w.given(&task_owner[before.as_str()].clone(), vec![json!({ "op": "dep.add", "before": before, "after": after })]).await;
+        w.plugin = false;
     }
     for (job, folder, _) in &c.jobs {
         let op = json!({ "op": "ai_job.create", "id": job, "text": "整理", "local_time": "2026-11-23 10:00 星期一", "folder_id": folder });
@@ -312,7 +366,7 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.t.state
             .db
             .call(move |c| {
-                let actor = Actor { user: &user, token_id: "", via: Some("AI 整理") };
+                let actor = Actor { user: &user, token_id: "", via: Some("AI 整理"), plugin: None };
                 for (from, to) in steps {
                     let error = (to == JobState::Failed).then(|| "模型接口出错".to_owned());
                     mutate::set_job_state(c, &actor, id, from, to, error, now)?;
@@ -332,10 +386,12 @@ async fn changes_go_as_the_fixtures_say() {
         let me = c.me.clone().unwrap_or_else(|| "alice".into());
         give(&mut w, &c, &me).await;
         for batch in c.prior {
+            w.plugin = c.by_plugin || batch.by_plugin;
             let mutation = w.id(&batch.id);
             let (status, body) = w.submit(&me, mutation, &batch.ops, batch.today.as_deref()).await;
             assert_eq!(status, StatusCode::OK, "{name}, {id}: {body}", name = c.name, id = batch.id);
         }
+        w.plugin = c.by_plugin;
         let before = w.t.snapshot(&w.secrets[&me]).await;
         let (status, body) = w.mutate(&me, &c.ops, c.today.as_deref()).await;
         let wanted = match (c.error, c.expect) {

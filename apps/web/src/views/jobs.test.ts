@@ -31,7 +31,7 @@ test.each([
   const local = { today: "2026-11-05" };
   const board = new Board(snapshot, local, me);
   const data = fromSnapshot(snapshot);
-  apply(data, originalTaskOps(job, board, taskId).ops, { me, now: 0, local, effectsOf: () => undefined, effectsAfter: () => [] });
+  apply(data, originalTaskOps(job, board, taskId).ops, { me, now: 0, local, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null });
   const after = toSnapshot(data);
   expect(after.tasks.map((task) => ({ title: task.title, due: task.due }))).toEqual([{ title: job.text, due }]);
   expect(after.ai_jobs).toEqual([]);

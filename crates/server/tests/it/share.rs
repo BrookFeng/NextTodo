@@ -286,6 +286,30 @@ async fn members_leave_or_are_removed_with_what_they_had_there() {
 }
 
 #[tokio::test]
+async fn moving_the_folder_around_a_shared_one_leaves_the_members_jobs_in_it() {
+    let s = shared().await;
+    let t = &s.t;
+    let (home, life) = (id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": home, "name": "家" },
+        { "op": "folder.create", "id": life, "name": "生活" },
+        { "op": "folder.update", "id": s.home, "parent_id": home },
+    ]);
+    assert_eq!(t.mutate(&s.alice, made).await.status, StatusCode::OK);
+    let local_time = "2026-11-07 10:00 星期六";
+    let jobs = json!([
+        { "op": "ai_job.create", "id": id(), "text": "买插座", "local_time": local_time, "folder_id": s.home },
+        { "op": "ai_job.create", "id": id(), "kind": "tidy", "text": "整理一下", "local_time": local_time, "folder_id": s.home },
+    ]);
+    assert_eq!(t.mutate(&s.bob, jobs).await.status, StatusCode::OK);
+    let r = t.mutate(&s.alice, json!([{ "op": "folder.update", "id": home, "parent_id": life }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let bobs = t.snapshot(&s.bob).await;
+    let folders: Vec<&Value> = bobs["ai_jobs"].as_array().unwrap().iter().map(|j| &j["folder_id"]).collect();
+    assert_eq!(folders, [&json!(s.home), &json!(s.home)]);
+}
+
+#[tokio::test]
 async fn members_who_can_only_view_change_nothing_till_they_can_edit_again() {
     let s = shared().await;
     let t = &s.t;

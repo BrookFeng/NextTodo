@@ -16,8 +16,8 @@ import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { TaskId } from "../api/types/TaskId";
-import { type Base, type Data, Rejected, apply, copy, fromSnapshot, localOf, replay, toSnapshot } from "../domain/apply";
-import { Board, before, cmp, nowOf } from "../domain/board";
+import { type Base, type Data, Rejected, apply, copy, countChanges, fromSnapshot, hiddenIn, localOf, replay, same, stillCounting, toSnapshot } from "../domain/apply";
+import { Board, before, cmp, nowOf, shown } from "../domain/board";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
 export interface Pending {
@@ -30,8 +30,9 @@ export interface Saved {
   seq: number;
   base: Base;
   outbox: Pending[];
-  /** Recent changes by mutation, oldest first, for undoing them here before the server has. */
-  log: [MutationId, Effect[]][];
+  /** Recent changes by mutation, oldest first, for undoing them here before the server has: what each did, the
+   * plugin that made it, if one did, and where in what it did what went on in plugins' hidden folders is. */
+  log: [MutationId, Effect[], PluginId | null, number[]][];
 }
 
 /** What the server confirmed, as this copy has it: what is saved but the outbox, which is saved by
@@ -39,7 +40,10 @@ export interface Saved {
 export type Copy = Omit<Saved, "outbox">;
 
 export interface View {
+  /** What the user sees: without plugins' hidden folders (docs/design/plugins.md#插件的文件夹). */
   board: Board;
+  /** All of it, those folders too: for the plugins. */
+  all: Base;
   /** Changes in the outbox that cannot be applied here; they wait for the server's verdict. */
   stuck: Set<MutationId>;
   /** How many changes the server has not confirmed yet. */
@@ -74,9 +78,11 @@ export class Store {
   private readonly base: Data;
   private seq: number;
   private outbox: Pending[];
-  private readonly log: Map<MutationId, Effect[]>;
+  private readonly log: Map<MutationId, { effects: Effect[]; plugin: PluginId | null; hidden: number[] }>;
   /** Effects of the outbox changes, as last applied. */
   private local = new Map<MutationId, Effect[]>();
+  /** Where in what each change made here by a plugin did what went on in plugins' hidden folders is. */
+  private localHidden = new Map<MutationId, number[]>();
   /** Changes made here that are not saved yet, and so not sent. */
   private readonly saving = new Set<MutationId>();
   /** Changes handed to `send` since the connection last caught up. */
@@ -98,7 +104,7 @@ export class Store {
     this.base = fromSnapshot(saved.base);
     this.seq = saved.seq;
     this.outbox = saved.outbox;
-    this.log = new Map(saved.log);
+    this.log = new Map(saved.log.map(([id, effects, plugin, hidden]) => [id, { effects, plugin, hidden }]));
     this.recompute();
   }
 
@@ -126,10 +132,10 @@ export class Store {
    * turned back past one; and on a new day (docs/design/dates.md#开始时间). */
   tick = () => {
     const now = nowOf(new Date());
-    const { board } = this.view;
+    const { board, all } = this.view;
     // By the user's day and time, not the moment: a start comes or goes again also as the clock or the
-    // time zone is turned back.
-    const crossed = board.snapshot.tasks.some(
+    // time zone is turned back. Of plugins' hidden folders too, which plugins see the states of.
+    const crossed = all.tasks.some(
       (t) => t.done_at === null && t.start !== null && before(board.now, t.start, t.start_time) !== before(now, t.start, t.start_time),
     );
     if (!crossed && now.today === board.now.today) return;
@@ -222,21 +228,48 @@ export class Store {
    * takes back the last time a repeating task was done (docs/ui/dialogs.md). Only a change of
    * that task alone: undoing one of several, done together, would take back what was done to the
    * others since, too. */
-  completedAt(task: TaskId, count: number): MutationId | undefined {
-    const changes = [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)].reverse();
+  completedAt(task: TaskId): MutationId | undefined {
     // A change stuck in the outbox has no effects here yet.
-    const id = changes.find((id) =>
-      this.effectsOf(id)?.some((e) => e.kind === "task" && e.before && e.after?.id === task && e.after.completions?.count === count && (e.before.completions?.count ?? 0) === count - 1),
+    const changes = [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)].flatMap((id) =>
+      countChanges(this.effectsOf(id) ?? [], task).map((c) => ({ id, c })),
     );
-    // Nor one that made it too, undoing which deletes it, or changed others than it and its records.
-    const its = (e: Effect) => (e.kind === "task" && e.before && e.after?.id === task) || (e.kind === "completion" && (e.before ?? e.after)!.task_id === task);
-    return id && this.effectsOf(id)!.every(its) ? id : undefined;
+    const last = stillCounting(changes.map(({ c }) => c)).at(-1);
+    if (last === undefined) return;
+    const { id, c: [was, now] } = changes[last];
+    // The last that still counts, as the server checks it: not one taking a time back, nor one that made the
+    // task too, undoing which deletes it, or changed others than it, its records and how a reminder of it was
+    // handled, which doing it cleared.
+    const its = (e: Effect) =>
+      (e.kind === "task" && e.before && e.after?.id === task) ||
+      (e.kind === "completion" && (e.before ?? e.after)!.task_id === task) ||
+      (e.kind === "reminder_handle" && (e.before ?? e.after)!.task === task);
+    const done = (now?.count ?? 0) > (was?.count ?? 0) && same(now, this.data.tasks.get(task)?.completions);
+    // What undoing it leaves, in a plugin's hidden folders, is no other change.
+    const left = this.pluginOf(id)?.hidden ?? [];
+    return done && this.effectsOf(id)!.every((e, i) => left.includes(i) || its(e)) ? id : undefined;
   }
 
-  /** The latest change this copy knows of that marked a task done. */
+  /** The change this copy knows of that marked a task done as it is now, the last of its being done and reopened
+   * that still counts: undoing reopening it takes that back, as undoing the last time it was done takes that
+   * back, told apart by how often it was done changing with it; changing when it was done changes it with the
+   * one that marked it done then. */
   doneBy(task: TaskId): MutationId | undefined {
-    const changes = [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)].reverse();
-    return changes.find((id) => this.effectsOf(id)?.some((e) => e.kind === "task" && e.after?.id === task && e.before?.done_at === null && e.after.done_at !== null));
+    const turns: { id: MutationId; was: number | null; now: number | null; counted: boolean }[] = [];
+    for (const id of [...this.log.keys(), ...this.outbox.map((p) => p.mutation.id)]) {
+      for (const e of this.effectsOf(id) ?? []) {
+        if (e.kind !== "task" || !e.before || e.after?.id !== task) continue;
+        const [was, now, counted] = [e.before.done_at, e.after.done_at, !same(e.before.completions, e.after.completions)];
+        const top = turns.at(-1);
+        if (was !== null && now !== null) {
+          if (top?.now === was) top.now = now;
+        } else if (was !== now) {
+          if (top && top.was === now && top.now === was && top.counted === counted) turns.pop();
+          else turns.push({ id, was, now, counted });
+        }
+      }
+    }
+    const top = turns.at(-1);
+    return top?.was === null ? top.id : undefined;
   }
 
   /** The change still to be confirmed that made attachment `id` as it is, adding it, bringing it back or
@@ -248,7 +281,15 @@ export class Store {
   }
 
   /** What a change did, as far as this copy knows. */
-  effectsOf = (id: MutationId): Effect[] | undefined => this.log.get(id) ?? this.local.get(id);
+  effectsOf = (id: MutationId): Effect[] | undefined => this.log.get(id)?.effects ?? this.local.get(id);
+
+  /** The plugin that made a change, if one did, as far as this copy knows, and what of it went on in hidden folders. */
+  private pluginOf = (id: MutationId): { plugin: PluginId; hidden: number[] } | null => {
+    const logged = this.log.get(id);
+    if (logged) return logged.plugin === null ? null : { plugin: logged.plugin, hidden: logged.hidden };
+    const plugin = this.outbox.find((p) => p.mutation.id === id)?.mutation.plugin;
+    return plugin ? { plugin, hidden: this.localHidden.get(id) ?? [] } : null;
+  };
 
   /** Changes from the server, in order, up to `seq`, and on connecting the account's settings, devices
    * and plugins as of it. */
@@ -257,7 +298,7 @@ export class Store {
     const arrived = new Set(entries.map((e) => e.id));
     for (const e of entries) {
       replay(this.base, e.effects);
-      this.remember(e.id, e.effects);
+      this.remember(e.id, e.effects, e.plugin, e.hidden ?? []);
     }
     if (prefs) this.base.prefs = prefs;
     if (devices) this.base.devices = new Map(devices.map((d) => [d.id, d]));
@@ -268,7 +309,10 @@ export class Store {
     void this.changed([], [...arrived]).then(() => {
       if (confirmed.length) this.hooks.confirmed(confirmed);
     });
-    const others = entries.filter((e) => !mine.has(e.id));
+    // Told without what went on in plugins' hidden folders, and not at all of what went on only there.
+    const others = entries.flatMap(({ hidden = [], ...e }) =>
+      mine.has(e.id) || (hidden.length && hidden.length === e.effects.length) ? [] : [{ ...e, effects: e.effects.filter((_, i) => !hidden.includes(i)) }],
+    );
     if (others.length) this.hooks.arrived(others);
     this.flush();
   }
@@ -330,7 +374,7 @@ export class Store {
   }
 
   private context(p: Pending) {
-    return { me: this.me, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter };
+    return { me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf };
   }
 
   /** Whether a change is to say the day and time it is made: where a due date may count from them
@@ -345,19 +389,19 @@ export class Store {
 
   /** What the changes after `id` did: those confirmed, then those made here and applied so far. */
   private effectsAfter = (id: MutationId): Effect[][] => {
-    const known = [...this.log, ...this.local];
+    const known = [...[...this.log].map(([id, { effects }]): [MutationId, Effect[]] => [id, effects]), ...this.local];
     return known.slice(known.findIndex(([k]) => k === id) + 1).map(([, effects]) => effects);
   };
 
-  private remember(id: MutationId, effects: Effect[]) {
+  private remember(id: MutationId, effects: Effect[], plugin: PluginId | null, hidden: number[]) {
     this.log.delete(id);
-    this.log.set(id, effects);
+    this.log.set(id, { effects, plugin, hidden });
     if (this.log.size > LOG_SIZE) this.log.delete(this.log.keys().next().value!);
   }
 
   private changed(queued: Pending[] = [], settled: MutationId[] = []): Promise<boolean> {
     this.recompute();
-    const saved = (this.lastSave = this.hooks.save({ seq: this.seq, base: toSnapshot(this.base), log: [...this.log] }, queued, settled));
+    const saved = (this.lastSave = this.hooks.save({ seq: this.seq, base: toSnapshot(this.base), log: [...this.log].map(([id, { effects, plugin, hidden }]) => [id, effects, plugin, hidden]) }, queued, settled));
     for (const listener of this.listeners) listener();
     return saved;
   }
@@ -366,16 +410,20 @@ export class Store {
     const d = copy(this.base);
     const stuck = new Set<MutationId>();
     this.local = new Map();
+    this.localHidden = new Map();
     for (const p of this.outbox) {
       try {
-        this.local.set(p.mutation.id, apply(d, p.mutation.ops, this.context(p)));
+        const effects = apply(d, p.mutation.ops, this.context(p));
+        this.local.set(p.mutation.id, effects);
+        if (p.mutation.plugin) this.localHidden.set(p.mutation.id, hiddenIn(d, effects));
       } catch (e) {
         if (!(e instanceof Rejected)) throw e;
         stuck.add(p.mutation.id);
       }
     }
     this.data = d;
-    this.view = { board: new Board(toSnapshot(d), nowOf(new Date()), this.me), stuck, pending: this.outbox.length };
+    const all = toSnapshot(d);
+    this.view = { board: new Board(shown(all), nowOf(new Date()), this.me), all, stuck, pending: this.outbox.length };
   }
 }
 

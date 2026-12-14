@@ -24,7 +24,7 @@ pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Resul
     let body = st
         .db
         .call(move |c| {
-            let snap = store::snapshot(c, &user)?;
+            let snap = store::shown(c, &user)?;
             let b = Board::new(&snap, Now::utc(now), &user);
             if b.built_in(BuiltIn::Ical) == Enabled::OFF {
                 return Err(ApiError::not_found(tr!("日历订阅已停用")));

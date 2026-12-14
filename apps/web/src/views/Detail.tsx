@@ -116,7 +116,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
-  const found = t.completions && store.completedAt(t.id, t.completions.count);
+  const found = store.completedAt(t.id);
   // While it repeats, or done for good by that last time itself; not once the repeat ended otherwise,
   // it was given up, or it was reopened and done again, which taking back an earlier time would undo
   // too.

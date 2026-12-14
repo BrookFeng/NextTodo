@@ -5,6 +5,10 @@
     {
       "type": "object",
       "properties": {
+        "access": {
+          "description": "Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.",
+          "$ref": "#/$defs/Access"
+        },
         "color": {
           "$ref": "#/$defs/FolderColor"
         },
@@ -1401,6 +1405,15 @@
     "Accent": {
       "description": "The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.",
       "type": "string"
+    },
+    "Access": {
+      "description": "What others than the plugin can do in its folder: users, agents, other plugins; nothing in a\nhidden one, which is as if it were not there.",
+      "type": "string",
+      "enum": [
+        "edit",
+        "view",
+        "hidden"
+      ]
     },
     "AddTo": {
       "description": "The folder fixed for the quick add bars; `null` is the root.",

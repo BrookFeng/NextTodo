@@ -134,7 +134,7 @@ async fn apply(st: &AppState, user: &str, step: StepFn) -> Result<(), ApiError> 
             let tx = c.transaction()?;
             let actor = maker.actor();
             let Some((ops, done)) = step(&tx, &actor, now)? else { return Ok(()) };
-            let recorded = mutate::record(&tx, &actor, id, &ops, None, &done, now)?;
+            let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
             tx.commit()?;
             hub.notify(&recorded.to);
             Ok(())

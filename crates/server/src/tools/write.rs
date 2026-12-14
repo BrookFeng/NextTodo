@@ -73,7 +73,7 @@ pub fn run(
     local: Option<Now>,
     build: &WriteFn,
 ) -> Result<(Output, Vec<String>), ApiError> {
-    let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via() };
+    let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via(), plugin: None };
     let tx = c.transaction()?;
     if let Some(output) = earlier(&tx, &actor, id)? {
         return Ok((output, Vec::new()));
@@ -82,7 +82,7 @@ pub fn run(
         Attempt::Preview(output) => return Ok((output, Vec::new())),
         Attempt::Made { ops, done } => (ops, done),
     };
-    let recorded = mutate::record(&tx, &actor, id, &ops, None, &done, now)?;
+    let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
     let output = reported(&tx, &auth.user_id, now, local, recorded.seq, &done.view(&auth.user_id))?;
     tx.commit()?;
     Ok((output, recorded.to))
@@ -125,7 +125,7 @@ pub(crate) fn attempt(
     build: &WriteFn,
 ) -> Result<Attempt, ApiError> {
     let user = actor.user;
-    let snap = store::snapshot(c, user)?;
+    let snap = store::shown(c, user)?;
     let today = local.as_ref().map(|l| l.today.clone());
     let board = Board::new(&snap, local.clone().unwrap_or_else(|| Now::utc(now)), user);
     let write = build(&WriteCx { c, user, via: actor.via, board: &board, today, now, files })?;
@@ -153,10 +153,13 @@ pub(crate) fn reported(
 }
 
 fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Option<i64>, effects: &[Effect]) -> Result<Output, ApiError> {
-    let after = store::snapshot(c, user)?;
+    // As the history tells it: without what went on in plugins' hidden folders.
+    let hidden = mutate::hidden(c, user, effects)?;
+    let effects: Vec<Effect> = effects.iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e.clone()).collect();
+    let after = store::shown(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
-    let names = Names::new(&after, user, store::people(c, log::strangers(&after, effects))?);
-    Ok(report(&b, names, &after.devices, batch, effects))
+    let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
+    Ok(report(&b, names, &after.devices, batch, &effects))
 }
 
 /// What a change did, read with the `names` from after it.
@@ -191,8 +194,12 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
         lines.push(tr!("设备已修改：{{device}}", device = text::device(after)));
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
     }
-    // Where plugins are on and what they keep, which is not undone either: as it is now.
-    if !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_))) {
+    // Where plugins are on and what they keep, which is not undone either: as it is now. A removal also
+    // leaves the user the folders the plugin showed, told above.
+    let removal = effects.iter().any(|e| matches!(e, Effect::Plugin(Change::Deleted(_))));
+    if removal
+        || !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_)))
+    {
         let now: Vec<&Plugin> = effects
             .iter()
             .filter_map(|e| match e {
@@ -304,6 +311,7 @@ impl Folders<'_, '_> {
                     let id = FolderId(Uuid::now_v7());
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
                     ops.push(Op::FolderCreate {
+                        access: None,
                         id,
                         name,
                         parent_id: cur,
@@ -1430,6 +1438,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
 
     let root = FolderId(Uuid::now_v7());
     let mut ops = vec![Op::FolderCreate {
+        access: None,
         id: root,
         name,
         parent_id: to,
@@ -1447,6 +1456,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         for f in b.subfolders(Some(old)) {
             let id = FolderId(Uuid::now_v7());
             ops.push(Op::FolderCreate {
+                access: None,
                 id,
                 name: f.name.clone(),
                 parent_id: Some(new),

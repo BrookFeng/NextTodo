@@ -6,11 +6,11 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
-    DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind,
-    JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId, Remind,
-    RemindAt, Role, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null,
-    with_pin,
+    Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
+    DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
+    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId,
+    Remind, RemindAt, Role, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    or_null, with_pin,
 };
 use crate::tr;
 
@@ -89,6 +89,10 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_empty")]
         #[ts(as = "Option<Description>", optional)]
         description: Description,
+        /// Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        access: Option<Access>,
     },
     #[serde(rename = "folder.update")]
     FolderUpdate {

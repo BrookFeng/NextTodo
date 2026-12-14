@@ -29,7 +29,7 @@ pub(crate) fn purge(c: &Connection, user: &str, cleared: &[Cleared]) -> rusqlite
 /// the `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
 pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> Result<Recorded, ApiError> {
     let Made { id, at, via, plugin, ops, mut effects, older } = m;
-    let actor = &Actor { user, token_id, via: via.as_deref() };
+    let actor = &Actor { user, token_id, via: via.as_deref(), plugin: plugin.as_ref() };
     for effect in &effects {
         write(c, actor.user, id, at, effect)?;
     }
@@ -54,7 +54,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
             _ => {}
         }
     }
-    mutate::record(c, actor, id, &ops, plugin.as_ref(), &Done::replayed(effects, actor.user), at)
+    mutate::record(c, actor, id, &ops, &Done::replayed(effects, actor.user), at)
 }
 
 fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -> Result<(), ApiError> {
@@ -183,7 +183,7 @@ mod tests {
             let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
             self.now += 1000;
             let now = self.now;
-            self.a.hold(|c| mutate::apply(c, &Actor { user: &self.user, token_id: "", via: None }, &m, now).unwrap());
+            self.a.hold(|c| mutate::apply(c, &Actor { user: &self.user, token_id: "", via: None, plugin: None }, &m, now).unwrap());
             m.id.0.to_string()
         }
 
@@ -268,7 +268,7 @@ mod tests {
         let started = p.a.hold(|c| {
             mutate::set_job_state(
                 c,
-                &Actor { user: &p.user, token_id: "", via: Some("AI 整理") },
+                &Actor { user: &p.user, token_id: "", via: Some("AI 整理"), plugin: None },
                 serde_json::from_value(json!(job)).unwrap(),
                 JobState::Waiting,
                 JobState::Running,

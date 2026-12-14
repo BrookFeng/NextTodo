@@ -9,6 +9,7 @@ import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginId } from "../api/types/PluginId";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Share } from "../api/types/Share";
 import type { SortBy } from "../api/types/SortBy";
@@ -30,6 +31,25 @@ const compare = (a: Key, b: Key) => a[0] - b[0] || cmp(a[1], b[1]) || cmp(a[2], 
 type Lead = [string | null, number];
 
 const compareLead = (a: Lead, b: Lead) => (a[0] === b[0] ? 0 : a[0] === null ? 1 : b[0] === null ? -1 : cmp(a[0], b[0])) || a[1] - b[1];
+
+/** What the user and their agents see of `s`: without plugins' hidden folders and all in them
+ * (docs/design/plugins.md#插件的文件夹). As `Snapshot::shown`. */
+export function shown<S extends Base>(s: S): S {
+  const hidden = new Set(s.folders.filter((f) => f.plugin?.access === "hidden").map((f) => f.id));
+  for (const id of hidden) for (const f of s.folders) if (f.parent_id === id) hidden.add(f.id);
+  if (!hidden.size) return s;
+  const gone = new Set(s.tasks.filter((t) => t.folder_id !== null && hidden.has(t.folder_id)).map((t) => t.id));
+  return {
+    ...s,
+    folders: s.folders.filter((f) => !hidden.has(f.id)),
+    tasks: s.tasks.filter((t) => !gone.has(t.id)),
+    dependencies: s.dependencies.filter((d) => !gone.has(d.before) && !gone.has(d.after)),
+    completions: s.completions.filter((c) => !gone.has(c.task_id)),
+    attachments: s.attachments.filter((a) => a.task_id === null || !gone.has(a.task_id)),
+    plugin_badges: s.plugin_badges.filter((b) => !gone.has(b.task)),
+    reminder_handles: s.reminder_handles.filter((h) => !gone.has(h.task)),
+  };
+}
 
 /** Plain string order, as Rust compares strings. */
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -94,6 +114,8 @@ export class Board {
   private readonly people = new Map<string, Person>();
   /** The share each folder in a shared folder is in, the shared folder itself too. */
   private readonly shared = new Map<FolderId, Share>();
+  /** The plugin each folder in a plugin's view-only folder is that of, that folder itself too. */
+  private readonly viewedBy = new Map<FolderId, PluginId>();
   /** The folders others share with the user, by who shares them and name. */
   private readonly foreign: Folder[] = [];
   private readonly prerequisites = new Map<TaskId, TaskId[]>();
@@ -127,14 +149,18 @@ export class Board {
     for (const list of this.children.values()) list.sort((a, b) => cmp(a.sort_key, b.sort_key) || cmp(a.id, b.id));
     const username = (f: Folder) => this.username(shares.get(f.id)!.owner);
     this.foreign.sort((a, b) => cmp(username(a), username(b)) || cmp(a.name, b.name) || cmp(a.id, b.id));
-    const stack: [FolderId | null, Share | undefined][] = [...this.foreign].reverse().map((f) => [f.id, undefined]);
-    stack.push([null, undefined]);
+    type Walk = [FolderId | null, Share | undefined, PluginId | undefined];
+    const stack: Walk[] = [...this.foreign].reverse().map((f) => [f.id, undefined, undefined]);
+    stack.push([null, undefined, undefined]);
     while (stack.length) {
-      const [f, outer] = stack.pop()!;
+      const [f, outer, around] = stack.pop()!;
       this.rank.set(f, this.rank.size);
       const within = (f ? shares.get(f) : undefined) ?? outer;
+      const plugin = f ? this.folders.get(f)!.plugin : undefined;
+      const by = plugin ? (plugin.access === "view" ? plugin.id : undefined) : around;
       if (f && within) this.shared.set(f, within);
-      stack.push(...this.subfolders(f).map((c): [FolderId, Share | undefined] => [c.id, within]).reverse());
+      if (f && by) this.viewedBy.set(f, by);
+      stack.push(...this.subfolders(f).map((c): Walk => [c.id, within, by]).reverse());
     }
     for (const t of snapshot.tasks) {
       this.tasks.set(t.id, t);
@@ -238,21 +264,29 @@ export class Board {
   /** Whether the user can change what is in folder `f`: not where it is shared with them only to view
    * (docs/design/sharing.md). */
   editable(f: FolderId | null): boolean {
-    return !this.share(f)?.viewers.includes(this.me);
+    return !this.share(f)?.viewers.includes(this.me) && !this.viewed(f);
+  }
+
+  /** The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
+   * (docs/design/plugins.md#插件的文件夹). */
+  viewed(f: FolderId | null): PluginId | undefined {
+    return f ? this.viewedBy.get(f) : undefined;
   }
 
   /** Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
    * nobody. */
   mine(t: Task): boolean {
-    return !this.share(t.folder_id) || (this.editable(t.folder_id) && (!t.assignees.length || t.assignees.includes(this.me)));
+    return !this.viewed(t.folder_id) && (!this.share(t.folder_id) || (this.editable(t.folder_id) && (!t.assignees.length || t.assignees.includes(this.me))));
   }
 
-  /** Whether it is on the user's calendars: theirs to do, or in a shared folder whose others' tasks
-   * they have not taken off them (docs/design/sharing.md). The prefs are not known yet from a server
-   * that has none. */
+  /** Whether it is on the user's calendars: theirs to do, in a shared folder whose others' tasks they
+   * have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder. The prefs are
+   * not known yet from a server that has none. */
   onCalendar(t: Task): boolean {
     const share = this.share(t.folder_id);
-    return this.mine(t) || (share !== undefined && !this.snapshot.prefs?.calendar_only_mine?.includes(share.folder_id));
+    return (
+      this.mine(t) || (share !== undefined && !this.snapshot.prefs?.calendar_only_mine?.includes(share.folder_id)) || this.viewed(t.folder_id) !== undefined
+    );
   }
 
   /** Whether `a` and `b` are in the same place, where tasks can be linked: both private, or in the

@@ -4,7 +4,8 @@ import type { Attachment } from "../api/types/Attachment";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
-import { Board, keptEnded } from "./board";
+import { Board, keptEnded, shown } from "./board";
+import type { PluginFolder } from "../api/types/PluginFolder";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
@@ -13,7 +14,7 @@ interface Case {
   name: string;
   today?: string;
   time?: string;
-  folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy }[];
+  folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy; plugin?: PluginFolder }[];
   tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
@@ -83,6 +84,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     created_at: 0,
     updated_at: 0,
     ...(f.sort && { sort_by: f.sort }),
+    ...(f.plugin && { plugin: f.plugin }),
   }));
   const tasks = c.tasks.map((t, i) => ({
     id: id(t.id),
@@ -119,7 +121,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
   const id = ids();
-  const board = new Board(snapshot(c, id), { today: c.today ?? "2026-11-12", time: c.time }, id("me"));
+  const board = new Board(shown(snapshot(c, id)), { today: c.today ?? "2026-11-12", time: c.time }, id("me"));
   const task = (n: string) => board.task(id(n))!;
   const folder = (n: string) => (n === "/" ? null : id(n));
   const titles = (list: Task[]) => list.map((t) => t.title);

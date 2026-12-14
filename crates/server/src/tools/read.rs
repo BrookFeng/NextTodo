@@ -29,7 +29,7 @@ use super::{Cx, Output, find_folder, find_task};
 use crate::ai::usage::{self, UsageArgs};
 use crate::attachments::showable_image;
 use crate::error::ApiError;
-use crate::store;
+use crate::{mutate, store};
 
 /// The largest text file `attachment` gives the content of.
 const MAX_TEXT: u32 = 1024 * 1024;
@@ -76,7 +76,7 @@ fn shared(b: &Board, share: &Share) -> (String, Value) {
 }
 
 pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for f in b.folder_tree() {
@@ -114,7 +114,7 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 }
 
 pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let f = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
     let limit = limit(a.limit)?;
@@ -181,7 +181,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     if a.within.is_some_and(|days| days > 366) {
         return Err(ApiError::invalid(tr!("within 须在 0 到 366 之间"), Some("within".into())));
     }
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
     let by = b.due_by();
@@ -280,7 +280,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         n @ 1..=140 => n,
         _ => return Err(ApiError::invalid(tr!("days 须在 1 到 140 之间"), Some("days".into()))),
     };
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let picked = picked(&b, a.folders.as_deref())?;
     let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags);
@@ -417,7 +417,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
 }
 
 pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let t = find_task(&b, &a.task)?;
     let mut lines =
@@ -538,7 +538,7 @@ fn is_text(a: &Attachment) -> bool {
 }
 
 pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let at = snap.attachments.iter().find(|x| x.id == a.id).ok_or_else(|| ApiError::not_found(tr!("附件不存在")))?;
     let of = match at.holder {
@@ -567,7 +567,7 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
 /// (docs/ui/attachments.md#附件页).
 pub fn attachments(c: &Connection, cx: &Cx, a: AttachmentsArgs) -> Result<Output, ApiError> {
     let limit = limit(a.limit)?;
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let scope = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
     let name = a.name.as_deref().map(str::to_lowercase);
@@ -612,7 +612,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     if query.is_empty() {
         return Err(ApiError::invalid(tr!("关键词不能为空"), Some("query".into())));
     }
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let mut found: Vec<&Task> = snap.tasks.iter().filter(|t| query.finds(t, b.attachments(t))).collect();
     b.sort(&mut found);
@@ -646,7 +646,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
 }
 
 pub fn graph(c: &Connection, cx: &Cx, a: GraphArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let scope = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
     let shown = |t: &Task| a.all || t.done_at.is_none();
@@ -714,7 +714,7 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
 /// The AI jobs not done yet, oldest first: done ones are tasks by now, but for tidyings with
 /// suggestions to take.
 pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     if snap.ai_jobs.is_empty() {
         return Ok(Output { text: tr!("暂无 AI 整理请求。"), data: json!([]) });
     }
@@ -809,8 +809,7 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         lines.push(line);
         data.push(d);
     }
-    let mut kept: Vec<PluginId> = store::plugin_data(c, cx.user)?.into_iter().map(|d| d.plugin).collect();
-    kept.dedup();
+    let mut kept = store::plugins_keeping(c, cx.user)?;
     kept.retain(|id| !plugins.iter().any(|p| p.id == *id));
     if !kept.is_empty() {
         let ids: Vec<&str> = kept.iter().map(PluginId::as_str).collect();
@@ -891,7 +890,7 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
 /// The user's tags, the most used first (docs/design/tags.md#标签是什么): those on the tasks they see,
 /// and those they styled.
 pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let styles = snap.prefs.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let mut lines = Vec::new();
     let mut data = Vec::new();
@@ -923,10 +922,16 @@ pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 }
 
 pub fn prefs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let (lines, data) = text::prefs(&snap.prefs, &Board::new(&snap, cx.local.clone(), cx.user));
     Ok(Output { text: lines.join("\n"), data })
 }
+
+/// Whether effect `e`, of what change `m` delivered as `d` did, is of what went on in plugins' hidden folders,
+/// which the history leaves out (docs/design/plugins.md#插件的文件夹): at a place `m.hidden` gives, or, delivered
+/// as only some of it, as one there in `m.effects` is.
+const HIDDEN: &str = "CASE WHEN d.effects IS NULL THEN e.key IN (SELECT value FROM json_each(m.hidden))
+    ELSE EXISTS (SELECT 1 FROM json_each(m.hidden) h WHERE json_extract(m.effects, '$[' || h.value || ']') = e.value) END";
 
 pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     // One batch in full, or a page of them, each kind of change listing a few items.
@@ -937,16 +942,19 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     if !(1..=100).contains(&limit) {
         return Err(ApiError::invalid(tr!("条数须在 1 到 100 之间"), Some("limit".into())));
     }
-    let mut stmt = c.prepare(
-        "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id, m.plugin
+    let mut stmt = c.prepare(&format!(
+        "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id, m.plugin,
+           CASE WHEN m.hidden IS NOT NULL AND d.effects IS NOT NULL THEN m.effects END, m.hidden
          FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
          WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5) AND (?6 IS NULL OR m.plugin = ?6)
+           AND (m.hidden IS NULL OR CASE WHEN d.effects IS NULL THEN json_array_length(m.hidden) < json_array_length(m.effects)
+             ELSE EXISTS (SELECT 1 FROM json_each(d.effects) e WHERE NOT ({HIDDEN})) END)
            AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'reminder.handle')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
-               AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null'))
-         ORDER BY d.seq DESC LIMIT ?2",
-    )?;
+               AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null' AND NOT ({HIDDEN})))
+         ORDER BY d.seq DESC LIMIT ?2"
+    ))?;
     struct Row {
         id: String,
         seq: i64,
@@ -973,26 +981,22 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             r.get(7)?,
             r.get(8)?,
             r.get(9)?,
+            r.get::<_, Option<String>>(10)?,
+            r.get::<_, Option<String>>(11)?,
         ))
     })? {
-        let (seq, user, actor, device, ops, effects, created_at, id, plugin) = r?;
-        rows.push(Row {
-            id,
-            seq,
-            user,
-            actor,
-            plugin,
-            device,
-            ops: serde_json::from_str(&ops)?,
-            effects: serde_json::from_str(&effects)?,
-            created_at,
-        });
+        let (seq, user, actor, device, ops, effects, created_at, id, plugin, all, hidden) = r?;
+        let effects: Vec<Effect> = serde_json::from_str(&effects)?;
+        // What went on in plugins' hidden folders is not told (docs/design/plugins.md#插件的文件夹).
+        let hidden = mutate::hidden_seen(&effects, all, hidden)?;
+        let effects = effects.into_iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e).collect();
+        rows.push(Row { id, seq, user, actor, plugin, device, ops: serde_json::from_str(&ops)?, effects, created_at });
     }
     if rows.is_empty() {
         return Ok(Output { text: tr!("暂无改动记录。"), data: json!([]) });
     }
     let is_undone = undone(c, cx.user, rows[rows.len() - 1].seq)?;
-    let snap = store::snapshot(c, cx.user)?;
+    let snap = store::shown(c, cx.user)?;
     let mut others = log::strangers(&snap, rows.iter().flat_map(|r| &r.effects));
     for r in &rows {
         if !snap.people.iter().any(|p| p.id == r.user) && !others.contains(&r.user) {

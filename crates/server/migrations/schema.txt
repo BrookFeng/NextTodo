@@ -1115,3 +1115,30 @@ table reminder_handles:
         until INTEGER CHECK (until > at),
         PRIMARY KEY (owner_id, task_id)
     ) STRICT, WITHOUT ROWID
+-- migration 69
+index folders_name:
+    CREATE UNIQUE INDEX folders_name ON folders (owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' THEN plugin ELSE '' END, name)
+table folders:
+    CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL)) STRICT
+table mutations:
+    CREATE TABLE mutations (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        token_id TEXT NOT NULL,
+        actor TEXT,
+        -- all three cleared once past the retention period; the row stays so the id is still recognised
+        ops TEXT,
+        effects TEXT,
+        -- what the tool that made the change answered, given again when the same call is retried
+        reply TEXT,
+        created_at INTEGER NOT NULL
+    , plugin TEXT, hidden TEXT) STRICT

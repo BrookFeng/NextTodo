@@ -23,6 +23,7 @@ import type { Effect } from "../api/types/Effect";
 import type { Folder } from "../api/types/Folder";
 import type { Link } from "../api/types/Link";
 import type { MutationId } from "../api/types/MutationId";
+import type { PluginId } from "../api/types/PluginId";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { Task } from "../api/types/Task";
 import type { User } from "../api/types/User";
@@ -179,7 +180,7 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
         shares?: undefined;
         people?: undefined;
       });
-  log: [MutationId, SavedEffect[]][];
+  log: [MutationId, SavedEffect[], (PluginId | null)?, number[]?][];
 };
 
 /** A copy saved by an earlier version, as one is now. Before folders could be shared, nothing was,
@@ -193,7 +194,8 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * none could, in the log too; before attachments could be saved back from a computer, each had the
  * file it was added with, in the log too; and before every app and browser was on the list of devices,
  * those on it said only whether they were the desktop app, in the log too; and before plugins, there were
- * none, those the server's upgrade set coming as it is connected to. */
+ * none, those the server's upgrade set coming as it is connected to. Before the log kept which plugin made a
+ * change, each in it is taken as the user's own, as the server tells undoing one apart (docs/design/plugins.md#插件的文件夹). */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => folder({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
@@ -212,7 +214,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));
     return { ...saved, base: { ...saved.base, ...kept, tasks, shares: [], people: [{ id, username, display_name }] }, log: [] };
   }
-  const log = saved.log.map(([m, effects]): [MutationId, Effect[]] => [
+  const log = saved.log.map(([m, effects, plugin = null, hidden = []]): [MutationId, Effect[], PluginId | null, number[]] => [
     m,
     effects.map((e) =>
       e.kind === "folder"
@@ -231,6 +233,8 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
                     ? { ...e, before: e.before && device(e.before), after: e.after && device(e.after) }
                     : e,
     ),
+    plugin,
+    hidden,
   ]);
   return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(share) }, log };
 }

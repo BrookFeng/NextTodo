@@ -664,7 +664,7 @@ pub async fn update_me(State(st): State<AppState>, auth: Auth, Json(req): Json<P
             let recorded = if after == before {
                 None
             } else {
-                let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: None };
+                let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: None, plugin: None };
                 Some(mutate::renamed(&tx, &actor, before, after, now)?)
             };
             let user = load_user(&tx, &auth.user_id)?;

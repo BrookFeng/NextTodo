@@ -23,6 +23,11 @@ async function draw() {
   const ops: PluginOp[] = ready.slice(0, 1).map((t) => ({ op: "task.update", id: t.id, title: `${t.title}!` }));
   await nt.apply(ops);
   await nt.apply([{ op: "task.create", id: nt.id(), title: "写初稿" }]);
+  const habits = nt.id();
+  await nt.apply([
+    { op: "folder.create", id: habits, name: "习惯", access: "hidden" },
+    { op: "task.create", id: nt.id(), title: "跑步", folder_id: habits },
+  ]);
 
   const count: Json | undefined = await nt.storage.get("count");
   await nt.storage.set("count", typeof count === "number" ? count + 1 : 1);

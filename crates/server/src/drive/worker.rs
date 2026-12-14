@@ -854,6 +854,10 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
     if mutate::earlier(&point, &actor, id)?.is_some() {
         return Ok(Tried::Before);
     }
+    let actor = match &r.work {
+        Work::Mutation { mutation, .. } => mutate::maker(&point, &actor, mutation)?,
+        _ => actor,
+    };
     let (ops, done) = match &r.work {
         Work::Mutation { mutation, .. } => {
             (mutation.ops.clone(), mutate::run(&point, &actor, &mutation.ops, now, &mutate::local(mutation, now))?)
@@ -868,12 +872,9 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
         },
         Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => unreachable!("made above"),
     };
-    let plugin = match &r.work {
-        Work::Mutation { mutation, .. } => mutation.plugin.clone(),
-        _ => None,
-    };
-    mutate::record(&point, &actor, id, &ops, plugin.as_ref(), &done, now)?;
+    mutate::record(&point, &actor, id, &ops, &done, now)?;
     point.commit()?;
+    let plugin = actor.plugin.cloned();
     Ok(Tried::Made(Item::Mutation(Made { id, at: now, via: r.maker.via.clone(), plugin, ops, effects: done.effects(), older: Vec::new() })))
 }
 

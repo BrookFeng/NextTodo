@@ -17,8 +17,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, JobState, Link, MutationId, Name,
-    NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginId, Share, SortKey, Task, TaskId,
+    Access, AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState, Link,
+    MutationId, Name, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, Share, SortKey,
+    Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -39,6 +40,9 @@ pub struct Actor<'a> {
     pub token_id: &'a str,
     /// API token name, recorded as the source; `None` for the user's own devices.
     pub via: Option<&'a str>,
+    /// The plugin making it on the user's device, which may change its own folders
+    /// (docs/design/plugins.md#插件的文件夹).
+    pub plugin: Option<&'a PluginId>,
 }
 
 /// A change as its maker sees it.
@@ -55,13 +59,28 @@ pub struct Recorded {
     pub to: Vec<String>,
 }
 
+/// Who makes mutation `m`: `actor`, for the plugin that says it made it, which only the app runs and only
+/// once installed.
+pub(crate) fn maker<'a>(c: &Connection, actor: &Actor<'a>, m: &'a Mutation) -> Result<Actor<'a>, ApiError> {
+    if let Some(p) = &m.plugin {
+        if actor.via.is_some() {
+            return Err(ApiError::forbidden(tr!("API 令牌不能代插件改动")));
+        }
+        if store::load_plugin(c, actor.user, p)?.is_none_or(|p| p.package.is_none()) {
+            return Err(ApiError::forbidden(tr!("插件“{{plugin}}”没有安装", plugin = p.as_str())));
+        }
+    }
+    Ok(Actor { plugin: m.plugin.as_ref(), ..*actor })
+}
+
 pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Result<(Applied, Vec<String>), ApiError> {
     let tx = conn.transaction()?;
     if let Some(applied) = earlier(&tx, actor, m.id)? {
         return Ok((applied, Vec::new()));
     }
+    let actor = &maker(&tx, actor, m)?;
     let done = run(&tx, actor, &m.ops, now, &local(m, now))?;
-    let recorded = record(&tx, actor, m.id, &m.ops, m.plugin.as_ref(), &done, now)?;
+    let recorded = record(&tx, actor, m.id, &m.ops, &done, now)?;
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(actor.user) }, recorded.to))
 }
@@ -140,22 +159,96 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     Ok(cx.done)
 }
 
-/// Adds the mutation to the log, made by `plugin` if one made it, with what each user it concerns sees of
+/// Where in `seen`, what a user was given of a change, what went on in plugins' hidden folders is: the places
+/// `hidden` gives, as `record` wrote them; given only some of it, what is as `all`, all the change did, has
+/// there.
+pub(crate) fn hidden_seen(seen: &[Effect], all: Option<String>, hidden: Option<String>) -> Result<Vec<usize>, ApiError> {
+    let Some(hidden) = hidden else { return Ok(Vec::new()) };
+    let hidden: Vec<usize> = serde_json::from_str(&hidden)?;
+    let Some(all) = all else { return Ok(hidden) };
+    let all: Vec<Effect> = serde_json::from_str(&all)?;
+    Ok((0..seen.len()).filter(|&i| hidden.iter().any(|&h| all[h] == seen[i])).collect())
+}
+
+/// Where in `effects`, made in `user`'s data, what went on in plugins' hidden folders is, which the history
+/// leaves out (docs/design/plugins.md#插件的文件夹): before and after, in one. What was deleted is known by
+/// what the effects say of it, the rest as it is now.
+pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<Vec<usize>, ApiError> {
+    let gone: HashMap<FolderId, &Folder> = effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Folder(Change::Deleted(f)) => Some((f.id, f)),
+            _ => None,
+        })
+        .collect();
+    if !gone.values().any(|f| f.plugin.as_ref().is_some_and(|p| p.access == Access::Hidden)) && !store::has_hidden_folders(c, user)? {
+        return Ok(Vec::new());
+    }
+    let tasks: HashMap<TaskId, &Task> = effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Task(Change::Created(t) | Change::Deleted(t) | Change::Updated { after: t, .. }) => Some((t.id, &**t)),
+            _ => None,
+        })
+        .collect();
+    let folder = |f: Option<FolderId>| -> Result<bool, ApiError> {
+        let mut at = f;
+        while let Some(id) = at {
+            let Some(f) = gone.get(&id) else { return Ok(store::plugin_area(c, id)?.is_some_and(|a| a.access == Access::Hidden)) };
+            if f.plugin.as_ref().is_some_and(|p| p.access == Access::Hidden) {
+                return Ok(true);
+            }
+            at = f.parent_id;
+        }
+        Ok(false)
+    };
+    let placed = |f: &Folder| -> Result<bool, ApiError> {
+        Ok(f.plugin.as_ref().is_some_and(|p| p.access == Access::Hidden) || folder(f.parent_id)?)
+    };
+    let task = |id: TaskId| -> Result<bool, ApiError> {
+        match tasks.get(&id) {
+            Some(t) => folder(t.folder_id),
+            None => match store::load_task(c, id)? {
+                Some((t, _)) => folder(t.folder_id),
+                None => Ok(false),
+            },
+        }
+    };
+    let mut found = Vec::new();
+    for (i, e) in effects.iter().enumerate() {
+        let hidden = match e {
+            Effect::Folder(Change::Created(f) | Change::Deleted(f)) => placed(f)?,
+            Effect::Folder(Change::Updated { before, after }) => placed(before)? && placed(after)?,
+            Effect::Task(Change::Created(t) | Change::Deleted(t)) => folder(t.folder_id)?,
+            Effect::Task(Change::Updated { before, after }) => folder(before.folder_id)? && folder(after.folder_id)?,
+            Effect::Dependency(Link::Added(d) | Link::Removed(d)) => task(d.before)? && task(d.after)?,
+            Effect::Completion(Link::Added(r) | Link::Removed(r)) => task(r.task_id)?,
+            Effect::Attachment(Change::Created(a) | Change::Deleted(a) | Change::Updated { after: a, .. }) => match a.holder {
+                Holder::Task(t) => task(t)?,
+                Holder::Job(_) => false,
+            },
+            Effect::PluginBadge(Change::Created(b) | Change::Deleted(b) | Change::Updated { after: b, .. }) => task(b.task)?,
+            Effect::ReminderHandle(Change::Created(h) | Change::Deleted(h) | Change::Updated { after: h, .. }) => task(h.task)?,
+            _ => false,
+        };
+        if hidden {
+            found.push(i);
+        }
+    }
+    Ok(found)
+}
+
+/// Adds the mutation to the log, made by the actor's plugin if one made it, with what each user it concerns sees of
 /// it, and returns its sequence number. Those who joined or left a shared folder download everything again
 /// from it on.
-pub fn record(
-    c: &Connection,
-    actor: &Actor,
-    id: MutationId,
-    ops: &[Op],
-    plugin: Option<&PluginId>,
-    done: &Done,
-    now: i64,
-) -> Result<Recorded, ApiError> {
+pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
     let effects = done.effects();
+    let plugin = actor.plugin;
+    let hidden = hidden(c, actor.user, &effects)?;
+    let hidden = (!hidden.is_empty()).then(|| serde_json::to_string(&hidden)).transpose()?;
     c.execute(
-        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, ops, effects, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(ops)?, serde_json::to_string(&effects)?, now],
+        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, ops, effects, created_at, hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(ops)?, serde_json::to_string(&effects)?, now, hidden],
     )?;
     let seq = c.last_insert_rowid();
     let mut to = Vec::new();
@@ -199,7 +292,7 @@ fn change_job(
 ) -> Result<Option<(AiJob, i64)>, ApiError> {
     let tx = c.transaction()?;
     let Some((after, done)) = job_change(&tx, actor, id, from, change, now)? else { return Ok(None) };
-    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], None, &done, now)?.seq;
+    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], &done, now)?.seq;
     tx.commit()?;
     Ok(Some((after, seq)))
 }
@@ -242,7 +335,7 @@ pub fn renamed(c: &Connection, actor: &Actor, before: Person, after: Person, now
     let mut done = Done::default();
     let side = Side { users, root_of: None };
     done.seen.push(Seen { effect: Effect::Person(Change::Updated { before, after }), before: side.clone(), after: side, kept: false });
-    record(c, actor, MutationId(Uuid::now_v7()), &[], None, &done, now)
+    record(c, actor, MutationId(Uuid::now_v7()), &[], &done, now)
 }
 
 /// What an import adds to a user's data (docs/local/backup.md#导入): all of it new here, with ids of its own,
@@ -274,11 +367,28 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     }
     let user = actor.user;
     let mut cx = Cx::new(&tx, actor, now);
+    // The user's own data back, in plugins' folders too.
+    cx.unbarred = true;
+    // Those the account has already, or keeps the data of, stay as they are; the others come off, to be agreed
+    // to as they are turned on (docs/design/plugins.md#插件的数据). Not undone with the rest, as plugins never
+    // are.
+    let mut fresh = Vec::new();
+    for p in import.plugins {
+        if store::load_plugin(&tx, user, &p.id)?.is_none() && !store::has_plugin_data(&tx, user, &p.id)? {
+            fresh.push(p);
+        }
+    }
     let mut roots = store::root_folder_names(&tx, user)?;
     for mut f in import.folders {
+        // A plugin's not here nor coming leaves them as removing it does.
+        if !f.plugin.as_ref().is_some_and(|p| fresh.iter().any(|n| n.id == p.id && n.package.is_some())) {
+            f = cx.unclaimed(f, user)?;
+        }
         if f.parent_id.is_none() {
-            f.name = Name::try_from(copy_name(f.name.as_str(), |n| roots.contains(n))).expect("cut short to fit");
-            roots.insert(f.name.as_str().to_owned());
+            let names = f.plugin.as_ref().filter(|p| p.access == Access::Hidden).map_or_else(String::new, |p| p.id.as_str().to_owned());
+            f.name =
+                Name::try_from(copy_name(f.name.as_str(), |n| roots.contains(&(names.clone(), n.to_owned())))).expect("cut short to fit");
+            roots.insert((names, f.name.as_str().to_owned()));
         }
         cx.create_folder(f, user)?;
     }
@@ -315,13 +425,8 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         let side = cx.holder_side(a.holder)?;
         cx.create_attachment(a.clone(), side)?;
     }
-    // Those the account has already stay as they are; the others come off, to be agreed to as they are
-    // turned on (docs/design/plugins.md#插件的数据). Not undone with the rest, as plugins never are.
-    for p in import.plugins {
+    for p in fresh {
         let Some(k) = p.package else { continue };
-        if store::load_plugin(&tx, user, &p.id)?.is_some() || store::has_plugin_data(&tx, user, &p.id)? {
-            continue;
-        }
         if !uploaded(k.file, k.size)? {
             not_uploaded.push(k.manifest.name.of(i18n::speaking()).to_owned());
             continue;
@@ -350,7 +455,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         store::set_ai_note(&tx, user, folder, &text, now)?;
     }
     let done = cx.done;
-    let recorded = record(&tx, actor, id, &[], None, &done, now)?;
+    let recorded = record(&tx, actor, id, &[], &done, now)?;
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(user) }, recorded.to))
 }
@@ -499,6 +604,11 @@ struct Space {
     members: Vec<String>,
     /// Those of the members who can only view it.
     viewers: Vec<String>,
+    /// The plugin whose hidden folder it is in (docs/design/plugins.md#插件的文件夹).
+    hidden: Option<PluginId>,
+    /// What the one making the change can't do there, being another than the plugin whose folder it is:
+    /// change it, in a view-only one, or see it, in a hidden one.
+    barred: Option<Access>,
 }
 
 impl Space {
@@ -507,11 +617,11 @@ impl Space {
     }
 
     fn sees(&self, user: &str) -> bool {
-        self.owner == user || self.members.iter().any(|m| m == user)
+        self.barred != Some(Access::Hidden) && (self.owner == user || self.members.iter().any(|m| m == user))
     }
 
     fn edits(&self, user: &str) -> bool {
-        self.sees(user) && !self.viewers.iter().any(|v| v == user)
+        self.sees(user) && !self.viewers.iter().any(|v| v == user) && self.barred.is_none()
     }
 
     fn people(&self) -> Vec<String> {
@@ -536,8 +646,16 @@ struct Cx<'a> {
     via: Option<String>,
     now: i64,
     done: Done,
+    /// The plugin making the change, which may change its own folders.
+    plugin: Option<PluginId>,
+    /// Writing what the rules give, or what an import brings back, which plugins' folders bar to no one
+    /// (docs/design/plugins.md#插件的文件夹).
+    unbarred: bool,
     /// The shared folder each folder looked at is in, known so far in this change.
     roots: RefCell<HashMap<FolderId, Option<FolderId>>>,
+    /// The plugin's folder each folder looked at is in, known so far in this change: a hidden one
+    /// around it, else the closest.
+    areas: RefCell<HashMap<FolderId, Option<PluginFolder>>>,
     /// While undoing a change, the numbers its tasks had before it: those carried back along with a
     /// folder to someone else's get theirs again, when still free there.
     numbers: HashMap<TaskId, i64>,
@@ -555,9 +673,12 @@ impl<'a> Cx<'a> {
             user: actor.user,
             token: actor.token_id,
             via: actor.via.map(str::to_owned),
+            plugin: actor.plugin.cloned(),
+            unbarred: false,
             now,
             done: Done::default(),
             roots: RefCell::default(),
+            areas: RefCell::default(),
             numbers: HashMap::new(),
             unplaced: HashMap::new(),
             tops: HashMap::new(),
@@ -622,7 +743,10 @@ impl<'a> Cx<'a> {
                 Some(_) if holding.iter().any(|p| held.contains(&(p.id, id)) && !comes_round(p)) => None,
                 _ => continue,
             };
+            // As the rules have it, in a plugin's view-only folder too.
+            let unbarred = std::mem::replace(&mut self.unbarred, true);
             self.update_task(t.clone(), &owner, Task { unlocked_on, ..t }, None)?;
+            self.unbarred = unbarred;
         }
         Ok(())
     }

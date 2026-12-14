@@ -5,9 +5,9 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind,
-    FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginData,
-    PluginId, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    Access, AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled,
+    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge,
+    PluginData, PluginFolder, PluginId, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -31,10 +31,15 @@ impl Cx<'_> {
 
     pub(super) fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
         match op {
-            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description } => {
+            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description, access } => {
                 if store::folder_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
+                let plugin = match (access, &self.plugin) {
+                    (Some(access), Some(id)) => Some(PluginFolder { id: id.clone(), access: *access }),
+                    (Some(_), None) => return Err(ApiError::forbidden(tr!("只有插件能有自己的文件夹"))),
+                    (None, _) => None,
+                };
                 let owner = self.owner_in(*parent_id)?;
                 let sort_key = match sort_key {
                     Some(k) => k.clone(),
@@ -51,6 +56,7 @@ impl Cx<'_> {
                     description: description.clone(),
                     created_at: self.now,
                     updated_at: self.now,
+                    plugin,
                 };
                 self.create_folder(f, &owner)
             }
@@ -363,7 +369,11 @@ impl Cx<'_> {
                 let (b, b_owner) = self.task(*before)?;
                 let (a, a_owner) = self.task(*after)?;
                 let space = self.space(&b_owner, b.folder_id)?;
-                if space != self.space(&a_owner, a.folder_id)? {
+                let there = self.space(&a_owner, a.folder_id)?;
+                if space.hidden != there.hidden {
+                    return Err(ApiError::invalid(tr!("插件 hidden 的文件夹里的事项只能和这个插件 hidden 的文件夹里的事项相连"), None));
+                }
+                if space != there {
                     return Err(ApiError::invalid(tr!("只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间"), None));
                 }
                 if store::load_dependency(self.c, *before, *after)?.is_some() {
@@ -824,6 +834,21 @@ impl Cx<'_> {
                         self.delete_plugin_data(d)?;
                     }
                 }
+                // Its hidden folders go with its data, the others stay as the user's own: as the rules have
+                // it, which plugins' folders bar nothing to (docs/design/plugins.md#插件的文件夹).
+                let unbarred = std::mem::replace(&mut self.unbarred, true);
+                for id in store::plugin_folders(self.c, self.user, plugin)? {
+                    let Some((before, owner)) = store::load_folder(self.c, id)? else { continue };
+                    match before.plugin.as_ref().map(|p| p.access) {
+                        Some(Access::Hidden) if !keep_data => self.delete_folder(id, &owner)?,
+                        Some(Access::Edit | Access::View) => {
+                            let after = Folder { plugin: None, ..before.clone() };
+                            self.update_folder(before, &owner, after)?;
+                        }
+                        _ => {}
+                    }
+                }
+                self.unbarred = unbarred;
                 match store::load_plugin(self.c, self.user, plugin)? {
                     Some(p) => self.delete_plugin(p),
                     None => Ok(()),

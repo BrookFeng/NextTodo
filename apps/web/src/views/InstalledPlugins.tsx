@@ -232,7 +232,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
 
 export function InstalledPage({ id }: { id: PluginId }) {
   const [, navigate] = useLocation();
-  const { board } = useView();
+  const { board, all } = useView();
   const { store } = useSession();
   const { confirm, choose, snack } = useFeedback();
   const update = useInstall(id);
@@ -251,7 +251,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const remove = async () => {
     const name = installedName(m);
     let keep = false;
-    if (board.snapshot.plugin_data.some((d) => d.plugin === id)) {
+    if (all.plugin_data.some((d) => d.plugin === id) || all.folders.some((f) => f.plugin?.id === id && f.plugin.access === "hidden")) {
       const body = tr("各设备上的“{{name}}”随之停用和删除。如保留数据，重新安装后可继续使用。", { name });
       const chosen = await choose({ title: tr("删除插件？"), body, options: [tr("连同数据一并删除"), tr("删除，保留数据")] });
       if (chosen === null) return;

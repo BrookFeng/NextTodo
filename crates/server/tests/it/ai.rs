@@ -886,7 +886,7 @@ async fn undoing_the_deletion_of_a_job_being_organized_brings_it_back_failed() {
         .call(move |c| {
             set_job_state(
                 c,
-                &Actor { user: &owner, token_id: "", via: Some(ACTOR) },
+                &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
                 job_id,
                 JobState::Waiting,
                 JobState::Running,
@@ -921,7 +921,7 @@ async fn a_restart_fails_the_jobs_it_cut_short_in_their_owners_language() {
             .call(move |c| {
                 set_job_state(
                     c,
-                    &Actor { user: &owner, token_id: "", via: Some(ACTOR) },
+                    &Actor { user: &owner, token_id: "", via: Some(ACTOR), plugin: None },
                     job_id,
                     JobState::Waiting,
                     JobState::Running,

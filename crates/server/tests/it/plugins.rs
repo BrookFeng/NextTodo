@@ -4,7 +4,7 @@
 use std::io::{Cursor, Write};
 use std::sync::{Arc, Mutex};
 
-use crate::common::{TestApp, id};
+use crate::common::{Reply, TestApp, id};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -353,6 +353,137 @@ async fn a_plugins_changes_say_so_and_are_found_by_it() {
     );
     let only = t.ok(&s, "log", json!({ "plugin": "file/pomodoro" })).await;
     assert_eq!(only["data"].as_array().unwrap().len(), 1);
+}
+
+/// Changes made by Pomodoro in `s`'s app.
+async fn by_plugin(t: &TestApp, s: &str, ops: Value) -> Reply {
+    t.call("POST", "/mutations", Some(s), Some(json!({ "id": id(), "ops": ops, "plugin": "file/pomodoro" }))).await
+}
+
+#[tokio::test]
+async fn only_an_installed_plugin_makes_changes_and_only_in_the_app() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let create = json!([{ "op": "task.create", "id": id(), "title": "番茄" }]);
+    let r = by_plugin(&t, &s, create.clone()).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("插件“file/pomodoro”没有安装")));
+    installed(&t, &s).await;
+    let token = t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "agent", "scope": "write" }))).await.body;
+    let r = by_plugin(&t, token["secret"].as_str().unwrap(), create.clone()).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("API 令牌不能代插件改动")));
+    assert_eq!(by_plugin(&t, &s, create).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn what_a_plugin_keeps_in_its_hidden_folders_is_for_it_alone() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let (habits, run, mine) = (id(), id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": habits, "name": "习惯", "access": "hidden" },
+        { "op": "task.create", "id": run, "title": "跑步", "folder_id": habits },
+    ]);
+    let r = by_plugin(&t, &s, made).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.mutate(&s, json!([{ "op": "folder.create", "id": mine, "name": "习惯" }, { "op": "task.create", "id": id(), "title": "读书", "folder_id": mine }])).await;
+    assert_eq!(r.status, StatusCode::OK, "its name is still the user's: {}", r.body);
+    by_plugin(&t, &s, json!([{ "op": "task.update", "id": run, "done": true }])).await;
+
+    let data = async |tool: &str, args: Value| t.ok(&s, tool, args).await["data"].to_string();
+    let tree = data("tree", json!({})).await;
+    assert_eq!(tree.matches("\"/习惯\"").count(), 1, "{tree}");
+    for (tool, args) in [("next", json!({})), ("search", json!({ "query": "跑步" })), ("list", json!({ "folder": "/", "all": true }))] {
+        let found = data(tool, args).await;
+        assert!(!found.contains("跑步"), "{tool}: {found}");
+    }
+    assert_eq!(t.ok(&s, "log", json!({})).await["data"].as_array().unwrap().len(), 1, "only the user's change");
+    // The app has it, to give it to the plugin.
+    let snap = t.snapshot(&s).await;
+    let kept = snap["folders"].as_array().unwrap().iter().find(|f| f["id"] == habits.as_str()).unwrap();
+    assert_eq!(kept["plugin"], json!({ "id": "file/pomodoro", "access": "hidden" }));
+}
+
+#[tokio::test]
+async fn the_history_tells_what_a_plugin_did_but_in_its_hidden_folders() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let (habits, weekly, run) = (id(), id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": habits, "name": "习惯", "access": "hidden" },
+        { "op": "task.create", "id": run, "title": "跑步", "folder_id": habits },
+        { "op": "folder.create", "id": weekly, "name": "周报", "access": "view" },
+        { "op": "task.create", "id": id(), "title": "总结", "folder_id": weekly },
+    ]);
+    assert_eq!(by_plugin(&t, &s, made).await.status, StatusCode::OK);
+    let log = t.ok(&s, "log", json!({ "batch": null })).await;
+    let text = log["text"].as_str().unwrap();
+    assert!(text.contains("总结") && !text.contains("跑步") && !text.contains("习惯"), "{text}");
+
+    // Deleting in one of them alone is no deletion to list.
+    let mixed = json!([{ "op": "task.delete", "id": run }, { "op": "task.create", "id": id(), "title": "读书" }]);
+    assert_eq!(by_plugin(&t, &s, mixed).await.status, StatusCode::OK);
+    let log = t.ok(&s, "log", json!({ "deleted": true })).await;
+    assert_eq!(log["data"], json!([]), "{}", log["text"]);
+
+    // Synced whole, for the plugins, saying which are theirs alone.
+    let r = t.call("GET", "/changes?since=0", Some(&s), None).await;
+    let last = r.body["changes"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((last["effects"].as_array().unwrap().len(), &last["hidden"]), (2, &json!([0])), "{last}");
+}
+
+#[tokio::test]
+async fn a_hidden_folder_takes_a_name_apart_from_the_users() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    t.mutate(&s, json!([{ "op": "folder.create", "id": id(), "name": "书单" }])).await;
+    let r = by_plugin(&t, &s, json!([{ "op": "folder.create", "id": id(), "name": "书单", "access": "hidden" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = by_plugin(&t, &s, json!([{ "op": "folder.create", "id": id(), "name": "书单", "access": "view" }])).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+}
+
+#[tokio::test]
+async fn removing_a_plugin_deletes_its_hidden_folders_unless_kept_and_leaves_the_others_to_the_user() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let (habits, weekly, sum) = (id(), id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": habits, "name": "习惯", "access": "hidden" },
+        { "op": "task.create", "id": id(), "title": "跑步", "folder_id": habits },
+        { "op": "folder.create", "id": weekly, "name": "周报", "access": "view" },
+        { "op": "task.create", "id": sum, "title": "总结", "folder_id": weekly },
+    ]);
+    assert_eq!(by_plugin(&t, &s, made).await.status, StatusCode::OK);
+    let rename = json!([{ "op": "task.update", "id": sum, "title": "写总结" }]);
+    assert_eq!(t.mutate(&s, rename.clone()).await.status, StatusCode::FORBIDDEN);
+
+    let folders = async || {
+        let snap = t.snapshot(&s).await;
+        snap["folders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| (f["name"].as_str().unwrap().to_owned(), f["plugin"].clone()))
+            .collect::<Vec<_>>()
+    };
+    let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let hidden = json!({ "id": "file/pomodoro", "access": "hidden" });
+    assert_eq!(folders().await, [("习惯".to_owned(), hidden), ("周报".to_owned(), Value::Null)]);
+    assert_eq!(t.mutate(&s, rename).await.status, StatusCode::OK, "the user's now");
+
+    let r = t.ok(&s, "plugins", json!({})).await;
+    assert!(r["text"].as_str().unwrap().contains("已删除但保留数据的插件：file/pomodoro"), "{}", r["text"]);
+
+    installed(&t, &s).await;
+    let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
+    let text = r["text"].as_str().unwrap();
+    assert!(text.contains("已删除插件：") && !text.contains("跑步"), "{text}");
+    assert_eq!(folders().await, [("周报".to_owned(), Value::Null)]);
 }
 
 #[tokio::test]

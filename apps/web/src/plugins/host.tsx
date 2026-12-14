@@ -15,10 +15,11 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Plugin } from "../api/types/Plugin";
-import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS, Rejected } from "../domain/apply";
+import { Board } from "../domain/board";
+import { onlyOwn, seenBy } from "../domain/plugins";
 import { dateOf, day, dueLabel, isoDate } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { language, tr } from "../i18n";
@@ -263,7 +264,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   const session = useSession();
   const { files, user, store } = session;
   const [going] = useState(session.goingAsNow);
-  const { board } = useView();
+  const { board, all } = useView();
   const { snack, confirm } = useFeedback();
   const undo = useUndo();
   const [, navigate] = useLocation();
@@ -324,13 +325,14 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     switch (call) {
       case "data": {
-        if (!may("read")) throw new Refused("forbidden", tr("插件无读取事项的权限"));
-        const { board } = store.getView();
-        const s = board.snapshot;
+        const { all, board } = store.getView();
+        const s = seenBy(all, plugin.id, may("read"));
+        // Its own hidden folders' tasks too, their dependencies kept within them.
+        const seen = new Board(seenBy(all, plugin.id, true), board.now, board.me);
         const data: Data = {
           user,
           folders: s.folders,
-          tasks: s.tasks.map((t) => ({ ...t, status: board.status(t) })),
+          tasks: s.tasks.map((t) => ({ ...t, status: seen.status(t) })),
           dependencies: s.dependencies,
           completions: s.completions,
           shares: s.shares,
@@ -339,13 +341,15 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         return data;
       }
       case "apply": {
-        if (!may("write")) throw new Refused("forbidden", tr("插件无修改事项的权限"));
         await wrote(plugin.id);
         const read = await readOps(args[0]);
         if (!read.ok) throw new Refused(read.code, read.message);
+        const was = store.getView();
+        if (!may("write") && !onlyOwn(read.ops, was.all, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
         if (!read.ops.length) return;
         const { id, effects } = commit(read.ops, signal, plugin.id);
-        const deleted = effects.filter((e) => e.kind === "task" && !e.after).length;
+        // What the user sees go, not what goes in the plugin's hidden folders.
+        const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id)).length;
         if (deleted) snack({ text: tr("{{actor}} 删除了 {{count}} 项", { actor: tr("插件“{{name}}”", { name: said(m.name) }), count: deleted }), action: tr("撤销"), onAction: () => undo(id) });
         return;
       }
@@ -494,15 +498,22 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   useEffect(() => {
     if (reads) return onTaskEvents(store, user.id, (events) => events.forEach(([event, value]) => send({ nt: "event", event, value })));
   }, [reads, store, user.id]);
-  // Drawn again as the data it can read changes, whatever changed it: all of it with `read`, else its own;
-  // the background is not shown.
-  const own = useRef<PluginData[]>(undefined);
+  // Drawn again as the data it can read changes, whatever changed it: all of it with `read`, else its own and
+  // its folders', their tasks' states too, which what it can't read changes; the background is not shown.
+  const own = useRef<unknown[]>(undefined);
   useEffect(() => {
     if (at.place === "background") return;
-    const [was, now] = [own.current, board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id)];
+    if (reads) {
+      send({ nt: "event", event: "data", value: undefined });
+      return;
+    }
+    const s = seenBy(all, plugin.id, false);
+    const states = new Board(seenBy(all, plugin.id, true), board.now, board.me);
+    const now = [...all.plugin_data.filter((d) => d.plugin === plugin.id), ...s.folders, ...s.tasks, ...s.tasks.map((t) => states.status(t)), ...s.completions, ...s.dependencies];
+    const was = own.current;
     own.current = now;
-    if (reads || !was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
-  }, [at.place, reads, board, plugin.id]);
+    if (!was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
+  }, [at.place, reads, all, board, plugin.id]);
 
   if (doc === null) return null;
   return (

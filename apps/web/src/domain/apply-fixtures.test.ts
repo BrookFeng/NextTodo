@@ -5,34 +5,57 @@ import { expect, test } from "vitest";
 import type { Effect } from "../api/types/Effect";
 import type { Mutation } from "../api/types/Mutation";
 import type { JobState } from "../api/types/JobState";
+import type { Access } from "../api/types/Access";
+import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import cases from "../../../../fixtures/apply.json";
-import { type Data, Rejected, apply, fromSnapshot, lastKeys } from "./apply";
+import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastKeys } from "./apply";
 
 type Case = {
   name: string;
   me?: string;
-  folders?: [string, string | null][];
+  /** Folder, parent, and what others can do in it when it is the plugin's own. */
+  folders?: [string, string | null, Access?][];
+  /** Whether the plugin makes the changes, `prior` and `ops`. */
+  by_plugin?: boolean;
+  /** Who installed the plugin: the user the case is about, when it has the plugin's folders or changes. */
+  installed?: string[];
   /** Folder, owner, members, those of them who can only view it. */
   shares?: [string, string, string[], string[]?][];
   tasks?: ([string, string | null] | [string, string | null, string[]])[];
   deps?: [string, string][];
   attachments?: [string, string][];
   jobs?: [string, string | null, JobState][];
-  /** As the API takes them (docs/api.md#改动). */
-  prior?: Mutation[];
+  /** As the API takes them (docs/api.md#改动); `by_plugin` as the case's, for the one. */
+  prior?: (Mutation & { by_plugin?: boolean })[];
   no_effects?: boolean;
   ops: Op[];
   /** The day on the device the change is made on. */
   today?: string;
 } & ({ error: { code: string; message: string; field?: string } } | { expect: Partial<Seen> });
 
+/** The plugin the cases' own folders and changes are of, as the server's side installs it from a file. */
+const PLUGIN = "file/pomodoro";
+const PLUGIN_FILE = "019a4b2c-0000-7000-8000-00000000f11e";
+const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+
 /** The data as the user sees it, made as the case says. */
 function given(c: Case): Data {
   const keys = lastKeys([], Math.max(c.folders?.length ?? 0, c.tasks?.length ?? 0));
   const jobs = new Set(c.jobs?.map(([id]) => id));
   return fromSnapshot({
-    folders: (c.folders ?? []).map(([id, parent_id], i) => ({ id, parent_id, name: id, sort_key: keys[i], color: null, icon: null, description: "", created_at: 0, updated_at: 0 })),
+    folders: (c.folders ?? []).map(([id, parent_id, access], i) => ({
+      id,
+      parent_id,
+      name: id,
+      sort_key: keys[i],
+      color: null,
+      icon: null,
+      description: "",
+      created_at: 0,
+      updated_at: 0,
+      ...(access && { plugin: { id: PLUGIN, access } }),
+    })),
     tasks: (c.tasks ?? []).map(([id, folder_id, assignees = [], tags = []], i) => ({
       id,
       number: i + 1,
@@ -97,6 +120,8 @@ const seen = (d: Data) => ({
   tags: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.tags ? [[t.id, t.tags]] : []))),
   attachments: Object.fromEntries([...d.attachments.values()].map((a) => [a.id, a.task_id ?? a.job_id])),
   jobs: Object.fromEntries([...d.jobs.values()].map((j) => [j.id, j.state])),
+  job_folders: Object.fromEntries([...d.jobs.values()].map((j) => [j.id, j.folder_id])),
+  access: Object.fromEntries([...d.folders.values()].flatMap((f) => (f.plugin ? [[f.id, f.plugin.access]] : []))),
   due: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.due ? [[t.id, t.due.date]] : []))),
   start_reminders: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.start_reminders ? [[t.id, t.start_reminders]] : []))),
   ended: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.done_at === null ? [] : [[t.id, t.dropped ? "dropped" : "done"]]))),
@@ -118,12 +143,24 @@ const seen = (d: Data) => ({
 test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
   const d = given(c);
   const log = new Map<string, Effect[]>();
-  const run = (ops: Op[], today?: string) => apply(d, ops, {
-    me: c.me ?? "alice", now: 1000, local: { today: today ?? "1970-01-01" },
+  const byPlugins = new Map<string, number[]>();
+  const run = (ops: Op[], today?: string, byPlugin = c.by_plugin) => apply(d, ops, {
+    me: c.me ?? "alice", plugin: byPlugin ? PLUGIN : undefined, now: 1000, local: { today: today ?? "1970-01-01" },
     effectsOf: (id) => log.get(id),
     effectsAfter: (id) => [...log.values()].slice([...log.keys()].indexOf(id) + 1),
+    pluginOf: (id) => {
+      const hidden = byPlugins.get(id);
+      return hidden ? { plugin: PLUGIN, hidden } : null;
+    },
   });
-  for (const batch of c.prior ?? []) log.set(batch.id, run(batch.ops, batch.today));
+  // Installed, as the server's side has it, for the cases with its folders or changes.
+  if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [c.me ?? "alice"]).includes(c.me ?? "alice")) run([{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }], undefined, false);
+  for (const batch of c.prior ?? []) {
+    const byPlugin = c.by_plugin || batch.by_plugin;
+    const effects = run(batch.ops, batch.today, byPlugin);
+    log.set(batch.id, effects);
+    if (byPlugin) byPlugins.set(batch.id, hiddenIn(d, effects));
+  }
   const before = structuredClone(d);
   if ("error" in c) {
     let thrown: unknown;
