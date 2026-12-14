@@ -29,6 +29,7 @@ const handlers = new Map<string, (args: never) => unknown>();
 async function run(id: number, action: string, args: unknown) {
   const handler = handlers.get(action);
   if (!handler) return send({ nt: "ran", id, unhandled: true });
+  send({ nt: "running", id });
   try {
     send({ nt: "ran", id, ok: (await handler(args as never)) ?? null });
   } catch (e) {

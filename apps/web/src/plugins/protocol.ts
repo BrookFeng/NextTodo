@@ -38,6 +38,9 @@ export type FromFrame =
   | { nt: "height"; px: number }
   /** Thrown and not caught. */
   | { nt: "error"; message: string }
+  /** The handler of the action of `run` starts: what the frame asks for from here up to `ran` is in the run, and
+   * not what it asked for before, still on its way. */
+  | { nt: "running"; id: number }
   /** What the handler of the action of `run` gave, or threw; or, `unhandled`, none handles it. */
   | { nt: "ran"; id: number; ok: unknown }
   | { nt: "ran"; id: number; error: string }

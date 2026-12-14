@@ -491,7 +491,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
   // The background, loaded, runs the plugin's actions for agents, one at a time. One that takes too long has the
   // frame loaded anew; those still waiting then, and as the frame goes, are answered at once, and none are run in it
   // after.
-  const runs = useRef({ next: 0, answering: new Map<number, (r: FrameRan) => void>() });
+  const runs = useRef({ next: 0, answering: new Map<number, { run: Run; answered: (r: FrameRan) => void }>() });
   const stuck = useEffectEvent(() => onStuck());
   const acts = at.place === "background" && !!m.agent?.actions.length;
   const [actions] = useState(() => m.agent?.actions ?? []);
@@ -509,7 +509,6 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
               if (over) return resolve({ error: tr("插件的后台停止了运行") });
               const n = runs.current.next++;
               const run = { id, changes: action.changes ?? true };
-              inRun.current = run;
               const answered = (r: FrameRan) => {
                 clearTimeout(timer);
                 answering.delete(n);
@@ -522,7 +521,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
                 end();
                 stuck();
               }, RUN_MS);
-              answering.set(n, answered);
+              answering.set(n, { run, answered });
               send({ nt: "run", id: n, action: action.id, args });
             }),
         );
@@ -534,7 +533,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
       if (over) return;
       over = true;
       unserve();
-      for (const answered of answering.values()) answered({ error: tr("插件的后台停止了运行") });
+      for (const { answered } of answering.values()) answered({ error: tr("插件的后台停止了运行") });
     };
     return end;
   }, [acts, ready, plugin.id, actions]);
@@ -551,7 +550,12 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served, onStuck }: 
       if (m?.nt === "active") return "userActivation" in navigator && navigator.userActivation.isActive && input();
       if (m?.nt === "height") return Number.isFinite(m.px) && setTall(Math.max(0, m.px));
       if (m?.nt === "ready") return started();
-      if (m?.nt === "ran") return runs.current.answering.get(m.id)?.(m);
+      if (m?.nt === "running") {
+        const going = runs.current.answering.get(m.id);
+        if (going) inRun.current = going.run;
+        return;
+      }
+      if (m?.nt === "ran") return runs.current.answering.get(m.id)?.answered(m);
       if (m?.nt !== "call" || typeof m.id !== "number") return;
       answer(String(m.call), Array.isArray(m.args) ? m.args : [], gone.signal).then(
         (ok) => send({ nt: "reply", id: m.id, ok }),
