@@ -78,8 +78,9 @@ export function MonthTitles({
     return () => watch.disconnect();
   }, [fill, weeks]);
   const room = fill ? (fits.weeks === weeks ? fits.lines : 1) : precise ? 4 : 3;
-  // Drawn across the days they start and are due on, a line left in each day for its own or how many more.
-  const spans = shows.spans ? spansBetween(board, days[0], days[days.length - 1], now, shows) : [];
+  // Drawn across the days they start and are due on, a line left in each day for its own or how many more: none
+  // where a day has room for that line only, which would say “+1” on each day instead.
+  const spans = shows.spans && room > 1 ? spansBetween(board, days[0], days[days.length - 1], now, shows) : [];
   const across = new Set(spans.map((s) => `${keyOf(s.block)} ${s.to}`));
   const { lanes, over } = laneSpans(spans, days, room - 1);
   return (

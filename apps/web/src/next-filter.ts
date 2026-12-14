@@ -161,10 +161,10 @@ export function useCalendarShows(board: Board): Shows {
 }
 
 /** Whether the calendar shows `part`, as `user` picked on this device; in a desktop widget, which has no
- * such choice, as it does by default. */
+ * such choice, as it does by default, but for the bars across days, drawn as the calendar's are. */
 export const useShown = (user: string, part: Shown) =>
   useSyncExternalStore(onFilters, () => {
-    const kept = widgetLabel === null ? localStorage.getItem(key(part, "calendar", user, null)) : null;
+    const kept = widgetLabel === null || part === "spans" ? localStorage.getItem(key(part, "calendar", user, null)) : null;
     return kept === null ? SHOWN[part] : kept === "on";
   });
 
