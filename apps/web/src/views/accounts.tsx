@@ -7,7 +7,7 @@ import { connectTo, phoneApp } from "../api/http";
 import { checkAccountName } from "../domain/text";
 import { tr } from "../i18n";
 import * as local from "../local";
-import { NextTodo } from "../mobile";
+import { NextTodo } from "../native";
 import { Session } from "../session";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";

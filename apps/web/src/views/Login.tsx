@@ -1,7 +1,7 @@
 import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { endReplaced, useAccounts } from "../accounts";
-import { NextTodo } from "../mobile";
+import { NextTodo } from "../native";
 import { ApiError, FOREIGN, api, keepComputer, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
 import { thisDeviceName } from "../devices";
 import type { Session as SignedIn } from "../api/types/Session";

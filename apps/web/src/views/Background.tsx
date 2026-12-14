@@ -3,7 +3,8 @@
 
 import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { type CalendarTarget, NextTodo, type ReminderSettings, calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile";
+import { type CalendarTarget, type ReminderSettings, calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile";
+import { NextTodo } from "../native";
 import { app } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import { useSession, useView } from "../session";

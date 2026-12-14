@@ -17,7 +17,8 @@ import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
-import { NextTodo, inCard } from "./mobile";
+import { inCard } from "./mobile";
+import { NextTodo } from "./native";
 
 export type Scheme = "system" | "light" | "dark";
 

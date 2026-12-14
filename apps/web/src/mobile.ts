@@ -3,7 +3,7 @@
 // written into the system calendar. See docs/android.md, docs/ios.md and docs/harmonyos.md.
 
 import type { PermissionState, PluginListenerHandle } from "@capacitor/core";
-import { App, convertFileSrc, registerPlugin, webFetch } from "./capacitor";
+import { App, convertFileSrc, webFetch } from "./capacitor";
 import { navigate } from "wouter/use-browser-location";
 import { api, app, connectedLocally, keepComputer, moveServer, pairedComputer, serverUrl, syncToken } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
@@ -38,7 +38,7 @@ import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilte
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
-import { NativeError } from "./native";
+import { NextTodo } from "./native";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -71,7 +71,7 @@ export type IconColour = "emerald" | Preset | "mono";
 
 /** The app's own plugin, in `apps/android`, `apps/ios` and `apps/harmony`; iOS and HarmonyOS have what they need
  * only (docs/ios.md#结构, docs/harmonyos.md#和网页端的桥). */
-interface NextTodoPlugin {
+export interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
    * done on it that the copy may not have yet (docs/android/reminders.md). And the plugins'
@@ -189,6 +189,9 @@ interface NextTodoPlugin {
   /** Looks on the local network for the computer with id `computer` for at most `ms`
    * (docs/local/lan.md#地址变了): the `server` it is at, nothing when not found. */
   findComputer(o: { computer: string; ms: number }): Promise<{ server?: string }>;
+  /** Whether connecting to `url` fails for the certificate the server shows: one not trusted, out of
+   * date or for another name (docs/web.md#出错). */
+  certificateInvalid(o: { url: string }): Promise<{ invalid: boolean }>;
   /** The app icon on the home screen. */
   appIcon(): Promise<{ icon: AppIcon }>;
   /** Puts `icon` on the home screen; nothing when it is there already. */
@@ -213,24 +216,6 @@ interface NextTodoPlugin {
   watch(options: { page: string }): Promise<void>;
   troubled(options: { pages: string[] }): Promise<{ pages: string[] }>;
 }
-
-const plugin = registerPlugin<NextTodoPlugin>("NextTodo");
-
-/** The app's native part (`NextTodoPlugin` in `apps/android`, `apps/ios` and `apps/harmony`), its failures as `NativeError`.
- * Only what returns a promise: Capacitor's plugin has methods of its own, as `toJSON`. */
-export const NextTodo = new Proxy(plugin, {
-  get(target, name) {
-    const method: unknown = Reflect.get(target, name);
-    if (typeof method !== "function") return method;
-    return (...args: unknown[]) => {
-      const result: unknown = method.apply(target, args);
-      if (!(result instanceof Promise)) return result;
-      return result.catch((e: { message: string; code?: string }) => {
-        throw new NativeError(e.message, e.code);
-      });
-    };
-  },
-});
 
 /** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
 export const inCard = app === "android" && location.pathname === "/quick-add";

@@ -16,8 +16,8 @@ import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { app } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
-import { NextTodo, inCard } from "../mobile";
-import { invoke } from "../native";
+import { inCard } from "../mobile";
+import { NextTodo, invoke } from "../native";
 import { webLocks } from "../sync/locks";
 
 const RUNNING = "nexttodo.pluginsRunning";

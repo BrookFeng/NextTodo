@@ -7,6 +7,7 @@ import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCale
 import { allowed, ask } from './Calendars';
 import { forget, signIn } from './Changes';
 import { findComputer } from './Computers';
+import { certificateInvalid } from './Http';
 import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
@@ -149,6 +150,7 @@ export const nextTodoPlugin: Plugin = {
   'setLocalMode': work($r('app.string.switching_local'), setLocalMode),
   'restart': restart,
   'findComputer': findComputer,
+  'certificateInvalid': certificateInvalid,
   'backupLocal': work($r('app.string.backing_up'), backupLocal),
   'prepareRestore': work($r('app.string.reading_backup'), prepareRestore),
   'commitRestore': work($r('app.string.restoring'), commitRestore),

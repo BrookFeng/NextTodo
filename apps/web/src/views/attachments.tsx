@@ -25,7 +25,8 @@ import {
 } from "lucide-react";
 import { App } from "../capacitor";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
-import { NextTodo, writeAttachment } from "../mobile";
+import { writeAttachment } from "../mobile";
+import { NextTodo } from "../native";
 import { accountKey } from "../accounts";
 import { ApiError, app, phoneApp } from "../api/http";
 import type { Attachment } from "../api/types/Attachment";

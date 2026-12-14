@@ -1534,6 +1534,7 @@
   "服务器版本过旧": "The server is too old",
   "服务器版本过旧，无法远程锁定": "The server is too old to lock devices from elsewhere",
   "服务器版本过旧（{{version}}），App 需要 {{min}} 或更新的版本。": "The server is too old ({{version}}): the app needs {{min}} or later.",
+  "服务器的 HTTPS 证书无效，请检查服务器的证书配置": "The server's HTTPS certificate is invalid; check the server's certificate setup",
   "服务器的回应无法识别（HTTP {{status}}），请检查服务器地址": "The server's reply wasn't understood (HTTP {{status}}); check the server address",
   "服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器": "The server is older than the app, and some changes may not save; ask the admin to upgrade it",
   "服务器的版本过旧，尚不支持附件，请先升级服务器": "The server is too old for attachments; upgrade it first",

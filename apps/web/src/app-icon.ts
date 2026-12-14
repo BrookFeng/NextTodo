@@ -6,7 +6,8 @@ import { App } from "./capacitor";
 import { app, desktopOs } from "./api/http";
 import { appIcon } from "./desktop";
 import { nearestPreset } from "./domain/accent";
-import { type AppIcon, type IconBase, NextTodo } from "./mobile";
+import type { AppIcon, IconBase } from "./mobile";
+import { NextTodo } from "./native";
 import { accent } from "./prefs";
 import { onThemeChange } from "./theme";
 

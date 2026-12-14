@@ -7,6 +7,7 @@
 mod app_icon;
 mod attachments;
 mod card;
+mod certificate;
 mod cli;
 #[cfg(not(target_os = "linux"))]
 mod clipboard;
@@ -313,6 +314,7 @@ pub fn run() {
             updates::restart,
             #[cfg(target_os = "linux")]
             proxy::desktop_proxy,
+            certificate::certificate_invalid,
             local::local_mode,
             local::set_local_mode,
             local::start_local,

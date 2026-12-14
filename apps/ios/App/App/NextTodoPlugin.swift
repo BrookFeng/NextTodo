@@ -26,8 +26,8 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
-        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "appIcon", "setAppIcon",
-        "setLanguage",
+        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
+        "appIcon", "setAppIcon", "setLanguage",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -181,6 +181,21 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         Computers.find(call.getString("computer")!, within: Double(call.getInt("ms")!) / 1000) { server in
             call.resolve(server.map { ["server": $0] } ?? [:])
         }
+    }
+
+    /// Whether connecting to `url` fails for the certificate the server shows: one not trusted, out of
+    /// date or for another name (docs/web.md#出错). An address as typed may be no URL at all.
+    @objc func certificateInvalid(_ call: CAPPluginCall) {
+        guard let url = URL(string: call.getString("url")!) else {
+            call.resolve(["invalid": false])
+            return
+        }
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "HEAD"
+        URLSession.shared.dataTask(with: request) { _, _, error in
+            let invalid: Set<URLError.Code> = [.serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid]
+            call.resolve(["invalid": (error as? URLError).map { invalid.contains($0.code) } ?? false])
+        }.resume()
     }
 
     /// The app icon shown, "<accent>-<base>" (docs/ios.md#app-图标): the app's own, or one of the others,

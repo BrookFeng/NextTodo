@@ -8,7 +8,7 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 import { workerFetch } from "../browser/link";
 import { UserError, language, tr } from "../i18n";
-import { invoke } from "../native";
+import { NextTodo, invoke } from "../native";
 
 /** The app this runs in, if any. */
 export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : null);
@@ -171,9 +171,31 @@ export class ApiError extends Error {
 
 export const OFFLINE = "offline";
 
-/** The server not answering; local mode's is on this device, where the network has nothing to do with it. */
-const unreachable = () =>
-  new ApiError(0, OFFLINE, !server.local ? tr("无法连接服务器，请检查网络后重试") : webLocal ? tr("本机模式无响应，请刷新页面后重试") : tr("无法连接 App 内置的服务端，请重试"));
+/** The server not answering a request `signal` was for; local mode's is on this device, where the
+ * network has nothing to do with it. */
+const unreachable = async (signal: AbortSignal) =>
+  new ApiError(
+    0,
+    OFFLINE,
+    server.local
+      ? webLocal
+        ? tr("本机模式无响应，请刷新页面后重试")
+        : tr("无法连接 App 内置的服务端，请重试")
+      : (await certificateInvalid(signal))
+        ? tr("服务器的 HTTPS 证书无效，请检查服务器的证书配置")
+        : tr("无法连接服务器，请检查网络后重试"),
+  );
+
+/** Whether the app's request, made with `signal`, failed for the certificate the server showed
+ * (docs/web.md#出错). The browser tells of it itself, before the page loads. One given up on is not
+ * asked about: it may have been slow only; given up on while asking, it is not waited for either. */
+async function certificateInvalid(signal: AbortSignal) {
+  if (!native || signal.aborted || !server.url.startsWith("https:")) return false;
+  const url = server.url;
+  const asked = app === "desktop" ? invoke<boolean>("certificate_invalid", { url }) : NextTodo.certificateInvalid({ url }).then((r) => r.invalid);
+  return Promise.race([asked, aborted(signal).catch(() => false)]);
+}
+
 /** The code of an answer that is not the server's: a proxy's page, or something else at that address. */
 export const FOREIGN = "foreign";
 
@@ -269,7 +291,7 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
     res = await send(`${server.url}${path}`, { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && (await route(abort.signal))) });
     answer = await res.blob();
   } catch {
-    throw unreachable();
+    throw await unreachable(abort.signal);
   } finally {
     clearTimeout(timer);
     stop.removeEventListener("abort", stopped);
@@ -298,7 +320,7 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     res = await fetchServer(`/api/v1${path}`, init, timeoutMs);
     text = await res.text();
   } catch {
-    throw unreachable();
+    throw await unreachable(timeout.signal);
   } finally {
     // Answered, the request is not aborted: the desktop app's HTTP plugin would cancel it again.
     clearTimeout(timer);

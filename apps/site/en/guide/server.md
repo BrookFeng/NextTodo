@@ -160,7 +160,7 @@ Whatever the reverse proxy, NextTodo needs only these:
 
 | Requirement | Details |
 |---|---|
-| Served over HTTPS with a trusted certificate | Opening `https://your-domain` (or IP) in a browser shows no certificate warning in the address bar |
+| Served over HTTPS with a trusted certificate | Opening `https://your-domain` (or IP) in a browser shows no certificate warning in the address bar. The certificate must come with its full chain (fullchain): with the site's own certificate alone, browsers usually open it anyway but some apps can't connect, see [Check](#check) |
 | The whole site forwarded to `http://127.0.0.1:8080` | It needs a domain, subdomain or IP of its own, not a path (like `example.com/todo`) |
 | WebSocket support | Devices sync in real time through the WebSocket at `/api/v1/sync`. NextTodo sends a heartbeat every 30 seconds, so the reverse proxy's idle timeout can't be shorter than 30 seconds (Nginx's default 60 seconds is enough) |
 | The original `Host` passed on | Or `X-Forwarded-Host` set. The web version's sync connection uses it to confirm it's the same site |
@@ -182,7 +182,7 @@ Run `sudo systemctl reload caddy` for it to take effect.
 
 ### Nginx or OpenResty
 
-OpenResty is based on Nginx and set up the same way. Get the certificate with a tool like certbot, or use one you have:
+OpenResty is based on Nginx and set up the same way. Get the certificate with a tool like certbot or acme.sh, or use one you have. `ssl_certificate` must be the full chain: certbot's `fullchain.pem`, or the file acme.sh writes for `--fullchain-file` when installing the certificate, not `cert.pem`:
 
 ```nginx
 server {
@@ -215,7 +215,7 @@ Panels like 1Panel, BT Panel and Synology usually have a "Reverse proxy" or "Web
 - `http://127.0.0.1:8080` for the target (backend) address.
 - WebSocket support on. Some panels have no WebSocket switch: add the same `Upgrade` and `Connection` lines as in the Nginx setup above to the custom config.
 - The upload size limit raised above 30 MB (`client_max_body_size` in Nginx-based panels), or larger attachments won't upload.
-- A certificate issued or uploaded.
+- A certificate issued or uploaded. An uploaded one must be the full chain (fullchain): when pasting the certificate, paste all its blocks.
 
 Where to set these is in the panel's own docs.
 
@@ -263,12 +263,20 @@ Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start o
 
 Opened over HTTP, the web version can't be reloaded while offline (pages already open work offline as usual), and can't copy images.
 
-### Check
+### Check {#check}
 
 Open NextTodo's address in a browser: seeing its sign-in page means it worked.
 
 - With a domain, open `https://todo.example.com`; with an IP only, `https://` with the IP. The address bar must show no certificate warning too.
 - For [plain HTTP](#http), open `http://` with the IP and port.
+
+With HTTPS, also run this on the server (with your domain) to check the certificate:
+
+```sh
+openssl s_client -brief -verify_return_error -connect todo.example.com:443 -servername todo.example.com -verify_hostname todo.example.com </dev/null
+```
+
+It must say `CONNECTION ESTABLISHED` and `Verification: OK`. An error like `unable to verify the first certificate` or `unable to get local issuer certificate` most likely means the server leaves out the intermediate certificate: browsers usually fill it in and open the site anyway, some apps can't, and signing in to them says the server's HTTPS certificate is invalid. Switch to the full chain as in the Nginx or panel setup above, reload the reverse proxy and check again. With an IP only, drop `-servername` and `-verify_hostname`, and give `-verify_ip` with the IP instead.
 
 Whether WebSocket works shows only after signing in, in the next step; see [Troubleshooting](#troubleshooting).
 
@@ -451,6 +459,7 @@ First look at NextTodo's log: in the `nexttodo` folder, run `docker compose logs
 | The web page won't open | The domain, port or reverse proxy | Whether the domain points at this server, the port is open and the reverse proxy is running; its error log |
 | 502 Bad Gateway | The reverse proxy can't reach NextTodo | Whether NextTodo is running (the `curl` in [step 1](#start)), and the address and port the reverse proxy forwards to; for a reverse proxy in a container, see the last item of step 1 |
 | The browser says the certificate isn't safe; the app can't connect | The certificate isn't trusted or has expired | Switch to a trusted certificate, like Let's Encrypt; for IP only, see [IP address only](#ip) |
+| The browser opens it, but the app says the server's HTTPS certificate is invalid | The chain is incomplete: the server sends only the site's own certificate | Switch to the full chain, see [Check](#check) |
 | IP only: the certificate was issued, but neither browsers nor apps can connect | `default_sni` isn't set | See [IP address only](#ip) |
 | Signing in works, but it keeps showing "Offline", and other devices' changes appear only after reloading | WebSocket isn't getting through | Whether the reverse proxy has WebSocket on; for the web version, also whether it passes on the original `Host` |
 | After signing in to the web version over plain HTTP, it goes straight back to the sign-in page | This address was signed in to over HTTPS before, and the browser keeps that HTTPS-only sign-in, which the HTTP page can't replace | Open it with `https://` first and sign out; if HTTPS is gone, delete this site's cookies in the browser's site settings |

@@ -286,6 +286,12 @@ Outlook、Google 日历这类能导出 .ics 文件的，用文本编辑器打开
 
 能。群晖这类能运行 Docker 的 NAS 都行，按[部署服务器](./server)操作，在 NAS 的 Docker 界面里部署的见[这一节](./server#nas-gui)。只在家里的局域网，或在 Tailscale、ZeroTier 这类组网里用，不用域名，App 里填 NAS 的 IP 和端口，见[直接用 HTTP](./server#http)。要直接从公网访问的，最好配上域名和 HTTPS 证书。
 
+### 浏览器能打开，App 提示“服务器的 HTTPS 证书无效” {#certificate}
+
+多半是证书链不完整：服务器只发了网站自己的证书，没带中间证书。浏览器通常会自己补上，有些 App 补不了。把反向代理里的证书换成完整的证书链（fullchain），检查方法和改法见[检查](./server#check)。旧版本的 App 这时提示“无法连接服务器”。
+
+其他原因：证书过期，证书上的域名与 App 里填的地址不一致（比如证书是域名的，却填了 IP），或者证书是自己签发的。只在局域网里用的，也可以[直接用 HTTP](./server#http)。
+
 ### 运行 create-admin 时没让输入密码，直接报错 {#create-admin}
 
 命令里少了 `-it`。用 Portainer 或 NAS 的容器界面部署的，用 `docker exec -it` 加容器名运行，见[部署服务器](./server#account)第 3 步。也可以不用这个命令：第一次启动时，容器的日志里有一个设置码，用浏览器打开 NextTodo 就能创建管理员，见同一步。

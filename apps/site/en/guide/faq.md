@@ -286,6 +286,12 @@ There are no separate subtasks; pick what fits:
 
 Yes. Any NAS that runs Docker, like Synology, will do: follow [Deploy a server](./server), or [this section](./server#nas-gui) when deploying in the NAS's Docker app. Used only on your home network, or in a mesh network like Tailscale or ZeroTier, it needs no domain: write the NAS's IP and port in the app, see [Plain HTTP](./server#http). To reach it directly from the internet, better give it a domain and an HTTPS certificate.
 
+### The browser opens it, but the app says the server's HTTPS certificate is invalid {#certificate}
+
+Most likely the certificate chain is incomplete: the server sends only the site's own certificate, without the intermediate one. Browsers usually fill it in; some apps can't. Switch the reverse proxy's certificate to the full chain (fullchain); how to check and fix it is in [Check](./server#check). Older versions of the app say they can't reach the server instead.
+
+Other causes: the certificate has expired, it's for another name than the address written in the app (say, it's for a domain and the app has the IP), or it's self-signed. Used only on your local network, the server can also do [plain HTTP](./server#http).
+
 ### create-admin didn't ask for a password and failed {#create-admin}
 
 The command lacks `-it`. Deployed with Portainer or a NAS's container screen, run it with `docker exec -it` and the container's name, see step 3 of [Deploy a server](./server#account). You can also do without the command: on the first start, the container's log has a setup code; open NextTodo in a browser to create the admin, see the same step.

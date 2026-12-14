@@ -41,7 +41,12 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.cert.CertificateException
 import java.util.UUID
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -602,6 +607,30 @@ class NextTodoPlugin : Plugin() {
     fun findComputer(call: PluginCall) {
         Computers.find(context, call.getString("computer")!!, call.getInt("ms")!!.toLong()) { server ->
             call.resolve(if (server == null) JSObject() else JSObject().put("server", server))
+        }
+    }
+
+    /** Whether connecting to `url` fails for the certificate the server shows: one not trusted, out of
+     * date or for another name (docs/web.md#出错). As CapacitorHttp connects, through the system's proxy.
+     * An address as typed may be no URL at all, which `URL` throws `MalformedURLException` for. */
+    @PluginMethod
+    fun certificateInvalid(call: PluginCall) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val invalid = try {
+                val c = URL(call.getString("url")!!).openConnection() as HttpURLConnection
+                try {
+                    c.requestMethod = "HEAD"
+                    c.connectTimeout = 10_000
+                    c.readTimeout = 10_000
+                    c.responseCode
+                    false
+                } finally {
+                    c.disconnect()
+                }
+            } catch (e: IOException) {
+                e is SSLPeerUnverifiedException || generateSequence<Throwable>(e) { it.cause }.any { it is CertificateException }
+            }
+            call.resolve(JSObject().put("invalid", invalid))
         }
     }
 
