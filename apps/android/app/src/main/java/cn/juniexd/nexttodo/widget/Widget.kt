@@ -34,6 +34,7 @@ import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
+import cn.juniexd.nexttodo.reminders.Badge
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.io.IOException
 import java.time.LocalDate
@@ -478,6 +479,7 @@ object Widget {
      * replaced meanwhile (`started`). */
     suspend fun ended(context: Context, token: String) = withContext(NonCancellable) {
         if (!writing.withLock { Server.ended(context, token).also { if (it) empty(context) } }) return@withContext
+        Badge.show(context, 0)
         drawAll(context)
     }
 

@@ -60,7 +60,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// (docs/ios.md#提醒). The first time there are some, asks for notifications.
     @objc func setReminders(_ call: CAPPluginCall) {
         work(call, tr("setting_reminders"), on: Reminders.queue) {
-            try Reminders.set(call.getString("reminders")!, digest: call.getString("digest")!, notices: call.getString("notices")!, made: Int64(call.getInt("made")!), seq: Int64(call.getInt("seq")!), again: call.getInt("again"))
+            try Reminders.set(call.getString("reminders")!, digest: call.getString("digest")!, notices: call.getString("notices")!, made: Int64(call.getInt("made")!), seq: Int64(call.getInt("seq")!), again: call.getInt("again"), badge: call.getString("badge")!)
             return [:]
         }
     }

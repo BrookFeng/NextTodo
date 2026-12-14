@@ -18,6 +18,7 @@ import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import cn.juniexd.nexttodo.reminders.Badge
 import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
@@ -106,8 +107,8 @@ class NextTodoPlugin : Plugin() {
     private fun asked(call: PluginCall) = hand(call)
 
     private fun hand(call: PluginCall) {
-        // Neither `notices` and `made` nor `seq` from a build of the web app before them, which an older server has.
-        val card = Reminders.update(context, call.getString("reminders")!!, call.getString("digest")!!, call.getString("notices") ?: "[]", call.data.optLong("made"), call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"), call.getString("telling"), call.getString("digestTime"))
+        // Neither `notices` and `made`, `seq` nor `badge` from a build of the web app before them, which an older server has.
+        val card = Reminders.update(context, call.getString("reminders")!!, call.getString("digest")!!, call.getString("notices") ?: "[]", call.data.optLong("made"), call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"), call.getString("telling"), call.getString("digestTime"), call.getString("badge") ?: "[]")
         Handler(Looper.getMainLooper()).post { Card.show(context, card) }
         call.resolve()
     }
@@ -136,6 +137,7 @@ class NextTodoPlugin : Plugin() {
                 .put("card", Reminders.cardOn(context))
                 .put("ongoing", Reminders.ongoingOn(context))
                 .put("insistent", Reminders.insistentOn(context))
+                .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
                 .put("quiet", quiet()),
         )

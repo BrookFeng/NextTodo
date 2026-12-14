@@ -20,6 +20,7 @@ import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.covers
 import cn.juniexd.nexttodo.hhmm
 import cn.juniexd.nexttodo.upperFirst
@@ -170,6 +171,10 @@ object Reminders {
     private const val TELLING = "telling"
     private const val DIGEST_TIME = "digestTime"
 
+    /** The tasks the number on the app's icon counts and when, as JSON `[{task, occurrence?, at, until?}]` in ms
+     * (docs/ui.md#应用图标上的数字). */
+    private const val BADGE = "badge"
+
     /** How many lists the app has handed over, or taken away: one fetched meanwhile is behind them. */
     private const val HANDED = "handed"
 
@@ -212,6 +217,15 @@ object Reminders {
     }
 
     private class Left(val task: String, val occurrence: Occurrence?, val title: String)
+
+    private fun badge(context: Context) = JSONArray(prefs(context).getString(BADGE, "[]")).let { a -> (0 until a.length()).map(a::getJSONObject) }
+
+    /** How many of the tasks counted count at `now`: none signed out. */
+    private fun counted(context: Context, now: Long) =
+        if (Server.token(context) == null) 0 else badge(context).count { it.getLong("at") <= now && (!it.has("until") || now < it.getLong("until")) }
+
+    /** When the number changes, for the alarm: where the launcher shows one. */
+    private fun recounts(context: Context) = if (Badge.here(context)) badge(context).flatMap { listOfNotNull(it.getLong("at"), if (it.has("until")) it.getLong("until") else null) } else emptyList()
 
     private fun digest(context: Context) = JSONObject(prefs(context).getString(DIGEST, null) ?: """{"hide":false,"list":[]}""")
 
@@ -317,9 +331,9 @@ object Reminders {
      * `telling`, how they say what they are of, and `digestTime`, when the digest comes, are for fetching
      * them; no `telling` from an older web app, and then none are fetched. */
     @Synchronized
-    fun update(context: Context, list: String, digest: String, notices: String, made: Long, seq: Long?, every: Int?, telling: String?, digestTime: String?): List<Reminder> {
+    fun update(context: Context, list: String, digest: String, notices: String, made: Long, seq: Long?, every: Int?, telling: String?, digestTime: String?, badge: String): List<Reminder> {
         prefs(context).edit().putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1)
-            .putString(TELLING, telling).putString(DIGEST_TIME, digestTime).commit()
+            .putString(TELLING, telling).putString(DIGEST_TIME, digestTime).putString(BADGE, badge).commit()
         return take(context, list, digest, notices to made, seq, every)
     }
 
@@ -373,7 +387,9 @@ object Reminders {
         val handing = handled(context).filter { !it.has("seq") || (seq != null && it.getLong("seq") > seq) }
         if (!fetched) keepHandled(context, handing)
         val left = { task: String, o: Occurrence? -> done.none { (t, d) -> t == task && d.covers(o) } }
-        prefs(context).edit().putString(DIGEST, digest).commit()
+        // Not those done here that the copy has not had yet.
+        val counted = badge(context).filter { left(it.getString("task"), Occurrence.from(it.optJSONObject("occurrence"))) }
+        prefs(context).edit().putString(DIGEST, digest).putString(BADGE, JSONArray(counted).toString()).commit()
         keepDigests(context, digests(context).map { d -> Digest(d.at, d.tasks.filter { left(it.task, it.occurrence) }) }.filter { it.tasks.isNotEmpty() })
         // Hidden since one was shown: it may list titles still.
         if (JSONObject(digest).getBoolean("hide")) {
@@ -492,6 +508,7 @@ object Reminders {
     @Synchronized
     private fun show(context: Context, which: (Reminder, at: Long) -> Boolean, digested: (Digest) -> Boolean, noticed: (Notice, mark: Long) -> Boolean): List<Reminder> {
         val now = System.currentTimeMillis()
+        Badge.show(context, counted(context, now))
         val mark = mark(context, now)
         val snoozed = snoozed(context)
         val came = times(context).filter { (r, at) -> at in (mark + 1)..now && which(r, at) }
@@ -580,6 +597,8 @@ object Reminders {
         val left = { t: String, o: Occurrence? -> t != task || !occurrence.covers(o) }
         keepDigests(context, digests(context).map { d -> Digest(d.at, d.tasks.filter { left(it.task, it.occurrence) }) }.filter { it.tasks.isNotEmpty() })
         keep(context, JSONArray(list(context).filter { left(it.task, it.occurrence) }.map(::json)).toString())
+        prefs(context).edit().putString(BADGE, JSONArray(badge(context).filter { left(it.getString("task"), Occurrence.from(it.optJSONObject("occurrence"))) }).toString()).commit()
+        Badge.show(context, counted(context, System.currentTimeMillis()))
     }
 
     /** The time a reminder's notification is of; none shown by an earlier version, nor of a task that
@@ -601,8 +620,9 @@ object Reminders {
     @Synchronized
     fun clear(context: Context) {
         prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).remove(HANDLED).remove(NOTICES)
-            .remove(TELLING).remove(DIGEST_TIME).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
+            .remove(TELLING).remove(DIGEST_TIME).remove(BADGE).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
         schedule(context)
+        Badge.show(context, 0)
         withdraw(context) { true }
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancel(DIGEST_TAG, 0)
@@ -644,10 +664,10 @@ object Reminders {
     }
 
     /** Sets the alarm for the next reminder not shown yet, which may be due already: it goes off at
-     * once and `show` shows it, the card too. */
+     * once and `show` shows it, the card too; or for the number on the icon to change. */
     private fun schedule(context: Context) {
         val mark = mark(context, System.currentTimeMillis())
-        val at = (times(context).map { it.second } + digests(context).map { it.at } + notices(context).map { it.at }).filter { it > mark }.minOrNull()
+        val at = (times(context).map { it.second } + digests(context).map { it.at } + notices(context).map { it.at } + recounts(context)).filter { it > mark }.minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ALARM), PendingIntent.FLAG_IMMUTABLE)
         when {

@@ -23,7 +23,8 @@ import { agenda, endedBetween, showsAll } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { deviceDigests, deviceReminders } from "./domain/reminders";
-import { onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { badgeCounts, onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { atNextChange, badgeFrom } from "./badge";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { DeviceNotice } from "./plugins/here";
@@ -63,6 +64,8 @@ export interface ReminderSettings {
   quiet?: boolean;
   ongoing?: boolean;
   insistent?: boolean;
+  /** On Android, whether the launcher takes a number on the icon. */
+  badge?: boolean;
 }
 
 /** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
@@ -81,8 +84,20 @@ export interface NextTodoPlugin {
    * The first time there are some, asks for notifications first. */
   /** `again`, minutes after which a reminder not handled comes again; none for never. `telling` and
    * `digestTime`, how they say what they are of and when the digest comes, none while off: Android
-   * fetches them anew with these (docs/android/reminders.md#弹出前先取最新的). */
-  setReminders(o: { reminders: string; digest: string; notices: string; made: number; seq: number; again?: number; telling: Telling; digestTime: string | null }): Promise<void>;
+   * fetches them anew with these (docs/android/reminders.md#弹出前先取最新的). `badge`, the tasks the
+   * number on the app's icon counts and when, as `badgeFrom` gives them, as JSON; none, no number
+   * (docs/ui.md#应用图标上的数字). */
+  setReminders(o: {
+    reminders: string;
+    digest: string;
+    notices: string;
+    made: number;
+    seq: number;
+    again?: number;
+    telling: Telling;
+    digestTime: string | null;
+    badge: string;
+  }): Promise<void>;
   /** Takes every reminder away, those put off and those shown too. */
   /** With the latest `made` given on the device: those scheduled till then are not new as they come back. */
   clearReminders(o: { made: number }): Promise<void>;
@@ -584,6 +599,10 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
   let painted: string | undefined;
   // And which due dates they were last told to write as the days left, as JSON.
   let counted: string | undefined;
+  // On HarmonyOS, when to hand the number over again, which it doesn't keep the times of; none once stopped,
+  // lest a handover under way then hand over the old session's again later.
+  let recount: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
   const update = async () => {
     // With the change the copy is as of, read together before any wait: the widgets keep lists they
     // fetched since, should the copy be behind the server.
@@ -619,6 +638,14 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
     const says = telling(false);
     const again = remindAgain() ?? undefined;
     const time = digestTime(board);
+    const counts = badgeCounts();
+    const now = Date.now();
+    const badge = counts ? badgeFrom(board, counts, now) : [];
+    // Before the handover, which may wait for the system asking for notifications, or fail.
+    if (app === "harmony" && !stopped) {
+      clearTimeout(recount);
+      recount = atNextChange(badge, now, changed);
+    }
     await NextTodo.setReminders({
       reminders: JSON.stringify(deviceReminders(board, says)),
       digest: JSON.stringify(deviceDigests(board, time, says === "hidden")),
@@ -630,6 +657,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
       again,
       telling: says,
       digestTime: time,
+      badge: JSON.stringify(badge),
     });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
@@ -679,6 +707,8 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
     unnoticed();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
+    stopped = true;
+    clearTimeout(recount);
     // Saved with the user's own: the native side forgets them should the next session be another
     // account's (docs/design/accounts.md#离线数据).
     await takeOver().catch(failed);
@@ -695,8 +725,11 @@ export const clear = async (made: number, failed: (e: unknown) => void = () => {
   if (app === "ios") return await inTurn(() => NextTodo.clearReminders({ made }));
   const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
-    if (widgetsHere) await NextTodo.clearWidgets();
-    await NextTodo.clearReminders({ made });
+    try {
+      if (widgetsHere) await NextTodo.clearWidgets();
+    } finally {
+      await NextTodo.clearReminders({ made });
+    }
   });
   await calendar;
 };

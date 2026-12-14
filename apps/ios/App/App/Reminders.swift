@@ -49,6 +49,9 @@ enum Reminders {
     private static let HANDLED = "reminders.handled"
     /// How many times a reminder comes again at most.
     private static let MOST_AGAIN = 5
+    /// The tasks the number on the app's icon counts and when, as JSON of `[Counted]`
+    /// (docs/ui.md#应用图标上的数字).
+    private static let BADGE = "reminders.badge"
 
     /// Categories of a reminder: of a task that can be marked done when it shows, or one that cannot.
     static let DONE = "remind"
@@ -59,6 +62,8 @@ enum Reminders {
     static let NOTICE = "notice"
     /// In a reminder's `userInfo`: shown again as it is now, not come due.
     static let AGAIN = "again"
+    /// Of what only changes the number on the icon, showing nothing.
+    static let COUNT = "count"
 
     /// How long a reminder can be put off by, in minutes: the presets of Android's.
     static let SNOOZES = [15, 60, 180]
@@ -115,6 +120,15 @@ enum Reminders {
         let body: String
         let from: String?
         let open: String
+    }
+
+    /// A task the number on the icon counts from `at` on, in ms, 0 for already; until `until`, should it
+    /// stop being counted then.
+    private struct Counted: Codable {
+        let task: String
+        let occurrence: Occurrence?
+        let at: Int64
+        let until: Int64?
     }
 
     /// `task`'s time `occurrence`, every time of it without one, done here by change `id`, which became
@@ -213,7 +227,7 @@ enum Reminders {
     /// then. The times done here that the copy
     /// may not have yet, sent after `seq` or not sent, are left out. The first time there are some, asks for
     /// notifications.
-    static func set(_ json: String, digest: String, notices: String, made: Int64, seq: Int64, again: Int?) throws {
+    static func set(_ json: String, digest: String, notices: String, made: Int64, seq: Int64, again: Int?, badge counted: String) throws {
         dispatchPrecondition(condition: .onQueue(queue))
         // Another interval: those coming again stop, as on Android and the desktop, counting afresh from
         // the next shown.
@@ -230,7 +244,9 @@ enum Reminders {
             return d
         }.filter { !$0.tasks.isEmpty }
         let told = try JSONDecoder().decode([Notice].self, from: Data(notices.utf8))
-        if !list.isEmpty || !digests.list.isEmpty || !told.isEmpty, settings().authorizationStatus == .notDetermined {
+        // Not those done here that the copy has not had yet.
+        let from = try JSONDecoder().decode([Counted].self, from: Data(counted.utf8)).filter { !done($0.task, $0.occurrence) }
+        if !list.isEmpty || !digests.list.isEmpty || !told.isEmpty || !from.isEmpty, settings().authorizationStatus == .notDetermined {
             _ = wait { done in center.requestAuthorization(options: [.alert, .sound, .badge]) { allowed, _ in done(allowed) } }
         }
         // Past already when first handed over: it never showed here, so it doesn't come again either, as on
@@ -269,6 +285,7 @@ enum Reminders {
         }
         noticed(made)
         storedNotices = told
+        badge = from
         schedule()
         // Shown already: those no longer in the list go, and those of a time done since, or of none where
         // the reminder is of a time now that the task repeats. Those that say otherwise than they would now
@@ -342,6 +359,11 @@ enum Reminders {
         return stored.contains { $0.task == task && occurrence.covers($0.occurrence) }
     }
 
+    private static var badge: [Counted] {
+        get { UserDefaults.standard.string(forKey: BADGE).map { try! JSONDecoder().decode([Counted].self, from: Data($0.utf8)) } ?? [] }
+        set { UserDefaults.standard.set(String(decoding: try! JSONEncoder().encode(newValue), as: UTF8.self), forKey: BADGE) }
+    }
+
     /// The list last handed over, less the times done since from a reminder.
     private static var stored: [Reminder] {
         get { UserDefaults.standard.string(forKey: LIST).map { try! JSONDecoder().decode([Reminder].self, from: Data($0.utf8)) } ?? [] }
@@ -351,9 +373,15 @@ enum Reminders {
     /// Has the system show the stored reminders and daily digests to come, the nearest `MOST`; a
     /// reminder put off, when it was put off to. That holds while the reminder is there at the same
     /// time, and until another of its task's comes first, as on Android: put off past the next, it would
-    /// come twice.
+    /// come twice. The number on the icon now, and as it changes: each request has it as it is then, and
+    /// it changes at times of its own too.
     private static func schedule() {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let from = badge
+        let count = { (at: Int64) in from.filter { $0.at <= at && $0.until.map { at < $0 } ?? true }.count }
+        center.setBadgeCount(count(now))
+        // Only where the system shows the number: else they would take the reminders' places for nothing.
+        let changes = settings().badgeSetting == .enabled ? Set(from.flatMap { [$0.at] + ($0.until.map { [$0] } ?? []) }).filter { count($0) != count($0 - 1) } : []
         let list = stored
         let put = snoozed.filter { task, s in
             list.contains { $0.task == task && $0.at == s.at } && !list.contains { $0.task == task && $0.at > now && $0.at <= s.until }
@@ -370,10 +398,11 @@ enum Reminders {
             let next = list.filter { $0.task == r.task && $0.at > r.at }.map(\.at).min() ?? .max
             let done = seenAt[id(task: r.task, at: r.at)].flatMap { $0 >= at ? $0 : nil }
             let again = every == 0 || done != nil ? [] : (1...MOST_AGAIN).map { (n: $0, at: at + Int64($0) * every) }.filter { $0.at < next }
-            return [(at, { request(r, at: at, now: now) })] + again.map { a in (a.at, { request(r, at: a.at, now: now, again: a.n) }) }
+            return [(at, { request(r, at: at, now: now, badge: count(at)) })] + again.map { a in (a.at, { request(r, at: a.at, now: now, again: a.n, badge: count(a.at)) }) }
         }
-        let due: [(Int64, () -> UNNotificationRequest)] = reminders + digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now) }) }
-            + storedNotices.map { n in (n.at, { request(n, now: now) }) }
+        let due: [(Int64, () -> UNNotificationRequest)] = reminders + digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now, badge: count(d.at)) }) }
+            + storedNotices.map { n in (n.at, { request(n, now: now, badge: count(n.at)) }) }
+            + changes.map { at in (at, { request(counting: count(at), at: at, now: now) }) }
         for (_, request) in due.filter({ $0.0 > now }).sorted(by: { $0.0 < $1.0 }).prefix(MOST) { center.add(request()) }
     }
 
@@ -392,7 +421,9 @@ enum Reminders {
         UserDefaults.standard.removeObject(forKey: HANDLED)
         UserDefaults.standard.removeObject(forKey: DONE_HERE)
         UserDefaults.standard.removeObject(forKey: SNOOZING_HERE)
+        UserDefaults.standard.removeObject(forKey: BADGE)
         center.removeAllPendingNotificationRequests()
+        center.setBadgeCount(0)
         let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || [DIGEST, NOTICE].contains($0.request.content.categoryIdentifier) }
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
@@ -410,6 +441,7 @@ enum Reminders {
             return d
         }.filter { !$0.tasks.isEmpty }
         storedDigests = digests
+        badge = badge.filter { $0.task != task || !occurrence.covers($0.occurrence) }
         schedule()
         let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }
             .filter { isReminder($0.request.content) && Reminders.task(of: $0.request.content) == task && occurrence.covers(Reminders.occurrence(of: $0.request.content)) }
@@ -462,10 +494,21 @@ enum Reminders {
     }
 
     /// `again`, the how manyth time it comes again, none the first: each of those is a notification of its own.
-    private static func request(_ r: Reminder, at: Int64, now: Int64, again: Int? = nil) -> UNNotificationRequest {
+    private static func request(_ r: Reminder, at: Int64, now: Int64, again: Int? = nil, badge: Int) -> UNNotificationRequest {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(at - now) / 1000, repeats: false)
         let id = id(task: r.task, at: r.at)
-        return UNNotificationRequest(identifier: again.map { "\(id) #\($0)" } ?? id, content: content(r, at: at), trigger: trigger)
+        let content = content(r, at: at)
+        content.badge = badge as NSNumber
+        return UNNotificationRequest(identifier: again.map { "\(id) #\($0)" } ?? id, content: content, trigger: trigger)
+    }
+
+    /// Only the number on the icon, `count` from `at` on.
+    private static func request(counting count: Int, at: Int64, now: Int64) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.badge = count as NSNumber
+        content.categoryIdentifier = COUNT
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(at - now) / 1000, repeats: false)
+        return UNNotificationRequest(identifier: "\(COUNT) \(at)", content: content, trigger: trigger)
     }
 
     /// What `r`'s notification says, shown at `at`.
@@ -484,8 +527,9 @@ enum Reminders {
     }
 
     /// `d`, as `digestText` in apps/web/src/domain/reminders.ts says it; `hide`, without the titles.
-    private static func request(_ d: Digest, hide: Bool, now: Int64) -> UNNotificationRequest {
+    private static func request(_ d: Digest, hide: Bool, now: Int64, badge: Int) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
+        content.badge = badge as NSNumber
         content.title = tr("digest_title", d.tasks.count)
         content.body = hide ? "" : d.tasks.map(\.title).joined(separator: tr("list_separator"))
         content.sound = .default
@@ -495,9 +539,11 @@ enum Reminders {
     }
 
     /// Plugin notification `n`, due at `at`.
-    private static func request(_ n: Notice, now: Int64) -> UNNotificationRequest {
+    private static func request(_ n: Notice, now: Int64, badge: Int) -> UNNotificationRequest {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(n.at - now) / 1000, repeats: false)
-        return UNNotificationRequest(identifier: id(n), content: content(n), trigger: trigger)
+        let content = content(n)
+        content.badge = badge as NSNumber
+        return UNNotificationRequest(identifier: id(n), content: content, trigger: trigger)
     }
 
     /// What plugin notification `n` says: its plugin's name under the title. Tapping it opens `n.open`.
@@ -565,7 +611,8 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void) {
         // One shown again as it is now, in another language say, goes back into the list only.
-        show(notification.request.content.userInfo[Reminders.AGAIN] == nil ? [.banner, .list, .sound] : [.list])
+        let content = notification.request.content
+        show(content.categoryIdentifier == Reminders.COUNT ? [.badge] : content.userInfo[Reminders.AGAIN] == nil ? [.banner, .list, .sound] : [.list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {

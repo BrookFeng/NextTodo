@@ -300,10 +300,16 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <!-- Finding the paired computer when its address has changed: docs/local/lan.md#地址变了. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- The camera app, for 拍照 in attachments: unseen, Capacitor falls back to the photo picker. -->
+    <!-- The number on the icon on Huawei's and Honor's launchers: docs/ui.md#应用图标上的数字. -->
+    <uses-permission android:name="com.huawei.android.launcher.permission.CHANGE_BADGE" />
+    <uses-permission android:name="com.hihonor.android.launcher.permission.CHANGE_BADGE" />
     <queries>
+        <!-- The camera app, for 拍照 in attachments: unseen, Capacitor falls back to the photo picker. -->
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE" />
         </intent>
+        <!-- Huawei's and Honor's launchers, which take the number on the icon. -->
+        <provider android:authorities="com.huawei.android.launcher.settings" />
+        <provider android:authorities="com.hihonor.android.launcher.settings" />
     </queries>
 </manifest>

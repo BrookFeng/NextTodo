@@ -5,19 +5,22 @@
 
 import { digestTime } from "../builtins";
 import { useBuiltIn, useSetPrefs, useView } from "../session";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import { app } from "../api/http";
 import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel, startRemindLabel } from "../domain/dates";
 import {
   AGAIN_MINUTES,
+  badgesHere,
   cardHere,
+  setBadgeCounts,
   setCardShown,
   setDailyDigest,
   setHideReminders,
   setRemindAgain,
   setRemindNotes,
   defaultReminders,
+  useBadgeCounts,
   useCardShown,
   useDailyDigest,
   useHideReminders,
@@ -30,6 +33,17 @@ import { ChannelRows } from "./Channels";
 import { TimeRow } from "./due";
 import { useRemindBefore, useRemindOn } from "./remind";
 import { tr } from "../i18n";
+import type { Counts } from "../domain/badge";
+import { NextTodo } from "../native";
+
+/** Whether Android's launcher takes a number on the icon, as Huawei's and Honor's do. */
+function useLauncherBadge() {
+  const [takes, setTakes] = useState(false);
+  useEffect(() => {
+    if (app === "android") void NextTodo.reminderSettings().then((s) => setTakes(s.badge === true));
+  }, []);
+  return takes;
+}
 
 /** One row of the defaults: the menu of `presets` and those picked, by the due date and by the start, ordered
  * as for one at `time`; “自定义…” opens a dialog of which it goes by and the rows of `custom`, adding its
@@ -120,6 +134,8 @@ export function RemindSettings() {
   const digest = useDailyDigest();
   const again = useRemindAgain();
   const card = useCardShown();
+  const badge = useBadgeCounts();
+  const launcherBadge = useLauncherBadge();
   const pushed = useBuiltIn("push");
   return (
     <>
@@ -145,6 +161,22 @@ export function RemindSettings() {
           custom={on}
         />
       </div>
+      {(badgesHere || launcherBadge) && (
+        <div className="group settings">
+          <Select<Counts | "off">
+            look="row"
+            label={tr("图标上的数字")}
+            items={[
+              ["off", tr("不显示")],
+              ["overdue", tr("已逾期")],
+              ["today", tr("今天截止和已逾期")],
+              ["next", tr("接下来的全部")],
+            ]}
+            value={badge ?? "off"}
+            onChange={(v) => setBadgeCounts(v === "off" ? null : v)}
+          />
+        </div>
+      )}
       {app && (
         <>
           <div className="group settings">

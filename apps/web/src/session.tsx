@@ -27,6 +27,8 @@ import { countdownTags } from "./domain/tags";
 import { type Look, keepLook, prefsOf, weekStartOf } from "./prefs";
 import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
+import { watchBadge } from "./badge";
+import { badgesHere } from "./remind-settings";
 import * as desktop from "./desktop";
 import { deviceNotices, onDeviceNotices } from "./plugins/here";
 import { lastMade } from "./plugins/notices";
@@ -147,6 +149,8 @@ export class Session {
   private readonly socket: Socket;
   /** In the app: stops keeping the reminders and the widget in step, and clears them. */
   private readonly unwatch?: () => Promise<void>;
+  /** Where the page sets the number on the app's icon: stops keeping it, taking it away. */
+  private readonly unbadge?: () => void;
   private readonly ticking: ReturnType<typeof setInterval>;
   connection: Connection = "connecting";
   private readonly watchers = new Set<() => void>();
@@ -253,6 +257,8 @@ export class Session {
         .then(({ labels }) => splitWidgetFilters(labels))
         .catch(failed);
     }
+    // The phone apps' native part keeps the number with the reminders.
+    if (badgesHere && !phoneApp && !desktop.inPanel) this.unbadge = watchBadge(this.store, failed);
   }
 
   private readonly heard = ({ data }: MessageEvent<Message>) => {
@@ -520,6 +526,7 @@ export class Session {
     this.socket.stop();
     this.files.stop();
     clearInterval(this.ticking);
+    this.unbadge?.();
     // The token goes first, so that the widget, emptied next, asks to sign in.
     await dropSession(this.token);
     // Reminders that could not be cleared are told of, and hold back neither the rest nor the sign-out.

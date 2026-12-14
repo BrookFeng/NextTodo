@@ -5,6 +5,8 @@ import { App } from "./App";
 import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
 import { app, desktopOs, loadServer, native, phoneApp } from "./api/http";
+import { badgesHere } from "./remind-settings";
+import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
@@ -68,6 +70,8 @@ if (desktop.inPanel) {
 if (mobile.inCard) document.documentElement.classList.add("in-card");
 else if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
 else if (iconChanges && !desktop.inPanel) followAccent();
+// A number an installed web app was left with: the session, should there be one, shows it anew.
+if (app === null && badgesHere) void showBadge(0);
 // The app carries its files in the package; only the web app needs a service worker for offline use, and
 // only as built: Vite serves the files in development. None where the page is not a secure context.
 if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void registerWorker();

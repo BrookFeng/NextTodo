@@ -1,7 +1,8 @@
 // What is done about reminders (docs/design/dates.md#提醒): those a task gets as it is given a due date, which
 // go with the account (`prefs.ts`); and, which each device keeps its own of, as it does the theme,
 // whether reminders show the task's description or hide what they are of, the daily digest, how often a
-// reminder left unhandled comes again, and in the desktop app whether reminders show on its own card.
+// reminder left unhandled comes again, in the desktop app whether reminders show on its own card, and what
+// the number on the app's icon counts.
 
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
@@ -13,12 +14,14 @@ import type { Board } from "./domain/board";
 import { prefsOf } from "./prefs";
 import type { Telling } from "./api/types/Telling";
 import { app, desktopOs } from "./api/http";
+import type { Counts } from "./domain/badge";
+import { standalone } from "./browser/place";
 const HIDE = "nexttodo.hideReminders";
 const NOTES = "nexttodo.remindNotes";
 
 /** Calls `f` each time these settings change; returns how to stop. */
 export const onRemindSettings = (f: () => void) =>
-  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN || key === CARD) && f());
+  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN || key === CARD || key === BADGE) && f());
 
 /** Reads what is kept under `key`, or else `none`: the same object until what is kept changes, here
  * or in another window, as React wants of what it subscribes to. */
@@ -112,8 +115,23 @@ export const cardShown = () => cardHere && localStorage.getItem(CARD) !== "off";
 
 export const setCardShown = (on: boolean) => keep(CARD, on ? null : "off");
 
+/** Whether the app's icon can show a number here: the apps' can, Android's where the launcher says it does, and a web
+ * app put on the desktop or home screen where the browser lets it (docs/ui.md#应用图标上的数字). */
+export const badgesHere = (app !== null && app !== "android") || ("setAppBadge" in navigator && standalone());
+
+const BADGE = "nexttodo.badge";
+
+/** What the number on the icon counts here, those due today or before unless set otherwise; none, no number. */
+export function badgeCounts(): Counts | null {
+  const kept = localStorage.getItem(BADGE);
+  return kept === "off" ? null : kept === "overdue" || kept === "next" ? kept : "today";
+}
+
+export const setBadgeCounts = (counts: Counts | null) => keep(BADGE, counts === "today" ? null : (counts ?? "off"));
+
 export const useHideReminders = () => useSyncExternalStore(onRemindSettings, hideReminders);
 export const useRemindNotes = () => useSyncExternalStore(onRemindSettings, remindNotes);
 export const useDailyDigest = () => useSyncExternalStore(onRemindSettings, dailyDigest);
 export const useRemindAgain = () => useSyncExternalStore(onRemindSettings, remindAgain);
 export const useCardShown = () => useSyncExternalStore(onRemindSettings, cardShown);
+export const useBadgeCounts = () => useSyncExternalStore(onRemindSettings, badgeCounts);

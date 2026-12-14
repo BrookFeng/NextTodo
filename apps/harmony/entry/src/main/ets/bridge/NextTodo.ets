@@ -12,6 +12,7 @@ import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLoca
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
 import { clearReminders, setReminders } from './Reminders';
+import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
@@ -119,11 +120,20 @@ export const nextTodoPlugin: Plugin = {
   },
   'scanQr': async (args: Args) => scan(args['prefix'] as string),
   'setReminders': work($r('app.string.setting_reminders'), async (args: Args) => {
-    await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string));
+    // The number whatever the calendar does: its failing is told all the same.
+    try {
+      await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string));
+    } finally {
+      await setBadge(JSON.parse(args['badge'] as string));
+    }
     return undefined;
   }),
   'clearReminders': work($r('app.string.clearing_reminders'), async () => {
-    await clearReminders();
+    try {
+      await clearReminders();
+    } finally {
+      await setBadge([]);
+    }
     return undefined;
   }),
   'reminderSettings': work($r('app.string.reading_calendar_permission'), async () => new ReminderSettings(allowed())),
