@@ -1,8 +1,9 @@
-// The releases' notes: told of once after an update, and all of them from the settings
+// The releases' notes: told of once after an update, and any one of them from the settings
 // (docs/design/updates.md#更新日志).
 
 import { useContext, useEffect, useState } from "react";
 import { type Release, RELEASES, byKind, seeVersion, unseen } from "../changelog";
+import { Select } from "../ui/controls";
 import { Modal, RootContext } from "../ui/feedback";
 import { tr } from "../i18n";
 
@@ -64,19 +65,21 @@ export function WhatsNew({ outside }: { outside: boolean }) {
   );
 }
 
-/** All the releases' notes, the latest first. */
+/** One release's notes, the latest's first, any other picked from all of them. */
 export function Changelog({ onClose }: { onClose(): void }) {
+  const [version, setVersion] = useState(RELEASES[0].version);
   return (
     <Modal title={tr("更新日志")} onClose={onClose} wide>
-      {RELEASES.map((r) => (
-        <section key={r.version} className="release">
-          <h4>
-            {r.version}
-            <span>{r.date}</span>
-          </h4>
-          <Changes releases={[r]} tagged={false} />
-        </section>
-      ))}
+      <div className="group settings">
+        <Select
+          look="row"
+          label={tr("版本")}
+          items={RELEASES.map((r): [string, string] => [r.version, `${r.version} · ${r.date}`])}
+          value={version}
+          onChange={setVersion}
+        />
+      </div>
+      <Changes releases={[RELEASES.find((r) => r.version === version)!]} tagged={false} />
     </Modal>
   );
 }
