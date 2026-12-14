@@ -235,6 +235,10 @@ No, and you don't need a server either: it works in local mode too. It uses an A
 
 AI is a feature in the app: write a passage, and the model you set up turns it into tasks. Agents are AI coding assistants on your computer like Claude Code and Codex, managing your tasks through the command line or MCP; see [Connect agents](./agent). If you don't use such tools, you can ignore "Agents" in the settings.
 
+### Can AI change tasks I already have? {#ai-edit}
+
+Yes, with "AI organize": open the folder, tap the wand button before "…" by its title, and write what to change, say "Move the weekly meeting to Thursday and delete Buy milk". Once you tap "Organize", AI suggests first and changes them only once you confirm; with "Apply when done" ticked, it changes them as soon as it's done. See [Organize existing tasks](./ai#tidy). ✦ in the quick add bar is AI adding, which only makes new tasks.
+
 ### I set up AI on the computer. Can I use it on my phone? {#ai-other-devices}
 
 Yes, depending on where "Settings → AI" keeps the setups: with "Sync to the server" (when connected to a server), they and their API keys are kept on the server, which does the organizing, and every device can use them; with "Sync to the cloud drive" (local mode syncing through a cloud drive), they go into the drive with their API keys, and every device can use them once it has read them in; with "This device only" they stay on that device, and the phone needs them filled in again. Local mode not syncing through a cloud drive has no such choice: the setups stay on that device too. "Sync to the server" needs the server to have an encryption key set, see [Server](./server#ai).
@@ -257,6 +261,8 @@ Used on the device, the app reaches the model itself; connected to a server, the
 
 They can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
 
+With many tasks from years of use, export a CSV file from TickTick on the web, then hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time.
+
 From Outlook, Google Calendar and others that export .ics files, open the exported file in a text editor and copy its contents to AI a part at a time: up to 10,000 characters each time, in several goes for many events. Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them over.
 
 ### Can I add tasks straight from WeChat? {#wechat}
@@ -273,7 +279,7 @@ Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meet
 
 ### Can I make a process a template to reuse? {#template}
 
-Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" under "More" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders).
+Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" under "More" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders). The template itself isn't to do: tick "Hide from Next" under "More" in its "…" menu, and its tasks stay out of Next, unless you pick the folder in Next's filter.
 
 ### Can I make subtasks? {#subtasks}
 
@@ -362,6 +368,16 @@ Yes. Make a subscription link in "Settings → System → Calendar subscription"
 
 The subscription comes from the server you're connected to, which must be running and reachable. In local mode it's the address of the computer's "Let other devices connect": while that computer sleeps, the app is closed or it's on another network, the calendar app can't read it, and its next refresh after that works again. The calendar app must also be on the same network as the computer.
 
+Outlook and Google Calendar read it from Microsoft's and Google's servers, not from your computer or phone: the address must open over HTTPS from the internet. A LAN address or a local mode address can't be read by them: the subscription keeps failing, and "Calendar subscription" in NextTodo keeps showing "Never read". To use them, run a [server](./server) reachable over HTTPS from outside; a local mode address is for calendars on the same network only, such as Apple Calendar.
+
+### The calendar is full of repeating tasks {#calendar-repeats}
+
+Tasks repeating every day or week are drawn on NextTodo's calendar each time. To see only the current time, tap the filter button in the calendar's title row and turn off "Later times of repeating tasks"; to hide what's done too, turn off "Done tasks". Both are kept on this device and apply to NextTodo's calendar only: a calendar app subscribed to yours still lists the later times.
+
+### Can I get a deleted task back? {#restore}
+
+Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, and undo that change there; see [History](./basics#log). History keeps 90 days and lists the last 7 at first: for older ones tap "Show changes older than 7 days" at the bottom, then "Load more" if it's not there yet.
+
 ### Can important tasks be marked on the calendar? {#calendar-marks}
 
 Yes. Give them one tag (say #important), open it in "Settings → Tags" and turn on "Mark in the month view": on the day such a task is due, the tag's name shows under the date in the month view.
@@ -376,4 +392,4 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
-Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps; in local mode, NextTodo on this device must be able to reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
