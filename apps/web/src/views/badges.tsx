@@ -1,6 +1,8 @@
-// Plugins' badges on a task (docs/ui/plugins.md#小标签): after its own tags, those of the plugins running here.
+// Plugins' badges on a task (docs/ui/plugins.md#小标签): after its own tags, those of the plugins running here. And
+// their marks on days in the calendar (docs/design/plugins.md#运行).
 
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginMark } from "../api/types/PluginMark";
 import type { TaskId } from "../api/types/TaskId";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
@@ -9,6 +11,15 @@ export function useBadges(t: TaskId): PluginBadge[] {
   const { board } = useView();
   const running = useRunning();
   return board.badges(t).filter((b) => running.some((p) => p.id === b.plugin));
+}
+
+/** The plugins' marks on the days from `from` to `to`: on each, that of the first installed of those running here. */
+export function usePluginMarks(from: string, to: string): Map<string, PluginMark> {
+  const { board } = useView();
+  const running = useRunning();
+  const marks = new Map<string, PluginMark>();
+  for (const p of running) for (const m of board.snapshot.plugin_marks) if (m.plugin === p.id && m.day >= from && m.day <= to && !marks.has(m.day)) marks.set(m.day, m);
+  return marks;
 }
 
 /** Task `t`'s badges by where its row shows them: right after its title, and with its tags. */

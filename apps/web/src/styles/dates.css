@@ -121,6 +121,9 @@
 /* A tag marked on the day (docs/design/tags.md#颜色和日历标记), in its colour, cut short where it doesn't
    fit. */
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
+/* A plugin's mark on the day (docs/design/plugins.md#运行), in the colour it gave. */
+:is(.cal-grid, .tg-day, .cal-titled) small.day-note:is(.badge-error, .badge-warn) { color: var(--badge); }
+:is(.cal-grid, .tg-day, .cal-titled) small.day-note.badge-neutral { color: var(--on-surface-variant); }
 /* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a
    badge: inside it, it would cover two figures in a narrow tile. */
 .day-mark { position: absolute; top: -3px; right: -3px; width: calc(13px * var(--text-scale)); height: calc(13px * var(--text-scale)); border-radius: 50%; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; font-style: normal; }
@@ -136,8 +139,8 @@
 .cal-holiday.off { color: var(--primary); }
 .cal-holiday.work { color: var(--warn); }
 .cal-grid .out small.day-note, .cal-days :is(.out, [aria-pressed="true"], :disabled) small.day-note { color: inherit; }
-/* The primary colour, small, is too faint on the two deepest tints. */
-.cal-grid :is(.heat-3, .heat-4) small.day-note { color: var(--on-primary-container); }
+/* The primary colour, small, is too faint on the two deepest tints; a tag's or a plugin's own stays. */
+.cal-grid :is(.heat-3, .heat-4) small.day-note:not(.fc, .badge-error, .badge-warn, .badge-neutral) { color: var(--on-primary-container); }
 /* The month with titles: a day a cell, edge to edge as the time grid, a line over each week. */
 .cal-page.titles .cal-week { margin: 0; }
 .cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }

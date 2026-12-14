@@ -7,7 +7,7 @@ use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId,
     FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginFolder,
-    PluginId, ReminderHandle, Role, Share, SortKey, Task, TaskId,
+    PluginId, PluginMark, ReminderHandle, Role, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -657,6 +657,23 @@ impl Cx<'_> {
     pub(super) fn delete_plugin_badge(&mut self, b: PluginBadge) -> Result<(), ApiError> {
         store::delete_plugin_badge(self.c, self.user, &b)?;
         self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Puts `after` in place of `before`, a mark of one of the user's plugins.
+    pub(super) fn put_plugin_mark(&mut self, before: Option<PluginMark>, after: PluginMark) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_plugin_mark(self.c, self.user, &after)?;
+        self.push_own(Effect::PluginMark, before, after);
+        Ok(())
+    }
+
+    /// Takes mark `m` off, the user's.
+    pub(super) fn delete_plugin_mark(&mut self, m: PluginMark) -> Result<(), ApiError> {
+        store::delete_plugin_mark(self.c, self.user, &m)?;
+        self.push(Effect::PluginMark(Change::Deleted(m)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 

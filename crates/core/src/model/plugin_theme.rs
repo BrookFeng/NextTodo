@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Localized, PlaceId, Theme};
+use super::{Localized, PackagePath, PlaceId, Theme};
 use crate::tr;
 
 /// A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.
@@ -19,6 +19,10 @@ pub struct PluginTheme {
     pub base: Theme,
     pub light: BTreeMap<String, String>,
     pub dark: BTreeMap<String, String>,
+    /// What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sound: Option<PackagePath>,
 }
 
 /// The variables a theme gives values for, in groups it gives all or none of: the colours, for what is

@@ -4,7 +4,8 @@
 import { Plus, Search } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import type { PluginBadge } from "../api/types/PluginBadge";
-import { BadgeTag } from "./badges";
+import type { PluginMark } from "../api/types/PluginMark";
+import { BadgeTag, usePluginMarks } from "./badges";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import type { Task } from "../api/types/Task";
@@ -37,7 +38,8 @@ export function useTags(): TagUse[] {
 
 /** What a calendar writes under a day a task with a tag marked is due: the tag's name, in its colour, or
  * the theme's for none. */
-export type Mark = { tag: Tag; hex: Hex | null };
+/** What a day is marked with: a tag a task due then is marked for, or else a plugin's mark. */
+export type Mark = { tag: Tag; hex: Hex | null } | PluginMark;
 
 /** The mark of each day from `from` to `to` that has one (docs/design/tags.md#颜色和日历标记). */
 export function useMarked(from: string, to: string): Map<string, Mark> {
@@ -45,10 +47,11 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   const styles = usePrefs().tag_styles;
   const shows = useCalendarShows(board);
   const color = useTagColor();
+  const plugins = usePluginMarks(from, to);
   const marked = markedTags(styles ?? []);
-  if (!marked.length) return new Map();
+  if (!marked.length) return plugins;
   const days = markedBetween(board, from, to, marked, shows);
-  return new Map([...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }]));
+  return new Map<string, Mark>([...plugins, ...[...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }] as const)]);
 }
 
 /** A task's tags, last in its row's details: each a small block in its colour; then plugins' `badges`. */

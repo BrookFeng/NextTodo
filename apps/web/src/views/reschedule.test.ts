@@ -30,7 +30,7 @@ const task = (extra: Partial<Task>): Task => ({
 /** The change moving `t` to `date` makes, on a board whose new due dates get a reminder the day before. */
 function moved(t: Task, date: string) {
   const prefs = { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "20:00" }] } };
-  const board = new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] }, { today: "2026-12-13" }, ME);
+  const board = new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] }, { today: "2026-12-13" }, ME);
   return rescheduled(board, t, date);
 }
 

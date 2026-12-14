@@ -47,7 +47,7 @@ function snapshot(tasks: Task[], deps: [number, number][]): Base {
     prefs: {},
     plugins: [],
     plugin_data: [],
-    plugin_badges: [],
+    plugin_badges: [], plugin_marks: [],
     reminder_handles: [],
   };
 }

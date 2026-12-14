@@ -348,6 +348,9 @@ impl Manifest {
         if self.api.parts() < (1, 2) && since_1_2.iter().any(|p| self.permissions.contains(p)) {
             return Err(tr!("申请 undo、attach、settings、share、ai、clipboard 权限的插件，接口版本须为 1.2 或更高"));
         }
+        if self.api.parts() < (1, 2) && self.themes.iter().any(|t| t.sound.is_some()) {
+            return Err(tr!("主题带完成音效的插件，接口版本须为 1.2 或更高"));
+        }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Ai) && !has(Permission::Write) {
             return Err(tr!("申请 ai 权限的插件须同时申请 write：AI 整理会读取和修改事项"));
@@ -437,6 +440,7 @@ impl Manifest {
             .chain(self.menus.iter().map(|m| &m.file))
             .chain(&self.settings)
             .chain(&self.background)
+            .chain(self.themes.iter().filter_map(|t| t.sound.as_ref()))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site

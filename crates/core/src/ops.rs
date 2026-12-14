@@ -8,9 +8,9 @@ use crate::holidays::Region;
 use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
     DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
-    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId,
-    Remind, RemindAt, Role, RunId, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
-    or_null, with_pin,
+    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId,
+    PluginThemeId, Remind, RemindAt, Role, RunId, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
+    WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -626,6 +626,15 @@ pub enum Op {
         task: TaskId,
         #[schemars(transform = or_null)]
         badge: Option<Badge>,
+    },
+    /// Puts plugin `plugin`'s mark on `day` in the calendar, or takes it off with `null`.
+    #[serde(rename = "plugin.mark")]
+    PluginMark {
+        plugin: PluginId,
+        generation: FileId,
+        day: Date,
+        #[schemars(transform = or_null)]
+        mark: Option<Mark>,
     },
     /// Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the
     /// others to follow (docs/design/dates.md#提醒).

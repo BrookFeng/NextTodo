@@ -78,6 +78,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT * FROM plugins ORDER BY owner_id, id",
     "SELECT * FROM plugin_data ORDER BY owner_id, plugin_id, key",
     "SELECT * FROM plugin_badges ORDER BY owner_id, plugin_id, task_id",
+    "SELECT * FROM plugin_marks ORDER BY owner_id, plugin_id, day",
 ];
 
 struct Device {

@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -74,6 +74,12 @@ async function draw() {
   if (ready[1]) await nt.badges.set(ready[1].id, { ...badge, place: "title" });
   const shown: Badge[] = (await nt.badges.list()).filter(({ task }) => task !== ready[0]?.id).map(({ badge }) => badge);
   console.log(shown);
+
+  const mark: Mark = { text: "✓", color: "primary" };
+  await nt.marks.set("2026-12-15", mark);
+  await nt.marks.set({ "2026-12-16": mark, "2026-12-15": null });
+  const marked: Mark[] = (await nt.marks.list("2026-12-01", "2026-12-31")).map(({ mark }) => mark);
+  console.log(marked);
 
   if (nt.context.can.notify) {
     await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟" });

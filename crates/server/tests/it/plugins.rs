@@ -60,7 +60,7 @@ fn acting() -> Vec<u8> {
 }
 
 /// A package of a theme alone, Forest: dark green over plain.
-fn forest() -> Vec<u8> {
+pub(crate) fn forest() -> Vec<u8> {
     let values = json!({ "font": "Kaiti SC" });
     let manifest = json!({
         "name": { "zh": "森林", "en": "Forest" }, "description": { "zh": "深绿色" }, "author": { "name": "A" }, "version": "1.0.0",
@@ -264,6 +264,46 @@ async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
     assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK, "in place of itself");
     // Not changes to the todos: the history leaves them out.
     assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]));
+}
+
+#[tokio::test]
+async fn marks_go_on_days_up_to_2000_a_plugin_and_go_with_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let generation = installed(&t, &s).await;
+    let mark = |day: &str, mark: Value| json!({ "op": "plugin.mark", "plugin": "file/pomodoro", "generation": generation, "day": day, "mark": mark });
+
+    let r = t.mutate(&s, json!([mark("2026-12-15", json!({ "text": "✓", "color": "primary" }))])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(
+        t.snapshot(&s).await["plugin_marks"],
+        json!([{ "plugin": "file/pomodoro", "day": "2026-12-15", "text": "✓", "color": "primary" }])
+    );
+    for (day, bad) in [
+        ("2026-12-16", json!({ "text": "五个字的字", "color": "primary" })),
+        ("2026-12-16", json!({ "text": "x", "color": "pink" })),
+        ("2026-13-01", json!({ "text": "x", "color": "warn" })),
+    ] {
+        assert_eq!(t.mutate(&s, json!([mark(day, bad)])).await.status, StatusCode::BAD_REQUEST);
+    }
+    let elsewhen = json!({ "op": "plugin.mark", "plugin": "file/pomodoro", "generation": id(), "day": "2026-12-16", "mark": { "text": "x", "color": "warn" } });
+    assert_eq!(t.mutate(&s, json!([elsewhen])).await.status, StatusCode::CONFLICT);
+    t.mutate(&s, json!([mark("2026-12-15", Value::Null)])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_marks"], json!([]));
+
+    // 2000 days at most; a day marked again isn't one more.
+    let days: Vec<String> = (0..2001).map(|n| format!("{}-{:02}-{:02}", 2000 + n / 336, n % 336 / 28 + 1, n % 28 + 1)).collect();
+    let marked = |days: &[String]| json!(days.iter().map(|d| mark(d, json!({ "text": "1", "color": "neutral" }))).collect::<Vec<_>>());
+    assert_eq!(t.mutate(&s, marked(&days[..1000])).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, marked(&days[1000..2000])).await.status, StatusCode::OK);
+    let r = t.mutate(&s, marked(&days[2000..])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("每个插件最多标记 2000 天")));
+    assert_eq!(t.mutate(&s, marked(&days[..1])).await.status, StatusCode::OK);
+    assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]), "not changes to the todos");
+
+    let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.snapshot(&s).await["plugin_marks"], json!([]));
 }
 
 #[tokio::test]
@@ -749,7 +789,8 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     let generation = t.snapshot(&s).await["plugins"][0]["package"]["generation"].clone();
     let badge = json!({ "op": "plugin.badge", "plugin": "juniexd/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
     let count = |n: i64| json!({ "op": "plugin.set", "plugin": "juniexd/pomodoro", "generation": generation, "key": "count", "value": n });
-    assert_eq!(t.mutate(&s, json!([count(1), badge])).await.status, StatusCode::OK);
+    let mark = |day: &str| json!({ "op": "plugin.mark", "plugin": "juniexd/pomodoro", "generation": generation, "day": day, "mark": { "text": "✓", "color": "primary" } });
+    assert_eq!(t.mutate(&s, json!([count(1), badge, mark("2026-12-15")])).await.status, StatusCode::OK);
 
     // Asking for nothing more, a newer version goes in place, the one before kept with the data then.
     *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
@@ -780,7 +821,7 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
     assert_eq!((&k["manifest"]["version"], &k["release"]["notes"], &k["pending"]), (&json!("1.2.0"), &json!("修好了计时"), &Value::Null));
     assert_eq!(k["previous"]["data"], json!({ "count": 5 }));
-    assert_eq!(t.mutate(&s, json!([count(9)])).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, json!([count(9), mark("2026-12-16")])).await.status, StatusCode::OK);
 
     // Going back: the version and the data before, as a new generation; not updated to that version again.
     let rollback = |generation: &Value| json!({ "op": "plugin.rollback", "plugin": "juniexd/pomodoro", "generation": generation });
@@ -791,6 +832,7 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     let k = &snap["plugins"][0]["package"];
     assert_eq!((&k["manifest"]["version"], &k["declined"], &k["previous"]), (&json!("1.1.0"), &json!("1.2.0"), &Value::Null));
     assert_eq!((&snap["plugin_data"][0]["value"], &snap["plugin_badges"][0]["text"]), (&json!(5), &json!("3")));
+    assert_eq!(snap["plugin_marks"], json!([{ "plugin": "juniexd/pomodoro", "day": "2026-12-15", "text": "✓", "color": "primary" }]));
     assert_eq!(t.mutate(&s, json!([count(7)])).await.status, StatusCode::CONFLICT, "written for the data gone");
     assert_eq!(t.mutate(&s, json!([rollback(&json!(id()))])).await.status, StatusCode::CONFLICT, "nothing to go back to");
     daily(&t).await;

@@ -9,7 +9,7 @@ import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
-import { DONE_SOUND, isSound, play, type Sound } from "../ui/sounds";
+import { DONE_SOUND, type DoneSound, isDoneSound, play, useThemeSound } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
@@ -27,6 +27,7 @@ export function Lists() {
   const keepDone = prefs.keep_done ?? 0;
   const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
   const [sound] = useKept(DONE_SOUND);
+  const themeSound = useThemeSound();
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   const ai = useBuiltIn("ai");
@@ -44,11 +45,13 @@ export function Lists() {
           </div>
         </div>
         <Switch label={tr("一串结束前保留在原处")} sub={tr("有先后关系的一串事项全部结束前，已完成的不收起")} on={prefs.keep_chains === true} onChange={(on) => setPrefs({ keep_chains: on })} />
-        <Select<Sound | "off">
+        <Select<DoneSound | "off">
           look="row"
           label={tr("完成音效")}
           items={[
             ["off", tr("关")],
+            // Chosen, it stays while the theme has none, playing none, for it to be changed.
+            themeSound || sound === "theme" ? ["theme", tr("主题音效")] : null,
             ["ding", tr("叮")],
             ["crisp", tr("清脆")],
             ["drop", tr("水滴")],
@@ -56,7 +59,7 @@ export function Lists() {
             ["bubble", tr("气泡")],
             ["chord", tr("和弦")],
           ]}
-          value={isSound(sound) ? sound : "off"}
+          value={isDoneSound(sound) ? sound : "off"}
           onChange={(s) => {
             keep(DONE_SOUND, s === "off" ? null : s);
             if (s !== "off") play(s);

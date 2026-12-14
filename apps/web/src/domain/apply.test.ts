@@ -4,7 +4,7 @@ import type { Op } from "../api/types/Op";
 import type { Manifest } from "../api/types/Manifest";
 import type { Repeat } from "../api/types/Repeat";
 import cases from "../../../../fixtures/undo-done.json";
-import { type Data, Rejected, apply, badgeKey, dataKey, fromSnapshot, replay, revert, stillLast } from "./apply";
+import { type Data, Rejected, apply, badgeKey, dataKey, fromSnapshot, markKey, replay, revert, stillLast } from "./apply";
 
 test.each(cases)("a time done is still the last as the fixtures say: $name", ({ done, later, last }) => {
   expect(stillLast(done[0], done[1], later as [number, number][])).toBe(last);
@@ -25,7 +25,7 @@ const cx = {
 };
 
 function empty(): Data {
-  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], reminder_handles: [] });
+  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
 }
 
 /** Applies a mutation and remembers its effects under `mutation`, for undo. */
@@ -758,7 +758,7 @@ test("no more tag styles are kept than the server takes, as it says before it is
 test("an imported plugin turned on has what it may do agreed to, and off it stays unagreed", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], permissions: ["read"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
   const unconfirmed = () => d.plugins.get("file/pomodoro")!.package!.unconfirmed;
   run(d, 1, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "none" }]);
   expect(unconfirmed()).toBe(true);
@@ -793,6 +793,27 @@ test("a plugin keeps data and badges as of its generation, and its removal takes
   expect(d.pluginData.size).toBe(0);
 });
 
+test("a plugin marks days, 2000 at most, which go with it", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const d = empty();
+  const file = id(91);
+  run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }]);
+  const mark = (day: string, text = "1"): Op => ({ op: "plugin.mark", plugin: "file/pomodoro", generation: file, day, mark: { text, color: "neutral" } });
+  run(d, 11, [mark("2026-12-15", " ✓ ")]);
+  expect(d.marks.get(markKey("file/pomodoro", "2026-12-15"))).toEqual({ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "neutral" });
+  expect(() => run(d, 12, [mark("2026-12-16", "五个字的字")])).toThrow(Rejected);
+  run(d, 12, [{ op: "plugin.mark", plugin: "file/pomodoro", generation: file, day: "2026-12-15", mark: null }]);
+  expect(d.marks.size).toBe(0);
+
+  const days = Array.from({ length: 2001 }, (_, n) => `${2000 + Math.floor(n / 336)}-${String(Math.floor((n % 336) / 28) + 1).padStart(2, "0")}-${String((n % 28) + 1).padStart(2, "0")}`);
+  run(d, 13, days.slice(0, 1000).map((day) => mark(day)));
+  run(d, 14, days.slice(1000, 2000).map((day) => mark(day)));
+  expect(() => run(d, 15, [mark(days[2000])])).toThrow(new Rejected("invalid", "每个插件最多标记 2000 天", "day"));
+  run(d, 15, [mark(days[0], "2")]);
+  run(d, 16, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
+  expect(d.marks.size).toBe(0);
+});
+
 test("sharing: a member badges what they see, viewing it only, and the badges go with the folder", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const d = sharing();
@@ -812,25 +833,43 @@ test("an update keeps the version before with its data and badges, which going b
   const [v1, v2, task, anew] = [id(91), id(92), id(93), id(94)];
   run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.0.0"), file: v1, size: 10 }, { op: "task.create", id: task, title: "跑步" }]);
   const set = (value: unknown, generation = v1): Op => ({ op: "plugin.set", plugin: "file/pomodoro", generation, key: "count", value });
-  run(d, 11, [set(1), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: { text: "3", color: "primary", place: "title" } }]);
+  run(d, 11, [
+    set(1),
+    { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: { text: "3", color: "primary", place: "title" } },
+    { op: "plugin.mark", plugin: "file/pomodoro", generation: v1, day: "2026-12-15", mark: { text: "✓", color: "primary" } },
+  ]);
   run(d, 12, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.1.0"), file: v2, size: 10 }]);
   const k = () => d.plugins.get("file/pomodoro")!.package!;
   expect([k().previous?.manifest.version, k().previous?.data, k().previous?.badges[task]]).toEqual(["1.0.0", { count: 1 }, { text: "3", color: "primary", place: "title" }]);
-  run(d, 13, [set(9), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: null }]);
+  const mark = (day: string, text: string): Op => ({ op: "plugin.mark", plugin: "file/pomodoro", generation: v1, day, mark: { text, color: "primary" } });
+  run(d, 13, [set(9), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: null }, mark("2026-12-16", "✓")]);
 
   const rollback = (generation: string): Op => ({ op: "plugin.rollback", plugin: "file/pomodoro", generation });
   expect(() => run(d, 14, [rollback(v1)])).toThrow(Rejected);
   run(d, 14, [rollback(anew)]);
   expect([k().manifest.version, k().file, k().generation, k().declined, k().previous]).toEqual(["1.0.0", v1, anew, "1.1.0", undefined]);
   expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))]).toEqual([1, { plugin: "file/pomodoro", task, text: "3", color: "primary", place: "title" }]);
+  expect([...d.marks.values()]).toEqual([{ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "primary" }]);
   expect(() => run(d, 15, [set(2)])).toThrow(Rejected);
   expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "该插件无可退回的版本"));
+});
+
+test("going back to a version kept before marks were, as an older server or copy has it, takes the marks off", () => {
+  const manifest = (version: string): Manifest => ({ name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version, api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] });
+  const d = empty();
+  const [v1, v2] = [id(91), id(92)];
+  run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.0.0"), file: v1, size: 10 }]);
+  run(d, 11, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.1.0"), file: v2, size: 10 }]);
+  delete d.plugins.get("file/pomodoro")!.package!.previous!.marks;
+  run(d, 12, [{ op: "plugin.mark", plugin: "file/pomodoro", generation: v1, day: "2026-12-15", mark: { text: "✓", color: "primary" } }]);
+  run(d, 13, [{ op: "plugin.rollback", plugin: "file/pomodoro", generation: id(93) }]);
+  expect(d.marks.size).toBe(0);
 });
 
 test("a plugin whose version the blocklist has is not turned on", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
   expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用", "on"));
   run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
 });
@@ -838,7 +877,7 @@ test("a plugin whose version the blocklist has is not turned on", () => {
 test("an imported plugin's permissions are agreed to as it is turned on, not as it is updated", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
   const newer = { ...manifest, version: "1.1.0" };
   run(d, 1, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: newer, file: id(91), size: 10 }]);
   expect(d.plugins.get("file/pomodoro")!.package!.unconfirmed).toBe(true);

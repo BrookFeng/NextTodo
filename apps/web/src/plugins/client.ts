@@ -87,6 +87,7 @@ const nt: Nt = {
     keys: () => call("storage.keys"),
   },
   badges: { set: (...args: unknown[]) => call("badges.set", ...args), list: () => call("badges.list") },
+  marks: { set: (...args: unknown[]) => call("marks.set", ...args), list: (from: string, to: string) => call("marks.list", from, to) },
   notify: {
     schedule: (n) => call("notify.schedule", n),
     cancel: (id) => call("notify.cancel", id),

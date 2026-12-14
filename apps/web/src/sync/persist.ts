@@ -40,8 +40,10 @@ import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderSha
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
  * done again on the same due date keeps a record each time, of which an earlier version kept one. 3: the
  * settings that go with the account (docs/ui/settings.md#跟着账号的设置), which an earlier version let by. 4: who
- * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. */
-export const COPY_FORMAT = 4;
+ * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. 5: how a
+ * reminder was handled (docs/design/dates.md) and plugins' marks on days (docs/design/plugins.md#运行),
+ * changes of kinds an earlier version let by. */
+export const COPY_FORMAT = 5;
 
 let opened: Promise<IDBPDatabase> | undefined;
 export const db = () =>
@@ -160,8 +162,8 @@ type SavedEffect =
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "reminder_handles"> &
-  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "reminder_handles">> & {
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles"> &
+  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles">> & {
     devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
@@ -208,6 +210,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     plugins: saved.base.plugins ?? [],
     plugin_data: saved.base.plugin_data ?? [],
     plugin_badges: saved.base.plugin_badges ?? [],
+    plugin_marks: saved.base.plugin_marks ?? [],
     reminder_handles: saved.base.reminder_handles ?? [],
   };
   if (!saved.base.people) {

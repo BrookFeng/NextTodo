@@ -8,8 +8,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device,
     DeviceId, DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText,
-    Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, Prefs, Release, Remind, ReminderHandle, Repeat, RepeatFrom,
-    RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle, Repeat,
+    RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
@@ -1056,6 +1056,47 @@ pub fn delete_plugin_badge(c: &Connection, owner: &str, b: &PluginBadge) -> rusq
     Ok(())
 }
 
+fn plugin_mark_row(r: &Row) -> rusqlite::Result<PluginMark> {
+    Ok(PluginMark { plugin: r.get(0)?, day: r.get(1)?, text: r.get(2)?, color: r.get(3)? })
+}
+
+const MARKS: &str = "SELECT plugin_id, day, text, color FROM plugin_marks";
+
+/// The user's plugins' marks.
+pub fn plugin_marks(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginMark>> {
+    all(c, &format!("{MARKS} WHERE owner_id = ?1 ORDER BY day, plugin_id"), [owner], plugin_mark_row)
+}
+
+/// Plugin `plugin`'s marks.
+pub fn marks_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<Vec<PluginMark>> {
+    all(c, &format!("{MARKS} WHERE owner_id = ?1 AND plugin_id = ?2 ORDER BY day"), params![owner, plugin], plugin_mark_row)
+}
+
+/// How many days plugin `plugin` marks.
+pub fn count_marks(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<usize> {
+    c.query_row("SELECT count(*) FROM plugin_marks WHERE owner_id = ?1 AND plugin_id = ?2", params![owner, plugin], |r| r.get::<_, i64>(0))
+        .map(|n| n as usize)
+}
+
+pub fn load_plugin_mark(c: &Connection, owner: &str, plugin: &PluginId, day: &Date) -> rusqlite::Result<Option<PluginMark>> {
+    c.query_row(&format!("{MARKS} WHERE owner_id = ?1 AND plugin_id = ?2 AND day = ?3"), params![owner, plugin, day], plugin_mark_row)
+        .optional()
+}
+
+pub fn put_plugin_mark(c: &Connection, owner: &str, m: &PluginMark) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO plugin_marks (owner_id, plugin_id, day, text, color) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (owner_id, plugin_id, day) DO UPDATE SET text = ?4, color = ?5",
+        params![owner, m.plugin, m.day, m.text, m.color],
+    )?;
+    Ok(())
+}
+
+pub fn delete_plugin_mark(c: &Connection, owner: &str, m: &PluginMark) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugin_marks WHERE owner_id = ?1 AND plugin_id = ?2 AND day = ?3", params![owner, m.plugin, m.day])?;
+    Ok(())
+}
+
 fn reminder_handle_row(r: &Row) -> rusqlite::Result<ReminderHandle> {
     Ok(ReminderHandle { task: r.get(0)?, at: r.get(1)?, until: r.get(2)? })
 }
@@ -1486,6 +1527,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             [user],
             plugin_badge_row,
         )?,
+        plugin_marks: plugin_marks(c, user)?,
         reminder_handles: all(
             c,
             &format!("{SHARED} {HANDLES} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id"),

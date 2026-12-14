@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState, Link,
-    MutationId, Name, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, Share, SortKey,
-    Task, TaskId,
+    MARKS_MAX, MutationId, Name, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId,
+    PluginMark, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -365,6 +365,7 @@ pub struct Import {
     /// What those keep, and their badges on the tasks.
     pub plugin_data: Vec<PluginData>,
     pub plugin_badges: Vec<PluginBadge>,
+    pub plugin_marks: Vec<PluginMark>,
 }
 
 /// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
@@ -389,6 +390,8 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             fresh.push(p);
         }
     }
+    // In the order they were installed, after those here, for what they add to be listed as before.
+    fresh.sort_by_key(|p| p.package.as_ref().map(|k| k.installed_at));
     let mut roots = store::root_folder_names(&tx, user)?;
     for mut f in import.folders {
         // A plugin's not here nor coming leaves them as removing it does.
@@ -436,7 +439,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         let side = cx.holder_side(a.holder)?;
         cx.create_attachment(a.clone(), side)?;
     }
-    for p in fresh {
+    for (i, p) in fresh.into_iter().enumerate() {
         let Some(k) = p.package else { continue };
         if !uploaded(k.file, k.size)? {
             not_uploaded.push(k.manifest.name.of(i18n::speaking()).to_owned());
@@ -444,8 +447,15 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         }
         store::set_file_type(&tx, k.file, &Package::media_type())?;
         // Their files are not in the backup.
-        let package =
-            Package { installed_at: now, updated_at: now, generation: k.file, unconfirmed: true, previous: None, pending: None, ..k };
+        let package = Package {
+            installed_at: now + i as i64,
+            updated_at: now + i as i64,
+            generation: k.file,
+            unconfirmed: true,
+            previous: None,
+            pending: None,
+            ..k
+        };
         let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
         if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
             return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
@@ -455,6 +465,9 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         }
         for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
             cx.put_plugin_badge(None, b.clone())?;
+        }
+        for m in import.plugin_marks.iter().filter(|m| m.plugin == p.id).take(MARKS_MAX) {
+            cx.put_plugin_mark(None, m.clone())?;
         }
         cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope })?;
     }
@@ -588,6 +601,7 @@ impl Done {
                     Effect::Plugin(change) => sided(change, b, a, s.kept).map(Effect::Plugin),
                     Effect::PluginData(change) => sided(change, b, a, s.kept).map(Effect::PluginData),
                     Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
+                    Effect::PluginMark(change) => sided(change, b, a, s.kept).map(Effect::PluginMark),
                     Effect::ReminderHandle(change) => sided(change, b, a, s.kept).map(Effect::ReminderHandle),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
                     Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),

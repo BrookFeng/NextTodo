@@ -198,7 +198,10 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
     // leaves the user the folders the plugin showed, told above.
     let removal = effects.iter().any(|e| matches!(e, Effect::Plugin(Change::Deleted(_))));
     if removal
-        || !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_)))
+        || !effects.is_empty()
+            && effects
+                .iter()
+                .all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_) | Effect::PluginMark(_)))
     {
         let now: Vec<&Plugin> = effects
             .iter()
@@ -207,7 +210,7 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 _ => None,
             })
             .collect();
-        let (mut data_gone, mut badges_gone) = (0, 0);
+        let (mut data_gone, mut badges_gone, mut marks_gone) = (0, 0, 0);
         for e in effects {
             let (before, after) = match e {
                 Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) => {
@@ -220,6 +223,10 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 }
                 Effect::PluginBadge(Change::Deleted(_)) => {
                     badges_gone += 1;
+                    continue;
+                }
+                Effect::PluginMark(Change::Deleted(_)) => {
+                    marks_gone += 1;
                     continue;
                 }
                 Effect::Plugin(Change::Created(p)) => (None, p),
@@ -243,6 +250,9 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
         }
         if badges_gone > 0 {
             lines.push(tr!("已移除插件的小标签 {{count}} 个", count = badges_gone));
+        }
+        if marks_gone > 0 {
+            lines.push(tr!("已移除插件在日历上的标记 {{count}} 个", count = marks_gone));
         }
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }

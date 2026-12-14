@@ -40,7 +40,7 @@ import { input, isLocked } from "../lock";
 import { writeAttachment } from "../mobile";
 import { NextTodo } from "../native";
 import { useSession, useUndo, useView } from "../session";
-import { type Files, dropFiles } from "../sync/files";
+import { dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
 import { useBack } from "../ui/back";
@@ -53,10 +53,10 @@ import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { ABOUT, onHere, said, useTurn } from "../views/plugin-switches";
-import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Place } from "./api";
+import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, Place } from "./api";
 import { srcdoc } from "./frame";
 import { look } from "./look";
-import { files as unzip } from "./package";
+import { packageFiles, readPackage } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
 import { NEEDS, type Needed, readOps, readValue } from "./ops";
@@ -88,45 +88,14 @@ function fileAt(m: Manifest, { place, id }: At): string {
   return places.find((p) => p.id === id)!.file;
 }
 
-/** Each package's files, read once for all its frames; read again after failing, offline say. */
-const unpacked = new Map<FileId, Promise<Map<string, Uint8Array<ArrayBuffer>>>>();
-function packageFiles(files: Files, file: FileId) {
-  let found = unpacked.get(file);
-  if (!found) {
-    found = files.blob({ file, type: "application/zip" }).then(async (b) => unzip(new Uint8Array(await b.arrayBuffer())));
-    found.catch(() => unpacked.delete(file));
-    unpacked.set(file, found);
-  }
-  return found;
-}
-
-/** Hands `path` in package `file` to `got` once it is read, none when the package has no such file; read again
- * once online, should the package not have been kept here then. Until what it gives is called. */
-function readPackage(files: Files, file: FileId, path: string, got: (bytes: Uint8Array<ArrayBuffer> | undefined) => void) {
-  let live = true;
-  const read = () =>
-    void packageFiles(files, file).then(
-      (all) => live && got(all.get(path)),
-      (e: unknown) => {
-        if (!(e instanceof ApiError)) throw e;
-      },
-    );
-  read();
-  addEventListener("online", read);
-  return () => {
-    live = false;
-    removeEventListener("online", read);
-  };
-}
-
 /** `path`, a picture in package `file`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
  * or JPEG, which browsers tell by its bytes. None till it is read: the puzzle piece meanwhile, for an icon. */
 export function usePackageImage(file: FileId, path: string, kind: "icon" | "screenshot"): string | undefined {
-  const { files } = useSession();
+  const session = useSession();
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     let made: string | undefined;
-    const stop = readPackage(files, file, path, (picture) => {
+    const stop = readPackage(session, file, path, (picture) => {
       if (!picture || made) return;
       made = URL.createObjectURL(new Blob([picture], { type: kind === "icon" ? "image/svg+xml" : "" }));
       setUrl(made);
@@ -136,21 +105,21 @@ export function usePackageImage(file: FileId, path: string, kind: "icon" | "scre
       if (made) URL.revokeObjectURL(made);
       setUrl(undefined);
     };
-  }, [files, file, path, kind]);
+  }, [session, file, path, kind]);
   return url;
 }
 
 /** `path`, a text file in package `file`; none till it is read, nor when the package has no such file. */
 export function usePackageText(file: FileId, path: string): string | undefined {
-  const { files } = useSession();
+  const session = useSession();
   const [text, setText] = useState<string>();
   useEffect(() => {
-    const stop = readPackage(files, file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
+    const stop = readPackage(session, file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
     return () => {
       stop();
       setText(undefined);
     };
-  }, [files, file, path]);
+  }, [session, file, path]);
   return text;
 }
 
@@ -300,6 +269,15 @@ function badge(v: unknown): Badge | null {
   if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title"))
     throw new Refused("invalid", tr("小标签应为 {text, color, place?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title"));
   return { text: b.text, color, ...(b.place === "title" && { place: "title" }) };
+}
+
+/** `v`, a mark as `nt.marks.set` takes it, its text left for the store to check as the server does. */
+function mark(v: unknown): Mark | null {
+  if (v === null) return null;
+  const m = v as Partial<Record<keyof Mark, unknown>> | undefined;
+  const color = COLORS.find((c) => c === m?.color);
+  if (typeof m?.text !== "string" || !color) throw new Refused("invalid", tr("标记应为 {text, color} 或 null，color 为 primary、error、warn、neutral 之一"));
+  return { text: m.text, color };
 }
 
 /** Whether `v` is JSON as it is: what a frame sends may be any value a structured clone carries. */
@@ -588,6 +566,24 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
           const seen = new Set(seenBy(store.getView().all, plugin.id, true, limit).tasks.map((t) => t.id));
           if (Object.entries(given).some(([task, b]) => b !== null && !seen.has(task))) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
         }
+        return void commit(ops, signal, undefined, run);
+      }
+      case "marks.list": {
+        const [from, to] = [checked(args[0], checkDate), checked(args[1], checkDate)];
+        return store
+          .getView()
+          .board.snapshot.plugin_marks.filter((m) => m.plugin === plugin.id && m.day >= from && m.day <= to)
+          .map(({ day, text, color }) => ({ day, mark: { text, color } }));
+      }
+      case "marks.set": {
+        const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
+        if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为日子和标记，或一组 {日子: 标记}"));
+        const ops: Op[] = Object.entries(given).map(([day, m]) => ({ op: "plugin.mark", plugin: plugin.id, generation: k.generation, day: checked(day, checkDate), mark: mark(m) }));
+        if (ops.length > MAX_OPS) throw new Refused("invalid", tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
+        if (!ops.length) return;
+        writing(run);
+        await wrote(plugin.id);
+        if (!live()) return;
         return void commit(ops, signal, undefined, run);
       }
       case "notify.schedule":

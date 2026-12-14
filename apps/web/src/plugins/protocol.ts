@@ -13,6 +13,8 @@ export type Call =
   | "storage.keys"
   | "badges.set"
   | "badges.list"
+  | "marks.set"
+  | "marks.list"
   | "notify.schedule"
   | "notify.cancel"
   | "notify.list"

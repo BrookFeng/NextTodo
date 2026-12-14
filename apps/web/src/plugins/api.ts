@@ -123,6 +123,12 @@ export type PluginOp = Extract<
   }
 >;
 
+/** A mark on a day in the calendar's month: drawn by NextTodo under the date, the text at most 4 characters. */
+export interface Mark {
+  text: string;
+  color: BadgeColor;
+}
+
 /** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. On the row it goes with
  * the tags, under the title, where it is left out when there is no room; with `place: "title"`, right after the title,
  * which is cut short first, the badges taking up to half the row. */
@@ -197,6 +203,16 @@ export interface Nt {
     set(badges: Record<TaskId, Badge | null>): Promise<void>;
     /** Those it has on the tasks the user sees. */
     list(): Promise<{ task: TaskId; badge: Badge }[]>;
+  };
+  /** Marks on days in the calendar, `YYYY-MM-DD`, whatever the time zone (docs/design/plugins.md#运行): 2000 days at
+   * most. Since 1.2. */
+  marks: {
+    /** One per day and plugin; null takes it off. */
+    set(day: string, mark: Mark | null): Promise<void>;
+    /** Several days' at once, up to 1000, a single write. */
+    set(marks: Record<string, Mark | null>): Promise<void>;
+    /** Those it has from `from` to `to`, both in. */
+    list(from: string, to: string): Promise<{ day: string; mark: Mark }[]>;
   };
   /** With `notify`, where `context.can.notify`. */
   notify: {

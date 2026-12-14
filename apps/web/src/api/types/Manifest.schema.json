@@ -403,6 +403,17 @@
         },
         "name": {
           "$ref": "#/$defs/Localized"
+        },
+        "sound": {
+          "description": "What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackagePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,

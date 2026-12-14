@@ -6,8 +6,9 @@ use std::num::NonZeroU32;
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     Access, AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled,
-    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge,
-    PluginData, PluginFolder, PluginId, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, PLUGIN_DATA_MAX, Package,
+    Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag,
+    Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -839,6 +840,15 @@ impl Cx<'_> {
                         self.put_plugin_badge(was, PluginBadge { plugin: plugin.clone(), task, text, color, place })?;
                     }
                 }
+                for m in store::marks_of(self.c, self.user, plugin)? {
+                    if !previous.marks.contains_key(&m.day) {
+                        self.delete_plugin_mark(m)?;
+                    }
+                }
+                for (day, Mark { text, color }) in previous.marks {
+                    let was = store::load_plugin_mark(self.c, self.user, plugin, &day)?;
+                    self.put_plugin_mark(was, PluginMark { plugin: plugin.clone(), day, text, color })?;
+                }
                 let package = Package {
                     manifest: Box::new(previous.manifest),
                     file: previous.file,
@@ -858,6 +868,9 @@ impl Cx<'_> {
                 }
                 for b in store::badges_of(self.c, self.user, plugin)? {
                     self.delete_plugin_badge(b)?;
+                }
+                for m in store::marks_of(self.c, self.user, plugin)? {
+                    self.delete_plugin_mark(m)?;
                 }
                 // Kept from a removal before, the data goes now unless kept again.
                 if !keep_data {
@@ -910,6 +923,16 @@ impl Cx<'_> {
                     None => before.map_or(Ok(()), |b| self.delete_plugin_badge(b)),
                 }
             }
+            Op::PluginMark { plugin, generation, day, mark } => {
+                self.installed(plugin, *generation)?;
+                let before = store::load_plugin_mark(self.c, self.user, plugin, day)?;
+                let Some(Mark { text, color }) = mark else { return before.map_or(Ok(()), |m| self.delete_plugin_mark(m)) };
+                if before.is_none() && store::count_marks(self.c, self.user, plugin)? >= MARKS_MAX {
+                    return Err(ApiError::invalid(tr!("每个插件最多标记 2000 天"), Some("day".into())));
+                }
+                let after = PluginMark { plugin: plugin.clone(), day: day.clone(), text: text.clone(), color: *color };
+                self.put_plugin_mark(before, after)
+            }
             Op::ReminderHandle { task, at, until } => {
                 if until.is_some_and(|until| until <= *at) {
                     return Err(ApiError::invalid(tr!("推迟到的时刻要晚于提醒的时刻"), Some("until".into())));
@@ -949,6 +972,7 @@ impl Cx<'_> {
                 .into_iter()
                 .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place }))
                 .collect(),
+            marks: store::marks_of(self.c, self.user, id)?.into_iter().map(|m| (m.day, Mark { text: m.text, color: m.color })).collect(),
         })
     }
 

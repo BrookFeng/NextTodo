@@ -95,6 +95,7 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "UPDATE out.tasks SET created_by = ?1, updated_by = ?1",
         "INSERT INTO out.plugin_data SELECT * FROM main.plugin_data WHERE owner_id = ?1",
         "INSERT INTO out.plugin_badges SELECT * FROM main.plugin_badges WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
+        "INSERT INTO out.plugin_marks SELECT * FROM main.plugin_marks WHERE owner_id = ?1",
         "INSERT INTO out.dependencies SELECT * FROM main.dependencies
          WHERE owner_id = ?1 AND before_id IN (SELECT id FROM out.tasks) AND after_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.completions SELECT * FROM main.completions WHERE task_id IN (SELECT id FROM out.tasks WHERE owner_id = ?1)",
@@ -235,7 +236,19 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
 /// ones so that what came first still does, and each attachment with the file its file was uploaded
 /// as, as `files` has it.
 fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
-    let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, plugins, plugin_data, plugin_badges, .. } = data;
+    let Snapshot {
+        folders,
+        mut tasks,
+        dependencies,
+        completions,
+        attachments,
+        ai_jobs,
+        plugins,
+        plugin_data,
+        plugin_badges,
+        plugin_marks,
+        ..
+    } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
     let task_ids = renew(tasks.iter().map(|t| t.id), TaskId);
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
@@ -281,6 +294,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
             ..d
         })
         .collect();
+    let plugin_marks = plugin_marks.into_iter().filter(|m| imported(&m.plugin)).collect();
     let plugin_badges = plugin_badges
         .into_iter()
         .filter(|b| imported(&b.plugin))
@@ -366,6 +380,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
             .collect(),
         plugin_data,
         plugin_badges,
+        plugin_marks,
     })
 }
 

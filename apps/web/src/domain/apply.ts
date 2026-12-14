@@ -27,6 +27,7 @@ import type { FileId } from "../api/types/FileId";
 import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginMark } from "../api/types/PluginMark";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { PluginData } from "../api/types/PluginData";
 import type { PluginFolder } from "../api/types/PluginFolder";
@@ -74,6 +75,8 @@ export interface Data {
   pluginData: Map<string, PluginData>;
   /** By `badgeKey`. */
   badges: Map<string, PluginBadge>;
+  /** By `markKey`. */
+  marks: Map<string, PluginMark>;
   handles: Map<TaskId, ReminderHandle>;
 }
 
@@ -82,12 +85,16 @@ export const MAX_OPS = 1000;
 
 /** The most a plugin keeps, as `PLUGIN_DATA_MAX` in crates/core/src/model/plugin.rs has it and counts it. */
 const PLUGIN_DATA_MAX = 1 << 20;
+
+/** The most days a plugin marks, as `MARKS_MAX` in crates/core/src/model/plugin.rs has it. */
+const MARKS_MAX = 2000;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const dataSize = (d: PluginData) => bytes(d.key) + bytes(JSON.stringify(d.value));
 
 // Plugin ids have no spaces.
 export const dataKey = (plugin: PluginId, key: string) => `${plugin} ${key}`;
 export const badgeKey = (plugin: PluginId, task: TaskId) => `${plugin} ${task}`;
+export const markKey = (plugin: PluginId, day: string) => `${plugin} ${day}`;
 
 const depKey = (before: TaskId, after: TaskId) => `${before}>${after}`;
 export const completionKey = (c: Pick<Completion, "task_id" | "due" | "again">) => `${c.task_id} ${c.due} ${c.again}`;
@@ -113,6 +120,7 @@ export function fromSnapshot(s: Base): Data {
     plugins: new Map(s.plugins.map((p) => [p.id, p])),
     pluginData: new Map(s.plugin_data.map((d) => [dataKey(d.plugin, d.key), d])),
     badges: new Map(s.plugin_badges.map((b) => [badgeKey(b.plugin, b.task), b])),
+    marks: new Map(s.plugin_marks.map((m) => [markKey(m.plugin, m.day), m])),
     handles: new Map(s.reminder_handles.map((h) => [h.task, h])),
   };
 }
@@ -132,6 +140,7 @@ export function toSnapshot(d: Data): Base {
     plugins: [...d.plugins.values()],
     plugin_data: [...d.pluginData.values()],
     plugin_badges: [...d.badges.values()],
+    plugin_marks: [...d.marks.values()],
     reminder_handles: [...d.handles.values()],
   };
 }
@@ -151,6 +160,7 @@ export function copy(d: Data): Data {
     plugins: new Map(d.plugins),
     pluginData: new Map(d.pluginData),
     badges: new Map(d.badges),
+    marks: new Map(d.marks),
     handles: new Map(d.handles),
   };
 }
@@ -241,6 +251,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [was, v] = [(e.before ?? e.after)!, e[side]];
       if (v) d.badges.set(badgeKey(was.plugin, was.task), v);
       else d.badges.delete(badgeKey(was.plugin, was.task));
+      return;
+    }
+    case "plugin_mark": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.marks.set(markKey(was.plugin, was.day), v);
+      else d.marks.delete(markKey(was.plugin, was.day));
       return;
     }
     case "reminder_handle": {
@@ -853,6 +869,15 @@ class Applier {
           const after: PluginBadge = { plugin: op.plugin, task, ...badge };
           if (!same(before, after)) this.push({ kind: "plugin_badge", before: before ?? null, after });
         }
+        const marks = previous.marks ?? {};
+        for (const m of [...this.d.marks.values()]) {
+          if (m.plugin === op.plugin && !(m.day in marks)) this.push({ kind: "plugin_mark", before: m, after: null });
+        }
+        for (const [day, mark] of Object.entries(marks)) {
+          const before = this.d.marks.get(markKey(op.plugin, day));
+          const after: PluginMark = { plugin: op.plugin, day, ...mark };
+          if (!same(before, after)) this.push({ kind: "plugin_mark", before: before ?? null, after });
+        }
         const package_: Package = {
           manifest: previous.manifest,
           file: previous.file,
@@ -872,6 +897,7 @@ class Applier {
       case "plugin.remove": {
         if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不可删除，可停用"));
         for (const b of [...this.d.badges.values()]) if (b.plugin === op.plugin) this.push({ kind: "plugin_badge", before: b, after: null });
+        for (const m of [...this.d.marks.values()]) if (m.plugin === op.plugin) this.push({ kind: "plugin_mark", before: m, after: null });
         // Kept from a removal before, the data goes now unless kept again.
         if (!op.keep_data) for (const d of [...this.d.pluginData.values()]) if (d.plugin === op.plugin) this.push({ kind: "plugin_data", before: d, after: null });
         // Its hidden folders go with its data, the others stay as the user's own: as the rules have it, which
@@ -922,6 +948,22 @@ class Applier {
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
       }
+      case "plugin.mark": {
+        this.installed(op.plugin, op.generation);
+        const was = this.d.marks.get(markKey(op.plugin, op.day));
+        if (!op.mark) {
+          if (was) this.push({ kind: "plugin_mark", before: was, after: null });
+          return;
+        }
+        const text = op.mark.text.trim();
+        if (!text || [...text].length > 4 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("日历上的标记应为 1 到 4 个字，仅一行"), "mark");
+        if (!was && [...this.d.marks.values()].filter((m) => m.plugin === op.plugin).length >= MARKS_MAX) {
+          throw new Rejected("invalid", tr("每个插件最多标记 2000 天"), "day");
+        }
+        const after: PluginMark = { plugin: op.plugin, day: op.day, text, color: op.mark.color };
+        if (!same(was, after)) this.push({ kind: "plugin_mark", before: was ?? null, after });
+        return;
+      }
       case "reminder.handle": {
         if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"), "until");
         const t = this.d.tasks.get(op.task);
@@ -949,7 +991,8 @@ class Applier {
   private previous(id: PluginId, k: Package): Previous {
     const data = Object.fromEntries([...this.d.pluginData.values()].filter((d) => d.plugin === id).map((d) => [d.key, d.value]));
     const badges = Object.fromEntries([...this.d.badges.values()].filter((b) => b.plugin === id).map((b) => [b.task, { text: b.text, color: b.color, ...(b.place && { place: b.place }) }]));
-    return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges };
+    const marks = Object.fromEntries([...this.d.marks.values()].filter((m) => m.plugin === id).map((m) => [m.day, { text: m.text, color: m.color }]));
+    return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges, marks };
   }
 
   /** Checks that plugin `p` may be turned on: the blocklist has not its version. */
@@ -1663,7 +1706,7 @@ class Applier {
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "reminder_handle") {
+      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "plugin_mark" || e.kind === "reminder_handle") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));

@@ -87,7 +87,7 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), String> {
     let m = &u.manifest;
     let mut said = untranslated(m);
     said.extend(wordy(m));
-    said.extend(images(&u));
+    said.extend(media(&u));
     for file in pages(m).collect::<BTreeSet<_>>() {
         let html = String::from_utf8_lossy(u.files.get(file).map_or(&[][..], Vec::as_slice));
         let name = file.as_str();
@@ -171,8 +171,12 @@ fn wordy(m: &Manifest) -> Vec<String> {
 const DESCRIPTION_ZH: usize = 40;
 const DESCRIPTION_EN: usize = 120;
 
-/// The icons of package `u` that are not SVG, and its screenshots not PNG or JPEG, as they are shown.
-fn images(u: &Unpacked) -> Vec<String> {
+/// The biggest a theme's sound is to be (docs/design/plugins.md#插件包).
+const SOUND_SIZE: usize = 200 * 1024;
+
+/// The icons of package `u` that are not SVG, its screenshots not PNG or JPEG, as they are shown; and its themes'
+/// sounds not MP3 or WAV, or too big.
+fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
     let icons: BTreeSet<_> = std::iter::once(&m.icon).chain(m.pages.iter().chain(&m.views).map(|p| &p.icon)).collect();
@@ -196,6 +200,16 @@ fn images(u: &Unpacked) -> Vec<String> {
         icons.into_iter().filter(|p| !svg(bytes(p))).map(|p| tr!("图标 {{file}} 应为 SVG 文件", file = p.as_str())).collect();
     let picture = |b: &[u8]| b.starts_with(b"\x89PNG") || b.starts_with(&[0xFF, 0xD8, 0xFF]);
     said.extend(m.screenshots.iter().filter(|p| !picture(bytes(p))).map(|p| tr!("截图 {{file}} 应为 PNG 或 JPEG 文件", file = p.as_str())));
+    let audio = |b: &[u8]| {
+        b.starts_with(b"ID3") || matches!(b, [0xFF, s, ..] if s & 0xE0 == 0xE0) || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"))
+    };
+    for p in m.themes.iter().filter_map(|t| t.sound.as_ref()) {
+        if !audio(bytes(p)) {
+            said.push(tr!("完成音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
+        } else if bytes(p).len() > SOUND_SIZE {
+            said.push(tr!("完成音效 {{file}} 不应超过 200 KB", file = p.as_str()));
+        }
+    }
     said
 }
 

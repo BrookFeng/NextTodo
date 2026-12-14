@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DeviceId, DeviceKind, FileId, FileSize, FolderId, Localized, Manifest, MediaType, PluginVersion, TaskId};
+use super::{Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Localized, Manifest, MediaType, PluginVersion, TaskId};
 use crate::tr;
 
 text_enum!(
@@ -266,6 +266,10 @@ pub struct Previous {
     #[ts(type = "Record<string, unknown>")]
     pub data: BTreeMap<DataKey, serde_json::Value>,
     pub badges: BTreeMap<TaskId, Badge>,
+    /// None for a version kept before marks were, as a server or a copy from before them has it.
+    #[serde(default)]
+    #[ts(as = "Option<BTreeMap<Date, Mark>>", optional)]
+    pub marks: BTreeMap<Date, Mark>,
 }
 
 /// A newer version of a plugin from GitHub, kept until the user agrees to what more it may do.
@@ -432,6 +436,40 @@ pub struct PluginBadge {
     #[ts(optional)]
     pub place: Option<BadgePlace>,
 }
+
+text_type!(
+    /// What a mark on a day says: up to 4 characters, on one line.
+    MarkText,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 4 && !t.contains(['\n', '\r']) {
+            Ok(t.to_owned())
+        } else {
+            Err(tr!("日历上的标记应为 1 到 4 个字，仅一行"))
+        }
+    }
+);
+
+/// What a plugin puts on a day in the calendar (docs/design/plugins.md#运行).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct Mark {
+    pub text: MarkText,
+    pub color: BadgeColor,
+}
+
+/// A plugin's mark on a day, the user's: one for each plugin and day.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginMark {
+    pub plugin: PluginId,
+    pub day: Date,
+    pub text: MarkText,
+    pub color: BadgeColor,
+}
+
+/// The most days a plugin marks.
+pub const MARKS_MAX: usize = 2000;
 
 #[cfg(test)]
 mod tests {

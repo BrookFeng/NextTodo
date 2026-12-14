@@ -1455,6 +1455,42 @@
       ]
     },
     {
+      "description": "Puts plugin `plugin`'s mark on `day` in the calendar, or takes it off with `null`.",
+      "type": "object",
+      "properties": {
+        "day": {
+          "$ref": "#/$defs/Date"
+        },
+        "generation": {
+          "$ref": "#/$defs/FileId"
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.mark"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "generation",
+        "day"
+      ]
+    },
+    {
       "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow (docs/design/dates.md#提醒).",
       "type": "object",
       "properties": {
@@ -2104,6 +2140,26 @@
         "screens"
       ]
     },
+    "Mark": {
+      "description": "What a plugin puts on a day in the calendar (docs/design/plugins.md#运行).",
+      "type": "object",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/BadgeColor"
+        },
+        "text": {
+          "$ref": "#/$defs/MarkText"
+        }
+      },
+      "required": [
+        "text",
+        "color"
+      ]
+    },
+    "MarkText": {
+      "type": "string",
+      "format": "MarkText"
+    },
     "MediaType": {
       "type": "string",
       "format": "MediaType"
@@ -2280,6 +2336,10 @@
         },
         "name": {
           "$ref": "#/$defs/Localized"
+        },
+        "sound": {
+          "description": "What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.",
+          "$ref": "#/$defs/PackagePath"
         }
       },
       "additionalProperties": false,

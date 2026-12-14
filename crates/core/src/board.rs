@@ -11,7 +11,7 @@ use ts_rs::TS;
 
 use crate::model::{
     Access, AiJob, Attachment, BuiltIn, Completion, Completions, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person,
-    Plugin, PluginBadge, PluginData, PluginId, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
+    Plugin, PluginBadge, PluginData, PluginId, PluginMark, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -49,6 +49,9 @@ pub struct Snapshot {
     /// The user's plugins' badges on the tasks the user sees.
     #[serde(default)]
     pub plugin_badges: Vec<PluginBadge>,
+    /// The user's plugins' marks on days in the calendar.
+    #[serde(default)]
+    pub plugin_marks: Vec<PluginMark>,
     /// How the user last handled each task's reminders, of the tasks the user sees; none from a server
     /// before it kept them.
     #[serde(default)]

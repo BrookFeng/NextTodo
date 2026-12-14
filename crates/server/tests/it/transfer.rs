@@ -374,6 +374,36 @@ async fn plugins_go_with_an_export_and_come_back_off() {
     assert_eq!(t.snapshot(&me).await["plugins"][0]["package"].get("unconfirmed"), None);
 }
 
+#[tokio::test]
+async fn plugins_come_back_in_the_order_they_were_installed_in() {
+    use crate::plugins::{check, forest, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    for zip in [package("1.0.0"), forest()] {
+        let (_, checked) = check(&t, &alice, &zip).await;
+        assert_eq!(t.mutate(&alice, json!([install(&checked)])).await.status, StatusCode::OK);
+    }
+    // Pomodoro first, then Forest, whose ID comes first.
+    let tar = export(&t, &alice).await;
+    let path = database(&tar);
+    Connection::open(&path)
+        .unwrap()
+        .execute("UPDATE plugins SET package = json_set(package, '$.installed_at', iif(id = 'file/pomodoro', 1, 2))", [])
+        .unwrap();
+    let me = t.user(&alice, "bob").await;
+    let mut body = upload(&t, &me, &tar).await;
+    body["database"] = id().into();
+    t.upload(&me, body["database"].as_str().unwrap(), "application/vnd.sqlite3", &std::fs::read(&path).unwrap()).await;
+    let _ = std::fs::remove_file(path);
+    assert_eq!(import(&t, &me, &id(), &body).await.status, StatusCode::OK);
+    let snap = t.snapshot(&me).await;
+    let package = |id: &str| snap["plugins"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap()["package"].clone();
+    let (pomodoro, forest) = (package("file/pomodoro"), package("file/forest"));
+    assert!(pomodoro["installed_at"].as_i64() < forest["installed_at"].as_i64());
+    // Not updated since.
+    assert_eq!((&pomodoro["updated_at"], &forest["updated_at"]), (&pomodoro["installed_at"], &forest["installed_at"]));
+}
+
 /// What Pomodoro keeps, of `task` in `folder`: keyed by the task, the folder in it, the task in some text.
 fn kept(task: &str, folder: &str) -> Value {
     let mut value = Map::new();

@@ -203,3 +203,29 @@ fn says_what_plugin_json_has_in_one_language_and_images_not_shown_as_they_are() 
     let zip = zipped(&[("plugin.json", POMODORO), ("icon.svg", &licensed), ("shot.png", "GIF89a"), ("timer.html", "<p>25:00</p>")]);
     assert_eq!(check(&zip).unwrap().1, ["截图 shot.png 应为 PNG 或 JPEG 文件"]);
 }
+
+#[test]
+fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
+    let sounding = |api: &str, sound: &str| {
+        POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
+            r#""screenshots":["shot.png"],"#,
+            &format!(
+                r#""screenshots":["shot.png"],"themes":[{{"id":"wood","name":{{"zh":"木鱼","en":"Wooden fish"}},"base":"plain","light":{{}},"dark":{{}},"sound":"{sound}"}}],"#
+            ),
+        )
+    };
+    let with = |manifest: &str, sound: (&str, &[u8])| {
+        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b""), sound])
+    };
+    let wav = |size: usize| [&b"RIFF\0\0\0\0WAVE"[..], &vec![0; size - 12]].concat();
+    assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"ID3\x04"))).unwrap().1.is_empty());
+    assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"\xFF\xFB\x90"))).unwrap().1.is_empty());
+    assert!(check(&with(&sounding("1.2", "ding.wav"), ("ding.wav", &wav(200 * 1024)))).unwrap().1.is_empty());
+    assert_eq!(
+        check(&with(&sounding("1.2", "big.wav"), ("big.wav", &wav(200 * 1024 + 1)))).unwrap().1,
+        ["完成音效 big.wav 不应超过 200 KB"]
+    );
+    assert_eq!(check(&with(&sounding("1.2", "ding.ogg"), ("ding.ogg", b"OggS"))).unwrap().1, ["完成音效 ding.ogg 应为 MP3 或 WAV 文件"]);
+    assert!(repack(&with(&sounding("1.2", "ding.mp3"), ("other.mp3", b"ID3"))).unwrap_err().contains("ding.mp3"));
+    assert!(repack(&with(&sounding("1.1", "ding.mp3"), ("ding.mp3", b"ID3"))).unwrap_err().contains("1.2"));
+}

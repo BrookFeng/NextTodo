@@ -62,6 +62,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 | Panel | `panels: [{id, at, file}]`, `at` being `detail` or `next` | Under the description in a task's details, or above the list in Next |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
 | Badge | `nt.badges.set(task ID, {text, color, place?})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo |
+| Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar, up to 4 characters, drawn by NextTodo (from API 1.2) |
 | Settings | `settings: "settings.html"` | On the plugin's page in Settings → Plugins, and from Settings beside its pages' titles |
 | Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device (on a web page opened over plain HTTP, one in each tab); paused on phones while the app is in the background |
 
@@ -80,6 +81,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color, place?})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `place: "title"` puts it right after the title on the task's row, where a long title is cut short first (from API 1.2), and without it, it goes with the tags; `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
+| `nt.marks` | `set(day, {text, color})` puts a mark on a day in the calendar, the day being `YYYY-MM-DD` and `color` as a badge's; `null` takes it off; `set({day: mark or null, …})` sets up to 1000 days at once; `list(from, to)` lists those it put on those days. 2000 days a plugin at most; a day with a tag's calendar mark or several plugins' shows one, the tag's first, then by the order the plugins were installed (from API 1.2) |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back, `list()` gives those still scheduled (from API 1.2); needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog, `onBack` registers a level to [go back](#going-back) from (since 1.2) |
 | `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
@@ -91,7 +93,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.undo(batch)` | Undoes a batch of `nt.history`, as the history does, online; gives the batch undoing it, `null` when nothing was left to undo; needs `undo`, not with a scope. As in the history, except in plugins' folders: what is in hidden ones stays, and view-only ones of other plugins can't change. Since 1.2 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); needs `read`, not with a scope. Since 1.2 |
 
-On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
+On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
 ```ts
 import type { Badge, TaskId } from "@nexttodo/plugin";
@@ -163,7 +165,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 
 | Permission | What it allows | Shown as |
 |---|---|---|
-| None | Its own interface, `nt.storage`, `nt.badges`, its [own folders](#the-plugin-s-folders), themes | |
+| None | Its own interface, `nt.storage`, `nt.badges`, `nt.marks`, its [own folders](#the-plugin-s-folders), themes | |
 | `read` | `nt.data()`, task events | Read your tasks, folders and shares |
 | `write` | `nt.apply` for tasks, folders, dependencies and tags; includes `read` | Change your tasks and folders |
 | `network` | The sites in `network`, over HTTPS only | Connect to api.example.com, with `network_reason` |
@@ -199,6 +201,7 @@ Decide where the data goes before you start, and you will redo less later.
 | The plugin's inner data that can be written as tasks | The plugin's `hidden` folder | Habits and each check-in |
 | What can't be written as tasks | `nt.storage` | The plugin's settings, focus sessions, the page a book is read up to |
 | A little state on a task for people to see | `nt.badges` | The number of pomodoros, "Today" |
+| A little state on a day for people to see | `nt.marks` | A check-in's "✓", the day's pomodoros |
 
 **IDs**
 
@@ -302,7 +305,7 @@ nt.actions.handle("books", async () =>
 - One with `queue: true` waits on the server while the user has no device with NextTodo open, and runs once one opens, for up to 7 days; the agent only hears that it is queued. Read-only ones can't queue. Ones that don't queue fail then, asking the user to open NextTodo.
 - An action runs on one of the user's devices with NextTodo open, the plugin on and not locked, and the agent waits up to 30 seconds. A plugin's actions run one at a time; when one hasn't returned in 30 seconds, the background loads anew.
 - What it returns, JSON up to 100 KB, goes to the agent; so does the `message` of what it throws: say what is wrong and how to put it right.
-- Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
+- Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
 - An action and the interface do the same thing with the same code: what the interface doesn't allow, the action doesn't do either.
 
 ## Pitfalls
@@ -311,7 +314,7 @@ nt.actions.handle("books", async () =>
 - Use `data` to draw again only, not to write: the plugin's own writes bring it too, and writing again then never stops. Take `task.*` as a hint only: see [Events](#events).
 - Don't poll: draw again on `data`, and keep background timers to a minute or longer.
 - Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops.
-- A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
+- A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
 
 ## Writing pages
 
@@ -337,12 +340,14 @@ nt.actions.handle("books", async () =>
 
 ## Themes
 
-Each theme in `themes` is `{id, name, base, light, dark}`: `base` is one of the built-in `default`, `plain` and `paper`, whose corners, spacing and motion it keeps; the primary colour follows the accent the user picked. `light` and `dark` give the same variables: the font alone, or the colours too, every one of them:
+Each theme in `themes` is `{id, name, base, light, dark, sound}`: `base` is one of the built-in `default`, `plain` and `paper`, whose corners, spacing and motion it keeps; the primary colour follows the accent the user picked. `light` and `dark` give the same variables: the font alone, or the colours too, every one of them:
 
 - Colours: `surface`, `surface-low`, `surface-container`, `surface-high`, `group`, `text`, `text-variant`, `outline`, `outline-variant`, `warn`, `on-warn`, `error`, `error-container`, as `#RRGGBB`
 - Font: `font`, 1 to 5 font names separated by commas, put before those of `base`
 
 A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
+
+A theme can also bring a completion sound (API 1.2 and later): `sound` names an MP3 or WAV file in the package, 200 KB at most, of which the first 3 seconds play. While the user has the theme on, the Completion sound setting gets a Theme sound choice, which plays it once picked. A theme of a sound alone, without colours or a font, is fine too, with `{}` for `light` and `dark`.
 
 ## Platforms
 
