@@ -127,7 +127,7 @@ class NextTodoPlugin : Plugin() {
 
     /** What reminders are allowed: `notify`, to show; `exact`, to come on time; whether the reminder
      * card is `card` on and `overlay`, allowed to draw over other apps; and whether their notifications
-     * are `ongoing` and `insistent`. */
+     * are `ongoing`, `insistent` and set as alarm clocks. */
     @PluginMethod
     fun reminderSettings(call: PluginCall) {
         call.resolve(
@@ -137,6 +137,7 @@ class NextTodoPlugin : Plugin() {
                 .put("card", Reminders.cardOn(context))
                 .put("ongoing", Reminders.ongoingOn(context))
                 .put("insistent", Reminders.insistentOn(context))
+                .put("alarmClock", Reminders.alarmClockOn(context))
                 .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
                 .put("quiet", quiet()),
@@ -230,6 +231,13 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun setOngoing(call: PluginCall) {
         Reminders.setOngoing(context, call.getBoolean("on")!!)
+        call.resolve()
+    }
+
+    /** Has reminders set as alarm clocks from now on, or as exact alarms. */
+    @PluginMethod
+    fun setAlarmClock(call: PluginCall) {
+        Reminders.setAlarmClock(context, call.getBoolean("on")!!)
         call.resolve()
     }
 

@@ -80,6 +80,7 @@ export function NotificationSettings() {
         {notify}
         <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
         <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
+        {state.exact && <Switch label={tr("闹钟模式")} sub={tr("提醒按闹钟排定，更准时；状态栏可能显示闹钟图标")} on={state.alarmClock === true} onChange={(on) => NextTodo.setAlarmClock({ on }).then(check)} />}
         <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}
         <Switch label={tr("持续响铃")} sub={tr("提醒一直响铃和振动，直到查看或处理")} on={state.insistent === true} onChange={(on) => NextTodo.setInsistent({ on }).then(check)} />

@@ -142,6 +142,9 @@ object Reminders {
     /** Whether reminders' notifications sound until seen (docs/android/reminders.md#通知). */
     private const val INSISTENT = "insistent"
 
+    /** Whether reminders are set as alarm clocks (docs/android/reminders.md#提醒). */
+    private const val ALARM_CLOCK = "alarm-clock"
+
     /** Reminders that came due for the card while the phone was locked or its screen off, by task:
      * their time. The card shows them once it is unlocked. */
     private const val LOCKED = "locked"
@@ -664,18 +667,29 @@ object Reminders {
     }
 
     /** Sets the alarm for the next reminder not shown yet, which may be due already: it goes off at
-     * once and `show` shows it, the card too; or for the number on the icon to change. */
+     * once and `show` shows it, the card too; and another for the number on the icon to change before then. */
     private fun schedule(context: Context) {
         val mark = mark(context, System.currentTimeMillis())
-        val at = (times(context).map { it.second } + digests(context).map { it.at } + notices(context).map { it.at } + recounts(context)).filter { it > mark }.minOrNull()
+        val shows = (times(context).map { it.second } + digests(context).map { it.at } + notices(context).map { it.at }).filter { it > mark }.minOrNull()
+        val recount = recounts(context).filter { it > mark && (shows == null || it < shows) }.minOrNull()
         val alarms = context.getSystemService(AlarmManager::class.java)
-        val intent = PendingIntent.getBroadcast(context, 0, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ALARM), PendingIntent.FLAG_IMMUTABLE)
-        when {
-            at == null -> alarms.cancel(intent)
-            exact(context) -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
-            else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+        val set = { code: Int, at: Long?, clock: Boolean ->
+            val intent = PendingIntent.getBroadcast(context, code, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.ALARM), PendingIntent.FLAG_IMMUTABLE)
+            when {
+                at == null -> alarms.cancel(intent)
+                !exact(context) -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+                // Which phones that hold back other alarms let ring on time.
+                clock -> alarms.setAlarmClock(AlarmManager.AlarmClockInfo(at, PendingIntent.getActivity(context, 0, home(context), PendingIntent.FLAG_IMMUTABLE)), intent)
+                else -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            }
         }
+        set(0, shows, alarmClockOn(context))
+        // Apart, not shown as the next alarm.
+        set(1, recount, false)
     }
+
+    /** Opens the app on “接下来”. */
+    private fun home(context: Context) = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java)
 
     fun cardOn(context: Context) = prefs(context).getBoolean(CARD, false)
 
@@ -690,6 +704,14 @@ object Reminders {
     }
 
     fun insistentOn(context: Context) = prefs(context).getBoolean(INSISTENT, false)
+
+    fun alarmClockOn(context: Context) = prefs(context).getBoolean(ALARM_CLOCK, false)
+
+    @Synchronized
+    fun setAlarmClock(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(ALARM_CLOCK, on).commit()
+        schedule(context)
+    }
 
     fun setInsistent(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean(INSISTENT, on).commit()
@@ -721,7 +743,6 @@ object Reminders {
         val speaking = Language.speaking(context)
         val title = speaking.resources.getQuantityString(R.plurals.digest_title, d.tasks.size, d.tasks.size)
         val body = if (hide) "" else d.tasks.joinToString(speaking.getString(R.string.list_separator)) { it.title }
-        val home = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java)
         val notification = Notification.Builder(context, Channels.DIGEST)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
@@ -730,7 +751,7 @@ object Reminders {
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setWhen(d.at)
             .setShowWhen(true)
-            .setContentIntent(PendingIntent.getActivity(context, 0, home, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(PendingIntent.getActivity(context, 0, home(context), PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
             .build()
         context.getSystemService(NotificationManager::class.java).notify(DIGEST_TAG, 0, notification)

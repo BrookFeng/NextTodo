@@ -64,6 +64,8 @@ export interface ReminderSettings {
   quiet?: boolean;
   ongoing?: boolean;
   insistent?: boolean;
+  /** On Android, whether reminders are set as alarm clocks. */
+  alarmClock?: boolean;
   /** On Android, whether the launcher takes a number on the icon. */
   badge?: boolean;
 }
@@ -115,6 +117,8 @@ export interface NextTodoPlugin {
   setOngoing(o: { on: boolean }): Promise<void>;
   /** Has reminders' notifications sound until seen, or once (docs/android/reminders.md#通知). */
   setInsistent(o: { on: boolean }): Promise<void>;
+  /** Has reminders set as alarm clocks from now on, or as exact alarms (docs/android/reminders.md#提醒). */
+  setAlarmClock(o: { on: boolean }): Promise<void>;
   /** The system page that allows drawing over other apps, which the card needs. */
   openOverlaySettings(): Promise<void>;
   /** Signing in as `user`: the changes the widget and reminders made for anyone else go, before the
@@ -680,7 +684,11 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
   };
   const waiting = () => timer !== undefined && now();
   const shown = () => {
-    if (document.visibilityState !== "visible") return;
+    // Leaving, what waits to settle is handed over at once: the system may soon freeze the app.
+    if (document.visibilityState !== "visible") {
+      waiting();
+      return;
+    }
     takeOver().catch(failed);
     changed();
   };
