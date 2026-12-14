@@ -12,7 +12,7 @@ import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
-import { appended, checkDescription } from "../domain/text";
+import { appended, checkDescription, oneLine } from "../domain/text";
 import { useView } from "../session";
 import type { Setting, Staged } from "../sync/drafts";
 import { useBack } from "../ui/back";
@@ -156,7 +156,7 @@ export function NewTaskPage(p: {
                   className="title-edit"
                   rows={1}
                   value={p.title}
-                  onChange={(e) => p.onTitle(e.target.value.replace(/[\r\n]/g, ""))}
+                  onChange={(e) => p.onTitle(oneLine(e.target.value))}
                   placeholder={tr("添加事项")}
                   aria-label={tr("新事项标题")}
                 />

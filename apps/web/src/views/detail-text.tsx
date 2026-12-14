@@ -9,7 +9,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { dropped, filesPasted, reference } from "../attach";
-import { checkDescription, checkTitle } from "../domain/text";
+import { checkDescription, checkTitle, oneLine } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { app } from "../api/http";
@@ -149,7 +149,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
       rows={1}
       value={draft.text}
       aria-label={tr("标题")}
-      onChange={(e) => setDraft({ ...draft, text: e.target.value.replace(/\n/g, "") })}
+      onChange={(e) => setDraft({ ...draft, text: oneLine(e.target.value) })}
       onBlur={() => {
         finish();
         setDraft(null);

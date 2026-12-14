@@ -7,6 +7,7 @@ import { split } from "../attach";
 import { dueWithDefaults } from "../remind-settings";
 import { newTaskKeys } from "./apply";
 import { type Board, cmp } from "./board";
+import { cutTitle } from "./text";
 
 export const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
 
@@ -18,7 +19,7 @@ export const filesOf = (j: AiJob, board: Board) => board.snapshot.attachments.fi
 export function asIs(j: AiJob, board: Board): string {
   const first = filesOf(j, board)[0];
   const line = firstLine(j) || (first ? split(first.name)[0] : "");
-  return [...line.replace(/\t/g, " ").trim()].slice(0, 200).join("");
+  return cutTitle(line);
 }
 
 export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {

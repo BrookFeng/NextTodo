@@ -19,7 +19,7 @@ import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
-import { type Span, appended, blank, checkJobText, checkTitle, without } from "../domain/text";
+import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, oneLine, tooLongTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
@@ -48,7 +48,9 @@ import { tr } from "../i18n";
 
 /** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
 /** What was sent: a task, into a folder, or an AI job. */
-export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; job?: never } | { job: AiJobId; task?: never });
+/** What the bar sent: a task, `long` when its text was too long for a title and went into its description
+ * whole; or an AI job. */
+export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; long: boolean; job?: never } | { job: AiJobId; task?: never });
 
 /** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
  * for what is next, which adds to a folder picked beside it. */
@@ -64,7 +66,7 @@ export async function takeSharedInto(user: string, place: string, aiOn: boolean,
   if (!text && !files.length) return;
   const ai = aiOn && (await aiSetUp(user));
   await setAiMode(ai);
-  if (text) keepDraft(user, place, [draft(user, place), ai ? text : text.replace(/\s*\n\s*/g, " ")].filter(Boolean).join(ai ? "\n" : " "));
+  if (text) keepDraft(user, place, [draft(user, place), ai ? text : oneLine(text)].filter(Boolean).join(ai ? "\n" : " "));
   const kept = await keepFiles(plan(files, stagedFiles(user, place).map((f) => f.name), snack));
   if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
 }
@@ -539,9 +541,19 @@ export function QuickAdd({
     const to = inTitle?.folder ?? into;
     const unfiled = cut(filed);
     const left = cut([...filed, ...tagged]);
-    const c = checkTitle(left || unfiled);
+    // On a line, as pasted text is put; lines kept from AI adding too.
+    const text = oneLine(left || unfiled);
+    // A passage, shared or pasted say: its beginning is the title, and all of it as written goes in the
+    // description, as AI organizing adds one as written (docs/ui.md#其他).
+    const long = tooLongTitle(text);
+    const c = checkTitle(long ? cutTitle(text) : text);
     if (!c.ok) {
-      snack([...title.trim()].length > 200 ? tr("{{error}}；长段文字可点按 ✦ 交给 AI 添加", { error: c.error }) : c.error);
+      snack(c.error);
+      return false;
+    }
+    const d = checkDescription([long ? title.trimEnd() : "", set.description ?? ""].filter(Boolean).join("\n\n"));
+    if (!d.ok) {
+      snack(d.error);
       return false;
     }
     if (!canSend()) return false;
@@ -565,7 +577,7 @@ export function QuickAdd({
       ...(to && { folder_id: to }),
       ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at ?? undefined) }),
       ...(tags.length > 0 && { tags }),
-      ...(set.description && { description: set.description }),
+      ...(d.value && { description: d.value }),
       ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
       ...(set.start && set.start_reminders?.length && { start_reminders: set.start_reminders }),
       ...(set.remind_at?.length && { remind_at: set.remind_at }),
@@ -592,11 +604,17 @@ export function QuickAdd({
     if (folder === undefined) addedTo(board, page, into);
     // Undone, the files added to it go with it.
     snack({
-      text: to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
+      text: long
+        ? to === into
+          ? tr("已添加，标题过长，全文已放进描述")
+          : tr("已添加到“{{folder}}”，全文已放进描述", { folder: board.folderName(to) })
+        : to === into
+          ? tr("已添加“{{value}}”", { value: c.value })
+          : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });
-    onSent?.({ changes, task: id, into: to });
+    onSent?.({ changes, task: id, into: to, long });
     if (on !== undefined && given && given.date !== on) onDay?.(given.date);
     // Once the page shows it.
     requestAnimationFrame(() => bringIn(id, floats ? form.current : null, flash));
@@ -686,7 +704,7 @@ export function QuickAdd({
               rows={1}
               value={title}
               onFocus={() => title === "" && prefill && edit(prefill)}
-              onChange={(e) => (edit(ai ? e.target.value : e.target.value.replace(/[\r\n]/g, "")), completion.look())}
+              onChange={(e) => (edit(ai ? e.target.value : oneLine(e.target.value)), completion.look())}
               onKeyDown={(e) => completion.key(e) || enter(e)}
               placeholder={when ? /^\d/.test(when) ? tr("添加到 {{when}}", { when }) : tr("添加到{{when}}", { when }) : ai ? tr("交给 AI 添加事项") : tr("添加事项")}
               autoComplete="off"
