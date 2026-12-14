@@ -34,7 +34,7 @@ import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
-import { useBadges } from "./badges";
+import { TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
 import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
@@ -206,7 +206,7 @@ export function TaskRow({
       </span>,
     );
   }
-  const badges = useBadges(t.id);
+  const [titled, badges] = useRowBadges(t.id);
   if (t.tags?.length || badges.length) meta.push(<TagsMeta key="tags" tags={t.tags ?? []} badges={badges} />);
   const row = useRef<HTMLDivElement>(null);
   // Folding from the height it has.
@@ -254,6 +254,7 @@ export function TaskRow({
             {at[0]}/{at[1]}
           </span>
         )}
+        <TitleBadges badges={titled} />
       </span>
       {note && <span className="task-note">{note}</span>}
       {meta.length > 0 && <span className="task-meta">{meta}</span>}
@@ -334,7 +335,7 @@ export function Occurrence({
   const { board } = useView();
   const color = useTaskColor();
   const paths = useFolderPaths();
-  const badges = useBadges(task.id);
+  const [titled, badges] = useRowBadges(task.id);
   return (
     <div className={board.mine(task) ? "row task occurrence" : "row task occurrence theirs"} onClick={onOpen}>
       <div className="row-inner">
@@ -344,6 +345,7 @@ export function Occurrence({
         <button type="button" className="task-main">
           <span className="task-head">
             <span className="task-title">{task.title}</span>
+            <TitleBadges badges={titled} />
           </span>
           <span className="task-meta">
             {paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}

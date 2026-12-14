@@ -283,6 +283,18 @@ async fn badges_go_on_tasks_the_user_sees_and_with_them() {
         t.snapshot(&s).await["plugin_badges"],
         json!([{ "plugin": "file/pomodoro", "task": mine, "text": "🍅 3", "color": "primary" }])
     );
+    // Right after the title, till it is put without a place again.
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "31 岁", "color": "neutral", "place": "title" }))])).await;
+    assert_eq!(
+        t.snapshot(&s).await["plugin_badges"],
+        json!([{ "plugin": "file/pomodoro", "task": mine, "text": "31 岁", "color": "neutral", "place": "title" }])
+    );
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "🍅 3", "color": "primary" }))])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_badges"][0].get("place"), None);
+    assert_eq!(
+        t.mutate(&s, json!([badge(&mine, json!({ "text": "x", "color": "warn", "place": "end" }))])).await.status,
+        StatusCode::BAD_REQUEST
+    );
     assert_eq!(t.mutate(&s, json!([badge(&theirs, json!({ "text": "x", "color": "warn" }))])).await.status, StatusCode::NOT_FOUND);
     assert_eq!(
         t.mutate(&s, json!([badge(&mine, json!({ "text": "九个字的小标签啊啊", "color": "warn" }))])).await.status,

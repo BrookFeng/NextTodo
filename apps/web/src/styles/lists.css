@@ -63,7 +63,8 @@
 .task-found .ref-chip { vertical-align: 0; }
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Whole, however long the title before it. */
+/* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
+.title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */

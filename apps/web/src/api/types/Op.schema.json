@@ -1626,6 +1626,9 @@
         "color": {
           "$ref": "#/$defs/BadgeColor"
         },
+        "place": {
+          "$ref": "#/$defs/BadgePlace"
+        },
         "text": {
           "$ref": "#/$defs/BadgeText"
         }
@@ -1643,6 +1646,13 @@
         "error",
         "warn",
         "neutral"
+      ]
+    },
+    "BadgePlace": {
+      "description": "Where a badge goes on a task's row: right after the title, rather than with the tags under it, where it may not\nfit (docs/ui/plugins.md#小标签).",
+      "type": "string",
+      "enum": [
+        "title"
       ]
     },
     "BadgeText": {

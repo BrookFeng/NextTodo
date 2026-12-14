@@ -402,12 +402,21 @@ text_enum!(
     BadgeColor { Primary = "primary", Error = "error", Warn = "warn", Neutral = "neutral" }
 );
 
+text_enum!(
+    /// Where a badge goes on a task's row: right after the title, rather than with the tags under it, where it may not
+    /// fit (docs/ui/plugins.md#小标签).
+    BadgePlace { Title = "title" }
+);
+
 /// What a plugin puts on a task's row and in its details.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 pub struct Badge {
     pub text: BadgeText,
     pub color: BadgeColor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place: Option<BadgePlace>,
 }
 
 /// A plugin's badge on a task, the user's: one for each plugin and task.
@@ -418,6 +427,9 @@ pub struct PluginBadge {
     pub task: TaskId,
     pub text: BadgeText,
     pub color: BadgeColor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub place: Option<BadgePlace>,
 }
 
 #[cfg(test)]

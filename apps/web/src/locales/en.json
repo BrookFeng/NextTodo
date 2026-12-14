@@ -940,7 +940,7 @@
   "小时_one": "hour",
   "小时_other": "hours",
   "小暑": "Minor Heat",
-  "小标签应为 {text, color} 或 null，color 为 primary、error、warn、neutral 之一": "A badge must be {text, color} or null, color being primary, error, warn or neutral",
+  "小标签应为 {text, color, place?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title": "A badge must be {text, color, place?} or null, color being primary, error, warn or neutral, and place only title",
   "小标签的文字应为 1 到 8 个字，仅一行": "A badge's text must be 1 to 8 characters on one line",
   "小满": "Grain Buds",
   "小窗快捷键": "Mini window shortcut",

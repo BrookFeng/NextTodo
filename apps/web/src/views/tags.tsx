@@ -4,6 +4,7 @@
 import { Plus, Search } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import { BadgeTag } from "./badges";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import type { Task } from "../api/types/Task";
@@ -61,9 +62,7 @@ export function TagsMeta({ tags, badges }: { tags: Tag[]; badges: PluginBadge[] 
         </span>
       ))}
       {badges.map((b) => (
-        <span key={b.plugin} className={`m-tag badge-${b.color}`}>
-          {b.text}
-        </span>
+        <BadgeTag key={b.plugin} badge={b} />
       ))}
     </span>
   );

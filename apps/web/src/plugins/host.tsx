@@ -230,8 +230,9 @@ function badge(v: unknown): Badge | null {
   if (v === null) return null;
   const b = v as Partial<Record<keyof Badge, unknown>> | undefined;
   const color = COLORS.find((c) => c === b?.color);
-  if (typeof b?.text !== "string" || !color) throw new Refused("invalid", tr("小标签应为 {text, color} 或 null，color 为 primary、error、warn、neutral 之一"));
-  return { text: b.text, color };
+  if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title"))
+    throw new Refused("invalid", tr("小标签应为 {text, color, place?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title"));
+  return { text: b.text, color, ...(b.place === "title" && { place: "title" }) };
 }
 
 /** Whether `v` is JSON as it is: what a frame sends may be any value a structured clone carries. */
@@ -459,7 +460,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal, undefined, run);
       }
       case "badges.list":
-        return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color }) => ({ task, badge: { text, color } }));
+        return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color, place }) => ({ task, badge: { text, color, ...(place && { place }) } }));
       case "badges.set": {
         const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
         if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为事项 ID 和小标签，或一组 {事项 ID: 小标签}"));

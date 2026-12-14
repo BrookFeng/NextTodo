@@ -765,6 +765,10 @@ test("a plugin keeps data and badges as of its generation, and its removal takes
   run(d, 11, [set("count", 3), { op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: " 3 ", color: "primary" } }]);
   expect(d.pluginData.get(dataKey("file/pomodoro", "count"))!.value).toBe(3);
   expect(d.badges.get(badgeKey("file/pomodoro", task))!.text).toBe("3");
+  run(d, 11, [{ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "31 岁", color: "neutral", place: "title" } }]);
+  expect(d.badges.get(badgeKey("file/pomodoro", task))!.place).toBe("title");
+  run(d, 11, [{ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } }]);
+  expect(d.badges.get(badgeKey("file/pomodoro", task))).toEqual({ plugin: "file/pomodoro", task, text: "3", color: "primary" });
   expect(() => run(d, 12, [set("count", 4, id(93))])).toThrow(Rejected);
   expect(() => run(d, 12, [set("big", "x".repeat(1 << 20))])).toThrow(Rejected);
   run(d, 12, [set("count", null)]);
@@ -797,17 +801,17 @@ test("an update keeps the version before with its data and badges, which going b
   const [v1, v2, task, anew] = [id(91), id(92), id(93), id(94)];
   run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.0.0"), file: v1, size: 10 }, { op: "task.create", id: task, title: "跑步" }]);
   const set = (value: unknown, generation = v1): Op => ({ op: "plugin.set", plugin: "file/pomodoro", generation, key: "count", value });
-  run(d, 11, [set(1), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: { text: "3", color: "primary" } }]);
+  run(d, 11, [set(1), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: { text: "3", color: "primary", place: "title" } }]);
   run(d, 12, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.1.0"), file: v2, size: 10 }]);
   const k = () => d.plugins.get("file/pomodoro")!.package!;
-  expect([k().previous?.manifest.version, k().previous?.data, k().previous?.badges[task]?.text]).toEqual(["1.0.0", { count: 1 }, "3"]);
+  expect([k().previous?.manifest.version, k().previous?.data, k().previous?.badges[task]]).toEqual(["1.0.0", { count: 1 }, { text: "3", color: "primary", place: "title" }]);
   run(d, 13, [set(9), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: null }]);
 
   const rollback = (generation: string): Op => ({ op: "plugin.rollback", plugin: "file/pomodoro", generation });
   expect(() => run(d, 14, [rollback(v1)])).toThrow(Rejected);
   run(d, 14, [rollback(anew)]);
   expect([k().manifest.version, k().file, k().generation, k().declined, k().previous]).toEqual(["1.0.0", v1, anew, "1.1.0", undefined]);
-  expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))!.text]).toEqual([1, "3"]);
+  expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))]).toEqual([1, { plugin: "file/pomodoro", task, text: "3", color: "primary", place: "title" }]);
   expect(() => run(d, 15, [set(2)])).toThrow(Rejected);
   expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "该插件无可退回的版本"));
 });

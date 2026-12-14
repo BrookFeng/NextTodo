@@ -5,6 +5,7 @@
 import type { Attachment } from "../api/types/Attachment.js";
 import type { AttachmentId } from "../api/types/AttachmentId.js";
 import type { BadgeColor } from "../api/types/BadgeColor.js";
+import type { BadgePlace } from "../api/types/BadgePlace.js";
 import type { Completion } from "../api/types/Completion.js";
 import type { Dependency } from "../api/types/Dependency.js";
 import type { Due } from "../api/types/Due.js";
@@ -101,10 +102,13 @@ export interface CalendarDay {
 /** What plugins with `write` may change (docs/design/plugins.md#权限). */
 export type PluginOp = Extract<Op, { op: `folder.${string}` | `task.${string}` | `dep.${string}` | `tag.${string}` | `completion.${string}` }>;
 
-/** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. */
+/** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. On the row it goes with
+ * the tags, under the title, where it is left out when there is no room; with `place: "title"`, right after the title,
+ * which is cut short first, the badges taking up to half the row. */
 export interface Badge {
   text: string;
   color: BadgeColor;
+  place?: BadgePlace;
 }
 
 export interface Notification {

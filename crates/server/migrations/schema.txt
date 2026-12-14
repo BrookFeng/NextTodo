@@ -1174,3 +1174,13 @@ table plugins:
         "on" TEXT NOT NULL CHECK (json_valid("on")), package TEXT CHECK (package IS NULL OR json_valid(package)), scope TEXT CHECK (scope IS NULL OR json_valid(scope)),
         PRIMARY KEY (owner_id, id)
     ) STRICT
+-- migration 73
+table plugin_badges:
+    CREATE TABLE plugin_badges (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        plugin_id TEXT NOT NULL,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        color TEXT NOT NULL, place TEXT CHECK (place IN ('title')),
+        PRIMARY KEY (owner_id, plugin_id, task_id)
+    ) STRICT, WITHOUT ROWID
