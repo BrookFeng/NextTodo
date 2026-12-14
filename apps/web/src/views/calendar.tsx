@@ -420,7 +420,7 @@ export function AgendaBody({ now }: { now: Date }) {
             <h2 className="group-title">{heading}</h2>
             <div className="group">
               {due.map(({ task, later }) =>
-                later ? <Occurrence key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+                later ? <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
               )}
             </div>
           </section>
@@ -490,7 +490,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
   const doneThen = done.filter((d) => !listed.has(key(d)));
   const row = (d: DoneOn) =>
     d.record ? (
-      <Occurrence key={key(d)} done task={d.task} meta={tr("完成一次 · {{v1}}", { v1: lateness(d.record) })} onOpen={() => actions.open(d.task)} />
+      <Occurrence path key={key(d)} done task={d.task} meta={tr("完成一次 · {{v1}}", { v1: lateness(d.record) })} onOpen={() => actions.open(d.task)} />
     ) : (
       <TaskRow key={key(d)} task={d.task} board={board} now={now} path theirs={!board.mine(d.task)} selected={selected === d.task.id} actions={actions} />
     );
@@ -517,7 +517,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
           <div className="group">
             {due.map(({ task, later }) =>
               later ? (
-                <Occurrence key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
+                <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
               ) : (
                 <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),

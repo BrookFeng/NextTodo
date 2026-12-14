@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use nexttodo_core::board::{Board, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::model::{Date, FolderId, Task, Time};
+use nexttodo_core::recap;
 use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -73,6 +74,7 @@ struct Expect {
     /// `2026-11-12` or `2026-11-12 20:00`.
     next_start: Option<String>,
     agenda: Option<AgendaWant>,
+    recap: Option<RecapWant>,
     /// Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes.
     #[serde(default)]
     reminders: Vec<(String, String, String)>,
@@ -103,6 +105,17 @@ struct AgendaWant {
     /// What has ended, by the day it was due, a time a repeating task was done marked `✓`.
     #[serde(default)]
     done: BTreeMap<String, Vec<String>>,
+}
+
+/// What was done from `from` to `to`, `(task, times, last day)`, and what is overdue of it, the user `offset` minutes
+/// east of UTC.
+#[derive(Deserialize)]
+struct RecapWant {
+    from: String,
+    to: String,
+    offset: i64,
+    done: Vec<(String, usize, String)>,
+    overdue: Vec<String>,
 }
 
 /// Turns the short names in a fixture into entity ids, and back.
@@ -282,6 +295,14 @@ fn board_matches_fixtures() {
                 })
                 .collect();
             assert_eq!(done, want.done, "{c}: done");
+        }
+        if let Some(want) = &case.expect.recap {
+            let (from, to) = (Date::try_from(want.from.clone()).unwrap(), Date::try_from(want.to.clone()).unwrap());
+            let got = recap::recap(&board, &from, &to, |ms| Date::utc(ms + want.offset * 60_000), |_| true);
+            let done: Vec<(String, usize, String)> =
+                got.done.iter().map(|d| (names.name(d.task), d.count, d.last.as_str().to_owned())).collect();
+            assert_eq!(done, want.done, "{c}: recap");
+            assert_eq!(got.overdue.iter().map(|t| names.name(t)).collect::<Vec<_>>(), want.overdue, "{c}: recap overdue");
         }
         let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc)
             .into_iter()

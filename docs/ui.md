@@ -2,7 +2,7 @@
 
 视觉和交互的规格。定规格时用的可点击原型在正式前端做出来以后删掉了，要看可以在提交 `57a07ad` 里找。
 
-这里写各处共用的样式、布局和交互；下面这些页面和功能另有详细的规格：[设置](ui/settings.md)、[主题](ui/themes.md)、[改动记录](ui/history.md)、[隐私锁](ui/lock.md)、[日历](ui/calendar.md)、[“接下来”的筛选和后续](ui/next.md)、[关系图](ui/graph.md)、[弹窗、对话框、提示条](ui/dialogs.md)、[附件](ui/attachments.md)、[批量操作](ui/batch.md)、[拖动](ui/drag.md)、[共享](ui/sharing.md)。
+这里写各处共用的样式、布局和交互；下面这些页面和功能另有详细的规格：[设置](ui/settings.md)、[主题](ui/themes.md)、[改动记录](ui/history.md)、[隐私锁](ui/lock.md)、[日历](ui/calendar.md)、[“接下来”的筛选和后续](ui/next.md)、[关系图](ui/graph.md)、[弹窗、对话框、提示条](ui/dialogs.md)、[附件](ui/attachments.md)、[批量操作](ui/batch.md)、[拖动](ui/drag.md)、[共享](ui/sharing.md)、[回顾](ui/recap.md)。
 
 ## 设计方向
 

@@ -64,6 +64,20 @@ pub struct AgendaArgs {
     pub tags: Vec<Tag>,
 }
 
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RecapArgs {
+    #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认本周的第一天（按 prefs 的一周的第一天）")]
+    pub from: Option<Date>,
+    #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
+    pub to: Option<Date>,
+    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作；含 / 时即全部")]
+    pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"工作\"]")]
+    pub tags: Vec<Tag>,
+}
+
 /// A task by number: `42` or `"#42"`, `"@alice#42"` in a folder someone else shares, which is
 /// alice's #42.
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -328,13 +342,14 @@ pub(crate) fn local_millis(date: &Date, time: &Time) -> i64 {
     (date.days_after(&Date::utc(0)) * 1440 + minute) * 60_000
 }
 
+/// How far the user's clock is ahead of UTC at `now`, by the day and time they gave; none without a time.
+pub(crate) fn utc_offset(local: &Now, now: i64) -> i64 {
+    local.time.as_ref().map_or(0, |clock| local_millis(&local.today, clock) - now.div_euclid(60_000) * 60_000)
+}
+
 impl DoneWhen {
     pub(crate) fn at(&self, local: &Now, now: i64, previous: Option<i64>) -> Result<i64, String> {
-        let utc = Now::utc(now);
-        let local = if local.time.is_some() { local } else { &utc };
-        let clock = local.time.as_ref().expect("a local or UTC time");
-        let utc_minute = now.div_euclid(60_000) * 60_000;
-        let offset = local_millis(&local.today, clock) - utc_minute;
+        let offset = utc_offset(local, now);
         let at = match &self.time {
             Some(time) => local_millis(&self.date, time) - offset,
             None => {

@@ -24,6 +24,7 @@ import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
+import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
@@ -114,6 +115,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const view = useShownView(folder);
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
+  const [doneView] = useDoneView();
   const pluginPage = usePluginPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
   const at =
@@ -179,15 +181,14 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     const actions = batch.on ? (
       <BatchTools />
     ) : (
-      any && (
-        <div className="head-actions">
-          <BatchButton />
-        </div>
-      )
+      <div className="head-actions">
+        <DoneViewSeg />
+        {any && doneView === "list" && <BatchButton />}
+      </div>
     );
     main = (
       <Page title={batch.on ? batchTitle(batch.tasks.length) : tr("已完成")} actions={actions}>
-        <DoneBody now={now} />
+        {doneView === "recap" ? <RecapBody now={now} /> : <DoneBody now={now} />}
       </Page>
     );
   } else if (added !== undefined) {

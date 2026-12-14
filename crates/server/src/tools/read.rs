@@ -9,9 +9,10 @@ use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
     Attachment, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share, Tag, Task,
-    TaskId, UNLOCK_WITHIN_MS,
+    TaskId, UNLOCK_WITHIN_MS, WeekStart,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::recap;
 use nexttodo_core::tags::{Query, Uses, used};
 use nexttodo_core::{i18n, tr};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -19,7 +20,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::args::{AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, SearchArgs, ShowArgs};
+use super::args::{
+    AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, RecapArgs, SearchArgs, ShowArgs,
+    utc_offset,
+};
 use super::log::{self, LogItem, Names};
 use super::text::{self, ago, job_item, mention, status_tag, task_brief, task_line, task_view, usernames};
 use super::{Cx, Output, find_folder, find_task};
@@ -411,6 +415,73 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         })
         .collect();
     Ok(Output { text, data: json!({ "overdue": overdue, "days": days, "marks": marks }) })
+}
+
+/// The longest `recap` looks back over, from its first day to its last: a year's.
+const RECAP_DAYS: i64 = 366;
+
+pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let picked = picked(&b, a.folders.as_deref())?;
+    let today = b.now().today.clone();
+    let from = a.from.unwrap_or_else(|| {
+        // 1970-01-01 was a Thursday.
+        let weekday = (today.days_after(&Date::utc(0)) + 4).rem_euclid(7);
+        today.minus(if b.prefs().week_start == Some(WeekStart::Sunday) { weekday } else { (weekday + 6) % 7 } as u32)
+    });
+    let to = a.to.unwrap_or(today);
+    match to.days_after(&from) {
+        ..0 => return Err(ApiError::invalid(tr!("to 不能早于 from"), Some("to".into()))),
+        RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
+        _ => {}
+    }
+    let offset = utc_offset(&cx.local, cx.now);
+    let got = recap::recap(
+        &b,
+        &from,
+        &to,
+        |ms| Date::utc(ms + offset),
+        |t| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags),
+    );
+    let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
+    if got.done.is_empty() && got.overdue.is_empty() {
+        lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));
+    }
+    if !got.done.is_empty() {
+        lines.push(String::new());
+        lines.push(tr!("完成 {{count}} 项", count = got.done.len()));
+        let mut folder = None;
+        for d in &got.done {
+            if folder != Some(d.task.folder_id) {
+                folder = Some(d.task.folder_id);
+                lines.push(b.path(d.task.folder_id));
+            }
+            let when = if d.count == 1 {
+                tr!("{{date}} 完成", date = d.last.as_str())
+            } else {
+                tr!("完成 {{count}} 次，最近 {{date}}", count = d.count, date = d.last.as_str())
+            };
+            lines.push(format!("  {} {} · {when}", b.label(d.task), d.task.title.as_str()));
+        }
+    }
+    if !got.overdue.is_empty() {
+        lines.push(String::new());
+        lines.push(tr!("已逾期 {{count}} 项", count = got.overdue.len()));
+        lines.extend(got.overdue.iter().map(|t| format!("  {}", task_line(&b, t, t.folder_id.is_some(), false, None))));
+    }
+    let done: Vec<Value> = got
+        .done
+        .iter()
+        .map(|d| {
+            let mut v = task_view(&b, d.task);
+            v["times"] = d.count.into();
+            v["last_done"] = d.last.as_str().into();
+            v
+        })
+        .collect();
+    let overdue: Vec<Value> = got.overdue.iter().map(|t| task_view(&b, t)).collect();
+    Ok(Output { text: lines.join("\n"), data: json!({ "from": from, "to": to, "done": done, "overdue": overdue }) })
 }
 
 pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {

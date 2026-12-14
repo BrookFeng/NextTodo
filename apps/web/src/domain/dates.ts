@@ -64,6 +64,15 @@ const monthDayYear = format({ ...MONTH_DAY, year: "numeric" });
 /** `11月20日`, `Nov 20`; with the year when it is not `now`'s: `2027年3月15日`, `Mar 15, 2027`. */
 export const dateOf = (d: Date, now: Date) => (d.getFullYear() === now.getFullYear() ? monthDay : monthDayYear)(d);
 
+const dayOfMonth = format({ day: "numeric" });
+
+/** The days `from` to `to` as their ends: `12月7日` and `13日`, `Dec 7` and `13`; with the month again when it
+ * changes, `11月30日` and `12月6日`, and the years when they are not `now`'s. */
+export function daysOf(from: Date, to: Date, now: Date): [string, string] {
+  const sameMonth = from.getFullYear() === now.getFullYear() && to.getFullYear() === now.getFullYear() && from.getMonth() === to.getMonth();
+  return [dateOf(from, now), (sameMonth ? dayOfMonth : (d: Date) => dateOf(d, now))(to)];
+}
+
 /** `周五`, `Fri`. */
 export const weekdayName = (d: Date) => WEEK_SHORT[d.getDay()];
 

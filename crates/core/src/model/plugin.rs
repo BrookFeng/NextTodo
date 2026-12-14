@@ -14,7 +14,7 @@ text_enum!(
     /// privacy lock and writing into the system's calendar are each device's own setting, not here.
     BuiltIn {
         Calendar = "calendar", Lunar = "lunar", Holidays = "holidays", Countdown = "countdown", Ai = "ai",
-        DailySummary = "daily_summary", Attachments = "attachments", Ical = "ical", Push = "push",
+        DailySummary = "daily_summary", Attachments = "attachments", Recap = "recap", Ical = "ical", Push = "push",
     }
 );
 
@@ -29,6 +29,7 @@ impl BuiltIn {
             Self::Ai => tr!("AI 整理"),
             Self::DailySummary => tr!("每日汇总"),
             Self::Attachments => tr!("附件"),
+            Self::Recap => tr!("回顾"),
             Self::Ical => tr!("日历订阅"),
             Self::Push => tr!("邮件和推送"),
         }
@@ -37,7 +38,7 @@ impl BuiltIn {
     /// Where it is on until the user says otherwise: as things were before it was a plugin.
     pub fn default_on(self) -> Enabled {
         match self {
-            Self::Countdown | Self::DailySummary => Enabled::OFF,
+            Self::Countdown | Self::DailySummary | Self::Recap => Enabled::OFF,
             _ => Enabled::Kind(EnabledKind::All),
         }
     }

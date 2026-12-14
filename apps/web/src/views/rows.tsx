@@ -318,17 +318,20 @@ export function TaskRow({
   );
 }
 
-/** A time a repeating task is due later, or was `done`: not a task to tick, but one to open. */
+/** A time a repeating task is due later, or was `done`: not a task to tick, but one to open; with its
+ * folder's `path` in lists of tasks from many folders. */
 export function Occurrence({
   task,
   meta,
   done,
+  path,
   time,
   onOpen,
 }: {
   task: Task;
   meta: string;
   done?: boolean;
+  path?: boolean;
   time?: string | null;
   onOpen(): void;
 }) {
@@ -348,7 +351,7 @@ export function Occurrence({
             <TitleBadges badges={titled} />
           </span>
           <span className="task-meta">
-            {paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
+            {path && paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
             <span>{meta}</span>
             {!!(task.tags?.length || badges.length) && <TagsMeta tags={task.tags ?? []} badges={badges} />}
           </span>

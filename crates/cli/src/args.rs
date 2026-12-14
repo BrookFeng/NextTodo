@@ -33,6 +33,8 @@ pub enum Command {
     Next(NextArgs),
     #[command(about = tr!("日程：今天起若干天内每天截止的事项，以及已逾期的事项"))]
     Agenda(AgendaArgs),
+    #[command(about = tr!("回顾：一段时间里完成的和逾期的事项"))]
+    Recap(RecapArgs),
     #[command(about = tr!("事项详情"))]
     Show(ShowArgs),
     #[command(about = tr!("搜索事项的标题、描述和附件的名称"))]
@@ -192,6 +194,18 @@ pub struct AgendaArgs {
     pub days: Option<u32>,
     #[arg(long, help = tr!("每天另外列出截止在当天、已完成或已放弃的"))]
     pub done: bool,
+    #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
+    pub folders: Option<Vec<String>>,
+    #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
+    pub tags: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct RecapArgs {
+    #[arg(long, value_name = tr!("日期"), help = tr!("起始日期，如 2026-11-01，默认本周的第一天"))]
+    pub from: Option<String>,
+    #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
+    pub to: Option<String>,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]

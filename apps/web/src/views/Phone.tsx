@@ -22,6 +22,7 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
+import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
@@ -317,14 +318,21 @@ function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string;
 function DoneScreen({ anim, now }: { anim: string; now: Date }) {
   const { board } = useView();
   const batch = useBatch();
+  const [view] = useDoneView();
+  const recapping = useBuiltIn("recap");
   const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t));
   return (
     <Screen title={tr("已完成")} nav={<Back to="/" label={tr("接下来")} />} anim={anim} choosing={batch.on}>
       <div className="hero">
         <h1 className="large-title">{tr("已完成")}</h1>
-        {any && !batch.on && <BatchButton />}
+        {any && !batch.on && view === "list" && <BatchButton />}
       </div>
-      <DoneBody now={now} />
+      {!batch.on && recapping && (
+        <div className="view-seg">
+          <DoneViewSeg />
+        </div>
+      )}
+      {view === "recap" ? <RecapBody now={now} /> : <DoneBody now={now} />}
     </Screen>
   );
 }

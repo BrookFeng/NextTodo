@@ -9,6 +9,7 @@ import type { PluginFolder } from "../api/types/PluginFolder";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
+import { recap } from "./recap";
 
 interface Case {
   name: string;
@@ -49,6 +50,9 @@ interface Case {
     /** From today unless `from` says; by day, a time a repeating task is due later marked `+`; what has
      * ended `done`, by the day it was due, a time a repeating task was done marked `✓`. */
     agenda?: { from?: string; days: number; overdue: string[]; due: Record<string, string[]>; done?: Record<string, string[]> };
+    /** What was done from `from` to `to`, `[task, times, last day]`, and what is overdue of it, the user `offset` minutes
+     * east of UTC. */
+    recap?: { from: string; to: string; offset: number; done: [string, number, string][]; overdue: string[] };
     /** Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes. */
     reminders?: [string, string, string][];
     /** What a daily digest of today lists. */
@@ -212,6 +216,13 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     const to = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + want.days - 1));
     const done = [...endedBetween(board, from, to)].sort(([a], [b]) => (a < b ? -1 : 1));
     expect(done.map(([date, list]) => [date, list.map((d) => name(d.task) + (d.record ? "✓" : ""))])).toEqual(Object.entries(want.done ?? {}));
+  });
+  test.runIf(c.expect.recap)("recap", () => {
+    const want = c.expect.recap!;
+    const dayOf = (ms: number) => new Date(ms + want.offset * 60_000).toISOString().slice(0, 10);
+    const got = recap(board, want.from, want.to, dayOf, () => true);
+    expect(got.done.map((d) => [d.task.title, d.count, d.last])).toEqual(want.done);
+    expect(titles(got.overdue)).toEqual(want.overdue);
   });
 });
 

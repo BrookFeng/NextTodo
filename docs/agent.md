@@ -37,6 +37,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `list` | `ls [文件夹] [--all] [--limit 条数]` | `folder?`、`all?`、`limit?` | 文件夹的子文件夹和事项，按[文件夹内顺序](design.md#排序)；默认不含已完成；文件夹有描述时开头列出全文；文件夹里有 [AI 整理](ai.md)请求时开头注明；在共享的文件夹里时开头写共享人和成员 |
 | `next` | `next [--folder 路径…] [--tag 标签…] [--within 天数] [--limit 条数]` | `folders?`、`tags?`、`within?`、`limit?` | 接下来：[我的事项](design/sharing.md)里可做的，按[接下来的顺序](design.md#排序)；给了 `folders` 只列这些文件夹（含子文件夹）里的，有 `/` 时就是全部；[不在“接下来”中显示](design.md#接下来)的文件夹不列，`folders` 里有它或它里面的文件夹时照样列；给了 `tags` 只列带其中任一个标签的，同[筛选](design/tags.md#筛选)；给了 `within` 只列[要赶的截止](design/dates.md#后续的截止)在今天起这么多天以内的，已逾期的也列，没有截止的不列：0 是已逾期和今天，7 同“接下来”的“7 天内”分组及以前 |
 | `agenda` | `agenda [--from 日期] [--days 天数] [--done] [--folder 路径…] [--tag 标签…]` | `from?`、`days?`、`done?`、`folders?`、`tags?` | 日程：从 `from`（默认今天，可以早于今天）起几天（默认 7，最多 140）每天截止的[我的事项](design/sharing.md)，和共享的文件夹里[日历里别人的事项](design/sharing.md)，[重复](design/repeat.md#重复)事项以后的每一次也算，同[日历](design.md#日历)；前面另列截止日期在今天和 `from` 以前、还没完成的（`from` 以后的列在各自那天）；`done` 时每天另列截止在那天、已经完成或放弃的事项，和重复事项截止在那天的那一次的完成记录，同 App 日历在格子里写标题时；也写出这几天的[节日、节气和放假、补班](design/repeat.md#节日和放假)，写在日期后面，如“2027-02-05（明天，除夕，放假）：”，没有事项的日子只有这一行；`folders` 同 `next` |
+| `recap` | `recap [--from 日期] [--to 日期] [--folder 路径…] [--tag 标签…]` | `from?`、`to?`、`folders?`、`tags?` | [回顾](ui/recap.md)：从 `from`（默认本周的第一天，按 `prefs` 的一周的第一天）到 `to`（默认今天，最多 366 天）我的事项里完成了什么、还有什么逾期，同“已完成”页的回顾视图。完成的按文件夹分组：不重复的按完成时刻所在的当地日期（同时给了 `today` 和 `time` 时按当地时间换算，否则按 UTC），重复的按每次的完成记录合成一行，写次数和最近一次的日期；放弃的不算。已逾期是截止在这段时间里、已经过了、还没完成的，按截止先后。写日报、周报和总结时用 |
 | `show` | `show <事项>` | `task` | 事项详情：标签、负责人、开始、截止、提醒、完成或放弃的时间（完成的带[用时](design.md#完成时间)）、完成次数和最近的完成记录（重复的事项）、前置、后续、附件（ID、名称、类型、大小）、来源、描述 |
 | `search` | `search <关键词> [--limit 条数]` | `query`、`limit?` | 标题、描述或附件的名称里包含关键词的事项（不区分大小写），附件的名称对上的列出那些附件；关键词里的 `#早上` 是带这个标签的，见[标签](design/tags.md#搜索) |
 | `graph` | `graph [文件夹] [--all] [--mermaid]` | `folder?`、`all?`、`mermaid?` | 文件夹（含子文件夹）里的事项和依赖，按先后顺序；连到外面的事项也列出并注明文件夹 |
@@ -44,7 +45,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `tags` | `tags` | | 我的[标签](design/tags.md)：看得到的事项上的和在设置里建的、设了颜色、标记的，用得多的在前，各有几项待办，所在的[分组](design/tags.md#分组和顺序)、颜色、是否在月历上标出和倒数日 |
 | `prefs` | `prefs` | | [跟着账号的设置](ui/settings.md#跟着账号的设置)：新事项默认带的提醒、放假补班的地区、所有事项显示倒数日、保留最近完成的事项数和一串做完前留不留在原处、快速添加放进的文件夹、标签的颜色和标记、保存的筛选 |
 | `jobs` | `jobs` | | [AI 整理](ai.md)的请求：等待、整理中和失败的，失败的带原因，以及建议待用户确认的整理文件夹；整理完的请求已经变成事项，不在这里 |
-| `plugins` | `plugins` | | 用户的[插件](design/plugins.md)：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、日历订阅、邮件和推送，和装上的插件（名称、版本，加的主题，能退回的上一个版本，要更多权限、等用户同意的新版本，在停用名单上的原因，只能读写的文件夹），各自的 ID 和在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台），有给 agent 的[动作](design/plugins.md#agent-和插件)的写它的说明和动作（ID、做什么、参数）；删除了、留着数据的插件的 ID；隐私锁和写入系统日历只能在那台设备上开关 |
+| `plugins` | `plugins` | | 用户的[插件](design/plugins.md)：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、回顾、日历订阅、邮件和推送，和装上的插件（名称、版本，加的主题，能退回的上一个版本，要更多权限、等用户同意的新版本，在停用名单上的原因，只能读写的文件夹），各自的 ID 和在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台），有给 agent 的[动作](design/plugins.md#agent-和插件)的写它的说明和动作（ID、做什么、参数）；删除了、留着数据的插件的 ID；隐私锁和写入系统日历只能在那台设备上开关 |
 | `devices` | `devices` | | 用户的设备：名称（有备注的后面写“备注：…”）、手机还是电脑、哪种 App、ID。网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)，另写开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等待该设备联网”，2 分钟内的解锁请求写“正在解锁”。手机有自己的锁屏，锁它报错 |
 | `ai_usage` | `usage [--days 天数] [--kind 种类] [--model 模型] [--before ID]` | `days?`、`kind?`、`model?`、`before?` | AI 整理调用模型的[用量](ai.md#用量)：近几天（默认 30，最多 90）的合计，和每次调用的种类、模型、token 数、用时和速度，新的在前，一次 50 条；`kind` 是 `organize`、`tidy` 或 `test`，`before` 只列这个 ID 之前的，用来往后翻 |
 | `attachment` | `download <附件 ID> [-o 路径]` | `id` | 读一个[附件](design/attachments.md)：PNG、JPEG、WebP、GIF 图片（5 MB 以内）在 MCP 里作为图片返回，agent 能直接看；UTF-8 的文本文件（`text/` 开头的和 JSON，1 MB 以内）返回内容；其他文件只给名称、类型和大小。命令行的 `download` 不经过这个工具，直接下载文件，存到 `-o` 给的文件或目录，不给时存到当前目录；存到目录时用附件的名称（按[桌面 App](desktop.md#附件)的规则改成能用的文件名）。已有同名文件时报错，不覆盖 |
@@ -95,7 +96,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 - [标签](design/tags.md)不用先建，加上就有；参数里写不写 `#` 都行。`tag`、`untag` 同 `assign`，在当时的标签上加、减；一个事项最多 10 个。
 - 依赖只能连在同一处：私人的事项之间，或同一个共享的文件夹里的事项之间，见[依赖](design.md#依赖)。
 - 每个写操作是一个批次，全部生效或全部不生效；重发不会重复生效，见[重试](#重试)。`plugin_run` 除外，它做什么由插件定。
-- 只读令牌只能用前 17 个工具（查询和 `sync`），和 `plugin_run` 运行只读的动作。
+- 只读令牌只能用前 18 个工具（查询和 `sync`），和 `plugin_run` 运行只读的动作。
 
 ## 计划
 
@@ -194,6 +195,7 @@ $ nexttodo graph 工作
 | `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；文件夹有描述时另有 `description`（全文）；[排序方式](design.md#排序)不是自定义时另有 `sort_by`（`due`、`start`、`created`）；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner`、`members` 和 `viewers` |
 | `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title, tags?}`（那一项的截止和编号、标题、标签）；我的事项和[日历里别人的事项](design/sharing.md)里有还没到开始时间的，或者有后续没结束、没[暂停](design/repeat.md#暂停)的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变；暂停的都不算），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序、`due_by` 或日程里哪些能做可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
 | `agenda` | `{overdue: [事项], days: [{date, tasks: [事项], done?: [事项]}], marks}`：`overdue` 是截止日期在今天和 `from` 以前、还没完成的，按截止时间；`days` 只有有事项的日子，按日期；`done` 只在给了 `done` 时有，那天没有就不写，按截止时间，完成记录另有 `done_on`（那一次完成的日期）；每天里有具体时间的按时间排在前面；重复事项以后的一次另有 `later: true`，它的 `due` 仍是现在这一次的；不是我的事项的另有 `mine: false`，只读文件夹里的另有 `editable: false`；`marks` 是这几天里有节日、节气或放假、补班的日子，`{date, name?, festival?, term?, holiday?}`，按日期，`holiday` 是 `off`（放假）或 `work`（补班），按设置里的[节假日](design/repeat.md#其他地区)，不标时没有；`name` 是中国大陆以外的地区那天的假期名，如“独立日补假”，和节日同名的不另写 `festival`；不受 `folders` 限制 |
+| `recap` | `{from, to, done: [事项], overdue: [事项]}`：`done` 按文件夹再按最近一次完成的日期，每项另有 `times`（这段时间里完成了几次）和 `last_done`（最近一次的日期）；`overdue` 按截止时间 |
 | `show` | 事项加上 `created_at, updated_at`；`description`、`created_by`、`updated_by`（用户名，自己时没有）、`created_via`、`updated_via`（令牌名，没用令牌时没有）、`before: [事项]`、`after: [事项]` 有内容时才有 |
 | `search` | `{tasks: [事项], total}`；附件的名称对上的事项另有 `attachments: [{id, name}]` |
 | `attachments` | `{attachments: [{id, name, type, size, created_at, task: {number, title, status}}], total}`，`created_at` 是毫秒；别人共享给我的文件夹里的事项另有 `owner` |

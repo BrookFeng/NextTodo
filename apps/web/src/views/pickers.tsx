@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import { type Board, matches } from "../domain/board";
+import { isoDate } from "../domain/dates";
 import { checkTitle } from "../domain/text";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
@@ -12,6 +13,7 @@ import { Modal } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
+import { Calendar } from "./due";
 import { FolderGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
 import { tr } from "../i18n";
@@ -291,6 +293,16 @@ export function TaskPicker({
         <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={link ? tr("搜索或新建") : tr("搜索")} autoComplete="off" />
       </label>
       {list}
+    </Modal>
+  );
+}
+
+/** Picks a day on a month's calendar, from `value`, or today. */
+export function DatePicker({ title = tr("选择日期"), value, onPick, onClose }: { title?: string; value?: string; onPick(date: string): void; onClose(): void }) {
+  const [date, setDate] = useState(() => value ?? isoDate(new Date()));
+  return (
+    <Modal title={title} onClose={onClose}>
+      <Calendar value={date} onChange={setDate} onPicked={onPick} />
     </Modal>
   );
 }

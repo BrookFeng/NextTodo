@@ -29,7 +29,7 @@ import { timesBetween } from "../domain/calendar";
 import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
 import { nextDue } from "../domain/repeat";
-import { dateOf, day, dueLabel, isoDate } from "../domain/dates";
+import { dateOf, day, dueLabel } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
@@ -39,12 +39,11 @@ import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
 import { useBack } from "../ui/back";
 import { SelectMenu } from "../ui/controls";
-import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
+import { RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
-import { Calendar } from "../views/due";
 import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
-import { FolderPicker, TaskPicker } from "../views/pickers";
+import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { ABOUT, onHere, said, useTurn } from "../views/plugin-switches";
 import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Place } from "./api";
 import { srcdoc } from "./frame";
@@ -774,7 +773,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       <iframe ref={frame} className="plugin-frame" style={fit ? { height: tall } : undefined} data-empty={(fit && tall === 0) || undefined} sandbox="allow-scripts" srcDoc={doc} title={said(m.name)} />
       {picking?.kind === "task" && <TaskPicker only={reached && ((t) => reached(t.folder_id))} onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
       {picking?.kind === "folder" && <FolderPicker mode="plugin" only={reached} onPick={picking.done} onClose={() => picking.done(null)} />}
-      {picking?.kind === "date" && <PickDate onDone={picking.done} />}
+      {picking?.kind === "date" && <DatePicker onPick={picking.done} onClose={() => picking.done(null)} />}
       {choosing && <Choose {...choosing} />}
     </>
   );
@@ -803,15 +802,6 @@ function Choose({ items, value, at, frame, done }: Choosing) {
         }}
       />
     </Choice.Root>
-  );
-}
-
-function PickDate({ onDone }: { onDone(date: string | null): void }) {
-  const [date, setDate] = useState(() => isoDate(new Date()));
-  return (
-    <Modal title={tr("选择日期")} onClose={() => onDone(null)}>
-      <Calendar value={date} onChange={setDate} onPicked={onDone} />
-    </Modal>
   );
 }
 

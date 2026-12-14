@@ -525,3 +525,10 @@ label.row { cursor: pointer; }
 .plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 .plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }
+
+/* The recap view of “已完成” (docs/ui/recap.md). */
+.recap > .seg { margin: 10px 16px 0; }
+.recap > .seg button { padding: 0 2px; white-space: nowrap; }
+.recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
+.recap-title > span { white-space: nowrap; }
+.recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }

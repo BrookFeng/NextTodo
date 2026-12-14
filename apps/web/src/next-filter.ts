@@ -33,17 +33,17 @@ export interface WidgetFilter extends NextFilter {
   within?: Within;
 }
 
-/** Whose filter: “接下来”'s or the calendar's. */
-export type FilterPage = "next" | "calendar";
+/** Whose filter: “接下来”'s, the calendar's or the recap's. */
+export type FilterPage = "next" | "calendar" | "recap";
 
 /** What the calendar may leave out besides by its filter, the times repeating tasks will be due later and
  * what has ended; and whether its month with titles draws tasks across days (docs/ui/calendar.md). */
 export type Shown = "later" | "ended" | "spans";
 const SHOWN: Record<Shown, boolean> = { later: true, ended: true, spans: false };
 
-const PAGES: FilterPage[] = ["next", "calendar"];
+const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile.ts`).
-const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter" };
+const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter", recap: "recap-filter" };
 
 /** Where the folders or the tags of a filter are kept, by user: each page's; the desktop widget `label`'s
  * own, whatever it shows, with its `within` (docs/desktop.md#桌面小组件). */
@@ -51,7 +51,7 @@ const key = (part: "folders" | "tags" | "within" | Shown, page: FilterPage, user
   label ? `widget-${part}:${label}:${user}` : `${PREFIX[page]}-${part}:${user}`;
 
 /** Calls `l` whenever a filter changes, in this window or another. */
-export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|widget)-(folders|tags|within|later|ended|spans):/.test(key)) && l());
+export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-(folders|tags|within|later|ended|spans):/.test(key)) && l());
 
 type Kept = [string | null, string | null];
 const stored = (page: FilterPage, user: string, label = widgetLabel): Kept => [localStorage.getItem(key("folders", page, user, label)), localStorage.getItem(key("tags", page, user, label))];

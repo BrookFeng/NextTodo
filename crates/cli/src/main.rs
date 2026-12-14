@@ -210,6 +210,19 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("agenda", args, j)
         }
+        Command::Recap(RecapArgs { from, to, folders, tags }) => {
+            let mut args = json!({ "folders": folders });
+            if !tags.is_empty() {
+                args["tags"] = tags.into();
+            }
+            if let Some(from) = from {
+                args["from"] = from.into();
+            }
+            if let Some(to) = to {
+                args["to"] = to.into();
+            }
+            read("recap", args, j)
+        }
         Command::Show(ShowArgs { task }) => read("show", json!({ "task": task }), j),
         Command::Search(SearchArgs { query, limit }) => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
         Command::Graph(GraphArgs { folder, all, mermaid }) => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),

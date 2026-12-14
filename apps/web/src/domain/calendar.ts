@@ -141,7 +141,7 @@ export function agenda(board: Board, from: string, days: number, shows = showsAl
  * stays that time's, and that time done more than once, the record is the latest. None for a task
  * given up, which was not done; the times it was done before were. None too once that record is
  * deleted: an earlier one of that day is its own time, not the end. */
-function endingRecord(board: Board, task: Task): Completion | undefined {
+export function endingRecord(board: Board, task: Task): Completion | undefined {
   if (task.done_at === null || task.dropped) return;
   const record = board.completions(task.id).reduce<Completion | undefined>((l, r) => (r.due === task.due?.date && (!l || r.again > l.again) ? r : l), undefined);
   return record?.deleted ? undefined : record;
