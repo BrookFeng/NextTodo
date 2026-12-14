@@ -64,7 +64,7 @@ export function InstalledGroup() {
       <FoldTitle
         label={tr("已安装")}
         open={shown}
-        folded={tr("{{count}} 个", { count: installed.length })}
+        folded={tr("{{count}} 个", { count: installed.length, context: "plugins" })}
         onToggle={() => setGroupClosed(board.me, "plugins-installed", shown)}
       />
       <Fold open={shown}>

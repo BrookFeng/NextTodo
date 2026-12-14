@@ -68,17 +68,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       ? "settings"
       : location === "/calendar" && calendar
         ? "calendar"
-        : (location === PLUGIN_PAGES_URL || pluginPage !== undefined) && plugins
+        : location === PLUGIN_PAGES_URL || pluginPage !== undefined
           ? "plugins"
           : "next";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
-  const [page, setPage] = useState({ tab, depth, anim: "" });
-  if (page.tab !== tab || page.depth !== depth) {
-    const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
-    setPage({ tab, depth, anim });
+    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && !!plugins?.list) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+  const [page, setPage] = useState({ tab, depth, location, anim: "" });
+  if (page.tab !== tab || page.depth !== depth || page.location !== location) {
+    // Only going deeper or back within a tab: not to another page as deep, nor the same page with more or fewer
+    // above it, as a plugin's page put in the tab or taken out.
+    const anim = tab !== page.tab || location === page.location || depth === page.depth ? "" : depth > page.depth ? " anim-push" : " anim-pop";
+    setPage({ tab, depth, location, anim });
   }
   const anim = page.anim;
 
@@ -96,9 +98,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
   else if (tab === "plugins") {
-    // Turned off here or removed meanwhile, say.
+    // Turned off here, removed or hidden meanwhile, say: to what the tab opens now, or with none to “接下来”.
     screen =
-      location === PLUGIN_PAGES_URL ? (
+      location === PLUGIN_PAGES_URL && plugins ? (
         <Screen key="plugins" title={tr("插件")} anim={anim}>
           <div className="hero">
             <h1 className="large-title">{tr("插件")}</h1>
@@ -112,7 +114,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           nav={
             levels ? (
               <BackButton label={names.at(-2)!} onClick={() => levels.back()} />
-            ) : plugins?.to === PLUGIN_PAGES_URL ? (
+            ) : plugins?.list ? (
               <Back to={PLUGIN_PAGES_URL} label={tr("插件")} />
             ) : undefined
           }
@@ -128,7 +130,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           <PluginPageBody of={pluginPage} onLevels={setLevels} />
         </Screen>
       ) : (
-        <Redirect to={plugins!.to} replace />
+        <Redirect to={plugins?.to ?? "/"} replace />
       );
   }
   else if (tab === "settings") {
@@ -169,7 +171,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className="tabbar" ref={lens} style={{ "--n": tabs.length, "--i": tabs.indexOf(tab) }}>
+        <nav className={`tabbar${tabs.includes(tab) ? "" : " unpicked"}`} ref={lens} style={{ "--n": tabs.length, "--i": tabs.indexOf(tab) }}>
           {tabButton("next", tr("接下来"), CircleCheck, "/")}
           {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}

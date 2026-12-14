@@ -19,7 +19,7 @@ import { tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
-import { InstalledSettings } from "./PluginPages";
+import { InstalledSettings, PageSettings } from "./PluginPages";
 import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, onHere, said } from "./plugin-switches";
 
@@ -99,7 +99,7 @@ export function PluginsPage() {
       <FoldTitle
         label={tr("内置")}
         open={shown}
-        folded={tr("{{count}} 个", { count: builtIns.length })}
+        folded={tr("{{count}} 个", { count: builtIns.length, context: "plugins" })}
         onToggle={() => setGroupClosed(board.me, "plugins-built-in", shown)}
       />
       <Fold open={shown}>
@@ -113,6 +113,7 @@ export function PluginsPage() {
       <div className="group settings">
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
       </div>
+      <PageSettings />
       {!phoneApp && <DevGroup />}
     </>
   );

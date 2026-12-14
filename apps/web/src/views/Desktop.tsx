@@ -1,7 +1,7 @@
 // The desktop layout: folders on the left, which can be folded away, the list in the middle, and the
 // open task's details on the right.
 
-import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
@@ -27,10 +27,10 @@ import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-fo
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { LevelCrumbs, PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, levelNames, usePluginPageAt } from "./PluginPages";
+import { LevelCrumbs, PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, levelNames, usePluginPageAt, useShownPages } from "./PluginPages";
+import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import type { Levels } from "../plugins/host";
 import { said } from "./plugin-switches";
-import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
 import { addedAt, attachmentsAt, folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
@@ -401,7 +401,8 @@ function Page(p: {
 function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void }) {
   const { board } = useView();
   const calendar = useBuiltIn("calendar");
-  const pages = usePluginPages();
+  const pages = useShownPages();
+  const pagesOpen = !useClosedGroups(board.me).has("sidebar-plugins");
   const listed = useFilter(board, "next");
   const [, navigate] = useLocation();
   const collapsed = useClosedFolders(board.me);
@@ -492,16 +493,30 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
               <span>{tr("日历")}</span>
             </button>
           )}
-          {pages.map(({ plugin, page }) => {
-            const to = pluginPageUrl(plugin.id, page.id);
-            return (
-              <button key={to} className={`sb-item${at === to ? " on" : ""}`} onClick={() => go(to)}>
-                <span className="tw" />
-                <PluginIcon k={plugin.package!} path={page.icon} size={18} />
-                <span>{said(page.title)}</span>
-              </button>
-            );
-          })}
+          {pages.length > 0 && (
+            <>
+              <div className="sb-label">
+                <button className="fold-title" aria-expanded={pagesOpen} onClick={() => setGroupClosed(board.me, "sidebar-plugins", pagesOpen)}>
+                  {tr("插件")}
+                  <span className="chev">
+                    <Icon of={ChevronDown} size={16} />
+                  </span>
+                </button>
+              </div>
+              <Fold open={pagesOpen}>
+                {pages.map(({ plugin, page }) => {
+                  const to = pluginPageUrl(plugin.id, page.id);
+                  return (
+                    <button key={to} className={`sb-item${at === to ? " on" : ""}`} onClick={() => go(to)}>
+                      <span className="tw" />
+                      <PluginIcon k={plugin.package!} path={page.icon} size={18} />
+                      <span>{said(page.title)}</span>
+                    </button>
+                  );
+                })}
+              </Fold>
+            </>
+          )}
           <div className="sb-label">
             {tr("文件夹")}
             {nested.length > 0 && (

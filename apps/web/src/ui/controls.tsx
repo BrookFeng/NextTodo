@@ -85,10 +85,11 @@ export function Box({ checked }: { checked: boolean | "mixed" }) {
 }
 
 /** The whole row toggles it, as in the system's settings. */
-export function Switch({ label, sub, on, disabled, onChange }: { label: string; sub?: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
+export function Switch({ label, sub, icon, on, disabled, onChange }: { label: string; sub?: string; icon?: ReactNode; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
   return (
     <label className={`row${disabled ? " off" : ""}`}>
       <div className="row-inner">
+        {icon}
         <span className="folder-main">
           <span>{label}</span>
           {sub && <span className="folder-sub full">{sub}</span>}
