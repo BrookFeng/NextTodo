@@ -246,14 +246,16 @@ define(
   `:host { display: block; background-color: var(--nt-group); -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
    :host(:first-of-type) { border-top-left-radius: var(--nt-radius); border-top-right-radius: var(--nt-radius); }
    :host(:last-of-type) { border-bottom-left-radius: var(--nt-radius); border-bottom-right-radius: var(--nt-radius); }
-   .row { position: relative; min-height: 52px; padding: 8px var(--nt-space); display: flex; align-items: center; gap: 12px; }
+   .row { position: relative; min-height: 52px; padding: 8px var(--nt-space); display: flex; align-items: center; gap: 12px; border-radius: inherit; isolation: isolate; }
    :host(:not(:first-of-type)) .row::before { content: ""; position: absolute; top: 0; left: var(--nt-separator-inset); right: 0; border-top: .5px solid var(--nt-outline-variant); }
+   .row::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }
+   @media (hover: hover) { :host([clickable]:hover) .row::after { opacity: 1; } }
+   :host([clickable]:active) .row::after { opacity: 1; }
    .main { flex: 1; min-width: 0; }
    .sub { font-size: 13px; color: var(--nt-text-variant); }
    .sub:not(:has(*)) { display: none; }
    svg { color: var(--nt-text-variant); flex: none; }
    :host([clickable]) { cursor: pointer; }
-   :host([clickable]:active) { background-image: linear-gradient(var(--nt-press), var(--nt-press)); }
    .row:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }`,
   (h) =>
     h.addEventListener("keydown", (e) => {

@@ -12,12 +12,16 @@ body { margin: 0; }
    is text. A plugin makes more so with `user-select: text`. */
 body { -webkit-user-select: none; user-select: none; cursor: default; }
 :is(input, textarea, [contenteditable], nt-markdown) { -webkit-user-select: text; user-select: text; cursor: auto; }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
 a { color: var(--nt-primary); }
 button {
   min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 600; color: var(--nt-on-primary); background: var(--nt-primary); cursor: pointer;
+  transition: background-color .15s;
 }
+/* As NextTodo's buttons, its text's colour over it. No weightier than `button`: a plugin's own background for a button stays. */
+@media (hover: hover) { button:where(:not(:disabled):hover) { background-color: color-mix(in srgb, var(--nt-primary), var(--nt-on-primary) 8%); } }
 button:disabled { opacity: .45; cursor: default; }
 input, select, textarea {
   min-height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: var(--nt-radius-small);
