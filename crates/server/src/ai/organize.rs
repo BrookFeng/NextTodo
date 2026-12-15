@@ -342,12 +342,14 @@ pub fn chat(system: &str, input: &Value) -> Prompt {
     {
         input["local_time"] = format!("{local} 农历{lunar}").into();
     }
-    Prompt { system, user: serde_json::to_string_pretty(&input).expect("JSON values serialize"), pictures: Vec::new() }
+    Prompt { system, earlier: Vec::new(), user: serde_json::to_string_pretty(&input).expect("JSON values serialize"), pictures: Vec::new() }
 }
 
 /// A minimal chat that answers in JSON, to see whether a config works.
 pub fn test_prompt() -> Prompt {
-    Prompt { system: r#"只输出这个 json 对象：{"ok": true}"#.into(), user: "测试".into(), pictures: Vec::new() }
+    Prompt {
+        system: r#"只输出这个 json 对象：{"ok": true}"#.into(), earlier: Vec::new(), user: "测试".into(), pictures: Vec::new()
+    }
 }
 
 /// A 16×16 PNG all red.
@@ -359,6 +361,7 @@ const RED: &str =
 pub fn vision_prompt() -> Prompt {
     Prompt {
         system: r#"看图回答图片是什么颜色，只输出这个 json 对象：{"color": "颜色"}"#.into(),
+        earlier: Vec::new(),
         user: "这张图片是什么颜色？".into(),
         pictures: vec![Picture { caption: "图片：".into(), url: RED.into() }],
     }
@@ -482,13 +485,16 @@ fn torn(b: &Board, answer: &[OrganizedTask], shown: &Shown, at: &[Option<FolderI
     })
 }
 
+/// The answer without the thinking some models put before it.
+pub fn unthought(answer: &str) -> &str {
+    let s = answer.trim();
+    s.strip_prefix("<think>").map_or(s, |rest| rest.split_once("</think>").map_or("", |(_, after)| after).trim())
+}
+
 /// The answer without what models put around JSON: their thinking, and a code fence with whatever
 /// some relays add after it.
 pub fn unwrap(answer: &str) -> &str {
-    let mut s = answer.trim();
-    if let Some(rest) = s.strip_prefix("<think>") {
-        s = rest.split_once("</think>").map_or("", |(_, after)| after).trim();
-    }
+    let mut s = unthought(answer);
     if let Some(rest) = s.strip_prefix("```") {
         let rest = rest.strip_prefix("json").unwrap_or(rest).trim();
         // The fence that closes it starts a line, which no fence in a description can: a JSON string

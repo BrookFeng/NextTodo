@@ -295,6 +295,8 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("prefs.set", "settings", !asked(Permission::Settings) && op("prefs.set")),
         ("share.*", "share", !asked(Permission::Share) && op("share.")),
         ("ai_job.*", "ai", !asked(Permission::Ai) && op("ai_job.")),
+        ("ai_job.*", "write", !asked(Permission::Write) && op("ai_job.")),
+        ("nt.ai", "ai", !asked(Permission::Ai) && uses(html, "nt.ai.")),
         ("nt.device.paste", "clipboard", !asked(Permission::Clipboard) && uses(html, "nt.device.paste(")),
     ]
     .into_iter()

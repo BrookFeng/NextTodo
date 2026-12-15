@@ -308,7 +308,7 @@ export async function takeShared(): Promise<{ text: string; files: File[]; error
 /** How much of a file goes over the bridge at a time. */
 const PIECE = 512 * 1024;
 
-const base64 = (b: Blob) =>
+export const base64 = (b: Blob) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve((reader.result as string).split(",", 2)[1]);

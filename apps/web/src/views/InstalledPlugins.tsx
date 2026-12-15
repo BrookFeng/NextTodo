@@ -35,6 +35,7 @@ import { Fold, FoldTitle } from "../ui/fold";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
 import { Action, Info, Select, Switch } from "../ui/controls";
+import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
@@ -340,6 +341,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <Introduction file={k.file} m={m} repo={repo} />
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
+      {m.permissions?.includes("ai") && <PluginAiUsage plugin={id} />}
       <ScopeGroup m={m} folders={installed.scope ?? null} onChange={(folders) => store.commit([{ op: "plugin.scope", plugin: id, folders }])} />
       <h2 className="group-title">{tr("关于")}</h2>
       <div className="group">

@@ -4,7 +4,12 @@
 import type { Nt } from "./types/plugins/api.js";
 
 export type * from "./types/plugins/api.js";
+export type { AiAnswer } from "./types/api/types/AiAnswer.js";
 export type { AiJob } from "./types/api/types/AiJob.js";
+export type { AiRole } from "./types/api/types/AiRole.js";
+export type { AiSaid } from "./types/api/types/AiSaid.js";
+export type { AiThinking } from "./types/api/types/AiThinking.js";
+export type { AiTokens } from "./types/api/types/AiTokens.js";
 export type { Attachment } from "./types/api/types/Attachment.js";
 export type { AttachmentId } from "./types/api/types/AttachmentId.js";
 export type { Completion } from "./types/api/types/Completion.js";

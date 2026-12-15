@@ -260,8 +260,10 @@ pub struct LogArgs {
 pub struct UsageArgs {
     #[arg(long, help = tr!("列出最近天数，默认 30，最多 90"))]
     pub days: Option<u32>,
-    #[arg(long, value_parser = ["organize", "tidy", "test"], help = tr!("仅列出该类调用：organize 是 AI 添加，tidy 是 AI 整理事项，test 是测试配置"))]
+    #[arg(long, value_parser = ["organize", "tidy", "test", "plugin"], help = tr!("仅列出该类调用：organize 是 AI 添加，tidy 是 AI 整理事项，test 是测试配置，plugin 是插件调用的"))]
     pub kind: Option<String>,
+    #[arg(long, value_name = "ID", help = tr!("仅列出该插件的调用"))]
+    pub plugin: Option<String>,
     #[arg(long, help = tr!("仅列出该模型的调用"))]
     pub model: Option<String>,
     #[arg(long, value_name = "ID", help = tr!("仅列出这条之前的，用于向后翻页"))]

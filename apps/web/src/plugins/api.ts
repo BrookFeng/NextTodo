@@ -2,7 +2,10 @@
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
+import type { AiAnswer } from "../api/types/AiAnswer.js";
 import type { AiJob } from "../api/types/AiJob.js";
+import type { AiSaid } from "../api/types/AiSaid.js";
+import type { AiThinking } from "../api/types/AiThinking.js";
 import type { Attachment } from "../api/types/Attachment.js";
 import type { AttachmentId } from "../api/types/AttachmentId.js";
 import type { BadgeColor } from "../api/types/BadgeColor.js";
@@ -159,6 +162,19 @@ export interface NotificationAction {
   title: string;
 }
 
+/** What `nt.ai.complete` asks: 200,000 characters at most, of `system` and `messages` together. */
+export interface AiRequest {
+  system?: string;
+  /** The chat so far, the user's last: the model's answers put in, to ask on. */
+  messages: AiSaid[];
+  /** PNG, JPEG, WebP or GIF, up to 5 MB each, 10 and 20 MB together, sent with the last message. */
+  images?: Blob[];
+  /** For JSON, its shape said in the prompt: `json` of the answer is what the text says, when it is JSON. */
+  json?: boolean;
+  /** Instead of the config's. */
+  thinking?: AiThinking;
+}
+
 /** Why a call failed: what it was not allowed, an id it did not know, too many writes, or what this
  * device can't do. */
 export type ErrorCode = "forbidden" | "invalid" | "not_found" | "conflict" | "too_fast" | "unsupported" | "failed";
@@ -307,6 +323,16 @@ export interface Nt {
      * done on each, as the calendar shows them. */
     times(due: Due, from: string, to: string): Promise<string[]>;
     day(date: string): Promise<CalendarDay>;
+  };
+  /** The user's model, the one in use for AI organizing (docs/design/plugins.md#调用-ai); with `ai`, where AI organizing
+   * is on on this device, or it throws `forbidden`. Since 1.2. */
+  ai: {
+    /** The model's answer. Throws `unsupported` with images when the model in use sees none; `too_fast` while the
+     * plugin's last call is under way, or past 60 calls an hour or 300 a day; `failed` with no model set up, offline,
+     * or when the model fails or takes over 5 minutes. */
+    complete(request: AiRequest): Promise<AiAnswer>;
+    /** The model in use, and whether it sees images; `null` with none set up. */
+    available(): Promise<{ model: string; images: boolean } | null>;
   };
   /** Other plugins' public data, under keys starting `public:`; with `read`, not with a scope. Since 1.2. */
   plugins: {

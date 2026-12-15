@@ -250,14 +250,15 @@ AI 只补记日期，不指定时刻；日期不能早于 1970-01-01。普通事
 
 看每次调用模型花了多少 token、有多快：
 
-- 每次调用记一条：开始的时间、种类（“AI 添加”“AI 整理事项”“测试”；测试一套配置调用两次，各记一条；列模型不花 token，不记）、模型、结果（成功，或失败和原因：接口报错的原因；回复无法识别或按它添加不了的写“模型的回复不符合要求”，详细的原因可能提到事项，只写在整理请求上）、输入 token（其中命中缓存的）、输出 token（其中思考的）、首字用时（发出请求到收到第一个字，思考的字也算）、总用时，失败的调用也记已经花掉的（如回复太长被截断），以及输出速度 TPS = 输出 token ÷（总用时 − 首字用时）。不记原文、结果、密钥和配置名：仅本机的配置交给服务端时不带名字。
+- 每次调用记一条：开始的时间、种类（“AI 添加”“AI 整理事项”“测试”，[插件调用的](design/plugins.md#调用-ai)写“插件“番茄钟””；测试一套配置调用两次，各记一条；列模型不花 token，不记）、模型、结果（成功，或失败和原因：接口报错的原因；回复无法识别或按它添加不了的，以及插件要 JSON 而回复不是的，写“模型的回复不符合要求”，详细的原因可能提到事项，只写在整理请求上）、输入 token（其中命中缓存的）、输出 token（其中思考的）、首字用时（发出请求到收到第一个字，思考的字也算）、总用时，失败的调用也记已经花掉的（如回复太长被截断），以及输出速度 TPS = 输出 token ÷（总用时 − 首字用时）。不记原文、结果、密钥和配置名：仅本机的配置交给服务端时不带名字。
 - token 数取接口回复里的 `usage`：Chat Completions 格式请求时加上 `stream_options: {include_usage: true}`，读流里最后带 `usage` 的那块（命中缓存的取 `prompt_tokens_details.cached_tokens`，DeepSeek 的是 `prompt_cache_hit_tokens`）；Responses 格式取 `response.completed` 里的 `usage`。接口不给的写“—”，不估算；接口不用流式回复时没有首字用时，TPS 也就不算。不估算费用：各家价格不同、常变。
 - 调用都在服务端（仅本机的配置也是交给服务端调用的，见[保存位置和安全](#保存位置和安全)），记在服务端，按用户分开，保留 90 天。在共享的文件夹里提交的请求用提交人的配置，记在提交人名下。[借网盘同步](local/drive.md)时不同步：每台设备只记自己调用的，页面上写明“只列这台设备上的调用”。
 - 设置的“AI 整理”页，“说明”上面是一组“用量”，只有一行“调用记录 ›”，下面小字写近 30 天的合计，如“近 30 天 42 次 · 输入 31.2 万 · 输出 5.6 万”，没有调用时写“近 30 天暂无调用”；点开是宽弹窗“调用记录”：
-  - 顶上筛选：时间（近 7 天、近 30 天、近 90 天，默认近 30 天）、种类（全部、AI 添加、AI 整理事项、测试）、模型（全部和这段时间里用过的模型）；下面是筛选出的合计：次数（其中失败的）、输入、输出 token。
+  - 顶上筛选：时间（近 7 天、近 30 天、近 90 天，默认近 30 天）、种类（全部、AI 添加、AI 整理事项、测试、插件）、插件（种类选了插件时才有：全部和装着的要 `ai` 的插件）、模型（全部和这段时间里用过的模型）；下面是筛选出的合计：次数（其中失败的）、输入、输出 token。
   - 列表新的在前，每行：时间、种类、模型，右边输入 / 输出 token 和 TPS，失败的写“失败”，用 error 色；一次列 50 条，到底部点“加载更多”接着列。
   - 点一行展开详情：上面那些字段全部列出，失败的写原因。
-- 接口 `GET /ai/usage?days=30&kind=&model=&before=`：`days` 是 1 到 90，默认 30；`kind` 是 `organize`、`tidy`、`test`；`before` 是上一页最后一条的 `id`。返回 `{total: {calls, failed, input_tokens, output_tokens}, models, calls, more}`：`total` 是按筛选条件的合计，不随分页；`models` 是这几天里用过的模型，不受 `kind`、`model` 限制；`calls` 每条 `{id, at, kind, model, error, input_tokens, cached_tokens, output_tokens, reasoning_tokens, first_ms, total_ms, tps}`，没有的为 `null`，开始的时间新的在前。只读令牌也能用（里面没有密钥）。命令行 `nexttodo usage [--days 30] [--kind …] [--model …] [--before …]`，读工具 `ai_usage`，参数同接口。
+- 要 `ai` 的插件，详情页“权限”下面也有一行“AI 调用记录 ›”，小字同上，只算这个插件的；点开是同一个弹窗，筛好了这个插件。
+- 接口 `GET /ai/usage?days=30&kind=&plugin=&model=&before=`：`days` 是 1 到 90，默认 30；`kind` 是 `organize`、`tidy`、`test`、`plugin`；`plugin` 是插件 ID；`before` 是上一页最后一条的 `id`。返回 `{total: {calls, failed, input_tokens, output_tokens}, models, calls, more}`：`total` 是按筛选条件的合计，不随分页；`models` 是这几天里用过的模型，不受 `kind`、`model` 限制；`calls` 每条 `{id, at, kind, plugin?, model, error, input_tokens, cached_tokens, output_tokens, reasoning_tokens, first_ms, total_ms, tps}`，没有的为 `null`，开始的时间新的在前。只读令牌也能用（里面没有密钥）。命令行 `nexttodo usage [--days 30] [--kind …] [--plugin …] [--model …] [--before …]`，读工具 `ai_usage`，参数同接口。
 
 ## 评测
 
@@ -308,6 +309,7 @@ cargo run -p nexttodo-server --example ai_eval -- fixtures/ai/organize.json fixt
 | `POST /ai/test` | 用给出的一套配置（`PUT` 里的一项，不带密钥就用同一 `id` 已同步的）测试，返回 `{ok, message, vision}`：`vision` 是模型能否识别图片，连不上接口时为 `null` |
 | `POST /ai/models` | 列出接口的模型：只带接口地址和密钥（不带密钥就用 `id` 那套已同步的） |
 | `POST /ai/jobs/{id}/run` | 仅本机：交出配置，开始整理这个等待中的请求；请求不在等待，或这个用户正有一条在整理时返回 409 |
+| `POST /ai/complete` | [插件调用 AI](design/plugins.md#调用-ai)，只收登录的设备：`{plugin, system, messages, images, json, thinking, config}`，`images` 每张 `{type, data}`（base64），`config` 是仅本机的配置，`null` 时用同步的；返回 `{text, json?, usage?}`。插件没装或没获准用 AI 时 403，配置没开“识别图片”而带了图片时 409，这个插件上一个请求没回答完或超了次数时 429，没有配置、要重新填写密钥或 5 分钟内等不到调用模型的名额时 503，模型接口出错或超时 502：只写 HTTP 状态，接口说的原因（可能带着接口地址）只记在用量里 |
 | `GET /ai/usage` | [用量](#用量)：近几天的合计和每次调用，只读令牌也能用 |
 | `GET /ai/notes` | 自己的[说明](#说明)：`[{folder_id, text}]`，`folder_id` 为 `null` 的是全局说明；只列看得到的文件夹的 |
 | `PUT /ai/notes` | `{folder_id, text}`：设置一个文件夹（`null` 是根目录）的说明，`text` 为空时清除 |

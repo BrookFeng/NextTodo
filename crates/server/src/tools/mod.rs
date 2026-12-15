@@ -151,7 +151,7 @@ tools! {
     Read "devices"(NoArgs) => read::devices, "用户的设备：名称、手机还是电脑、哪种 App、ID；网页和桌面 App 可远程锁定，另写是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
     Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、回顾、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；装上的插件另有写给 agent 的说明和它给 agent 的动作（用 plugin_run 运行）。隐私锁和写入系统日历只能在那台设备上开关。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
-    Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理用了多少 token、哪个模型更快时使用。";
+    Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理和插件调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理或插件用了多少 token、哪个模型更快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读取一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，text/* 或 application/json 类型的 UTF-8 文本文件（1 MB 以内）返回内容，其他文件仅返回名称、类型和大小。";
     Read "attachments"(AttachmentsArgs) => read::attachments, "文件夹（含子文件夹，默认根目录 /，即看得到的全部）中事项的附件，已完成、已放弃的事项的也在，按添加时间从新到旧：ID、名称、类型、大小、添加时间和所在事项；给了 name 只列出名称中包含它的。找以前的文件时使用，读取内容用 attachment。默认最多列出 50 项（limit 最多 500）。";
     Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读取网盘中其他设备的改动、写入这台设备的改动后再返回，最多等待 15 秒，届时仍未完成的返回“仍在同步”，之后读到的可能不是最新的。用户说刚在其他设备上修改过时，先调用它再读取。连接服务器时无需使用。";

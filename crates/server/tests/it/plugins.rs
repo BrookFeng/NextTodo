@@ -36,7 +36,7 @@ fn asking(version: &str, permissions: &[&str]) -> Vec<u8> {
     zipped(&[("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())])
 }
 
-fn zipped(files: &[(&str, String)]) -> Vec<u8> {
+pub(crate) fn zipped(files: &[(&str, String)]) -> Vec<u8> {
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in files {
         z.start_file(*name, SimpleFileOptions::default()).unwrap();

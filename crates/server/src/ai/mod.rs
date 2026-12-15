@@ -4,12 +4,13 @@
 pub mod llm;
 pub mod notes;
 pub mod organize;
+pub mod plugin;
 pub mod secret;
 pub mod settings;
 pub mod tidy;
 pub mod usage;
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -18,7 +19,7 @@ use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, Suggestion, Tag, Time,
+    AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, PluginId, Suggestion, Tag, Time,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags;
@@ -45,7 +46,7 @@ pub const ACTOR: &str = "AI 整理";
 
 /// How long a job's model may take to answer.
 const TIMEOUT: Duration = Duration::from_secs(300);
-/// How many jobs are organized at once, of all users together.
+/// How many jobs are organized and plugins' calls made at once, of all users together.
 const SLOTS: usize = 4;
 
 fn check_completion_mark(done: &Option<CompletionMark>) -> Result<(), ApiError> {
@@ -71,6 +72,8 @@ pub struct Ai {
     /// Users with a job being organized: one at a time each, as some providers take one request at
     /// a time.
     busy: Mutex<HashSet<String>>,
+    /// The plugins of users with a call under way: one at a time each (docs/design/plugins.md#调用-ai).
+    asking: Mutex<BTreeSet<(String, PluginId)>>,
     slots: Semaphore,
     /// A job has ended, and its user may have another waiting.
     freed: Notify,
@@ -78,7 +81,7 @@ pub struct Ai {
 
 impl Ai {
     pub fn new(secret: Option<SecretKey>, api: Arc<dyn Api>) -> Self {
-        Ai { secret, api, busy: Mutex::default(), slots: Semaphore::new(SLOTS), freed: Notify::new() }
+        Ai { secret, api, busy: Mutex::default(), asking: Mutex::default(), slots: Semaphore::new(SLOTS), freed: Notify::new() }
     }
 
     /// `owner`'s turn to have a job organized; none while they have one being organized.
@@ -491,7 +494,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                         }
                         (Ok(r), Shown::Tidy(shown)) => tidy::parse(&r.text, &shown).map(Answer::Suggestions),
                     };
-                    (status, outcome, Some(usage::Call { at, kind, model, spent, took, error }))
+                    (status, outcome, Some(usage::Call { at, kind, plugin: None, model, spent, took, error }))
                 }
                 Err(message) => (None, Err(message), None),
             }

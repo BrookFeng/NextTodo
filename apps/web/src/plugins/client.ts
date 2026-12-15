@@ -141,6 +141,10 @@ const nt: Nt = {
     times: (due, from, to) => call("dates.times", due, from, to),
     day: (date) => call("dates.day", date),
   },
+  ai: {
+    complete: (request) => call("ai.complete", request),
+    available: () => call("ai.available"),
+  },
   plugins: {
     keys: (plugin) => call("plugins.keys", plugin),
     get: (plugin, key) => call("plugins.get", plugin, key),

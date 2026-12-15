@@ -137,7 +137,7 @@ pub fn permissions(m: &Manifest) -> String {
             Permission::Attach => tr!("添加和删除附件"),
             Permission::Settings => tr!("修改设置"),
             Permission::Share => tr!("管理共享：把文件夹共享给别人、移除成员"),
-            Permission::Ai => tr!("使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务"),
+            Permission::Ai => tr!("使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费"),
             Permission::Clipboard => tr!("读取剪贴板里的文字"),
         })
         .collect();

@@ -37,8 +37,6 @@ fn turns_down_a_package_it_cannot_install() {
     let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
     assert!(repack(&zipped(&page)).unwrap_err().contains("1.2"));
     let organizing = undoing.replace(r#""api":"1.0""#, r#""api":"1.2""#).replace(r#"["undo"]"#, r#"["read","ai"]"#);
-    let page = [("plugin.json", organizing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
-    assert!(repack(&zipped(&page)).unwrap_err().contains("write"));
     let undoing = organizing.replace(r#"["read","ai"]"#, r#"["read","undo"]"#);
     let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
     assert!(repack(&zipped(&page)).unwrap_err().contains("write"));
@@ -151,7 +149,7 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
             &POMODORO.replace(r#""api":"1.0""#, r#""api":"1.2""#),
             r#"<script type="module">nt.undo(id); nt.files.attach(t, f, "a.png");
             nt.apply([{ op: "attachment.delete", id }, { op: 'prefs.set', accent: null }, { op: `share.add` }, { op: "ai_job.create" }]);
-            nt.device.paste()</script>"#
+            nt.device.paste(); nt.ai.complete({ messages })</script>"#
         ),
         [
             "timer.html 使用了 nt.undo：须在 plugin.json 的 permissions 中添加 undo",
@@ -160,6 +158,8 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
             "timer.html 使用了 prefs.set：须在 plugin.json 的 permissions 中添加 settings",
             "timer.html 使用了 share.*：须在 plugin.json 的 permissions 中添加 share",
             "timer.html 使用了 ai_job.*：须在 plugin.json 的 permissions 中添加 ai",
+            "timer.html 使用了 ai_job.*：须在 plugin.json 的 permissions 中添加 write",
+            "timer.html 使用了 nt.ai：须在 plugin.json 的 permissions 中添加 ai",
             "timer.html 使用了 nt.device.paste：须在 plugin.json 的 permissions 中添加 clipboard"
         ]
     );

@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.notifyActions, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -121,6 +121,14 @@ document.body.addEventListener("click", async () => {
 await nt.device.copy("今天的事");
 if (can.vibrate) await nt.device.vibrate(200);
 if (can.keepAwake) await nt.device.keepAwake(true);
+
+// The user's model, asked on.
+const model: { model: string; images: boolean } | null = await nt.ai.available();
+const chat: AiSaid[] = [{ role: "user", content: "今天先做什么？" }];
+const first: AiAnswer = await nt.ai.complete({ system: '只输出 JSON：{"first": "标题"}', messages: chat, json: true, thinking: "off" });
+chat.push({ role: "assistant", content: first.text }, { role: "user", content: "为什么？" });
+const why = await nt.ai.complete({ messages: chat, images: model?.images ? [new Blob([], { type: "image/png" })] : [] });
+console.log(first.json, why.text, why.usage?.input);
 
 draw().catch((e: NtError) => console.log(e.code, e.message));
 off.forEach((stop) => stop());

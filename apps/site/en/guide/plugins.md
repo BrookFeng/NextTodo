@@ -93,6 +93,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.history(options)` | The history, as agents' `log` has it: newest first, `{limit, before}` to page back, `batch` for one batch in full, `plugin` for what one plugin did, `deleted` for those that deleted; needs `read`, not with a scope. Since 1.2 |
 | `nt.undo(batch)` | Undoes a batch of `nt.history`, as the history does, online; gives the batch undoing it, `null` when nothing was left to undo; needs `undo`, not with a scope. As in the history, except in plugins' folders: what is in hidden ones stays, and view-only ones of other plugins can't change. Since 1.2 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); needs `read`, not with a scope. Since 1.2 |
+| `nt.ai` | `complete({system, messages, images, json, thinking})` answers with the model the user has in use for AI, giving `{text, json?, usage?}`; `thinking` is `off`, `low` or `high`, the config's when left out. `available()` gives the model in use, `{model, images}`, `null` with none set up. Needs `ai`, see [Calling AI](#calling-ai). Since 1.2 |
 
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
@@ -163,6 +164,20 @@ pasteButton.onclick = async () => {
 
 What this device can't do is `false` in `nt.context.can` and throws `unsupported`: check it first and hide what can't work. Reading the clipboard can't on HarmonyOS and Linux, sharing can't on Linux and in browsers without the system's sharing, nor share text and files together on HarmonyOS, vibrating can't on computers, keeping the screen on needs the browser's support. `copy`, `open` and `save` work everywhere; some browsers let `copy` only as the user taps too. On a device with no vibration motor (an iPad) `vibrate` does nothing.
 
+### Calling AI
+
+`nt.ai.complete` answers with the model the user has in use in Settings → AI; the key and the API address stay out of the plugin's reach. `messages` is the chat, the user's last: put the answers so far in to ask on. `images` are pictures (PNG, JPEG, WebP, GIF, each up to 5 MB, at most 10 and 20 MB together); when the model doesn't have “Read images” on it throws `unsupported`, which `available()` tells beforehand. With `json: true`, say the JSON's shape in the prompt: an answer that is JSON comes in `json` too, one that isn't only in `text`.
+
+```js
+const { json } = await nt.ai.complete({
+  system: 'Think of three next steps for this, and output only JSON: {"steps": ["..."]}',
+  messages: [{ role: "user", content: task.title }],
+  json: true,
+});
+```
+
+A plugin has one call at a time: calling again before the last is answered throws `too_fast`, as do more than 60 calls an hour or 300 a day; a call is waited for 5 minutes at most. Where AI is off on the device it throws `forbidden`; with no model set up, offline, or when the API fails or takes too long, `failed`. Calls are billed by the user's own provider, and each goes into the usage, where the plugin's page shows the user how many tokens it took: don't call it over and over in the background.
+
 ## Permissions
 
 Ask only for what you use; calls without the permission fail. Installing and updating show the user what a plugin asks for, and a version asking for more permissions or sites, or a background for the first time, waits for the user to agree.
@@ -178,7 +193,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `attach` | `nt.files.attach`, and `attachment.update` and `attachment.delete` in `nt.apply` (moving one to another task, only one it can read), since 1.2 | Add and delete attachments |
 | `settings` | `prefs.set` in `nt.apply`, since 1.2 | Change settings |
 | `share` | `share.*` in `nt.apply`, with `read` or `write` too, since 1.2 | Manage sharing: share folders with others and remove members |
-| `ai` | `ai_job.*` in `nt.apply`, and `attachment.update` handing a file to a request (with `job_id`, `attach` too), with `write` too, since 1.2 | Use AI: your tasks and what it hands in go to the AI service you set up |
+| `ai` | `nt.ai`; `ai_job.*` in `nt.apply`, and `attachment.update` handing a file to a request (with `job_id`, `attach` too), these two with `write` too, since 1.2 | Use AI: what the plugin hands it, tasks perhaps among it, goes to the AI service you set up, billed by your provider |
 | `clipboard` | `nt.device.paste`, since 1.2 | Read the text on the clipboard |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.

@@ -376,9 +376,6 @@ impl Manifest {
             return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
         }
         let has = |p| self.permissions.contains(&p);
-        if has(Permission::Ai) && !has(Permission::Write) {
-            return Err(tr!("申请 ai 权限的插件须同时申请 write：AI 整理会读取和修改事项"));
-        }
         if has(Permission::Undo) && !has(Permission::Write) {
             return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
         }

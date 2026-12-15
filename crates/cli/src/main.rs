@@ -279,8 +279,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("device", args, j)
         }
         Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
-        Command::Usage(UsageArgs { days, kind, model, before }) => {
-            read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
+        Command::Usage(UsageArgs { days, kind, plugin, model, before }) => {
+            read("ai_usage", json!({ "days": days, "kind": kind, "plugin": plugin, "model": model, "before": before }), j)
         }
         Command::Prefs(PrefsArgs {
             language,

@@ -93,6 +93,7 @@
 | `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
 | `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
+| `nt.ai` | `complete({system, messages, images, json, thinking})` 用用户在 AI 整理里正在用的那套模型回答，得到 `{text, json?, usage?}`，`thinking` 是 `off`、`low`、`high`，不写用配置的；`available()` 正在用的模型 `{model, images}`，没有配置时是 `null`。要 `ai`，见[调用 AI](#调用-ai)。1.2 起 |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
@@ -163,6 +164,20 @@ pasteButton.onclick = async () => {
 
 这台设备做不到的，`nt.context.can` 里是 `false`，调用时报 `unsupported`，先看它，把入口藏起来：读剪贴板在鸿蒙和 Linux 上不能，系统分享在 Linux 和没有系统分享的浏览器里不能、在鸿蒙上不能同时分享文字和文件，震动在电脑上不能，不熄屏要浏览器支持。`copy`、`open`、`save` 哪里都能用；`copy` 在有的浏览器上也要在点按时调。没有震动马达的设备（iPad）上 `vibrate` 什么也不做。
 
+### 调用 AI
+
+`nt.ai.complete` 用用户在设置的“AI 整理”里正在用的那套模型回答，密钥和接口地址插件拿不到。`messages` 是对话，最后一条是 `user` 的，把之前的回答放进去就能接着问；`images` 是图片（PNG、JPEG、WebP、GIF，单张不超过 5 MB，最多 10 张，合起来不超过 20 MB），模型没开“识别图片”时报 `unsupported`，可以先用 `available()` 看；`json: true` 时在提示词里写明 JSON 的格式，回答是 JSON 的放在 `json` 里，不是的只有 `text`。
+
+```js
+const { json } = await nt.ai.complete({
+  system: '给这件事想三个下一步，只输出 JSON：{"steps": ["……"]}',
+  messages: [{ role: "user", content: task.title }],
+  json: true,
+});
+```
+
+每个插件同时只能有一个请求，上一个没回答完时再调用报 `too_fast`；每小时最多 60 次、每天最多 300 次，超了也报 `too_fast`；一次最多等 5 分钟。这台设备停用了 AI 整理时报 `forbidden`；没有配置、离线、接口出错或超时报 `failed`。调用按用户自己的服务商计费，每次都记进用量，用户在插件的详情页能看到它用了多少 token：不要在后台里反复调用。
+
 ## 权限
 
 只要用得上的；没要的接口直接报错。安装和更新时，用户看到插件要的权限；新版本多要了权限、网站或第一次有了后台，用户同意后才更新。
@@ -178,7 +193,7 @@ pasteButton.onclick = async () => {
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete`（移到别的事项的，要读得到这个附件），1.2 起 | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set`，1.2 起 | 修改设置 |
 | `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），要同时要 `write`，1.2 起 | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
+| `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），这两样要同时要 `write`，1.2 起 | 使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费 |
 | `clipboard` | `nt.device.paste`，1.2 起 | 读取剪贴板里的文字 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。

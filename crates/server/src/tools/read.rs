@@ -964,7 +964,8 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 /// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
 pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiError> {
     let u = usage::usage(c, cx.user, cx.now, &a)?;
-    let asked: Vec<String> = a.kind.map(usage::Kind::name).into_iter().chain(a.model.clone()).collect();
+    let asked: Vec<String> =
+        a.kind.map(usage::Kind::name).into_iter().chain(a.plugin.as_ref().map(|p| p.as_str().to_owned())).chain(a.model.clone()).collect();
     let days = a.days();
     let t = &u.total;
     let sum = |calls: String| {
@@ -997,7 +998,8 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
             (Some(n), _) => n.to_string(),
         };
         let secs = |ms: i64| tr!("{{seconds}} 秒", seconds = format!("{:.1}", ms as f64 / 1000.0));
-        let mut line = format!("{} · {} · {} · {}", ago(cx.now, call.at), call.kind.name(), call.model, secs(call.total_ms));
+        let kind = call.plugin.as_ref().map_or_else(|| call.kind.name(), |p| tr!("插件 {{id}}", id = p.as_str()));
+        let mut line = format!("{} · {} · {} · {}", ago(cx.now, call.at), kind, call.model, secs(call.total_ms));
         if let Some(error) = &call.error {
             line += &format!(" · {}", tr!("失败：{{error}}", error = error));
         }

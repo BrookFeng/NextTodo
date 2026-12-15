@@ -44,6 +44,8 @@ export type Call =
   | "dates.next"
   | "dates.times"
   | "dates.day"
+  | "ai.complete"
+  | "ai.available"
   | "plugins.keys"
   | "plugins.get";
 
