@@ -2,7 +2,7 @@
 //! files stored as they are, for devices to read without unpacking anything.
 
 #[cfg(not(target_family = "wasm"))]
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 
 use axum::Json;
 #[cfg(not(target_family = "wasm"))]
@@ -26,6 +26,8 @@ use crate::error::ApiError;
 use crate::github;
 use crate::store::{self, Fetched, StoredFile};
 
+#[cfg(not(target_family = "wasm"))]
+pub mod counts;
 #[cfg(not(target_family = "wasm"))]
 pub mod updates;
 
@@ -227,23 +229,22 @@ pub struct ListedPlugin {
     categories: BTreeSet<Category>,
     screens: BTreeSet<DeviceKind>,
     added: Date,
-    /// None until the list's weekly count has found it.
+    /// None till this server has counted it, or for one without a release.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     stats: Option<Counted>,
 }
 
-/// What the list's weekly count found of a plugin (docs/design/plugins.md#安装和更新).
+/// What this server counted of a plugin on the list (docs/design/plugins.md#安装和更新).
 #[cfg(not(target_family = "wasm"))]
-#[derive(Serialize, Deserialize, TS)]
+#[derive(Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Counted {
-    stars: u32,
+    pub(crate) stars: u32,
     /// Of `plugin.zip` in its latest 100 releases.
-    downloads: u64,
-    /// When its latest release came out.
-    #[serde(deserialize_with = "github::rfc3339::deserialize")]
-    released: i64,
+    pub(crate) downloads: u64,
+    /// When its latest release that is not a pre-release came out, in milliseconds.
+    pub(crate) released: i64,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -266,16 +267,15 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
             .map_err(|e| ApiError::upstream(tr!("无法解析社区列表：{{e}}", e = e.to_string())))
     }
     let github = st.github.clone();
-    let (list, stats) =
-        crate::spawn_blocking(move || Ok::<_, ApiError>((github.listed()?, github.stats()?))).await.expect("reading the list panicked")?;
-    let mut stats: HashMap<String, serde_json::Value> = parsed(&stats)?;
+    let list = crate::spawn_blocking(move || github.listed()).await.expect("reading the list panicked")?;
     // One written as later versions of the list have it is left out, the rest shown.
-    let plugins = parsed::<Vec<serde_json::Value>>(&list)?
+    let plugins: Vec<ListedPlugin> = parsed::<Vec<serde_json::Value>>(&list)?
         .into_iter()
         .filter_map(|p| serde_json::from_value::<ListedPlugin>(p).ok())
         .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
-        .map(|p| ListedPlugin { stats: stats.remove(p.id.as_str()).and_then(|c| serde_json::from_value(c).ok()), ..p })
+        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), ..p })
         .collect();
+    counts::refresh(&st, plugins.iter().map(|p| p.id.clone()).collect());
     Ok(Json(CommunityList { plugins }))
 }
 

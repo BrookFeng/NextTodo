@@ -757,10 +757,16 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
             }),
         )
         .route(
-            "/repos/JunieXD/nexttodo-plugins/contents/stats.json",
+            "/repos/juniexd/pomodoro/releases",
             get(|| async {
-                json!({ "plugins": { "juniexd/pomodoro": { "stars": 12, "downloads": 340, "released": "2026-12-01T08:00:00Z" } } })
-                    .to_string()
+                let zip =
+                    |downloads: u64| json!({ "name": "plugin.zip", "browser_download_url": "", "size": 1, "download_count": downloads });
+                let other = json!({ "name": "other.zip", "browser_download_url": "", "size": 1, "download_count": 999 });
+                axum::Json(json!([
+                    { "prerelease": true, "published_at": "2026-12-08T08:00:00Z", "assets": [zip(5)] },
+                    { "prerelease": false, "published_at": "2026-12-01T08:00:00Z", "assets": [zip(300), other] },
+                    { "prerelease": false, "published_at": "2026-11-01T08:00:00Z", "assets": [zip(35)] },
+                ]))
             }),
         )
         .route(
@@ -806,8 +812,6 @@ async fn while_the_api_turns_the_server_away_plugins_still_install_from_the_webs
     let app = Router::new()
         .route("/JunieXD/nexttodo-plugins/HEAD/plugins.json", get(move || std::future::ready(list.to_string())))
         .route("/JunieXD/nexttodo-plugins/HEAD/blocked.json", get(|| async { r#"{"blocked":[]}"# }))
-        // Counted as a later list counts them.
-        .route("/JunieXD/nexttodo-plugins/HEAD/stats.json", get(|| async { r#"{"plugins":{"juniexd/pomodoro":{"stars":12}}}"# }))
         // Renamed: its old name goes to its new one first.
         .route("/juniexd/pomodoro/releases/latest", get(to(StatusCode::MOVED_PERMANENTLY, format!("{base}/juniexd/timer/releases/latest"))))
         .route("/juniexd/timer/releases/latest", get(to(StatusCode::FOUND, format!("{base}/juniexd/timer/releases/tag/v1.0.0"))))
@@ -825,6 +829,9 @@ async fn while_the_api_turns_the_server_away_plugins_still_install_from_the_webs
     // What only the API tells waits for it.
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("GitHub 访问次数已达上限，请 23 分钟后重试")));
+    // Counting waits for the reset too, by GitHub's clock.
+    let wait = t.state.github.spare(20).unwrap();
+    assert!(wait > std::time::Duration::from_secs(22 * 60) && wait <= std::time::Duration::from_secs(1350), "{wait:?}");
 }
 
 #[tokio::test]
@@ -876,7 +883,18 @@ async fn the_community_list_and_a_repository_are_read_from_github() {
     // The one written as a later list has it is left out.
     let ids: Vec<&Value> = r.body["plugins"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&json!("juniexd/pomodoro")], "{}", r.body);
-    assert_eq!(r.body["plugins"][0]["stats"], json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
+    // Counted in the background from then on: of plugin.zip in every release, released when the latest that is not
+    // a pre-release came out.
+    assert_eq!(r.body["plugins"][0]["stats"], Value::Null);
+    let mut stats = Value::Null;
+    for _ in 0..300 {
+        stats = t.call("GET", "/plugins/listed", Some(&s), None).await.body["plugins"][0]["stats"].clone();
+        if !stats.is_null() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(stats, json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     // Not a web address, the homepage is left out.
     assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));

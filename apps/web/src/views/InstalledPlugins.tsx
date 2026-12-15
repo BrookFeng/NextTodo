@@ -1,8 +1,8 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Search, Timer, Wrench, X } from "lucide-react";
-import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Search, Star, Timer, Wrench, X } from "lucide-react";
+import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
 import { api, desktopOs, fileRequest, serverUrl, webLocal } from "../api/http";
@@ -149,9 +149,30 @@ export function AddPluginPage() {
 }
 
 /** Who made a listed plugin: the GitHub user whose repository it is, as the list checks. */
-function madeBy(p: ListedPlugin) {
-  const author = p.id.slice(0, p.id.indexOf("/"));
-  return p.screens.length === 1 ? tr("制作者：{{author}} · {{only}}", { author, only: p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑") }) : tr("制作者：{{author}}", { author });
+/** A line of small print: its parts, those there are, ` · ` between them. */
+const dotted = (parts: ReactNode[]) => parts.filter((p) => p != null && p !== false).flatMap((p, i) => (i ? [" · ", p] : [p]));
+
+/** A count by its icon, `⤓ 1,234`: in short, `1.2万`, once large. */
+function Count({ of, n, said }: { of: LucideIcon; n: number; said: string }) {
+  return (
+    <span className="count" role="img" aria-label={said}>
+      <Icon of={of} size={12} />
+      {new Intl.NumberFormat(language, { notation: "compact" }).format(n)}
+    </span>
+  );
+}
+
+const downloadsOf = (n: number) => <Count key="downloads" of={Download} n={n} said={tr("下载 {{count}} 次", { count: n })} />;
+const starsOf = (n: number) => <Count key="stars" of={Star} n={n} said={tr("{{count}} 个星标", { count: n })} />;
+/** `12月10日`, `added` a `YYYY-MM-DD` day. */
+const addedOn = (added: string) => dateOf(new Date(`${added}T12:00`), new Date());
+
+/** Who made `p`, the devices it is only for, what the server counted of it, and a day: when it joined the list, sorted by
+ * that or not counted yet; else when it came out last. */
+function about(p: ListedPlugin, order: Order) {
+  const only = p.screens.length === 1 && (p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑"));
+  const day = order === "added" || !p.stats ? tr("{{date}}加入", { date: addedOn(p.added) }) : tr("{{date}}更新", { date: dateOf(new Date(p.stats.released), new Date()) });
+  return dotted([p.id.slice(0, p.id.indexOf("/")), only, p.stats && downloadsOf(p.stats.downloads), p.stats && starsOf(p.stats.stars), day]);
 }
 
 /** What the community list is sorted by: the most first, the newest of the same first; those not counted yet
@@ -166,15 +187,6 @@ const ORDERS: [Order, string][] = [
 
 const byOrder = (order: Order) => (a: ListedPlugin, b: ListedPlugin) =>
   (order === "added" ? 0 : (b.stats?.[order] ?? -1) - (a.stats?.[order] ?? -1)) || b.added.localeCompare(a.added);
-
-/** What the list's weekly count found of `p`: `下载 1,234 · 星标 12 · 12月10日更新`. */
-function counted({ downloads, stars, released }: Counted) {
-  return tr("下载 {{downloads}} · 星标 {{stars}} · {{date}}更新", {
-    downloads: downloads.toLocaleString(language),
-    stars: stars.toLocaleString(language),
-    date: dateOf(new Date(released), new Date()),
-  });
-}
 
 /** The community list as last read while the app runs, and from which server: shown at once when the page is
  * opened again on that server, while it is read anew. */
@@ -271,8 +283,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                     ))}
                   </span>
                   <span className="folder-sub two-lines">{said(p.description)}</span>
-                  <span className="folder-sub full">{madeBy(p)}</span>
-                  {p.stats && <span className="folder-sub full">{counted(p.stats)}</span>}
+                  <span className="folder-sub full">{about(p, order)}</span>
                 </span>
                 <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>
               </div>
@@ -293,6 +304,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const running = useRunning().find((p) => p.id === id);
   const errors = useErrors(id);
   const repository = useRepository(id);
+  const counted = useCounted(id);
   const [notes, setNotes] = useState(false);
   const installed = board.snapshot.plugins.find((p) => p.id === id);
   const k = installed?.package;
@@ -334,7 +346,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <p className="group-note">
         {said(m.description)}
         <br />
-        {github ? tr("{{author}} · {{version}}", { author: m.author.name, version: m.version }) : tr("{{author}} · {{version}} · 本地", { author: m.author.name, version: m.version })}
+        {dotted([m.author.name, m.version, !github && tr("本地"), counted && downloadsOf(counted.downloads), repository && starsOf(repository.stars)])}
       </p>
       <EnableGroup id={id} />
       {k.blocked && (
@@ -377,7 +389,6 @@ export function InstalledPage({ id }: { id: PluginId }) {
         <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
         {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
         <Info label={tr("大小")} value={sizeLabel(k.size)} />
-        {repository && <Info label={tr("星标")} value={String(repository.stars)} />}
         {license && <Info label={tr("许可证")} value={license} />}
       </div>
       <div className="group settings">
@@ -470,12 +481,16 @@ function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[]
 }
 
 /** A row opening `href` in the system's browser. */
+/** A row opening `href` in the system's browser, as its arrow out says. */
 function Link({ href, label, value }: { href: string; label: string; value?: string }) {
   return (
     <a className="row" href={href} target="_blank" rel="noreferrer">
       <div className="row-inner">
         <span>{label}</span>
-        {value && <span className="row-value">{value}</span>}
+        <span className="row-value">{value}</span>
+        <span className="chev">
+          <Icon of={ExternalLink} size={16} />
+        </span>
       </div>
     </a>
   );
@@ -624,6 +639,30 @@ function useRepository(id: PluginId): PluginRepository | null {
     };
   }, [id, github]);
   return repository?.id === id ? repository.r : null;
+}
+
+/** What the server counted of plugin `id`, from the list as read while the app runs or read now: none for one
+ * not on it or not counted yet. */
+function useCounted(id: PluginId): Counted | undefined {
+  const github = !id.startsWith("file/") && fromGitHub();
+  const [listed, setListed] = useState(() => (lastListed?.server === serverUrl() ? lastListed.plugins : null));
+  useEffect(() => {
+    if (!github || listed) return;
+    let live = true;
+    const server = serverUrl();
+    api<CommunityList>("GET", "/plugins/listed").then(
+      (l) => {
+        lastListed = { server, plugins: l.plugins };
+        if (live) setListed(l.plugins);
+      },
+      // eslint-disable-next-line no-restricted-syntax -- shown when GitHub answers: offline, the page goes without
+      (e) => console.warn("community list not read", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [github, listed]);
+  return listed?.find((p) => p.id === id)?.stats;
 }
 
 /** A group of what plugin is or does, a row each, under `title`; none without any. */

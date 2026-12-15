@@ -137,6 +137,9 @@ pub struct AppState {
     /// Where plugins are installed from; none in the browser, which can't download them (docs/design/plugins.md#安装和更新).
     #[cfg(not(target_family = "wasm"))]
     pub github: Arc<github::GitHub>,
+    /// What the community list shows of each plugin on it.
+    #[cfg(not(target_family = "wasm"))]
+    pub counts: Arc<plugins::counts::Counts>,
     /// In the app, for its one user, with its data directory (docs/local.md).
     pub local: Option<PathBuf>,
     /// The daily snapshots of the database (docs/deploy.md#备份和恢复). None in the browser: beside the
@@ -183,6 +186,8 @@ impl AppState {
             files: Arc::new(files),
             #[cfg(not(target_family = "wasm"))]
             github: Arc::new(github::GitHub::default()),
+            #[cfg(not(target_family = "wasm"))]
+            counts: Arc::default(),
             local: None,
             #[cfg(not(target_family = "wasm"))]
             snapshots: None,

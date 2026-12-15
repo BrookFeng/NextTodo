@@ -535,3 +535,5 @@ label.row { cursor: pointer; }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* A count by its icon in a line of small print (plugins' downloads and stars), not broken across lines. */
+.count { display: inline-flex; align-items: center; gap: 2px; vertical-align: bottom; white-space: nowrap; }

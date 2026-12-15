@@ -154,7 +154,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 服务端访问 GitHub 一律匿名，社区列表和仓库信息缓存多久见[安装和更新](design/plugins.md#安装和更新)；检查从 GitHub 安装时总是重新取最新的 Release 和停用名单。另外两个接口给“添加插件”页和详情页，网页端的本机模式没有：
 
-- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序；`stats` 是列表每周的统计 `{stars, downloads, released}`（`released` 是最新 Release 的发布时间，毫秒），还没统计到的不给。
+- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序；`stats` 是这个服务端自己统计的 `{stars, downloads, released}`（`released` 是最近 100 个 Release 里最新一个不是预发布的发布时间，毫秒），一天内数过的不再数，插件多时隔得更久，还没统计到的不给。
 - `GET /plugins/repository?plugin=所有者/仓库名`：仓库的星标数、主页和许可证 `{stars, homepage?, license?}`，GitHub 上没写的不给。
 
 都要登录，只读令牌也行；GitHub 的错误同检查。

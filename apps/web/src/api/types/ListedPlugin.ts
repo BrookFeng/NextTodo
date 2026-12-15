@@ -12,6 +12,6 @@ import type { PluginId } from "./PluginId.js";
  */
 export type ListedPlugin = { id: PluginId, name: Localized, description: Localized, author: Author, categories: Array<Category>, screens: Array<DeviceKind>, added: Date, 
 /**
- * None until the list's weekly count has found it.
+ * None till this server has counted it, or for one without a release.
  */
 stats?: Counted, };

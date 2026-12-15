@@ -1,5 +1,6 @@
 //! GitHub, as plugins are installed from it and shown (docs/design/plugins.md#安装和更新): read through its
-//! API without an account, which allows 60 calls an hour, so what does not change often is kept a while. Packages
+//! API without an account, which allows 60 calls an hour, so what does not change often is kept a while, and what is
+//! only counted waits for what the hour has to spare. Packages
 //! are downloaded from the website, which is not a call of the API; when the API turns the server away for the
 //! hour, files come from where GitHub serves them as they are, and the latest release's tag from the website.
 
@@ -14,6 +15,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::error::ApiError;
+use crate::plugins::Counted;
 
 /// The repository of the community list and the plugins turned off for good.
 pub const LIST: &str = "JunieXD/nexttodo-plugins";
@@ -35,6 +37,15 @@ pub struct GitHub {
     agent: ureq::Agent,
     /// What it answered, by what was asked.
     kept: Mutex<HashMap<String, Answer>>,
+    /// What the API said it allows more this hour, and when it allows more again; none before it said.
+    left: Mutex<Option<Left>>,
+}
+
+#[derive(Clone, Copy)]
+struct Left {
+    calls: u32,
+    /// When the hour ends, by this server's clock.
+    until: Instant,
 }
 
 struct Answer {
@@ -68,6 +79,17 @@ struct Released {
 struct Asset {
     name: String,
     browser_download_url: String,
+    #[serde(default)]
+    download_count: u64,
+}
+
+/// A release among a repository's, as the API lists them.
+#[derive(Deserialize)]
+struct Listed {
+    prerelease: bool,
+    #[serde(with = "rfc3339")]
+    published_at: i64,
+    assets: Vec<Asset>,
 }
 
 #[derive(Deserialize)]
@@ -85,7 +107,7 @@ pub struct License {
 /// Why the API gave no answer.
 enum Refused {
     /// It has had all it allows this hour, and allows more in so many minutes.
-    Limited(i64),
+    Limited(u64),
     Failed(ApiError),
 }
 
@@ -119,7 +141,7 @@ impl GitHub {
             .timeout_per_read(Some(Duration::from_secs(60)))
             .build()
             .into();
-        GitHub { api: api.into(), raw: raw.into(), web: web.into(), agent, kept: Mutex::default() }
+        GitHub { api: api.into(), raw: raw.into(), web: web.into(), agent, kept: Mutex::default(), left: Mutex::default() }
     }
 
     /// The latest release of `repo` now: one just published is what its author wants installed.
@@ -169,9 +191,28 @@ impl GitHub {
         self.kept("plugins.json", AN_HOUR, || self.listed_file("plugins.json"))
     }
 
-    /// The list's weekly count of each plugin on it.
-    pub fn stats(&self) -> Result<Arc<[u8]>, ApiError> {
-        self.kept("stats.json", AN_HOUR, || self.listed_file("stats.json"))
+    /// What plugin `repo` counts now (docs/design/plugins.md#安装和更新): its stars, the downloads of `plugin.zip`
+    /// in its latest 100 releases, and when the latest of them that is not a pre-release came out. None without such
+    /// a release, or without the repository. Turned away rather than leave fewer than `keep` calls this hour.
+    pub fn count(&self, repo: &PluginId, keep: u32) -> Result<Option<Counted>, ApiError> {
+        let releases: Vec<Listed> = match self.api(&format!("/repos/{}/releases?per_page=100", repo.as_str()), JSON) {
+            Ok(body) => json(&body)?,
+            Err(Refused::Failed(e)) if e.code() == "not_found" => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        let Some(latest) = releases.iter().find(|r| !r.prerelease) else { return Ok(None) };
+        let downloads = releases.iter().flat_map(|r| &r.assets).filter(|a| a.name == "plugin.zip").map(|a| a.download_count).sum();
+        // The repository is one call more, unless kept from the details page.
+        if let Some(wait) = self.spare(keep + 1) {
+            return Err(limited(wait).into());
+        }
+        Ok(Some(Counted { stars: self.repository(repo)?.stargazers_count, downloads, released: latest.published_at }))
+    }
+
+    /// How long to wait for `calls` calls to be left this hour: none when they are.
+    pub fn spare(&self, calls: u32) -> Option<Duration> {
+        let left = self.left.lock().unwrap_or_else(PoisonError::into_inner);
+        left.as_ref().filter(|l| l.calls < calls).and_then(|l| l.until.checked_duration_since(Instant::now()))
     }
 
     /// The blocklist now: a version added to it is not to be installed from then on.
@@ -225,10 +266,20 @@ impl GitHub {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .call()
             .map_err(|e| Refused::Failed(unreachable(&e)))?;
+        let quota = quota(res.headers());
+        if let Some(said) = quota {
+            let mut left = self.left.lock().unwrap_or_else(PoisonError::into_inner);
+            // Answers come in any order, and of another hour once the server's way out changes: while one's hour lasts,
+            // the fewest left till the later end.
+            *left = Some(match *left {
+                Some(l) if l.until > Instant::now() => Left { calls: l.calls.min(said.calls), until: l.until.max(said.until) },
+                _ => said,
+            });
+        }
         if matches!(res.status().as_u16(), 403 | 429)
-            && let Some(minutes) = limited(res.headers())
+            && let Some(Left { calls: 0, until, .. }) = quota
         {
-            return Err(Refused::Limited(minutes));
+            return Err(limited(until.saturating_duration_since(Instant::now())));
         }
         ok(&res).map_err(Refused::Failed)?;
         res.body_mut().read_to_vec().map_err(|e| Refused::Failed(unreachable(&e)))
@@ -250,16 +301,19 @@ fn ok(res: &ureq::http::Response<ureq::Body>) -> Result<(), ApiError> {
     }
 }
 
-/// When GitHub turned a call away for having had all it allows this hour, in how many minutes it allows more: by
-/// its own clock, which the server's may be off from.
-fn limited(headers: &ureq::http::HeaderMap) -> Option<i64> {
+/// Turned away for `wait`, in whole minutes.
+fn limited(wait: Duration) -> Refused {
+    Refused::Limited(wait.as_secs().div_ceil(60).max(1))
+}
+
+/// How many more calls the API allows this hour, and when it allows more: by its own clock, which the server's may be
+/// off from.
+fn quota(headers: &ureq::http::HeaderMap) -> Option<Left> {
     let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
-    if header("x-ratelimit-remaining")? != "0" {
-        return None;
-    }
+    let calls = header("x-ratelimit-remaining")?.parse().ok()?;
     let reset: i64 = header("x-ratelimit-reset")?.parse().ok()?;
     let now = jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(header("date")?).ok()?;
-    Some((reset - now.as_second() + 59).div_euclid(60).max(1))
+    Some(Left { calls, until: Instant::now() + Duration::from_secs((reset - now.as_second()).max(0).unsigned_abs()) })
 }
 
 fn no_release() -> ApiError {
