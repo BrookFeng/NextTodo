@@ -326,6 +326,7 @@ impl Folders<'_, '_> {
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
                     ops.push(Op::FolderCreate {
                         access: None,
+                        show: None,
                         id,
                         name,
                         parent_id: cur,
@@ -1034,6 +1035,7 @@ pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
         color: None,
         icon: None,
         description: Some(a.description),
+        show: None,
     }]
     .into())
 }
@@ -1058,6 +1060,7 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 color: None,
                 icon: None,
                 description: None,
+                show: None,
             }
         }
         (None, Some(id)) => {
@@ -1136,6 +1139,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             color: None,
             icon: None,
             description: None,
+            show: None,
         });
     }
     Ok(ops.into())
@@ -1155,6 +1159,7 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
         color: a.color,
         icon: a.icon,
         description: None,
+        show: None,
     }]
     .into())
 }
@@ -1172,6 +1177,7 @@ pub fn sort(w: &WriteCx, a: SortArgs) -> Result<Write, ApiError> {
             color: None,
             icon: None,
             description: None,
+            show: None,
         },
         None => Op::PrefsSet {
             language: None,
@@ -1467,6 +1473,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
     let root = FolderId(Uuid::now_v7());
     let mut ops = vec![Op::FolderCreate {
         access: None,
+        show: None,
         id: root,
         name,
         parent_id: to,
@@ -1485,6 +1492,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
             let id = FolderId(Uuid::now_v7());
             ops.push(Op::FolderCreate {
                 access: None,
+                show: None,
                 id,
                 name: f.name.clone(),
                 parent_id: Some(new),

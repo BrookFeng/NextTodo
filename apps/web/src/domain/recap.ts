@@ -26,7 +26,7 @@ export interface Recap {
  * what of them is overdue `now`. */
 export function recap(board: Board, from: string, to: string, dayOf: (ms: number) => string, keep: (t: Task) => boolean, now: Now = board.now): Recap {
   const within = (d: string) => d >= from && d <= to;
-  const kept = (t: Task) => board.mine(t) && keep(t);
+  const kept = (t: Task) => board.mine(t) && board.shows(t.folder_id, "tree") && keep(t);
   const days = new Map<Task, string[]>();
   const add = (t: Task, d: string) => days.set(t, [...(days.get(t) ?? []), d]);
   for (const r of board.snapshot.completions) {

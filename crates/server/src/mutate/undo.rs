@@ -159,7 +159,7 @@ impl Cx<'_> {
             Some(p) if p.access != Access::Hidden => store::load_plugin(self.c, owner, &p.id)?.is_none_or(|p| p.package.is_none()),
             _ => false,
         };
-        Ok(if gone { Folder { plugin: None, ..f } } else { f })
+        if gone { self.disowned(f, owner) } else { Ok(f) }
     }
 
     /// The change whose undoing takes back the last time task `task` was done, as `lastDone` in
@@ -395,7 +395,12 @@ impl Cx<'_> {
                 }
                 Effect::Folder(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, owner)) = self.visible_folder(b.id)? {
-                        let restored = restore!(cur, b, a, parent_id, name, sort_key, sort_by, color, icon, description);
+                        let mut restored = restore!(cur, b, a, parent_id, name, sort_key, sort_by, color, icon, description);
+                        // Where it shows, which its plugin set, while it is as that left it: not one made again with
+                        // its ID since, nor one whose plugin is gone; a plugin's folder made the user's stays theirs.
+                        if b.plugin.is_some() && a.plugin.is_some() && b.plugin != a.plugin && cur.plugin == a.plugin {
+                            restored.plugin = b.plugin.clone();
+                        }
                         self.update_folder(cur, &owner, restored)?;
                     }
                 }

@@ -685,7 +685,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       case "ui.open": {
         const id = text(args[0], 36);
         if (board.task(id)) return select(id);
-        if (board.hasFolder(id)) return navigate(folderUrl(id));
+        if (board.hasFolder(id) && board.shows(id, "tree")) return navigate(folderUrl(id));
         throw new Refused("not_found", tr("事项或文件夹不存在"));
       }
       case "ui.pickTask":

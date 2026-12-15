@@ -101,6 +101,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   // In a folder shared with the user only to view: everything shows, nothing changes; a panel open
   // when it came to be so closes.
   const viewing = !!t && !board.editable(t.folder_id);
+  const listed = !!t && board.shows(t.folder_id, "tree");
   if ((closing || viewing) && panel) setPanel(null);
   const attachments = useAttachments(id, refer, link, add, !viewing);
   const linkDropped = useLinkDropped();
@@ -142,9 +143,10 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         <FolderPath
           board={board}
           folder={t.folder_id}
-          onClick={viewing ? undefined : () => setPanel("folder")}
+          // Out of the folder tree, it can't be moved, nor shown in its folder (docs/design/plugins.md#插件的文件夹).
+          onClick={viewing || !listed ? undefined : () => setPanel("folder")}
           // On a phone, not while the folder is the page under the details.
-          onReveal={wide || location !== folderUrl(t.folder_id) ? () => actions.reveal(t) : undefined}
+          onReveal={listed && (wide || location !== folderUrl(t.folder_id)) ? () => actions.reveal(t) : undefined}
         />
         {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
         <PluginTaskMenu task={t.id} />

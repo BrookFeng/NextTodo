@@ -4,6 +4,8 @@ use super::{
     Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, PluginId, Remind, RemindAt, SortBy,
     SortKey, Tag, TaskId, Time, Title,
 };
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -35,18 +37,49 @@ pub struct Folder {
     pub plugin: Option<PluginFolder>,
 }
 
+impl Folder {
+    /// The plugin among whose folders its name is to be unique, "" for the user's: a plugin's folder the user
+    /// can't find in the folder tree takes none of their names (docs/design/plugins.md#插件的文件夹).
+    pub fn named_among(&self) -> &str {
+        self.plugin.as_ref().filter(|p| !p.shows(Show::Tree)).map_or("", |p| p.id.as_str())
+    }
+}
+
 /// A plugin's own folder (docs/design/plugins.md#插件的文件夹).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginFolder {
     pub id: PluginId,
     pub access: Access,
+    /// Where in the app what is in an `edit` or `view` one shows, as the plugin chose; everywhere without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub show: Option<BTreeSet<Show>>,
+}
+
+impl PluginFolder {
+    /// Whether what is in it shows in `place`: in a hidden one, nowhere.
+    pub fn shows(&self, place: Show) -> bool {
+        self.access != Access::Hidden && self.show.as_ref().is_none_or(|s| s.contains(&place))
+    }
+
+    /// Whether it stays at the root, with nothing moved in or out and no plugin's folder in it: one the user
+    /// can't change, or can't find in the folder tree.
+    pub fn fenced(&self) -> bool {
+        self.access != Access::Edit || !self.shows(Show::Tree)
+    }
 }
 
 text_enum!(
     /// What others than the plugin can do in its folder: users, agents, other plugins; nothing in a
     /// hidden one, which is as if it were not there.
     Access { Edit = "edit", View = "view", Hidden = "hidden" }
+);
+
+text_enum!(
+    /// Where in the app the tasks of a plugin's folder may show (docs/design/plugins.md#插件的文件夹): the folder
+    /// tree, search and filters; 接下来; the calendar; reminders.
+    Show { Tree = "tree", Next = "next", Calendar = "calendar", Reminders = "reminders" }
 );
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]

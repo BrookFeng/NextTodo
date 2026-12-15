@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 use crate::board::{Board, Now};
 use crate::i18n;
-use crate::model::{Date, Occurrence, Remind, RemindOn, Task, TaskId, Time};
+use crate::model::{Date, Occurrence, Remind, RemindOn, Show, Task, TaskId, Time};
 use crate::repeat::{day_number, parts};
 use crate::tr;
 
@@ -37,6 +37,12 @@ pub struct Reminder<'a> {
     pub own: bool,
 }
 
+/// Whether task `t` is reminded of: the user's, or in a plugin's view-only folder, and not in a plugin's
+/// folder that leaves it out of reminders (docs/design/plugins.md#插件的文件夹).
+fn reminded(b: &Board, t: &Task) -> bool {
+    (b.mine(t) || b.viewed(t.folder_id).is_some()) && b.shows(t.folder_id, Show::Reminders)
+}
+
 /// Every reminder there is, those past too, earliest first.
 pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone) -> Vec<Reminder<'a>> {
     let mut all: Vec<Reminder> = b.tasks().flat_map(|t| reminders_of(b, t, zone)).collect();
@@ -44,11 +50,13 @@ pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone) -> Vec<Reminder<'a>> {
     all
 }
 
-/// The user's unfinished tasks due by the end of `date`, earliest due first: what a daily digest of that
+/// The unfinished tasks reminded of due by the end of `date`, earliest due first: what a daily digest of that
 /// day lists (docs/design/dates.md#提醒), as the web app's `digests` has it.
 pub fn digest<'a>(b: &Board<'a>, date: &Date) -> Vec<&'a Task> {
-    let mut left: Vec<&Task> =
-        b.tasks().filter(|t| t.done_at.is_none() && !t.paused && b.mine(t) && t.due.as_ref().is_some_and(|d| d.date <= *date)).collect();
+    let mut left: Vec<&Task> = b
+        .tasks()
+        .filter(|t| t.done_at.is_none() && !t.paused && reminded(b, t) && t.due.as_ref().is_some_and(|d| d.date <= *date))
+        .collect();
     b.by_due(&mut left);
     left
 }
@@ -112,7 +120,7 @@ pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64)
             }
             let until = handle.and_then(|h| h.until).filter(|_| last_come.get(&t.id).is_none_or(|&last| last <= r.at));
             // Of a repeating task, one at a time of its own is of none of its times.
-            let completable = !(r.own && t.due.as_ref().is_some_and(|d| d.repeat.is_some()));
+            let completable = b.viewed(t.folder_id).is_none() && !(r.own && t.due.as_ref().is_some_and(|d| d.repeat.is_some()));
             let (title, body, note) = match telling {
                 Telling::Hidden => (tr!("有事项提醒"), String::new(), None),
                 Telling::Brief => (t.title.as_str().to_owned(), r.body, None),
@@ -399,7 +407,7 @@ struct Until<'t> {
 
 /// The reminders of `t`, one at each moment, but for those before the first date there is.
 fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminder<'a>> {
-    if t.done_at.is_some() || t.paused || !b.mine(t) {
+    if t.done_at.is_some() || t.paused || !reminded(b, t) {
         return Vec::new();
     }
     let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.at.as_ref().map(|a| &a.time), starts: false });

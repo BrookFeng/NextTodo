@@ -282,7 +282,7 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
   const ready = new Map(
     done
       .flatMap((t) => board.after(t))
-      .filter((t) => board.mine(t) && board.status(t) === "ready")
+      .filter((t) => board.mine(t) && board.status(t) === "ready" && board.shows(t.folder_id, "next"))
       .map((t) => [t.id, t]),
   );
   const unlocked = [...ready.values()];

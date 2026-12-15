@@ -2,9 +2,11 @@
 //! their packages kept while in use.
 
 use std::io::{Cursor, Write};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use crate::common::{Reply, TestApp, id};
+use crate::hooks::webhook;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -13,6 +15,7 @@ use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_server::attachments;
+use nexttodo_server::push::send_due;
 use nexttodo_server::ws;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
@@ -539,7 +542,72 @@ async fn the_history_tells_what_a_plugin_did_but_in_its_hidden_folders() {
 }
 
 #[tokio::test]
-async fn a_hidden_folder_takes_a_name_apart_from_the_users() {
+async fn a_plugin_says_where_its_folders_show_and_if_in_the_tree_when_it_makes_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let (mine, courses, class, plans) = (id(), id(), id(), id());
+    t.mutate(&s, json!([{ "op": "folder.create", "id": mine, "name": "我的" }])).await;
+    let create =
+        |id: &str, access: &str, show: Value| json!({ "op": "folder.create", "id": id, "name": id, "access": access, "show": show });
+
+    // A plugin's own only, and not a hidden one.
+    let user = json!([{ "op": "folder.create", "id": id(), "name": "课", "show": ["calendar"] }]);
+    assert_eq!(t.mutate(&s, user).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(by_plugin(&t, &s, json!([create(&id(), "hidden", json!(["calendar"]))])).await.status, StatusCode::BAD_REQUEST);
+    // Out of the folder tree, at the root alone.
+    let mut nested = create(&id(), "edit", json!(["calendar"]));
+    nested["parent_id"] = mine.as_str().into();
+    assert_eq!(by_plugin(&t, &s, json!([nested])).await.status, StatusCode::BAD_REQUEST);
+
+    let made = json!([
+        create(&courses, "edit", json!(["calendar", "reminders"])),
+        { "op": "task.create", "id": class, "title": "高数", "folder_id": courses },
+        create(&plans, "edit", Value::Null),
+    ]);
+    let r = by_plugin(&t, &s, made).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let plugin_of = async |f: &str| {
+        let snap = t.snapshot(&s).await;
+        snap["folders"].as_array().unwrap().iter().find(|g| g["id"] == f).unwrap()["plugin"].clone()
+    };
+    assert_eq!(plugin_of(&courses).await, json!({ "id": "file/pomodoro", "access": "edit", "show": ["calendar", "reminders"] }));
+    assert_eq!(plugin_of(&plans).await, json!({ "id": "file/pomodoro", "access": "edit" }));
+
+    // Nothing moves out of it or into it, and no plugin's folder goes in it.
+    let out = json!([{ "op": "task.update", "id": class, "folder_id": null }]);
+    assert_eq!(t.mutate(&s, out).await.status, StatusCode::BAD_REQUEST);
+    let into = json!([{ "op": "folder.update", "id": mine, "parent_id": courses }]);
+    assert_eq!(t.mutate(&s, into).await.status, StatusCode::BAD_REQUEST);
+    let mut inside = create(&id(), "edit", Value::Null);
+    inside["parent_id"] = courses.as_str().into();
+    assert_eq!(by_plugin(&t, &s, json!([inside])).await.status, StatusCode::BAD_REQUEST);
+
+    // In the folder tree or not, as made.
+    for (f, show) in [(&courses, json!(null)), (&courses, json!(["tree", "calendar"])), (&plans, json!(["next"]))] {
+        let r = by_plugin(&t, &s, json!([{ "op": "folder.update", "id": f, "show": show }])).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+    }
+
+    // Its plugin alone changes where else it shows.
+    let calendar = json!([{ "op": "folder.update", "id": courses, "show": ["calendar"] }]);
+    assert_eq!(t.mutate(&s, calendar.clone()).await.status, StatusCode::BAD_REQUEST);
+    let m = id();
+    let r = t.call("POST", "/mutations", Some(&s), Some(json!({ "id": m, "ops": calendar, "plugin": "file/pomodoro" }))).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(plugin_of(&courses).await, json!({ "id": "file/pomodoro", "access": "edit", "show": ["calendar"] }));
+    let log = &t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"];
+    assert_eq!((log["kind"].as_str(), log["detail"].as_str()), (Some("folder_shown"), Some("改文件夹出现的位置")), "{log}");
+    // Undone, it is where it was.
+    assert_eq!(t.mutate(&s, json!([{ "op": "undo", "mutation": m }])).await.status, StatusCode::OK);
+    assert_eq!(plugin_of(&courses).await, json!({ "id": "file/pomodoro", "access": "edit", "show": ["calendar", "reminders"] }));
+    let next = json!([{ "op": "folder.update", "id": plans, "show": ["tree", "next"] }]);
+    assert_eq!(by_plugin(&t, &s, next).await.status, StatusCode::OK);
+    assert_eq!(plugin_of(&plans).await, json!({ "id": "file/pomodoro", "access": "edit", "show": ["tree", "next"] }));
+}
+
+#[tokio::test]
+async fn a_folder_out_of_the_tree_takes_a_name_apart_from_the_users_till_its_plugin_goes() {
     let t = TestApp::new();
     let s = t.admin().await;
     installed(&t, &s).await;
@@ -548,6 +616,30 @@ async fn a_hidden_folder_takes_a_name_apart_from_the_users() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let r = by_plugin(&t, &s, json!([{ "op": "folder.create", "id": id(), "name": "书单", "access": "view" }])).await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+
+    let (courses, table) = (id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": courses, "name": "课", "access": "edit", "show": ["calendar"] },
+        { "op": "folder.create", "id": table, "name": "课表", "access": "edit", "show": ["calendar"] },
+    ]);
+    assert_eq!(by_plugin(&t, &s, made).await.status, StatusCode::OK);
+    let r = t
+        .mutate(&s, json!([{ "op": "folder.create", "id": id(), "name": "课" }, { "op": "folder.create", "id": id(), "name": "课表" }]))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let m = id();
+    let deleted = json!({ "id": m, "ops": [{ "op": "folder.delete", "id": table }], "plugin": "file/pomodoro" });
+    assert_eq!(t.call("POST", "/mutations", Some(&s), Some(deleted)).await.status, StatusCode::OK);
+    let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // One its plugin deleted comes back the same way.
+    let r = t.mutate(&s, json!([{ "op": "undo", "mutation": m }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&s).await;
+    for (f, name) in [(&courses, "课 副本"), (&table, "课表 副本")] {
+        let left = snap["folders"].as_array().unwrap().iter().find(|g| &g["id"] == f).unwrap();
+        assert_eq!((&left["name"], &left["plugin"]), (&json!(name), &Value::Null));
+    }
 }
 
 #[tokio::test]
@@ -1069,4 +1161,53 @@ async fn a_plugins_hidden_folder_is_neither_shared_nor_given_to_ai() {
     let job = json!({ "op": "ai_job.create", "id": id(), "text": "明天交报告", "local_time": "2026-12-15T09:00:00", "folder_id": hidden });
     let r = made(json!([job])).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+}
+
+#[tokio::test]
+async fn a_folder_out_of_the_tree_is_not_shared() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    installed(&t, &alice).await;
+    t.user(&alice, "bob").await;
+    let (courses, plans) = (id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": courses, "name": "课", "access": "edit", "show": ["calendar"] },
+        { "op": "folder.create", "id": plans, "name": "计划", "access": "edit" },
+    ]);
+    assert_eq!(by_plugin(&t, &alice, made).await.status, StatusCode::OK);
+    let share = |f: &str| json!([{ "op": "share.add", "folder_id": f, "username": "bob" }]);
+    assert_eq!(by_plugin(&t, &alice, share(&courses)).await.status, StatusCode::BAD_REQUEST);
+    let r = t.mutate(&alice, share(&plans)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+#[tokio::test]
+async fn a_bot_sends_nothing_of_a_folder_out_of_the_tree_in_its_scope_as_its_settings_show_none() {
+    let t = TestApp::with_mail();
+    t.state.public_only.store(false, Ordering::Relaxed);
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    assert_eq!(t.mutate(&s, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    // The clock is at 2025-11-01 20:26:40 in Shanghai.
+    let (courses, work) = (id(), id());
+    let due = json!({ "date": "2025-11-01", "time": "20:30", "reminders": [{ "before": 0 }] });
+    let made = json!([
+        { "op": "folder.create", "id": courses, "name": "课", "access": "edit", "show": ["reminders"] },
+        { "op": "task.create", "id": id(), "title": "高数", "folder_id": courses, "due": due },
+    ]);
+    assert_eq!(by_plugin(&t, &s, made).await.status, StatusCode::OK);
+    let mine = json!([
+        { "op": "folder.create", "id": work, "name": "工作" },
+        { "op": "task.create", "id": id(), "title": "交周报", "folder_id": work, "due": due },
+    ]);
+    assert_eq!(t.mutate(&s, mine).await.status, StatusCode::OK);
+    // Picked on an older device, which knows nothing of `show`.
+    let (url, bodies) = webhook(vec![200, 200]);
+    let target = json!({ "url": url, "origin": "http://192.168.1.5:7878" });
+    let on = json!({ "enabled": true, "target": target, "filter": { "folders": [courses, work] } });
+    assert_eq!(t.call("PUT", "/me/channels/webhook", Some(&s), Some(on)).await.status, StatusCode::OK);
+    t.advance(4 * 60_000);
+    send_due(&t.state).await;
+    let titles: Vec<Value> = bodies.try_iter().map(|b| b["title"].clone()).collect();
+    assert_eq!(titles, [json!("交周报")]);
 }

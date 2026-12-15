@@ -6,15 +6,16 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device,
-    DeviceId, DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText,
-    Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle, Repeat,
-    RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
+    DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person,
+    Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle, Repeat, RepeatFrom,
+    RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 
-const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access";
+const FOLDER_COLUMNS: &str =
+    "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show";
 const JOB_COLUMNS: &str =
     "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
@@ -53,7 +54,10 @@ fn folder_row(r: &Row) -> rusqlite::Result<Folder> {
         created_at: r.get(4)?,
         updated_at: r.get(5)?,
         plugin: match (r.get(10)?, r.get(11)?) {
-            (Some(id), Some(access)) => Some(PluginFolder { id, access }),
+            (Some(id), Some(access)) => {
+                let show: Option<String> = r.get(12)?;
+                Some(PluginFolder { id, access, show: show.map(|s| json(12, &s)).transpose()? })
+            }
             _ => None,
         },
     })
@@ -133,6 +137,10 @@ fn json_list<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Res
 }
 
 /// A list as JSON for a column, none when empty.
+fn json<T: serde::de::DeserializeOwned>(i: usize, s: &str) -> rusqlite::Result<T> {
+    serde_json::from_str(s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
+}
+
 fn json_column<T: serde::Serialize>(list: &[T]) -> Option<String> {
     (!list.is_empty()).then(|| serde_json::to_string(list).expect("a list serializes"))
 }
@@ -252,23 +260,28 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
 
 /// A folder and its owner.
 pub fn load_folder(c: &Connection, id: FolderId) -> rusqlite::Result<Option<(Folder, String)>> {
-    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(12)?)))
+    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(13)?)))
         .optional()
 }
+
+/// As `Folder::named_among`, and the index `folders_name` (migration 078).
+const NAMED_AMONG: &str = "CASE WHEN access = 'hidden' OR instr(show, '\"tree\"') = 0 THEN plugin ELSE '' END";
 
 /// Whether another folder next to `f` already has its name.
 pub fn folder_name_taken(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<bool> {
     c.query_row(
-        "SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4
-             AND CASE WHEN access = 'hidden' THEN plugin ELSE '' END = ?5)",
-        params![owner, f.parent_id, f.name, f.id, f.plugin.as_ref().filter(|p| p.access == Access::Hidden).map_or("", |p| p.id.as_str())],
+        &format!(
+            "SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4
+             AND {NAMED_AMONG} = ?5)"
+        ),
+        params![owner, f.parent_id, f.name, f.id, f.named_among()],
         |r| r.get(0),
     )
 }
 
 /// The names of `owner`'s folders at the root.
 pub fn root_folder_names(c: &Connection, owner: &str) -> rusqlite::Result<HashSet<(String, String)>> {
-    c.prepare("SELECT CASE WHEN access = 'hidden' THEN plugin ELSE '' END, name FROM folders WHERE owner_id = ?1 AND parent_id IS NULL")?
+    c.prepare(&format!("SELECT {NAMED_AMONG}, name FROM folders WHERE owner_id = ?1 AND parent_id IS NULL"))?
         .query_map([owner], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect()
 }
@@ -278,15 +291,21 @@ pub fn has_hidden_folders(c: &Connection, owner: &str) -> rusqlite::Result<bool>
     c.query_row("SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND access = 'hidden')", [owner], |r| r.get(0))
 }
 
-/// The plugin's view-only or hidden folder `id` is, or is in: one at the root (docs/design/plugins.md#插件的文件夹).
+/// The plugin's fenced folder `id` is, or is in: view-only, hidden, or not in the folder tree, at the root
+/// (docs/design/plugins.md#插件的文件夹).
 pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<PluginFolder>> {
     c.query_row(
-        "WITH RECURSIVE up(id, parent_id, plugin, access) AS (
-             SELECT id, parent_id, plugin, access FROM folders WHERE id = ?1
-             UNION ALL SELECT f.id, f.parent_id, f.plugin, f.access FROM folders f JOIN up ON f.id = up.parent_id)
-         SELECT plugin, access FROM up WHERE parent_id IS NULL AND access IN ('view', 'hidden')",
+        "WITH RECURSIVE up(id, parent_id, plugin, access, show) AS (
+             SELECT id, parent_id, plugin, access, show FROM folders WHERE id = ?1
+             UNION ALL SELECT f.id, f.parent_id, f.plugin, f.access, f.show FROM folders f JOIN up ON f.id = up.parent_id)
+         SELECT plugin, access, show FROM up
+         WHERE parent_id IS NULL
+           AND (access IN ('view', 'hidden') OR (access = 'edit' AND instr(show, '\"tree\"') = 0))",
         [id],
-        |r| Ok(PluginFolder { id: r.get(0)?, access: r.get(1)? }),
+        |r| {
+            let show: Option<String> = r.get(2)?;
+            Ok(PluginFolder { id: r.get(0)?, access: r.get(1)?, show: show.map(|s| json(2, &s)).transpose()? })
+        },
     )
     .optional()
 }
@@ -305,8 +324,8 @@ pub fn folder_id_taken(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
 pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<()> {
     // Its owner's, as is everything in it: one shared with others too.
     c.execute(
-        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             owner,
             f.id,
@@ -320,16 +339,22 @@ pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Resul
             f.description,
             f.sort_by,
             f.plugin.as_ref().map(|p| &p.id),
-            f.plugin.as_ref().map(|p| p.access)
+            f.plugin.as_ref().map(|p| p.access),
+            shown_in(f)
         ],
     )?;
     Ok(())
 }
 
+/// Where what is in folder `f` shows, as kept: everywhere when null.
+fn shown_in(f: &Folder) -> Option<String> {
+    f.plugin.as_ref()?.show.as_ref().map(|s| serde_json::to_string(s).expect("plain data"))
+}
+
 pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
     c.execute(
         "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8, sort_by = ?9,
-             plugin = ?10, access = ?11
+             plugin = ?10, access = ?11, show = ?12
          WHERE id = ?1",
         params![
             f.id,
@@ -342,7 +367,8 @@ pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
             f.description,
             f.sort_by,
             f.plugin.as_ref().map(|p| &p.id),
-            f.plugin.as_ref().map(|p| p.access)
+            f.plugin.as_ref().map(|p| p.access),
+            shown_in(f)
         ],
     )?;
     Ok(())
@@ -361,7 +387,7 @@ pub fn subtree_folders(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Fol
         c,
         &format!(
             "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by,
-                 f.plugin, f.access
+                 f.plugin, f.access, f.show
              FROM folders f JOIN sub ON f.id = sub.id ORDER BY sub.depth DESC"
         ),
         [id],
@@ -839,9 +865,6 @@ pub fn delete_device(c: &Connection, id: DeviceId) -> rusqlite::Result<()> {
 }
 
 fn plugin_row(r: &Row) -> rusqlite::Result<Plugin> {
-    fn json<T: serde::de::DeserializeOwned>(i: usize, s: &str) -> rusqlite::Result<T> {
-        serde_json::from_str(s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
-    }
     let (on, package, scope): (String, Option<String>, Option<String>) = (r.get(1)?, r.get(2)?, r.get(3)?);
     Ok(Plugin {
         id: r.get(0)?,
@@ -1484,7 +1507,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             c,
             &format!(
                 "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
-                     name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access
+                     name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show
                  FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
             ),
             [user],

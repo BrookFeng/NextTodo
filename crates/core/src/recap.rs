@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::board::Board;
 use crate::calendar::ending_record;
-use crate::model::{Date, FolderId, Task};
+use crate::model::{Date, FolderId, Show, Task};
 
 /// A task done over the days: `count` times, the last on `last`.
 pub struct Recapped<'a> {
@@ -25,7 +25,7 @@ pub struct Recap<'a> {
 /// day `day_of` puts the time they were done on, those repeating by the times done; not those given up.
 pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> Date, keep: impl Fn(&Task) -> bool) -> Recap<'a> {
     let within = |d: &Date| (from..=to).contains(&d);
-    let kept = |t: &Task| b.mine(t) && keep(t);
+    let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && keep(t);
     let mut days: HashMap<_, (&'a Task, Vec<Date>)> = HashMap::new();
     for r in b.completions().iter().filter(|r| !r.deleted && within(&r.done)) {
         if let Some(t) = b.task(r.task_id).filter(|t| kept(t)) {

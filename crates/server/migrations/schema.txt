@@ -1229,3 +1229,16 @@ table ai_usage:
         first_ms INTEGER,
         total_ms INTEGER NOT NULL
     ) STRICT
+-- migration 78
+index folders_name:
+    CREATE UNIQUE INDEX folders_name ON folders (owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' OR instr(show, '"tree"') = 0 THEN plugin ELSE '' END, name)
+table folders:
+    CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show)))) STRICT

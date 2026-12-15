@@ -43,10 +43,11 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
+import { copyName } from "./copy";
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { BUILT_INS, builtIn, defaultOn } from "./plugins";
+import { BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn } from "./plugins";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
@@ -377,6 +378,8 @@ class Applier {
         const parent = op.parent_id ?? null;
         const by = this.cx.plugin;
         if (op.access && !by) throw new Rejected("forbidden", tr("只有插件能有自己的文件夹"));
+        if (op.show && !op.access) throw unownedShow();
+        if (op.show && op.access === "hidden") throw hiddenShow();
         if (parent) this.folder(parent);
         const keys = [...this.d.folders.values()].filter((f) => f.parent_id === parent).map((f) => f.sort_key);
         const sort_key = op.sort_key ?? lastKey(keys);
@@ -391,7 +394,7 @@ class Applier {
           created_at: now,
           updated_at: now,
           ...(op.sort_by && { sort_by: op.sort_by }),
-          ...(op.access && by && { plugin: { id: by, access: op.access } }),
+          ...(op.access && by && { plugin: { id: by, access: op.access, ...(op.show && { show: placesIn(op.show) }) } }),
         });
         return;
       }
@@ -405,6 +408,14 @@ class Applier {
         if (op.color !== undefined) f.color = op.color;
         if (op.icon !== undefined) f.icon = op.icon;
         if (op.description !== undefined) f.description = op.description;
+        if (op.show !== undefined) {
+          if (!f.plugin || f.plugin.id !== this.cx.plugin) throw unownedShow();
+          if (op.show && f.plugin.access === "hidden") throw hiddenShow();
+          const { show: _, ...plugin } = f.plugin;
+          f.plugin = { ...plugin, ...(op.show && { show: placesIn(op.show) }) };
+          // As in mutate/ops.rs: in the folder tree or out of it as it was made.
+          if (outOfTree(f) !== outOfTree(before)) throw new Rejected("invalid", tr("插件的文件夹在不在文件夹树里显示，建好就不能改"), "show");
+        }
         this.updateFolder(before, f);
         return;
       }
@@ -919,13 +930,14 @@ class Applier {
         // plugins' folders bar nothing to.
         const unbarred = this.unbarred;
         this.unbarred = true;
-        for (const { id } of [...this.d.folders.values()].filter((f) => f.plugin?.id === op.plugin && this.ownerIn(f.id) === this.cx.me)) {
+        // By ID, as the server goes through them, to name copies alike.
+        const theirs = [...this.d.folders.values()].filter((f) => f.plugin?.id === op.plugin && this.ownerIn(f.id) === this.cx.me);
+        for (const { id } of theirs.sort((x, y) => cmp(x.id, y.id))) {
           const f = this.d.folders.get(id);
           if (f?.plugin?.access === "hidden") {
             if (!op.keep_data) this.deleteFolder(id);
           } else if (f) {
-            const { plugin: _, ...own } = f;
-            this.updateFolder(f, own);
+            this.updateFolder(f, this.disowned(f));
           }
         }
         this.unbarred = unbarred;
@@ -1105,7 +1117,7 @@ class Applier {
     return areaIn(this.d, f);
   }
 
-  /** As `Cx::area_of`: what is in folder `f`, as it is to be, is in of a plugin's view-only or hidden folders. */
+  /** As `Cx::area_of`: the plugin's fenced folder what is in folder `f`, as it is to be, is in. */
   private areaOf(f: Folder): PluginFolder | undefined {
     return f.parent_id === null ? lockedArea(f) : this.area(f.parent_id);
   }
@@ -1122,8 +1134,14 @@ class Applier {
    * user's own; but a hidden one. Someone else's, as the server knows their plugins. */
   private unclaimed(f: Folder): Folder {
     if (!f.plugin || f.plugin.access === "hidden" || this.d.plugins.get(f.plugin.id)?.package || this.ownerIn(f.parent_id) !== this.cx.me) return f;
+    return this.disowned(f);
+  }
+
+  /** As `Cx::disowned`: plugin folder `f` as the user's own, its plugin gone; one out of the folder tree, its
+   * name apart from the user's, takes one free among them. */
+  private disowned(f: Folder): Folder {
     const { plugin: _, ...own } = f;
-    return own;
+    return namedAmong(f) ? { ...own, name: copyName(f.name, (n) => this.nameTaken(own, n)) } : own;
   }
 
   /** The folders in the subtree rooted at `id`, it first, each before its subfolders. */
@@ -1264,23 +1282,24 @@ class Applier {
     }
   }
 
-  private checkName(f: Folder) {
-    for (const o of this.d.folders.values()) {
+  /** Whether another folder beside `f`, among the names it is to be unique among, is called `name`. */
+  private nameTaken(f: Folder, name: string) {
+    return [...this.d.folders.values()].some((o) => {
       // Folders others share are at the top of no tree of the user's.
       const elsewhere = this.d.shares.get(o.id)?.owner !== undefined && this.d.shares.get(o.id)!.owner !== this.cx.me;
-      // A plugin's hidden folders at the root are apart from the user's.
-      const apart = (g: Folder) => (g.plugin?.access === "hidden" ? g.plugin.id : "");
-      if (o.id !== f.id && o.parent_id === f.parent_id && o.name === f.name && !elsewhere && apart(o) === apart(f)) {
-        throw new Rejected("conflict", tr("同一层级已有名为“{{name}}”的文件夹", { name: f.name }));
-      }
-    }
+      return o.id !== f.id && o.parent_id === f.parent_id && o.name === name && !elsewhere && namedAmong(o) === namedAmong(f);
+    });
   }
 
-  /** As `Cx::placed`: a plugin's view-only or hidden folder at the root, and none in one. */
+  private checkName(f: Folder) {
+    if (this.nameTaken(f, f.name)) throw new Rejected("conflict", tr("同一层级已有名为“{{name}}”的文件夹", { name: f.name }));
+  }
+
+  /** As `Cx::placed`: a plugin's fenced folder at the root, and none in one. */
   private placed(f: Folder) {
     if (!f.plugin || f.parent_id === null) return;
-    if (lockedArea(f)) throw new Rejected("invalid", tr("插件 view、hidden 的文件夹只能在根目录"), "parent_id");
-    if (this.area(f.parent_id)) throw new Rejected("invalid", tr("插件 view、hidden 的文件夹里不能再有插件的文件夹"), "parent_id");
+    if (lockedArea(f)) throw atRoot();
+    if (this.area(f.parent_id)) throw nested();
   }
 
   private createFolder(f: Folder) {
@@ -1603,7 +1622,13 @@ class Applier {
           this.createFolder({ ...this.unclaimed(f), updated_at: now });
         } else {
           const cur = this.seenFolder(e.before.id);
-          if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]));
+          if (cur) {
+            const restored = restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]);
+            // Where it shows, which its plugin set, while it is as that left it: not one made again with its ID
+            // since, nor one whose plugin is gone; a plugin's folder made the user's stays theirs.
+            const shown = !!e.before.plugin && !!e.after.plugin && !same(e.before.plugin, e.after.plugin) && same(cur.plugin, e.after.plugin);
+            this.updateFolder(cur, shown ? { ...restored, plugin: e.before.plugin } : restored);
+          }
         }
       } else if (e.kind === "task") {
         if (!e.before) {
@@ -2026,7 +2051,7 @@ function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | 
   return same(back, now ?? []) ? now : back;
 }
 
-/** The plugin's view-only or hidden folder `f` is, or is in, as in store::plugin_area: one at the root
+/** The plugin's fenced folder `f` is, or is in, as in store::plugin_area: one at the root
  * (docs/design/plugins.md#插件的文件夹). */
 function areaIn(d: Data, f: FolderId | null): PluginFolder | undefined {
   if (f === null) return undefined;
@@ -2035,15 +2060,21 @@ function areaIn(d: Data, f: FolderId | null): PluginFolder | undefined {
   return lockedArea(root);
 }
 
-/** The plugin's, `f` being its view-only or hidden folder. */
+/** The plugin's, `f` being its fenced folder. */
 function lockedArea(f: Folder): PluginFolder | undefined {
-  return f.plugin?.access === "edit" ? undefined : f.plugin;
+  return f.plugin && fenced(f.plugin) ? f.plugin : undefined;
 }
 
-/** As `Cx::stays`: what is in a plugin's view-only or hidden folder stays in it, and nothing comes in from outside. */
+/** As `Cx::stays`: what is in a plugin's fenced folder stays in it, and nothing comes in from outside. */
 function stays(was: PluginFolder | undefined, is: PluginFolder | undefined, field: string) {
-  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 的文件夹"), field);
+  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"), field);
 }
+
+const atRoot = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹只能在根目录"), "parent_id");
+const nested = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"), "parent_id");
+/** As `ops::unowned_show`. */
+const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 show，且只有这个插件能改"), "show");
+const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"), "show");
 
 /** As `mutate::hidden`: where in `effects`, made in `d` as it is now, what went on in plugins' hidden folders is,
  * what was deleted known by what they say of it. */

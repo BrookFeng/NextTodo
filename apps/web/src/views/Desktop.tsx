@@ -143,9 +143,9 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       </Page>
     );
   } else if (listing !== undefined) {
-    // Gone meanwhile, or the plugin turned off here.
+    // Gone meanwhile, out of the folder tree, or the plugin turned off here.
     main =
-      listing && !board.folder(listing) ? (
+      listing && !board.inTree(listing) ? (
         <Redirect to="/folders" replace />
       ) : !attaching ? (
         <Redirect to={folderUrl(listing)} replace />
@@ -177,7 +177,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     main =
       settings === undefined ? <Redirect to={settingsUrl()} replace /> : <SettingsMain at={settings} onSignOut={onSignOut} />;
   } else if (at === "done") {
-    const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t));
+    const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree"));
     const actions = batch.on ? (
       <BatchTools />
     ) : (
@@ -218,7 +218,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     ) : (
       <Redirect to="/" replace />
     );
-  } else if (at !== "root" && !board.folder(at)) {
+  } else if (at !== "root" && !board.inTree(at)) {
     main = <Redirect to="/folders" replace />;
   } else {
     const f = at === "root" ? null : board.folder(at)!;

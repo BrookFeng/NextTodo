@@ -43,6 +43,7 @@ import type { Region } from "./Region.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
 import type { Role } from "./Role.js";
+import type { Show } from "./Show.js";
 import type { SortBy } from "./SortBy.js";
 import type { SortKey } from "./SortKey.js";
 import type { Tag } from "./Tag.js";
@@ -59,7 +60,11 @@ export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: 
 /**
  * Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.
  */
-access?: Access, } | { "op": "folder.update", id: FolderId, name?: Name, 
+access?: Access, 
+/**
+ * Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.
+ */
+show?: Array<Show>, } | { "op": "folder.update", id: FolderId, name?: Name, 
 /**
  * `null` moves the folder to the root.
  */
@@ -79,7 +84,11 @@ icon?: FolderIcon | null,
 /**
  * `""` clears it.
  */
-description?: Description, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
+description?: Description, 
+/**
+ * Of the plugin's own folder, by that plugin only; `null` shows it everywhere.
+ */
+show?: Array<Show> | null, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
 /**
  * Reminders by the start (docs/design/dates.md#提醒).
  */

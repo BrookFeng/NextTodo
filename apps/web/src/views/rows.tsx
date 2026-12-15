@@ -377,10 +377,12 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
   const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
+  // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
+  const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
     ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in a desktop widget, which keeps to its own view.
-    ...(path && !inWidget ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
+    ...(path && !inWidget && listed ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
   if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], days: null, move: null, picker: plugins.dialog };
   const open = t.done_at === null;
@@ -392,7 +394,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
         ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
         : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
     ...(open ? [{ row: true, icon: CalendarArrowRight, label: tr("改期"), items: dates.items }] : []),
-    { row: true, icon: FolderInput, label: tr("移动"), onSelect: move },
+    ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
@@ -410,7 +412,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
       {plugins.dialog}
     </>
   );
-  return { menu, days: open ? dates.items : null, move, picker };
+  return { menu, days: open ? dates.items : null, move: listed ? move : null, picker };
 }
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily

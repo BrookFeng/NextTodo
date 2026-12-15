@@ -25,7 +25,7 @@ import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
 import { BatchButton, useChoice, useListed } from "./batch";
-import { Chain, useChains } from "./chain";
+import { Chain, goesOn, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
@@ -34,7 +34,6 @@ import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection,
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
-import { folderGroups } from "./pickers";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
@@ -77,12 +76,11 @@ export function NextBatchButton() {
 }
 
 /** `tasks`, in their order, by folder: in the order of the folder tree, those others share with the user
- * last. */
+ * last; those of plugins' folders out of the folder tree too. */
 function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, Task[]][] {
   const of = new Map<FolderId | null, Task[]>();
   for (const t of tasks) of.set(t.folder_id, [...(of.get(t.folder_id) ?? []), t]);
-  const { mine, theirs } = folderGroups(board);
-  return [...mine, ...theirs].filter((f) => of.has(f)).map((f) => [`folder:${f ?? "root"}`, board.place(f), "", of.get(f)!]);
+  return board.everyFolder().filter((f) => of.has(f)).map((f) => [`folder:${f ?? "root"}`, board.place(f), "", of.get(f)!]);
 }
 
 /** Tasks that can be done now, grouped by when they are due, or by folder. */
@@ -152,7 +150,7 @@ export function NextBody({ now }: { now: Date }) {
             <Fold open={open}>
               <IntoGroup tasks={tasks}>
                 {tasks.map((t) => {
-                  const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && !a.paused);
+                  const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
                   const unfolded = follows && chains.open.has(t.id);
                   return (
                     <Fragment key={t.id}>
@@ -456,7 +454,8 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
   const list = useRef<HTMLDivElement>(null);
   useIntoDrag(list, ".row.task", {
     off: !sidebar || choice.on,
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(tasks[from].folder_id) && board.editable(folder),
+    // Not out of a plugin's folder out of the folder tree, which keeps what is in it.
+    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(tasks[from].folder_id) && board.shows(tasks[from].folder_id, "tree") && board.editable(folder),
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (
@@ -471,7 +470,7 @@ export function DoneBody({ now }: { now: Date }) {
   const { selected } = useSelection();
   const actions = useTaskActions();
   const days = new Map<string, Task[]>();
-  const done = board.snapshot.tasks.filter((t) => t.done_at !== null && board.mine(t)).sort((a, b) => b.done_at! - a.done_at!);
+  const done = board.snapshot.tasks.filter((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree")).sort((a, b) => b.done_at! - a.done_at!);
   useListed(done);
   for (const t of done) {
     const day = upperFirst(formatDay(t.done_at!, now));
@@ -497,7 +496,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const attachment = useOpenAttachment();
   const q = searching(query);
   const hits = board
-    .sort(board.snapshot.tasks.filter((t) => finds(q, t, board.attachments(t.id))))
+    .sort(board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree") && finds(q, t, board.attachments(t.id))))
     .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
   if (!hits.length) return <p className="empty">{tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}</p>;
   return (

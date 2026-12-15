@@ -80,7 +80,7 @@ export function PanelPageIcon({ path }: { path: string }) {
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return <Icon of={p.icon} size={18} />;
   const folder = folderPage(path);
-  return <FolderGlyph board={board} id={folder && board.folder(folder) ? folder : null} />;
+  return <FolderGlyph board={board} id={folder && board.inTree(folder) ? folder : null} />;
 }
 
 export function PanelPageName({ path }: { path: string }) {
@@ -89,7 +89,7 @@ export function PanelPageName({ path }: { path: string }) {
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return p.name;
   const folder = folderPage(path);
-  return path === "/folders" || (folder && board.folder(folder)) ? <FolderName board={board} id={folder} /> : PAGES[0].name;
+  return path === "/folders" || (folder && board.inTree(folder)) ? <FolderName board={board} id={folder} /> : PAGES[0].name;
 }
 
 export function Panel() {
@@ -104,7 +104,7 @@ export function Panel() {
   const added = addedAt(location);
   const under = localStorage.getItem(PAGE) ?? "/";
   const gone = folderPage(under);
-  const path = useAvailable()(added === undefined ? location : gone && !board.folder(gone) ? "/" : under);
+  const path = useAvailable()(added === undefined ? location : gone && !board.inTree(gone) ? "/" : under);
   const page = PAGES.find((p) => p.path === path);
   const folder = folderPage(path);
   const next = path === "/";
@@ -140,7 +140,7 @@ export function Panel() {
   );
   if (elsewhere) return null;
   if (added === undefined && path !== location) return <Redirect to={path} replace />;
-  if (folder && !board.folder(folder)) return <Redirect to="/" replace />;
+  if (folder && !board.inTree(folder)) return <Redirect to="/" replace />;
   const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : path;
   return (
     <>

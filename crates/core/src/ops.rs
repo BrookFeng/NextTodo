@@ -1,5 +1,7 @@
 //! Mutations: what clients submit to change data. See `docs/api.md`.
 
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -9,7 +11,7 @@ use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
     DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
     JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId,
-    PluginThemeId, Remind, RemindAt, Role, RunId, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
+    PluginThemeId, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
     WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
@@ -101,6 +103,10 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         access: Option<Access>,
+        /// Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        show: Option<BTreeSet<Show>>,
     },
     #[serde(rename = "folder.update")]
     FolderUpdate {
@@ -135,6 +141,11 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         description: Option<Description>,
+        /// Of the plugin's own folder, by that plugin only; `null` shows it everywhere.
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        show: Option<Option<BTreeSet<Show>>>,
     },
     #[serde(rename = "folder.delete")]
     FolderDelete { id: FolderId },

@@ -169,9 +169,9 @@ export function TaskPicker({
   // `move`: the last step, into a subfolder or up, whose way the folder's page slides in.
   const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back" }>({ folder: link?.task.folder_id ?? null });
   const top = link ? (board.sharedRoot(link.task.folder_id) ?? null) : null;
-  // Deleted meanwhile, on another device say, or out of the task's shared folder, the task moved: from
-  // the top.
-  const at = board.hasFolder(nav.folder) && (!link || (board.sharedRoot(nav.folder) ?? null) === top) ? nav.folder : top;
+  // Deleted meanwhile, on another device say, out of the task's shared folder, the task moved, or out of the
+  // folder tree, as a plugin's the task is in may be: from the top.
+  const at = board.inTree(nav.folder) && (!link || (board.sharedRoot(nav.folder) ?? null) === top) ? nav.folder : top;
   const go = (folder: FolderId | null, move: "forth" | "back") => setNav({ folder, move });
   const field = useRef<HTMLLabelElement>(null);
   const color = useTaskColor();
@@ -182,7 +182,7 @@ export function TaskPicker({
     field.current!.parentElement!.scrollTo(0, 0);
   }, [at, searching]);
   const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
-  const choice = (t: Task) => (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
+  const choice = (t: Task) => board.shows(t.folder_id, "tree") && (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
   const choices = board.snapshot.tasks.filter(choice);
   const row = (t: Task, path: boolean) => {
     const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));

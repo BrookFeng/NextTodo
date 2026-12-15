@@ -513,7 +513,7 @@ const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, star
  * the month that has a colour. */
 function nativeColors(board: Board, look: NativeLook) {
   const prefs = prefsOf(board);
-  const folders = !taskColorsOn() ? [] : board.folderTree().flatMap((f) => {
+  const folders = !taskColorsOn() ? [] : board.everyFolder().flatMap((f) => {
     const hex = folderColor(board, f);
     return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
   });
@@ -546,10 +546,16 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
 }
 
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
- * (the root is all of them), and where each is. */
+ * (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
+ * calendars (docs/design/plugins.md#插件的文件夹), and where each is. */
 const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
   board.snapshot.tasks.flatMap((t) =>
-    t.done_at === null && !t.paused && t.due && board.mine(t) && folders.some((f) => board.inSubtree(t.folder_id, f))
+    t.done_at === null &&
+    !t.paused &&
+    t.due &&
+    (board.mine(t) || board.viewed(t.folder_id)) &&
+    board.shows(t.folder_id, "calendar") &&
+    folders.some((f) => board.inTree(f) && board.inSubtree(t.folder_id, f))
       ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );

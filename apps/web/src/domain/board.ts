@@ -9,7 +9,9 @@ import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginFolder } from "../api/types/PluginFolder";
 import type { PluginId } from "../api/types/PluginId";
+import type { Show } from "../api/types/Show";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Share } from "../api/types/Share";
 import type { SortBy } from "../api/types/SortBy";
@@ -118,6 +120,8 @@ export class Board {
   private readonly shared = new Map<FolderId, Share>();
   /** The plugin each folder in a plugin's view-only folder is that of, that folder itself too. */
   private readonly viewedBy = new Map<FolderId, PluginId>();
+  /** As `Board::places`: where what is in each folder in a plugin's folder shows, as all those it is in let it. */
+  private readonly places = new Map<FolderId, Show[]>();
   /** The folders others share with the user, by who shares them and name. */
   private readonly foreign: Folder[] = [];
   private readonly prerequisites = new Map<TaskId, TaskId[]>();
@@ -151,18 +155,21 @@ export class Board {
     for (const list of this.children.values()) list.sort((a, b) => cmp(a.sort_key, b.sort_key) || cmp(a.id, b.id));
     const username = (f: Folder) => this.username(shares.get(f.id)!.owner);
     this.foreign.sort((a, b) => cmp(username(a), username(b)) || cmp(a.name, b.name) || cmp(a.id, b.id));
-    type Walk = [FolderId | null, Share | undefined, PluginId | undefined];
-    const stack: Walk[] = [...this.foreign].reverse().map((f) => [f.id, undefined, undefined]);
-    stack.push([null, undefined, undefined]);
+    type Walk = [FolderId | null, Share | undefined, PluginFolder | undefined, Show[] | undefined];
+    const stack: Walk[] = [...this.foreign].reverse().map((f) => [f.id, undefined, undefined, undefined]);
+    stack.push([null, undefined, undefined, undefined]);
     while (stack.length) {
-      const [f, outer, around] = stack.pop()!;
+      const [f, outer, around, shownAround] = stack.pop()!;
       this.rank.set(f, this.rank.size);
       const within = (f ? shares.get(f) : undefined) ?? outer;
-      const plugin = f ? this.folders.get(f)!.plugin : undefined;
-      const by = plugin ? (plugin.access === "view" ? plugin.id : undefined) : around;
+      const own = f ? this.folders.get(f)!.plugin : undefined;
+      const plugin = own ?? around;
+      const places = own && (own.access === "hidden" ? [] : own.show);
+      const shown = places && shownAround ? shownAround.filter((p) => places.includes(p)) : (places ?? shownAround);
       if (f && within) this.shared.set(f, within);
-      if (f && by) this.viewedBy.set(f, by);
-      stack.push(...this.subfolders(f).map((c): Walk => [c.id, within, by]).reverse());
+      if (f && plugin?.access === "view") this.viewedBy.set(f, plugin.id);
+      if (f && shown) this.places.set(f, shown);
+      stack.push(...(this.children.get(f) ?? []).map((c): Walk => [c.id, within, plugin, shown]).reverse());
     }
     for (const t of snapshot.tasks) {
       this.tasks.set(t.id, t);
@@ -194,10 +201,10 @@ export class Board {
   }
 
   /** The attachments of the tasks in folder `f` and the folders in it, done and given up too, every one
-   * seen for the root; the latest added first (docs/ui/attachments.md#附件页). */
+   * seen for the root but those out of the folder tree; the latest added first (docs/ui/attachments.md#附件页). */
   attachmentsIn(f: FolderId | null): { attachment: Attachment; task: Task }[] {
     return this.snapshot.tasks
-      .filter((task) => this.inSubtree(task.folder_id, f))
+      .filter((task) => this.inSubtree(task.folder_id, f) && this.shows(task.folder_id, "tree"))
       .flatMap((task) => this.attachments(task.id).map((attachment) => ({ attachment, task })))
       .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
   }
@@ -291,6 +298,13 @@ export class Board {
     return f ? this.viewedBy.get(f) : undefined;
   }
 
+  /** As `Board::shows`: whether what is in folder `f` shows in `place`, anywhere but in a plugin's folder that
+   * leaves it out (docs/design/plugins.md#插件的文件夹). */
+  shows(f: FolderId | null, place: Show): boolean {
+    const p = f ? this.places.get(f) : undefined;
+    return !p || p.includes(place);
+  }
+
   /** Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
    * nobody. */
   mine(t: Task): boolean {
@@ -298,12 +312,13 @@ export class Board {
   }
 
   /** Whether it is on the user's calendars: theirs to do, in a shared folder whose others' tasks they
-   * have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder. The prefs are
-   * not known yet from a server that has none. */
+   * have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder; not in a plugin's
+   * folder that leaves it off them. The prefs are not known yet from a server that has none. */
   onCalendar(t: Task): boolean {
     const share = this.share(t.folder_id);
     return (
-      this.mine(t) || (share !== undefined && !this.snapshot.prefs?.calendar_only_mine?.includes(share.folder_id)) || this.viewed(t.folder_id) !== undefined
+      (this.mine(t) || (share !== undefined && !this.snapshot.prefs?.calendar_only_mine?.includes(share.folder_id)) || this.viewed(t.folder_id) !== undefined) &&
+      this.shows(t.folder_id, "calendar")
     );
   }
 
@@ -332,13 +347,13 @@ export class Board {
     return this.linked(this.dependents, t);
   }
 
-  /** The tasks after `t` still open and theirs, not past one ended: those giving it up can give up
-   * with it (docs/design.md#放弃); without `paused`, not past a paused one either, which waits for nothing. */
-  openAfter(t: Task, paused = true): Task[] {
+  /** The tasks after `t` still open and theirs, not past one ended, nor one `through` stops at: those giving
+   * it up can give up with it (docs/design.md#放弃). */
+  openAfter(t: Task, through: (a: Task) => boolean = () => true): Task[] {
     const found = new Map<TaskId, Task>();
     const todo = this.after(t);
     for (let a = todo.pop(); a; a = todo.pop()) {
-      if (a.done_at === null && (paused || !a.paused) && a.id !== t.id && !found.has(a.id)) {
+      if (a.done_at === null && through(a) && a.id !== t.id && !found.has(a.id)) {
         found.set(a.id, a);
         todo.push(...this.after(a));
       }
@@ -379,14 +394,14 @@ export class Board {
     return t.start !== null && before(this.now, t.start, t.start_time);
   }
 
-  /** When the first open task on the user's calendars still to start does, or a repeating task holds up the
+  /** When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
    * open tasks after it again, which may change what is ready and the deadlines those before it are
    * to make (`dueBy`): the date, and the time if it has one. Shown with what is ready, so that what
    * shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at === null && !t.paused && this.onCalendar(t) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (t.done_at === null && !t.paused && (this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
@@ -503,8 +518,9 @@ export class Board {
     return undefined;
   }
 
+  /** Those in the folder tree: not the plugins' folders kept out of it (docs/design/plugins.md#插件的文件夹). */
   subfolders(f: FolderId | null): Folder[] {
-    return this.children.get(f) ?? [];
+    return (this.children.get(f) ?? []).filter((c) => this.shows(c.id, "tree"));
   }
 
   /** Whether there is a folder `f`: the root always, others until they are deleted. */
@@ -512,14 +528,27 @@ export class Board {
     return f === null || this.folders.has(f);
   }
 
+  /** As `Board::in_tree`: whether folder `f`, as kept in a setting, a filter or a page's address, is still one
+   * to pick and open: there, and in the folder tree, which a plugin's folder out of it, from an older device
+   * or an older backup, is not. */
+  inTree(f: FolderId | null): boolean {
+    return this.hasFolder(f) && this.shows(f, "tree");
+  }
+
   /** The folder `f` is in. */
   parent(f: FolderId): FolderId | null {
     return this.folders.get(f)!.parent_id;
   }
 
-  /** Every folder, root first, each followed by its subfolders. */
-  folderTree(): (FolderId | null)[] {
+  /** Every folder, those out of the folder tree too, root first, each followed by its subfolders, then those
+   * others share with the user. */
+  everyFolder(): (FolderId | null)[] {
     return [...this.rank.keys()].sort((a, b) => this.rank.get(a)! - this.rank.get(b)!);
+  }
+
+  /** Every folder in the folder tree, as `everyFolder` orders them. */
+  folderTree(): (FolderId | null)[] {
+    return this.everyFolder().filter((f) => this.shows(f, "tree"));
   }
 
   /** How deep a folder is: 0 for the root. */
@@ -645,11 +674,12 @@ export class Board {
       .sort((a, b) => b.done_at! - a.done_at! || cmp(a.id, b.id));
   }
 
-  /** Ready tasks of the user's, as `byDue` sorts them, but by the deadline each is to make: that of a
-   * task after it, should it be due first (`dueBy`). */
+  /** Ready tasks of the user's but those in a plugin's folder that leaves them out of 接下来, as `byDue`
+   * sorts them, but by the deadline each is to make: that of a task after it, should it be due first
+   * (`dueBy`). */
   next(): Task[] {
     return this.byDue(
-      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === "ready"),
+      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === "ready" && this.shows(t.folder_id, "next")),
       (t) => this.dueBy().get(t.id) ?? t,
     );
   }

@@ -85,10 +85,14 @@ export function firstWords(description: string): string | undefined {
   return undefined;
 }
 
-/** The reminders of an unfinished task of the user's (docs/design/sharing.md), one at each moment,
+/** Whether `t` is reminded of: the user's (docs/design/sharing.md), or in a plugin's view-only folder, and not
+ * in a plugin's folder that leaves it out of reminders (docs/design/plugins.md#插件的文件夹). */
+const reminded = (board: Board, t: Task) => (board.mine(t) || !!board.viewed(t.folder_id)) && board.shows(t.folder_id, "reminders");
+
+/** The reminders of an unfinished task reminded of, one at each moment,
  * saying as much as `telling` says. */
 function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
-  if (t.done_at !== null || t.paused || !board.mine(t)) return [];
+  if (t.done_at !== null || t.paused || !reminded(board, t)) return [];
   const due = t.due;
   const start = startOf(t);
   const until = (d: Due, starts: boolean) => (at: Date) => {
@@ -111,11 +115,12 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   const done = due?.repeat && board.completionsOf(t);
   const times = done ? tr("已完成 {{count}} 次", { count: done.count }) : "";
   const note = telling === "described" ? noteOf(t.description) : undefined;
+  const viewed = board.viewed(t.folder_id);
   return [...moments].map(([ms, { says: when, own }]) => {
     const at = new Date(ms);
     const says =
       telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [upperFirst(when(at)), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
-    const completable = !(own && due?.repeat);
+    const completable = !viewed && !(own && due?.repeat);
     return { at, occurrence: completable ? occurrence(t) : undefined, completable, task: t, ...says };
   });
 }
@@ -184,11 +189,11 @@ export interface DailyDigest {
 const DIGEST_DAYS = 7;
 
 /** The digests at `time` of each day from yesterday, whose an alarm held back may not have shown yet,
- * to `DIGEST_DAYS` from today: of the user's open tasks due by that day, earliest first; none on a
+ * to `DIGEST_DAYS` from today: of the open tasks reminded of due by that day, earliest first; none on a
  * day with none. */
 export function digests(board: Board, time: string): DailyDigest[] {
   const open = board
-    .byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && board.mine(t)))
+    .byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && reminded(board, t)))
     .flatMap((t) => (t.due ? [{ task: t.id, occurrence: occurrence(t), title: t.title, date: t.due.date }] : []));
   const today = day(board.now.today);
   const [h, m] = time.split(":").map(Number);

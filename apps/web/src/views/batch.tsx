@@ -352,7 +352,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     actions: [
       allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: open.every((t) => t.paused), run: complete },
       { icon: CalendarArrowRight, label: tr("改期"), disabled: open.length === 0, items: days.items },
-      { icon: FolderInput, label: tr("移动到"), disabled: none, run: () => setMoving(true) },
+      // Not out of a plugin's folder out of the folder tree, which keeps what is in it.
+      { icon: FolderInput, label: tr("移动到"), disabled: none || chosen.some((t) => !board().shows(t.folder_id, "tree")), run: () => setMoving(true) },
       deleting,
       {
         icon: Ellipsis,

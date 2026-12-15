@@ -72,11 +72,11 @@ const stored = (page: FilterPage, user: string, label = widgetLabel): Kept => [
 /** The plugins here whose badges the lists can be filtered by. */
 export const badgeFilters = (board: Board, paused: Paused) => pluginsHere(board, paused).filter((p) => p.package!.manifest.badges?.filter);
 
-/** The filter as kept, without the folders deleted or no longer shared with the user, all of them when
- * none is left; tags no task has any more stay (docs/design/tags.md#筛选), and so do badges, but not those
- * of a plugin not filtering by them here, as while it is off or loading plugins is `paused`. */
+/** The filter as kept, without the folders deleted, no longer shared with the user or out of the folder
+ * tree, all of them when none is left; tags no task has any more stay (docs/design/tags.md#筛选), and so do
+ * badges, but not those of a plugin not filtering by them here, as while it is off or loading plugins is `paused`. */
 function live(board: Board, { folders, tags, badges }: NextFilter, paused: Paused): NextFilter {
-  const kept = folders.filter((f) => board.hasFolder(f));
+  const kept = folders.filter((f) => board.inTree(f));
   const by = badgeFilters(board, paused);
   // Each text once, as an agent may give one twice.
   const picked = Object.entries(badges ?? {})

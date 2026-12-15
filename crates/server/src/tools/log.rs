@@ -1,11 +1,11 @@
 //! How changes read, one line each: in the change log, and as what a tool did.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Task, TaskId,
+    AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
 };
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
@@ -198,6 +198,7 @@ enum Kind {
     FolderSortBy,
     FolderStyled,
     FolderDescribed,
+    FolderShown,
     FolderDeleted,
     TaskCreated,
     TaskDone,
@@ -241,6 +242,7 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式", context = "log"),
             Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
             Kind::FolderDescribed => tr!("修改文件夹的描述", context = "log"),
+            Kind::FolderShown => tr!("改文件夹出现的位置", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
             Kind::TaskCreated => tr!("添加", context = "log"),
             Kind::TaskDone => tr!("完成", context = "log"),
@@ -282,6 +284,7 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式 {{count}} 个文件夹", count = count),
             Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
             Kind::FolderDescribed => tr!("修改 {{count}} 个文件夹的描述", count = count),
+            Kind::FolderShown => tr!("改 {{count}} 个文件夹出现的位置", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
             Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
             Kind::TaskDone => tr!("完成 {{count}} 项", count = count),
@@ -331,6 +334,7 @@ impl Kind {
             | Kind::FolderSortBy
             | Kind::FolderStyled
             | Kind::FolderDescribed
+            | Kind::FolderShown
             | Kind::TaskDone
             | Kind::TaskDropped
             | Kind::TaskReopened
@@ -361,6 +365,7 @@ impl Kind {
             Kind::FolderSortBy => "folder_sort_by",
             Kind::FolderStyled => "folder_styled",
             Kind::FolderDescribed => "folder_described",
+            Kind::FolderShown => "folder_shown",
             Kind::FolderDeleted => "folder_deleted",
             Kind::TaskCreated => "task_created",
             Kind::TaskDone => "task_done",
@@ -479,6 +484,12 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             if before.description != after.description {
                 found.push((Kind::FolderDescribed, old.clone(), json!({ "folder": old })));
+            }
+            // As its plugin chose; not as one removed leaves it, an ordinary folder.
+            if let (Some(b), Some(a)) = (&before.plugin, &after.plugin)
+                && b.show != a.show
+            {
+                found.push((Kind::FolderShown, old.clone(), json!({ "folder": old, "show": a.show })));
             }
             if before.color != after.color || before.icon != after.icon {
                 let mut data = json!({ "folder": old });
@@ -945,6 +956,7 @@ pub enum ChangedField {
     Color,
     Icon,
     SortBy,
+    Show,
     Holder,
 }
 
@@ -970,6 +982,7 @@ impl ChangedField {
             ChangedField::Color => tr!("颜色", context = "log"),
             ChangedField::Icon => tr!("图标", context = "log"),
             ChangedField::SortBy => tr!("排序方式", context = "log"),
+            ChangedField::Show => tr!("出现在", context = "log"),
             ChangedField::Holder => tr!("所属", context = "log"),
         }
     }
@@ -1142,5 +1155,21 @@ fn folder_values(f: &Folder, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Icon, f.icon.map(|i| i.as_str().to_owned())),
         (ChangedField::SortBy, f.sort_by.map(|by| sort_by(Some(by)))),
         (ChangedField::Description, (!f.description.as_str().is_empty()).then(|| f.description.as_str().to_owned())),
+        (ChangedField::Show, f.plugin.as_ref().map(|p| places(p.show.as_ref()))),
     ]
+}
+
+/// Where what is in a plugin's folder shows, as its `show` has it (docs/design/plugins.md#插件的文件夹).
+fn places(show: Option<&BTreeSet<Show>>) -> String {
+    let Some(show) = show else { return tr!("各处", context = "log") };
+    if show.is_empty() {
+        return tr!("无", context = "log");
+    }
+    let name = |p: &Show| match p {
+        Show::Tree => tr!("文件夹树"),
+        Show::Next => tr!("接下来", context = "log"),
+        Show::Calendar => tr!("日历"),
+        Show::Reminders => tr!("提醒", context = "log"),
+    };
+    show.iter().map(name).collect::<Vec<_>>().join(&tr!("、"))
 }

@@ -269,13 +269,23 @@ export async function addHabit(title: string) {
   | `hidden` | Not shown | Nothing | Habits and check-ins |
 
 - Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`.
-- NextTodo treats a `hidden` folder as if it weren't there: it is not in the folder list, Next, the calendar, search, widgets, the daily digest, reminders, the app icon's number or history, agents' tools don't see it, and other plugins can't read it even with `read`. It can't be shared, nor take what AI makes. To remind the user, the plugin uses `nt.notify` itself.
+- With `show`, an `edit` or `view` folder chooses where in NextTodo its tasks appear (since 1.2); everywhere without it:
+
+  | In `show` | Appears in |
+  |---|---|
+  | `tree` | The folder tree and folder pages, the attachments page, search, Completed and recaps, the folders in folder pickers and filters, `@` in quick add; agents' `tree`, `ls` and `search` |
+  | `next` | Next, the Next widget and tray panel, the app icon's number; agents' `next` |
+  | `calendar` | The calendar and calendar widget, calendar subscriptions, writing to the system calendar; agents' `agenda` |
+  | `reminders` | Reminders and the daily digest, emails and pushes |
+
+  `folder.create` and `folder.update` both take it, only the plugin itself can change it, and `null` sets it back to everywhere; whether it has `tree` is set when the folder is made, for good. A timetable plugin, say, makes its classes as tasks in a `view` folder with `show: ["calendar", "reminders"]`: they are on the calendar and remind the user on all their devices, and are not in the folder tree or Next. The user can't complete a task in a `view` folder: with `next` or without, it is not in Next, and its reminders have no Complete. Opening such a task shows its details as usual; to show more there, use a `detail` panel. A folder whose `show` lacks `tree` has no folder page, and `nt.ui.open` can't open it.
+- NextTodo treats a `hidden` folder as if it weren't there: it is not in the folder list, Next, the calendar, search, widgets, the daily digest, reminders, the app icon's number or history, agents' tools don't see it, and other plugins can't read it even with `read`. It can't be shared, nor take what AI makes. To remind the user, make another folder whose `show` has `reminders` for the tasks to remind of, or use `nt.notify`, which sounds on this device only.
 - Tasks in a `hidden` folder are wholly the plugin's, their description too: what the core has no field for (how many times a week for a habit, say) can go in it, made, synced and imported along with the task, and kept as it is when the plugin is rolled back. Put no IDs of other tasks or folders in it: an import gives them new IDs, and those in a description stay as they were.
-- `view` and `hidden` folders are made at the top level only, can't be moved, and hold no other plugin folders; what is in them can't move out, nor anything from outside move in, only between the plugin's folders of the same `access`. To change `access`, make a new folder and make the tasks again in it, with new IDs. The user can move an `edit` folder elsewhere, and it is still the plugin's.
-- Folders side by side can't share a name, and `nt.apply` fails with `conflict` if they would: an `edit` or `view` folder is compared with the user's top-level folders, a `hidden` one only with the plugin's other `hidden` folders.
+- `view` and `hidden` folders, and those whose `show` lacks `tree`, are made at the top level only, can't be moved, and hold no other plugin folders; what is in them can't move out, nor anything from outside move in, only between the plugin's folders of the same `access` and `show`. A folder without `tree` can't be shared, as a `hidden` one can't. To change `access`, or whether it has `tree`, make a new folder and make the tasks again in it, with new IDs. The user can move an `edit` folder elsewhere, and it is still the plugin's.
+- Folders side by side can't share a name, and `nt.apply` fails with `conflict` if they would: an `edit` or `view` folder is compared with the user's top-level folders, a `hidden` one or one whose `show` lacks `tree` only with the plugin's other such folders.
 - Dependencies don't cross into `hidden`: a task in a `hidden` folder links only with tasks in the plugin's `hidden` folders.
 - When the user undoes a plugin's changes, `access` holds: those in `view` can't be undone, and those in `hidden` aren't in history.
-- Removing the plugin deletes its `hidden` folders with its data (kept if the user chose to keep the data, to go on with when it is installed again); `edit` and `view` folders stay, as ordinary folders.
+- Removing the plugin deletes its `hidden` folders with its data (kept if the user chose to keep the data, to go on with when it is installed again); `edit` and `view` folders stay, as ordinary folders, one whose `show` lacked `tree` renamed to “name copy” should the user have one of its name.
 - The data is still the user's: backups, exports and the API include the plugin's folders.
 
 ## For agents

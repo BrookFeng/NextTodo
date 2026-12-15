@@ -157,7 +157,7 @@ function SendKeys() {
   );
 }
 
-/** What a fixed folder for quick add shows as once deleted or no longer shared. */
+/** What a fixed folder for quick add shows as once deleted, no longer shared or out of the folder tree. */
 const GONE = tr("已不在");
 
 /** Which folder quick add puts a task in, outside a folder (docs/ui.md#其他). Fixing one picks it
@@ -167,7 +167,7 @@ function AddTo() {
   const fixed = fixedAddTo(board);
   const shown = { next: useAddTo(board, "next"), calendar: useAddTo(board, "calendar") };
   const [picking, setPicking] = useState(false);
-  const gone = fixed !== undefined && !board.hasFolder(fixed);
+  const gone = fixed !== undefined && !board.inTree(fixed);
   const setPrefs = useSetPrefs();
   const fix = (f: FolderId | null) => {
     unpickAddTo(board.me);

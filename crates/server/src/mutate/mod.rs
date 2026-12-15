@@ -399,7 +399,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             f = cx.unclaimed(f, user)?;
         }
         if f.parent_id.is_none() {
-            let names = f.plugin.as_ref().filter(|p| p.access == Access::Hidden).map_or_else(String::new, |p| p.id.as_str().to_owned());
+            let names = f.named_among().to_owned();
             f.name =
                 Name::try_from(copy_name(f.name.as_str(), |n| roots.contains(&(names.clone(), n.to_owned())))).expect("cut short to fit");
             roots.insert((names, f.name.as_str().to_owned()));

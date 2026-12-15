@@ -245,8 +245,8 @@ function CalendarFolders() {
     setFolders(to);
     setCalendarFolders(user.id, to).catch((e) => snack(forUser(tr("更新系统日历"), e)));
   };
-  // Without those gone, deleted or no longer shared with the user.
-  const live = folders.filter((f) => board.hasFolder(f));
+  // Without those gone, deleted, no longer shared with the user or out of the folder tree.
+  const live = folders.filter((f) => board.inTree(f));
   const names = live.includes(null) ? tr("全部") : live.map((f) => board.folderName(f)).join(tr("、")) || tr("未选");
   return (
     <>

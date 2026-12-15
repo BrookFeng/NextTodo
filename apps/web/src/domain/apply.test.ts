@@ -561,6 +561,50 @@ test("AI's results don't go in a plugin's hidden folder", () => {
   expect(() => apply(d, [{ op: "ai_job.retry", id: id(3), folder_id: id(1) }], habits)).toThrow("AI 整理不能用在插件隐藏的文件夹里");
 });
 
+test("a plugin's folder out of the folder tree stays at the root, fenced, and out of the tree", () => {
+  const d = empty();
+  const courses = { ...cx, plugin: "file/courses" };
+  apply(d, [{ op: "folder.create", id: id(1), name: "课", access: "edit", show: ["reminders", "calendar"] }, { op: "task.create", id: id(2), title: "高数", folder_id: id(1) }], courses);
+  expect(d.folders.get(id(1))!.plugin).toEqual({ id: "file/courses", access: "edit", show: ["calendar", "reminders"] });
+  expect(() => apply(d, [{ op: "task.update", id: id(2), folder_id: null }], cx)).toThrow("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹");
+  expect(() => apply(d, [{ op: "folder.update", id: id(1), show: null }], courses)).toThrow("插件的文件夹在不在文件夹树里显示，建好就不能改");
+  expect(() => apply(d, [{ op: "folder.update", id: id(1), show: ["tree", "calendar"] }], courses)).toThrow("插件的文件夹在不在文件夹树里显示，建好就不能改");
+
+  // Its plugin alone changes where else it shows.
+  expect(() => apply(d, [{ op: "folder.update", id: id(1), show: ["calendar"] }], cx)).toThrow("只有插件自己的文件夹能设置 show，且只有这个插件能改");
+  log.set(id(20), apply(d, [{ op: "folder.update", id: id(1), show: ["calendar"] }], courses));
+  expect(d.folders.get(id(1))!.plugin).toEqual({ id: "file/courses", access: "edit", show: ["calendar"] });
+  // Undone, it is where it was.
+  run(d, 21, [{ op: "undo", mutation: id(20) }]);
+  expect(d.folders.get(id(1))!.plugin).toEqual({ id: "file/courses", access: "edit", show: ["calendar", "reminders"] });
+});
+
+test("a plugin's folder out of the folder tree takes none of the user's names, till its plugin goes", () => {
+  const d = empty();
+  const courses = { ...cx, plugin: "file/courses" };
+  apply(d, [{ op: "folder.create", id: id(1), name: "课", access: "edit", show: ["calendar"] }, { op: "folder.create", id: id(3), name: "课表", access: "edit", show: ["calendar"] }], courses);
+  apply(d, [{ op: "folder.create", id: id(2), name: "课" }, { op: "folder.create", id: id(4), name: "课表" }], cx);
+  log.set(id(40), apply(d, [{ op: "folder.delete", id: id(3) }], courses));
+  apply(d, [{ op: "plugin.remove", plugin: "file/courses" }], cx);
+  // One its plugin deleted comes back the same way.
+  run(d, 41, [{ op: "undo", mutation: id(40) }]);
+  for (const [f, name] of [[id(1), "课 副本"], [id(3), "课表 副本"]]) {
+    expect(d.folders.get(f)!.name).toBe(name);
+    expect(d.folders.get(f)).not.toHaveProperty("plugin");
+  }
+});
+
+test("undoing where a plugin's folder showed leaves one made again with its ID as it is", () => {
+  const d = empty();
+  const courses = { ...cx, plugin: "file/courses" };
+  apply(d, [{ op: "folder.create", id: id(1), name: "课", access: "view", show: ["calendar"] }], courses);
+  log.set(id(30), apply(d, [{ op: "folder.update", id: id(1), show: ["calendar", "reminders"] }], courses));
+  apply(d, [{ op: "folder.delete", id: id(1) }], courses);
+  apply(d, [{ op: "folder.create", id: id(1), name: "课", access: "edit" }], courses);
+  run(d, 31, [{ op: "undo", mutation: id(30) }]);
+  expect(d.folders.get(id(1))!.plugin).toEqual({ id: "file/courses", access: "edit" });
+});
+
 test("AI jobs: only a failed one is retried, they go with their folder, and one being organized comes back failed", () => {
   const d = empty();
   const job = (state: "waiting" | "running" | "failed") => ({ ...d.jobs.get(id(2))!, state, error: state === "failed" ? "接口超时" : null });

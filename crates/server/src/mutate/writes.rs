@@ -6,13 +6,14 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId,
-    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginFolder,
-    PluginId, PluginMark, ReminderHandle, Role, Share, SortKey, Task, TaskId,
+    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginFolder,
+    PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
 use crate::store;
+use crate::tools::write::copy_name;
 
 use super::check::{check_task, due_after};
 use super::{Cx, Side, Space};
@@ -33,7 +34,7 @@ impl Cx<'_> {
         Ok(root)
     }
 
-    /// The plugin's view-only or hidden folder `id` is, or is in: one at the root.
+    /// The plugin's fenced folder `id` is, or is in: one at the root.
     pub(super) fn area(&self, id: FolderId) -> Result<Option<PluginFolder>, ApiError> {
         if let Some(area) = self.areas.borrow().get(&id) {
             return Ok(area.clone());
@@ -193,34 +194,46 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// What is in folder `f`, as it is to be, is in of a plugin's view-only or hidden folders.
+    /// The plugin's fenced folder what is in folder `f`, as it is to be, is in.
     fn area_of(&self, f: &Folder) -> Result<Option<PluginFolder>, ApiError> {
         match f.parent_id {
             Some(p) => self.area(p),
-            None => Ok(f.plugin.clone().filter(|p| p.access != Access::Edit)),
+            None => Ok(f.plugin.clone().filter(PluginFolder::fenced)),
         }
     }
 
-    /// What is in a plugin's view-only or hidden folder stays in it, and nothing comes in from outside: where
-    /// something is tells for good whom it is for (docs/design/plugins.md#插件的文件夹).
+    /// What is in a plugin's fenced folder stays in it, and nothing comes in from outside: where something is
+    /// tells for good whom it is for and where it shows (docs/design/plugins.md#插件的文件夹).
     fn stays(was: Option<PluginFolder>, is: Option<PluginFolder>, field: &str) -> Result<(), ApiError> {
         if was != is {
-            return Err(ApiError::invalid(tr!("不能移进或移出插件 view、hidden 的文件夹"), Some(field.into())));
+            return Err(ApiError::invalid(tr!("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"), Some(field.into())));
         }
         Ok(())
     }
 
-    /// Checks that folder `f`, a plugin's, is where it may be: a view-only or hidden one at the root, and none
-    /// in one (docs/design/plugins.md#插件的文件夹).
+    /// Checks that folder `f`, a plugin's, is where it may be: a fenced one at the root, and none in one
+    /// (docs/design/plugins.md#插件的文件夹).
     fn placed(&self, f: &Folder) -> Result<(), ApiError> {
         let (Some(p), Some(parent)) = (&f.plugin, f.parent_id) else { return Ok(()) };
-        if p.access != Access::Edit {
-            return Err(ApiError::invalid(tr!("插件 view、hidden 的文件夹只能在根目录"), Some("parent_id".into())));
+        if p.fenced() {
+            return Err(at_root());
         }
         if self.area(parent)?.is_some() {
-            return Err(ApiError::invalid(tr!("插件 view、hidden 的文件夹里不能再有插件的文件夹"), Some("parent_id".into())));
+            return Err(nested());
         }
         Ok(())
+    }
+
+    /// Plugin folder `f` as `owner`'s own, its plugin gone: one out of the folder tree, at the root with a name
+    /// apart from the user's there, takes one free among them, as an import does.
+    pub(super) fn disowned(&self, f: Folder, owner: &str) -> Result<Folder, ApiError> {
+        let name = if f.named_among().is_empty() {
+            f.name.clone()
+        } else {
+            let roots = store::root_folder_names(self.c, owner)?;
+            Name::try_from(copy_name(f.name.as_str(), |n| roots.contains(&(String::new(), n.to_owned())))).expect("cut short to fit")
+        };
+        Ok(Folder { plugin: None, name, ..f })
     }
 
     pub(super) fn create_folder(&mut self, f: Folder, owner: &str) -> Result<(), ApiError> {
@@ -758,8 +771,9 @@ impl Cx<'_> {
     /// dependencies on those outside it, as only what is in it is shared.
     pub(super) fn add_member(&mut self, f: &Folder, owner: &str, person: Person) -> Result<(), ApiError> {
         let space = self.space(owner, Some(f.id))?;
-        if space.hidden.is_some() {
-            return Err(ApiError::invalid(tr!("插件隐藏的文件夹不能共享"), None));
+        // Members would find it nowhere either (docs/design/plugins.md#插件的文件夹).
+        if self.area(f.id)?.is_some_and(|a| !a.shows(Show::Tree)) {
+            return Err(ApiError::invalid(tr!("插件隐藏或不在文件夹树里显示的文件夹不能共享"), None));
         }
         if space.root.is_some_and(|r| r != f.id) {
             return Err(ApiError::invalid(tr!("共享的文件夹中的文件夹不能再共享"), None));
@@ -858,4 +872,12 @@ impl Cx<'_> {
         self.push(Effect::Share(change), space.side(), share_side(&after), false);
         Ok(())
     }
+}
+
+fn at_root() -> ApiError {
+    ApiError::invalid(tr!("插件 view、hidden 或不在文件夹树里显示的文件夹只能在根目录"), Some("parent_id".into()))
+}
+
+fn nested() -> ApiError {
+    ApiError::invalid(tr!("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"), Some("parent_id".into()))
 }

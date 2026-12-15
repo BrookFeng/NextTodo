@@ -3,7 +3,7 @@
 //! The web app has a TypeScript twin of this module; both are checked against `fixtures/board.json`.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
 use std::num::NonZeroU32;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use ts_rs::TS;
 
 use crate::model::{
     Access, AiJob, Attachment, BuiltIn, Completion, Completions, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person,
-    Plugin, PluginBadge, PluginData, PluginId, PluginMark, Prefs, ReminderHandle, Share, SortBy, SortKey, Task, TaskId, Time,
+    Plugin, PluginBadge, PluginData, PluginId, PluginMark, Prefs, ReminderHandle, Share, Show, SortBy, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -169,6 +169,9 @@ pub struct Board<'a> {
     shared: HashMap<FolderId, &'a Share>,
     /// The plugin each folder in a plugin's view-only folder is that of, that folder itself too.
     viewed: HashMap<FolderId, &'a PluginId>,
+    /// Where what is in each folder in a plugin's folder shows: where all the plugin folders it is in let
+    /// it, as each one's `show` has it; nowhere in a hidden one.
+    places: HashMap<FolderId, BTreeSet<Show>>,
     /// The folders others share with the user, by who shares them and name.
     foreign: Vec<&'a Folder>,
     before: HashMap<TaskId, Vec<TaskId>>,
@@ -209,24 +212,32 @@ impl<'a> Board<'a> {
         let mut rank = HashMap::new();
         let mut shared = HashMap::new();
         let mut viewed = HashMap::new();
+        let mut places = HashMap::new();
         let folder: HashMap<FolderId, &Folder> = s.folders.iter().map(|f| (f.id, f)).collect();
-        let mut stack: Vec<(Option<FolderId>, Option<&Share>, Option<&PluginId>)> =
-            foreign.iter().rev().map(|f| (Some(f.id), None, None)).collect();
-        stack.push((None, None, None));
-        while let Some((f, within, by)) = stack.pop() {
+        let mut stack: Vec<(Option<FolderId>, _, _, Option<BTreeSet<Show>>)> =
+            foreign.iter().rev().map(|f| (Some(f.id), None, None, None)).collect();
+        stack.push((None, None, None, None));
+        while let Some((f, within, plugin, shown)) = stack.pop() {
             rank.insert(f, rank.len());
             let within = f.and_then(|id| shares.get(&id).copied()).or(within);
-            let by = match f.and_then(|id| folder[&id].plugin.as_ref()) {
-                Some(p) => (p.access == Access::View).then_some(&p.id),
-                None => by,
+            let own = f.and_then(|id| folder[&id].plugin.as_ref());
+            let plugin = own.or(plugin);
+            let shown = match (shown, own.and_then(|p| if p.access == Access::Hidden { Some(BTreeSet::new()) } else { p.show.clone() })) {
+                (Some(around), Some(own)) => Some(around.intersection(&own).copied().collect()),
+                (around, own) => around.or(own),
             };
             if let (Some(id), Some(sh)) = (f, within) {
                 shared.insert(id, sh);
             }
-            if let (Some(id), Some(p)) = (f, by) {
-                viewed.insert(id, p);
+            if let (Some(id), Some(p)) = (f, plugin)
+                && p.access == Access::View
+            {
+                viewed.insert(id, &p.id);
             }
-            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within, by)));
+            if let (Some(id), Some(s)) = (f, &shown) {
+                places.insert(id, s.clone());
+            }
+            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within, plugin, shown.clone())));
         }
         let mut contents: HashMap<Option<FolderId>, Vec<&Task>> = HashMap::new();
         for t in &s.tasks {
@@ -259,6 +270,7 @@ impl<'a> Board<'a> {
             people,
             shared,
             viewed,
+            places,
             foreign,
             before,
             after,
@@ -377,17 +389,25 @@ impl<'a> Board<'a> {
     }
 
     /// Whether it is on the user's calendars: theirs to do, in a shared folder whose others' tasks they
-    /// have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder.
+    /// have not taken off them (docs/design/sharing.md), or in a plugin's view-only folder; not in a plugin's
+    /// folder that leaves it off them.
     pub fn on_calendar(&self, t: &Task) -> bool {
-        self.mine(t)
+        (self.mine(t)
             || self.share(t.folder_id).is_some_and(|s| !self.only_mine.contains(&s.folder_id))
-            || self.viewed(t.folder_id).is_some()
+            || self.viewed(t.folder_id).is_some())
+            && self.shows(t.folder_id, Show::Calendar)
     }
 
     /// The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
     /// (docs/design/plugins.md#插件的文件夹).
     pub fn viewed(&self, f: Option<FolderId>) -> Option<&'a PluginId> {
         self.viewed.get(&f?).copied()
+    }
+
+    /// Whether what is in folder `f` shows in `place`: anywhere but in a plugin's folder that leaves it out
+    /// (docs/design/plugins.md#插件的文件夹).
+    pub fn shows(&self, f: Option<FolderId>, place: Show) -> bool {
+        f.and_then(|f| self.places.get(&f)).is_none_or(|s| s.contains(&place))
     }
 
     /// The folders others share with the user.
@@ -397,6 +417,12 @@ impl<'a> Board<'a> {
 
     pub fn folder(&self, id: FolderId) -> Option<&'a Folder> {
         self.folders.get(&id).copied()
+    }
+
+    /// Whether folder `f`, as kept in a setting or a filter, is still one to pick: there, and in the folder
+    /// tree, which a plugin's folder out of it, from an older device or an older backup, is not.
+    pub fn in_tree(&self, f: FolderId) -> bool {
+        self.folder(f).is_some() && self.shows(Some(f), Show::Tree)
     }
 
     /// Prerequisites of a task.
@@ -507,13 +533,15 @@ impl<'a> Board<'a> {
         order
     }
 
-    pub fn subfolders(&self, f: Option<FolderId>) -> &[&'a Folder] {
-        self.children.get(&f).map_or(&[], Vec::as_slice)
+    /// The folders in `f` the folder tree shows.
+    pub fn subfolders(&self, f: Option<FolderId>) -> Vec<&'a Folder> {
+        self.children.get(&f).into_iter().flatten().copied().filter(|c| self.shows(Some(c.id), Show::Tree)).collect()
     }
 
-    /// Every folder, root first, each followed by its subfolders, then those shared with the user.
+    /// Every folder the folder tree shows, root first, each followed by its subfolders, then those shared
+    /// with the user.
     pub fn folder_tree(&self) -> Vec<Option<FolderId>> {
-        let mut list: Vec<_> = self.rank.keys().copied().collect();
+        let mut list: Vec<_> = self.rank.keys().copied().filter(|&f| self.shows(f, Show::Tree)).collect();
         list.sort_by_key(|f| self.rank[f]);
         list
     }
@@ -609,10 +637,12 @@ impl<'a> Board<'a> {
         list
     }
 
-    /// The user's ready tasks, as `by_due` sorts them, but by the deadline each is to make: that of
-    /// a task after it, should it be due first (`due_by`).
+    /// The user's ready tasks but those in a plugin's folder that leaves them out of 接下来, as `by_due`
+    /// sorts them, but by the deadline each is to make: that of a task after it, should it be due first
+    /// (`due_by`).
     pub fn next(&self) -> Vec<&'a Task> {
-        let mut list: Vec<&Task> = self.tasks().filter(|t| self.mine(t) && self.status(t) == Status::Ready).collect();
+        let mut list: Vec<&Task> =
+            self.tasks().filter(|t| self.mine(t) && self.status(t) == Status::Ready && self.shows(t.folder_id, Show::Next)).collect();
         let by = self.due_by();
         self.sort_by_deadline(&mut list, |t| by.get(&t.id).map_or(t, |&(s, _)| s));
         list
@@ -652,7 +682,7 @@ impl<'a> Board<'a> {
         first
     }
 
-    /// When the first open task on the user's calendars still to start does, or a repeating task holds up the
+    /// When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
     /// open tasks after it again, which may change what is ready and the deadlines those before it
     /// are to make (`due_by`): the date, and the time if it has one. Shown with what is ready, so that
     /// what shows it can be fetched again then.
@@ -661,7 +691,7 @@ impl<'a> Board<'a> {
             .tasks
             .values()
             .copied()
-            .filter(|t| t.done_at.is_none() && !t.paused && self.on_calendar(t))
+            .filter(|t| t.done_at.is_none() && !t.paused && (self.mine(t) || self.on_calendar(t)))
             .filter_map(|t| Some((t.start.as_ref()?, t.start_time.as_ref())));
         let again = self
             .after

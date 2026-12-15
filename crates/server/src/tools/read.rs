@@ -9,7 +9,7 @@ use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
     Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share,
-    Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
+    Show, Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::recap;
@@ -394,13 +394,13 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         lines.extend(done.into_iter().flatten().map(done_line));
     }
     let text = lines.join("\n");
-    // Of a shared folder's, one someone else is to do, or in one the user can only view.
+    // Of a shared folder's, one someone else is to do, or in one the user can only view, a plugin's too.
     let task_view = |b: &Board, t: &Task| {
         let mut v = task_view(b, t);
         if !b.mine(t) {
             v["mine"] = false.into();
         }
-        if b.share(t.folder_id).is_some_and(|s| !s.edits(b.me())) {
+        if b.share(t.folder_id).is_some_and(|s| !s.edits(b.me())) || b.viewed(t.folder_id).is_some() {
             v["editable"] = false.into();
         }
         if let Some(g) = badges.get(&t.id) {
@@ -682,7 +682,7 @@ pub fn attachments(c: &Connection, cx: &Cx, a: AttachmentsArgs) -> Result<Output
             Holder::Task(t) => Some((at, b.task(t)?)),
             Holder::Job(_) => None,
         })
-        .filter(|(_, t)| b.in_subtree(t.folder_id, scope))
+        .filter(|(_, t)| b.in_subtree(t.folder_id, scope) && b.shows(t.folder_id, Show::Tree))
         .collect();
     found.sort_by_key(|(at, _)| std::cmp::Reverse((at.created_at, at.id)));
     let total = found.len();
@@ -717,7 +717,8 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     }
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let mut found: Vec<&Task> = snap.tasks.iter().filter(|t| query.finds(t, b.attachments(t))).collect();
+    let mut found: Vec<&Task> =
+        snap.tasks.iter().filter(|t| b.shows(t.folder_id, Show::Tree) && query.finds(t, b.attachments(t))).collect();
     b.sort(&mut found);
     found.sort_by_key(|t| t.done_at.is_some());
     let total = found.len();
@@ -753,7 +754,8 @@ pub fn graph(c: &Connection, cx: &Cx, a: GraphArgs) -> Result<Output, ApiError> 
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let scope = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
     let shown = |t: &Task| a.all || t.done_at.is_none();
-    let mut nodes: Vec<&Task> = snap.tasks.iter().filter(|t| shown(t) && b.in_subtree(t.folder_id, scope)).collect();
+    let mut nodes: Vec<&Task> =
+        snap.tasks.iter().filter(|t| shown(t) && b.in_subtree(t.folder_id, scope) && b.shows(t.folder_id, Show::Tree)).collect();
     let mut seen: HashSet<_> = nodes.iter().map(|t| t.id).collect();
     for i in 0..nodes.len() {
         let t = nodes[i];

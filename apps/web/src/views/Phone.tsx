@@ -142,11 +142,11 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <SettingsScreen key={settings.channel ?? settings.plugin?.id ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
       );
   } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
-  // Gone meanwhile, or the plugin turned off here.
-  else if (listing && !board.folder(listing)) screen = <Redirect to="/folders" replace />;
+  // Gone meanwhile, out of the folder tree, or the plugin turned off here.
+  else if (listing && !board.inTree(listing)) screen = <Redirect to="/folders" replace />;
   else if (listing !== undefined && !attaching) screen = <Redirect to={folderUrl(listing)} replace />;
   else if (listing !== undefined) screen = <AttachmentsScreen key={`attachments ${listing}`} anim={anim} folder={listing} />;
-  else if (folder && !board.folder(folder)) screen = <Redirect to="/folders" replace />;
+  else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
   const tabButton = (id: string, label: string, icon: typeof FolderIcon, to: string) => (
@@ -320,7 +320,7 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
   const batch = useBatch();
   const [view] = useDoneView();
   const recapping = useBuiltIn("recap");
-  const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t));
+  const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree"));
   return (
     <Screen title={tr("已完成")} nav={<Back to="/" label={tr("接下来")} />} anim={anim} choosing={batch.on}>
       <div className="hero">

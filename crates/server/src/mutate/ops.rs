@@ -7,8 +7,8 @@ use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     Access, AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled,
     EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, PLUGIN_DATA_MAX, Package,
-    Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, SortKey, Tag,
-    Task, Updated,
+    Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, Show, SortKey,
+    Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -32,15 +32,17 @@ impl Cx<'_> {
 
     pub(super) fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
         match op {
-            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description, access } => {
+            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description, access, show } => {
                 if store::folder_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
                 let plugin = match (access, &self.plugin) {
-                    (Some(access), Some(id)) => Some(PluginFolder { id: id.clone(), access: *access }),
+                    (Some(access), Some(id)) => Some(PluginFolder { id: id.clone(), access: *access, show: show.clone() }),
                     (Some(_), None) => return Err(ApiError::forbidden(tr!("只有插件能有自己的文件夹"))),
+                    (None, _) if show.is_some() => return Err(unowned_show()),
                     (None, _) => None,
                 };
+                check_show(plugin.as_ref())?;
                 let owner = self.owner_in(*parent_id)?;
                 let sort_key = match sort_key {
                     Some(k) => k.clone(),
@@ -61,9 +63,20 @@ impl Cx<'_> {
                 };
                 self.create_folder(f, &owner)
             }
-            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description } => {
+            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show } => {
                 let (before, owner) = self.folder(*id)?;
                 let mut f = before.clone();
+                if let Some(show) = show {
+                    let Some(p) = f.plugin.as_mut().filter(|p| self.plugin.as_ref() == Some(&p.id)) else { return Err(unowned_show()) };
+                    p.show = show.clone();
+                    check_show(f.plugin.as_ref())?;
+                    // In the folder tree or out of it as it was made, as its access is: never out of it once
+                    // the user could pick it somewhere (docs/design/plugins.md#插件的文件夹).
+                    let listed = |f: &Folder| f.plugin.as_ref().is_some_and(|p| p.shows(Show::Tree));
+                    if listed(&f) != listed(&before) {
+                        return Err(ApiError::invalid(tr!("插件的文件夹在不在文件夹树里显示，建好就不能改"), Some("show".into())));
+                    }
+                }
                 if let Some(name) = name {
                     f.name = name.clone();
                 }
@@ -911,7 +924,7 @@ impl Cx<'_> {
                     match before.plugin.as_ref().map(|p| p.access) {
                         Some(Access::Hidden) if !keep_data => self.delete_folder(id, &owner)?,
                         Some(Access::Edit | Access::View) => {
-                            let after = Folder { plugin: None, ..before.clone() };
+                            let after = self.disowned(before.clone(), &owner)?;
                             self.update_folder(before, &owner, after)?;
                         }
                         _ => {}
@@ -1097,4 +1110,19 @@ fn asks(kind: JobKind, text: &JobText) -> Result<(), ApiError> {
 
 fn done_at_error(message: String) -> ApiError {
     ApiError::invalid(message, Some("done_at".into()))
+}
+
+/// Why `show` is turned down on a folder other than the plugin's own.
+fn unowned_show() -> ApiError {
+    ApiError::invalid(tr!("只有插件自己的文件夹能设置 show，且只有这个插件能改"), Some("show".into()))
+}
+
+/// Turns down `show` on a hidden folder, which shows nowhere.
+fn check_show(p: Option<&PluginFolder>) -> Result<(), ApiError> {
+    match p {
+        Some(p) if p.access == Access::Hidden && p.show.is_some() => {
+            Err(ApiError::invalid(tr!("hidden 的文件夹不显示在任何地方，不能设置 show"), Some("show".into())))
+        }
+        _ => Ok(()),
+    }
 }

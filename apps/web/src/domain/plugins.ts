@@ -10,11 +10,32 @@ import type { Effect } from "../api/types/Effect";
 import type { EnabledKind } from "../api/types/EnabledKind";
 import type { Manifest } from "../api/types/Manifest";
 import type { Plugin } from "../api/types/Plugin";
+import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
+import type { PluginFolder } from "../api/types/PluginFolder";
 import type { PluginId } from "../api/types/PluginId";
+import type { Show } from "../api/types/Show";
 import type { TaskId } from "../api/types/TaskId";
 import type { Base } from "./apply";
+
+/** The places a plugin's folder may show in, in the order `Show` has them. */
+const PLACES: Show[] = ["tree", "next", "calendar", "reminders"];
+
+/** `show` as the server keeps it: each place once, in order. */
+export const placesIn = (show: Show[]): Show[] => PLACES.filter((p) => show.includes(p));
+
+/** As `PluginFolder::shows`: whether what is in plugin folder `p` shows in `place`; in a hidden one, nowhere. */
+const showsIn = (p: PluginFolder, place: Show) => p.access !== "hidden" && (p.show?.includes(place) ?? true);
+
+/** As `PluginFolder::fenced`: whether `p` stays at the root, nothing moved in or out and no plugin's folder in it. */
+export const fenced = (p: PluginFolder) => p.access !== "edit" || !showsIn(p, "tree");
+
+/** Whether `f` is a plugin's folder kept out of the folder tree. */
+export const outOfTree = (f: Folder) => !!f.plugin && !showsIn(f.plugin, "tree");
+
+/** As `Folder::named_among`: the plugin among whose folders `f`'s name is to be unique, "" for the user's. */
+export const namedAmong = (f: Folder) => (f.plugin && !showsIn(f.plugin, "tree") ? f.plugin.id : "");
 
 /** Where each built-in plugin is on until the user says otherwise, as `BuiltIn::default_on`; those the
  * server runs are on for all devices or none (`BuiltIn::on_server`). In the order the 插件 page lists them. */

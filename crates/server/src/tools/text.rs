@@ -166,22 +166,20 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
-    // A folder fixed and since deleted or no longer shared: there is no path to it.
-    let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| b.folder(id).is_none()));
+    // A folder fixed and since deleted, no longer shared or out of the folder tree: there is no path to it.
+    let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| !b.in_tree(id)));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
     let tidy = p.tidy_prompts();
     // Those still there and shared with the user, deleted ones being nothing until they come back.
-    let hidden: Vec<String> =
-        p.hidden_from_next.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
+    let hidden: Vec<String> = p.hidden_from_next.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
     // Those still shared with the user; one they have left is no longer anything.
-    let only_mine: Vec<String> =
-        p.calendar_only_mine.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
+    let only_mine: Vec<String> = p.calendar_only_mine.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
     // As `set_prefs` takes them: folders by path, those gone left out (docs/design/tags.md#保存的筛选).
     let filters: Vec<(&Filter, Vec<String>)> = p
         .filters
         .iter()
         .flat_map(|f| f.get())
-        .map(|f| (f, f.folders.iter().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect()))
+        .map(|f| (f, f.folders.iter().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect()))
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {

@@ -66,9 +66,10 @@
 | description | TEXT | [描述](design.md#文件夹)，Markdown，最长 20000 字；除换行和制表符外不含控制字符；空字符串表示没有 |
 | plugin | TEXT，可空 | [插件的文件夹](design/plugins.md#插件的文件夹)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
 | access | TEXT，可空 | 插件以外的人能做什么：`edit`、`view`、`hidden`；有 `plugin` 时才有 |
+| show | TEXT，可空 | `edit`、`view` 的里面的事项出现在哪里：JSON 数组，`tree`、`next`、`calendar`、`reminders` 里的几个；空是全部 |
 | created_at / updated_at | INTEGER | |
 
-同一个用户同一层的文件夹不重名：唯一索引 `(owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' THEN plugin ELSE '' END, name)`，根目录里插件 `hidden` 的文件夹只和同一个插件的比。
+同一个用户同一层的文件夹不重名：唯一索引 `(owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' OR instr(show, '"tree"') = 0 THEN plugin ELSE '' END, name)`，根目录里插件 `hidden` 和不在文件夹树里的文件夹只和同一个插件这样的比。
 
 ### tasks
 

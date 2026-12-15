@@ -886,6 +886,46 @@
     }
   },
   {
+    "name": "插件的文件夹按 show 出现：只在日历和提醒里的 view 的事项上日历、到点提醒、进每日汇总，提醒上不能完成；只在提醒里的 edit 的事项照常提醒，不进接下来、日历、文件夹树和回顾；不在提醒里的不提醒；插件的文件夹在另一个里面时，只出现在两个都选了的地方",
+    "time": "08:00",
+    "folders": [
+      { "id": "课", "name": "课", "key": "a0", "plugin": { "id": "a/courses", "access": "view", "show": ["calendar", "reminders"] } },
+      { "id": "计划", "name": "计划", "key": "a1", "plugin": { "id": "a/plan", "access": "edit", "show": ["tree", "next"] } },
+      { "id": "打卡", "name": "打卡", "key": "a2", "plugin": { "id": "a/habits", "access": "edit", "show": ["reminders"] } },
+      { "id": "方案", "name": "方案", "key": "a3", "plugin": { "id": "a/plan", "access": "edit", "show": ["tree", "calendar"] } },
+      { "id": "细节", "name": "细节", "key": "a0", "parent": "方案", "plugin": { "id": "a/draw", "access": "edit", "show": ["tree", "next"] } }
+    ],
+    "tasks": [
+      { "id": "上课", "key": "a0", "folder": "课", "due": { "date": "2026-11-12", "time": "20:00", "reminders": [{ "before": 0 }] } },
+      { "id": "复习", "key": "a0", "folder": "计划", "due": { "date": "2026-11-12", "time": "21:00", "reminders": [{ "before": 0 }] } },
+      { "id": "喝水", "key": "a0", "folder": "打卡", "due": { "date": "2026-11-12", "time": "09:00", "reminders": [{ "before": 0 }] } },
+      { "id": "跑步", "key": "a1", "folder": "打卡", "done_at": 1794452400000 },
+      { "id": "写代码", "key": "a3", "due": { "date": "2026-11-12", "time": "22:00", "reminders": [{ "before": 0 }] } },
+      { "id": "读书", "key": "a4", "done_at": 1794452400000 },
+      { "id": "画图", "key": "a0", "folder": "细节", "due": { "date": "2026-11-12", "time": "18:00", "reminders": [{ "before": 0 }] } },
+      { "id": "预习", "key": "a1", "folder": "计划", "start": "2026-11-12", "start_time": "10:00" }
+    ],
+    "deps": [],
+    "expect": {
+      "next": ["复习", "写代码"],
+      "next_start": "2026-11-12 10:00",
+      "within": { "/": ["写代码", "复习", "画图", "读书", "预习"] },
+      "agenda": { "from": "2026-11-12", "days": 1, "overdue": [], "due": { "2026-11-12": ["上课*", "写代码"] } },
+      "recap": { "from": "2026-11-12", "to": "2026-11-12", "offset": 0, "done": [["读书", 1, "2026-11-12"]], "overdue": [] },
+      "reminders": [
+        ["喝水", "2026-11-12 09:00", "今天 09:00 截止 · 打卡"],
+        ["上课", "2026-11-12 20:00", "今天 20:00 截止 · 课"],
+        ["写代码", "2026-11-12 22:00", "今天 22:00 截止"]
+      ],
+      "digest": ["喝水", "上课", "写代码"],
+      "device": [
+        ["喝水", "2026-11-12 09:00", true, null, 0],
+        ["上课", "2026-11-12 20:00", false, null, 0],
+        ["写代码", "2026-11-12 22:00", true, null, 0]
+      ]
+    }
+  },
+  {
     "name": "日程不列删除了的完成记录；结束重复事项的那条删了，事项照样列在截止那天，不带记录；显示的次数和最近一次不算删除了的，只剩有记录以前的完成时最近一次不变",
     "today": "2026-11-19",
     "time": "08:00",
