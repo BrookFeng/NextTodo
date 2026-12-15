@@ -41,6 +41,8 @@ data class Entry(
     val tags: List<String> = emptyList(),
     val dropped: Boolean = false,
     val badges: List<Badge> = emptyList(),
+    /** The day this time of it starts on, if any: a completion record has none. */
+    val start: LocalDate? = null,
 ) {
     /** Whether both are the time due now of a task, the same one. */
     fun same(other: Entry) = !later && !other.later && id == other.id && occurrence == other.occurrence
@@ -80,6 +82,9 @@ data class Week(
     val now: LocalDateTime,
     val speaking: Context,
     val title: String?,
+    /** Whether the month draws the tasks starting days before they are due across those days, as the app's
+     * calendar on this phone does (docs/android/widgets.md#月历). */
+    val spans: Boolean = false,
 )
 
 /** How many days `day` is into its week, weeks starting on `start`. */
@@ -263,6 +268,9 @@ object Agenda {
         return if (kept?.optString("week_start") == "sunday") DayOfWeek.SUNDAY else DayOfWeek.MONDAY
     }
 
+    /** Whether the month draws tasks across days, given with what is written with each day: not until the app gives it. */
+    private fun spans(prefs: SharedPreferences) = prefs.getString(LABELS, null)?.let(::JSONObject)?.optBoolean("spans") == true
+
     /** The tags marked on the month, in order: none as kept before there were marks. */
     private fun marks(prefs: SharedPreferences): List<String> =
         prefs.getString(LABELS, null)?.let(::JSONObject)?.optJSONArray("marks")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
@@ -344,7 +352,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended, overdue, ticked.map { it.value }, labels(prefs(context)), marked, pluginMarks, start, look, Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), title)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended, overdue, ticked.map { it.value }, labels(prefs(context)), marked, pluginMarks, start, look, Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), title, spans(prefs(context)))
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget `id`'s lists: with what is
@@ -410,7 +418,9 @@ object Agenda {
         val tags = t.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
         // A repeating one's time done is listed as the task is now, which may be given up since.
         val dropped = endedOn != null && t.optString("status") == "dropped" && !t.has("done_on")
-        Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null, t.optBoolean("mine", true), t.optBoolean("editable", true), tags, dropped, Badge.of(t))
+        // A later time's own, as the data has it; a completion record's none.
+        val start = t.optString(if (t.optBoolean("later")) "later_start" else "start").takeIf { it.isNotEmpty() && !t.has("done_on") }?.let(LocalDate::parse)
+        Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null, t.optBoolean("mine", true), t.optBoolean("editable", true), tags, dropped, Badge.of(t), start)
     }
 
     /** What the widget `id` shows, each time its data, what is written with the days, the sign-in, the

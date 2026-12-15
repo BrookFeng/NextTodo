@@ -96,6 +96,24 @@ async fn agenda_lists_what_is_due_each_day_and_what_is_overdue() {
     let later = &data["days"][2]["tasks"][0];
     assert_eq!((later["later"].as_bool(), later["due"]["date"].as_str()), (Some(true), Some("2026-11-20")), "due as it is now");
     assert!(data["days"][0]["tasks"][0].get("later").is_none());
+
+    // A later time starts as far before it as the task does now, for the month widget to draw it across days.
+    t.ok(&s, "add", json!({ "title": "备课", "start": "2026-11-23", "due": "2026-11-25", "repeat": "1w" })).await;
+    let week = t.ok(&s, "agenda", json!({ "today": "2026-11-20", "days": 13 })).await;
+    let prep: Vec<(&str, Option<&str>, Option<&str>)> = week["data"]["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|d| {
+            d["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|t| t["title"] == "备课")
+                .map(move |t| (d["date"].as_str().unwrap(), t["start"].as_str(), t["later_start"].as_str()))
+        })
+        .collect();
+    assert_eq!(prep, [("2026-11-25", Some("2026-11-23"), None), ("2026-12-02", Some("2026-11-23"), Some("2026-11-30"))]);
     assert_eq!(data["marks"], json!([{ "date": "2026-11-22", "term": "小雪" }]));
 
     let work = t.ok(&s, "agenda", json!({ "today": "2026-11-20", "folders": ["/工作"] })).await;

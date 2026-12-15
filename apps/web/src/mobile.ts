@@ -21,6 +21,7 @@ import type { User } from "./api/types/User";
 import type { WeekStart } from "./api/types/WeekStart";
 import type { Board } from "./domain/board";
 import { agenda, endedBetween, showsAll } from "./domain/calendar";
+import { nextStart } from "./domain/repeat";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { deviceDigests, deviceReminders } from "./domain/reminders";
@@ -38,7 +39,7 @@ import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
+import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, shownHere, widgetFilter } from "./next-filter";
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
@@ -468,11 +469,12 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
   const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
   const ended = endedBetween(board, from, to, shows);
-  const entry = (t: Task, more: { later?: true; done_on?: string } = {}) => ({
+  const entry = (t: Task, more: { later?: true; later_start?: string; done_on?: string } = {}) => ({
     id: t.id,
     title: t.title,
     folder: board.folderPath(t.folder_id),
     due: t.due,
+    ...(t.start && { start: t.start }),
     completions: t.completions,
     status: board.status(t),
     ...(t.tags && { tags: t.tags }),
@@ -487,7 +489,9 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
     days: [...new Set([...dueOn.keys(), ...ended.keys()])]
       .sort()
       .map((date) => {
-        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? { later: true } : {}));
+        // A later time's start, moved on with its due as completing would move it, as the tool has it.
+        const later = ({ due, start, start_time }: Task) => ({ later: true as const, ...(due && start && { later_start: nextStart(due, start, start_time, date) }) });
+        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task) : {}));
         const done = (ended.get(date) ?? []).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
         return { date, tasks, ...(done.length > 0 && { done }) };
       })
@@ -643,10 +647,12 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
       const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
       const marks = markedTags(prefs.tag_styles ?? []);
-      const days = JSON.stringify({ from, ...calendars, marks });
+      // Whether the month draws the tasks across days, as the calendar does here (docs/android/widgets.md#月历).
+      const spans = shownHere(board.me, "spans");
+      const days = JSON.stringify({ from, ...calendars, marks, spans });
       // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
       if (!inCard && days !== labelled) {
-        await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks }) });
+        await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks, spans }) });
         labelled = days;
       }
       const colors = !inCard && JSON.stringify(nativeColors(board, look()));

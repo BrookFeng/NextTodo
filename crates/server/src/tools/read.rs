@@ -408,14 +408,18 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         }
         v
     };
-    let view = |t: &Task, later: bool| {
+    // A later time, due `on`: its start, moved on with its due as completing would move it.
+    let view = |t: &Task, on: Option<&Date>| {
         let mut v = task_view(&b, t);
-        if later {
+        if let Some(date) = on {
             v["later"] = true.into();
+            if let (Some(start), Some(due)) = (&t.start, &t.due) {
+                v["later_start"] = json!(due.next_start(start, t.start_time.as_ref(), date));
+            }
         }
         v
     };
-    let overdue: Vec<Value> = agenda.overdue.iter().map(|t| view(t, false)).collect();
+    let overdue: Vec<Value> = agenda.overdue.iter().map(|t| view(t, None)).collect();
     let done_view = |d: &DoneOn| {
         let mut v = task_view(&b, d.task);
         if let Some(r) = d.record {
@@ -427,7 +431,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         .iter()
         .filter(|date| agenda.days.contains_key(*date) || ended.contains_key(*date))
         .map(|date| {
-            let mut day = json!({ "date": date, "tasks": agenda.days.get(date).into_iter().flatten().map(|d| view(d.task, d.later)).collect::<Vec<_>>() });
+            let mut day = json!({ "date": date, "tasks": agenda.days.get(date).into_iter().flatten().map(|d| view(d.task, d.later.then_some(date))).collect::<Vec<_>>() });
             if let Some(done) = ended.get(date) {
                 day["done"] = done.iter().map(done_view).collect();
             }

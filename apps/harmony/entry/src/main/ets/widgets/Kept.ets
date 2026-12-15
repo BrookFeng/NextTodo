@@ -83,6 +83,9 @@ export interface Entry {
   later?: boolean;
   done_on?: string;
   badges?: TitleBadge[];
+  /** When it starts, and a later time of a repeating one, when that does. */
+  start?: string;
+  later_start?: string;
 }
 
 /** What is due on `date`, and what was and has ended (`done`). */
@@ -103,6 +106,7 @@ export interface EndedEntry {
   tags?: string[];
   mine?: boolean;
   done_on?: string;
+  start?: string;
 }
 
 /** What is overdue, and what is due each day that has some; the plugins' marks on the days. */
@@ -310,6 +314,9 @@ export interface Days {
   days: DayLabel[];
   /** The tags marked on the month, in order. */
   marks?: string[];
+  /** Whether the month draws the tasks starting days before they are due across those days, as the app's calendar
+   * does (docs/android/widgets.md#月历). */
+  spans?: boolean;
 }
 
 /** A day's holiday, festival, solar term or lunar day (docs/design/repeat.md#节日和放假): `note` in the colour

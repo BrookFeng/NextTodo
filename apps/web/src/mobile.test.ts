@@ -35,6 +35,19 @@ test("the agenda widget lists what is due and what has ended in the folders pick
   expect(days.slice(2).every((d) => d.tasks.every((t) => "later" in t))).toBe(true);
 });
 
+test("the agenda widget gives a later time of a repeating task its own start, for the month to draw it across days, as the agenda tool does", () => {
+  const snapshot: Snapshot = {
+    folders: [],
+    tasks: [task(1, "备课", { start: "2026-11-23", due: { date: "2026-11-25", repeat: { every: 1, unit: "week", from: "due" } } })],
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+  };
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, []);
+  expect(days.slice(0, 2).map((d) => [d.date, d.tasks[0].start, d.tasks[0].later_start])).toEqual([
+    ["2026-11-25", "2026-11-23", undefined],
+    ["2026-12-02", "2026-11-23", "2026-11-30"],
+  ]);
+});
+
 test("the agenda widget says which tasks can be done now, and which time of a repeating one, to tick them off", () => {
   const snapshot: Snapshot = {
     folders: [],

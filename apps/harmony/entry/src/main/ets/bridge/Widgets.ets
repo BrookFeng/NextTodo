@@ -4,7 +4,7 @@ import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, write } from '../widgets/Files';
 import {
   Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task, TitleBadge,
-  updateApp,
+  updateApp, writtenDays,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
 import { placeOf } from '../widgets/WeekList';
@@ -159,7 +159,13 @@ export async function clearWidgets(): Promise<undefined> {
 
 /** What is written with each day (`widgetDays`), `days` as JSON: for the cards that show days. */
 export async function updateDays(args: Args): Promise<undefined> {
-  write('days', JSON.parse(args['days'] as string) as Object);
+  const days = JSON.parse(args['days'] as string) as Object;
+  // The app hands them over each time it starts: drawn again only as they change, as on Android.
+  if (JSON.stringify(days) === JSON.stringify(writtenDays())) {
+    return undefined;
+  }
+  write('days', days);
+  await draw();
   return undefined;
 }
 

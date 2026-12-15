@@ -1,7 +1,10 @@
 import {
-  BadgeView, Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, RowTone, TaskRow, TimelineView,
-  TimeRow, Tone, WeekDay, WeekView,
+  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, MonthWeek, RowTone,
+  TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
 } from './View';
+
+/** Above a day's number in the “月历” card. */
+const DAY_TOP = 2;
 
 /** How far the content keeps from the card's sides, and from its top. */
 const EDGE = 14;
@@ -730,26 +733,59 @@ struct Card {
       .width('100%')
       .height(14 * v.scale)
       .onClick(() => this.open(this.calendarOf(m, page)))
-      ForEach(page.weeks, (week: MonthDay[]) => {
-        Row() {
-          ForEach(week, (d: MonthDay) => {
-            this.monthDay(v, m, d, t, dark)
-          }, (d: MonthDay) => d.date)
+      ForEach(page.weeks, (week: MonthWeek) => {
+        Stack({ alignContent: Alignment.TopStart }) {
+          Row() {
+            ForEach(week.days, (d: MonthDay) => {
+              this.monthDay(v, m, page, d, t, dark)
+            }, (d: MonthDay) => d.date)
+          }
+          .width('100%')
+          .height('100%')
+          ForEach(week.across, (s: AcrossBar) => {
+            this.acrossBar(v, page, s, dark)
+          }, (s: AcrossBar) => `${s.lane} ${s.a}`)
         }
         .width('100%')
         .layoutWeight(1)
         .border({ width: { top: 1 }, color: t.divider })
-      }, (week: MonthDay[]) => week[0].date)
+      }, (week: MonthWeek) => week.days[0].date)
     }
     .width('100%')
     .height('100%')
     .padding({ bottom: 4 })
   }
 
-  /** A day: its number, today's in a disc; what is written with it and 休 or 班; its titles, how many more, or
-   * dots. All of it opens the calendar on that day. */
+  /** A task across days, over the days of its week: from the first of them there to the last, as wide as they are, its
+   * title from the left; rounded and a margin in where it starts or ends, square and to the edge where it goes on
+   * from the week before or into the next. A tap goes through to the day under it, as in the app. */
   @Builder
-  monthDay(v: CardView, m: MonthView, d: MonthDay, t: Tone, dark: boolean) {
+  acrossBar(v: CardView, page: MonthPage, s: AcrossBar, dark: boolean) {
+    Row() {
+      Text(s.bar.text)
+        .fontSize(10 * v.scale)
+        .fontWeight(FontWeight.Medium)
+        .fontColor((dark ? s.bar.dark : s.bar.light).text)
+        .decoration({ type: s.bar.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+        .backgroundColor((dark ? s.bar.dark : s.bar.light).ground)
+        .borderRadius({ topLeft: s.starts ? 4 : 0, bottomLeft: s.starts ? 4 : 0, topRight: s.ends ? 4 : 0, bottomRight: s.ends ? 4 : 0 })
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Clip })
+        .width('100%')
+        .height(page.lane)
+        .padding({ left: 3, right: 3 })
+        .hitTestBehavior(HitTestMode.None)
+    }
+    .position({ x: `${s.a / 7 * 100}%`, y: DAY_TOP + page.number + s.lane * page.lane })
+    .width(`${(s.b - s.a + 1) / 7 * 100}%`)
+    .padding({ left: s.starts ? 1 : 0, right: s.ends ? 1 : 0 })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
+  /** A day: its number, today's in a disc; what is written with it and 休 or 班; under the lanes it keeps for the
+   * tasks across days, its titles, how many more, or dots. All of it opens the calendar on that day. */
+  @Builder
+  monthDay(v: CardView, m: MonthView, page: MonthPage, d: MonthDay, t: Tone, dark: boolean) {
     Column() {
       Row() {
         Text(d.number)
@@ -778,7 +814,9 @@ struct Card {
         }
       }
       .width('100%')
+      .height(page.number)
       .padding({ left: 2, right: 2 })
+      .margin({ bottom: d.lanes * page.lane })
       ForEach(d.bars, (b: Bar, k: number) => {
         Text(b.text)
           .fontSize(10 * v.scale)
@@ -790,7 +828,8 @@ struct Card {
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Clip })
           .width('100%')
-          .padding({ left: 3, right: 3, top: 1, bottom: 1 })
+          .height(page.lane)
+          .padding({ left: 3, right: 3 })
       }, (b: Bar, k: number) => `${k}`)
       if (d.more !== undefined) {
         Text(d.more).fontSize(9 * v.scale).fontColor(t.secondary).maxLines(1).padding({ left: 3, top: 1 })
@@ -807,7 +846,7 @@ struct Card {
     .layoutWeight(1)
     .height('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: 1, right: 1, top: 2 })
+    .padding({ left: 1, right: 1, top: DAY_TOP })
     .clip(true)
     .backgroundColor(d.date === m.today ? t.todayColumn : Color.Transparent)
     .onClick(() => this.open(`nexttodo://calendar/month/${d.date}`))
