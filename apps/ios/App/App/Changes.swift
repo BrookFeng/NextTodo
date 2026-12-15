@@ -108,8 +108,8 @@ enum Changes {
         dispatchPrecondition(condition: .onQueue(queue))
         var outcome = Outcome.kept
         // Both as they are now, for the whole batch: the page or local mode may change them meanwhile.
-        guard let session = Server.session else { return outcome }
-        let (url, token) = session
+        guard let session = Server.session, let token = session.token else { return outcome }
+        let url = session.url
         for change in kept {
             let id = change.id
             do {

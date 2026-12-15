@@ -29,7 +29,7 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 App 的页面来自 `https://localhost`，和服务器不同源，所以不用 Cookie：
 
 - 登录页多一个“服务器地址”栏，第一次登录时填写，不写协议时按地址选 `http://` 或 `https://`，见[直接用 HTTP](design.md#直接用-http)。
-- 登录得到的会话令牌和服务器地址存在 Capacitor Preferences（Android 的 SharedPreferences，App 私有）；小组件从同一处读取。为了令牌只发往它的服务器：App 登录、换账号时先删掉令牌，再写地址和新令牌；原生发请求时一次读出地址、令牌和是否本机模式，存着的令牌已经不是先前读到的（App 换了账号）就不发，当作会话已结束。App 不参加系统备份（`allowBackup="false"`），令牌不会进云端备份。
+- 会话（服务器地址、登录得到的令牌和配对的[电脑编号](local/lan.md#地址变了)）作为一项 `session` 存在 Capacitor Preferences（Android 的 SharedPreferences，App 私有），整项写入、一次读出；小组件从同一处读取。这样令牌只发往它的服务器：App 的页面、快速添加卡片和原生部分读到的地址、令牌和编号总是同一个会话的，写到一半被结束也不会配错。更早的版本分成 `server`、`token`、`computer` 三项存：App 启动时（`Application.onCreate`）在别的代码读到它之前，由原生部分合成一项、删掉三项；电脑编号不带过来（登录写到一半被结束时，它可能是上一个会话的），连上后页面[重新记下](local/lan.md#地址变了)。几个页面一次一个地改会话（Web Lock），改地址、记电脑编号、退出时先比一下存着的令牌还是不是自己的，别的页面已经换了会话的不动。原生发请求时一次读出会话和是否本机模式，存着的令牌已经不是先前读到的（App 换了账号）就不发，当作会话已结束。App 不参加系统备份（`allowBackup="false"`），令牌不会进云端备份。
 - HTTP 请求加 `Authorization: Bearer <令牌>`，经 Capacitor 的原生 HTTP 发出（`CapacitorHttp`），不受跨域限制，服务端不需要 CORS。Capacitor 改写的 `fetch` 把 POST 等写请求交给原生时不转发 `AbortSignal`，也不设超时（Android 上就一直等），所以写请求由页面直接调 `CapacitorHttp.request`：到了这次请求的期限（一般 20 秒）页面就不再等，报连不上；原生请求取消不了，连接和读取超时也取这个期限，卡住的请求到时自己结束；GET 照旧经改写的 `fetch`，期限由 `AbortSignal` 管。
 - WebSocket 在 `hello` 里带令牌（见 [API](api.md#同步协议)）。
 - 设备名是“NextTodo App · Android”。
@@ -153,6 +153,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 - 打开 App、回到前台时和运行期间（每小时最多一次）请求服务器的 `/app/web.json`。版本号必须是提交号（它也是目录名），和当前不同、原生版本够用时，在 App 私有目录 `files/web/<version>/` 准备新版本：`assets/` 下的文件名由 Vite 按内容生成，当前版本里已有的直接复制，其余从服务器下载。全部下载成功、并且再取一次 `web.json` 版本没变（下载期间服务器没换版本）才算准备好，否则下次再试。换了服务器登录时，检查重新开始。
 - 下次打开 App 时生效：打开前把 Capacitor 的 `serverBasePath` 指向新目录。网页显示出第一个页面（登录页或主界面）后报告就绪（`webReady`），这时新版本才算可用，删掉更早的目录。新版本打开后 30 秒内没报告就绪的，当场退回它要替换的版本（或 APK 里的）并重新加载，不再尝试这个版本；不等下次启动，因为再点图标往往只是回到同一个界面。期间又下载好的版本等下次启动再试。
 - 装了新 APK 后，Capacitor 自动改用 APK 里的网页（`isNewBinary`），之前下载的版本作废、删掉。
+- 原生版本 153 以前构建的网页不用：它们把会话分三项存（见[连接服务器](#连接服务器)），这时的 App 已不读写那三项，换上就要重新登录。连着还没升级的服务器时，就一直用 APK 里的网页，同 iOS。
 
 **原生更新**：服务器上的 `/app/android.json` 是 `{native, versionName, url}`，和网页热更新各查各的，一个失败不影响另一个。它的原生版本比已装的新时（本机模式从 GitHub 取，GitHub 慢或连不上时从 AtomGit 取，比的是版本号，见[本机模式](local.md#更新)），设置页“关于”里显示“有新版本”，并在打开 App 时用提示条提醒一次；点“下载安装”把 APK 下载到缓存目录（每次一个新文件，整个 App 同时只下载一个；安装器可能还没读，本次运行下载的都留着，之前运行留下的在下次下载时删掉），交给系统安装器。第一次需要在系统设置里允许本 App“安装未知应用”（`REQUEST_INSTALL_PACKAGES`）。
 

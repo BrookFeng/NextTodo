@@ -1,6 +1,7 @@
 package cn.juniexd.nexttodo
 
 import android.content.Context
+import android.content.SharedPreferences
 import cn.juniexd.nexttodo.widget.Filter
 import java.net.HttpURLConnection
 import java.net.Proxy
@@ -23,19 +24,45 @@ class HttpError(val status: Int, message: String) : Exception(message) {
     val passing get() = status == 408 || status == 429 || status >= 500
 }
 
+/** Where the app connects, and the session's token; none when signed out. */
+data class Session(val server: String, val token: String?)
+
 /** The server, reached with the address and session token the app keeps in Capacitor Preferences. */
 object Server {
+    /** The session as the page keeps it, `{server, token?, computer?}` in one entry it writes whole
+     * (docs/android.md#连接服务器). */
+    private const val SESSION = "session"
+
     fun prefs(context: Context) = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE)
 
+    /** Moves the session from where versions before kept it, an entry each, into its one entry, before anything of
+     * the app reads it: the address and the token, not the computer, which may be the session's before; the page
+     * learns it again. */
+    fun migrate(context: Context) {
+        val prefs = prefs(context)
+        // Removing what is not there writes nothing.
+        val edit = prefs.edit().remove("server").remove("token").remove("computer")
+        prefs.getString("server", null)?.let { edit.putString(SESSION, JSONObject().put("server", it).put("token", prefs.getString("token", null)).toString()) }
+        edit.commit()
+    }
+
+    /** The session kept as `one`, its entry. */
+    private fun session(one: String?): Session? = one?.let(::JSONObject)?.let { Session(it.getString("server"), it.optString("token").ifEmpty { null }) }
+
     /** The session's token; `null` when signed out. */
-    fun token(context: Context): String? = prefs(context).getString("token", null)
+    fun token(context: Context): String? = session(prefs(context).getString(SESSION, null))?.token
+
+    /** Keeps `session` in place of any before. */
+    fun keep(edit: SharedPreferences.Editor, session: Session?): SharedPreferences.Editor =
+        if (session == null) edit.remove(SESSION) else edit.putString(SESSION, JSONObject().put("server", session.server).put("token", session.token).toString())
 
     /** Signs out after the server said the session `token` has ended, unless the app has signed in
      * again since. Returns whether it did. */
     fun ended(context: Context, token: String): Boolean {
         val prefs = prefs(context)
-        if (prefs.getString("token", null) != token) return false
-        prefs.edit().remove("token").apply()
+        val one = JSONObject(prefs.getString(SESSION, null) ?: return false)
+        if (one.optString("token") != token) return false
+        prefs.edit().putString(SESSION, one.apply { remove("token") }.toString()).apply()
         return true
     }
 
@@ -79,8 +106,9 @@ object Server {
         // All read at once. Only to the server of session `token`: the app may have signed in to another since it was
         // read, which ended it, as the server would say.
         val kept = prefs(context).all
-        if (kept["token"] != token) throw HttpError(401, Language.speaking(context).getString(R.string.server_error, 401))
-        val url = URL("${kept["server"]}/api/v1$path")
+        val session = session(kept[SESSION] as String?)
+        if (session?.token != token) throw HttpError(401, Language.speaking(context).getString(R.string.server_error, 401))
+        val url = URL("${session.server}/api/v1$path")
         // The system's proxy would get the token for local mode's server, in the app (docs/local.md#页面直连).
         val c = (if (Local.on(kept)) url.openConnection(Proxy.NO_PROXY) else url.openConnection()) as HttpURLConnection
         try {

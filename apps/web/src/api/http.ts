@@ -9,6 +9,7 @@ import type { ErrorBody } from "./types/ErrorBody";
 import { workerFetch } from "../browser/link";
 import { UserError, language, tr } from "../i18n";
 import { NextTodo, invoke } from "../native";
+import { exclusive } from "../sync/locks";
 
 /** The app this runs in, if any. */
 export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : null);
@@ -33,12 +34,38 @@ export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : /Linu
  * computer the server is, which the phone apps find it again by (docs/local/lan.md#地址变了). */
 const server = { url: "", token: undefined as string | undefined, local: false, computer: undefined as string | undefined };
 
+/** The session as the app keeps it for the native parts too, in one entry read and written whole: a server is never
+ * read with another's token (docs/android.md#连接服务器). */
+type Kept = { server: string; token?: string; computer?: string };
+
+const SESSION = "session";
+
+const kept = async (): Promise<Kept | null> => JSON.parse((await Preferences.get({ key: SESSION })).value ?? "null") as Kept | null;
+
+/** Keeps what `to` makes of the session kept, if anything, one page at a time: the desktop app's windows, the Android
+ * app's and its quick-add card. None keeps what it read over what another page kept since. */
+const change = (to: (k: Kept | null) => Kept | null) =>
+  exclusive("nexttodo.session", async () => {
+    const after = to(await kept());
+    if (after) await Preferences.set({ key: SESSION, value: JSON.stringify(after) });
+  });
+
+/** Changes the session kept, should it still be this page's: a sign-in since, in another window say, kept another. */
+const amend = (part: Partial<Kept>) => change((k) => (k && k.token === server.token ? { ...k, ...part } : null));
+
 /** Reads where the app connects to. Call before anything talks to the server. */
 export async function loadServer() {
   if (!native) return;
-  server.url = (await Preferences.get({ key: "server" })).value ?? "";
-  server.token = (await Preferences.get({ key: "token" })).value ?? undefined;
-  server.computer = (await Preferences.get({ key: "computer" })).value ?? undefined;
+  // Kept as before it was one entry, an entry each, by the desktop app; the phone apps move it as they start
+  // (docs/android.md#连接服务器). Not the computer, which may be another session's. The address goes last: what is
+  // left of them after an interruption goes next time.
+  const [token, url] = await Promise.all(["token", "server"].map(async (key) => (await Preferences.get({ key })).value ?? undefined));
+  if (url !== undefined) {
+    await change((k) => (k ? null : { server: url, token }));
+    for (const key of ["token", "computer", "server"]) await Preferences.remove({ key });
+  }
+  const k = await kept();
+  Object.assign(server, { url: k?.server ?? "", token: k?.token, computer: k?.computer });
 }
 
 export const serverUrl = () => server.url;
@@ -116,21 +143,13 @@ const aborted = (signal: AbortSignal) =>
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   });
 
-/** Keeps session `token` of the server at `url` for the native parts, which read the two at once: the token before
- * goes first, never kept with the server after. */
-async function keep(url: string, token: string) {
-  await Preferences.remove({ key: "token" });
-  await Preferences.set({ key: "server", value: url });
-  await Preferences.set({ key: "token", value: token });
-}
-
-/** Remembers the server and the session after signing in in the app. */
-export async function keepSession(token: string) {
+/** Remembers the server and the session after signing in in the app, and the id of the computer the server is when
+ * known (docs/local/lan.md#地址变了). */
+export async function keepSession(token: string, computer?: string) {
   if (!native) return;
-  server.token = token;
-  await keep(server.url, token);
-  // Another server's, should there be one from before.
-  await Preferences.remove({ key: "computer" });
+  Object.assign(server, { token, computer });
+  const k = { server: server.url, token, computer };
+  await change(() => k);
 }
 
 export const pairedComputer = () => server.computer;
@@ -138,20 +157,19 @@ export const pairedComputer = () => server.computer;
 /** Remembers the id of the computer the server is (docs/local/lan.md#地址变了). */
 export async function keepComputer(id: string) {
   server.computer = id;
-  await Preferences.set({ key: "computer", value: id });
+  await amend({ computer: id });
 }
 
 /** Connects to the same server at `url`, where it is now, with the session. */
 export async function moveServer(url: string) {
   server.url = url;
-  await Preferences.set({ key: "server", value: url });
+  await amend({ server: url });
 }
 
 /** Connects to a server the app keeps an account of (docs/design/accounts.md#切换), with its session. */
 export async function connectTo({ server: url, token, computer }: { server: string; token: string; computer?: string }) {
   Object.assign(server, { url, token, local: false, computer });
-  await keep(url, token);
-  await (computer ? Preferences.set({ key: "computer", value: computer }) : Preferences.remove({ key: "computer" }));
+  await change(() => ({ server: url, token, computer }));
 }
 
 /** Forgets `token` in the app, the session's this page connects with unless given; the server stays for
@@ -159,8 +177,11 @@ export async function connectTo({ server: url, token, computer }: { server: stri
 export async function dropSession(token = server.token) {
   if (!native) return;
   if (server.token === token) server.token = undefined;
-  if ((await Preferences.get({ key: "token" })).value === token) await Preferences.remove({ key: "token" });
+  await change((k) => (k && k.token === token ? { ...k, token: undefined } : null));
 }
+
+/** The session's token the app keeps now, which another window of the desktop app may have changed. */
+export const keptToken = async () => (await kept())?.token;
 
 /** The WebSocket address, asking for the interface's language; and the token to say hello with in the app. */
 export const syncUrl = () => `${server.url ? server.url.replace(/^http/, "ws") : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`}/api/v1/sync?language=${language}`;
@@ -229,13 +250,16 @@ async function route(signal?: AbortSignal | null) {
  * sign in or out. Those that wait for a model give their own. */
 export const TIMEOUT_MS = 20_000;
 
-/** Fetches `path` from the server, within `timeoutMs`. From another origin than the server's: the phone
- * apps' fetch goes through CapacitorHttp, the desktop app's through Tauri's HTTP plugin, so that the
- * server needs no CORS. To the phone apps' own server, the WebView's: CapacitorHttp would go through the
- * system's proxy. */
-export async function fetchServer(path: string, init: Sent, timeoutMs: number): Promise<Response> {
-  await reachable(init.signal);
+/** Fetches `path` from the server, within `timeoutMs`; `as` a session, with its token, or else the one connected
+ * with, taken with the address once the server may be sent to: never another server's. From another origin than the
+ * server's: the phone apps' fetch goes through CapacitorHttp, the desktop app's through Tauri's HTTP plugin, so that
+ * the server needs no CORS. To the phone apps' own server, the WebView's: CapacitorHttp would go through the system's
+ * proxy. */
+export async function fetchServer(path: string, sent: Sent, timeoutMs: number, as?: { token?: string }): Promise<Response> {
+  await reachable(sent.signal);
   const url = `${server.url}${path}`;
+  const token = as && (as.token ?? server.token);
+  const init = token ? { ...sent, headers: { ...sent.headers, Authorization: `Bearer ${token}` } } : sent;
   if (app === "desktop") return tauriFetch(url, { ...init, ...(await route(init.signal)) });
   if (server.local) return (webLocal ? workerFetch : webFetch)(url, init);
   const { method = "GET" } = init;
@@ -286,7 +310,6 @@ export async function fetchExport(today: string): Promise<{ name: string; file: 
  * it cannot be reached, the transfer breaks off or takes too long, or `stop` aborts it. */
 async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body && { "Content-Type": body.type }) };
-  if (server.token) headers.Authorization = `Bearer ${server.token}`;
   const send = app === "desktop" ? tauriFetch : phoneApp ? webFetch : webLocal ? workerFetch : fetch;
   const abort = new AbortController();
   const stopped = () => abort.abort();
@@ -297,6 +320,8 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
   let answer: Blob;
   try {
     await reachable(abort.signal);
+    // With the address it goes to.
+    if (server.token) headers.Authorization = `Bearer ${server.token}`;
     res = await send(`${server.url}${path}`, { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && (await route(abort.signal))) });
     answer = await res.blob();
   } catch {
@@ -315,10 +340,9 @@ export async function api<T>(
   path: string,
   body?: unknown,
   timeoutMs = TIMEOUT_MS,
-  { token = server.token, user }: { token?: string; user?: string } = {},
+  { token, user }: { token?: string; user?: string } = {},
 ): Promise<T> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body !== undefined && { "Content-Type": "application/json" }) };
-  if (token) headers.Authorization = `Bearer ${token}`;
   // The user the answer is for: once the device signs in as someone else, in another tab say, the server refuses.
   if (user) headers["NextTodo-User"] = user;
   // Not `AbortSignal.timeout`, which Chromium has from 103 only (docs/web.md#浏览器).
@@ -334,7 +358,7 @@ export async function api<T>(
   let text: string;
   // Only the request itself: a mistake in the code is not the network failing.
   try {
-    res = await fetchServer(`/api/v1${path}`, init, timeoutMs);
+    res = await fetchServer(`/api/v1${path}`, init, timeoutMs, { token });
     text = await res.text();
   } catch {
     throw await unreachable(timeout.signal);
