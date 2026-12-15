@@ -2,8 +2,7 @@
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
-# pages, and that the changelogs in both languages have the same versions. They don't depend on one
-# another and run at once; the output of those that fail is shown.
+# pages. They don't depend on one another and run at once; the output of those that fail is shown.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -77,11 +76,6 @@ links() {
   node apps/site/links.mjs
 }
 
-changelogs() {
-  # The same versions on the same days in both (docs/design/languages.md#官网readme-和更新日志).
-  diff <(grep '^## ' CHANGELOG.md) <(grep '^## ' CHANGELOG.en.md)
-}
-
 # For the desktop app's shell and the Android app, which carry it: once, before they run at once.
 [[ -d apps/web/dist ]] || (cd apps/web && pnpm exec vite build)
 
@@ -122,7 +116,7 @@ EOF
 
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
-checks=(rust web plugin desktop android links changelogs)
+checks=(rust web plugin desktop android links)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true

@@ -94,14 +94,19 @@
 .md-tools .text-btn { min-height: 44px; padding: 0 12px; border-radius: 10px; }
 .md-tools .icon-btn:disabled { opacity: .38; }
 @media (pointer: fine) { .md-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; } .md-tools .text-btn { min-height: 32px; border-radius: 8px; } }
-/* The changelog (views/Changelog.tsx): what changed, by kind, each item with its version when there are
-   several. */
+/* The changelog (views/Changelog.tsx): what changed, by kind and area, each item with its version when there are
+   several. A kind under a line of its own, its areas as small headings: a release of eighty items read at a glance. */
 .release-since { margin: 0 16px; font-size: 13px; color: var(--on-surface-variant); }
-.changes h5 { margin: 14px 16px 4px; display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 600; }
-.changes h5 span { font-weight: 400; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
-.changes ul { margin: 0; padding: 0 16px 0 34px; font-size: 14px; line-height: 1.6; }
-.changes li + li { margin-top: 4px; }
-.changes .version { margin-left: 8px; font-size: 12px; color: var(--on-surface-variant); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.changes { margin: 0 16px; }
+.changes + .changes { margin-top: 20px; padding-top: 4px; border-top: 1px solid var(--outline-variant); }
+.changes h5 { margin: 14px 0 2px; display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+.changes h5 svg { color: var(--primary); }
+.changes h5 span { padding: 0 7px; border-radius: 10px; background: var(--surface-container); font-size: 12px; font-weight: 500; line-height: 20px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.changes h6 { margin: 14px 0 4px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.changes ul { margin: 0; padding: 0 0 0 18px; list-style: disc; font-size: 14px; line-height: 1.6; }
+.changes li::marker { color: var(--outline); }
+.changes li + li { margin-top: 6px; }
+.changes .version { margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--surface-container); font-size: 12px; color: var(--on-surface-variant); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .earlier { margin: 8px 2px 0; }
 .dep .row-inner { min-height: 52px; gap: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; border: 2px solid var(--outline); flex: none; margin: 0 7px; }

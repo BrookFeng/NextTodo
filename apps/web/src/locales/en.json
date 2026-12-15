@@ -603,6 +603,7 @@
   "其中的子文件夹和 {{count}} 个事项将一并删除，可撤销。_other": "Its subfolders and {{count}} tasks go with it. This can be undone.",
   "其中的子文件夹将一并删除，可撤销。": "Its subfolders go with it. This can be undone.",
   "其中的标签移到“未分组”，标签本身不删。": "Its tags move to “No group”; the tags themselves stay.",
+  "其他": "Other",
   "其他已打开的 NextTodo 页面仍是旧版本，请关闭后刷新此页": "Other open NextTodo pages are an older version; close them and reload this page",
   "其他设备": "Other devices",
   "其他设备在登录页选择“连接服务器”，填写 {{v1}}，再输入配对码。仅在信任的网络中开启。": "On other devices, choose “Connect to a server” on the sign-in page, enter {{v1}}, then the pairing code. Turn on only in networks you trust.",
