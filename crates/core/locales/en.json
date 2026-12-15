@@ -979,7 +979,7 @@
   "无法读取配置文件": "Couldn't read the config file",
   "无法读取附件的文件 {{id}}": "Couldn't read the attachment's file {{id}}",
   "无法运行 {{path}}": "Can't run {{path}}",
-  "无法连接 GitHub：{{e}}": "Can't reach GitHub: {{e}}",
+  "无法连接 GitHub，请检查网络后重试": "Can't reach GitHub; check your network and try again",
   "无法连接 {{url}}：网络不通，或该服务不允许网页直接调用": "Can't connect to {{url}}: the network is down, or the service doesn't let web pages call it",
   "无法连接接口，请检查接口地址和网络": "Can't connect to the API; check the API URL and the network",
   "无法连接服务器": "Couldn't reach the server",

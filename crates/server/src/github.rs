@@ -271,7 +271,8 @@ fn failed(status: u16) -> ApiError {
 }
 
 fn unreachable(e: &dyn std::fmt::Display) -> ApiError {
-    ApiError::upstream(tr!("无法连接 GitHub：{{e}}", e = e.to_string()))
+    tracing::warn!(error = %e, "GitHub unreachable");
+    ApiError::upstream(tr!("无法连接 GitHub，请检查网络后重试"))
 }
 
 fn json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {

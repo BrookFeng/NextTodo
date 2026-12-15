@@ -1,11 +1,11 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, type LucideIcon, Palette, Plug, Search, Timer, Wrench, X } from "lucide-react";
+import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Search, Timer, Wrench, X } from "lucide-react";
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
-import { api, desktopOs, fileRequest, webLocal } from "../api/http";
+import { api, desktopOs, fileRequest, serverUrl, webLocal } from "../api/http";
 import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
@@ -176,28 +176,43 @@ function counted({ downloads, stars, released }: Counted) {
   });
 }
 
+/** The community list as last read while the app runs, and from which server: shown at once when the page is
+ * opened again on that server, while it is read anew. */
+let lastListed: { server: string; plugins: ListedPlugin[] } | null = null;
+
 /** The community list: searched, of a category, sorted as picked. */
 function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(id: PluginId): void }) {
   const [, navigate] = useLocation();
   const { board } = useView();
-  const [list, setList] = useState<ListedPlugin[] | null>(null);
+  const [list, setList] = useState(() => (lastListed?.server === serverUrl() ? lastListed.plugins : null));
   const [failed, setFailed] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const [round, setRound] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const [order, setOrder] = useState<Order>("downloads");
   useEffect(() => {
     let live = true;
-    api<CommunityList>("GET", "/plugins/listed").then(
-      (l) => live && setList(l.plugins),
-      (e) => live && setFailed(forUser(tr("读取社区插件"), e)),
-    );
+    // A list that comes within this shows without a spinner flashing before it.
+    const slowly = setTimeout(() => setSlow(true), 300);
+    const server = serverUrl();
+    api<CommunityList>("GET", "/plugins/listed")
+      .then(
+        (l) => {
+          lastListed = { server, plugins: l.plugins };
+          if (live) setList(l.plugins);
+        },
+        (e) => live && setFailed(forUser(tr("读取社区插件"), e)),
+      )
+      .finally(() => clearTimeout(slowly));
     return () => {
       live = false;
+      clearTimeout(slowly);
     };
   }, [round]);
   const retry = () => {
     setFailed(null);
+    setSlow(false);
     setRound((r) => r + 1);
   };
   const typed = query.trim().toLowerCase();
@@ -220,16 +235,23 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
           </button>
         ))}
       </div>
-      {failed ? (
-        <p className="empty">
-          {failed}
-          <br />
-          <button className="text-btn" onClick={retry}>
-            {tr("重试")}
-          </button>
-        </p>
-      ) : list === null ? (
-        <p className="empty">{tr("正在加载")}</p>
+      {/* One read before stays shown when reading it anew fails: an older list does better than none. */}
+      {list === null ? (
+        failed ? (
+          <p className="empty">
+            {failed}
+            <br />
+            <button className="text-btn" onClick={retry}>
+              {tr("重试")}
+            </button>
+          </p>
+        ) : (
+          slow && (
+            <p className="empty spin">
+              <Icon of={LoaderCircle} size={16} /> {tr("正在加载")}
+            </p>
+          )
+        )
       ) : !shown.length ? (
         <p className="empty">{tr("未找到插件")}</p>
       ) : (
