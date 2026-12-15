@@ -90,7 +90,7 @@ const PLUGIN_DATA_MAX = 1 << 20;
 /** The most days a plugin marks, as `MARKS_MAX` in crates/core/src/model/plugin.rs has it. */
 const MARKS_MAX = 2000;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
-const dataSize = (d: PluginData) => bytes(d.key) + bytes(JSON.stringify(d.value));
+export const dataSize = (d: { key: string; value: unknown }) => bytes(d.key) + bytes(JSON.stringify(d.value));
 
 // Plugin ids have no spaces.
 export const dataKey = (plugin: PluginId, key: string) => `${plugin} ${key}`;

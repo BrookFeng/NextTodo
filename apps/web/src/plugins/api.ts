@@ -335,6 +335,10 @@ export interface Nt {
     /** The screen stays on while the plugin's page, panel, view or dialog shows, `false` letting it go; not in the
      * background. */
     keepAwake(on: boolean): Promise<void>;
+    /** Its own data on this device alone, as `storage` is but kept here, up to 20 KB counted as `storage` counts: what
+     * is of this device, a pane's width say. None again once its data starts anew: rolled back, or removed and installed
+     * again, its data kept or not. */
+    storage: Nt["storage"];
   };
   /** NextTodo's own reckoning of days, as its lists and calendar have it. Since 1.2. */
   dates: {

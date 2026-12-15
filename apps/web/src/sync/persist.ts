@@ -30,6 +30,7 @@ import type { User } from "../api/types/User";
 import type { Was } from "../api/types/Was";
 import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
+import { forgetDeviceData, forgetOtherDeviceData } from "../plugins/device-data";
 import { forgetNotices, forgetOtherNotices } from "../plugins/notices";
 import { forgetAdded, forgetOtherAdded } from "../added";
 import type { Copy, Pending, Saved } from "./store";
@@ -332,6 +333,7 @@ export async function forget(userId: string) {
   forgetDrafts(userId);
   forgetAiConfig(userId);
   forgetNotices(userId);
+  forgetDeviceData(userId);
   forgetAdded(userId);
   await forgetSynced(userId);
   const tx = (await db()).transaction(["files", "fileInfo"], "readwrite");
@@ -363,6 +365,7 @@ export async function forgetOthers(userId: string, kept: string[]) {
   forgetOtherDrafts([userId, ...kept]);
   forgetOtherAiConfigs([userId, ...kept]);
   forgetOtherNotices([userId, ...kept]);
+  forgetOtherDeviceData([userId, ...kept]);
   forgetOtherAdded([userId, ...kept]);
   const names = ["copies", "outbox", "files", "fileInfo"];
   const tx = (await db()).transaction(names, "readwrite");

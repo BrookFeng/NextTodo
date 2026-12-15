@@ -75,6 +75,7 @@ import { NEEDS, type Needed, readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
 import { can } from "./here";
 import { onDevice, onHere } from "./on-device";
+import { DEVICE_DATA_MAX, deviceData } from "./device-data";
 import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
@@ -608,6 +609,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   };
   // The data as it is when asked, a change just taken in from another page with it (events.ts).
   const kept = () => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id);
+  const here = () => deviceData(user.id, plugin.id, k.generation);
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     const run = inRun.current;
     switch (call) {
@@ -687,6 +689,28 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         await wrote(plugin.id);
         if (!live()) return;
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal, undefined, run);
+      }
+      case "device.storage.get":
+        return here().get(text(args[0], 200));
+      case "device.storage.keys":
+        return here().keys();
+      case "device.storage.remove":
+        writing(run);
+        if (live()) here().remove(text(args[0], 200));
+        return;
+      case "device.storage.set": {
+        writing(run);
+        const [key, value] = [text(args[0], 200), args[1]];
+        if (!json(value)) throw new Refused("invalid", tr("值应为 JSON"));
+        if (value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
+        if (here().sizeWith(key, value) > DEVICE_DATA_MAX) throw new Refused("invalid", tr("这台设备上的数据不可超过 20 KB"));
+        if (!live()) return;
+        try {
+          return void here().set(key, value);
+        } catch (e) {
+          if (!(e instanceof DOMException && e.name === "QuotaExceededError")) throw e;
+          throw new Refused("failed", tr("这台设备的存储空间已满"));
+        }
       }
       case "badges.list":
         return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color, place }) => ({ task, badge: { text, color, ...(place && { place }) } }));

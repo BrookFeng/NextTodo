@@ -67,6 +67,10 @@ async function draw() {
   await nt.storage.set("count", typeof count === "number" ? count + 1 : 1);
   await nt.storage.remove("old");
   const keys: string[] = await nt.storage.keys();
+  const width: Json | undefined = await nt.device.storage.get("width");
+  await nt.device.storage.set("width", typeof width === "number" ? width : 480);
+  await nt.device.storage.remove("old");
+  console.log(await nt.device.storage.keys());
   console.log(keys);
 
   const badge: Badge = { text: "3", color: "primary" };
