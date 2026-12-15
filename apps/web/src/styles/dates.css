@@ -84,8 +84,9 @@
 .cal-grid .out { color: var(--outline); }
 .cal-grid .out small { color: inherit; }
 /* Today's number in a disc of the primary colour, which the black and white themes show as well; every
-   day's number is as high, so that the days line up. */
-.cal-grid [aria-current="date"] .cal-num { width: calc(22px * var(--text-scale)); border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+   day's number is as high, so that the days line up. Digits in a disc are proportional: a tabular 1 is as wide
+   as the others, its stroke right of the middle, which puts 15 half a pixel off in MiSans. */
+.cal-grid [aria-current="date"] .cal-num { width: calc(22px * var(--text-scale)); border-radius: 50%; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 700; font-variant-numeric: proportional-nums; }
 .cal-grid [aria-pressed="true"] > span { outline: 2px solid var(--primary); outline-offset: -2px; }
 :where([data-keys]) .cal-grid button:focus-visible > span { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (hover: hover) { .cal-grid button:not([aria-pressed="true"]):hover > span { outline-color: var(--outline-variant); } }
@@ -153,7 +154,7 @@
 :where([data-keys]) .cal-titled-day:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 4px; }
 .cal-titled .cal-num { font-size: 13px; line-height: 18px; font-weight: 600; }
 .cal-titled small { font-size: 10px; line-height: 12px; color: var(--on-surface-variant); }
-.cal-titled.today .cal-num { min-width: 18px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+.cal-titled.today .cal-num { min-width: 18px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 700; font-variant-numeric: proportional-nums; }
 .cal-titled.out { color: var(--outline); }
 .cal-titled.out small { color: inherit; }
 .cal-titled .tg-label { flex: none; text-align: start; }
@@ -187,6 +188,14 @@
 .cal-page.fill .cal-titled-day :is(.cal-num, .day-mark) { flex: none; }
 /* Beside 休 or 班 in the narrowest panel's days, with the largest text. */
 .cal-page.fill .cal-titled.today .cal-num { padding: 0; }
+/* Today's digits are centred by their own height, from the baseline to the top of the capitals: centring the line
+   leaves them as far off as the font's ascent and descent differ, in Roboto half a pixel low. Not in the narrowest
+   panel, whose days line up by the baseline, which this moves. */
+@supports (text-box: trim-both cap alphabetic) {
+  .cal-grid [aria-current="date"] .cal-num, .cal-page.titles:not(.fill) .cal-titled.today .cal-num { display: block; text-align: center; text-box: trim-both cap alphabetic; }
+  .cal-grid [aria-current="date"] .cal-num { padding-block: calc((22px * var(--text-scale) - 1cap) / 2); }
+  .cal-page.titles:not(.fill) .cal-titled.today .cal-num { padding-block: calc((18px * var(--text-scale) - 1cap) / 2); }
+}
 .cal-page.fill .cal-titled-day .day-mark { position: static; margin-left: auto; }
 .cal-day .empty { margin-inline: 32px; }
 .occurrence .check { cursor: default; }
@@ -295,7 +304,7 @@
 
 /* The days of the week or month a repeat falls on, seven a line. */
 .days { display: grid; grid-template-columns: repeat(7, 30px); gap: 4px; }
-.days button { width: 30px; min-height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-variant-numeric: tabular-nums; background: var(--surface-container); color: var(--on-surface); }
+.days button { width: 30px; min-height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-variant-numeric: proportional-nums; background: var(--surface-container); color: var(--on-surface); }
 .days [aria-pressed="true"] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .days.lunar button { font-size: 11px; }
 .days button:disabled { cursor: default; }
