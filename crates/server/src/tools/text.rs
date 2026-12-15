@@ -3,8 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, Manifest, NewTasks, Period, Permission,
-    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, Language, Manifest, NewTasks, Period,
+    Permission, Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart,
+    Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -176,13 +177,11 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let only_mine: Vec<String> =
         p.calendar_only_mine.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
     // As `set_prefs` takes them: folders by path, those gone left out (docs/design/tags.md#保存的筛选).
-    let filters: Vec<(&str, Vec<String>, &[Tag])> = p
+    let filters: Vec<(&Filter, Vec<String>)> = p
         .filters
         .iter()
         .flat_map(|f| f.get())
-        .map(|f| {
-            (f.name.as_str(), f.folders.iter().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect(), &f.tags[..])
-        })
+        .map(|f| (f, f.folders.iter().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect()))
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
@@ -197,9 +196,11 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .collect();
         tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
-    let filter_text = |(name, folders, tags): &(&str, Vec<String>, &[Tag])| {
-        let parts: Vec<String> = folders.iter().cloned().chain(tags.iter().map(|t| format!("#{}", t.as_str()))).collect();
-        tr!("{{v1}}（{{v2}}）", v1 = name, v2 = parts.join(&tr!("、")))
+    let filter_text = |(f, folders): &(&Filter, Vec<String>)| {
+        let tags = f.tags.iter().map(|t| format!("#{}", t.as_str()));
+        let badges = f.badges.values().flatten().map(|t| t.as_str().to_owned());
+        let parts: Vec<String> = folders.iter().cloned().chain(tags).chain(badges).collect();
+        tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = parts.join(&tr!("、")))
     };
     let language = match p.language {
         None => tr!("跟随系统"),
@@ -259,7 +260,16 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "hidden_from_next": hidden,
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,
-        "filters": filters.iter().map(|(name, folders, tags)| json!({ "name": name, "folders": folders, "tags": tags })).collect::<Vec<_>>(),
+        "filters": filters
+            .iter()
+            .map(|(f, folders)| {
+                let mut v = json!({ "name": f.name, "folders": folders, "tags": f.tags });
+                if !f.badges.is_empty() {
+                    v["badges"] = json!(f.badges);
+                }
+                v
+            })
+            .collect::<Vec<_>>(),
         "tag_styles": styles,
         "ai_pictures": p.ai_pictures.unwrap_or_default(),
     });

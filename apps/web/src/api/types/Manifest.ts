@@ -2,6 +2,7 @@
 import type { Agent } from "./Agent.js";
 import type { ApiVersion } from "./ApiVersion.js";
 import type { Author } from "./Author.js";
+import type { BadgeUse } from "./BadgeUse.js";
 import type { Category } from "./Category.js";
 import type { DeviceKind } from "./DeviceKind.js";
 import type { Localized } from "./Localized.js";
@@ -17,4 +18,4 @@ import type { Site } from "./Site.js";
 /**
  * A plugin's `plugin.json`.
  */
-export type Manifest = { name: Localized, description: Localized, author: Author, version: PluginVersion, api: ApiVersion, categories: Array<Category>, icon: PackagePath, screenshots?: Array<PackagePath>, homepage?: string, license?: string, screens: Array<DeviceKind>, one_device?: boolean, permissions?: Array<Permission>, network?: Array<Site>, network_reason?: Localized, pages?: Array<Page>, views?: Array<Page>, panels?: Array<Panel>, menus?: Array<Menu>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, agent?: Agent, };
+export type Manifest = { name: Localized, description: Localized, author: Author, version: PluginVersion, api: ApiVersion, categories: Array<Category>, icon: PackagePath, screenshots?: Array<PackagePath>, homepage?: string, license?: string, screens: Array<DeviceKind>, one_device?: boolean, permissions?: Array<Permission>, network?: Array<Site>, network_reason?: Localized, pages?: Array<Page>, views?: Array<Page>, panels?: Array<Panel>, menus?: Array<Menu>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, agent?: Agent, };

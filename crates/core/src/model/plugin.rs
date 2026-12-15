@@ -422,6 +422,11 @@ pub struct Badge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub place: Option<BadgePlace>,
+    /// What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges
+    /// (docs/design/plugins.md#运行).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rank: Option<i32>,
 }
 
 /// A plugin's badge on a task, the user's: one for each plugin and task.
@@ -435,6 +440,9 @@ pub struct PluginBadge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub place: Option<BadgePlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rank: Option<i32>,
 }
 
 text_type!(

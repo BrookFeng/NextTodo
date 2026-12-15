@@ -12,8 +12,8 @@ export type DueGroup = DueKind | "none";
 /** A group of “接下来” by folder: by its ID, `root` for the root. */
 export type FolderGroup = `folder:${string}`;
 
-/** A group of the filter's panel. */
-export type FilterGroup = "tags" | "folders" | "shared";
+/** A group of the filter's panel; `badges:` and a plugin's ID for its badges. */
+export type FilterGroup = "tags" | "folders" | "shared" | `badges:${string}`;
 
 /** A group of the change log, by when (docs/ui/history.md). */
 export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";

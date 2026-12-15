@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { useLocalRunner } from "../ai";
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { app, webLocal } from "../api/http";
+import { app, inCard, webLocal } from "../api/http";
 import { inLocalMode } from "../local";
 import { fetchServerSettings, serverSettings } from "../attach";
 import type { FolderId } from "../api/types/FolderId";
@@ -15,7 +15,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { inPanel, openMain } from "../desktop";
-import { inCard, widgetsHere } from "../mobile";
+import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
 import { type Session, SessionContext, useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";

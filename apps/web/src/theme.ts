@@ -4,7 +4,7 @@
 
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
-import { app } from "./api/http";
+import { app, inCard } from "./api/http";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { Theme } from "./api/types/Theme";
@@ -17,7 +17,6 @@ import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
-import { inCard } from "./mobile";
 import { NextTodo } from "./native";
 
 export type Scheme = "system" | "light" | "dark";

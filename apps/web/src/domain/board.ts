@@ -28,9 +28,11 @@ const compare = (a: Key, b: Key) => a[0] - b[0] || cmp(a[1], b[1]) || cmp(a[2], 
 
 /** What a task goes by among those at its level before its manual order (`Board.order`): a deadline or
  * start, none last, then a number. */
-type Lead = [string | null, number];
+type Lead = [number | null, string | null, number];
 
-const compareLead = (a: Lead, b: Lead) => (a[0] === b[0] ? 0 : a[0] === null ? 1 : b[0] === null ? -1 : cmp(a[0], b[0])) || a[1] - b[1];
+const lastNone = <T extends number | string>(a: T | null, b: T | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1);
+
+const compareLead = (a: Lead, b: Lead) => lastNone(a[0], b[0]) || lastNone(a[1], b[1]) || a[2] - b[2];
 
 /** What the user and their agents see of `s`: without plugins' hidden folders and all in them
  * (docs/design/plugins.md#插件的文件夹). As `Snapshot::shown`. */
@@ -676,9 +678,10 @@ export class Board {
   /** Orders tasks so that every task comes after the tasks it depends on, directly or through other
    * tasks for which `through` holds, right after the last of them, with its own after it in turn
    * (docs/design.md#排序); otherwise in folder order and manual order. Among the tasks freed by the
-   * same one, the one first `by` goes first, then the one earliest in manual order, by the sort keys of
-   * `tasks`, which may be ones they are yet to have. */
-  order(tasks: Task[], through: (t: Task) => boolean, by?: SortBy): Task[] {
+   * same one, the one with the smallest `rank` goes first, those without after, then the one first `by`,
+   * then the one earliest in manual order, by the sort keys of `tasks`, which may be ones they are yet
+   * to have. */
+  order(tasks: Task[], through: (t: Task) => boolean, by?: SortBy, rank?: (t: Task) => number | undefined): Task[] {
     const members = new Map(tasks.map((t) => [t.id, t]));
     // The members and the tasks through which they depend on each other.
     const relevant = new Set<TaskId>();
@@ -719,9 +722,10 @@ export class Board {
         kept.set(id, dues.reduce((x, y) => (x === null || (y !== null && y < x) ? y : x), null));
       }
     const lead = (t: Task): Lead => {
-      if (by === "due") return [due(t), 0];
-      if (by === "start") return [t.start ? `${t.start} ${t.start_time ?? ""}` : null, 0];
-      return ["", by === "created" ? -t.created_at : 0];
+      const r = rank?.(t) ?? null;
+      if (by === "due") return [r, due(t), 0];
+      if (by === "start") return [r, t.start ? `${t.start} ${t.start_time ?? ""}` : null, 0];
+      return [r, "", by === "created" ? -t.created_at : 0];
     };
     const leads = new Map(tasks.map((t) => [t.id, lead(t)]));
     const byKey = (a: Task, b: Task) => compareLead(leads.get(a.id)!, leads.get(b.id)!) || compare(this.key(a), this.key(b));

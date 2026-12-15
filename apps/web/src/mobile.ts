@@ -5,7 +5,7 @@
 import type { PermissionState, PluginListenerHandle } from "@capacitor/core";
 import { App, convertFileSrc, webFetch } from "./capacitor";
 import { navigate } from "wouter/use-browser-location";
-import { api, app, connectedLocally, keepComputer, moveServer, pairedComputer, serverUrl, syncToken } from "./api/http";
+import { api, app, connectedLocally, inCard, keepComputer, moveServer, pairedComputer, serverUrl, syncToken } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { Language } from "./api/types/Language";
 import { sizeLimit, tooLarge } from "./attach";
@@ -248,9 +248,6 @@ export interface NextTodoPlugin {
   watch(options: { page: string }): Promise<void>;
   troubled(options: { pages: string[] }): Promise<{ pages: string[] }>;
 }
-
-/** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
-export const inCard = app === "android" && location.pathname === "/quick-add";
 
 /** How long the app looks for the computer it is paired with (docs/local/lan.md#地址变了). */
 const FINDING_MS = 3000;

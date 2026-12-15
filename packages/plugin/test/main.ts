@@ -71,7 +71,7 @@ async function draw() {
   const badge: Badge = { text: "3", color: "primary" };
   await nt.badges.set(Object.fromEntries(ready.map((t) => [t.id, badge])));
   if (ready[0]) await nt.badges.set(ready[0].id, null);
-  if (ready[1]) await nt.badges.set(ready[1].id, { ...badge, place: "title" });
+  if (ready[1]) await nt.badges.set(ready[1].id, { ...badge, place: "title", rank: 1 });
   const shown: Badge[] = (await nt.badges.list()).filter(({ task }) => task !== ready[0]?.id).map(({ badge }) => badge);
   console.log(shown);
 

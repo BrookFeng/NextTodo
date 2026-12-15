@@ -944,7 +944,8 @@ class Applier {
         }
         const text = op.badge.text.trim();
         if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"), "badge");
-        const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(op.badge.place && { place: op.badge.place }) };
+        const { place, rank } = op.badge;
+        const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(rank !== undefined && { rank }) };
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
       }
@@ -990,7 +991,7 @@ class Applier {
   /** Plugin `id`'s version `k` as it is now, with its data and badges, to go back to. */
   private previous(id: PluginId, k: Package): Previous {
     const data = Object.fromEntries([...this.d.pluginData.values()].filter((d) => d.plugin === id).map((d) => [d.key, d.value]));
-    const badges = Object.fromEntries([...this.d.badges.values()].filter((b) => b.plugin === id).map((b) => [b.task, { text: b.text, color: b.color, ...(b.place && { place: b.place }) }]));
+    const badges = Object.fromEntries([...this.d.badges.values()].filter((b) => b.plugin === id).map(({ plugin: _, task, ...badge }) => [task, badge]));
     const marks = Object.fromEntries([...this.d.marks.values()].filter((m) => m.plugin === id).map((m) => [m.day, { text: m.text, color: m.color }]));
     return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges, marks };
   }

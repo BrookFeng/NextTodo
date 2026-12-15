@@ -24,8 +24,9 @@ import { Icon, Inbound, Outbound } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
 import { useKept } from "../kept";
+import { useBadgeSorts } from "./badge-sort";
 import { useChoice } from "./batch";
-import { nearest, useRowDrag } from "./drag";
+import { inPlace, nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
 import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
@@ -598,10 +599,14 @@ export function RailList({
   const folder = tasks[0].folder_id;
   const sorted = board.sortBy(folder) !== undefined;
   const shown = () => (sorted ? asShown(board, tasks) : { list: tasks, keys: [] });
+  // Only into a folder while listed by a plugin's badges, the user's own order, which would become all members'
+  // by hand.
+  const byBadges = useBadgeSorts()(folder) !== undefined;
   useRowDrag(list, ".row.task", {
     off: choice.on || tasks.some((t) => !board.editable(t.folder_id)),
-    places: (from) => moves(board, shown().list, from).to,
+    places: (from) => (byBadges ? inPlace(list, ".row.task", from) : moves(board, shown().list, from).to),
     drop(from, target) {
+      if (byBadges) return;
       const t = tasks[from];
       const now = shown();
       const { to, follows } = moves(board, now.list, from);

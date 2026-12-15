@@ -1665,6 +1665,11 @@
         "place": {
           "$ref": "#/$defs/BadgePlace"
         },
+        "rank": {
+          "description": "What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges\n(docs/design/plugins.md#运行).",
+          "type": "integer",
+          "format": "int32"
+        },
         "text": {
           "$ref": "#/$defs/BadgeText"
         }
@@ -1694,6 +1699,19 @@
     "BadgeText": {
       "type": "string",
       "format": "BadgeText"
+    },
+    "BadgeUse": {
+      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu.",
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "boolean"
+        },
+        "sort": {
+          "$ref": "#/$defs/Localized"
+        }
+      },
+      "additionalProperties": false
     },
     "Category": {
       "description": "What a plugin is for, as the community list sorts them.",
@@ -1882,9 +1900,19 @@
       "minimum": 0
     },
     "Filter": {
-      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选).",
+      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins.md#运行).",
       "type": "object",
       "properties": {
+        "badges": {
+          "description": "The texts of badges, by plugin; those of a plugin not on a device pick nothing there.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
         "folders": {
           "type": "array",
           "items": {
@@ -2036,6 +2064,9 @@
         },
         "background": {
           "$ref": "#/$defs/PackagePath"
+        },
+        "badges": {
+          "$ref": "#/$defs/BadgeUse"
         },
         "categories": {
           "type": "array",

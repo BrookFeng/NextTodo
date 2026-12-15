@@ -136,6 +136,8 @@ export interface Badge {
   text: string;
   color: BadgeColor;
   place?: BadgePlace;
+  /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
+  rank?: number;
 }
 
 export interface Notification {

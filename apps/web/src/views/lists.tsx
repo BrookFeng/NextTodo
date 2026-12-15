@@ -23,6 +23,7 @@ import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
+import { rankBy, useBadgeSorts } from "./badge-sort";
 import { BatchButton, useChoice, useListed } from "./batch";
 import { Chain, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
@@ -133,8 +134,8 @@ export function NextBody({ now }: { now: Date }) {
       )}
       {!groups.length && narrows(filter) && (
         <div className="empty">
-          <p>{none ?? (filter.tags.length ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
-          <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [] })}>
+          <p>{none ?? (filter.tags.length || filter.badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
+          <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [], badges: undefined })}>
             {tr("查看全部")}
           </button>
         </div>
@@ -205,20 +206,23 @@ function GroupChoice({ label, className, tasks, open, onOpen }: { label: string;
   );
 }
 
-/** What a folder holds to list: its pending tasks in dependency order and its sort, with those ended kept
- * in place among them, those of them folding away now, and the rest ended. */
+/** What a folder holds to list: its pending tasks in dependency order and its sort, or a plugin's here,
+ * with those ended kept in place among them, those of them folding away now, and the rest ended. */
 function useHeld() {
   const { board } = useView();
   const { linger, leaving } = useMarks();
   const prefs = usePrefs();
   const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
+  const sortedBy = useBadgeSorts();
   return (folder: FolderId | null) => {
     const finished = board.ended(folder);
     const { shown, folding } = kept(finished);
+    const plugin = sortedBy(folder);
     const open = board.order(
       board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
       (t) => t.done_at === null,
       board.sortBy(folder),
+      plugin && rankBy(board, plugin),
     );
     return { open, folding, done: finished.filter((t) => !shown.has(t.id)) };
   };

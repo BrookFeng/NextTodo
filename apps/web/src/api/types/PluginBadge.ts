@@ -8,4 +8,4 @@ import type { TaskId } from "./TaskId.js";
 /**
  * A plugin's badge on a task, the user's: one for each plugin and task.
  */
-export type PluginBadge = { plugin: PluginId, task: TaskId, text: BadgeText, color: BadgeColor, place?: BadgePlace, };
+export type PluginBadge = { plugin: PluginId, task: TaskId, text: BadgeText, color: BadgeColor, place?: BadgePlace, rank?: number, };

@@ -11,7 +11,7 @@ import { PLUGIN_THEME, usePluginThemePicked } from "../prefs";
 import { useSession, useView } from "../session";
 import type { PluginLook } from "../theme";
 import { setThemeSound } from "../ui/sounds";
-import { onDevice } from "./here";
+import { onDevice } from "./on-device";
 import { readPackage } from "./package";
 import { type Paused, usePaused } from "./safety";
 

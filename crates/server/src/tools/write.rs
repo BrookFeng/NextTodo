@@ -1351,7 +1351,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     let filter = |f: FilterArg| -> Result<Filter, ApiError> {
         let folders: Option<Vec<FolderId>> =
             f.folders.iter().map(|p| find_folder(w.board, p)).collect::<Result<Vec<_>, _>>()?.into_iter().collect();
-        Ok(Filter { name: f.name, folders: folders.unwrap_or_default(), tags: f.tags })
+        Ok(Filter { name: f.name, folders: folders.unwrap_or_default(), tags: f.tags, badges: f.badges })
     };
     let filters = match a.filters {
         Some(Some(list)) => Some(Some(Filters::try_from(list.into_iter().map(filter).collect::<Result<Vec<_>, _>>()?).map_err(invalid)?)),

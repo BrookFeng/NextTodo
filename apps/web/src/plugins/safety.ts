@@ -14,9 +14,8 @@
 
 import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { app } from "../api/http";
+import { app, inCard } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
-import { inCard } from "../mobile";
 import { NextTodo, invoke } from "../native";
 import { webLocks } from "../sync/locks";
 
@@ -84,7 +83,8 @@ export async function startSafety() {
 
 /** Calls `l` when loading plugins here pauses or goes on; returns how to stop. */
 export const onPaused = (l: () => void) => (listeners.add(l), () => void listeners.delete(l));
-export const usePaused = () => useSyncExternalStore(onPaused, () => paused);
+export const pausedNow = () => paused;
+export const usePaused = () => useSyncExternalStore(onPaused, pausedNow);
 
 /** Whether this page found loading plugins paused, their themes too: not while it is still checking. */
 export const pausedHere = () => paused !== null && paused.by !== "checking";

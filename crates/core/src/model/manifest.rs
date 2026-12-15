@@ -248,6 +248,20 @@ fn is_yes(b: &bool) -> bool {
     *b
 }
 
+/// What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in
+/// the filters, and list a folder by their ranks, under the name `sort` in its sort menu.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct BadgeUse {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub filter: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort: Option<Localized>,
+}
+
 /// A plugin's `plugin.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(remote = "Self", deny_unknown_fields)]
@@ -305,6 +319,9 @@ pub struct Manifest {
     pub themes: Vec<PluginTheme>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub badges: Option<BadgeUse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub agent: Option<Agent>,
 }
 
@@ -350,6 +367,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 2) && self.themes.iter().any(|t| t.sound.is_some()) {
             return Err(tr!("主题带完成音效的插件，接口版本须为 1.2 或更高"));
+        }
+        if self.api.parts() < (1, 2) && self.badges.is_some() {
+            return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
         }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Ai) && !has(Permission::Write) {

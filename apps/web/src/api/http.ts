@@ -16,6 +16,9 @@ export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : n
 /** Running in the Android, iOS or HarmonyOS app, whose native side is the same plugin (mobile.ts). */
 export const phoneApp = app === "android" || app === "ios" || app === "harmony";
 
+/** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
+export const inCard = app === "android" && location.pathname === "/quick-add";
+
 /** Running in an app rather than a browser. */
 export const native = app !== null;
 

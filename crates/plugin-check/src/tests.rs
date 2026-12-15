@@ -229,3 +229,16 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
     assert!(repack(&with(&sounding("1.2", "ding.mp3"), ("other.mp3", b"ID3"))).unwrap_err().contains("ding.mp3"));
     assert!(repack(&with(&sounding("1.1", "ding.mp3"), ("ding.mp3", b"ID3"))).unwrap_err().contains("1.2"));
 }
+
+#[test]
+fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_languages() {
+    let badged = |api: &str, badges: &str| {
+        let manifest = POMODORO
+            .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
+            .replace(r#""screenshots":["shot.png"],"#, &format!(r#""screenshots":["shot.png"],"badges":{badges},"#));
+        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")])
+    };
+    assert!(check(&badged("1.2", r#"{"filter":true,"sort":{"zh":"按象限","en":"By quadrant"}}"#)).unwrap().1.is_empty());
+    assert_eq!(check(&badged("1.2", r#"{"sort":{"zh":"按象限"}}"#)).unwrap().1, ["plugin.json 的 badges.sort 须包含中文和英文（zh、en）"]);
+    assert!(repack(&badged("1.1", r#"{"filter":true}"#)).unwrap_err().contains("1.2"));
+}

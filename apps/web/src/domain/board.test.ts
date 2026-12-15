@@ -309,6 +309,22 @@ test("sorted by due, a finished task kept in its place goes by the deadlines of 
   expect(long.order(long.snapshot.tasks, (t) => t.done_at === null, "due")).toHaveLength(n);
 });
 
+test("by a plugin's ranks, the smallest first, those without last, ties by the folder's way, chains kept whole", () => {
+  const id = ids();
+  const tasks = [
+    { id: "a", key: "a0", due: { date: "2026-11-20" } },
+    { id: "b", key: "a1", due: { date: "2026-11-13" } },
+    { id: "c", key: "a2" },
+    { id: "d", key: "a3", due: { date: "2026-11-14" } },
+    { id: "e", key: "a4" },
+  ];
+  // d comes after c, which has no rank.
+  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["c", "d"]], expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  const ranks = new Map([[id("a"), 2], [id("b"), 2], [id("d"), 1], [id("e"), 1]]);
+  const listed = board.order(board.snapshot.tasks, (t) => t.done_at === null, "due", (t) => ranks.get(t.id)).map((t) => t.title);
+  expect(listed).toEqual(["e", "b", "a", "c", "d"]);
+});
+
 test("a folder's attachments are its tasks' and those in its folders, ended too, the latest first", () => {
   const c: Case = {
     name: "",

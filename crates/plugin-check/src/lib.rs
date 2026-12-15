@@ -148,6 +148,7 @@ fn untranslated(m: &Manifest) -> Vec<String> {
     said.extend(m.views.iter().map(|p| (format!("views.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.menus.iter().map(|p| (format!("menus.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.themes.iter().map(|t| (format!("themes.{}.name", t.id.as_str()), &t.name)));
+    said.extend(m.badges.iter().flat_map(|b| &b.sort).map(|s| ("badges.sort".to_owned(), s)));
     said.into_iter()
         .filter(|(_, l)| !(l.has(Language::Zh) && l.has(Language::En)))
         .map(|(field, _)| tr!("plugin.json 的 {{field}} 须包含中文和英文（zh、en）", field = field))

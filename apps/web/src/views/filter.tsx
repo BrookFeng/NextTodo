@@ -1,23 +1,30 @@
-// What “接下来” and the calendar list, by folder and by tag (docs/ui/next.md#接下来的筛选,
-// docs/design/tags.md#筛选): the button in their title rows, its panel, and the filters kept to switch to.
+// What “接下来” and the calendar list, by folder, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
+// docs/design/tags.md#筛选, docs/design/plugins.md#运行): the button in their title rows, its panel, and the
+// filters kept to switch to.
 
 import { ChevronRight, ListFilter, Pencil, Plus, Search } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import type { Filter } from "../api/types/Filter";
 import type { FolderId } from "../api/types/FolderId";
+import type { Plugin } from "../api/types/Plugin";
+import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
+import { cmp } from "../domain/board";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
 import { widgetLabel } from "../desktop";
-import { type FilterPage, MAX_FILTERS, type NextFilter, type Shown, type Within, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, setShown, setWithin, useFilter, useShown, useWithin, withinName } from "../next-filter";
+import { type FilterPage, MAX_FILTERS, type NextFilter, type Shown, type Within, badgeFilters, filterName, filterParts, keptFilter, narrows, savedFilter, savedOne, setFilter, setShown, setWithin, useFilter, useShown, useWithin, withinName } from "../next-filter";
+import { usePaused } from "../plugins/safety";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { BadgeTag } from "./badges";
 import { FolderCheckRows, folderGroups } from "./pickers";
+import { said } from "./plugin-switches";
 import { TagDot, useTagColor, useTags } from "./tags";
 import { tr } from "../i18n";
 
@@ -42,7 +49,8 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || within !== undefined || left.length > 0;
-  const name = [withinName(within), left.join(tr("、")), narrows(filter) && filterName(board, filter, saved)].filter(Boolean).join(" · ");
+  const byBadges = widgetLabel === null;
+  const name = [withinName(within), left.join(tr("、")), narrows(filter) && filterName(board, filter, saved, byBadges)].filter(Boolean).join(" · ");
   return (
     <>
       <Tip label={on ? tr("筛选：{{v1}}", { v1: [withinName(within), ...left, ...filterParts(board, filter)].filter(Boolean).join(tr("、")) }) : tr("筛选")}>
@@ -57,6 +65,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
           set={(to) => setFilter(board.me, page, to)}
           within={widget ? { value: within, set: (to) => setWithin(board.me, widget, to) } : undefined}
           besides={page === "calendar" && widgetLabel === null ? { later, ended, spans, set: (part, to) => setShown(board.me, part, to) } : undefined}
+          byBadges={byBadges}
           saving
           onClose={() => setOpen(false)}
         />
@@ -66,14 +75,15 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
 }
 
 
-/** The panel picking `filter`'s folders and tags, each change `set`; with the filters kept to switch to,
- * and to keep it as one, when `saving`; above them, for a “接下来” widget, by when its tasks are due,
+/** The panel picking `filter`'s folders and tags, and `byBadges` the plugins' badges, each change `set`;
+ * with the filters kept to switch to, and to keep it as one, when `saving`; above them, for a “接下来” widget, by when its tasks are due,
  * `within` (docs/android/widgets.md#小组件的设置), for the calendar what it shows `besides`
  * (docs/ui/calendar.md). */
 export function FilterPanel({
   filter,
   set,
   saving = false,
+  byBadges = false,
   within,
   besides,
   onClose,
@@ -81,6 +91,7 @@ export function FilterPanel({
   filter: NextFilter;
   set(to: Partial<NextFilter>): void;
   saving?: boolean;
+  byBadges?: boolean;
   within?: { value: Within | undefined; set(to: Within | undefined): void };
   besides?: { later: boolean; ended: boolean; spans: boolean; set(part: Shown, on: boolean): void };
   onClose(): void;
@@ -93,6 +104,8 @@ export function FilterPanel({
   const tags = useTags();
   const styles = prefs.tag_styles ?? [];
   const color = useTagColor();
+  const paused = usePaused();
+  const plugins = byBadges ? badgeFilters(board, paused) : [];
   const [query, setQuery] = useState("");
   // No folder ticked is a step on the way to ticking some once the root is unticked; closed so, it is
   // all of them again.
@@ -108,15 +121,21 @@ export function FilterPanel({
   };
   const go = (to: NextFilter) => {
     setNone(false);
-    set(to);
+    set({ badges: undefined, ...to });
   };
-  const kept = saved.find((f) => sameFilter(savedFilter(board, f), filter));
+  // A kept filter as the panel picks: by badges only where it picks them, those of plugins off here kept too,
+  // to count again once they are on.
+  const preset = (f: Filter): NextFilter => {
+    const { badges: _, ...picked } = savedFilter(board, f);
+    return byBadges && f.badges ? { ...picked, badges: f.badges } : picked;
+  };
+  const kept = savedOne(board, filter, saved, byBadges);
   const save = async () => {
     if (saved.length >= MAX_FILTERS) return snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS }));
     const name = await prompt({
       title: tr("保存筛选"),
       label: tr("名字"),
-      value: filterName(board, filter, []),
+      value: filterName(board, filter, [], byBadges),
       ok: tr("保存"),
       check: (s) => {
         const c = checkFilterName(s);
@@ -186,7 +205,7 @@ export function FilterPanel({
           {tr("全部")}
         </button>
         {saved.map((f) => (
-          <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(savedFilter(board, f))}>
+          <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(preset(f))}>
             <span>{f.name}</span>
           </button>
         ))}
@@ -234,6 +253,9 @@ export function FilterPanel({
           )}
         </FilterSection>
       )}
+      {plugins.map((p) => (
+        <BadgeSection key={p.id} plugin={p} picked={filter.badges?.[p.id] ?? []} set={(texts) => set({ badges: picks(filter, p, texts) })} />
+      ))}
       {/* The root ticked is no folder picked: all of them. */}
       <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.filter((f) => f !== null && mine.includes(f)).length}>
         <FolderCheckRows folders={mine} chosen={chosen} onChange={pickFolders} />
@@ -244,6 +266,48 @@ export function FilterPanel({
         </FilterSection>
       )}
     </Modal>
+  );
+}
+
+/** `filter`'s badges picked, with plugin `p`'s `texts` instead; none when none is picked. */
+function picks({ badges = {} }: NextFilter, p: Plugin, texts: string[]) {
+  const { [p.id]: _, ...rest } = badges;
+  const to = texts.length ? { ...rest, [p.id]: texts } : rest;
+  return Object.keys(to).length ? to : undefined;
+}
+
+/** Plugin `plugin`'s group, its badges on the tasks the user sees, a text once, by the smallest rank among
+ * them, then by text; those `picked` that no task has now listed too, last. */
+function BadgeSection({ plugin, picked, set }: { plugin: Plugin; picked: string[]; set(texts: string[]): void }) {
+  const { board } = useView();
+  const first = new Map<string, PluginBadge>();
+  for (const b of board.snapshot.plugin_badges)
+    if (b.plugin === plugin.id && board.task(b.task)) {
+      const was = first.get(b.text);
+      if (!was || (b.rank ?? Infinity) < (was.rank ?? Infinity)) first.set(b.text, b);
+    }
+  const listed = [...first.values()].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || cmp(a.text, b.text));
+  const gone = picked.filter((text) => !first.has(text));
+  const tick = (text: string) => set(picked.includes(text) ? picked.filter((x) => x !== text) : [...picked, text]);
+  const row = (text: string, badge?: PluginBadge) => (
+    <button key={text} className="row" role="checkbox" aria-checked={picked.includes(text)} onClick={() => tick(text)}>
+      <div className="row-inner">
+        <span className="folder-main">
+          {badge ? <BadgeTag badge={badge} /> : <span>{text}</span>}
+          {!badge && <span className="folder-sub">{tr("暂无事项")}</span>}
+        </span>
+        <Box checked={picked.includes(text)} />
+      </div>
+    </button>
+  );
+  if (!listed.length && !gone.length) return null;
+  return (
+    <FilterSection group={`badges:${plugin.id}`} label={said(plugin.package!.manifest.name)} ticked={picked.length}>
+      <div className="group tag-rows">
+        {listed.map((b) => row(b.text, b))}
+        {gone.map((text) => row(text))}
+      </div>
+    </FilterSection>
   );
 }
 

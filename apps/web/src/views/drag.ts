@@ -397,14 +397,16 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
   }, [list, rows]);
 }
 
+/** Of the children of `list` that match `rows`, the one place row `from` dragged has: its own, for it to go into
+ * a place elsewhere only. */
+export const inPlace = (list: RefObject<HTMLDivElement | null>, rows: string, from: number) => [
+  { at: from, rows: () => [...list.current!.querySelectorAll(`:scope > ${rows}`).keys()] },
+];
+
 /** Drags the children of `list` that match `rows` into a place elsewhere only, a folder in the sidebar
  * say: they keep the order the app gives them, as those of Next do (docs/ui/drag.md). */
 export function useIntoDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Pick<Drag, "canInto" | "into" | "off">) {
-  useRowDrag(list, rows, {
-    ...drag,
-    places: (from) => [{ at: from, rows: () => [...list.current!.querySelectorAll(`:scope > ${rows}`).keys()] }],
-    drop() {},
-  });
+  useRowDrag(list, rows, { ...drag, places: (from) => inPlace(list, rows, from), drop() {} });
 }
 
 export interface TreeDrag {

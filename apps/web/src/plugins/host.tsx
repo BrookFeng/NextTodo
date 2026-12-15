@@ -52,7 +52,7 @@ import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
-import { ABOUT, onHere, said, useTurn } from "../views/plugin-switches";
+import { ABOUT, said, useTurn } from "../views/plugin-switches";
 import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, Place } from "./api";
 import { srcdoc } from "./frame";
 import { look } from "./look";
@@ -61,7 +61,8 @@ import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
 import { NEEDS, type Needed, readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
-import { can, onDevice } from "./here";
+import { can } from "./here";
+import { onDevice, onHere } from "./on-device";
 import { MOST, cancel, schedule, scheduled } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
@@ -266,9 +267,11 @@ function badge(v: unknown): Badge | null {
   if (v === null) return null;
   const b = v as Partial<Record<keyof Badge, unknown>> | undefined;
   const color = COLORS.find((c) => c === b?.color);
-  if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title"))
-    throw new Refused("invalid", tr("小标签应为 {text, color, place?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title"));
-  return { text: b.text, color, ...(b.place === "title" && { place: "title" }) };
+  const rank = b?.rank;
+  const int32 = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31;
+  if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title") || (rank !== undefined && !int32(rank)))
+    throw new Refused("invalid", tr("小标签应为 {text, color, place?, rank?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title，rank 为整数"));
+  return { text: b.text, color, ...(b.place === "title" && { place: "title" }), ...(rank !== undefined && { rank: rank as number }) };
 }
 
 /** `v`, a mark as `nt.marks.set` takes it, its text left for the store to check as the server does. */

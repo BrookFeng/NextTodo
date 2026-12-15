@@ -21,7 +21,8 @@ import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins
 import { useLockSwitch } from "./Lock";
 import { InstalledSettings, PageSettings } from "./PluginPages";
 import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
-import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, onHere, said } from "./plugin-switches";
+import { onHere } from "../plugins/on-device";
+import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, said } from "./plugin-switches";
 
 /** Where the settings of those with some are. */
 const SETTINGS: Partial<Record<BuiltInPlugin, SettingsSection>> = {

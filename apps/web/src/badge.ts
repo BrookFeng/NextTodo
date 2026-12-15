@@ -7,6 +7,7 @@ import { app, desktopOs } from "./api/http";
 import { type Counted, type Counts, countAt, countedFrom } from "./domain/badge";
 import type { Board } from "./domain/board";
 import { nextFilter, onFilters, readyIn } from "./next-filter";
+import { onPaused } from "./plugins/safety";
 import { badgeCounts, onRemindSettings } from "./remind-settings";
 import type { Store } from "./sync/store";
 
@@ -87,11 +88,14 @@ export function watchBadge(store: Store, failed: (e: unknown) => void): () => vo
   const unsubscribe = store.subscribe(update);
   const unpicked = onFilters(update);
   const unset = onRemindSettings(update);
+  // Badges filter by plugins only while loading them isn't paused.
+  const unpaused = onPaused(update);
   update();
   return () => {
     unsubscribe();
     unpicked();
     unset();
+    unpaused();
     clearTimeout(timer);
     if (shown) put(0);
   };

@@ -12,8 +12,8 @@ import type { Permission } from "../api/types/Permission";
 import type { PluginId } from "../api/types/PluginId";
 import { shownName, thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
-import type { Board } from "../domain/board";
 import { covers, enabling, turned } from "../domain/plugins";
+import { onHere } from "../plugins/on-device";
 import { useSession, useView } from "../session";
 import { Box, Select, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
@@ -127,13 +127,6 @@ export function useTurn(id: PluginId) {
   const { board } = useView();
   const enable = useEnable();
   return (here: boolean) => enable(id, turned(enabling(board.snapshot.plugins, id), thisDevice(board.me), thisKind, board.snapshot.devices ?? [], here));
-}
-
-
-/** Whether `id` is on on this device; or where the server runs it, at all. */
-export function onHere(board: Board, id: PluginId) {
-  const { on, server } = enabling(board.snapshot.plugins, id);
-  return server ? on === "all" : covers(on, thisDevice(board.me), thisKind);
 }
 
 

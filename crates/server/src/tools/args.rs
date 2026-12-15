@@ -1,12 +1,14 @@
 //! Tool arguments. Descriptions are written for the agents that read the tool list.
 
+use std::collections::BTreeMap;
+
 use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon,
-    KeepDone, Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, SortBy, Tag, TagGroup,
-    TidyPrompts, Time, Title, WeekStart, Weekdays,
+    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, DueAfter, Every, FileName, FilterName, FolderColor,
+    FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, PluginId, Remind, RemindBefore, RemindOn, RepeatFrom, SortBy,
+    Tag, TagGroup, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -604,8 +606,14 @@ pub struct FilterArg {
     #[schemars(description = "仅查看这些文件夹（含子文件夹）中的事项，路径如 /工作；未提供即全部文件夹")]
     pub folders: Vec<String>,
     #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "仅查看带其中任一标签的事项；folders 和 tags 至少提供一项")]
+    #[schemars(with = "Vec<String>", description = "仅查看带其中任一标签的事项")]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(
+        with = "BTreeMap<String, Vec<String>>",
+        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders、tags、badges 至少提供一项"
+    )]
+    pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

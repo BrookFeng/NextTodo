@@ -118,7 +118,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设 | `[]` |
-| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，两样至少有一样 | `[]` |
+| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?, badges?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`（[筛选和排序](design/plugins.md#运行)），三样至少有一样 | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 | `ai_pictures` | AI 整理[识别过的图片](ai.md#附件)整理后留不留：`keep`、`drop`，`auto` 由模型判断 | `auto` |
 
@@ -250,7 +250,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `plugin.rollback` | `plugin`、`generation` | 把插件 `plugin` [退回上一个版本](design/plugins.md#安装和更新)：换回 `previous` 的包，插件的数据、小标签和日历上的标记换成更新前的（小标签只回到还看得到的事项上），数据的代换成 `generation`（客户端新生成的 ID，同现在的代返回 400），之后不再自动更新到退掉的版本。没装返回 404，没有上一个版本返回 409。不进改动记录，不能撤销 |
 | `plugin.remove` | `plugin`、`keep_data?` | 删掉装上的插件和它的小标签、日历上的标记，包没人用了，按时清理；它的数据一起删掉，`keep_data` 为 `true` 时留着，重新安装后接着用。没装的只删留着的数据（`keep_data` 时什么都不做），内置插件返回 400。不进改动记录，不能撤销 |
 | `plugin.set` | `plugin`、`generation`、`key`、`value` | 在装上的插件 `plugin` 的数据里把键 `key`（1 到 200 个字）设为 JSON 值 `value`，`null` 删掉这个键。`generation` 是写的时候插件的[数据的代](design/plugins.md#插件的数据)（包的 `generation`），不对的返回 409；没装返回 404；键和值合起来超过 1 MB 返回 400。不进改动记录，不能撤销 |
-| `plugin.badge` | `plugin`、`generation`、`task`、`badge` | 给看得到的事项 `task` 加插件 `plugin` 的小标签 `{text, color, place?}`，`text` 1 到 8 个字、一行，`color` 是 `primary`、`error`、`warn`、`neutral`，`place` 为 `title` 时显示在事项行的标题后面，不给是同标签一起（较旧的服务端不认识 `place`，存下的小标签同标签一起）；`badge` 为 `null` 时去掉。`generation` 同 `plugin.set`。事项看不到返回 404。不进改动记录，不能撤销；撤销删除事项时它的小标签不跟着回来 |
+| `plugin.badge` | `plugin`、`generation`、`task`、`badge` | 给看得到的事项 `task` 加插件 `plugin` 的小标签 `{text, color, place?, rank?}`，`text` 1 到 8 个字、一行，`color` 是 `primary`、`error`、`warn`、`neutral`，`place` 为 `title` 时显示在事项行的标题后面，不给是同标签一起（较旧的服务端不认识 `place`，存下的小标签同标签一起），`rank` 是用户按这个插件排序时用的整数（32 位），小的在前（[筛选和排序](design/plugins.md#运行)）；`badge` 为 `null` 时去掉。`generation` 同 `plugin.set`。事项看不到返回 404。不进改动记录，不能撤销；撤销删除事项时它的小标签不跟着回来 |
 | `plugin.mark` | `plugin`、`generation`、`day`、`mark` | 在日历的 `day`（`YYYY-MM-DD`）上加插件 `plugin` 的标记 `{text, color}`，`text` 1 到 4 个字、一行，`color` 同小标签；`mark` 为 `null` 时去掉。每个插件最多 2000 天，再多的拒绝。`generation` 同 `plugin.set`。不进改动记录，不能撤销 |
 | `reminder.handle` | `task`、`at`、`until?` | 记下这个用户处理了看得到的事项 `task` 上时刻为 `at`（毫秒）的提醒：有 `until`（毫秒，晚于 `at`）是稍后提醒到那时，没有是“知道了”；换掉这个用户在这个事项上原来的记录，见[处理跟着账号](design/dates.md#提醒)。事项看不到返回 404，已结束的不记（照样成功）。不进改动记录，不能撤销 |
 | `device.set` | `id`、`name`、`app`、`kind`、`pin?`、`locked`、`answered?` | App 或浏览器把自己写进[设备列表](data-model.md#devices)或更新：名称、哪种 App（`browser`、`desktop`、`android`、`ios`、`harmony`）、手机还是电脑（`phone`、`computer`）、开没开隐私锁（`pin`，不给是开了；较旧的服务端不认识它，所以开着时不给）、现在锁着没有；`answered` 是它回应的[锁定请求](design.md#远程锁定和解锁)的 `at`，列表里的请求还是那一个时去掉。旧版本的 App 不给 `app` 和 `kind`，给 `desktop`（是不是桌面 App），算作网页或桌面 App、电脑。不进改动记录，不能撤销 |

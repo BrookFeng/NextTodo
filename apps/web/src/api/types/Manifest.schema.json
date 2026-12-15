@@ -30,6 +30,16 @@
         }
       ]
     },
+    "badges": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BadgeUse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "categories": {
       "type": "array",
       "items": {
@@ -234,6 +244,26 @@
       "required": [
         "name"
       ]
+    },
+    "BadgeUse": {
+      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu.",
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "boolean"
+        },
+        "sort": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Localized"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "Category": {
       "description": "What a plugin is for, as the community list sorts them.",

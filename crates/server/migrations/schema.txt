@@ -1194,3 +1194,13 @@ table plugin_marks:
         color TEXT NOT NULL,
         PRIMARY KEY (owner_id, plugin_id, day)
     ) STRICT, WITHOUT ROWID
+-- migration 75
+table plugin_badges:
+    CREATE TABLE plugin_badges (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        plugin_id TEXT NOT NULL,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        color TEXT NOT NULL, place TEXT CHECK (place IN ('title')), rank INTEGER,
+        PRIMARY KEY (owner_id, plugin_id, task_id)
+    ) STRICT, WITHOUT ROWID

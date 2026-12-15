@@ -329,6 +329,13 @@ async fn badges_go_on_tasks_the_user_sees_and_with_them() {
         t.snapshot(&s).await["plugin_badges"],
         json!([{ "plugin": "file/pomodoro", "task": mine, "text": "31 岁", "color": "neutral", "place": "title" }])
     );
+    // With what it sorts by, an integer.
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "重要", "color": "error", "rank": -2 }))])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_badges"][0]["rank"], -2);
+    for rank in [json!(1.5), json!(1u64 << 31)] {
+        let r = t.mutate(&s, json!([badge(&mine, json!({ "text": "x", "color": "warn", "rank": rank }))])).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
     t.mutate(&s, json!([badge(&mine, json!({ "text": "🍅 3", "color": "primary" }))])).await;
     assert_eq!(t.snapshot(&s).await["plugin_badges"][0].get("place"), None);
     assert_eq!(
