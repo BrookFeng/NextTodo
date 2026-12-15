@@ -1808,6 +1808,7 @@
   "浏览器": "Browser",
   "浏览器不会自动删除此处的数据，但清除浏览器数据时仍将一并删除，请定期备份。": "The browser won't delete this data on its own, but clearing the browser's data deletes it too. Back up regularly.",
   "浏览器不允许复制": "The browser doesn't allow copying",
+  "浏览器拒绝保存文件，无痕窗口请改用普通窗口打开": "The browser refused to store the file. In a private window, open NextTodo in a normal one instead",
   "浏览器空间不足时，可能删除这些数据。": "The browser may delete this data when it runs low on space.",
   "深色": "Dark",
   "深色底": "Dark background",
