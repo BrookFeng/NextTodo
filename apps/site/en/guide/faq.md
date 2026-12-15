@@ -389,6 +389,19 @@ Yes. Give them one tag (say #important), open it in "Settings → Tags" and turn
 
 A backup is a `.tar` file with all tasks, folders, attachments and history, which the app's "Restore" puts back whole; see [Backup](./local#backup). It isn't text for people to read, and it doesn't include the AI setup.
 
+### Where are attachments stored on my computer? {#attachment-files}
+
+With a server, attachments are stored on the server in `data/files/`; see [the server's backups](./server#backup). In local mode, they're in the app's data folder on this device:
+
+| System | Location |
+|---|---|
+| macOS | `~/Library/Application Support/cn.juniexd.nexttodo/local/db/files/` |
+| Windows | `%APPDATA%\cn.juniexd.nexttodo\local\db\files\` |
+| Linux | `~/.local/share/cn.juniexd.nexttodo/local/db/files/` |
+| Phones | In the app's private storage, out of sight |
+
+The files are named by ID, without their original names or extensions, which live in the database, so they aren't meant to be browsed. To get an attachment out, use "Save to…" in its "…" menu ("Download" in a browser); to back up, use the app's [backup](./local#backup): copying this folder alone can't be restored.
+
 ### Completing a task on the computer makes no sound {#done-sound}
 
 The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Lists and adding" on the computer. Tasks completed from notifications, reminder cards and widgets make no sound.

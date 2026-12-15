@@ -389,6 +389,19 @@ Outlook 和 Google 日历由微软、谷歌的服务器来读，不是你的电�
 
 备份是一个 `.tar` 文件，里面有全部事项、文件夹、附件和改动记录，用 App 的“恢复”整个换回来，见[备份](./local#backup)。它不是给人直接阅读的文本，不含 AI 整理的配置。
 
+### 附件存在电脑的什么位置？ {#attachment-files}
+
+连服务器的，附件存在服务器上的 `data/files/`，见[部署服务器的备份](./server#backup)。本机模式的，存在这台设备上 App 的数据目录里：
+
+| 系统 | 位置 |
+|---|---|
+| macOS | `~/Library/Application Support/cn.juniexd.nexttodo/local/db/files/` |
+| Windows | `%APPDATA%\cn.juniexd.nexttodo\local\db\files\` |
+| Linux | `~/.local/share/cn.juniexd.nexttodo/local/db/files/` |
+| 手机 | App 的私有目录里，看不到 |
+
+这些文件按编号命名，没有原来的名字和扩展名，名字记在数据库里，所以不适合直接去翻。要拿出某个附件，在附件的“…”菜单里点“保存到…”（浏览器里是“下载”）；要备份，用 App 的[备份](./local#backup)，只复制这个文件夹恢复不回来。
+
 ### 电脑上完成事项没有声音 {#done-sound}
 
 完成音效默认关，而且每台设备分开设：手机上开了，电脑上也要在“设置 → 列表和添加”的“完成音效”里选一种。通知、提醒卡片和小组件上完成的不响。
