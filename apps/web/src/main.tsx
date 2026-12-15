@@ -21,6 +21,7 @@ import { listenForFailures } from "./ui/failures";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
 import { ringsByKeys } from "./ui/focus";
+import { Tips } from "./ui/Root";
 import { arrive } from "./reload";
 import { restorePage } from "./views/Panel";
 import { ReminderCard } from "./views/ReminderCard";
@@ -94,7 +95,9 @@ if (desktop.inReminderCard) {
   root.render(
     <StrictMode>
       <ErrorBoundary>
-        <ReminderCard />
+        <Tips>
+          <ReminderCard />
+        </Tips>
       </ErrorBoundary>
     </StrictMode>,
   );
