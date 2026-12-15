@@ -297,8 +297,12 @@ pub fn show(card: &WebviewWindow) -> tauri::Result<()> {
     if shown {
         return Ok(());
     }
+    // By Win32, as tao's show takes the focus; its page told, as seen::show does.
     #[cfg(windows)]
-    show_inactive(card.hwnd()?);
+    {
+        show_inactive(card.hwnd()?);
+        crate::seen::tell(card)?;
+    }
     // A window that can't become the key window shows without taking the focus.
     #[cfg(not(windows))]
     card.show()?;
