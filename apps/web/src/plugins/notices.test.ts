@@ -4,7 +4,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { FileId } from "../api/types/FileId";
 import type { PluginId } from "../api/types/PluginId";
-import { MOST, cancel, kept, lastMade, schedule, scheduled } from "./notices";
+import { MOST, cancel, kept, lastMade, schedule, scheduled, takeTaps, tap } from "./notices";
 
 const HOUR = 3600_000;
 const now = Date.UTC(2026, 11, 10, 12);
@@ -81,4 +81,38 @@ test("each is kept till 72 hours after its time, for its user", () => {
   expect(listed("u", now + 73 * HOUR - 1)).toEqual(["a x 1"]);
   expect(listed("u", now + 73 * HOUR)).toEqual([]);
   expect(listed("v", now)).toEqual(["a y 1"]);
+});
+
+test("a tap is kept for the plugin on a notification the user has, with that button, which goes then", () => {
+  vi.useFakeTimers({ now });
+  schedule("u", { ...notice("a", "x", now), actions: [{ action: "rest", title: "休息" }] });
+  schedule("u", notice("a", "y", now));
+  schedule("u", notice("b", "z", now));
+  const made = (id: string) => kept("u", now).find((n) => n.id === id)!.made;
+  const [x, y, z] = ["x", "y", "z"].map(made);
+  tap("u", { plugin: "a" as PluginId, id: "x", made: x, action: "more" });
+  tap("u", { plugin: "a" as PluginId, id: "x", made: x - 1, action: null });
+  tap("u", { plugin: "a" as PluginId, id: "x", made: x, action: "rest" });
+  tap("u", { plugin: "a" as PluginId, id: "x", made: x, action: null });
+  tap("u", { plugin: "a" as PluginId, id: "y", made: y, action: null });
+  tap("u", { plugin: "b" as PluginId, id: "z", made: z, action: null });
+  expect(listed("u", now)).toEqual([]);
+  const taken = (plugin: string) => takeTaps("u", plugin as PluginId, "g" as FileId).map((t) => `${t.id} ${t.action}`);
+  expect(taken("a")).toEqual(["x rest", "y null"]);
+  expect(taken("a")).toEqual([]);
+  expect(taken("b")).toEqual(["z null"]);
+});
+
+test("a tap is not kept on a notification cancelled or scheduled again, and goes as the plugin's data is anew", () => {
+  vi.useFakeTimers({ now });
+  schedule("u", notice("a", "x", now));
+  schedule("u", notice("a", "y", now));
+  schedule("u", notice("b", "z", now, "f"));
+  const [x, y, z] = kept("u", now);
+  cancel("u", "a" as PluginId, "x");
+  vi.setSystemTime(now + 1);
+  schedule("u", notice("a", "y", now + HOUR));
+  for (const n of [x, y, z]) tap("u", { plugin: n.plugin, id: n.id, made: n.made, action: null });
+  expect(takeTaps("u", "a" as PluginId, "g" as FileId)).toEqual([]);
+  expect(takeTaps("u", "b" as PluginId, "g" as FileId)).toEqual([]);
 });

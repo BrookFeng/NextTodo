@@ -27,6 +27,7 @@ import { FolderGlyph } from "./folder-look";
 import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
+import { PluginPanels } from "./PluginPanels";
 import { addedAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
@@ -170,6 +171,11 @@ export function Panel() {
         ) : (
           board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
         ))}
+        {(next || agenda || view) && (
+          <div className="tray-panels">
+            <PluginPanels at="tray" />
+          </div>
+        )}
         {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
         <div key={`page:${path}`} className="panel-scroll">
           {next ? <NextBody now={now} /> : agenda ? <AgendaBody now={now} /> : view ? <CalendarBody now={now} view={view} onView={setView} pick={pick} compact /> : <FolderBody folder={folder} now={now} />}

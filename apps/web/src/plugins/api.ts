@@ -50,8 +50,9 @@ export interface Context {
   theme: { base: "default" | "plain" | "paper" | "glass"; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. */
-  can: { notify: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
+  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. `notifyActions`, whether
+   * its notifications show their buttons. */
+  can: { notify: boolean; notifyActions: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
 }
 
 export interface Data {
@@ -147,6 +148,15 @@ export interface Notification {
   at: number;
   title: string;
   body?: string;
+  /** Two at most, where `context.can.notifyActions`; tapping one, the background hears `notification`. Since 1.2. */
+  actions?: NotificationAction[];
+}
+
+export interface NotificationAction {
+  /** The plugin's own, 1 to 32 characters on one line, not blank, each once. */
+  action: string;
+  /** 1 to 20 characters on one line, not blank. */
+  title: string;
 }
 
 /** Why a call failed: what it was not allowed, an id it did not know, too many writes, or what this
@@ -175,6 +185,9 @@ export interface Events {
   /** A change to what it can read, wherever it was made, once the server has it: not one a plugin made. In every frame
    * and the background, once each; with `read`, and not with a scope. Since 1.2. */
   changed: Changed;
+  /** Its notification `id` tapped on this device, on button `action` or itself (`null`): in the background alone. Since
+   * 1.2. */
+  notification: { id: string; action: string | null };
 }
 
 export interface Nt {

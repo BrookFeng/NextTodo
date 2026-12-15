@@ -17,6 +17,7 @@ import type { Mutation } from "./api/types/Mutation";
 import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
 import type { Person } from "./api/types/Person";
+import type { PluginId } from "./api/types/PluginId";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { BuiltIn } from "./api/types/BuiltIn";
 import type { Task } from "./api/types/Task";
@@ -32,6 +33,8 @@ import { badgesHere } from "./remind-settings";
 import * as desktop from "./desktop";
 import { deviceNotices, onDeviceNotices } from "./plugins/here";
 import { lastMade } from "./plugins/notices";
+import { onHere } from "./plugins/on-device";
+import { resume, resumedElsewhere } from "./plugins/safety";
 import { forgetWidgetFilter, splitWidgetFilters } from "./next-filter";
 import { forgetWidgetFolders } from "./views/open-folders";
 import { type FileMessage, Files, dropFiles } from "./sync/files";
@@ -116,6 +119,7 @@ type Message =
   | { away: true }
   | { rejected: MutationId; told?: { user: string; text: string } }
   | { handed: { user: string; changes: Mutation[] } }
+  | { resumed: { user: string; changes: Mutation[]; off: PluginId[] } }
   | FileMessage;
 const tabs = new BroadcastChannel("nexttodo");
 
@@ -268,6 +272,11 @@ export class Session {
       if (data.told?.user === this.user.id && document.visibilityState === "visible") this.listeners.told(data.told.text);
     } else if ("handed" in data) {
       if (data.handed.user === this.user.id) this.store.adopt(data.handed.changes);
+    } else if ("resumed" in data) {
+      const { user, changes, off } = data.resumed;
+      if (user === this.user.id) this.store.adopt(changes);
+      // Turning some off, those it paused for too: a page gone that the other did not know of, say.
+      resumedElsewhere((mine) => !off.length || this.offHere([...off, ...mine]));
     } else if ("uploaded" in data) this.files.heard(data);
     // The windows that hear it load again.
     else if ("away" in data) return;
@@ -472,6 +481,19 @@ export class Session {
   /** Hands what the server has not confirmed yet to the user's other tabs, this one closing. */
   handOver() {
     tabs.postMessage({ handed: { user: this.user.id, changes: this.store.queued } } satisfies Message);
+  }
+
+  /** Loads plugins again here and in the other windows, each once plugins `off`, those the user turned off here, are
+   * off here as its copy has it: the others take on `changes` first, which they may not have heard of. */
+  resumePlugins(changes: Mutation[], off: PluginId[]) {
+    if (!this.offHere(off)) return;
+    tabs.postMessage({ resumed: { user: this.user.id, changes, off } } satisfies Message);
+    resume();
+  }
+
+  private offHere(off: PluginId[]) {
+    const { board } = this.store.getView();
+    return !off.some((id) => onHere(board, id));
   }
 
   /** Takes on what the server has not confirmed yet of the changes saved on this device by a window

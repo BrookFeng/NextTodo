@@ -157,9 +157,10 @@ text_enum!(
 );
 
 text_enum!(
-    /// Where a panel goes: under a task's description in its details, or above “接下来”.
+    /// Where a panel goes: under a task's description in its details, above “接下来”, or in the desktop app's menu bar
+    /// panel (since 1.2).
     PanelAt {
-        Detail = "detail", Next = "next",
+        Detail = "detail", Next = "next", Tray = "tray",
     }
 );
 
@@ -370,6 +371,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
+        }
+        if self.api.parts() < (1, 2) && self.panels.iter().any(|p| p.at == PanelAt::Tray) {
+            return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
         }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Ai) && !has(Permission::Write) {

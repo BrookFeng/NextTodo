@@ -22,6 +22,7 @@ import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
+import { keepTap, noticeTap } from "../plugins/here";
 import { KeptPluginTheme } from "../plugins/theme";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
@@ -55,6 +56,14 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const open = params.get("open");
   const outside = !!open || params.has("add") || (location === "/calendar" && params.has("view"));
   useEffect(() => followPrefs(session), [session]);
+  // A plugin's notification tapped: kept for its background, the page it opened left as it is.
+  const search = params.toString();
+  useEffect(() => {
+    const tap = noticeTap(new URLSearchParams(search));
+    if (!tap) return;
+    keepTap(session.store.getView().board, session.user.id, tap);
+    navigate(location, { replace: true });
+  }, [search, location, navigate, session]);
   // On top of the page without details, which closing them goes back to: there may be no page before.
   useEffect(() => {
     if (!open) return;

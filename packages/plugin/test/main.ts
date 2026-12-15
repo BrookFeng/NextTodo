@@ -1,10 +1,10 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiJob, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.paste, can.share, can.vibrate, can.keepAwake);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.notifyActions, can.paste, can.share, can.vibrate, can.keepAwake);
 
 const off = [
   nt.on("context", (c) => console.log(c.place)),
@@ -14,6 +14,7 @@ const off = [
   nt.on("task.updated", (t) => console.log(t.id)),
   nt.on("task.deleted", (t) => console.log(t.id)),
   nt.on("changed", ({ tasks, folders, by }: Changed) => console.log(tasks.length, folders.length, by)),
+  nt.on("notification", ({ id, action }) => console.log(id, action ?? "opened")),
 ];
 
 async function draw() {
@@ -82,7 +83,8 @@ async function draw() {
   console.log(marked);
 
   if (nt.context.can.notify) {
-    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟" });
+    const actions: NotificationAction[] = [{ action: "rest", title: "开始休息" }];
+    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions });
     await nt.notify.cancel("break");
     if ((await nt.notify.list()).some((n) => n.id === "break")) throw new Error("still scheduled");
   }

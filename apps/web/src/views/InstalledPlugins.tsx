@@ -5,7 +5,7 @@ import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRigh
 import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
-import { api, fileRequest, webLocal } from "../api/http";
+import { api, desktopOs, fileRequest, webLocal } from "../api/http";
 import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
@@ -15,6 +15,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { ListedPlugin } from "../api/types/ListedPlugin";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
+import type { PanelAt } from "../api/types/PanelAt";
 import type { Package } from "../api/types/Package";
 import type { PluginId } from "../api/types/PluginId";
 import type { PluginRepository } from "../api/types/PluginRepository";
@@ -589,6 +590,12 @@ function Listed({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+const PANEL_PLACES: Record<PanelAt, () => string> = {
+  detail: () => tr("事项详情中的面板"),
+  next: () => tr("“接下来”上方的面板"),
+  tray: () => (desktopOs === "macOS" ? tr("菜单栏小窗中的面板") : tr("托盘小窗中的面板")),
+};
+
 /** What plugin `m` adds: its pages, views, panels, menu items, settings, running in the background and themes;
  * updating from `before`, running in the background marked new when that didn't, as it asks for more. */
 function adds(m: Manifest, before?: Manifest): string[] {
@@ -596,7 +603,7 @@ function adds(m: Manifest, before?: Manifest): string[] {
   return [
     ...named(tr("页面"), m.pages),
     ...named(tr("文件夹视图"), m.views),
-    ...(m.panels ?? []).map((p) => (p.at === "detail" ? tr("事项详情中的面板") : tr("“接下来”上方的面板"))),
+    ...(m.panels ?? []).map((p) => PANEL_PLACES[p.at]()),
     ...named(tr("菜单项"), m.menus),
     ...(m.settings ? [tr("设置页")] : []),
     ...(m.background ? [tr("在后台运行") + added(!before || !!before.background)] : []),

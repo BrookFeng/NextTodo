@@ -21,7 +21,7 @@ import { useView } from "../session";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
 import { PLUGIN_PAGES_URL, pluginPageUrl } from "./nav";
-import { PanelSwitches } from "./PluginPanels";
+import { PanelSwitches, panelsHere } from "./PluginPanels";
 import { installedName, said } from "./plugin-switches";
 
 /** The plugin page `location` asks for: none where it asks for none; `null` where that page isn't here. */
@@ -104,7 +104,7 @@ export function PluginPageBody({ of, onLevels }: { of: PluginPageOf; onLevels(le
 export function PluginSettingsButton({ of }: { of: PluginPageOf }) {
   const [open, setOpen] = useState(false);
   const m = of.plugin.package!.manifest;
-  if (!m.settings && !m.panels?.length) return null;
+  if (!m.settings && !panelsHere(of.plugin).length) return null;
   return (
     <>
       <Tip label={tr("设置")}>

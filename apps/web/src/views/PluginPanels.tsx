@@ -1,14 +1,16 @@
-// The plugins' panels (docs/ui/plugins.md#面板): in a task's details under its description, and at the top of
-// “接下来”; one block each, as tall as what it shows, up to half the screen. Each can be turned off on this
-// device.
+// The plugins' panels (docs/ui/plugins.md#面板): in a task's details under its description, at the top of
+// “接下来”, and in the desktop app's menu bar panel; one block each, as tall as what it shows, up to half the screen.
+// Each can be turned off on this device.
 
 import type { Panel } from "../api/types/Panel";
+import type { PanelAt } from "../api/types/PanelAt";
+import { app, desktopOs } from "../api/http";
 import type { Plugin } from "../api/types/Plugin";
 import type { TaskId } from "../api/types/TaskId";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
 import { reach } from "../domain/plugins";
-import { useRunning } from "../plugins/here";
+import { usePanelPlugins } from "../plugins/here";
 import { useView } from "../session";
 import { PluginBlock } from "../plugins/host";
 import { Switch } from "../ui/controls";
@@ -26,12 +28,12 @@ function useHidden(): [string[], (plugin: Plugin, panel: Panel, shown: boolean) 
   ];
 }
 
-export function PluginPanels({ at, task }: { at: "detail" | "next"; task?: TaskId }) {
+export function PluginPanels({ at, task }: { at: PanelAt; task?: TaskId }) {
   const [hidden] = useHidden();
   const { board, all } = useView();
   // In a task's details, not by a plugin whose scope leaves the task out.
   const folder = task && (board.task(task)?.folder_id ?? null);
-  const panels = useRunning()
+  const panels = usePanelPlugins(at)
     .filter((plugin) => folder === undefined || reach(all, plugin)(folder))
     .flatMap((plugin) => (plugin.package!.manifest.panels ?? []).filter((p) => p.at === at).map((panel) => ({ plugin, panel })))
     .filter(({ plugin, panel }) => !hidden.includes(`${plugin.id} ${panel.id}`));
@@ -42,10 +44,19 @@ export function PluginPanels({ at, task }: { at: "detail" | "next"; task?: TaskI
   ));
 }
 
+const LABELS: Record<PanelAt, () => string> = {
+  detail: () => tr("在事项详情中显示"),
+  next: () => tr("在“接下来”顶部显示"),
+  tray: () => (desktopOs === "macOS" ? tr("在菜单栏小窗中显示") : tr("在托盘小窗中显示")),
+};
+
+/** Plugin `plugin`'s panels that can show on this device: those in the menu bar panel on computers alone. */
+export const panelsHere = (plugin: Plugin) => (plugin.package!.manifest.panels ?? []).filter((p) => p.at !== "tray" || app === "desktop");
+
 /** “显示”: a switch for each of plugin `plugin`'s panels, on this device. */
 export function PanelSwitches({ plugin }: { plugin: Plugin }) {
   const [hidden, show] = useHidden();
-  const panels = plugin.package!.manifest.panels ?? [];
+  const panels = panelsHere(plugin);
   if (!panels.length) return null;
   return (
     <>
@@ -54,7 +65,7 @@ export function PanelSwitches({ plugin }: { plugin: Plugin }) {
         {panels.map((panel) => (
           <Switch
             key={panel.id}
-            label={panel.at === "next" ? tr("在“接下来”顶部显示") : tr("在事项详情中显示")}
+            label={LABELS[panel.at]()}
             on={!hidden.includes(`${plugin.id} ${panel.id}`)}
             onChange={(on) => show(plugin, panel, on)}
           />

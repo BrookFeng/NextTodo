@@ -9,7 +9,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Language.speak()
         // Before this returns, or a reminder's action that started the app is not heard.
-        Reminders.register()
+        Reminders.queue.sync { Reminders.register() }
         UNUserNotificationCenter.current().delegate = NotificationActions.shared
         return true
     }

@@ -53,7 +53,7 @@ import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, Place } from "./api";
+import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, NotificationAction, Place } from "./api";
 import { srcdoc } from "./frame";
 import { look } from "./look";
 import { packageFiles, readPackage } from "./package";
@@ -63,7 +63,7 @@ import { NEEDS, type Needed, readOps, readValue } from "./ops";
 import { type Served, devFile, useServed } from "./dev";
 import { can } from "./here";
 import { onDevice, onHere } from "./on-device";
-import { MOST, cancel, schedule, scheduled } from "./notices";
+import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
@@ -272,6 +272,17 @@ function badge(v: unknown): Badge | null {
   if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title") || (rank !== undefined && !int32(rank)))
     throw new Refused("invalid", tr("小标签应为 {text, color, place?, rank?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title，rank 为整数"));
   return { text: b.text, color, ...(b.place === "title" && { place: "title" }), ...(rank !== undefined && { rank: rank as number }) };
+}
+
+/** `v`, a notification's buttons: two at most, each `{action, title}`, its action 1 to 32 characters and given once,
+ * its title 1 to 20. */
+function noticeActions(v: unknown): NotificationAction[] {
+  const fits = (s: unknown, most: number): s is string => typeof s === "string" && s.trim() !== "" && [...s].length <= most && !/[\n\r]/.test(s);
+  const given: Partial<Record<keyof NotificationAction, unknown>>[] = Array.isArray(v) ? v : [null];
+  const list = given.flatMap((a) => (a && fits(a.action, 32) && fits(a.title, 20) ? [{ action: a.action, title: a.title }] : []));
+  if (list.length < given.length || list.length > 2 || new Set(list.map((a) => a.action)).size < list.length)
+    throw new Refused("invalid", tr("通知的按钮应为最多两个 {action, title}：action 1 到 32 个字、不重复，title 1 到 20 个字，各一行"));
+  return list;
 }
 
 /** `v`, a mark as `nt.marks.set` takes it, its text left for the store to check as the server does. */
@@ -603,15 +614,17 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
           if (!live()) return;
           return cancel(user.id, plugin.id, id);
         }
-        const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown };
+        const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown; actions?: unknown };
         const [id, title] = [text(n.id, 64), text(n.title, 100)];
         const body = n.body === undefined || n.body === "" ? "" : text(n.body, 500);
+        const actions = n.actions === undefined ? undefined : noticeActions(n.actions);
+        if (actions?.length && !m.background) throw new Refused("invalid", tr("带按钮的通知要有后台：点按钮时交给后台"));
         const now = Date.now();
         if (typeof n.at !== "number" || !Number.isInteger(n.at) || n.at > now + AHEAD_MS) throw new Refused("invalid", tr("时间应为 30 天以内的 Unix 毫秒"));
         await wrote(plugin.id);
         if (signal.aborted) throw signal.reason;
         if (!live()) return;
-        if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body }))
+        if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body, ...(actions?.length && { actions }) }))
           throw new Refused("invalid", tr("每个插件最多排队 {{count}} 条通知", { count: MOST }));
         return;
       }
@@ -850,8 +863,17 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   // The background, loaded, runs the plugin's actions for agents, one at a time. One that takes too long has the
   // frame loaded anew; those still waiting then, and as the frame goes, are answered at once, and none are run in it
   // after.
-  const runs = useRef({ next: 0, answering: new Map<number, { run: Run; answered: (r: FrameRan) => void }>() });
+  const runs = useRef({ next: 0, answering: new Map<number, { run: Run; answered: (r: FrameRan) => void }>(), stopped: false });
   const stuck = useEffectEvent(() => onStuck());
+  // The taps on its notifications, to the background once loaded, between the actions it runs for agents.
+  const tellTaps = useEffectEvent(() => {
+    if (at.place !== "background" || !ready || runs.current.answering.size || runs.current.stopped || !live()) return;
+    for (const t of takeTaps(user.id, plugin.id, k.generation)) send({ nt: "event", event: "notification", value: { id: t.id, action: t.action } });
+  });
+  useEffect(() => {
+    tellTaps();
+    return onTaps(user.id, tellTaps);
+  }, [ready, user.id]);
   const acts = at.place === "background" && !!m.agent?.actions.length;
   const [actions] = useState(() => m.agent?.actions ?? []);
   useEffect(() => {
@@ -876,6 +898,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
               };
               // The server's agent waits no longer.
               const timer = setTimeout(() => {
+                // Loaded again: the taps go to the frame that takes its place.
+                runs.current.stopped = true;
                 answered({ error: tr("插件没有在 30 秒内回答") });
                 end();
                 stuck();
@@ -923,7 +947,12 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         if (going) inRun.current = going.run;
         return;
       }
-      if (m?.nt === "ran") return runs.current.answering.get(m.id)?.answered(m);
+      if (m?.nt === "ran") {
+        const going = runs.current.answering.get(m.id);
+        if (!going) return;
+        going.answered(m);
+        return tellTaps();
+      }
       if (m?.nt !== "call" || typeof m.id !== "number") return;
       answer(String(m.call), Array.isArray(m.args) ? m.args : [], gone.signal).then(
         (ok) => live() && send({ nt: "reply", id: m.id, ok }),

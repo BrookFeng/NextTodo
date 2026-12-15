@@ -242,3 +242,16 @@ fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_language
     assert_eq!(check(&badged("1.2", r#"{"sort":{"zh":"按象限"}}"#)).unwrap().1, ["plugin.json 的 badges.sort 须包含中文和英文（zh、en）"]);
     assert!(repack(&badged("1.1", r#"{"filter":true}"#)).unwrap_err().contains("1.2"));
 }
+
+#[test]
+fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
+    let tray = |api: &str| {
+        let manifest = POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
+            r#""screenshots":["shot.png"],"#,
+            r#""screenshots":["shot.png"],"panels":[{"id":"left","at":"tray","file":"timer.html"}],"#,
+        );
+        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")])
+    };
+    assert!(check(&tray("1.2")).unwrap().1.is_empty());
+    assert!(repack(&tray("1.1")).unwrap_err().contains("1.2"));
+}

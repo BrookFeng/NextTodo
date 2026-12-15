@@ -142,7 +142,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// The web app's language, `language` as its `Language` has it, which the notifications and the app's
     /// own screens speak too (docs/design/languages.md#用哪种).
     @objc func setLanguage(_ call: CAPPluginCall) {
-        if Language.set(call.getString("language")!) { Reminders.register() }
+        if Language.set(call.getString("language")!) { Reminders.queue.sync { Reminders.register() } }
         call.resolve()
     }
 

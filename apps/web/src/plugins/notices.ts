@@ -4,6 +4,7 @@
 import type { FileId } from "../api/types/FileId";
 import type { PluginId } from "../api/types/PluginId";
 import { forgetOthers, keep, onKept } from "../kept";
+import type { NotificationAction } from "./api";
 
 /** A notification plugin `plugin` scheduled while its data was of `generation`; `made`, its place among those
  * scheduled on this device. */
@@ -14,10 +15,26 @@ export interface Notice {
   at: number;
   title: string;
   body: string;
+  actions?: NotificationAction[];
   made: number;
 }
 
+/** Notification `id` of plugin `plugin`, scheduled as `made`, tapped on this device: on its button `action`, or
+ * itself with none. Its background is told of it once loaded (docs/design/plugins.md#运行). */
+export interface Tap {
+  plugin: PluginId;
+  id: string;
+  made: number;
+  action: string | null;
+}
+
+/** A tap kept, with the generation of the plugin's data the notification was scheduled in. */
+interface KeptTap extends Tap {
+  generation: FileId;
+}
+
 const PREFIX = "notices:";
+const TAPS = "notice-taps:";
 /** The latest `made` given on this device, to any account; kept on signing out. */
 const MADE = "notices-made";
 /** How many a plugin may have to come. */
@@ -52,8 +69,42 @@ export function scheduled(user: string, plugin: PluginId, generation: FileId) {
   const now = Date.now();
   return kept(user, now)
     .filter((n) => n.plugin === plugin && n.generation === generation && n.at > now)
-    .map(({ id, at, title, body }) => ({ id, at, title, ...(body && { body }) }));
+    .map(({ id, at, title, body, actions }) => ({ id, at, title, ...(body && { body }), ...(actions && { actions }) }));
 }
+
+/** The notification `t` was tapped on, as the user still has it: not cancelled, nor scheduled again since, with that
+ * button. */
+const tappedOn = (user: string, t: Tap) =>
+  kept(user, Date.now()).find((n) => n.plugin === t.plugin && n.id === t.id && n.made === t.made && (t.action === null || n.actions?.some((a) => a.action === t.action)));
+
+const taps = (user: string): KeptTap[] => JSON.parse(localStorage.getItem(TAPS + user) ?? "[]");
+const saveTaps = (user: string, list: KeptTap[]) => keep(TAPS + user, list.length ? JSON.stringify(list) : null);
+
+/** Keeps tap `t` for its plugin's background, if it is on a notification the user has, which goes then: the app takes
+ * it away where it shows, and it is tapped once. */
+export function tap(user: string, t: Tap) {
+  const n = tappedOn(user, t);
+  if (!n) return;
+  saveTaps(user, [...taps(user), { ...t, generation: n.generation }]);
+  save(
+    user,
+    kept(user, Date.now()).filter((k) => k.plugin !== n.plugin || k.id !== n.id || k.made !== n.made),
+  );
+}
+
+/** Takes the taps kept for plugin `plugin` while its data is of `generation`: those on its notifications of then;
+ * the others of the plugin go. */
+export function takeTaps(user: string, plugin: PluginId, generation: FileId): Tap[] {
+  const all = taps(user);
+  saveTaps(
+    user,
+    all.filter((t) => t.plugin !== plugin),
+  );
+  return all.filter((t) => t.plugin === plugin && t.generation === generation);
+}
+
+/** Calls `f` as taps are kept, here or in another window; returns how to stop. */
+export const onTaps = (user: string, f: () => void) => onKept((key) => (key === null || key === TAPS + user) && f());
 
 /** The latest `made` given on this device: the app takes one later than it was as it last had the list, due
  * already, for one scheduled for now since, and none other, not those taken off the list since and back again. */
@@ -69,6 +120,12 @@ export const cancel = (user: string, plugin: PluginId, id: string) =>
 /** Calls `f` as the user's notifications change, here or in another window; returns how to stop. */
 export const onNotices = (user: string, f: () => void) => onKept((key) => (key === null || key === PREFIX + user) && f());
 
-export const forgetNotices = (user: string) => localStorage.removeItem(PREFIX + user);
+export const forgetNotices = (user: string) => {
+  localStorage.removeItem(PREFIX + user);
+  localStorage.removeItem(TAPS + user);
+};
 
-export const forgetOtherNotices = (users: string[]) => forgetOthers(PREFIX, users);
+export const forgetOtherNotices = (users: string[]) => {
+  forgetOthers(PREFIX, users);
+  forgetOthers(TAPS, users);
+};

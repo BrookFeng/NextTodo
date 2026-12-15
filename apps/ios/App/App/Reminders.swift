@@ -58,8 +58,9 @@ enum Reminders {
     static let WAITING = "remind-waiting"
     /// Of a daily digest, which has no actions: tapping it opens 接下来.
     private static let DIGEST = "digest"
-    /// Of a plugin's notification, which has none either: tapping it opens what it says.
-    static let NOTICE = "notice"
+    /// Of a plugin's notification without buttons: tapping it opens what it says. One with buttons has a category
+    /// of its own, `category(_:)`.
+    private static let NOTICE = "notice"
     /// In a reminder's `userInfo`: shown again as it is now, not come due.
     static let AGAIN = "again"
     /// Of what only changes the number on the icon, showing nothing.
@@ -111,7 +112,7 @@ enum Reminders {
 
     /// A plugin's notification as `apps/web/src/plugins/here.ts` gives it: `key`, which it is; `made`, when it
     /// was scheduled; `from`, the plugin's name, none where the content is hidden; `open`, the address tapping it
-    /// opens.
+    /// opens; `actions`, its buttons.
     private struct Notice: Codable {
         let key: String
         let at: Int64
@@ -119,6 +120,13 @@ enum Reminders {
         let title: String
         let body: String
         let from: String?
+        let open: String
+        let actions: [NoticeAction]?
+    }
+
+    /// A button on a plugin's notification, opening `open`.
+    private struct NoticeAction: Codable {
+        let title: String
         let open: String
     }
 
@@ -213,13 +221,19 @@ enum Reminders {
     }
 
     /// The actions on a reminder, in the app's language: as the app starts, before the system hands it
-    /// one, and as the language changes, which those shown take too.
+    /// one, and as the language changes, which those shown take too. And the buttons on the plugins'
+    /// notifications, as they are handed over: an action's identifier is the address it opens. On `queue`,
+    /// lest one registering the notifications before take the place of one registering those handed over since.
     static func register() {
+        dispatchPrecondition(condition: .onQueue(queue))
         let later = SNOOZES.map { UNNotificationAction(identifier: "snooze-\($0)", title: $0 < 60 ? tr("snooze_minutes", $0) : tr("snooze_hours", $0 / 60), options: []) }
-        center.setNotificationCategories([
+        let notices = storedNotices.compactMap { n in
+            n.actions.map { UNNotificationCategory(identifier: category(n), actions: $0.map { UNNotificationAction(identifier: $0.open, title: $0.title, options: [.foreground]) }, intentIdentifiers: []) }
+        }
+        center.setNotificationCategories(Set([
             UNNotificationCategory(identifier: DONE, actions: [UNNotificationAction(identifier: "done", title: tr("complete"), options: [])] + later, intentIdentifiers: []),
             UNNotificationCategory(identifier: WAITING, actions: later, intentIdentifiers: []),
-        ])
+        ] + notices))
     }
 
     /// Takes `json`, the reminders as the page reckons them, past ones too, and `digest`, the daily
@@ -277,6 +291,8 @@ enum Reminders {
         handled = kept
         stored = list
         storedDigests = digests
+        storedNotices = told
+        register()
         // A plugin's scheduled since the last list may be due already, scheduled for now, which the system would
         // refuse as a time: shown at once.
         let since = Int64(UserDefaults.standard.integer(forKey: NOTICED))
@@ -284,7 +300,6 @@ enum Reminders {
             center.add(UNNotificationRequest(identifier: id(n), content: content(n), trigger: nil))
         }
         noticed(made)
-        storedNotices = told
         badge = from
         schedule()
         // Shown already: those no longer in the list go, and those of a time done since, or of none where
@@ -312,13 +327,13 @@ enum Reminders {
         }
         // And a plugin's: gone or moved, or saying otherwise than it would now.
         let noticed = Dictionary(told.map { (id($0), $0) }) { first, _ in first }
-        for n in delivered(NOTICE) {
+        for n in wait({ center.getDeliveredNotifications(completionHandler: $0) }) where isNotice(n.request.content) {
             let c = n.request.content
             guard let t = noticed[n.request.identifier] else {
                 gone.append(n.request.identifier)
                 continue
             }
-            if t.title != c.title || t.body != c.body || (t.from ?? "") != c.subtitle || t.open != c.userInfo["open"] as? String {
+            if t.title != c.title || t.body != c.body || (t.from ?? "") != c.subtitle || t.open != c.userInfo["open"] as? String || category(t) != c.categoryIdentifier {
                 let again = content(t)
                 again.sound = nil
                 again.interruptionLevel = .passive
@@ -424,7 +439,7 @@ enum Reminders {
         UserDefaults.standard.removeObject(forKey: BADGE)
         center.removeAllPendingNotificationRequests()
         center.setBadgeCount(0)
-        let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || [DIGEST, NOTICE].contains($0.request.content.categoryIdentifier) }
+        let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || isNotice($0.request.content) || $0.request.content.categoryIdentifier == DIGEST }
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
@@ -553,13 +568,20 @@ enum Reminders {
         content.subtitle = n.from ?? ""
         content.body = n.body
         content.sound = .default
-        content.categoryIdentifier = NOTICE
+        content.categoryIdentifier = category(n)
         content.userInfo = ["open": n.open]
         return content
     }
 
     /// A plugin notification's: another at another time is another.
     private static func id(_ n: Notice) -> String { "\(NOTICE) \(n.at) \(n.key)" }
+
+    /// A plugin notification's: one with buttons, of its own, as it was scheduled.
+    private static func category(_ n: Notice) -> String { n.actions == nil ? NOTICE : "\(NOTICE) \(n.made)" }
+
+    static func isNotice(_ content: UNNotificationContent) -> Bool {
+        content.categoryIdentifier == NOTICE || content.categoryIdentifier.hasPrefix("\(NOTICE) ")
+    }
 
     /// A reminder's notification: one for each of a task's reminders, which the system can't have take
     /// another's place once shown.
@@ -617,8 +639,10 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let request = response.notification.request
-        if request.content.categoryIdentifier == Reminders.NOTICE {
-            Opening.open(URL(string: request.content.userInfo["open"] as! String)!)
+        if Reminders.isNotice(request.content) {
+            // A button's identifier is the address it opens.
+            let open = response.actionIdentifier == UNNotificationDefaultActionIdentifier ? request.content.userInfo["open"] as! String : response.actionIdentifier
+            Opening.open(URL(string: open)!)
             return done()
         }
         guard [Reminders.DONE, Reminders.WAITING].contains(request.content.categoryIdentifier) else {

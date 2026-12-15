@@ -179,6 +179,10 @@
 .menu-sep { height: .5px; margin: 6px 8px; background: var(--outline-variant); }
 .menu-label { padding: 10px 12px 4px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
 .panel .quick-add { position: relative; inset: auto; flex: none; margin: 6px 12px; box-shadow: none; border: 1px solid var(--outline-variant); }
+/* Plugins' panels over the list, half the panel together at most, which scroll then; none, no room. */
+.tray-panels { flex: none; max-height: 50vh; overflow-y: auto; }
+.tray-panels:empty { display: none; }
+.tray-panels > .plugin-panel { padding: 0 12px; }
 .panel-scroll { flex: 1; overflow-y: auto; padding-bottom: 16px; }
 /* The lists only: dialogs opened from the panel keep their own. */
 .panel-scroll .group-title { margin: 16px 28px 6px; }

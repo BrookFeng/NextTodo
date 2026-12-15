@@ -193,7 +193,7 @@ object Reminders {
     /** The language its words are in: its buttons' too, which nothing else shown tells. */
     private const val LANGUAGE = "nexttodo.language"
 
-    /** The plugins' notifications handed over, as JSON `[{key, at, made, title, body, from, open}]`
+    /** The plugins' notifications handed over, as JSON `[{key, at, made, title, body, from, open, actions}]`
      * (docs/design/plugins.md#运行). */
     private const val NOTICES = "notices"
 
@@ -201,21 +201,22 @@ object Reminders {
      * for now since. Kept on signing out, lest those handed back on signing in again come again. */
     private const val NOTICED = "noticed"
 
-    /** And which of them a notification is, and what tapping it opens. */
+    /** And which of them a notification is, and what tapping it and its buttons opens. */
     private const val NOTICE = "nexttodo.notice"
     private const val OPEN = "nexttodo.open"
+    private const val ACTIONS = "nexttodo.actions"
 
     /** A daily digest: at `at`, of `tasks`, each with its time, as a reminder has it. */
     private class Digest(val at: Long, val tasks: List<Left>)
 
     /** A plugin's notification: `key`, which it is; `made`, when it was scheduled; `from`, the plugin's name, none
-     * where the content is hidden; `open`, the address tapping it opens. */
-    private class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String)
+     * where the content is hidden; `open`, the address tapping it opens; `actions`, its buttons, `{title, open}`. */
+    private class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String, val actions: JSONArray?)
 
     private fun notices(context: Context): List<Notice> {
         val list = JSONArray(prefs(context).getString(NOTICES, "[]"))
         return (0 until list.length()).map { i ->
-            list.getJSONObject(i).run { Notice(getString("key"), getLong("at"), getLong("made"), getString("title"), getString("body"), if (has("from")) getString("from") else null, getString("open")) }
+            list.getJSONObject(i).run { Notice(getString("key"), getLong("at"), getLong("made"), getString("title"), getString("body"), if (has("from")) getString("from") else null, getString("open"), optJSONArray("actions")) }
         }
     }
 
@@ -492,7 +493,8 @@ object Reminders {
                 extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != n.title ||
                 extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty() != n.body ||
                 extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() != n.from ||
-                extras.getString(OPEN) != n.open
+                extras.getString(OPEN) != n.open ||
+                extras.getString(ACTIONS) != n.actions?.toString()
             ) {
                 post(context, n, again = true)
             }
@@ -794,8 +796,10 @@ object Reminders {
     /** Shows plugin notification `n`, in place of one shown before; `again`, shown already and only brought up to
      * date, without a sound. */
     private fun post(context: Context, n: Notice, again: Boolean) {
-        val open = Intent(Intent.ACTION_VIEW, Uri.parse(n.open), context, AppActivity::class.java)
-        val notification = Notification.Builder(context, Channels.PLUGINS)
+        // The intents differ by their address, so one request code does for all. Opened from a button, the page takes the
+        // notification off the list it hands over, which takes it away here.
+        val opening = { url: String -> PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE) }
+        val builder = Notification.Builder(context, Channels.PLUGINS)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
             .setContentTitle(n.title)
@@ -804,11 +808,16 @@ object Reminders {
             .setSubText(n.from)
             .setWhen(n.at)
             .setShowWhen(true)
-            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(opening(n.open))
             .setAutoCancel(true)
             .setOnlyAlertOnce(again)
-            .addExtras(Bundle().apply { putString(NOTICE, n.key); putLong(AT, n.at); putString(OPEN, n.open) })
-            .build()
-        context.getSystemService(NotificationManager::class.java).notify("$NOTICE ${n.key}", 0, notification)
+            .addExtras(Bundle().apply { putString(NOTICE, n.key); putLong(AT, n.at); putString(OPEN, n.open); putString(ACTIONS, n.actions?.toString()) })
+        n.actions?.let { actions ->
+            for (i in 0 until actions.length()) {
+                val a = actions.getJSONObject(i)
+                builder.addAction(Notification.Action.Builder(null, a.getString("title"), opening(a.getString("open"))).build())
+            }
+        }
+        context.getSystemService(NotificationManager::class.java).notify("$NOTICE ${n.key}", 0, builder.build())
     }
 }

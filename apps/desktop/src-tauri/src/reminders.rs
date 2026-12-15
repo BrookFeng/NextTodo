@@ -322,12 +322,17 @@ fn link(task: Option<&str>) -> String {
 }
 
 /// The page of the web app a `nexttodo://` link opens: a task's; a plugin's or its settings, as a plugin's
-/// notification's link has it (`nexttodo://page/plugins/…`); 接下来 for any other.
+/// notification's link has it (`nexttodo://page/plugins/…`), with which notification it is for the plugin;
+/// 接下来 for any other.
 #[cfg(windows)]
 pub fn page_of(url: &tauri::Url) -> String {
     let path = url.path();
     let plugin = url.host_str() == Some("page") && (path.starts_with("/plugins/") || path.starts_with("/settings/plugins/"));
-    if plugin { path.to_owned() } else { page(task_of(url)) }
+    match url.query() {
+        _ if !plugin => page(task_of(url)),
+        Some(query) => format!("{path}?{query}"),
+        None => path.to_owned(),
+    }
 }
 
 /// The task a `nexttodo://` link opens; none for any other, as a daily digest's. Anyone can start the

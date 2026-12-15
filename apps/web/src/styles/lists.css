@@ -518,7 +518,6 @@ label.row { cursor: pointer; }
 .plugin-readme .folded .md { max-height: calc(14px + 6.6em); overflow: hidden; }
 .plugin-readme .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 .plugin-readme > .desc-fold { margin: 0 16px 12px; }
-.panel-scroll .plugin-panel { padding: 0 12px; }
 .plugin-panel > .plugin-frame, .plugin-panel > .plugin-failed { margin: 12px 0; }
 .plugin-panel > .plugin-frame { display: block; max-height: 50vh; }
 .plugin-panel > .plugin-frame[data-empty] { margin: 0; }

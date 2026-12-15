@@ -97,6 +97,12 @@ export function resume() {
   set(null);
 }
 
+/** Loads plugins again here after another window went on, the menu bar panel say, once `goOn` says so of the
+ * plugins that paused loading here. */
+export function resumedElsewhere(goOn: (plugins: PluginId[]) => boolean) {
+  if (paused?.by === "stuck" && goOn(paused.plugins)) set(null);
+}
+
 /** The frames running, each by its key, and their plugins. */
 const frames = new Map<string, PluginId>();
 
