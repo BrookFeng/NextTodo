@@ -20,6 +20,13 @@ enum Server {
     /// The session's token; nil when signed out.
     static var token: String? { Prefs.string("token") }
 
+    /// The server and the session's token, read at once: never one session's token with another's server.
+    static var session: (url: String, token: String)? {
+        let kept = UserDefaults.standard.dictionaryRepresentation()
+        guard let url = kept["CapacitorStorage.server"] as? String, let token = kept["CapacitorStorage.token"] as? String else { return nil }
+        return (url, token)
+    }
+
     /// Submits the change `id`, made of `ops`, to the server at `url`; one submitted before gives what it
     /// did then. Returns the change's sequence number. Throws `HttpError` when the server turns it down,
     /// `URLError` when it cannot be reached.

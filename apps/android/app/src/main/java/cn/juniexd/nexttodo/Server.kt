@@ -73,9 +73,13 @@ object Server {
 
     /** Throws `HttpError` with the server's message when the server turns the request down. */
     private suspend fun post(context: Context, token: String, path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
-        val url = URL("${prefs(context).getString("server", null)}/api/v1$path")
+        // All read at once. Only to the server of session `token`: the app may have signed in to another since it was
+        // read, which ended it, as the server would say.
+        val kept = prefs(context).all
+        if (kept["token"] != token) throw HttpError(401, Language.speaking(context).getString(R.string.server_error, 401))
+        val url = URL("${kept["server"]}/api/v1$path")
         // The system's proxy would get the token for local mode's server, in the app (docs/local.md#页面直连).
-        val c = (if (Local.on(context)) url.openConnection(Proxy.NO_PROXY) else url.openConnection()) as HttpURLConnection
+        val c = (if (Local.on(kept)) url.openConnection(Proxy.NO_PROXY) else url.openConnection()) as HttpURLConnection
         try {
             c.requestMethod = "POST"
             c.connectTimeout = 10_000

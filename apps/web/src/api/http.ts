@@ -116,12 +116,19 @@ const aborted = (signal: AbortSignal) =>
     signal.addEventListener("abort", () => reject(signal.reason), { once: true });
   });
 
+/** Keeps session `token` of the server at `url` for the native parts, which read the two at once: the token before
+ * goes first, never kept with the server after. */
+async function keep(url: string, token: string) {
+  await Preferences.remove({ key: "token" });
+  await Preferences.set({ key: "server", value: url });
+  await Preferences.set({ key: "token", value: token });
+}
+
 /** Remembers the server and the session after signing in in the app. */
 export async function keepSession(token: string) {
   if (!native) return;
   server.token = token;
-  await Preferences.set({ key: "server", value: server.url });
-  await Preferences.set({ key: "token", value: token });
+  await keep(server.url, token);
   // Another server's, should there be one from before.
   await Preferences.remove({ key: "computer" });
 }
@@ -143,8 +150,7 @@ export async function moveServer(url: string) {
 /** Connects to a server the app keeps an account of (docs/design/accounts.md#切换), with its session. */
 export async function connectTo({ server: url, token, computer }: { server: string; token: string; computer?: string }) {
   Object.assign(server, { url, token, local: false, computer });
-  await Preferences.set({ key: "server", value: url });
-  await Preferences.set({ key: "token", value: token });
+  await keep(url, token);
   await (computer ? Preferences.set({ key: "computer", value: computer }) : Preferences.remove({ key: "computer" }));
 }
 

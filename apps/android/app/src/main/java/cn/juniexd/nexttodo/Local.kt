@@ -30,6 +30,9 @@ object Local {
 
     fun on(context: Context) = Server.prefs(context).getString(MODE, null) == LOCAL
 
+    /** Whether `kept`, Capacitor's preferences read at once, are of local mode. */
+    fun on(kept: Map<String, *>) = kept[MODE] == LOCAL
+
     /** What sending to the server needs: no network in local mode, but while it syncs through a drive
      * (docs/local/drive.md#借网盘同步). */
     fun network(context: Context) =

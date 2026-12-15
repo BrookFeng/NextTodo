@@ -18,7 +18,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 和 [Android](android.md#连接服务器) 相同，以下几处不同：
 
 - 页面来自 `capacitor://localhost`：WKWebView 不能接管 `https` 这个协议，Capacitor 在 iOS 上只能用自己的协议名。请求照样经原生 HTTP（`CapacitorHttp`）发出，不受跨域限制；附件的文件用 WKWebView 自己的 `fetch`，见[附件](#附件)。
-- 令牌和服务器地址存在 Capacitor Preferences（iOS 的 `UserDefaults`，App 私有）。iOS 不能让 App 单独不参加 iCloud 备份，它们随整机备份（加密）一起备份；从备份恢复到新手机后照样登录着。
+- 令牌和服务器地址存在 Capacitor Preferences（iOS 的 `UserDefaults`，App 私有）；原生补发改动时一次读出两项，同 [Android](android.md#连接服务器)。iOS 不能让 App 单独不参加 iCloud 备份，它们随整机备份（加密）一起备份；从备份恢复到新手机后照样登录着。
 - 设备名是“NextTodo App · iOS”。
 - 没有返回键。对话框、弹窗和详情照常点“×”或“返回”关掉。
 - 键盘弹出时 WebView 随之变矮（`@capacitor/keyboard` 的 `resize: "native"`），和 Android 一样，顶栏不动，底部的快速添加栏留在键盘上面；不然 iOS 会把整个页面往上推，顶栏推出屏幕。插件还隐藏了键盘上方的表单辅助栏（↑ ↓ ✓），点输入框以外的地方收起键盘。这个插件只用在 iOS（`android.includePlugins` 里没有它），Android 的 WebView 自己会变矮。
