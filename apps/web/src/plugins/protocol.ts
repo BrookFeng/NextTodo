@@ -1,6 +1,7 @@
 // The messages between a plugin's frame and NextTodo, over `postMessage` (docs/design/plugins.md#运行).
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
+import type { Theme } from "../api/types/Theme";
 import type { Context, ErrorCode, Events } from "./api";
 
 /** What a frame asks NextTodo to do, as `nt`'s calls are named. */
@@ -84,11 +85,16 @@ export type ToFrame =
   | { nt: "run"; id: number; action: string; args: unknown }
   | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E] } }[keyof Events];
 
-/** How NextTodo looks now, for the frame to look the same: dark or light, and the public theme variables'
- * values (look.ts). */
+/** How NextTodo looks now, for the frame to look the same (look.ts): dark or light, the theme and whose controls,
+ * the public theme variables' values, and the rules of the components' parts, for them alone; and the room the page
+ * keeps clear on either side of what it shows, a panel's, or none. */
 export interface Look {
   dark: boolean;
+  theme: Theme;
+  controls: Theme;
   variables: Record<string, string>;
+  parts: string;
+  room: string;
 }
 
 /** A font of the plugin's theme NextTodo is in (docs/design/plugins.md#主题变量和组件), for the frame to have the

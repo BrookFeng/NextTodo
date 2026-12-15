@@ -26,6 +26,7 @@ import type { Repeat } from "../api/types/Repeat.js";
 import type { Share } from "../api/types/Share.js";
 import type { Task } from "../api/types/Task.js";
 import type { TaskId } from "../api/types/TaskId.js";
+import type { Theme } from "../api/types/Theme.js";
 import type { User } from "../api/types/User.js";
 
 /** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
@@ -52,7 +53,9 @@ export interface Context {
   /** The user signed in. */
   user: string;
   language: "zh" | "en";
-  theme: { base: "default" | "plain" | "paper" | "glass"; dark: boolean };
+  /** The theme NextTodo is in, the base of a plugin's; whose controls (and how they move), which a plugin's theme
+   * can take from another. */
+  theme: { base: Theme; controls: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
   /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. `notifyActions`, whether

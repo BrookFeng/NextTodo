@@ -15,12 +15,12 @@ body { -webkit-user-select: none; user-select: none; cursor: default; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 a { color: var(--nt-primary); }
 button {
-  min-height: 40px; padding: 0 20px; border: 0; border-radius: 20px; white-space: nowrap;
+  min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 600; color: var(--nt-on-primary); background: var(--nt-primary); cursor: pointer;
 }
 button:disabled { opacity: .45; cursor: default; }
 input, select, textarea {
-  min-height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: 12px;
+  min-height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: var(--nt-radius-small);
   font: inherit; color: var(--nt-text); background: var(--nt-group);
 }
 textarea { padding: 10px 14px; }

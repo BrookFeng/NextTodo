@@ -4,7 +4,7 @@
 import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify, can.notifyActions, can.paste, can.share, can.vibrate, can.keepAwake);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.paste, can.share, can.vibrate, can.keepAwake);
 
 const off = [
   nt.on("context", (c) => console.log(c.place)),

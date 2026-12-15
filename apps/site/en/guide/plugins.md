@@ -349,10 +349,11 @@ nt.actions.handle("books", async () =>
 
 - Scripts, styles and pictures go into the page (`npm run build` does it); don't load scripts from the internet.
 - Forms in a page can't be submitted: use a button's click and the Enter key in an input (check `e.isComposing`, so as not to cut an input method short).
-- Build the interface with the components NextTodo puts in the page, which look and work as NextTodo's. Plain `button`, `input` and `textarea` already look like NextTodo's; for a dropdown use `<nt-select>`, as a plain `select` opens the system's list.
+- Build the interface with the components NextTodo puts in the page, which look and work as NextTodo's and are drawn in the user's theme of the moment (corners, edges and shadows, how checkboxes and switches look), with nothing to write for each theme. Plain `button`, `input` and `textarea` already look like NextTodo's; for a dropdown use `<nt-select>`, as a plain `select` opens the system's list.
 
   | Component | For | Attributes, slots and events |
   |---|---|---|
+  | `<nt-card>` | A group (since 1.2): a small title above, a card, small print below; put `<nt-row>`s in it | `label`; slot `note` |
   | `<nt-button>` | A button | `variant`: `tonal`, `text`, `danger` |
   | `<nt-row>` | A row of a list | `clickable`, `chevron`; slots `sub`, `end` |
   | `<nt-switch>` | A switch | `checked`; `change` |
@@ -366,7 +367,9 @@ nt.actions.handle("books", async () =>
   | `<nt-task>` | A task's row as the lists have it, with `read` | `task`: the task's ID |
   | `<nt-markdown>` | Markdown as a task's description shows it | `text`; with `checkable`, checkboxes can be ticked, and `change`'s `detail.text` is the new text, for the plugin to save |
 - As in NextTodo, dragging or double-clicking picks out no text, except in inputs, editable places and `<nt-markdown>`; give other text that should be selectable and copyable `user-select: text`.
-- For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-container`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, the 14 such as `--nt-color-red` for folders' preset colours (since 1.2), and `--nt-font`, `--nt-font-size`, `--nt-line-height`, `--nt-radius`, `--nt-radius-small`, `--nt-space`. The page then follows the theme, light or dark and the text size.
+- For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-low`, `--nt-surface-container`, `--nt-surface-high`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, the 14 such as `--nt-color-red` for folders' preset colours (since 1.2), and `--nt-font`, `--nt-font-size`, `--nt-line-height`, `--nt-space`; shapes as the theme has them (since 1.2): a card's corners `--nt-radius`, edge and shadow `--nt-card-edge` (a `box-shadow` value), its distance from the page's sides `--nt-card-margin` (in a panel the page's root element holds the panel's room on the sides as `padding`: leave that be, and fill the content's width with `100%`, as `100vw` takes in the room on both sides), where separators in a card start `--nt-separator-inset`, the corners of inputs `--nt-radius-small` and of buttons `--nt-radius-button`, large titles' `--nt-title-font`, `--nt-title-weight` and `--nt-title-tracking`, icons' stroke `--nt-icon-stroke`. The page then follows the theme, light or dark and the text size.
+- Leave the page's background unpainted: NextTodo's own, its glass and the theme's background show through; for a surface use `<nt-card>` or `--nt-group`. On glass, cards are see-through as NextTodo's, but the page can't blur what is behind it.
+- Style by theme only for what the components and variables can't do (since 1.2): the page's root element has `data-nt-theme` (`default`, `plain`, `paper`, `glass`; a plugin's theme's `base` when one is in use), `data-nt-controls` (whose controls; a plugin's theme can take another's) and `data-nt-scheme` (`light`, `dark`), and `nt.context.theme` is `{base, controls, dark}` too.
 
 ## Themes
 
@@ -413,9 +416,9 @@ Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Li
 Following these, a plugin feels like part of NextTodo. `npm run check -- --strict` finds what it can.
 
 - Design for a phone in one hand first, with tap targets of at least 44 px; work in narrow and wide windows alike (see `nt.context.layout`).
-- No colours or fonts of your own; follow light and dark, the theme, the system text size and the interface's language. Use `nt.ui` for toasts, confirmations and picking tasks, folders and days, and `nt.format` for dates.
+- No colours, fonts or shapes of your own: put blocks of content in `<nt-card>` and leave the page's background unpainted; look at it in each of the built-in themes; follow light and dark, the theme, the system text size and the interface's language. Use `nt.ui` for toasts, confirmations and picking tasks, folders and days, and `nt.format` for dates.
 - Use NextTodo's words: task, folder, due, start, done; give the name, the description and the interface in Chinese and English at least.
-- Make the `description` one sentence on what the plugin does, at most 40 characters in Chinese and 120 in English: the lists show one line of it; put the details in `README.md`.
+- Make the `description` one sentence on what the plugin does, at most 40 characters in Chinese and 120 in English: the lists show two lines of it at most; put the details in `README.md`.
 - Ask only for the permissions you use; name the sites you connect to, and use `*` only when any site is truly needed.
 
 ## Versions

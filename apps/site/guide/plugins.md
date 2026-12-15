@@ -349,10 +349,11 @@ nt.actions.handle("books", async () =>
 
 - 脚本、样式和图片都打进页面（`npm run build` 会做），不从网上加载脚本。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（看 `e.isComposing`，别打断输入法）。
-- 界面用 NextTodo 放入页面的组件，外观和操作同 NextTodo 一致。普通的 `button`、`input`、`textarea` 也已是 NextTodo 的样式；下拉框用 `<nt-select>`，普通的 `select` 打开的是系统的列表。
+- 界面用 NextTodo 放入页面的组件，外观和操作同 NextTodo 一致，跟着用户当前的主题画（圆角、边和投影、勾选框和开关的样子），不用按主题分别写。普通的 `button`、`input`、`textarea` 也已是 NextTodo 的样式；下拉框用 `<nt-select>`，普通的 `select` 打开的是系统的列表。
 
   | 组件 | 用途 | 属性、插槽和事件 |
   |---|---|---|
+  | `<nt-card>` | 一组（1.2 起）：上面一行小标题，一张卡片，下面的小字；里面放 `<nt-row>` | `label`；插槽 `note` |
   | `<nt-button>` | 按钮 | `variant`：`tonal`、`text`、`danger` |
   | `<nt-row>` | 列表的一行 | `clickable`、`chevron`；插槽 `sub`、`end` |
   | `<nt-switch>` | 开关 | `checked`；`change` |
@@ -366,7 +367,9 @@ nt.actions.handle("books", async () =>
   | `<nt-task>` | 同列表中的事项行，要 `read` | `task`：事项 ID |
   | `<nt-markdown>` | 同事项描述显示 Markdown | `text`；带 `checkable` 时可点按勾选框，`change` 的 `detail.text` 是修改后的文字，由插件保存 |
 - 同 NextTodo 一样，拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，给它写 `user-select: text`。
-- 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-container`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-radius`、`--nt-radius-small`、`--nt-space`。换主题、深浅色和字号时，页面跟着变。
+- 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-low`、`--nt-surface-container`、`--nt-surface-high`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-space`；形状同当前的主题（1.2 起）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（面板里页面的根元素带着面板左右的留白，别改它左右的 `padding`；`100vw` 含这两边的留白，铺满内容用 `100%`），卡片里分隔线的起点 `--nt-separator-inset`，输入框的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`。换主题、深浅色和字号时，页面跟着变。
+- 页面不涂底色：NextTodo 的底色、玻璃和主题的背景会透进来；要一块底的用 `<nt-card>` 或 `--nt-group`。玻璃主题下卡片同 NextTodo 半透明，但页面里模糊不了背后的背景。
+- 组件和变量做不到的，才按主题写样式（1.2 起）：页面的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件是哪一套，插件的主题可以借别的）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, dark}`。
 
 ## 主题
 
@@ -413,9 +416,9 @@ nt.actions.handle("books", async () =>
 照着写，插件才像 NextTodo 的一部分。`npm run check -- --strict` 能查的会查出来。
 
 - 先为手机单手操作设计，点按的地方不小于 44 px；窄的和宽的窗口里都要能用（看 `nt.context.layout`）。
-- 不自带颜色和字体；深浅色、主题、系统字号和界面语言都要跟着变。提示、确认、选事项、文件夹和日子用 `nt.ui`，日期用 `nt.format`。
+- 不自带颜色、字体和形状，一块块的内容放进 `<nt-card>`，页面不涂底色；在每个自带的主题下都看一遍，深浅色、主题、系统字号和界面语言都要跟着变。提示、确认、选事项、文件夹和日子用 `nt.ui`，日期用 `nt.format`。
 - 文案用 NextTodo 的叫法：事项、文件夹、截止、开始、完成；名字、介绍和界面至少有中文和英文。
-- 介绍（`description`）一句话说清插件做什么，中文不超过 40 字、英文不超过 120 个字符：列表里只显示一行，详细的写在 `README.md`。
+- 介绍（`description`）一句话说清插件做什么，中文不超过 40 字、英文不超过 120 个字符：列表里最多显示两行，详细的写在 `README.md`。
 - 权限只要用得上的，联网写明网站，确实要任意网站才写 `*`。
 
 ## 版本

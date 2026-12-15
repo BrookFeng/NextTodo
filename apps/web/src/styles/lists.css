@@ -238,6 +238,8 @@
 .note-above b { margin-right: 6px; font-weight: 600; }
 /* Unless it is to be read in full: why updates failed, say, or a device's name. */
 .folder-main > .full { white-space: normal; overflow-wrap: anywhere; }
+/* What a plugin is for, in the lists: two lines at most, the rest on its own page. */
+.folder-main > .two-lines { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .log-more { margin: 4px 8px; }
 /* The calls to the AI models: what each took on the right; opened, all of it under the row. */
 .usage-filter { margin: 0 16px 12px; }
@@ -500,8 +502,10 @@ label.row { cursor: pointer; }
 .plugin-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: transparent; }
 /* What a plugin's dropdown (nt.ui.choose) hangs from: its element's place on the page, unseen. */
 .choose-at { position: fixed; opacity: 0; pointer-events: none; }
-/* A panel's room above and below on what it shows, none while that is nothing. */
-.plugin-panel { padding: 0 16px; }
+/* A panel's room on the sides, and above and below on what it shows, none while that is nothing. Its frame reaches
+   across the room on the sides, which its page keeps (look.ts), for what is drawn out to the panel's edges: cards'
+   edges and shadows, cards edge to edge. */
+.plugin-panel { --panel-x: 16px; --panel-y: 12px; padding: 0 var(--panel-x); }
 /* A plugin's screenshots on its page, in a row scrolled sideways, and its README, read rather than written. */
 .plugin-shots { position: relative; margin: 0 16px 12px; }
 .plugin-shots > div { display: flex; gap: 8px; overflow-x: auto; }
@@ -519,9 +523,9 @@ label.row { cursor: pointer; }
 .plugin-readme .folded .md { max-height: calc(14px + 6.6em); overflow: hidden; }
 .plugin-readme .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 .plugin-readme > .desc-fold { margin: 0 16px 12px; }
-.plugin-panel > .plugin-frame, .plugin-panel > .plugin-failed { margin: 12px 0; }
-.plugin-panel > .plugin-frame { display: block; max-height: 50vh; }
-.plugin-panel > .plugin-frame[data-empty] { margin: 0; }
+.plugin-panel > .plugin-failed { margin: var(--panel-y) 0; }
+.plugin-panel > .plugin-frame { display: block; width: calc(100% + 2 * var(--panel-x)); max-height: 50vh; margin: var(--panel-y) calc(-1 * var(--panel-x)); }
+.plugin-panel > .plugin-frame[data-empty] { margin-block: 0; }
 .plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 .plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }

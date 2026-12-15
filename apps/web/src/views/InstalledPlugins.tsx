@@ -270,7 +270,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                       </span>
                     ))}
                   </span>
-                  <span className="folder-sub">{said(p.description)}</span>
+                  <span className="folder-sub two-lines">{said(p.description)}</span>
                   <span className="folder-sub full">{madeBy(p)}</span>
                   {p.stats && <span className="folder-sub full">{counted(p.stats)}</span>}
                 </span>

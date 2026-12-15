@@ -58,6 +58,8 @@ export const theme = (): Theme => {
   const kept = localStorage.getItem(THEME);
   return THEMES.find((t) => t === kept) ?? "default";
 };
+/** Whose controls, and how they move: the theme's own, or another's a plugin's theme takes. */
+export const controls = (): Theme => pluginLook()?.style?.controls ?? theme();
 export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
 
 /** What is behind the glass: a gradient of the accent, a picture, or in the desktop app the desktop. */
@@ -261,10 +263,9 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
     if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;
   } else if (theirs !== undefined) made["--backdrop"] = theirs;
   root.dataset.scheme = night ? "dark" : "light";
-  // The controls, and how they move, the theme's own, or another's a plugin's theme takes.
   for (const [key, value] of [
     ["theme", t],
-    ["controls", look?.style?.controls ?? t],
+    ["controls", controls()],
   ]) {
     if (value === "default") delete root.dataset[key];
     else root.dataset[key] = value;
@@ -411,6 +412,7 @@ export const onThemeChange = (l: () => void) => {
 
 export const useScheme = () => useSyncExternalStore(onThemeChange, scheme);
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
+export const useControls = () => useSyncExternalStore(onThemeChange, controls);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
 export const useAccentShown = () => useSyncExternalStore(onThemeChange, accentShown);
 export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLook);

@@ -6,9 +6,9 @@ import { readOps, readValue } from "./ops";
 
 /** The `nt` the script NextTodo puts in a plugin's frame makes, the time being `now`. */
 function frame(now: number): Nt {
-  const start = { context: {}, look: { dark: false, variables: {} } };
+  const start = { context: {}, look: { dark: false, theme: "default", controls: "default", variables: {}, parts: "", room: "" } };
   const global = {
-    document: { currentScript: { dataset: { nt: JSON.stringify(start) } }, documentElement: { style: {} } },
+    document: { currentScript: { dataset: { nt: JSON.stringify(start) } }, documentElement: { style: {}, dataset: {} } },
     parent: { postMessage() {} },
     addEventListener() {},
     crypto,

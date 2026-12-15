@@ -3,8 +3,27 @@
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
 import type { Data, Nt } from "./api";
+import type { Start, ToFrame } from "./protocol";
 
 declare const nt: Nt;
+
+/** The rules of the components' parts as NextTodo draws its own now (look.ts), in every component: those the frame
+ * starts with, then each look sent, as client.ts takes them. */
+const parts = new CSSStyleSheet();
+const start: Start = JSON.parse(document.querySelector<HTMLScriptElement>("script[data-nt]")!.dataset.nt!);
+parts.replaceSync(start.look.parts);
+addEventListener("message", (e) => {
+  if (e.source !== parent) return;
+  const m = e.data as ToFrame;
+  if (m.nt === "look") parts.replaceSync(m.look.parts);
+});
+
+/** `host`'s closed shadow root, with the parts' rules. */
+function shadow(host: HTMLElement, init?: { delegatesFocus: boolean }) {
+  const root = host.attachShadow({ mode: "closed", ...init });
+  root.adoptedStyleSheets = [parts];
+  return root;
+}
 
 /** The icons `nt-icon` draws, by name: Lucide's (ISC licence, https://lucide.dev), as of lucide-react
  * 1.66, kept as they are so that plugins' icons don't change as NextTodo's do. */
@@ -95,9 +114,12 @@ const ICONS: Record<string, string> = {
   "users": '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
 };
 
-/** For `hidden` to hide a component as any element: each sets its own `display`, which wins over the browser's.
- * Not `until-found`, which the browser hides by `content-visibility`, findable. */
-const HIDDEN = ':host([hidden]:not([hidden="until-found" i])) { display: none; }';
+/** In every component. For `hidden` to hide it as any element: each sets its own `display`, which wins over the
+ * browser's; not `until-found`, which the browser hides by `content-visibility`, findable. Sizes as NextTodo's
+ * own, whose parts they take, have them. Icons in the theme's strokes, but those of a width of their own. */
+const COMMON = `:host([hidden]:not([hidden="until-found" i])) { display: none; }
+  * { box-sizing: border-box; }
+  svg[stroke-width="1.8"] { stroke-width: var(--nt-icon-stroke); }`;
 
 /** The icons folders can have (docs/ui.md#文件夹的颜色和图标), by their code, as `nt-glyph` draws them: of
  * `ICONS`, as NextTodo draws them for folders. */
@@ -144,8 +166,8 @@ const GLYPHS: Record<string, string> = {
   users: "users",
 };
 
-const svg = (name: string, size: number) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
+const svg = (name: string, size: number, stroke = 1.8) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 
 /** An element drawn in a closed shadow root from `html`, again as its attributes in `watched` change. */
 function define(name: string, watched: string[], draw: (host: HTMLElement) => string, css: string, setUp?: (host: HTMLElement, root: ShadowRoot) => void) {
@@ -156,9 +178,9 @@ function define(name: string, watched: string[], draw: (host: HTMLElement) => st
       static observedAttributes = watched;
       connectedCallback() {
         if (roots.has(this)) return;
-        const root = this.attachShadow({ mode: "closed" });
+        const root = shadow(this);
         roots.set(this, root);
-        root.innerHTML = `<style>${HIDDEN} ${css}</style><div class="in"></div>`;
+        root.innerHTML = `<style>${COMMON} ${css}</style><div class="in"></div>`;
         this.redraw();
         setUp?.(this, root);
       }
@@ -201,9 +223,9 @@ define(
 define(
   "nt-button",
   ["variant", "disabled"],
-  (h) => `<button ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
+  (h) => `<button class="${["text", "danger"].includes(h.getAttribute("variant") ?? "") ? "" : "filled"}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
   `:host { display: inline-flex; } .in { display: contents; }
-   button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+   button { min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
      display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
    :host([variant="tonal"]) button { color: var(--nt-on-primary-container); background: var(--nt-primary-container); }
    :host([variant="text"]) button { color: var(--nt-primary); background: none; padding: 0 14px; }
@@ -217,18 +239,18 @@ define(
   ["clickable", "chevron"],
   (h) =>
     `<div class="row" ${h.hasAttribute("clickable") ? 'role="button" tabindex="0"' : ""}><div class="main"><slot></slot><div class="sub"><slot name="sub"></slot></div></div><slot name="end"></slot>${h.hasAttribute("chevron") ? svg("chevron-right", 18) : ""}</div>`,
-  `:host { display: block; background: var(--nt-group); }
-   :host(:first-child) { border-top-left-radius: var(--nt-radius); border-top-right-radius: var(--nt-radius); }
-   :host(:last-child) { border-bottom-left-radius: var(--nt-radius); border-bottom-right-radius: var(--nt-radius); }
-   :host(:not(:last-child)) .row { border-bottom: .5px solid var(--nt-outline-variant); }
-   .row { min-height: 52px; margin-left: var(--nt-space); padding: 8px var(--nt-space) 8px 0; display: flex; align-items: center; gap: 12px; }
+  `:host { display: block; background-color: var(--nt-group); }
+   :host(:first-of-type) { border-top-left-radius: var(--nt-radius); border-top-right-radius: var(--nt-radius); }
+   :host(:last-of-type) { border-bottom-left-radius: var(--nt-radius); border-bottom-right-radius: var(--nt-radius); }
+   .row { position: relative; min-height: 52px; padding: 8px var(--nt-space); display: flex; align-items: center; gap: 12px; }
+   :host(:not(:first-of-type)) .row::before { content: ""; position: absolute; top: 0; left: var(--nt-separator-inset); right: 0; border-top: .5px solid var(--nt-outline-variant); }
    .main { flex: 1; min-width: 0; }
    .sub { font-size: 13px; color: var(--nt-text-variant); }
    .sub:not(:has(*)) { display: none; }
    svg { color: var(--nt-text-variant); flex: none; }
    :host([clickable]) { cursor: pointer; }
-   :host([clickable]:active) { background: linear-gradient(var(--nt-press), var(--nt-press)) var(--nt-group); }
-   .row:focus-visible { outline: 2px solid var(--nt-primary); }`,
+   :host([clickable]:active) { background-image: linear-gradient(var(--nt-press), var(--nt-press)); }
+   .row:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }`,
   (h) =>
     h.addEventListener("keydown", (e) => {
       if (h.hasAttribute("clickable") && (e.key === "Enter" || e.key === " ")) {
@@ -237,6 +259,42 @@ define(
       }
     }),
 );
+
+/** A group, as NextTodo's: its `label` over a card of what is in it, rows say, and under it what is in the slot `note`.
+ * Apart from one before it, without a label too. */
+class NtCard extends HTMLElement {
+  static observedAttributes = ["label"];
+  #root: ShadowRoot | undefined;
+  connectedCallback() {
+    if (this.#root) return;
+    this.#root = shadow(this);
+    this.#root.innerHTML = `<style>
+      :host { display: block; margin-inline: var(--nt-card-margin); }
+      ${COMMON}
+      .label { overflow-wrap: anywhere; }
+      .card { overflow: hidden; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge); }
+      :host(:first-child) .apart { margin-top: 0; }
+      ::slotted(nt-row) { background-color: transparent; border-radius: 0; }
+    </style><div class="label"></div><div class="card"><slot></slot></div><div class="note"><slot name="note"></slot></div>`;
+    const note = this.#root.querySelector<HTMLElement>(".note")!;
+    const slot = note.querySelector("slot")!;
+    const fill = () => (note.hidden = slot.assignedNodes().length === 0);
+    slot.addEventListener("slotchange", fill);
+    fill();
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    const label = this.#root?.querySelector<HTMLElement>(".label");
+    if (!label) return;
+    label.textContent = this.getAttribute("label");
+    label.hidden = !label.textContent;
+    label.nextElementSibling!.classList.toggle("apart", label.hidden);
+  }
+}
+customElements.define("nt-card", NtCard);
 
 define(
   "nt-badge",
@@ -272,17 +330,16 @@ class NtSwitch extends HTMLElement {
   }
   connectedCallback() {
     if (this.#button) return;
-    const root = this.attachShadow({ mode: "closed" });
+    const root = shadow(this);
     root.innerHTML = `<style>
       :host { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
-      ${HIDDEN}
-      button { width: 52px; height: 32px; padding: 0; border: 2px solid var(--nt-outline); border-radius: 16px; background: var(--nt-surface-container); position: relative; cursor: pointer; flex: none; }
-      button::after { content: ""; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--nt-outline); transition: transform .2s, width .2s, height .2s, top .2s; }
-      button[aria-checked="true"] { border-color: var(--nt-primary); background: var(--nt-primary); }
-      button[aria-checked="true"]::after { top: 2px; width: 24px; height: 24px; transform: translateX(18px); background: var(--nt-on-primary); }
+      ${COMMON}
+      .switch { position: relative; padding: 0; flex: none; cursor: pointer; }
+      .thumb { position: absolute; }
+      :host(:empty) #label { display: none; }
       button:disabled { opacity: .45; cursor: default; }
       button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: 2px; }
-    </style><slot></slot><button role="switch"></button>`;
+    </style><span id="label"><slot></slot></span><button class="switch" role="switch" aria-labelledby="label"><span class="thumb"></span></button>`;
     this.#button = root.querySelector("button")!;
     this.#button.addEventListener("click", () => {
       this.checked = !this.checked;
@@ -296,8 +353,8 @@ class NtSwitch extends HTMLElement {
   #draw() {
     if (!this.#button) return;
     this.#button.setAttribute("aria-checked", String(this.checked));
+    this.#button.classList.toggle("on", this.checked);
     this.#button.disabled = this.hasAttribute("disabled");
-    this.#button.setAttribute("aria-label", this.textContent?.trim() ?? "");
   }
 }
 customElements.define("nt-switch", NtSwitch);
@@ -314,7 +371,7 @@ class NtSegmented extends HTMLElement {
   }
   connectedCallback() {
     if (this.#root) return;
-    this.#root = this.attachShadow({ mode: "closed" });
+    this.#root = shadow(this);
     new MutationObserver(() => this.#draw()).observe(this, { childList: true, subtree: true, characterData: true, attributes: true });
     this.#draw();
   }
@@ -325,12 +382,17 @@ class NtSegmented extends HTMLElement {
     if (!this.#root) return;
     const options = [...this.querySelectorAll("option")];
     this.#root.innerHTML = `<style>
-      :host { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--nt-surface-container); }
-      ${HIDDEN}
-      button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; color: var(--nt-text-variant); background: none; cursor: pointer; }
-      button[aria-pressed="true"] { color: var(--nt-text); background: var(--nt-group); font-weight: 500; }
+      :host { display: inline-flex; }
+      ${COMMON}
+      .seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+      button { padding: 0 14px; border: 0; font: inherit; font-size: 14px; background: none; cursor: pointer; }
       button:focus-visible { outline: 2px solid var(--nt-primary); }
-    </style>${options.map((o) => `<button aria-pressed="${o.value === this.value}" data-value="${text(o.value)}">${text(o.textContent ?? "")}</button>`).join("")}`;
+    </style><div class="seg">${options
+      .map((o) => {
+        const on = o.value === this.value;
+        return `<button class="${on ? "on" : ""}" aria-pressed="${on}" data-value="${text(o.value)}">${text(o.textContent ?? "")}</button>`;
+      })
+      .join("")}</div>`;
     for (const b of this.#root.querySelectorAll("button"))
       b.addEventListener("click", () => {
         if (b.dataset.value === this.value) return;
@@ -355,11 +417,11 @@ class NtSelect extends HTMLElement {
   connectedCallback() {
     if (this.#root) return;
     // Focused, as after its plugin draws it anew, its button is.
-    this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    this.#root = shadow(this, { delegatesFocus: true });
     this.#root.innerHTML = `<style>
       :host { display: inline-flex; min-width: 0; }
-      ${HIDDEN}
-      button { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: 12px;
+      ${COMMON}
+      button { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: var(--nt-radius-small);
         font: 400 var(--nt-font-size) var(--nt-font); color: var(--nt-text); background: var(--nt-group); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
       span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       svg { flex: none; color: var(--nt-outline); }
@@ -419,11 +481,11 @@ class NtStepper extends HTMLElement {
   }
   connectedCallback() {
     if (this.#root) return;
-    this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    this.#root = shadow(this, { delegatesFocus: true });
     const [less, more] = nt.context.language === "en" ? ["Decrease", "Increase"] : ["减少", "增加"];
     this.#root.innerHTML = `<style>
       :host { display: inline-flex; align-items: center; padding: 2px; border-radius: 10px; background: var(--nt-surface-container); }
-      ${HIDDEN}
+      ${COMMON}
       button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; display: grid; place-items: center; color: var(--nt-text); background: none; cursor: pointer; }
       button:disabled { color: var(--nt-outline); opacity: .5; cursor: default; }
       button:not(:disabled):active { background: var(--nt-press); }
@@ -484,7 +546,7 @@ class NtTask extends HTMLElement {
   #root: ShadowRoot | undefined;
   connectedCallback() {
     if (this.#root) return;
-    this.#root = this.attachShadow({ mode: "closed" });
+    this.#root = shadow(this);
     this.addEventListener("click", () => void nt.ui.open(this.getAttribute("task") ?? ""));
     void this.draw();
   }
@@ -499,20 +561,16 @@ class NtTask extends HTMLElement {
     const due = paused ? (nt.context.language === "en" ? "Paused" : "已暂停") : t?.due ? await nt.format.due(t.due) : "";
     this.#root.innerHTML = `<style>
       :host { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
-      ${HIDDEN}
+      ${COMMON}
       :host(:active) { background: var(--nt-press); }
-      .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--nt-outline); flex: none; display: grid; place-items: center; }
-      .dot.ready { border-color: var(--nt-primary); }
-      .dot.done { border-color: var(--nt-primary); background: var(--nt-primary); color: var(--nt-on-primary); }
-      .dot.waiting { border-style: dashed; }
-      .dot.paused { color: var(--nt-text-variant); }
+      .check { flex: none; display: grid; place-items: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
       .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }
       .due { font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
     </style>${
       t
-        ? `<span class="dot ${t.status}">${t.status === "done" ? svg("check", 14) : paused ? svg("pause", 10) : ""}</span><span class="title">${text(t.title)}</span><span class="due">${text(due)}</span>`
+        ? `<span class="check ${t.status}">${paused ? svg("pause", 12, 2.6) : svg(t.status === "dropped" ? "x" : "check", 15, 2.6)}</span><span class="title">${text(t.title)}</span><span class="due">${text(due)}</span>`
         : ""
     }`;
   }
@@ -533,7 +591,7 @@ class NtMarkdown extends HTMLElement {
   #shown = "";
   connectedCallback() {
     if (this.#root) return;
-    this.#root = this.attachShadow({ mode: "closed" });
+    this.#root = shadow(this);
     this.#root.addEventListener("click", (e) => {
       const at = e.target instanceof Element ? e.target : null;
       const link = at?.closest("a");
@@ -569,7 +627,7 @@ class NtMarkdown extends HTMLElement {
     this.#shown = text;
     this.#root.innerHTML = `<style>
       :host { display: block; line-height: 1.65; overflow-wrap: anywhere; }
-      ${HIDDEN}
+      ${COMMON}
       * { box-sizing: border-box; }
       .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
       :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: inherit; font-weight: 600; }

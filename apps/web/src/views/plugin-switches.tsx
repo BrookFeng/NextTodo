@@ -141,7 +141,7 @@ export function Row(r: { id: string; name: string; sub: string; on: boolean; dis
         <div className="row-inner">
           <span className="folder-main">
             <span>{r.name}</span>
-            <span className="folder-sub full">{r.sub}</span>
+            <span className="folder-sub two-lines">{r.sub}</span>
             {r.extra && <span className="folder-sub full">{r.extra}</span>}
           </span>
           <Toggle.Root className="switch" aria-label={r.name} checked={r.on} disabled={r.disabled} onCheckedChange={r.onChange}>

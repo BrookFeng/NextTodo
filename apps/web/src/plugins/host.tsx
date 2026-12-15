@@ -49,7 +49,7 @@ import { NextTodo } from "../native";
 import { useSession, useUndo, useView } from "../session";
 import { dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
-import { onThemeChange, useDark, useTheme } from "../theme";
+import { onThemeChange, useControls, useDark, useTheme } from "../theme";
 import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
 import { copyText } from "../ui/clipboard";
@@ -396,8 +396,9 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On): Context {
   const { user } = useSession();
   const wide = useWide();
   const base = useTheme();
+  const controls = useControls();
   const dark = useDark();
-  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can };
+  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, controls, dark }, layout: wide ? "wide" : "narrow", can };
 }
 
 /** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of
@@ -522,11 +523,12 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const fail = useEffectEvent((message: string) => onError(message));
   // What the frame is on as it starts, and again as it has loaded: as it may be by then, the package read.
   const now = useEffectEvent(() => context);
+  const looks = useEffectEvent(() => look(at.place, frame.current?.parentElement ?? undefined));
   const load = useEffectEvent(async () => {
     const path = fileAt(m, at);
     const html = served ? await devFile(served, path) : (await packageFiles(files, k.file)).get(path);
     if (!html) throw new Error(tr("插件包中缺少 {{file}}", { file: path }));
-    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: look() });
+    return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: looks() });
   });
   useEffect(() => {
     let live = true;
@@ -972,7 +974,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const [ready, setReady] = useState(false);
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
-    send({ nt: "look", look: look() });
+    send({ nt: "look", look: looks() });
     if (themeFonts().length) send({ nt: "fonts", fonts: themeFonts() });
     setReady(true);
   });
@@ -1088,7 +1090,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
 
   const told = JSON.stringify(context);
   useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
-  useEffect(() => onThemeChange(() => send({ nt: "look", look: look() })), []);
+  useEffect(() => onThemeChange(() => send({ nt: "look", look: looks() })), []);
   useEffect(() => onThemeFonts(() => send({ nt: "fonts", fonts: themeFonts() })), []);
   const reading = may("read");
   // What changed, told of: not with a scope, as what was then within it can't be told apart from what is now; it reads
@@ -1140,11 +1142,19 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
     if (!was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
   }, [at.place, reading, all, board, plugin.id, plugin.scope]);
 
-  if (doc === null) return null;
   const reached = plugin.scope && reach(all, plugin);
   return (
     <>
-      <iframe ref={frame} className="plugin-frame" style={fit ? { height: tall } : undefined} data-empty={(fit && tall === 0) || undefined} sandbox="allow-scripts" srcDoc={doc} title={said(m.name)} />
+      <iframe
+        ref={frame}
+        className="plugin-frame"
+        // Unseen till its page comes, as blank it may be opaque: in its place meanwhile, for the page made for it.
+        style={{ ...(fit && { height: tall }), ...(doc === null && { visibility: "hidden" }) }}
+        data-empty={(fit && tall === 0) || undefined}
+        sandbox="allow-scripts"
+        srcDoc={doc ?? undefined}
+        title={said(m.name)}
+      />
       {picking?.kind === "task" && <TaskPicker only={reached && ((t) => reached(t.folder_id))} onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
       {picking?.kind === "folder" && <FolderPicker mode="plugin" only={reached} onPick={picking.done} onClose={() => picking.done(null)} />}
       {picking?.kind === "date" && <DatePicker onPick={picking.done} onClose={() => picking.done(null)} />}

@@ -8,9 +8,11 @@ import type { Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./pro
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 const send = (m: FromFrame) => parent.postMessage(m, "*");
 
-function look({ dark, variables }: Look) {
+function look({ dark, theme, controls, variables, room }: Look) {
   const root = document.documentElement;
   root.style.colorScheme = dark ? "dark" : "light";
+  if (room) root.style.paddingInline = room;
+  Object.assign(root.dataset, { ntTheme: theme, ntControls: controls, ntScheme: dark ? "dark" : "light" });
   for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
 }
 look(start.look);
