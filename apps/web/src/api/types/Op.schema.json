@@ -1859,6 +1859,23 @@
       "type": "string",
       "format": "DeviceNote"
     },
+    "Dialog": {
+      "description": "A dialog the plugin opens itself, over the whole window (`nt.ui.dialog`). Since 1.2.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file"
+      ]
+    },
     "Due": {
       "description": "When a task is due: a date, optionally with a time, its reminders, and how it repeats.",
       "type": "object",
@@ -2154,6 +2171,12 @@
         },
         "description": {
           "$ref": "#/$defs/Localized"
+        },
+        "dialogs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Dialog"
+          }
         },
         "homepage": {
           "type": "string"

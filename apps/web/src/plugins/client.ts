@@ -142,7 +142,12 @@ const nt: Nt = {
       return call("ui.choose", options, { at: { x, y, width, height }, value });
     },
     openUrl: (url) => call("ui.openUrl", url),
-    close: () => call("ui.close"),
+    close: (result) => call("ui.close", result),
+    dialog: (id, { title, args }) => call("ui.dialog", id, { title, args }),
+    pickTime: ({ at, value, optional }) => {
+      const { x, y, width, height } = at.getBoundingClientRect();
+      return call("ui.pickTime", { at: { x, y, width, height }, value, optional });
+    },
     onBack: (back, { title } = {}) => {
       if (levels.length === MOST_LEVELS) throw Object.assign(new Error(nt.context.language === "zh" ? "最多 20 层" : "At most 20 levels"), { name: "NtError", code: "invalid" });
       const level = { back, title: title ?? null };

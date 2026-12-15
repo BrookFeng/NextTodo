@@ -680,10 +680,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const FIVES = Array.from({ length: 12 }, (_, i) => i * 5);
 
-/** The time of day, `HH:MM`: typed, or the hour, then the minute, every 5, from two wheels. The
- * minutes of `extra`, the time it was, and of the time now are there to pick too. `optional`, it can
- * be none, "": opened then, it starts at the next five minutes, not before `min` nor after `max`, to take
- * as it is or change. */
+/** The time of day, `HH:MM`, in a row: picked in a `TimeMenu`. `optional`, it can be none, "": opened then, it starts at
+ * the next five minutes, not before `min` nor after `max`, to take as it is or change. */
 export function TimeRow({
   label = tr("时间"),
   value,
@@ -701,12 +699,61 @@ export function TimeRow({
   max?: string;
   onChange(time: string): void;
 }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <TimeMenu
+      value={value}
+      extra={extra}
+      optional={optional}
+      open={open}
+      onOpenChange={(o) => {
+        // In the same render as opening, so that the menu finds the hour picked to focus.
+        if (o && !value) {
+          const next = nextFive(new Date());
+          onChange(min && next < min ? min : max && next > max ? max : next);
+        }
+        setOpen(o);
+      }}
+      onChange={onChange}
+    >
+      <Popover.Trigger className="row pick">
+        <div className="row-inner">
+          {label}
+          <span className="row-value">{value || tr("不设时间")}</span>
+          <Icon of={ChevronsUpDown} size={16} />
+        </div>
+      </Popover.Trigger>
+    </TimeMenu>
+  );
+}
+
+/** The menu picking the time of day, `HH:MM`, hung from what `children` puts in its place, a `Popover.Trigger` or
+ * `Popover.Anchor`: typed, or the hour, then the minute, every 5, from two wheels, `value` changing as they turn. The
+ * minutes of `extra`, the time it was, and of `value` are there to pick too; `optional`, "" for none. */
+export function TimeMenu({
+  value,
+  extra,
+  optional,
+  open,
+  onOpenChange,
+  onChange,
+  onCloseAutoFocus,
+  children,
+}: {
+  value: string;
+  extra?: string;
+  optional: boolean;
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  onChange(time: string): void;
+  onCloseAutoFocus?(e: Event): void;
+  children: ReactNode;
+}) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
-  const [open, setOpen] = useState(false);
-  useBack("dialog", open ? () => setOpen(false) : null);
+  useBack("dialog", open ? () => onOpenChange(false) : null);
   const cols = useRef<HTMLDivElement>(null);
-  // Opened, it has a time: none is set as it opens.
+  // Opened, it has a time.
   const hour = value ? Number(value.slice(0, 2)) : 0;
   const minute = value ? Number(value.slice(3)) : 0;
   const minutes = [...new Set([...FIVES, ...[extra, value].filter((t) => t).map((t) => Number(t!.slice(3)))])].sort((a, b) => a - b);
@@ -719,28 +766,11 @@ export function TimeRow({
     cols.current!.querySelector<HTMLElement>(".on")!.focus({ preventScroll: true });
   };
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(o) => {
-        // In the same render as opening, so that `show` finds the hour picked to focus.
-        if (o && !value) {
-          const next = nextFive(new Date());
-          onChange(min && next < min ? min : max && next > max ? max : next);
-        }
-        setOpen(o);
-      }}
-      modal
-    >
-      <Popover.Trigger className="row pick">
-        <div className="row-inner">
-          {label}
-          <span className="row-value">{value || tr("不设时间")}</span>
-          <Icon of={ChevronsUpDown} size={16} />
-        </div>
-      </Popover.Trigger>
+    <Popover.Root open={open} onOpenChange={onOpenChange} modal>
+      {children}
       <Popover.Portal container={root}>
-        <Popover.Content className="menu time-menu" align="end" sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show}>
-          <TimeInput key={picks} onChange={onChange} onDone={() => setOpen(false)} />
+        <Popover.Content className="menu time-menu" align="end" sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show} onCloseAutoFocus={onCloseAutoFocus}>
+          <TimeInput key={picks} onChange={onChange} onDone={() => onOpenChange(false)} />
           <div ref={cols} className="time-cols">
             <Wheel label={tr("时")} items={HOURS.map(pad)} at={hour} onPick={(i) => pick(`${pad(i)}:${pad(minute)}`)} />
             <Wheel
@@ -748,11 +778,11 @@ export function TimeRow({
               items={minutes.map(pad)}
               at={minutes.indexOf(minute)}
               onPick={(i) => pick(`${pad(hour)}:${pad(minutes[i])}`)}
-              onTap={(i) => (pick(`${pad(hour)}:${pad(minutes[i])}`), setOpen(false))}
+              onTap={(i) => (pick(`${pad(hour)}:${pad(minutes[i])}`), onOpenChange(false))}
             />
           </div>
           {optional && (
-            <button className="menu-item" onClick={() => (onChange(""), setOpen(false))}>
+            <button className="menu-item" onClick={() => (onChange(""), onOpenChange(false))}>
               {tr("不设时间")}
             </button>
           )}

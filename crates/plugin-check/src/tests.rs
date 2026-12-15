@@ -76,6 +76,8 @@ fn a_page_keeping_to_the_rules_has_nothing_said_of_it() {
         .blur { filter: url("#fade") } .n::before { content: "#fff red" } .t { transition: color .2s }
         .q::after { content: "It's \"#fff\" today" } .g { animation: green 1s; grid-area: tomato }
         @keyframes green { to { background: var(--nt-primary) } }
+        .r { -webkit-mask: radial-gradient(#0000 50%, #000 50%); mask-image: linear-gradient(black, rgba(0, 0, 0, 0)) }
+        .h { border-color: #0000; background: linear-gradient(#00000000, var(--nt-group)) }
     </style><!-- <form> was replaced by a button --><!-- <img src="old.png"> --><script type="module">const a = "#fff"; nt.ui.toast(a); el.innerHTML = `<img src="${u}">`;
         fetch(`https://api.${region}.example.org/v1`)</script>
     <div style="padding: var(--nt-space-2)"><img src="data:image/png;base64,AAAA"></div>"##;
@@ -284,4 +286,20 @@ fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
     };
     assert!(check(&tray("1.2")).unwrap().1.is_empty());
     assert!(repack(&tray("1.1")).unwrap_err().contains("1.2"));
+}
+
+#[test]
+fn dialogs_need_api_1_2_and_their_files() {
+    let with = |api: &str, files: &[(&str, &[u8])]| {
+        let manifest = POMODORO
+            .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
+            .replace(r#""screenshots":["shot.png"],"#, r#""screenshots":["shot.png"],"dialogs":[{"id":"edit","file":"edit.html"}],"#);
+        let mut all: Vec<(&str, &[u8])> =
+            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        all.extend_from_slice(files);
+        zipped(&all)
+    };
+    assert!(check(&with("1.2", &[("edit.html", b"")])).unwrap().1.is_empty());
+    assert!(repack(&with("1.1", &[("edit.html", b"")])).unwrap_err().contains("1.2"));
+    assert!(repack(&with("1.2", &[])).unwrap_err().contains("edit.html"));
 }

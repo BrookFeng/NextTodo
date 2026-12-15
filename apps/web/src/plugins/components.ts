@@ -223,10 +223,14 @@ define(
 define(
   "nt-button",
   ["variant", "disabled"],
-  (h) => `<button class="${["text", "danger"].includes(h.getAttribute("variant") ?? "") ? "" : "filled"}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
+  (h) => `<button class="press ${["text", "danger"].includes(h.getAttribute("variant") ?? "") ? "" : "filled"}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
   `:host { display: inline-flex; } .in { display: contents; }
-   button { min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+   button { position: relative; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
      display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
+   /* Shaded under the pointer, as NextTodo's buttons; the plain ones as they are pressed too. */
+   button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .15s; pointer-events: none; }
+   @media (hover: hover) { button:not(:disabled):hover::after { opacity: .08; } }
+   :host(:is([variant="text"], [variant="danger"])) button:not(:disabled):active::after { opacity: .12; }
    :host([variant="tonal"]) button { color: var(--nt-on-primary-container); background: var(--nt-primary-container); }
    :host([variant="text"]) button { color: var(--nt-primary); background: none; padding: 0 14px; }
    :host([variant="danger"]) button { color: var(--nt-error); background: none; padding: 0 14px; }
@@ -360,10 +364,10 @@ class NtSwitch extends HTMLElement {
 }
 customElements.define("nt-switch", NtSwitch);
 
-/** One of its `option`s chosen, by `value`; tells of changes with `change`. */
+/** One of its `option`s chosen, by `value`, a mark sliding to it as NextTodo's; tells of changes with `change`. */
 class NtSegmented extends HTMLElement {
   static observedAttributes = ["value"];
-  #root: ShadowRoot | undefined;
+  #seg: HTMLElement | undefined;
   get value() {
     return this.getAttribute("value") ?? "";
   }
@@ -371,35 +375,47 @@ class NtSegmented extends HTMLElement {
     this.setAttribute("value", v);
   }
   connectedCallback() {
-    if (this.#root) return;
-    this.#root = shadow(this);
-    new MutationObserver(() => this.#draw()).observe(this, { childList: true, subtree: true, characterData: true, attributes: true });
+    if (this.#seg) return;
+    const root = shadow(this);
+    root.innerHTML = `<style>
+      :host { display: inline-flex; }
+      ${COMMON}
+      .seg { position: relative; flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+      .seg::before { content: ""; position: absolute; transform: translateX(calc(var(--i) * 100%)); }
+      .seg:not(:has(.on))::before { opacity: 0; }
+      button { position: relative; min-width: 0; padding: 0 14px; border: 0; font: inherit; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; cursor: pointer; }
+      button:focus-visible { outline: 2px solid var(--nt-primary); }
+    </style><div class="seg"></div>`;
+    this.#seg = root.querySelector<HTMLElement>(".seg")!;
+    this.#seg.addEventListener("click", (e) => {
+      const b = (e.target as Element).closest("button");
+      if (!b || b.dataset.value === this.value) return;
+      this.value = b.dataset.value!;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    // Its options changing, not its own attributes.
+    new MutationObserver((changes) => changes.some((c) => c.type !== "attributes" || c.target !== this) && this.#draw()).observe(this, { childList: true, subtree: true, characterData: true, attributes: true });
     this.#draw();
   }
   attributeChangedCallback() {
-    this.#draw();
+    this.#mark();
   }
   #draw() {
-    if (!this.#root) return;
+    if (!this.#seg) return;
     const options = [...this.querySelectorAll("option")];
-    this.#root.innerHTML = `<style>
-      :host { display: inline-flex; }
-      ${COMMON}
-      .seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-      button { padding: 0 14px; border: 0; font: inherit; font-size: 14px; background: none; cursor: pointer; }
-      button:focus-visible { outline: 2px solid var(--nt-primary); }
-    </style><div class="seg">${options
-      .map((o) => {
-        const on = o.value === this.value;
-        return `<button class="${on ? "on" : ""}" aria-pressed="${on}" data-value="${text(o.value)}">${text(o.textContent ?? "")}</button>`;
-      })
-      .join("")}</div>`;
-    for (const b of this.#root.querySelectorAll("button"))
-      b.addEventListener("click", () => {
-        if (b.dataset.value === this.value) return;
-        this.value = b.dataset.value!;
-        this.dispatchEvent(new Event("change", { bubbles: true }));
-      });
+    this.#seg.innerHTML = options.map((o) => `<button data-value="${text(o.value)}">${text(o.textContent ?? "")}</button>`).join("");
+    this.#seg.style.setProperty("--n", String(options.length));
+    this.#mark();
+  }
+  // The one chosen, the mark sliding to it.
+  #mark() {
+    const buttons = [...(this.#seg?.querySelectorAll("button") ?? [])];
+    for (const b of buttons) {
+      const on = b.dataset.value === this.value;
+      b.classList.toggle("on", on);
+      b.ariaPressed = String(on);
+    }
+    this.#seg?.style.setProperty("--i", String(Math.max(0, buttons.findIndex((b) => b.dataset.value === this.value))));
   }
 }
 customElements.define("nt-segmented", NtSegmented);
@@ -532,6 +548,160 @@ class NtStepper extends HTMLElement {
   }
 }
 customElements.define("nt-stepper", NtStepper);
+
+/** A time of day by `value`, `HH:MM`, "" for none, which it can come to if `optional`, as the time of a task's dates:
+ * picked from NextTodo's time menu (`nt.ui.pickTime`); tells of changes with `change`. */
+class NtTime extends HTMLElement {
+  static observedAttributes = ["value", "disabled", "aria-label"];
+  #root: ShadowRoot | undefined;
+  get value() {
+    return this.getAttribute("value") ?? "";
+  }
+  set value(v: string) {
+    this.setAttribute("value", v);
+  }
+  connectedCallback() {
+    if (this.#root) return;
+    this.#root = shadow(this, { delegatesFocus: true });
+    this.#root.innerHTML = `<style>
+      :host { display: inline-flex; }
+      ${COMMON}
+      button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 6px 0 10px; border: 0; border-radius: var(--nt-radius-small);
+        font: 400 var(--nt-font-size) var(--nt-font); font-variant-numeric: tabular-nums; color: var(--nt-text-variant); background: none; cursor: pointer; transition: background-color .15s; }
+      @media (hover: hover) { button:not(:disabled):hover { background: var(--nt-press); } }
+      button:not(:disabled):active { background: var(--nt-press); }
+      svg { flex: none; color: var(--nt-outline); }
+      button:disabled { opacity: .45; cursor: default; }
+      button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
+    </style><button aria-haspopup="dialog" aria-expanded="false"><span></span>${svg("chevrons-up-down", 16)}</button>`;
+    const button = this.#root.querySelector("button")!;
+    button.addEventListener("click", async () => {
+      button.ariaExpanded = "true";
+      const picked = await nt.ui.pickTime({ at: this, value: this.value, optional: this.hasAttribute("optional") }).finally(() => (button.ariaExpanded = "false"));
+      // As `nt-select`: not once it is taken away meanwhile; back from the menu, where the keyboard was.
+      if (!this.isConnected) return;
+      button.focus();
+      if (picked === null || picked === this.value) return;
+      this.value = picked;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    if (!this.#root) return;
+    this.#root.querySelector("span")!.textContent = this.value || (nt.context.language === "en" ? "No time" : "不设时间");
+    const button = this.#root.querySelector("button")!;
+    button.disabled = this.hasAttribute("disabled");
+    button.ariaLabel = this.getAttribute("aria-label");
+  }
+}
+customElements.define("nt-time", NtTime);
+
+/** The height of a wheel's row, as NextTodo's (due.tsx's `ROW`). */
+const ROW = 40;
+
+/** One of its `option`s, by `value`, on a wheel as those of NextTodo's time menu: the one scrolled into the band across
+ * its middle is chosen as it comes to rest, as is one tapped; the arrow keys move it by one. Tells of changes with
+ * `change`. */
+class NtWheel extends HTMLElement {
+  static observedAttributes = ["value", "aria-label"];
+  #col: HTMLElement | undefined;
+  #settle = 0;
+  get value() {
+    return this.getAttribute("value") ?? "";
+  }
+  set value(v: string) {
+    this.setAttribute("value", v);
+  }
+  connectedCallback() {
+    if (this.#col) return;
+    const root = shadow(this, { delegatesFocus: true });
+    root.innerHTML = `<style>
+      :host { display: inline-block; position: relative; min-width: 64px; vertical-align: middle; }
+      ${COMMON}
+      .band { position: absolute; left: 0; right: 0; top: ${2 * ROW}px; height: ${ROW}px; border-radius: 10px; background: var(--nt-primary); opacity: .12; pointer-events: none; }
+      .col { height: ${5 * ROW}px; overflow-y: auto; display: flex; flex-direction: column; scroll-snap-type: y mandatory; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none;
+        -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+      .col::-webkit-scrollbar { display: none; }
+      .col::before, .col::after { content: ""; flex: none; height: ${2 * ROW}px; }
+      button { flex: none; height: ${ROW}px; padding: 0 12px; border: 0; border-radius: 10px; scroll-snap-align: center; font: inherit; font-size: 17px; font-variant-numeric: tabular-nums;
+        white-space: nowrap; color: var(--nt-text-variant); background: none; cursor: pointer; outline: none; transition: background-color .15s, color .15s; }
+      button.on { color: var(--nt-primary); font-weight: 600; }
+      button:focus-visible { box-shadow: inset 0 0 0 2px var(--nt-primary); }
+      @media (hover: hover) { button:not(.on):hover { background: var(--nt-press); } }
+    </style><div class="band"></div><div class="col" role="group"></div>`;
+    const col = (this.#col = root.querySelector<HTMLElement>(".col")!);
+    const buttons = () => [...col.querySelectorAll("button")];
+    const choose = (b: HTMLButtonElement | undefined) => {
+      if (!b || b.dataset.value === this.value) return;
+      this.value = b.dataset.value!;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    // Chosen once it comes to rest, snapped to a row: what is in the band as it scrolls is passed by.
+    col.addEventListener("scroll", () => {
+      clearTimeout(this.#settle);
+      // Not hidden meanwhile, its place gone with it.
+      this.#settle = window.setTimeout(() => col.clientHeight && choose(buttons()[Math.round(col.scrollTop / ROW)]), 120);
+    });
+    col.addEventListener("click", (e) => choose((e.target as Element).closest("button") ?? undefined));
+    col.addEventListener("keydown", (e) => {
+      const all = buttons();
+      const to = all[all.findIndex((b) => b.dataset.value === this.value) + (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : NaN)];
+      if (!to) return;
+      e.preventDefault();
+      choose(to);
+      to.focus({ preventScroll: true });
+    });
+    // Shown only now, as one hidden till then: at the one chosen.
+    new ResizeObserver(() => this.#turn(false)).observe(col);
+    // Its options changing, not its own attributes.
+    new MutationObserver((changes) => changes.some((c) => c.type !== "attributes" || c.target !== this) && this.#draw()).observe(this, { childList: true, subtree: true, characterData: true, attributes: true });
+    this.#draw();
+  }
+  attributeChangedCallback(name: string) {
+    if (name === "value") this.#mark(true);
+    else this.#draw();
+  }
+  disconnectedCallback() {
+    clearTimeout(this.#settle);
+  }
+  // Its options drawn anew, at the one chosen at once, the keyboard staying in it.
+  #draw() {
+    const col = this.#col;
+    if (!col) return;
+    const focused = this.#focused();
+    col.ariaLabel = this.getAttribute("aria-label");
+    col.innerHTML = [...this.querySelectorAll("option")].map((o) => `<button data-value="${text(o.value)}">${text(o.label)}</button>`).join("");
+    this.#mark(false, focused);
+  }
+  #focused() {
+    return !!this.#col?.contains((this.#col.getRootNode() as ShadowRoot).activeElement);
+  }
+  // The keyboard on the one chosen, as it was on the one before: Enter then takes this one.
+  #mark(gliding: boolean, focused = this.#focused()) {
+    const col = this.#col;
+    if (!col) return;
+    for (const b of col.querySelectorAll("button")) {
+      const on = b.dataset.value === this.value;
+      b.classList.toggle("on", on);
+      b.ariaPressed = String(on);
+      b.tabIndex = on ? 0 : -1;
+      if (on && focused) b.focus({ preventScroll: true });
+    }
+    this.#turn(gliding);
+  }
+  // To the one chosen, gliding to it, in place of a glide to another one before, but where motion is to be kept down.
+  #turn(gliding: boolean) {
+    const col = this.#col!;
+    const at = [...col.querySelectorAll("button")].findIndex((b) => b.dataset.value === this.value);
+    if (at < 0) return;
+    col.scrollTo({ top: at * ROW, behavior: gliding && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+  }
+}
+customElements.define("nt-wheel", NtWheel);
 
 /** The data, shared by the task rows of the frame, read again once it changes. */
 let data: Promise<Data> | undefined;

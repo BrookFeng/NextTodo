@@ -456,6 +456,8 @@ function FieldInput({ label, value = "", placeholder, select, hint, first, text,
 
 /** How many panels are shown. */
 let modals = 0;
+/** How many panels one is in. */
+const InModals = createContext(0);
 
 /** A panel for choosing or settings: a bottom sheet on phones, a centred card on desktops. Back goes
  * to `onBack` when given, such as the page the panel came from, otherwise closes it. `focus` is what
@@ -483,13 +485,14 @@ export function Modal({
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   // Shown in place of another, as one page of the settings for the next, the panel stays put and its
-  // content moves on, or back to the first page.
-  const [replacing] = useState(() => modals > 0);
+  // content moves on, or back to the first page. Not over those it is in, as a plugin's dialog opens one of its own.
+  const within = useContext(InModals);
+  const [replacing] = useState(() => modals > within);
   useLayoutEffect(() => {
     modals++;
     return () => void modals--;
   }, []);
-  useLeave([scrim, panel], () => modals > 0);
+  useLeave([scrim, panel], () => modals > within);
   useBack("dialog", onBack ?? onClose);
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
@@ -523,7 +526,9 @@ export function Modal({
               </Dialog.Close>
             </Tip>
           </div>
-          <div className="modal-body">{children}</div>
+          <div className="modal-body">
+            <InModals.Provider value={within + 1}>{children}</InModals.Provider>
+          </div>
           {footer && <div className="actions modal-foot">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>

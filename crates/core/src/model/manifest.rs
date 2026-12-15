@@ -211,6 +211,15 @@ pub struct Menu {
     pub file: PackagePath,
 }
 
+/// A dialog the plugin opens itself, over the whole window (`nt.ui.dialog`). Since 1.2.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Dialog {
+    pub id: PlaceId,
+    pub file: PackagePath,
+}
+
 /// What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -309,6 +318,9 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Menu>>")]
     pub menus: Vec<Menu>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<Dialog>>")]
+    pub dialogs: Vec<Dialog>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub settings: Option<PackagePath>,
@@ -375,6 +387,9 @@ impl Manifest {
         if self.api.parts() < (1, 2) && self.panels.iter().any(|p| p.at == PanelAt::Tray) {
             return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
         }
+        if self.api.parts() < (1, 2) && !self.dialogs.is_empty() {
+            return Err(tr!("有对话框的插件，接口版本须为 1.2 或更高"));
+        }
         let has = |p| self.permissions.contains(&p);
         if has(Permission::Undo) && !has(Permission::Write) {
             return Err(tr!("申请 undo 权限的插件须同时申请 write：撤销会修改事项，批次要从改动记录里找"));
@@ -387,6 +402,7 @@ impl Manifest {
             && unique(self.views.iter().map(|p| &p.id).collect())
             && unique(self.panels.iter().map(|p| &p.id).collect())
             && unique(self.menus.iter().map(|m| &m.id).collect())
+            && unique(self.dialogs.iter().map(|d| &d.id).collect())
             && unique(self.themes.iter().map(|t| &t.id).collect()))
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
@@ -459,6 +475,7 @@ impl Manifest {
             .chain(pages)
             .chain(self.panels.iter().map(|p| &p.file))
             .chain(self.menus.iter().map(|m| &m.file))
+            .chain(self.dialogs.iter().map(|d| &d.file))
             .chain(&self.settings)
             .chain(&self.background)
             .chain(self.themes.iter().flat_map(PluginTheme::files))

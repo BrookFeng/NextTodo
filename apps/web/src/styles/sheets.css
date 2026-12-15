@@ -185,7 +185,8 @@
 .viewer-foot svg { flex: none; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .6)); }
 .provenance { margin: 18px 32px 0; font-size: 12px; color: var(--outline); display: flex; align-items: center; gap: 6px; }
 
-.modal-scrim { position: absolute; z-index: 30; inset: 0; background: rgba(0, 0, 0, .36); }
+/* At its panel's level: one panel over another dims it. */
+.modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }
 .modal-scrim.enter { animation: fade .25s; }
 .modal-scrim.leave { animation: fade-out .26s var(--ease-exit) forwards; }
 .modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(86 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }

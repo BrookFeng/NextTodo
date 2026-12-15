@@ -108,6 +108,10 @@ async function draw() {
   if (sure) await nt.ui.openUrl("https://example.com");
   const drop: () => void = nt.ui.onBack(() => console.log("返回"), { title: "详情" });
   drop();
+  const edited: Json | null = await nt.ui.dialog("edit", { title: "编辑", args: { day } });
+  const at: string | null = await nt.ui.pickTime({ at: document.body, value: "08:30", optional: true });
+  console.log(edited, at, nt.context.args);
+  await nt.ui.close({ saved: true });
   await nt.ui.close();
 }
 

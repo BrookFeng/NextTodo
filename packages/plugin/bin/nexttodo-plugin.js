@@ -57,13 +57,13 @@ async function build() {
   console.log(say("已打包 dist/plugin.zip", "Built dist/plugin.zip"));
 }
 
-/** The HTML files of plugin.json `m`: its pages, views, panels, menu items, settings and background.
+/** The HTML files of plugin.json `m`: its pages, views, panels, menu items, dialogs, settings and background.
  * @param {Manifest} m */
 function pages(m) {
   return [
     ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.file),
     ...(m.panels ?? []).map((p) => p.file),
-    ...(m.menus ?? []).map((p) => p.file),
+    ...[...(m.menus ?? []), ...(m.dialogs ?? [])].map((p) => p.file),
     ...[m.settings, m.background].filter((f) => f != null),
   ];
 }

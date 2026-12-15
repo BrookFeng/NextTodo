@@ -33,8 +33,8 @@ import type { User } from "../api/types/User.js";
  * to it. */
 export const API_VERSION = "1.2";
 
-/** Where a frame of a plugin shows (docs/design/plugins.md#扩展点). */
-export type Place = "page" | "view" | "panel" | "menu" | "settings" | "background";
+/** Where a frame of a plugin shows (docs/design/plugins.md#扩展点); `dialog` since 1.2. */
+export type Place = "page" | "view" | "panel" | "menu" | "dialog" | "settings" | "background";
 
 /** What a task is, as the lists show it (docs/design.md#派生状态). */
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
@@ -44,12 +44,14 @@ export interface Context {
    * letters, digits and hyphens. Its own folders have it (docs/design/plugins.md#插件的文件夹). Since 1.1. */
   plugin: PluginId;
   place: Place;
-  /** The page's, view's, panel's or menu item's id in plugin.json; none for the settings and background. */
+  /** The page's, view's, panel's, menu item's or dialog's id in plugin.json; none for the settings and background. */
   id?: string;
-  /** The task of a detail panel or a task's menu item. */
+  /** The task of a detail panel or a task's menu item, and of a dialog one of them opened. */
   task?: TaskId;
-  /** The folder of a folder view or a folder's menu item. */
+  /** The folder of a folder view or a folder's menu item, and of a dialog one of them opened. */
   folder?: FolderId;
+  /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
+  args?: Json;
   /** The user signed in. */
   user: string;
   language: "zh" | "en";
@@ -275,10 +277,20 @@ export interface Nt {
     choose(options: { value: string; label: string }[], how: { at: Element; value?: string }): Promise<string | null>;
     /** In the system's browser. */
     openUrl(url: string): Promise<void>;
-    /** Closes the dialog the plugin is in. */
-    close(): Promise<void>;
-    /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view or a menu item's dialog
-     * (docs/design/plugins.md#运行): going back calls `back` of the latest level and drops it; `title` is shown while
+    /** Closes the dialog the plugin is in: a menu item's, or one of its own, whose opener `result` goes to (JSON, up to
+     * 100 KB; `null` without it). */
+    close(result?: Json): Promise<void>;
+    /** Opens dialog `id` of plugin.json's `dialogs` over the whole window, as NextTodo's own, `title` (at most 100
+     * characters) above it, `args` (JSON, up to 100 KB) in its `nt.context.args`: what it closes with (`close`), `null`
+     * when the user closes it. Not in the background; `null` at once while another dialog, picker or menu it opened
+     * is still open. Since 1.2. */
+    dialog(id: string, options: { title: string; args?: Json }): Promise<Json | null>;
+    /** A time of day, `HH:MM`, from NextTodo's own time menu under element `at`, as a task's “时间”: typed, or from two
+     * wheels, from `value`, or the next five minutes without it, which closing it at once gives; `""` for none,
+     * `optional`. `null` when it is closed on the `value` it started from. Since 1.2. */
+    pickTime(how: { at: Element; value?: string; optional?: boolean }): Promise<string | null>;
+    /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view, a menu item's dialog
+     * or one of the plugin's own (docs/design/plugins.md#运行): going back calls `back` of the latest level and drops it; `title` is shown while
      * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;

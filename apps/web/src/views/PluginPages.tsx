@@ -137,14 +137,6 @@ export function PluginViewBody({ of, folder, onLevels }: { of: PluginPageOf; fol
   );
 }
 
-/** What each of `levels` is called, `top` the page under them all, the latest last: one without a title goes by the
- * one under it. */
-export function levelNames(top: string, levels: Levels | null): string[] {
-  const names = [top];
-  for (const title of levels?.titles ?? []) names.push(title ?? names.at(-1)!);
-  return names;
-}
-
 /** Over a page's title, the way back down its `levels`, called `names`: each but the latest, going back to it. */
 export function LevelCrumbs({ names, levels }: { names: string[]; levels: Levels }) {
   return names.slice(0, -1).map((name, i) => (

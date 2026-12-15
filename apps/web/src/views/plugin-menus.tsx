@@ -9,11 +9,11 @@ import type { TaskId } from "../api/types/TaskId";
 import { reach } from "../domain/plugins";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
-import { type Levels, PluginBlock } from "../plugins/host";
+import { type Levels, PluginBlock, levelNames } from "../plugins/host";
 import { tr } from "../i18n";
 import { Modal } from "../ui/feedback";
 import { type MenuItem, MenuButton } from "../ui/menu";
-import { PluginIcon, levelNames } from "./PluginPages";
+import { PluginIcon } from "./PluginPages";
 import { said } from "./plugin-switches";
 
 /** The items for the menu of `on`, none for the root, and the dialog the one chosen opens. */

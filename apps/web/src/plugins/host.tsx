@@ -4,7 +4,7 @@
 
 import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Select as Choice } from "radix-ui";
+import { Select as Choice, Popover } from "radix-ui";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { ApiError, api, app } from "../api/http";
@@ -40,7 +40,7 @@ import { timesBetween } from "../domain/calendar";
 import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
 import { nextDue } from "../domain/repeat";
-import { dateOf, day, dueLabel } from "../domain/dates";
+import { dateOf, day, dueLabel, nextFive } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { UserError, language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
@@ -54,17 +54,18 @@ import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
 import { copyText } from "../ui/clipboard";
 import { SelectMenu } from "../ui/controls";
-import { RootContext, forUser, useFeedback } from "../ui/feedback";
+import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
+import { TimeMenu } from "../views/due";
 import { parseHex } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, NotificationAction, Place } from "./api";
+import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Json, Mark, NotificationAction, Place } from "./api";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
@@ -78,8 +79,8 @@ import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
 import { running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
-/** Where in a plugin a frame shows: the place, and the id in plugin.json of its page, view, panel or
- * menu item. */
+/** Where in a plugin a frame shows: the place, and the id in plugin.json of its page, view, panel, menu item or
+ * dialog. */
 export interface At {
   place: Place;
   id?: string;
@@ -96,7 +97,7 @@ export interface On {
 function fileAt(m: Manifest, { place, id }: At): string {
   if (place === "settings") return m.settings!;
   if (place === "background") return m.background!;
-  const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus }[place] ?? [];
+  const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus, dialog: m.dialogs }[place] ?? [];
   return places.find((p) => p.id === id)!.file;
 }
 
@@ -249,6 +250,26 @@ interface Choosing {
   done(chosen: string | null): void;
 }
 
+/** What `nt.ui.pickTime` asked of frame `frame`: from `value`, "" for none, which it can come to if `optional`;
+ * `done` told the time. */
+interface Timing {
+  value: string;
+  optional: boolean;
+  at: Box;
+  frame: HTMLIFrameElement;
+  done(time: string | null): void;
+}
+
+/** The most bytes of JSON a dialog is opened or closed with. */
+const MOST_GIVEN = 100 * 1024;
+
+/** `v`, JSON of `MOST_GIVEN` bytes at most: what a dialog is opened or closed with. */
+function given(v: unknown): Json {
+  if (!json(v)) throw new Refused("invalid", tr("值应为 JSON"));
+  if (new TextEncoder().encode(JSON.stringify(v)).length > MOST_GIVEN) throw new Refused("invalid", tr("值不可超过 100 KB"));
+  return v;
+}
+
 /** `v`, what `nt.ui.pickLook` starts from: a name, and a colour and an icon as folders have them. */
 function lookOf(v: unknown): { name: string; look: Look } {
   const l = v as Partial<Record<"name" | "color" | "icon", unknown>> | null;
@@ -355,12 +376,18 @@ async function aiAsk(v: unknown): Promise<Omit<AiAsk, "plugin" | "config">> {
   };
 }
 
-/** Whether `v` is JSON as it is: what a frame sends may be any value a structured clone carries. */
-function json(v: unknown): boolean {
+/** Whether `v` is JSON as it is: what a frame sends may be any value a structured clone carries, an object inside itself
+ * (`within` it) or an array with holes or more besides. */
+function json(v: unknown, within = new Set<object>()): v is Json {
   if (v === null || typeof v === "boolean" || typeof v === "string") return true;
   if (typeof v === "number") return Number.isFinite(v);
-  if (Array.isArray(v)) return v.every(json);
-  return typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype && Object.values(v).every(json);
+  if (typeof v !== "object" || within.has(v)) return false;
+  const keys = Object.keys(v);
+  if (Array.isArray(v) ? keys.length !== v.length || keys.some((k, i) => k !== String(i)) : Object.getPrototypeOf(v) !== Object.prototype) return false;
+  within.add(v);
+  const all = Object.values(v).every((e) => json(e, within));
+  within.delete(v);
+  return all;
 }
 
 /** When each plugin wrote on this device in the last minute, at most `WRITES` times, in all its frames in all
@@ -392,13 +419,13 @@ interface Run {
 const CODES: readonly string[] = ["forbidden", "invalid", "not_found", "conflict"] satisfies ErrorCode[];
 
 /** Where a frame is and what it runs on now, as it is told. */
-function useFrameContext(plugin: PluginId, { place, id }: At, on: On): Context {
+function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json | undefined): Context {
   const { user } = useSession();
   const wide = useWide();
   const base = useTheme();
   const controls = useControls();
   const dark = useDark();
-  return { plugin, place, ...(id && { id }), ...on, user: user.id, language, theme: { base, controls, dark }, layout: wide ? "wide" : "narrow", can };
+  return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, dark }, layout: wide ? "wide" : "narrow", can };
 }
 
 /** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of
@@ -408,19 +435,29 @@ export interface Levels {
   back(n?: number): void;
 }
 
+/** What each of `levels` is called, `top` the page under them all, the latest last: one without a title goes by the
+ * one under it. */
+export function levelNames(top: string, levels: Levels | null): string[] {
+  const names = [top];
+  for (const title of levels?.titles ?? []) names.push(title ?? names.at(-1)!);
+  return names;
+}
+
 /** The most levels to go back from a frame shows. */
 const MOST_LEVELS = 20;
 /** A level's title as it is shown, its first 100 characters, found in its first 200 code units without going through a
  * title of any length; `undefined` for what is none. */
 const level = (t: unknown) => (t === null ? null : typeof t === "string" ? [...t.slice(0, 200)].slice(0, 100).join("") : undefined);
 
-/** What a frame shows and where: on what, closing the dialog it is in, whether it is as tall as what it shows (`fit`)
- * or fills where it is put, and told of its levels to go back from as they change, none once it is gone. */
+/** What a frame shows and where: on what, opened with what (a dialog of the plugin's), closing the dialog it is in with
+ * what it gives, whether it is as tall as what it shows (`fit`) or fills where it is put, and told of its levels to go
+ * back from as they change, none once it is gone. */
 interface Shown {
   plugin: Plugin;
   at: At;
   on?: On;
-  onClose?(): void;
+  args?: Json;
+  onClose?(result?: Json): void;
   fit?: boolean;
   onLevels?(levels: Levels | null): void;
 }
@@ -437,7 +474,7 @@ export function PluginFrame(p: Shown & { onError(message: string): void }) {
   return <Frame key={`${served?.address} ${served?.version} ${loads} ${bound}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
+function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
   const { board, all } = useView();
@@ -451,7 +488,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const [doc, setDoc] = useState<string | null>(null);
   const [tall, setTall] = useState(0);
   const [levels, setLevels] = useState<(string | null)[]>([]);
-  const context = useFrameContext(plugin.id, at, on);
+  const context = useFrameContext(plugin.id, at, on, opened);
   // With the package and scope it rendered with alone: once the data has others for it, the frame does no more and hears
   // no more, till it loads anew with them (PluginFrame's key). Nor once another tab signs in as someone else or locks
   // NextTodo, before this one has caught up: what the server answers then is no longer this user's to show.
@@ -497,6 +534,10 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const [looking, setLooking] = useState<{ name: string; look: Look; done(look: Look | null): void } | null>(null);
   // NextTodo's dropdown the frame waits on, for `nt.ui.choose`.
   const [choosing, setChoosing] = useState<Choosing | null>(null);
+  // NextTodo's time menu the frame waits on, for `nt.ui.pickTime`.
+  const [timing, setTiming] = useState<Timing | null>(null);
+  // A dialog of the plugin's it opened, waiting on what it closes with.
+  const [dialog, setDialog] = useState<{ id: string; title: string; args?: Json; done(result: Json | null): void } | null>(null);
   // One of those panels, dialogs and menus at a time: asking for another while one is open gets `null` at once.
   const waiting = useRef(false);
   const wait = <T,>(show: (done: (answer: T | null) => void) => void) => {
@@ -758,6 +799,43 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
           }),
         );
       }
+      case "ui.pickTime": {
+        const how = args[0] as { at?: unknown; value?: unknown; optional?: unknown } | null;
+        const shown = frame.current!;
+        const at = placed(how?.at, shown.getBoundingClientRect());
+        const value = how?.value === undefined || how.value === "" ? "" : checked(how.value, checkTime);
+        return wait<string>((done) =>
+          setTiming({
+            value,
+            optional: how?.optional === true,
+            at,
+            frame: shown,
+            done(time) {
+              setTiming(null);
+              done(time);
+            },
+          }),
+        );
+      }
+      case "ui.dialog": {
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开对话框"));
+        const id = text(args[0], 64);
+        if (!m.dialogs?.some((d) => d.id === id)) throw new Refused("not_found", tr("plugin.json 的 dialogs 中没有 {{id}}", { id }));
+        const how = args[1] as { title?: unknown; args?: unknown } | null;
+        const title = text(how?.title, 100);
+        const with_ = how?.args === undefined ? undefined : given(how.args);
+        return wait<Json>((done) =>
+          setDialog({
+            id,
+            title,
+            args: with_,
+            done(result) {
+              setDialog(null);
+              done(result);
+            },
+          }),
+        );
+      }
       case "ui.openUrl": {
         const url = text(args[0], 2000);
         if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));
@@ -768,7 +846,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       }
       case "ui.close":
         if (!onClose) throw new Refused("unsupported", tr("仅对话框可关闭自身"));
-        return onClose();
+        return onClose(args[0] === undefined ? undefined : given(args[0]));
       case "format.date":
         return dateOf(day(checked(args[0], checkDate)), new Date());
       case "format.due":
@@ -1180,6 +1258,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       {picking?.kind === "date" && <DatePicker onPick={picking.done} onClose={() => picking.done(null)} />}
       {looking && <LookDialog name={looking.name} look={looking.look} onSave={looking.done} onClose={() => looking.done(null)} />}
       {choosing && <Choose {...choosing} />}
+      {timing && <PickTime {...timing} />}
+      {dialog && <PluginDialog plugin={plugin} on={on} {...dialog} />}
     </>
   );
 }
@@ -1207,6 +1287,42 @@ function Choose({ items, value, at, frame, done }: Choosing) {
         }}
       />
     </Choice.Root>
+  );
+}
+
+/** NextTodo's time menu, as a task's “时间”, under `at` on the page, as `Choose` hangs its menu; the time told once the
+ * menu has closed and given the focus back to `frame`, none if it is what it started from. */
+function PickTime({ value, optional, at, frame, done }: Timing) {
+  const root = useContext(RootContext);
+  const [open, setOpen] = useState(true);
+  const [time, setTime] = useState(value || nextFive(new Date()));
+  return (
+    <TimeMenu
+      value={time}
+      extra={value}
+      optional={optional}
+      open={open}
+      onOpenChange={setOpen}
+      onChange={setTime}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        frame.focus();
+        done(time === value ? null : time);
+      }}
+    >
+      {createPortal(<Popover.Anchor className="choose-at" aria-hidden style={{ left: at.x, top: at.y, width: at.width, height: at.height }} />, root ?? document.body)}
+    </TimeMenu>
+  );
+}
+
+/** Dialog `id` of `plugin`'s, opened on `on` with `args`: its `title`, or that of the level it is at; `done` told what
+ * it closes with, `null` when the user closes it. */
+function PluginDialog({ plugin, on, id, title, args, done }: { plugin: Plugin; on: On; id: string; title: string; args?: Json; done(result: Json | null): void }) {
+  const [levels, setLevels] = useState<Levels | null>(null);
+  return (
+    <Modal title={levelNames(title, levels).at(-1)!} onClose={() => done(null)} onBack={levels ? () => levels.back() : undefined}>
+      <PluginBlock plugin={plugin} at={{ place: "dialog", id }} on={on} args={args} onClose={(result) => done(result ?? null)} fit onLevels={setLevels} />
+    </Modal>
   );
 }
 

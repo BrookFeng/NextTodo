@@ -27,6 +27,8 @@ export type Call =
   | "ui.pickDate"
   | "ui.pickLook"
   | "ui.choose"
+  | "ui.pickTime"
+  | "ui.dialog"
   | "ui.openUrl"
   | "ui.close"
   | "format.date"

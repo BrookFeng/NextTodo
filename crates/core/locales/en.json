@@ -1051,6 +1051,7 @@
   "有具体时间的事项默认提醒：{{reminders}}": "Default reminders for tasks with a time: {{reminders}}",
   "有多个插件均名为“{{plugin}}”，请使用 ID，见 plugins": "Several plugins are named “{{plugin}}”; use the ID, see plugins",
   "有多台设备均名为“{{device}}”，请使用 ID，见 devices": "Several devices are called “{{device}}”; use the ID, see devices",
+  "有对话框的插件，接口版本须为 1.2 或更高": "A plugin with dialogs needs API 1.2 or later",
   "有给 agent 的动作的插件须有后台": "A plugin with actions for agents needs a background",
   "有给 agent 的说明或动作的插件，接口版本须为 1.1 或更高": "A plugin with a note or actions for agents needs API 1.1 or later",
   "服务商暂时不可用，请稍后重试": "The provider is unavailable right now. Please try again later",

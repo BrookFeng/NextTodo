@@ -50,6 +50,12 @@
     "description": {
       "$ref": "#/$defs/Localized"
     },
+    "dialogs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Dialog"
+      }
+    },
     "homepage": {
       "type": [
         "string",
@@ -293,6 +299,23 @@
       "enum": [
         "phone",
         "computer"
+      ]
+    },
+    "Dialog": {
+      "description": "A dialog the plugin opens itself, over the whole window (`nt.ui.dialog`). Since 1.2.",
+      "type": "object",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "id": {
+          "$ref": "#/$defs/PlaceId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "file"
       ]
     },
     "Edge": {

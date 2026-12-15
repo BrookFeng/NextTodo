@@ -56,9 +56,10 @@ const PARTS: Part[] = [
   [".note", ".group-note", ["font-size", "line-height", "color", "margin-top"]],
   [".apart", ".group + .group", ["margin-top"]],
   [".filled", ".filled-btn", ["box-shadow"]],
+  [".press", ".filled-btn", MOTION],
   [".seg", ".seg", ["border-radius", "background-color", "padding"]],
-  [".seg button", ".seg button:not([data-state])", ["border-radius", "min-height", "font-weight", "color"]],
-  [".seg .on", ".seg::before", ["background-color", "background-image", "background-size", "background-position", "background-repeat", "box-shadow"]],
+  [".seg button", ".seg button:not([data-state])", ["border-radius", "min-height", "font-weight", "color", ...MOTION]],
+  [".seg::before", ".seg::before", ["top", "bottom", "left", "border-radius", "background-color", "background-image", "background-size", "background-position", "background-repeat", "box-shadow", ...MOTION]],
   [".seg .on", ".seg button[data-state]", ["color"]],
   [".switch", ".switch:not([data-state])", [...BOX, ...MOTION]],
   [".switch.on", ".switch[data-state]", [...BOX, ...MOTION]],
@@ -120,6 +121,11 @@ export function look(place: Place, panel?: Element): Look {
   });
   // Where the card's title and note start in it.
   parts.push(`.label { padding-inline: ${left(".group-title")}px; }`, `.note { padding-inline: ${left(".group-note")}px; }`);
+  // The segmented control's mark as wide as an option, across the room on its sides.
+  parts.push(`.seg::before { width: calc((100% - 2 * ${read(".seg::before").left}) / var(--n)); }`);
+  // What is pressed swelling, with the glass's controls.
+  const [swell, wide] = [css.getPropertyValue("--swell").trim(), css.getPropertyValue("--swell-wide").trim()];
+  if (swell) parts.push(`.switch:not(:disabled):active { scale: ${swell}; }`, `.press:not(:disabled):active { scale: ${wide}; }`);
   samples.remove();
   let room = "";
   if (place === "panel" && panel) {

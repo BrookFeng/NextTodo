@@ -128,7 +128,7 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), String> {
     Ok((u.manifest, said))
 }
 
-/// The HTML files of plugin `m`'s pages, views, panels, menu items, settings and background.
+/// The HTML files of plugin `m`'s pages, views, panels, menu items, dialogs, settings and background.
 fn pages(m: &Manifest) -> impl Iterator<Item = &PackagePath> {
     m.pages
         .iter()
@@ -136,6 +136,7 @@ fn pages(m: &Manifest) -> impl Iterator<Item = &PackagePath> {
         .map(|p| &p.file)
         .chain(m.panels.iter().map(|p| &p.file))
         .chain(m.menus.iter().map(|m| &m.file))
+        .chain(m.dialogs.iter().map(|d| &d.file))
         .chain(&m.settings)
         .chain(&m.background)
 }
@@ -458,33 +459,39 @@ fn bare(declarations: &str) -> String {
 }
 
 /// The colours in `declarations`, in lowercase: hexadecimal, of colour functions, and named where the property
-/// takes colours; elsewhere a name like `green` may be an animation's or a grid area's.
+/// takes colours; elsewhere a name like `green` may be an animation's or a grid area's. Not those of masks, which take
+/// only how opaque they are, nor none at all, as minifiers write `transparent` (`#0000`).
 fn written(declarations: &str) -> usize {
-    let declarations = &bare(declarations);
     let word = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-    let hex = declarations
-        .match_indices('#')
-        .filter(|(at, _)| {
-            let digits = declarations[at + 1..].chars().take_while(char::is_ascii_hexdigit).count();
-            matches!(digits, 3 | 4 | 6 | 8) && !declarations[at + 1 + digits..].starts_with(word)
-        })
-        .count();
     let functions = ["rgb(", "rgba(", "hsl(", "hsla(", "hwb(", "lab(", "lch(", "oklab(", "oklch(", "color("];
-    let called =
-        functions.iter().flat_map(|f| declarations.match_indices(f)).filter(|(at, _)| !declarations[..*at].ends_with(word)).count();
-    let named = declarations
+    bare(declarations)
         .split(';')
-        .filter_map(|d| d.split_once(':'))
-        .filter(|(property, _)| {
-            let property = property.trim();
-            property.ends_with("color")
+        .map(|d| d.split_once(':').map_or(("", d), |(property, value)| (property.trim(), value)))
+        .filter(|(property, _)| !property.starts_with("mask") && !property.starts_with("-webkit-mask"))
+        .map(|(property, value)| {
+            let hex = value
+                .match_indices('#')
+                .filter(|(at, _)| {
+                    let digits = &value[at + 1..][..value[at + 1..].chars().take_while(char::is_ascii_hexdigit).count()];
+                    let clear = (digits.len() == 4 && digits.ends_with('0')) || (digits.len() == 8 && digits.ends_with("00"));
+                    matches!(digits.len(), 3 | 4 | 6 | 8) && !clear && !value[at + 1 + digits.len()..].starts_with(word)
+                })
+                .count();
+            let called = functions.iter().flat_map(|f| value.match_indices(f)).filter(|(at, _)| !value[..*at].ends_with(word)).count();
+            let coloured = property.ends_with("color")
                 || ["background", "border", "outline"].iter().any(|p| property.starts_with(p))
-                || ["fill", "stroke", "box-shadow", "text-shadow", "text-decoration", "column-rule"].contains(&property)
+                || ["fill", "stroke", "box-shadow", "text-shadow", "text-decoration", "column-rule"].contains(&property);
+            let named = if coloured {
+                value
+                    .split(|c: char| !c.is_ascii_alphabetic() && c != '-')
+                    .filter(|w| NAMED.split_ascii_whitespace().any(|n| n == *w))
+                    .count()
+            } else {
+                0
+            };
+            hex + called + named
         })
-        .flat_map(|(_, value)| value.split(|c: char| !c.is_ascii_alphabetic() && c != '-'))
-        .filter(|w| NAMED.split_ascii_whitespace().any(|n| n == *w))
-        .count();
-    hex + called + named
+        .sum()
 }
 
 #[cfg(test)]

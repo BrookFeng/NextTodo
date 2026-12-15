@@ -257,6 +257,9 @@
    what was tapped. */
 :root[data-controls="glass"] {
   --glide: cubic-bezier(.22, 1, .36, 1);
+  /* How much what is pressed swells: a wide button less, not out over what it sits in. */
+  --swell: 1.08;
+  --swell-wide: 1.02;
   /* The lens over what is picked: lit from above, its rim catching the light, lifted off the row. */
   --lens: linear-gradient(rgba(255, 255, 255, .98), rgba(255, 255, 255, .74));
   --lens-edge: inset 0 1px 0 #FFF, inset 0 -.5px 0 rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .06), 0 4px 12px -4px rgba(0, 0, 0, .2);
@@ -283,9 +286,9 @@
 :root[data-controls="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .switch { transition: background .2s, scale .3s var(--glide); }
-/* A wide button swells less, not out over what it sits in. */
-:root[data-controls="glass"] :is(.icon-btn, .check, .switch):not(:disabled):active { scale: 1.08; }
-:root[data-controls="glass"] :is(.filled-btn, .tonal-btn):not(:disabled):active { scale: 1.02; }
+
+:root[data-controls="glass"] :is(.icon-btn, .check, .switch):not(:disabled):active { scale: var(--swell); }
+:root[data-controls="glass"] :is(.filled-btn, .tonal-btn):not(:disabled):active { scale: var(--swell-wide); }
 /* A switch's knob stretches as it is held. */
 :root[data-controls="glass"] .switch span { transition: transform .3s var(--glide), width .3s var(--glide); }
 :root[data-controls="glass"] .switch:active span { width: 26px; }
