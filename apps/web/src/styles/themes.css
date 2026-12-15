@@ -164,8 +164,8 @@
 :root[data-theme="glass"]:not(.in-widget, .in-card, .in-reminder-card) { background: transparent; }
 :root[data-theme="glass"]:not(.in-widget, .in-card, .in-reminder-card) body { background: var(--backdrop, var(--surface)); }
 :root[data-theme="glass"]:not(.in-widget) :is(.screen, .panel, .main) { background: transparent; }
-:root[data-theme="glass"]:is(.macos, .linux).in-panel body { background: transparent; }
-:root[data-theme="glass"]:is(.macos, .linux).in-panel:not(.in-widget) .panel, :root[data-theme="glass"] :is(.card-sheet, .reminder-card) { background: var(--backdrop, var(--surface)); }
+:root[data-theme="glass"]:is(.macos, .linux, .windows10).in-panel body { background: transparent; }
+:root[data-theme="glass"]:is(.macos, .linux, .windows10).in-panel:not(.in-widget) .panel, :root[data-theme="glass"] :is(.card-sheet, .reminder-card) { background: var(--backdrop, var(--surface)); }
 /* The desktop widget in the theme's colour, and its preview: glass's backdrop, as opaque as the widget is
    set to (docs/desktop.md#桌面小组件); docked, the strip in its colour. */
 :root[data-theme="glass"].in-widget[data-w-themed]:not([data-dock]) .panel, :root[data-theme="glass"] .widget-card.themed { background: none; isolation: isolate; }

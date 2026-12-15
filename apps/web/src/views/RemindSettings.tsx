@@ -15,6 +15,7 @@ import {
   cardHere,
   setBadgeCounts,
   setCardShown,
+  setCardsStacked,
   setDailyDigest,
   setHideReminders,
   setRemindAgain,
@@ -22,6 +23,7 @@ import {
   defaultReminders,
   useBadgeCounts,
   useCardShown,
+  useCardsAtOnce,
   useDailyDigest,
   useHideReminders,
   useRemindAgain,
@@ -134,6 +136,7 @@ export function RemindSettings() {
   const digest = useDailyDigest();
   const again = useRemindAgain();
   const card = useCardShown();
+  const atOnce = useCardsAtOnce();
   const badge = useBadgeCounts();
   const launcherBadge = useLauncherBadge();
   const pushed = useBuiltIn("push");
@@ -206,6 +209,7 @@ export function RemindSettings() {
           {cardHere && (
             <div className="group settings">
               <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕角落弹出卡片，直到手动关闭")} on={card} onChange={setCardShown} />
+              {card && <Switch label={tr("叠放卡片")} sub={tr("同时有多条提醒时最多显示 3 张")} on={atOnce > 1} onChange={setCardsStacked} />}
             </div>
           )}
         </>

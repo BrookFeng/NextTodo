@@ -245,14 +245,13 @@ function GlassLook() {
   const wide = useWide();
   const { snack } = useFeedback();
   const file = useRef<HTMLInputElement>(null);
-  const [throughDesktop, setThroughDesktop] = useState(false);
-  useEffect(() => void desktopShows.then(setThroughDesktop), []);
   const kinds: [Backdrop, string][] = [
     ["gradient", tr("渐变")],
     ["picture", tr("图片")],
   ];
-  // The one kept is listed before `desktopShows` answers, too.
-  if (throughDesktop || look.backdrop === "desktop") kinds.push(["desktop", tr("桌面")]);
+  // The one kept is listed where the system can't show the desktop, too: kept on Windows 11, say, before
+  // going back to 10.
+  if (desktopShows || look.backdrop === "desktop") kinds.push(["desktop", tr("桌面")]);
   // Each choice of a background, for a picture still being made ready to give way to a later one.
   const chosen = useRef(0);
   const pick = (picture: File) => {

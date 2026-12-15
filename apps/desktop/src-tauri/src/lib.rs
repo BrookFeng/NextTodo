@@ -72,9 +72,10 @@ fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
 
 /// What every window has. Links that would open a new window, like those in descriptions, open in the
 /// default browser or mail app instead; `webcal:` ones in the calendar app, to subscribe to
-/// (docs/design/ical.md). And WebView2's arguments, the same for all as it requires: Tauri's own, and
-/// timers going on in a hidden window (src/seen.rs).
+/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, and
+/// timers going on in a hidden window (src/seen.rs). And on Windows 10, its page is told so.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
+    let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
     builder
         .on_new_window(|url, _| {
             // The page decides which links open, and asks first for those to other apps (docs/ui.md#其他);
@@ -83,6 +84,23 @@ fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) ->
             NewWindowResponse::Deny
         })
         .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling")
+}
+
+/// Whether this is Windows 10, which rounds no window's corners, as 11 does (docs/desktop.md#菜单栏小窗), and
+/// has no material for the desktop to show through in (docs/ui/themes.md#玻璃): a build before 11's first.
+pub fn windows_10() -> bool {
+    #[cfg(windows)]
+    {
+        static TEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *TEN.get_or_init(|| {
+            let build = windows_registry::LOCAL_MACHINE
+                .open(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+                .and_then(|k| k.get_string("CurrentBuildNumber"));
+            build.ok().and_then(|b| b.parse::<u32>().ok()).is_some_and(|b| b < 22000)
+        })
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 /// The main window of tauri.conf.json, where it is left to be made here, for what every window has; at `page` of the

@@ -104,17 +104,25 @@
 .macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
 
 /* ---------- the desktop app's menu bar or tray panel ---------- */
-/* On macOS and Linux the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */
-:is(.macos, .linux).in-panel, :is(.macos, .linux).in-panel body { background: transparent; }
+/* On macOS, Linux and Windows 10 the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */
+:is(.macos, .linux, .windows10).in-panel, :is(.macos, .linux, .windows10).in-panel body { background: transparent; }
 .panel { display: flex; flex-direction: column; background: var(--surface); }
 .macos .panel { border-radius: 12px; border: .5px solid var(--outline-variant); }
-/* Linux draws no shadow around it: a border a whole pixel wide marks its edge. */
-.linux .panel { border-radius: 12px; border: 1px solid var(--outline-variant); }
+/* Linux and Windows 10 draw no shadow around it: a border a whole pixel wide marks its edge. */
+:is(.linux, .windows10) .panel { border-radius: 12px; border: 1px solid var(--outline-variant); }
 /* ---------- the desktop app's reminder card (docs/desktop.md#弹窗提醒) ---------- */
-/* The window is as high as the card; on macOS clear outside its rounded corners, as the panel's. */
-.macos.in-reminder-card, .macos.in-reminder-card body { background: transparent; }
-.reminder-card { padding: 8px 8px 16px 12px; overflow: hidden; background: var(--surface-low); }
-.macos .reminder-card { border-radius: 12px; border: .5px solid var(--outline-variant); }
+/* The window is as high as the cards and clear around them, as the widget's, 12 wider each way: room for
+   their shadow, and their margin from the screen's edges (src-tauri/src/card.rs). Stacked, the newest,
+   first, is nearest the corner: the bottom on Windows, the top on macOS; scrolled there from the start. */
+:root.in-reminder-card, .in-reminder-card body { background: transparent; }
+/* Higher than the screen, a scroll bar too: the wheel may not reach a window other than the one in use. */
+.reminder-cards { display: flex; flex-direction: column-reverse; max-height: 100vh; overflow: hidden auto; scrollbar-width: thin; }
+/* As wide as the window whether a scroll bar shows or not, which goes over the margin: its height, which the
+   window is made, stays the same. */
+.reminder-stack { flex: none; width: 100vw; display: flex; flex-direction: column-reverse; gap: 8px; padding: 12px; }
+.macos :is(.reminder-cards, .reminder-stack) { flex-direction: column; }
+.reminder-card { padding: 8px 8px 16px 12px; overflow: hidden; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--surface-low); box-shadow: 0 2px 8px rgb(0 0 0 / .22); }
+.macos .reminder-card { border-width: .5px; }
 .rc-head { display: flex; align-items: flex-start; gap: 4px; }
 /* What is beside the title is 44 high, centred on its first line, 24 high below 10 of padding. */
 .rc-check { width: 40px; height: 44px; display: grid; place-items: center; flex: none; }

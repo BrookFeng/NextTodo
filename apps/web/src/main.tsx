@@ -49,6 +49,7 @@ ringsByKeys();
 // The macOS app draws under the title bar, around the window's buttons.
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
+if (desktop.windows10) document.documentElement.classList.add("windows10");
 // The reminder card is drawn at its own size, which the app sizes its window by.
 if (app === "desktop" && !desktop.inReminderCard) void followZoom();
 if (desktop.inPanel) {

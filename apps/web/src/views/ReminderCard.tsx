@@ -1,14 +1,15 @@
 // The desktop app's reminder card (docs/desktop.md#弹窗提醒), in a window of its own at a corner of the
-// screen: one reminder at a time, the others behind it, as on Android's card. The page has no copy of the
-// data: what is on the card comes from the app, and what is done with each goes back to it, a task done
-// by the main window's page.
+// screen: up to 3 reminders, stacked, the newest nearest the corner, or one at a time, the others behind
+// them, as on Android's card. The page has no copy of the data: what is on the card comes from the app,
+// and what is done with each goes back to it, a task done by the main window's page.
 
 import { AlarmClock, ArrowLeft, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceReminder } from "../api/types/DeviceReminder";
 import { type Reminder, ready, reminderCard, starts } from "../desktop";
 import { REMIND_UNITS, hoursText, minutesText, startLabel, upperFirst } from "../domain/dates";
 import { tr } from "../i18n";
+import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { LINGER_MS } from "./marks";
@@ -27,68 +28,109 @@ function meta(r: Reminder, now: Date) {
 type Leaving = { r: DeviceReminder; minutes: number | null; told: boolean };
 
 export function ReminderCard() {
+  const atOnce = useCardsAtOnce();
   const [list, setList] = useState<Reminder[] | null>(null);
-  // Done or put off here: it stays its moment, saying so, whatever comes meanwhile; then the app is told,
-  // and it stays as it is until the app has taken it off, another coming in its place, or the card going.
-  const [leaving, setLeaving] = useState<Leaving | null>(null);
-  // The first shown comes in with the window; the others after it, on the card.
-  const [first, setFirst] = useState<string | null>(null);
+  // Each done or put off here stays its moment, saying so, whatever comes meanwhile; then the app is told,
+  // and it stays as it is until the app has taken it off, or the card goes.
+  const [leaving, setLeaving] = useState<Leaving[]>([]);
+  // Those shown first come in with the window; the others after them, on the card.
+  const [first, setFirst] = useState<Set<string> | null>(null);
+  // The list as last read, for the timers below.
+  const latest = useRef<Reminder[] | null>(null);
   useEffect(() => {
-    const read = () =>
+    // Replies may come out of order: only the last one asked for counts.
+    let asked = 0;
+    const read = () => {
+      const n = ++asked;
       void reminderCard.list().then((l) => {
+        if (n !== asked) return;
+        latest.current = l;
         setList(l);
-        setFirst((f) => f ?? (l[0] ? keyOf(l[0]) : null));
+        // Once the app has taken one off, it is gone: should it come again, put off, it comes anew.
+        const kept = (o: Leaving) => !o.told || l.some((r) => keyOf(r) === keyOf(o.r));
+        setLeaving((ls) => (ls.every(kept) ? ls : ls.filter(kept)));
+        setFirst((f) => f ?? new Set(l.slice(0, cardsAtOnce()).map(keyOf)));
       });
-    read();
+    };
+    // Listening first, then reading: what changes meanwhile is read again.
     const stop = reminderCard.onChange(read);
+    void stop.then(read);
     return () => void stop.then((unlisten) => unlisten());
   }, []);
-  useEffect(() => {
-    if (!leaving || leaving.told) return;
-    const timer = setTimeout(() => {
-      setLeaving({ ...leaving, told: true });
-      void (leaving.minutes === null ? reminderCard.complete(leaving.r) : reminderCard.snooze(leaving.r, leaving.minutes));
+  const listed = (r: Reminder) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
+  // Told the app once its moment is over, whether its card is shown then or not.
+  const leave = useCallback((r: DeviceReminder, minutes: number | null) => {
+    const l: Leaving = { r, minutes, told: false };
+    setLeaving((ls) => [...ls.filter((o) => keyOf(o.r) !== keyOf(r)), l]);
+    setTimeout(() => {
+      // Taken off meanwhile, as when put off elsewhere too, it is gone at once: the app tells of no change for
+      // what it no longer has, and it may come again, put off.
+      const there = latest.current?.some((o) => keyOf(o) === keyOf(r)) ?? false;
+      setLeaving((ls) => (there ? ls.map((o) => (o === l ? { ...l, told: true } : o)) : ls.filter((o) => o !== l)));
+      void (minutes === null ? reminderCard.complete(r) : reminderCard.snooze(r, minutes));
     }, LINGER_MS);
-    return () => clearTimeout(timer);
-  }, [leaving]);
-  // Told, it is there until the app's list no longer has it.
-  const staying = leaving && !(leaving.told && list && !list.some((r) => keyOf(r) === keyOf(leaving.r))) ? leaving : null;
-  const shown = staying?.r ?? list?.[0] ?? null;
-  // Made while what was on it was handled elsewhere, it has nothing to show.
-  useEffect(() => {
-    if (list?.length === 0 && !staying) void reminderCard.close();
-  }, [list, staying]);
-  if (!shown || !list) return null;
-  const more = list.filter((r) => keyOf(r) !== keyOf(shown)).length;
-  const key = keyOf(shown);
-  return <Card key={key} r={shown} more={more} next={first !== null && first !== key} leaving={staying} list={list} onLeave={setLeaving} />;
-}
-
-/** The card for `r`, `more` behind it, sliding in if it is `next` after another; `leaving` while it stays
- * its moment, done or put off. Placed once drawn, and again as it changes or `list` does, which may bring
- * one to ring for. */
-function Card({ r, more, next, leaving, list, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; list: Reminder[]; onLeave(l: Leaving): void }) {
-  // Whether the choices to put it off are shown, and whether that has changed since it came.
-  const [snoozing, setSnoozing] = useState<boolean | null>(null);
-  const card = useRef<HTMLElement>(null);
+  }, []);
+  const staying = leaving.filter((l) => !l.told || listed(l.r));
+  // Those handled elsewhere during their moment stay first.
+  const shown = [...staying.filter((l) => !listed(l.r)).map((l) => l.r), ...(list ?? [])].slice(0, atOnce);
+  const stack = useRef<HTMLDivElement>(null);
+  const drawn = shown.length > 0;
+  // Placed once drawn, and again as it changes or `list` does, which may bring one to ring for.
   useLayoutEffect(() => {
-    const drawn = card.current!;
-    const place = () => void reminderCard.place(Math.ceil(drawn.getBoundingClientRect().height));
+    const cards = stack.current;
+    if (!cards) return;
+    const place = () => void reminderCard.place(Math.ceil(cards.getBoundingClientRect().height));
     // At once: the window is hidden until placed, and a hidden page may not be told of sizes.
     place();
     const sized = new ResizeObserver(place);
-    sized.observe(drawn);
+    sized.observe(cards);
     return () => sized.disconnect();
-  }, [list]);
+  }, [list, drawn]);
+  // Made while what was on it was handled elsewhere, it has nothing to show.
+  useEffect(() => {
+    if (list?.length === 0 && staying.length === 0) void reminderCard.close();
+  }, [list, staying.length]);
+  if (!list || !drawn) return null;
+  const more = list.filter((r) => !shown.some((s) => keyOf(s) === keyOf(r))).length;
+  // The newest first, nearest the corner. The stack is measured whole; the app makes the window no higher
+  // than the screen's work area, and what is beyond scrolls, from the corner.
+  return (
+    <div className="reminder-cards">
+      <div ref={stack} className="reminder-stack">
+        {[...shown].reverse().map((r, i) => {
+          const key = keyOf(r);
+          return (
+            <Card
+              key={key}
+              r={r}
+              more={i === 0 ? more : 0}
+              next={first !== null && !first.has(key)}
+              leaving={staying.find((l) => keyOf(l.r) === key) ?? null}
+              closable={staying.length === 0}
+              onLeave={leave}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The card for `r`, `more` behind the stack, sliding in if it is `next` after the first; `leaving` while it
+ * stays its moment, done or put off. Its × closes the whole stack: not `closable` while one on it stays,
+ * which would not be told the app. */
+function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: DeviceReminder, minutes: number | null): void }) {
+  // Whether the choices to put it off are shown, and whether that has changed since it came.
+  const [snoozing, setSnoozing] = useState<boolean | null>(null);
   const now = new Date();
   const task = r.task === null ? null : r;
   const done = leaving?.minutes === null;
   const can = task !== null && ready(task, now) && !leaving;
-  const complete = () => task && onLeave({ r: task, minutes: null, told: false });
+  const complete = () => task && onLeave(task, null);
   const said = meta(r, now);
   const swap = snoozing === null ? "" : " rc-swap";
   return (
-    <article ref={card} className={`reminder-card${next ? " rc-next" : ""}`}>
+    <article className={`reminder-card${next ? " rc-next" : ""}`}>
       <div className="rc-head">
         {snoozing ? (
           <button className={`icon-btn${swap}`} aria-label={tr("返回")} disabled={leaving !== null} onClick={() => setSnoozing(false)}>
@@ -107,8 +149,7 @@ function Card({ r, more, next, leaving, list, onLeave }: { r: Reminder; more: nu
           {task?.note && <span className="rc-note">{task.note}</span>}
         </button>
         {more > 0 && <span className="rc-more">{tr("另有 {{count}} 项", { count: more })}</span>}
-        {/* Not while it stays its moment: what was done or put off is told the app as it goes. */}
-        <button className="icon-btn" aria-label={tr("关闭")} disabled={leaving !== null} onClick={() => void reminderCard.close()}>
+        <button className="icon-btn" aria-label={tr("关闭")} disabled={!closable} onClick={() => void reminderCard.close()}>
           <Icon of={X} />
         </button>
       </div>
@@ -118,7 +159,7 @@ function Card({ r, more, next, leaving, list, onLeave }: { r: Reminder; more: nu
           {tr("{{time}}后再提醒", { time: leaving.minutes < 60 ? minutesText(leaving.minutes) : hoursText(leaving.minutes / 60) })}
         </p>
       ) : snoozing && task ? (
-        <Snooze onSnooze={(minutes) => onLeave({ r: task, minutes, told: false })} />
+        <Snooze onSnooze={(minutes) => onLeave(task, minutes)} />
       ) : (
         <div className={`rc-actions${swap}`}>
           <button className="text-btn" disabled={leaving !== null} onClick={() => void reminderCard.dismiss(r)}>

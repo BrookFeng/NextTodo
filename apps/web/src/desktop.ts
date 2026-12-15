@@ -174,14 +174,13 @@ export const inWidget = widgetLabel !== null;
  * same, rather than the main window. */
 export const inPanel = label === "panel" || inWidget;
 
+/** In the app on Windows 10, as the app tells its pages (src-tauri/src/lib.rs): the panel's page draws its
+ * rounded corners there (docs/desktop.md#菜单栏小窗). */
+export const windows10 = app === "desktop" && window.nexttodoWindows10 === true;
+
 /** Whether the desktop can show through this window, in the system's material (docs/ui/themes.md#玻璃): the
- * main window, on macOS, and on Windows from 11, whose builds WebView2 gives as platform version 13 on. */
-export const desktopShows: Promise<boolean> =
-  app !== "desktop" || inPanel || desktopOs === "Linux"
-    ? Promise.resolve(false)
-    : desktopOs === "macOS"
-      ? Promise.resolve(true)
-      : (navigator.userAgentData?.getHighEntropyValues(["platformVersion"]).then((v) => Number(v.platformVersion.split(".")[0]) >= 13) ?? Promise.resolve(false));
+ * main window, on macOS, and on Windows from 11. */
+export const desktopShows = app === "desktop" && !inPanel && (desktopOs === "macOS" || (desktopOs === "Windows" && !windows10));
 
 /** Has the desktop show through this window, as light or dark as the page's `scheme`; or not, without one. */
 export async function showDesktop(scheme: Scheme | undefined) {
@@ -355,6 +354,8 @@ declare global {
   interface Window {
     /** The page a desktop widget just added was chosen to show, set by the app as it opens it. */
     nexttodoFirstPage?: string;
+    /** Set by the app on Windows 10. */
+    nexttodoWindows10?: true;
     /** WebView2's, in the Windows app. */
     chrome?: { webview: { postMessageWithAdditionalObjects(message: string, objects: File[]): void } };
   }
