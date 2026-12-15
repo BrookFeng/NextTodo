@@ -370,12 +370,32 @@ nt.actions.handle("books", async () =>
 
 ## 主题
 
-`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, sound}`：`base` 是自带的 `default`、`plain`、`paper` 之一，圆角、间距和动效跟着它；主色跟着用户选的主题色。`light`、`dark` 给同样的变量，要么只给字体，要么连颜色一起给，颜色一个不少：
+`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的。
+
+`light`、`dark` 给同样的几项，每组要么全给、要么不给：
 
 - 颜色：`surface`、`surface-low`、`surface-container`、`surface-high`、`group`、`text`、`text-variant`、`outline`、`outline-variant`、`warn`、`on-warn`、`error`、`error-container`，写 `#RRGGBB`
-- 字体：`font`，逗号隔开的 1 到 5 个字体名，排在 `base` 的字体前面
+- 字体：`font`，逗号隔开的 1 到 5 个字体名，排在 `base` 的字体前面；`title-font` 同样写法，只用在页面的大标题上
+- 主题色：`accent`，用着这个主题时代替用户选的主题色，主色和容器色照主题色的算法生成
+- 渐变背景：`background-1` 到 `background-4`，页面左上、右上、左下、右下四个角的颜色，要连颜色一起给
 
-文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
+背景图写 `images: {light, dark}`：包里的 PNG、JPEG 或 WebP，最大 4 MB，铺满页面，上面蒙一层浅色 30% 的白、深色 35% 的黑；和渐变只能给一样。基于玻璃的，背景就是玻璃的背景。
+
+`style` 浅深共用，每项都可以不写：
+
+| 项 | 值 |
+|---|---|
+| `radius` | `{card, control, dialog}`：卡片和快速添加栏 0–28，按钮、分段控件、输入框和菜单 0–20（20 是两头全圆），底部面板和对话框 0–32 |
+| `cards` | `inset` 浮在页边以内的卡片，`flush` 通栏 |
+| `edge` | 卡片四周：`none`、`line` 细线、`shadow` 细线加投影；基于玻璃的不能给 |
+| `separators` | 行间分隔线：`inset` 从文字下面开始，`full` 贯穿 |
+| `controls` | `default`、`plain`、`paper`、`glass`：勾选框、开关、选中标记、按下的样子和动效，整套取自那一套主题 |
+| `title` | 大标题 `{weight, tracking}`：字重 400–900 的整百，字距 −4–12（字号的百分之一） |
+| `icons` | 图标线宽：`light`、`regular`、`bold` |
+
+`fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色。
+
+文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1。渐变的四个颜色同 `surface` 一样算；基于玻璃又给了颜色、没给背景的，`text`、`text-variant` 在主题色生成的渐变上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
 主题还可以带一个完成音效（接口 1.2 起）：`sound` 写包里的 MP3 或 WAV 文件，最大 200 KB，只播前 3 秒。用户用着这个主题时，设置“完成音效”里多一项“主题音效”，选了才响。只给音效、不给颜色和字体的主题也行，`light`、`dark` 写 `{}`。
 

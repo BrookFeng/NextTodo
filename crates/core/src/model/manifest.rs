@@ -366,8 +366,8 @@ impl Manifest {
         if self.api.parts() < (1, 2) && since_1_2.iter().any(|p| self.permissions.contains(p)) {
             return Err(tr!("申请 undo、attach、settings、share、ai、clipboard 权限的插件，接口版本须为 1.2 或更高"));
         }
-        if self.api.parts() < (1, 2) && self.themes.iter().any(|t| t.sound.is_some()) {
-            return Err(tr!("主题带完成音效的插件，接口版本须为 1.2 或更高"));
+        if self.api.parts() < (1, 2) && self.themes.iter().any(PluginTheme::since_1_2) {
+            return Err(tr!("主题基于玻璃，或带样子、字体文件、背景、完成音效、标题字体、主题色的插件，接口版本须为 1.2 或更高"));
         }
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
@@ -461,7 +461,7 @@ impl Manifest {
             .chain(self.menus.iter().map(|m| &m.file))
             .chain(&self.settings)
             .chain(&self.background)
-            .chain(self.themes.iter().filter_map(|t| t.sound.as_ref()))
+            .chain(self.themes.iter().flat_map(PluginTheme::files))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site

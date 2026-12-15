@@ -370,12 +370,32 @@ nt.actions.handle("books", async () =>
 
 ## Themes
 
-Each theme in `themes` is `{id, name, base, light, dark, sound}`: `base` is one of the built-in `default`, `plain` and `paper`, whose corners, spacing and motion it keeps; the primary colour follows the accent the user picked. `light` and `dark` give the same variables: the font alone, or the colours too, every one of them:
+Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later.
+
+`light` and `dark` give the same entries, each group all or none of it:
 
 - Colours: `surface`, `surface-low`, `surface-container`, `surface-high`, `group`, `text`, `text-variant`, `outline`, `outline-variant`, `warn`, `on-warn`, `error`, `error-container`, as `#RRGGBB`
-- Font: `font`, 1 to 5 font names separated by commas, put before those of `base`
+- Font: `font`, 1 to 5 font names separated by commas, put before those of `base`; `title-font`, written the same, for the pages' large titles alone
+- Accent: `accent`, in place of the accent the user picked while the theme is on; the primary and container colours come from it as from any accent
+- Gradient: `background-1` to `background-4`, the colours of the page's top left, top right, bottom left and bottom right corners, with the colours given too
 
-A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
+Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark; a theme gives either these or a gradient. Over glass, the background is the glass's.
+
+`style` holds for light and dark alike, each entry optional:
+
+| Entry | Values |
+|---|---|
+| `radius` | `{card, control, dialog}`: cards and the quick add bar 0–28; buttons, segmented controls, fields and menus 0–20 (20 rounds the ends); sheets and dialogs 0–32 |
+| `cards` | `inset`, cards inside the page's edges, or `flush`, edge to edge |
+| `edge` | Round the cards: `none`, `line`, or `shadow`, a line and a soft shadow; not over glass |
+| `separators` | The lines between rows: `inset`, starting under the text, or `full`, across |
+| `controls` | `default`, `plain`, `paper` or `glass`: the checkboxes, switches, markers of what is picked, how they press and move, as a whole from that theme |
+| `title` | The large titles, `{weight, tracking}`: a weight from 400 to 900 in hundreds, tracking from −4 to 12 hundredths of the size |
+| `icons` | How heavy the icons' lines are: `light`, `regular` or `bold` |
+
+`fonts` lists font files in the package, `[{family, file, weight, style}]`: WOFF2, 4 at most, 4 MB each at most, `weight` from 100 to 900 in hundreds (400 if not given), `style` `normal` or `italic`; `font` and `title-font` name them by `family`. Plugins' pages get them too; the native widgets and notifications use the colours alone.
+
+A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1. The gradient's four colours count as `surface` does; over glass, with colours and no background, `text` and `text-variant` need 4.5:1 on the gradient made from the accent too. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
 
 A theme can also bring a completion sound (API 1.2 and later): `sound` names an MP3 or WAV file in the package, 200 KB at most, of which the first 3 seconds play. While the user has the theme on, the Completion sound setting gets a Theme sound choice, which plays it once picked. A theme of a sound alone, without colours or a font, is fine too, with `{}` for `light` and `dark`.
 

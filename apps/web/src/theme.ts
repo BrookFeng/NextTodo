@@ -8,12 +8,14 @@ import { app, inCard } from "./api/http";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { Theme } from "./api/types/Theme";
-import { type Accent, backdrop, colors, hueOf } from "./domain/accent";
+import type { ThemeImages } from "./api/types/ThemeImages";
+import type { ThemeStyle } from "./api/types/ThemeStyle";
+import { type Accent, backdrop, colors, corners, hueOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
-import { ownOf } from "./plugins/variables";
+import { hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
@@ -23,13 +25,23 @@ export type Scheme = "system" | "light" | "dark";
 
 const SCHEME = "nexttodo.scheme";
 const dark = matchMedia("(prefers-color-scheme: dark)");
+const lessTransparent = matchMedia("(prefers-reduced-transparency: reduce)");
 const listeners = new Set<() => void>();
 
 const THEMES: readonly Theme[] = ["default", "plain", "paper", "glass"];
 
 /** A plugin's theme picked and usable on this device, kept for every page by plugins/theme.ts: its values,
- * light and dark, over its `base`. */
-export type PluginLook = { plugin: PluginId; theme: PlaceId; base: Theme; light: Record<string, string>; dark: Record<string, string> };
+ * light and dark, and its choices of the look, over its `base`; whether it has pictures, read for each page
+ * (`setThemePictures`). */
+export type PluginLook = {
+  plugin: PluginId;
+  theme: PlaceId;
+  base: Theme;
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  style?: ThemeStyle;
+  images?: ThemeImages;
+};
 let lookKept: [string | null, PluginLook | null] = [null, null];
 const keptLook = (): PluginLook | null => {
   const kept = localStorage.getItem(PLUGIN_THEME);
@@ -75,6 +87,14 @@ export function startOwn(): Hex {
   return hex;
 }
 
+/** The pictures of the plugin's theme this page is in, light and dark, once read (plugins/theme.ts). */
+let themePictures: { light: string; dark: string } | undefined;
+export function setThemePictures(urls: { light: string; dark: string } | undefined) {
+  if (themePictures) for (const url of new Set([themePictures.light, themePictures.dark])) URL.revokeObjectURL(url);
+  themePictures = urls;
+  changed();
+}
+
 /** The picture behind the glass, as picked then, once read. */
 type Picture = { picked?: number; url?: string };
 let picture: Picture | undefined;
@@ -89,15 +109,94 @@ function showPicture(picked: number | undefined) {
   });
 }
 
+/** The picture at `url` on `surface`, toned down for what is written on it between the cards, in light or
+ * `night`; the surface alone until it is read. */
+export function veiled(url: string | undefined, night: boolean, surface: string) {
+  const veil = night ? "rgba(0, 0, 0, .35)" : "rgba(255, 255, 255, .3)";
+  return url ? `linear-gradient(${veil}, ${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface;
+}
+
 /** The glass's background of `kind`, with the colour under it, the `surface`, in light or `night`; a
  * picture at `url`, none until it is read. */
 function behind(a: Accent, kind: Backdrop, night: boolean, url?: string): { surface: string; backdrop: string } {
   const { surface, image } = backdrop(a, night);
   if (kind === "desktop") return { surface, backdrop: "transparent" };
   if (kind === "gradient") return { surface, backdrop: `${image}, ${surface}` };
-  // Toned down, for what is written on it between the cards.
-  const veil = night ? "rgba(0, 0, 0, .35)" : "rgba(255, 255, 255, .3)";
-  return { surface, backdrop: url ? `linear-gradient(${veil}, ${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface };
+  return { surface, backdrop: veiled(url, night, surface) };
+}
+
+/** What plugin's theme `look` puts behind the page in light or `night`, over its surface: its gradient, or its
+ * picture, as read for this page if `read`; none if it gives neither. */
+function background(look: PluginLook, night: boolean, read: boolean): string | undefined {
+  const values = look[night ? "dark" : "light"];
+  const surface = values.surface ?? "var(--surface)";
+  if (values["background-1"]) return `${corners([1, 2, 3, 4].map((n) => values[`background-${n}`]!))}, ${surface}`;
+  if (look.images) return veiled(read ? themePictures?.[night ? "dark" : "light"] : undefined, night, surface);
+}
+
+/** The accent a page is in, light or `night`: plugin's theme `look`'s own, if it has one, in place of the one
+ * chosen. */
+const accentOf = (chosen: Accent, look: PluginLook | null, night: boolean): Accent => {
+  const own = look?.[night ? "dark" : "light"].accent;
+  return own ? hexOfValue(own) : chosen;
+};
+
+/** The accent the pages are in, in light: what the app icon follows (docs/ui.md#换图标). */
+export const accentShown = () => accentOf(accent(), pluginLook(), false);
+
+/** How round plugin's theme `style` has the corners, the others' worked out from the three it can give. */
+function corneredBy(style: ThemeStyle | undefined): Record<string, string> {
+  const px = (n: number) => `${Math.max(n, 0)}px`;
+  const { card, control, dialog } = style?.radius ?? {};
+  const out: Record<string, string> = {};
+  // A bar of the cards' corners, its field inside its padding.
+  if (card !== undefined) Object.assign(out, { "--r-card": px(card), "--r-bar": px(card), "--r-bar-in": px(card - 5) });
+  if (control !== undefined) {
+    const [seg, menu] = [Math.min(control, 12), Math.min(control, 16)];
+    // 20 is round at the ends, whatever a button's height.
+    Object.assign(out, {
+      "--r-btn": control >= 20 ? "999px" : px(control),
+      "--r-seg": px(seg),
+      "--r-seg-on": px(seg - 2),
+      "--r-field": px(Math.min(control, 14)),
+      "--r-menu": px(menu),
+      "--r-menu-item": px(menu - 4),
+    });
+  }
+  if (dialog !== undefined) out["--r-dialog"] = px(dialog);
+  return out;
+}
+
+const STROKES = { light: "1.4", regular: "1.8", bold: "2.2" } as const;
+
+/** What plugin's theme `look` chooses of the look, as `root`'s data attributes, those it leaves to its base taken
+ * off (styles/themes.css); returns the variables they go with. */
+function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Record<string, string> {
+  const style = look?.style;
+  const title = style?.title;
+  const titleFont = look?.[night ? "dark" : "light"]["title-font"];
+  const values: Record<string, string | undefined> = {
+    cards: style?.cards,
+    edge: style?.edge,
+    separators: style?.separators,
+    icons: style?.icons,
+    rCard: style?.radius?.card === undefined ? undefined : "",
+    rControl: style?.radius?.control === undefined ? undefined : "",
+    rDialog: style?.radius?.dialog === undefined ? undefined : "",
+    titleWeight: title?.weight === undefined ? undefined : "",
+    titleTracking: title?.tracking === undefined ? undefined : "",
+    titleFont: titleFont === undefined ? undefined : "",
+  };
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) delete root.dataset[key];
+    else root.dataset[key] = value;
+  }
+  return {
+    ...corneredBy(style),
+    ...(title?.weight !== undefined && { "--title-weight": String(title.weight) }),
+    ...(title?.tracking !== undefined && { "--title-tracking": `${title.tracking / 100}em` }),
+    ...(style?.icons && { "--icon-stroke": STROKES[style.icons] }),
+  };
 }
 
 /** What is behind the glass here: the desktop shows through the main window alone, the gradient through
@@ -107,9 +206,10 @@ const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "
 /** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
 let showing: Scheme | undefined;
 
-/** Whether the cards are frosted, as the bars and the dialogs are: not on Android and HarmonyOS over the gradient,
- * where their blur hardly shows, and frosting each card as the list scrolls took half its frames (docs/ui/themes.md#玻璃). */
-const frostedCards = (g: Glass) => kindHere(g) !== "gradient" || !/Android|HarmonyOS|OpenHarmony/.test(navigator.userAgent);
+/** Whether the cards are frosted, as the bars and the dialogs are: not on Android and HarmonyOS over a gradient,
+ * where their blur hardly shows, and frosting each card as the list scrolls took half its frames (docs/ui/themes.md#玻璃);
+ * over a plugin's theme's picture in its place, as over one picked. */
+const frostedCards = (g: Glass) => kindHere(g) !== "gradient" || !!pluginLook()?.images || !/Android|HarmonyOS|OpenHarmony/.test(navigator.userAgent);
 
 /** How much the glass blurs, the cards' too, and how opaque the cards are. */
 function glassLook(g: Glass) {
@@ -119,11 +219,19 @@ function glassLook(g: Glass) {
 
 /** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
  * the accent makes it, and the glass's background, but for a picture, which is read later. */
-function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
+function firstPaint(chosen: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
   // The other pages', where this one has paused plugins.
-  const surface = keptLook()?.[night ? "dark" : "light"].surface;
-  if (surface) return { surface };
-  if (t === "glass") return behind(a, kindHere(glass()), night);
+  const look = keptLook();
+  const a = accentOf(chosen, look, night);
+  const surface = look?.[night ? "dark" : "light"].surface;
+  // Not the picture, read anew by each page.
+  const theirs = look ? background(look, night, false) : undefined;
+  if (t === "glass") {
+    const kind = kindHere(glass());
+    const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night);
+    return { ...shown, ...(surface && { surface }) };
+  }
+  if (surface) return { surface, backdrop: theirs };
   return t === "default" && a !== "emerald" ? { surface: colors(hueOf(a), night)["--surface"] } : {};
 }
 
@@ -131,9 +239,12 @@ function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; ba
  * index.html put there before the first paint. */
 let applied = ["--surface", "--backdrop"];
 
-/** Dresses `root` in accent `a` and theme `t`, light or `night`, glass `g` if it is glass's, taking off the
- * colours put on it before, `worn`: returns those it puts on. */
-function dress(root: HTMLElement, a: Accent, t: Theme, night: boolean, g: Glass | undefined, worn: string[]): string[] {
+/** Dresses `root` in the accent `chosen`, theme `t`, light or `night`, glass `g` if it is glass's, taking off
+ * the colours put on it before, `worn`: returns those it puts on. */
+function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: Glass | undefined, worn: string[]): string[] {
+  const look = pluginLook();
+  const a = accentOf(chosen, look, night);
+  const theirs = look ? background(look, night, true) : undefined;
   // The accent's primary as `--accent`, which each theme makes its own primary of.
   const made: Record<string, string> = Object.fromEntries(
     a === "emerald"
@@ -141,19 +252,29 @@ function dress(root: HTMLElement, a: Accent, t: Theme, night: boolean, g: Glass 
       : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
   );
   if (g) {
-    const shown = behind(a, kindHere(g), night, picture?.url);
+    // The plugin's theme's background in place of the accent's gradient.
+    const kind = kindHere(g);
+    const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night, picture?.url);
     Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
     // the gradient the widget has.
-    if (kindHere(g) === "desktop") made["--widget-backdrop"] = behind(a, "gradient", night).backdrop;
-  }
+    if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;
+  } else if (theirs !== undefined) made["--backdrop"] = theirs;
   root.dataset.scheme = night ? "dark" : "light";
-  if (t === "default") delete root.dataset.theme;
-  else root.dataset.theme = t;
+  // The controls, and how they move, the theme's own, or another's a plugin's theme takes.
+  for (const [key, value] of [
+    ["theme", t],
+    ["controls", look?.style?.controls ?? t],
+  ]) {
+    if (value === "default") delete root.dataset[key];
+    else root.dataset[key] = value;
+  }
+  root.toggleAttribute("data-backdrop", "--backdrop" in made);
+  Object.assign(made, choose(root, look, night));
   for (const name of worn) root.style.removeProperty(name);
-  const look = pluginLook();
   // Over the base theme's font, read once its own are back.
-  if (look) Object.assign(made, ownOf(look[night ? "dark" : "light"], night, getComputedStyle(root).getPropertyValue("--font").trim()));
+  const glassy = t === "glass" ? (lessTransparent.matches ? "solid" : "frosted") : undefined;
+  if (look) Object.assign(made, ownOf(look[night ? "dark" : "light"], night, getComputedStyle(root).getPropertyValue("--font").trim(), glassy));
   for (const [name, value] of Object.entries(made)) root.style.setProperty(name, value);
   return Object.keys(made);
 }
@@ -266,12 +387,12 @@ export function tuneAccent(color: Hex) {
 
 dark.addEventListener("change", () => crossFade(changed));
 // The glass's colours solid there, which the widgets take too (styles/themes.css).
-matchMedia("(prefers-reduced-transparency: reduce)").addEventListener("change", () => theme() === "glass" && changed());
-// Where the last tap was, for the glass theme's dialogs to grow out of (styles/themes.css).
+lessTransparent.addEventListener("change", () => theme() === "glass" && changed());
+// Where the last tap was, for the glass controls' dialogs to grow out of (styles/themes.css).
 addEventListener(
   "pointerdown",
   (e) => {
-    if (theme() !== "glass") return;
+    if (document.documentElement.dataset.controls !== "glass") return;
     document.documentElement.style.setProperty("--tap-x", `${e.clientX}px`);
     document.documentElement.style.setProperty("--tap-y", `${e.clientY}px`);
   },
@@ -291,6 +412,7 @@ export const onThemeChange = (l: () => void) => {
 export const useScheme = () => useSyncExternalStore(onThemeChange, scheme);
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
+export const useAccentShown = () => useSyncExternalStore(onThemeChange, accentShown);
 export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLook);
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
 export const useGlass = () => useSyncExternalStore(onThemeChange, glass);

@@ -8,8 +8,7 @@ import { appIcon } from "./desktop";
 import { nearestPreset } from "./domain/accent";
 import type { AppIcon, IconBase } from "./mobile";
 import { NextTodo } from "./native";
-import { accent } from "./prefs";
-import { onThemeChange } from "./theme";
+import { accentShown, onThemeChange } from "./theme";
 
 const KEY = "nexttodo.app-icon";
 /** How long the accent stays before the icon follows it on iOS: a colour of the user's own being dragged
@@ -41,7 +40,7 @@ export function followAccent() {
   let active = app !== "ios";
   const update = () => {
     const base = following();
-    if (active && base) void changeIcon(`${nearestPreset(accent())}-${base}`);
+    if (active && base) void changeIcon(`${nearestPreset(accentShown())}-${base}`);
   };
   if (app !== "ios") {
     update();

@@ -37,6 +37,29 @@ test("a package read failing once the server is reached again, started before, i
   expect(watchers.size).toBe(0);
 });
 
+/** A zip of `files` stored as they are, as the server packs them. */
+function zip(files: Record<string, string>) {
+  const parts = Object.entries(files).flatMap(([name, text]) => {
+    const [path, data] = [new TextEncoder().encode(name), new TextEncoder().encode(text)];
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint32(18, data.length, true);
+    header.setUint16(26, path.length, true);
+    return [new Uint8Array(header.buffer), path, data];
+  });
+  return new Blob(parts);
+}
+
+test("a file read from a package holds that file alone, for a frame it is posted to to see no other", async () => {
+  const { session, requests } = offline();
+  let font: Uint8Array | undefined;
+  readPackage(session, "019a4b2c-0000-7000-8000-000000000093", "font.woff2", (bytes) => (font = bytes));
+  requests[0].resolve(zip({ "plugin.json": "{}", "font.woff2": "wOF2 font", "private.jpg": "a picture of their own" }));
+  await settled();
+  expect(new TextDecoder().decode(font)).toBe("wOF2 font");
+  expect(font!.buffer.byteLength).toBe(9);
+});
+
 test("a package read given up on is not tried again", async () => {
   const { session, requests, online } = offline();
   const stop = readPackage(session, "019a4b2c-0000-7000-8000-000000000092", "sound.wav", () => {});

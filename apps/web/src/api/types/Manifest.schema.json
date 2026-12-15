@@ -265,6 +265,14 @@
       },
       "additionalProperties": false
     },
+    "Cards": {
+      "description": "The groups of a list: cards inside the page's edges, or edge to edge.",
+      "type": "string",
+      "enum": [
+        "inset",
+        "flush"
+      ]
+    },
     "Category": {
       "description": "What a plugin is for, as the community list sorts them.",
       "type": "string",
@@ -285,6 +293,31 @@
       "enum": [
         "phone",
         "computer"
+      ]
+    },
+    "Edge": {
+      "description": "What is round a card: nothing, a fine line, or a line and a soft shadow.",
+      "type": "string",
+      "enum": [
+        "none",
+        "line",
+        "shadow"
+      ]
+    },
+    "FontStyle": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "italic"
+      ]
+    },
+    "Icons": {
+      "description": "How heavy the icons' lines are.",
+      "type": "string",
+      "enum": [
+        "light",
+        "regular",
+        "bold"
       ]
     },
     "Localized": {
@@ -411,7 +444,7 @@
       "format": "PlaceId"
     },
     "PluginTheme": {
-      "description": "A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.",
+      "description": "A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.",
       "type": "object",
       "properties": {
         "base": {
@@ -423,8 +456,26 @@
             "type": "string"
           }
         },
+        "fonts": {
+          "description": "Fonts in the package, which `font` and `title-font` name. Since 1.2.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ThemeFont"
+          }
+        },
         "id": {
           "$ref": "#/$defs/PlaceId"
+        },
+        "images": {
+          "description": "The pictures behind the page, in light and in dark: PNG, JPEG or WebP in the package. Since 1.2.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeImages"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "light": {
           "type": "object",
@@ -445,6 +496,17 @@
               "type": "null"
             }
           ]
+        },
+        "style": {
+          "description": "Its look, light and dark alike: the base's where not given. Since 1.2.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ThemeStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -460,6 +522,48 @@
       "type": "string",
       "format": "PluginVersion"
     },
+    "Radius": {
+      "description": "How round the corners are, in pixels: of the cards up to 28, of the controls up to 20, which is round at\nthe ends, and of the dialogs up to 32.",
+      "type": "object",
+      "properties": {
+        "card": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "control": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "dialog": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Separators": {
+      "description": "Where the lines between rows start: under the text, or at the card's edge.",
+      "type": "string",
+      "enum": [
+        "inset",
+        "full"
+      ]
+    },
     "Site": {
       "type": "string",
       "format": "Site"
@@ -473,6 +577,161 @@
         "paper",
         "glass"
       ]
+    },
+    "ThemeFont": {
+      "description": "A font in the package: WOFF2, 4 MB at most, under the name `family`, of weight 100 to 900 in hundreds,\n400 if not given.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "file": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FontStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "file"
+      ]
+    },
+    "ThemeImages": {
+      "type": "object",
+      "properties": {
+        "dark": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "light": {
+          "$ref": "#/$defs/PackagePath"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ]
+    },
+    "ThemeStyle": {
+      "description": "A theme's choices of the look, each the base's where not given.",
+      "type": "object",
+      "properties": {
+        "cards": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Cards"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "controls": {
+          "description": "Whose checkboxes, switches, markers of what is picked and motion, of NextTodo's own themes.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Theme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Edge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icons": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icons"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "radius": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Radius"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "separators": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Separators"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TitleStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "TitleStyle": {
+      "description": "The large titles: their weight, 400 to 900 in hundreds, and their tracking, -4 to 12 hundredths of their size.",
+      "type": "object",
+      "properties": {
+        "tracking": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "weight": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

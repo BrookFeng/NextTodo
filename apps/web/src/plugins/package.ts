@@ -6,7 +6,7 @@ import type { FileId } from "../api/types/FileId";
 import type { Session } from "../session";
 import type { Files } from "../sync/files";
 
-/** The files in `zip`, by their paths. */
+/** The files in `zip`, by their paths, each on its own: one handed to a frame takes nothing else along. */
 function unpack(zip: Uint8Array<ArrayBuffer>): Map<string, Uint8Array<ArrayBuffer>> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
   const names = new TextDecoder();
@@ -16,7 +16,7 @@ function unpack(zip: Uint8Array<ArrayBuffer>): Map<string, Uint8Array<ArrayBuffe
     const size = view.getUint32(at + 18, true);
     const nameLength = view.getUint16(at + 26, true);
     const start = at + 30 + nameLength + view.getUint16(at + 28, true);
-    out.set(names.decode(zip.subarray(at + 30, at + 30 + nameLength)), zip.subarray(start, start + size));
+    out.set(names.decode(zip.subarray(at + 30, at + 30 + nameLength)), zip.slice(start, start + size));
     at = start + size;
   }
   return out;

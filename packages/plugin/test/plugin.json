@@ -11,6 +11,7 @@
   "pages": [{ "id": "all", "title": { "zh": "接口测试", "en": "API test" }, "icon": "icon.svg", "file": "page.html" }],
   "background": "page.html",
   "badges": { "filter": true, "sort": { "zh": "按测试", "en": "By test" } },
+  "themes": [{ "id": "paper", "name": { "zh": "测试纸", "en": "Test paper" }, "base": "default", "light": {}, "dark": {}, "images": { "light": "paper.png", "dark": "paper.png" }, "sound": "done.wav" }],
   "agent": {
     "about": { "zh": "测试动作", "en": "Tries actions" },
     "actions": [

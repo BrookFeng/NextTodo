@@ -1757,6 +1757,14 @@
       },
       "additionalProperties": false
     },
+    "Cards": {
+      "description": "The groups of a list: cards inside the page's edges, or edge to edge.",
+      "type": "string",
+      "enum": [
+        "inset",
+        "flush"
+      ]
+    },
     "Category": {
       "description": "What a plugin is for, as the community list sorts them.",
       "type": "string",
@@ -1908,6 +1916,15 @@
         "days"
       ]
     },
+    "Edge": {
+      "description": "What is round a card: nothing, a fine line, or a line and a soft shadow.",
+      "type": "string",
+      "enum": [
+        "none",
+        "line",
+        "shadow"
+      ]
+    },
     "Enabled": {
       "description": "Where a plugin is turned on: all devices, all phones, all computers, none; or those listed\n(docs/design/plugins.md#启用和设备).",
       "anyOf": [
@@ -2042,6 +2059,22 @@
     "FolderId": {
       "type": "string",
       "format": "uuid"
+    },
+    "FontStyle": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "italic"
+      ]
+    },
+    "Icons": {
+      "description": "How heavy the icons' lines are.",
+      "type": "string",
+      "enum": [
+        "light",
+        "regular",
+        "bold"
+      ]
     },
     "JobKind": {
       "oneOf": [
@@ -2389,7 +2422,7 @@
       "format": "PluginId"
     },
     "PluginTheme": {
-      "description": "A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.",
+      "description": "A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.",
       "type": "object",
       "properties": {
         "base": {
@@ -2401,8 +2434,19 @@
             "type": "string"
           }
         },
+        "fonts": {
+          "description": "Fonts in the package, which `font` and `title-font` name. Since 1.2.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ThemeFont"
+          }
+        },
         "id": {
           "$ref": "#/$defs/PlaceId"
+        },
+        "images": {
+          "description": "The pictures behind the page, in light and in dark: PNG, JPEG or WebP in the package. Since 1.2.",
+          "$ref": "#/$defs/ThemeImages"
         },
         "light": {
           "type": "object",
@@ -2416,6 +2460,10 @@
         "sound": {
           "description": "What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.",
           "$ref": "#/$defs/PackagePath"
+        },
+        "style": {
+          "description": "Its look, light and dark alike: the base's where not given. Since 1.2.",
+          "$ref": "#/$defs/ThemeStyle"
         }
       },
       "additionalProperties": false,
@@ -2455,6 +2503,31 @@
     "PromptText": {
       "type": "string",
       "format": "PromptText"
+    },
+    "Radius": {
+      "description": "How round the corners are, in pixels: of the cards up to 28, of the controls up to 20, which is round at\nthe ends, and of the dialogs up to 32.",
+      "type": "object",
+      "properties": {
+        "card": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "control": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "dialog": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "Region": {
       "description": "Where calendars mark the days off (docs/design/repeat.md#其他地区): mainland China, by the State\nCouncil's notices, or one of the regions in `regions.json`, by its code.",
@@ -2745,6 +2818,14 @@
         "view"
       ]
     },
+    "Separators": {
+      "description": "Where the lines between rows start: under the text, or at the card's edge.",
+      "type": "string",
+      "enum": [
+        "inset",
+        "full"
+      ]
+    },
     "Show": {
       "description": "Where in the app the tasks of a plugin's folder may show (docs/design/plugins.md#插件的文件夹): the folder\ntree, search and filters; 接下来; the calendar; reminders.",
       "type": "string",
@@ -2825,6 +2906,77 @@
         "glass"
       ]
     },
+    "ThemeFont": {
+      "description": "A font in the package: WOFF2, 4 MB at most, under the name `family`, of weight 100 to 900 in hundreds,\n400 if not given.",
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "file": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "style": {
+          "$ref": "#/$defs/FontStyle"
+        },
+        "weight": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "family",
+        "file"
+      ]
+    },
+    "ThemeImages": {
+      "type": "object",
+      "properties": {
+        "dark": {
+          "$ref": "#/$defs/PackagePath"
+        },
+        "light": {
+          "$ref": "#/$defs/PackagePath"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "light",
+        "dark"
+      ]
+    },
+    "ThemeStyle": {
+      "description": "A theme's choices of the look, each the base's where not given.",
+      "type": "object",
+      "properties": {
+        "cards": {
+          "$ref": "#/$defs/Cards"
+        },
+        "controls": {
+          "description": "Whose checkboxes, switches, markers of what is picked and motion, of NextTodo's own themes.",
+          "$ref": "#/$defs/Theme"
+        },
+        "edge": {
+          "$ref": "#/$defs/Edge"
+        },
+        "icons": {
+          "$ref": "#/$defs/Icons"
+        },
+        "radius": {
+          "$ref": "#/$defs/Radius"
+        },
+        "separators": {
+          "$ref": "#/$defs/Separators"
+        },
+        "title": {
+          "$ref": "#/$defs/TitleStyle"
+        }
+      },
+      "additionalProperties": false
+    },
     "TidyPrompt": {
       "description": "A request for a tidying kept to be put in by its name.",
       "type": "object",
@@ -2860,6 +3012,25 @@
     "Title": {
       "type": "string",
       "format": "Title"
+    },
+    "TitleStyle": {
+      "description": "The large titles: their weight, 400 to 900 in hundreds, and their tracking, -4 to 12 hundredths of their size.",
+      "type": "object",
+      "properties": {
+        "tracking": {
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "weight": {
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "WeekStart": {
       "description": "The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is\nin repeats and dates written out, which start on Monday everywhere.",

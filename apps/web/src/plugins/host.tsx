@@ -50,6 +50,7 @@ import { useSession, useUndo, useView } from "../session";
 import { dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
 import { onThemeChange, useDark, useTheme } from "../theme";
+import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
 import { copyText } from "../ui/clipboard";
 import { SelectMenu } from "../ui/controls";
@@ -972,6 +973,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
     send({ nt: "look", look: look() });
+    if (themeFonts().length) send({ nt: "fonts", fonts: themeFonts() });
     setReady(true);
   });
   // The background, loaded, runs the plugin's actions for agents, one at a time. One that takes too long has the
@@ -1087,6 +1089,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const told = JSON.stringify(context);
   useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
   useEffect(() => onThemeChange(() => send({ nt: "look", look: look() })), []);
+  useEffect(() => onThemeFonts(() => send({ nt: "fonts", fonts: themeFonts() })), []);
   const reading = may("read");
   // What changed, told of: not with a scope, as what was then within it can't be told apart from what is now; it reads
   // what it may now on `data` instead (docs/design/plugins.md#权限).

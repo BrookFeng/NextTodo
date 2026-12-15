@@ -3,7 +3,7 @@
 // (vite.config.ts, `?script`), so it imports types only.
 
 import type { Events, Nt } from "./api";
-import type { Call, FromFrame, Look, Start, ToFrame } from "./protocol";
+import type { Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 const send = (m: FromFrame) => parent.postMessage(m, "*");
@@ -14,6 +14,14 @@ function look({ dark, variables }: Look) {
   for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
 }
 look(start.look);
+
+/** The theme's fonts added here, taken off for those of the next. */
+let faces: FontFace[] = [];
+function fonts(files: ThemeFontFile[]) {
+  for (const f of faces) document.fonts.delete(f);
+  faces = files.map((f) => new FontFace(f.family, f.bytes, { weight: f.weight, style: f.style }));
+  for (const f of faces) document.fonts.add(f);
+}
 
 const waiting = new Map<number, { resolve(value: unknown): void; reject(e: Error): void }>();
 let calls = 0;
@@ -52,6 +60,7 @@ addEventListener("message", (e) => {
     return;
   }
   if (m.nt === "look") return look(m.look);
+  if (m.nt === "fonts") return fonts(m.fonts);
   if (m.nt === "run") return void run(m.id, m.action, m.args);
   if (m.nt === "back") {
     const level = levels.pop();

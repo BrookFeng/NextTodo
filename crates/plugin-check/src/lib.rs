@@ -174,9 +174,11 @@ const DESCRIPTION_EN: usize = 120;
 
 /// The biggest a theme's sound is to be (docs/design/plugins.md#插件包).
 const SOUND_SIZE: usize = 200 * 1024;
+/// The biggest a theme's font or picture is to be (docs/design/plugins.md#主题变量和组件).
+const THEME_FILE_SIZE: usize = 4 * 1024 * 1024;
 
 /// The icons of package `u` that are not SVG, its screenshots not PNG or JPEG, as they are shown; and its themes'
-/// sounds not MP3 or WAV, or too big.
+/// sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
 fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
@@ -209,6 +211,21 @@ fn media(u: &Unpacked) -> Vec<String> {
             said.push(tr!("完成音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
         } else if bytes(p).len() > SOUND_SIZE {
             said.push(tr!("完成音效 {{file}} 不应超过 200 KB", file = p.as_str()));
+        }
+    }
+    let webp = |b: &[u8]| b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP");
+    for p in m.themes.iter().flat_map(|t| t.images.iter().flat_map(|i| [&i.light, &i.dark])).collect::<BTreeSet<_>>() {
+        if !picture(bytes(p)) && !webp(bytes(p)) {
+            said.push(tr!("背景图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));
+        } else if bytes(p).len() > THEME_FILE_SIZE {
+            said.push(tr!("背景图 {{file}} 不应超过 4 MB", file = p.as_str()));
+        }
+    }
+    for p in m.themes.iter().flat_map(|t| t.fonts.iter().map(|f| &f.file)).collect::<BTreeSet<_>>() {
+        if !bytes(p).starts_with(b"wOF2") {
+            said.push(tr!("字体 {{file}} 应为 WOFF2 文件", file = p.as_str()));
+        } else if bytes(p).len() > THEME_FILE_SIZE {
+            said.push(tr!("字体 {{file}} 不应超过 4 MB", file = p.as_str()));
         }
     }
     said

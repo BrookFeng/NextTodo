@@ -76,6 +76,7 @@ export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
   | { nt: "reply"; id: number; error: { code: ErrorCode; message: string } }
   | { nt: "look"; look: Look }
+  | { nt: "fonts"; fonts: ThemeFontFile[] }
   /** Go back from the latest level. */
   | { nt: "back" }
   /** Run an action for an agent, in the background (docs/design/plugins.md#agent-和插件): checked against its
@@ -88,6 +89,15 @@ export type ToFrame =
 export interface Look {
   dark: boolean;
   variables: Record<string, string>;
+}
+
+/** A font of the plugin's theme NextTodo is in (docs/design/plugins.md#主题变量和组件), for the frame to have the
+ * families `--nt-font` names: sent once read, not in what the frame starts with. */
+export interface ThemeFontFile {
+  family: string;
+  weight: string;
+  style: string;
+  bytes: Uint8Array<ArrayBuffer>;
 }
 
 /** What a frame starts with, in the `data-nt` attribute of the script that makes `nt`. */

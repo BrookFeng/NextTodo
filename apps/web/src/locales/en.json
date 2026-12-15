@@ -400,6 +400,7 @@
   "主题": "Theme",
   "主题“{{name}}”": "Theme “{{name}}”",
   "主题色": "Accent color",
+  "主题色由当前主题决定": "The accent comes with the theme",
   "主题音效": "Theme sound",
   "之后不再自动更新到 {{version}}。": " It won't update to {{version}} by itself again.",
   "之后用新用户名登录，已登录的设备不受影响。": "Sign in with the new username from now on; devices already signed in stay so.",

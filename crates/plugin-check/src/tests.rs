@@ -231,6 +231,36 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
 }
 
 #[test]
+fn a_themes_pictures_and_fonts_are_in_the_package_of_4_mb_at_most() {
+    let themed = |api: &str| {
+        POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
+            r#""screenshots":["shot.png"],"#,
+            r#""screenshots":["shot.png"],"themes":[{"id":"wood","name":{"zh":"木纹","en":"Wood"},"base":"paper","light":{"font":"Wood"},"dark":{"font":"Wood"},"images":{"light":"day.webp","dark":"night.jpg"},"fonts":[{"family":"Wood","file":"wood.woff2"}]}],"#,
+        )
+    };
+    let with = |manifest: &str, files: [(&str, &[u8]); 3]| {
+        let mut all =
+            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        all.extend(files);
+        zipped(&all)
+    };
+    let big = |head: &[u8]| [head, &vec![0; 4 * 1024 * 1024 + 1 - head.len()]].concat();
+    let fine: [(&str, &[u8]); 3] = [("day.webp", b"RIFF\0\0\0\0WEBP"), ("night.jpg", b"\xFF\xD8\xFF"), ("wood.woff2", b"wOF2")];
+    assert!(check(&with(&themed("1.2"), fine)).unwrap().1.is_empty());
+    assert_eq!(
+        check(&with(&themed("1.2"), [("day.webp", b"GIF89a"), ("night.jpg", b"\xFF\xD8\xFF"), ("wood.woff2", b"wOFF")])).unwrap().1,
+        ["背景图 day.webp 应为 PNG、JPEG 或 WebP 文件", "字体 wood.woff2 应为 WOFF2 文件"]
+    );
+    let (night, wood) = (big(b"\xFF\xD8\xFF"), big(b"wOF2"));
+    assert_eq!(
+        check(&with(&themed("1.2"), [fine[0], ("night.jpg", &night), ("wood.woff2", &wood)])).unwrap().1,
+        ["背景图 night.jpg 不应超过 4 MB", "字体 wood.woff2 不应超过 4 MB"]
+    );
+    assert!(repack(&with(&themed("1.2"), [fine[0], fine[1], ("other.woff2", b"wOF2")])).unwrap_err().contains("wood.woff2"));
+    assert!(repack(&with(&themed("1.1"), fine)).unwrap_err().contains("1.2"));
+}
+
+#[test]
 fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_languages() {
     let badged = |api: &str, badges: &str| {
         let manifest = POMODORO

@@ -68,10 +68,15 @@ function pages(m) {
   ];
 }
 
-/** The other files plugin.json `m` names: its icons and screenshots.
+/** The other files plugin.json `m` names: its icons, its screenshots, and its themes' pictures, fonts and sounds.
  * @param {Manifest} m */
 function named(m) {
-  return [m.icon, ...(m.screenshots ?? []), ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.icon)];
+  return [
+    m.icon,
+    ...(m.screenshots ?? []),
+    ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.icon),
+    ...(m.themes ?? []).flatMap((t) => [...(t.images ? [t.images.light, t.images.dark] : []), ...(t.fonts ?? []).map((f) => f.file), ...(t.sound ? [t.sound] : [])]),
+  ];
 }
 
 /** Puts a page's scripts and styles in it, as each page of a plugin is one file (docs/design/plugins.md#插件包).

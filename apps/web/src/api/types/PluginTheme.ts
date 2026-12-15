@@ -3,11 +3,26 @@ import type { Localized } from "./Localized.js";
 import type { PackagePath } from "./PackagePath.js";
 import type { PlaceId } from "./PlaceId.js";
 import type { Theme } from "./Theme.js";
+import type { ThemeFont } from "./ThemeFont.js";
+import type { ThemeImages } from "./ThemeImages.js";
+import type { ThemeStyle } from "./ThemeStyle.js";
 
 /**
- * A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.
+ * A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.
  */
 export type PluginTheme = { id: PlaceId, name: Localized, base: Theme, light: { [key in string]: string }, dark: { [key in string]: string }, 
+/**
+ * The pictures behind the page, in light and in dark: PNG, JPEG or WebP in the package. Since 1.2.
+ */
+images?: ThemeImages, 
+/**
+ * Its look, light and dark alike: the base's where not given. Since 1.2.
+ */
+style?: ThemeStyle, 
+/**
+ * Fonts in the package, which `font` and `title-font` name. Since 1.2.
+ */
+fonts?: Array<ThemeFont>, 
 /**
  * What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.
  */
