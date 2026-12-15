@@ -192,6 +192,10 @@
    leaves them as far off as the font's ascent and descent differ, in Roboto half a pixel low. Not in the narrowest
    panel, whose days line up by the baseline, which this moves. */
 @supports (text-box: trim-both cap alphabetic) {
+  /* The same for the figures in the circles and tiles of the day and date pickers; the lunar day as far under the
+     figures as before. */
+  :is(.cal-days time, .days button span) { text-box: trim-both cap alphabetic; }
+  .cal-days small:not(:empty) { margin-top: 3px; }
   .cal-grid [aria-current="date"] .cal-num, .cal-page.titles:not(.fill) .cal-titled.today .cal-num { display: block; text-align: center; text-box: trim-both cap alphabetic; }
   .cal-grid [aria-current="date"] .cal-num { padding-block: calc((22px * var(--text-scale) - 1cap) / 2); }
   .cal-page.titles:not(.fill) .cal-titled.today .cal-num { padding-block: calc((18px * var(--text-scale) - 1cap) / 2); }

@@ -663,7 +663,7 @@ export function Calendar({
                   onKeyDown={(e) => move(e, d)}
                 >
                   <span>
-                    {d.getDate()}
+                    <time dateTime={iso}>{d.getDate()}</time>
                     <DayNote date={iso} shown={noted} />
                   </span>
                 </button>
@@ -947,7 +947,7 @@ function Days(p: { label: string; lunar?: boolean; texts: string[]; name(text: s
             disabled={on && p.value.length === 1}
             onClick={() => p.onChange(on ? p.value.filter((d) => d !== i + 1) : [...p.value, i + 1].sort((a, b) => a - b))}
           >
-            {text}
+            <span>{text}</span>
           </button>
         );
       })}
