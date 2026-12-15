@@ -89,13 +89,19 @@ export function startOwn(): Hex {
   return hex;
 }
 
-/** The pictures of the plugin's theme this page is in, light and dark, once read (plugins/theme.ts). */
-let themePictures: { light: string; dark: string } | undefined;
-export function setThemePictures(urls: { light: string; dark: string } | undefined) {
-  if (themePictures) for (const url of new Set([themePictures.light, themePictures.dark])) URL.revokeObjectURL(url);
-  themePictures = urls;
+/** A picture read, and its address. */
+type Read = { blob: Blob; url: string };
+/** The pictures of the plugin's theme this page is in, light and dark, once read (plugins/theme.ts): none of one
+ * missing from its package. */
+let themePictures: { light?: Read; dark?: Read } | undefined;
+const readPictures = () => [themePictures?.light, themePictures?.dark].filter((p) => p !== undefined);
+export function setThemePictures(pictures: { light?: Read; dark?: Read } | undefined) {
+  for (const p of new Set(readPictures())) URL.revokeObjectURL(p.url);
+  themePictures = pictures;
   changed();
 }
+/** The picture of the plugin's theme at `url`; none for any other, the user's own say, theirs alone. */
+export const themePicture = (url: string) => readPictures().find((p) => p.url === url)?.blob;
 
 /** The picture behind the glass, as picked then, once read. */
 type Picture = { picked?: number; url?: string };
@@ -133,7 +139,7 @@ function background(look: PluginLook, night: boolean, read: boolean): string | u
   const values = look[night ? "dark" : "light"];
   const surface = values.surface ?? "var(--surface)";
   if (values["background-1"]) return `${corners([1, 2, 3, 4].map((n) => values[`background-${n}`]!))}, ${surface}`;
-  if (look.images) return veiled(read ? themePictures?.[night ? "dark" : "light"] : undefined, night, surface);
+  if (look.images) return veiled(read ? themePictures?.[night ? "dark" : "light"]?.url : undefined, night, surface);
 }
 
 /** The accent a page is in, light or `night`: plugin's theme `look`'s own, if it has one, in place of the one
@@ -208,10 +214,13 @@ const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "
 /** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
 let showing: Scheme | undefined;
 
-/** Whether the cards are frosted, as the bars and the dialogs are: not on Android and HarmonyOS over a gradient,
- * where their blur hardly shows, and frosting each card as the list scrolls took half its frames (docs/ui/themes.md#玻璃);
- * over a plugin's theme's picture in its place, as over one picked. */
-const frostedCards = (g: Glass) => kindHere(g) !== "gradient" || !!pluginLook()?.images || !/Android|HarmonyOS|OpenHarmony/.test(navigator.userAgent);
+/** Whether the cards are frosted, as the bars and the dialogs are: not where the system asks for less transparency;
+ * not on Android and HarmonyOS over a gradient, where their blur hardly shows, and frosting each card as the list
+ * scrolls took half its frames (docs/ui/themes.md#玻璃); over a plugin's theme's picture in its place, as over one
+ * picked. */
+const frostedCards = (g: Glass) =>
+  !lessTransparent.matches && (kindHere(g) !== "gradient" || !!pluginLook()?.images || !/Android|HarmonyOS|OpenHarmony/.test(navigator.userAgent));
+
 
 /** How much the glass blurs, the cards' too, and how opaque the cards are. */
 function glassLook(g: Glass) {

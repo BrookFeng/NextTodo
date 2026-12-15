@@ -79,9 +79,13 @@ export function KeptPluginTheme() {
   useEffect(() => {
     if (!file || !light || !dark) return;
     const stop = readAll(session, file, [light, dark], ([l, d]) => {
-      const url = (bytes: Uint8Array<ArrayBuffer> | undefined) => (bytes ? URL.createObjectURL(new Blob([bytes])) : "");
-      const shown = url(l);
-      setThemePictures({ light: shown, dark: light === dark ? shown : url(d) });
+      const picture = (bytes: Uint8Array<ArrayBuffer> | undefined) => {
+        if (!bytes) return;
+        const blob = new Blob([bytes]);
+        return { blob, url: URL.createObjectURL(blob) };
+      };
+      const shown = picture(l);
+      setThemePictures({ light: shown, dark: light === dark ? shown : picture(d) });
     });
     return () => {
       stop();

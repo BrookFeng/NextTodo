@@ -6,9 +6,9 @@ import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utiliti
 import type { Status } from "../domain/board";
 import { hexOfArgb, roles } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
-import { controls, isDark, theme } from "../theme";
+import { controls, isDark, theme, themePicture } from "../theme";
 import type { Place } from "./api";
-import type { Look } from "./protocol";
+import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
 
 /** Lengths, the same in every theme. */
@@ -70,6 +70,11 @@ const PARTS: Part[] = [
   ]),
 ];
 
+/** Whether a frame in `place` fills a place of its own, its page scrolled inside it: NextTodo paints what is behind
+ * it under its page, for its cards to frost (`backdrop`). Not one as tall as what it shows, which moves as NextTodo's
+ * page scrolls, faster than it could follow; nor one in the background, unseen. */
+export const paintedBehind = (place: Place) => place === "page" || place === "view";
+
 /** How NextTodo looks now, for frames to look the same: one in `place`, in `panel` when it is one. */
 export function look(place: Place, panel?: Element): Look {
   const css = getComputedStyle(document.documentElement);
@@ -106,6 +111,8 @@ export function look(place: Place, panel?: Element): Look {
     // In ems, for titles of any size.
     "--nt-title-tracking": title.letterSpacing === "normal" ? "normal" : `${Number((parseFloat(title.letterSpacing) / parseFloat(title.fontSize)).toFixed(4))}em`,
     "--nt-icon-stroke": read("svg.lucide[stroke-width='1.8']").strokeWidth,
+    // Unprefixed in WebKit from Safari 18 on.
+    "--nt-card-backdrop": (paintedBehind(place) && paintable() && (card.getPropertyValue("backdrop-filter") || card.getPropertyValue("-webkit-backdrop-filter"))) || "none",
   });
   const parts = PARTS.map(([rule, selector, properties]) => {
     const style = read(selector);
@@ -116,10 +123,51 @@ export function look(place: Place, panel?: Element): Look {
   samples.remove();
   let room = "";
   if (place === "panel" && panel) {
-    // Its sides as far from the edges as cards are; cards edge to edge, out to the panel's.
-    const x = getComputedStyle(panel).getPropertyValue("--panel-x").trim();
-    room = x;
+    // Its sides as far from the edges as cards are, cards edge to edge out to the panel's; above and below, room
+    // for their edges and shadows.
+    const own = getComputedStyle(panel);
+    const x = own.getPropertyValue("--panel-x").trim();
+    room = `${own.getPropertyValue("--panel-y").trim()} ${x}`;
     variables["--nt-card-margin"] = parseFloat(variables["--nt-card-margin"]) ? "0px" : `-${x}`;
   }
   return { dark, theme: theme(), controls: controls(), variables, parts: parts.join("\n"), room };
+}
+
+/** What of the window's background a frame can paint under its page, and the pictures in it by their address: none
+ * while the cards aren't frosted, nothing is drawn behind them, the desktop showing through, or a picture in it is not
+ * the plugin's theme's (the user's own, theirs alone). */
+function paintable(): { css: CSSStyleDeclaration; pictures: Record<string, Blob> } | null {
+  const frosted = getComputedStyle(document.documentElement).getPropertyValue("--card-glass").trim();
+  const css = getComputedStyle(document.body);
+  if (!frosted || frosted === "none" || (css.backgroundImage === "none" && css.backgroundColor === "rgba(0, 0, 0, 0)")) return null;
+  const pictures: Record<string, Blob> = {};
+  for (const [, url] of css.backgroundImage.matchAll(/url\("?([^")]*)"?\)/g)) {
+    const blob = themePicture(url);
+    if (!blob) return null;
+    pictures[url] = blob;
+  }
+  return { css, pictures };
+}
+
+/** What is behind `frame` in the window, painted under its page for its cards to frost as NextTodo's do
+ * (docs/design/plugins.md#主题变量和组件): the window's background as drawn, and where the frame is in it. */
+export function backdrop(frame: Element): Backdrop | null {
+  const painted = paintable();
+  if (!painted) return null;
+  const { css, pictures } = painted;
+  const root = document.documentElement;
+  // Across from a phone's screen as it slides in or out: where it comes to rest.
+  const [page, at, across] = [root.getBoundingClientRect(), frame.getBoundingClientRect(), (frame.closest(".screen") ?? root).getBoundingClientRect()];
+  return {
+    image: css.backgroundImage,
+    color: css.backgroundColor,
+    size: css.backgroundSize,
+    position: css.backgroundPosition,
+    repeat: css.backgroundRepeat,
+    x: at.left - across.left,
+    y: at.top - page.top,
+    width: page.width,
+    height: page.height,
+    pictures,
+  };
 }

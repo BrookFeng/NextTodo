@@ -77,6 +77,7 @@ export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
   | { nt: "reply"; id: number; error: { code: ErrorCode; message: string } }
   | { nt: "look"; look: Look }
+  | { nt: "backdrop"; backdrop: Backdrop | null }
   | { nt: "fonts"; fonts: ThemeFontFile[] }
   /** Go back from the latest level. */
   | { nt: "back" }
@@ -87,7 +88,7 @@ export type ToFrame =
 
 /** How NextTodo looks now, for the frame to look the same (look.ts): dark or light, the theme and whose controls,
  * the public theme variables' values, and the rules of the components' parts, for them alone; and the room the page
- * keeps clear on either side of what it shows, a panel's, or none. */
+ * keeps clear around what it shows, a panel's (`padding`'s value), or none. */
 export interface Look {
   dark: boolean;
   theme: Theme;
@@ -95,6 +96,22 @@ export interface Look {
   variables: Record<string, string>;
   parts: string;
   room: string;
+}
+
+/** What is behind a frame in NextTodo's window, for its page to paint under itself (look.ts): the window's
+ * `background-*` values as drawn, its size, where the frame is in it, and the pictures it shows by their URL in
+ * `image`. */
+export interface Backdrop {
+  image: string;
+  color: string;
+  size: string;
+  position: string;
+  repeat: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  pictures: Record<string, Blob>;
 }
 
 /** A font of the plugin's theme NextTodo is in (docs/design/plugins.md#主题变量和组件), for the frame to have the

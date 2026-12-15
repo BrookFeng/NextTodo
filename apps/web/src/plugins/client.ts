@@ -3,7 +3,7 @@
 // (vite.config.ts, `?script`), so it imports types only.
 
 import type { Events, Nt } from "./api";
-import type { Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
+import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 const send = (m: FromFrame) => parent.postMessage(m, "*");
@@ -11,11 +11,35 @@ const send = (m: FromFrame) => parent.postMessage(m, "*");
 function look({ dark, theme, controls, variables, room }: Look) {
   const root = document.documentElement;
   root.style.colorScheme = dark ? "dark" : "light";
-  if (room) root.style.paddingInline = room;
+  if (room) {
+    root.style.padding = room;
+    // Shadows reaching further down than the room below fade out over it rather than end on a line; at the page's end,
+    // not the frame's, what stays at the frame's foot as the page scrolls staying as it is.
+    const fading = `linear-gradient(#000 calc(100% - ${root.style.paddingBottom}), transparent)`;
+    root.style.setProperty("-webkit-mask-image", fading);
+    root.style.setProperty("mask-image", fading);
+  }
   Object.assign(root.dataset, { ntTheme: theme, ntControls: controls, ntScheme: dark ? "dark" : "light" });
   for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
 }
 look(start.look);
+
+/** Under the page, what is behind the frame in NextTodo's window, for the cards to frost; its pictures, by their URL
+ * there, as this frame reads them. */
+let behind: HTMLStyleElement | undefined;
+let pictures = new Map<string, string>();
+function backdrop(b: Backdrop | null) {
+  const own = new Map(Object.entries(b?.pictures ?? {}).map(([url, blob]) => [url, pictures.get(url) ?? URL.createObjectURL(blob)]));
+  for (const [url, mine] of pictures) if (!own.has(url)) URL.revokeObjectURL(mine);
+  pictures = own;
+  behind ??= document.head.appendChild(document.createElement("style"));
+  if (!b) return void (behind.textContent = "");
+  let image = b.image;
+  for (const [url, mine] of own) image = image.replaceAll(url, mine);
+  behind.textContent = `:root::before { content: ""; position: fixed; z-index: -1; pointer-events: none;
+    left: ${-b.x}px; top: ${-b.y}px; width: ${b.width}px; height: ${b.height}px; background-color: ${b.color};
+    background-image: ${image}; background-size: ${b.size}; background-position: ${b.position}; background-repeat: ${b.repeat}; }`;
+}
 
 /** The theme's fonts added here, taken off for those of the next. */
 let faces: FontFace[] = [];
@@ -63,6 +87,7 @@ addEventListener("message", (e) => {
   }
   if (m.nt === "look") return look(m.look);
   if (m.nt === "fonts") return fonts(m.fonts);
+  if (m.nt === "backdrop") return backdrop(m.backdrop);
   if (m.nt === "run") return void run(m.id, m.action, m.args);
   if (m.nt === "back") {
     const level = levels.pop();
@@ -191,6 +216,8 @@ addEventListener("error", (e) => send({ nt: "error", message: String(e.message) 
 addEventListener("unhandledrejection", (e) => send({ nt: "error", message: String(e.reason instanceof Error ? e.reason.message : e.reason) }));
 
 addEventListener("load", () => {
-  new ResizeObserver(() => send({ nt: "height", px: Math.ceil(document.documentElement.getBoundingClientRect().height) })).observe(document.documentElement);
+  // Nothing shown, none of the room around it either.
+  const root = document.documentElement;
+  new ResizeObserver(([e]) => send({ nt: "height", px: e.contentRect.height ? Math.ceil(root.getBoundingClientRect().height) : 0 })).observe(root);
   send({ nt: "ready" });
 });

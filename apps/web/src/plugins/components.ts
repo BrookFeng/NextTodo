@@ -239,7 +239,7 @@ define(
   ["clickable", "chevron"],
   (h) =>
     `<div class="row" ${h.hasAttribute("clickable") ? 'role="button" tabindex="0"' : ""}><div class="main"><slot></slot><div class="sub"><slot name="sub"></slot></div></div><slot name="end"></slot>${h.hasAttribute("chevron") ? svg("chevron-right", 18) : ""}</div>`,
-  `:host { display: block; background-color: var(--nt-group); }
+  `:host { display: block; background-color: var(--nt-group); -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
    :host(:first-of-type) { border-top-left-radius: var(--nt-radius); border-top-right-radius: var(--nt-radius); }
    :host(:last-of-type) { border-bottom-left-radius: var(--nt-radius); border-bottom-right-radius: var(--nt-radius); }
    .row { position: relative; min-height: 52px; padding: 8px var(--nt-space); display: flex; align-items: center; gap: 12px; }
@@ -272,9 +272,10 @@ class NtCard extends HTMLElement {
       :host { display: block; margin-inline: var(--nt-card-margin); }
       ${COMMON}
       .label { overflow-wrap: anywhere; }
-      .card { overflow: hidden; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge); }
+      .card { overflow: hidden; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
+        -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       :host(:first-child) .apart { margin-top: 0; }
-      ::slotted(nt-row) { background-color: transparent; border-radius: 0; }
+      ::slotted(nt-row) { background-color: transparent; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
     </style><div class="label"></div><div class="card"><slot></slot></div><div class="note"><slot name="note"></slot></div>`;
     const note = this.#root.querySelector<HTMLElement>(".note")!;
     const slot = note.querySelector("slot")!;

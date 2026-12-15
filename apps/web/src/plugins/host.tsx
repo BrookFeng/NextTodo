@@ -66,7 +66,7 @@ import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
 import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, NotificationAction, Place } from "./api";
 import { srcdoc } from "./frame";
-import { look } from "./look";
+import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
@@ -961,6 +961,12 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   });
 
   const send = (m: ToFrame) => frame.current?.contentWindow?.postMessage(m, "*");
+  // What is behind the frame, for its cards to frost. Gone already as it is taken away, before what it listens to is
+  // let go.
+  const behind = useEffectEvent(() => {
+    const shown = frame.current;
+    if (shown && paintedBehind(at.place)) send({ nt: "backdrop", backdrop: backdrop(shown) });
+  });
   const back = (n = 1) => {
     for (let i = 0; i < n; i++) send({ nt: "back" });
   };
@@ -975,6 +981,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   const started = useEffectEvent(() => {
     send({ nt: "event", event: "context", value: now() });
     send({ nt: "look", look: looks() });
+    behind();
     if (themeFonts().length) send({ nt: "fonts", fonts: themeFonts() });
     setReady(true);
   });
@@ -1090,7 +1097,21 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
 
   const told = JSON.stringify(context);
   useEffect(() => send({ nt: "event", event: "context", value: JSON.parse(told) as Context }), [told]);
-  useEffect(() => onThemeChange(() => send({ nt: "look", look: looks() })), []);
+  useEffect(
+    () =>
+      onThemeChange(() => {
+        send({ nt: "look", look: looks() });
+        behind();
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (!paintedBehind(at.place)) return;
+    // Its size; and the window's and a computer's sidebar's, which move it without changing its size.
+    const moved = new ResizeObserver(() => behind());
+    for (const e of [frame.current!, document.documentElement, document.querySelector(".sidebar")]) if (e) moved.observe(e);
+    return () => moved.disconnect();
+  }, [at.place]);
   useEffect(() => onThemeFonts(() => send({ nt: "fonts", fonts: themeFonts() })), []);
   const reading = may("read");
   // What changed, told of: not with a scope, as what was then within it can't be told apart from what is now; it reads
@@ -1150,7 +1171,6 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         className="plugin-frame"
         // Unseen till its page comes, as blank it may be opaque: in its place meanwhile, for the page made for it.
         style={{ ...(fit && { height: tall }), ...(doc === null && { visibility: "hidden" }) }}
-        data-empty={(fit && tall === 0) || undefined}
         sandbox="allow-scripts"
         srcDoc={doc ?? undefined}
         title={said(m.name)}
