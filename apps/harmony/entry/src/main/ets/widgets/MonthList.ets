@@ -2,7 +2,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, isoDay, overdue } from './Due';
 import { scaleOf, signedIn, toneOf } from './Frame';
-import { AppKept, Card, DayLabel, Entry, listOf, writtenDays } from './Kept';
+import { AppKept, Card, DayLabel, Entry, listOf, PluginMark, writtenDays } from './Kept';
 import { Ticked } from './NextList';
 import { languageOf } from './Say';
 import { Bar, BlockTone, CardView, MonthDay, MonthPage, MonthTone } from './View';
@@ -78,6 +78,8 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   const marks = written?.marks ?? [];
   const markOf = (date: string): string | undefined =>
     marks.find((m) => (tagged.get(date) ?? []).some((e) => (e.tags ?? []).includes(m)));
+  // Unless a tag is, a plugin's mark (docs/design/plugins.md#运行).
+  const pluginMarkOf = (date: string): PluginMark | undefined => (list?.agenda?.plugin_marks ?? []).find((m) => m.date === date);
   // Those due, then those ended, each by the time they are due, those with one first, as the app's.
   const listedOn = (date: string): OnDay[] => [
     ...dueOn(l, date, today).map((e): OnDay => ({ entry: e, ended: false })),
@@ -124,6 +126,7 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
       const dotted = lines > 0 || !dots ? [] : states.map((_, k) => k).filter((k) => states[k] !== DONE).slice(0, 3)
         .sort((a, b) => Number(states[a] !== OVERDUE) - Number(states[b] !== OVERDUE));
       const mark = markOf(date);
+      const pluginMark = mark === undefined ? pluginMarkOf(date) : undefined;
       const label = labelOf(date);
       const holiday = label?.holiday;
       let bars: Bar[] = [];
@@ -142,7 +145,8 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
         const theirs = new Colors(look, kept.colors, dark, true);
         return {
           number: inMonth ? colors.text : colors.done,
-          text: !inMonth ? colors.done : mark !== undefined ? colors.tag(mark) : label?.note === true ? colors.primary : colors.secondary,
+          text: !inMonth ? colors.done : mark !== undefined ? colors.tag(mark) : pluginMark !== undefined ? colors.badge(pluginMark.color) :
+            label?.note === true ? colors.primary : colors.secondary,
           holiday: holiday === undefined ? undefined : colors.holiday(holiday === 'off', false, !inMonth),
           dots: dotted.map((k) => {
             const c = entries[k].entry.mine === false ? theirs : colors;
@@ -154,8 +158,8 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
         date: date,
         number: `${at.getDate()}`,
         inMonth: inMonth,
-        // A tag marked before the festival, the solar term or the lunar day, as the app has it.
-        text: mark ?? label?.text,
+        // A tag marked, or else a plugin's mark, before the festival, the solar term or the lunar day, as the app has it.
+        text: mark ?? pluginMark?.text ?? label?.text,
         holiday: holiday === undefined ? undefined :
           say.getStringSync(holiday === 'off' ? $r('app.string.day_off_mark').id : $r('app.string.workday_mark').id),
         bars: bars,

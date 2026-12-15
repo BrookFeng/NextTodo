@@ -4,12 +4,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nexttodo_core::board::{Board, Status};
+use nexttodo_core::board::{Board, Snapshot, Status};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
-    Attachment, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share, Tag, Task,
-    TaskId, UNLOCK_WITHIN_MS, WeekStart,
+    Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share,
+    Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::recap;
@@ -186,6 +186,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
     let by = b.due_by();
+    let badges = title_badges(&snap, &a.plugins);
     let mut tasks = b.next();
     // The root has the others in it, even those gone.
     let from = match a.folders.as_deref() {
@@ -233,6 +234,9 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
             if let Some(&s) = by.get(&t.id) {
                 v["due_by"] = text::due_by_view(s);
             }
+            if let Some(g) = badges.get(&t.id) {
+                v["badges"] = json!(g);
+            }
             v
         })
         .collect();
@@ -241,6 +245,18 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
         data["next_start"] = text::moment(date, time).into();
     }
     Ok(Output { text, data })
+}
+
+/// What `plugins` put right after each task's title, in their order, for the widgets to draw
+/// (docs/design/plugins.md#运行).
+fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Value>> {
+    let mut by: HashMap<TaskId, Vec<Value>> = HashMap::new();
+    for p in plugins {
+        for g in snap.plugin_badges.iter().filter(|g| g.plugin == *p && g.place == Some(BadgePlace::Title)) {
+            by.entry(g.task).or_default().push(json!({ "plugin": g.plugin, "text": g.text, "color": g.color }));
+        }
+    }
+    by
 }
 
 /// The tasks in `folders` and the folders inside them; none, which is all of them, when the folders are
@@ -283,6 +299,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     };
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let badges = title_badges(&snap, &a.plugins);
     let picked = picked(&b, a.folders.as_deref())?;
     let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags);
     let today = &b.now().today;
@@ -386,6 +403,9 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         if b.share(t.folder_id).is_some_and(|s| !s.edits(b.me())) {
             v["editable"] = false.into();
         }
+        if let Some(g) = badges.get(&t.id) {
+            v["badges"] = json!(g);
+        }
         v
     };
     let view = |t: &Task, later: bool| {
@@ -414,7 +434,18 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
             day
         })
         .collect();
-    Ok(Output { text, data: json!({ "overdue": overdue, "days": days, "marks": marks }) })
+    let mut data = json!({ "overdue": overdue, "days": days, "marks": marks });
+    if !a.plugins.is_empty() {
+        // Each day's of the first plugin that marks it.
+        let mut by_day = BTreeMap::new();
+        for p in a.plugins.iter().rev() {
+            for m in snap.plugin_marks.iter().filter(|m| m.plugin == *p && dates.contains(&m.day)) {
+                by_day.insert(&m.day, json!({ "date": m.day, "plugin": m.plugin, "text": m.text, "color": m.color }));
+            }
+        }
+        data["plugin_marks"] = by_day.into_values().collect();
+    }
+    Ok(Output { text, data })
 }
 
 /// The longest `recap` looks back over, from its first day to its last: a year's.

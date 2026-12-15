@@ -2,7 +2,7 @@ import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, midnight, overdue, shortLabel, startOf, today, upperFirst } from './Due';
-import { countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Completing, DueBy, Entry, hidden, Listed, listOf, Occurrence, occurrence, Task } from './Kept';
 import { languageOf } from './Say';
 import { CardView, RowTone, TaskRow } from './View';
@@ -100,6 +100,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
         .filter((s) => s !== undefined).join(' · '),
       late: t.due !== undefined && t.due_by !== undefined ? say.getStringSync($r('app.string.later_than_follow_up').id) : undefined,
       complete: JSON.stringify(new Completing(t.id, t.title, at)),
+      badges: badgeViews(t.badges, look, kept.colors),
       light: tones(t, light),
       dark: tones(t, dark),
     };

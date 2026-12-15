@@ -41,7 +41,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Badges | On tasks' rows and in their details |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
-The desktop app's menu bar mini window has only the panels plugins put there; plugins don't run in the desktop widgets or Android's quick add card.
+The desktop app's menu bar mini window has only the panels plugins put there; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges and marks on the calendar.
 
 ## Which devices a plugin is on
 

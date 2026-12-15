@@ -1,5 +1,5 @@
 import {
-  Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, RowTone, TaskRow, TimelineView,
+  BadgeView, Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, RowTone, TaskRow, TimelineView,
   TimeRow, Tone, WeekDay, WeekView,
 } from './View';
 
@@ -114,10 +114,10 @@ struct Card {
               ListItem() {
                 Stack() {
                   Column() {
-                    this.task(v, v.light, row.light, row, i)
+                    this.task(v, v.light, row.light, row, i, false)
                   }.opacity($r('app.float.in_light'))
                   Column() {
-                    this.task(v, v.dark, row.dark, row, i)
+                    this.task(v, v.dark, row.dark, row, i, true)
                   }.opacity($r('app.float.in_dark'))
                 }
               }
@@ -249,7 +249,7 @@ struct Card {
   /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
    * circle completes it; the rest of the row opens it. */
   @Builder
-  task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number) {
+  task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number, dark: boolean) {
     Column() {
       if (i > 0) {
         Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE + CIRCLE, right: EDGE })
@@ -269,16 +269,21 @@ struct Card {
         })
         Column() {
           Row() {
-            Text(row.title)
-              .fontSize(15 * v.scale)
-              .fontColor(row.ticked ? t.done : row.doneToday ? t.secondary : t.text)
-              .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-            if (row.step !== undefined && !v.narrow) {
-              Text(row.step).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1).margin({ left: 6 })
+            // The title's, the badges at most half of it, as the app's: what comes after keeps its width.
+            Row() {
+              Text(row.title)
+                .fontSize(15 * v.scale)
+                .fontColor(row.ticked ? t.done : row.doneToday ? t.secondary : t.text)
+                .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
+              if (row.step !== undefined && !v.narrow) {
+                Text(row.step).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1).margin({ left: 6 })
+              }
+              this.badges(v, row.badges, dark)
             }
+            .layoutWeight(1)
             if (v.oneLine && row.meta !== '') {
               Text(row.meta).fontSize(12 * v.scale).fontColor(r.meta).maxLines(1).margin({ left: 8 })
             }
@@ -345,10 +350,10 @@ struct Card {
           ListItem() {
             Stack() {
               Column() {
-                this.due(v, v.light, row.light, row.circle?.light, row, i, oneLine)
+                this.due(v, v.light, row.light, row.circle?.light, row, i, oneLine, false)
               }.opacity($r('app.float.in_light'))
               Column() {
-                this.due(v, v.dark, row.dark, row.circle?.dark, row, i, oneLine)
+                this.due(v, v.dark, row.dark, row.circle?.dark, row, i, oneLine, true)
               }.opacity($r('app.float.in_dark'))
             }
           }
@@ -377,10 +382,35 @@ struct Card {
       .onClick(() => this.open(v.opens))
   }
 
+  /** The badges plugins put after a task's title (docs/design/plugins.md#运行), as the app's: each its text in its colour
+   * on a faint ground of it; after a title taking the rest of its row, at its end, at most half of that, the rest cut
+   * off. */
+  @Builder
+  badges(v: CardView, badges: BadgeView[], dark: boolean) {
+    if (badges.length > 0) {
+      Row() {
+        ForEach(badges, (b: BadgeView) => {
+          Text(b.text)
+            .fontSize(12 * v.scale)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(dark ? b.dark.text : b.light.text)
+            .backgroundColor(dark ? b.dark.ground : b.light.ground)
+            .borderRadius(5)
+            .padding({ left: 6 * v.scale, right: 6 * v.scale, top: 1, bottom: 1 })
+            .margin({ left: 6 })
+            .maxLines(1)
+            .flexShrink(0)
+        }, (b: BadgeView, i: number) => `${i}`)
+      }
+      .constraintSize({ maxWidth: '50%' })
+      .clip(true)
+    }
+  }
+
   /** A task due on its day, the `i`th of it, and when; with a circle `m` on the “一周” card, which completes
    * it, as the “接下来” card's. The rest of it, the line above it too, opens the task. */
   @Builder
-  due(v: CardView, t: Tone, r: DueTone, m: Mark | undefined, row: DueRow, i: number, oneLine: boolean) {
+  due(v: CardView, t: Tone, r: DueTone, m: Mark | undefined, row: DueRow, i: number, oneLine: boolean, dark: boolean) {
     Column() {
       if (i > 0) {
         Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE, right: EDGE })
@@ -406,13 +436,17 @@ struct Card {
         }
         Column() {
           Row() {
-            Text(row.title)
-              .fontSize(15 * v.scale)
-              .fontColor(row.circle?.ticked ? t.done : r.text)
-              .decoration({ type: row.circle?.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
+            Row() {
+              Text(row.title)
+                .fontSize(15 * v.scale)
+                .fontColor(row.circle?.ticked ? t.done : r.text)
+                .decoration({ type: row.circle?.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
+              this.badges(v, row.badges, dark)
+            }
+            .layoutWeight(1)
             if (row.later !== undefined && !v.narrow) {
               Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
             }

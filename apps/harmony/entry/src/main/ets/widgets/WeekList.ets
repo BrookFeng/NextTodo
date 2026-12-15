@@ -2,7 +2,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { dated, MOST, sameTime, titled } from './AgendaList';
 import { Colors } from './Colors';
 import { day, isoDay, label, midnight, overdue, upperFirst } from './Due';
-import { countdown, folderName, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { badgeViews, countdown, folderName, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Completing, Entry, listOf, occurrence, writtenDays } from './Kept';
 import { PlacedEntry, same, Ticked } from './NextList';
 import { languageOf } from './Say';
@@ -150,6 +150,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
       time: e.later !== true && e.due.date < on ? upperFirst(label(e.due, now, countdown(kept, e.tags), say, language)) : e.due.time,
       folder: oneLine || e.folder === '/' ? undefined : folderName(e.folder),
       circle: circle,
+      badges: badgeViews(e.badges, look, kept.colors),
       light: tone(false),
       dark: tone(true),
     };

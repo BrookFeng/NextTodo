@@ -3,6 +3,7 @@
 // by what they keep.
 
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginMark } from "../api/types/PluginMark";
 import type { PluginId } from "../api/types/PluginId";
 import { thisDevice, thisKind } from "../devices";
 import type { Board } from "../domain/board";
@@ -31,3 +32,10 @@ export const onDevice = (board: Board, p: Plugin) => !!p.package && supports(p.p
  * badges filter and sort the lists. */
 export const pluginsHere = (board: Board, paused: Paused): Plugin[] =>
   paused ? [] : board.snapshot.plugins.filter((p) => onDevice(board, p)).sort((a, b) => a.package!.installed_at - b.package!.installed_at);
+
+/** The marks of `plugins` on the days from `from` to `to`: on each, that of the first of them that marks it. */
+export function marksOf(board: Board, plugins: Plugin[], from: string, to: string): Map<string, PluginMark> {
+  const marks = new Map<string, PluginMark>();
+  for (const p of plugins) for (const m of board.snapshot.plugin_marks) if (m.plugin === p.id && m.day >= from && m.day <= to && !marks.has(m.day)) marks.set(m.day, m);
+  return marks;
+}

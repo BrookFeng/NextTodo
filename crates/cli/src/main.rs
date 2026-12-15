@@ -182,7 +182,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, tags, within, limit }) => {
+        Command::Next(NextArgs { folders, tags, within, limit, plugins }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
@@ -194,9 +194,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if let Some(days) = within {
                 args["within"] = days.into();
             }
+            if !plugins.is_empty() {
+                args["plugins"] = plugins.into();
+            }
             read("next", args, j)
         }
-        Command::Agenda(AgendaArgs { from, days, done, folders, tags }) => {
+        Command::Agenda(AgendaArgs { from, days, done, folders, tags, plugins }) => {
             let mut args = json!({ "days": days, "folders": folders });
             if !tags.is_empty() {
                 args["tags"] = tags.into();
@@ -207,6 +210,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if done {
                 args["done"] = true.into();
+            }
+            if !plugins.is_empty() {
+                args["plugins"] = plugins.into();
             }
             read("agenda", args, j)
         }

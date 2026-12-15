@@ -67,8 +67,21 @@ export interface TaskRow {
   late?: string;
   /** What completing it takes, as the app's `complete` call has it. */
   complete: string;
+  badges: BadgeView[];
   light: RowTone;
   dark: RowTone;
+}
+
+/** A plugin's badge after a task's title (docs/design/plugins.md#运行): its text, in its colours by day and by night. */
+export interface BadgeView {
+  text: string;
+  light: BadgeTone;
+  dark: BadgeTone;
+}
+
+export interface BadgeTone {
+  text: string;
+  ground: string;
 }
 
 export interface RowTone {
@@ -96,6 +109,7 @@ export interface DueRow {
   time?: string;
   folder?: string;
   circle?: Circle;
+  badges: BadgeView[];
   light: DueTone;
   dark: DueTone;
 }

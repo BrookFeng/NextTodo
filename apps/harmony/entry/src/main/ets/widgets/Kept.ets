@@ -28,6 +28,23 @@ export interface Task {
   /** Which step it is along its dependencies, `[2, 5]`. */
   step?: number[];
   tags?: string[];
+  badges?: TitleBadge[];
+}
+
+/** What a plugin puts right after a task's title (docs/design/plugins.md#运行), as the tools give it: its text, in its
+ * `color`, `primary`, `error`, `warn` or `neutral`. */
+export interface TitleBadge {
+  plugin: string;
+  text: string;
+  color: string;
+}
+
+/** A plugin's mark on a day of the month, the first plugin's, as the `agenda` tool gives it. */
+export interface PluginMark {
+  date: string;
+  plugin: string;
+  text: string;
+  color: string;
 }
 
 export interface Completions {
@@ -65,6 +82,7 @@ export interface Entry {
   editable?: boolean;
   later?: boolean;
   done_on?: string;
+  badges?: TitleBadge[];
 }
 
 /** What is due on `date`, and what was and has ended (`done`). */
@@ -87,10 +105,11 @@ export interface EndedEntry {
   done_on?: string;
 }
 
-/** What is overdue, and what is due each day that has some. */
+/** What is overdue, and what is due each day that has some; the plugins' marks on the days. */
 export interface Agenda {
   overdue: Entry[];
   days: AgendaDay[];
+  plugin_marks?: PluginMark[];
 }
 
 /** A task to complete, as a card's circle asks the app to: at its time `occurrence` should it repeat. */
@@ -169,6 +188,8 @@ export interface AppKept {
   countdownTags?: string[];
   /** Each card's, by its id. */
   filters: Record<string, Chosen>;
+  /** The plugins whose badges and marks the cards draw, which they fetch with: those on the device that have some. */
+  plugins?: string[];
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from
    * them, by the change's `seq`, or by none while it waits to be sent (docs/android.md#原生发出的改动). A
    * repeating task's by its time, `<id> 2026-11-25 3`. */

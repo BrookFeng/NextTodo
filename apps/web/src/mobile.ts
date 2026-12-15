@@ -12,6 +12,7 @@ import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Tag } from "./api/types/Tag";
+import type { Plugin } from "./api/types/Plugin";
 import type { Task } from "./api/types/Task";
 import type { Telling } from "./api/types/Telling";
 import type { Region } from "./api/types/Region";
@@ -28,6 +29,8 @@ import { atNextChange, badgeFrom } from "./badge";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { DeviceNotice } from "./plugins/here";
+import { marksOf, pluginsHere } from "./plugins/on-device";
+import { pausedNow } from "./plugins/safety";
 import type { NativeLook, WidgetLook } from "./domain/widget-look";
 import type { Preset } from "./domain/accent";
 import { roles } from "./domain/color";
@@ -138,7 +141,7 @@ export interface NextTodoPlugin {
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
    * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
-  updateWidgets(o: { lists: string; seq: number; nextStart?: string }): Promise<void>;
+  updateWidgets(o: { lists: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
   /** Empties the widgets: signed out. */
   clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */
@@ -367,16 +370,16 @@ const serverFilter = (board: Board, filter: WidgetFilter) => ({
 });
 
 /** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
- * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda. */
-function widgetLists(board: Board, widgets: PlacedWidget[]) {
+ * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda; with what `plugins` keep. */
+function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
   return [...new Set(widgets.map((w) => w.filter))].map((chosen) => {
     const by = widgets.filter((w) => w.filter === chosen);
     const filter = widgetFilter(board, chosen);
     return {
       ...(chosen !== undefined && { filter: chosen }),
       ...serverFilter(board, filter),
-      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter) }),
-      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter) }),
+      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter, plugins) }),
+      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins) }),
     };
   });
 }
@@ -418,8 +421,14 @@ async function placedWidgets(board: Board): Promise<PlacedWidget[]> {
   return widgets.map((w) => (w.inherits ? { id: w.id, kind: w.kind, filter: chosenFilter(next) } : w));
 }
 
-/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them. */
-const widgetTasks = (board: Board, filter: WidgetFilter) =>
+/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins.md#运行). */
+function titleBadges(board: Board, plugins: Plugin[], t: Task) {
+  const badges = plugins.flatMap((p) => board.badges(t.id).filter((b) => b.plugin === p.id && b.place === "title").map(({ plugin, text, color }) => ({ plugin, text, color })));
+  return badges.length > 0 && { badges };
+}
+
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`. */
+const widgetTasks = (board: Board, filter: WidgetFilter, plugins: Plugin[]) =>
   readyIn(board, filter)
     .filter(madeWithin(board, filter.within, new Date()))
     .map((t) => ({
@@ -432,6 +441,7 @@ const widgetTasks = (board: Board, filter: WidgetFilter) =>
       step: board.step(t),
       ...(t.tags && { tags: t.tags }),
       ...dueBy(board, t),
+      ...titleBadges(board, plugins, t),
     }));
 
 /** The deadline of a task after `t` that it is to make, as the `next` tool gives it
@@ -451,9 +461,9 @@ function agendaSpan(today: string, start: WeekStart) {
 }
 
 /** What the agenda widgets list: what is due in the folders “接下来” lists, and what was due and has
- * ended, as the `agenda` tool gives it with `done`; with whether each can be done now, and the times a
+ * ended, as the `agenda` tool gives it with `done` and `plugins`; with whether each can be done now, and the times a
  * repeating one was done, for “一周” to tick them off. */
-export function widgetAgenda(board: Board, filter: NextFilter) {
+export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]) {
   const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
   const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
@@ -468,6 +478,7 @@ export function widgetAgenda(board: Board, filter: NextFilter) {
     ...(t.tags && { tags: t.tags }),
     ...(!board.mine(t) && { mine: false }),
     ...(!board.editable(t.folder_id) && { editable: false }),
+    ...titleBadges(board, plugins, t),
     ...more,
   });
   const dueOn = new Map(due);
@@ -481,6 +492,7 @@ export function widgetAgenda(board: Board, filter: NextFilter) {
         return { date, tasks, ...(done.length > 0 && { done }) };
       })
       .filter((d) => d.tasks.length > 0 || d.done),
+    plugin_marks: [...marksOf(board, plugins, from, to).values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map(({ day, plugin, text, color }) => ({ date: day, plugin, text, color })),
   };
 }
 
@@ -622,7 +634,11 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
     const nextStart = start ? [start.date, start.time].filter(Boolean).join(" ") : undefined;
     if (widgetsHere) {
       const widgets = await placedWidgets(board);
-      await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets)), seq, nextStart });
+      // The widgets fetch with the plugins whose badges and marks they draw: only those that have some, for a server
+      // from before, which turns `plugins` down, to be asked as before where there are none.
+      const plugins = pluginsHere(board, pausedNow());
+      const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
+      await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets, plugins)), seq, nextStart, plugins: drawn.map((p) => p.id) });
       const prefs = prefsOf(board);
       const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);

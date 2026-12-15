@@ -40,20 +40,23 @@ object Server {
     }
 
     /** The first `limit` of the ready tasks `filter` lets through, and how many there are, as the
-     * `next` tool's data gives them, `{tasks, total}`, and the change they are as of. */
-    suspend fun next(context: Context, token: String, limit: Int, filter: Filter): Pair<JSONObject, Long> =
-        read(context, token, "next", filter.on(JSONObject().put("limit", limit)))
+     * `next` tool's data gives them, `{tasks, total}`, with the badges of `plugins`, and the change they are as of. */
+    suspend fun next(context: Context, token: String, limit: Int, filter: Filter, plugins: String?): Pair<JSONObject, Long> =
+        read(context, token, "next", filter.on(JSONObject().put("limit", limit)), plugins)
 
     /** What is due each of the `days` days from today and what is overdue, of what `filter` lets
-     * through, as the `agenda` tool's data gives them, `{overdue, days}`, and the change they are as of. */
-    suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, filter: Filter): Pair<JSONObject, Long> =
-        read(context, token, "agenda", filter.on(JSONObject().put("from", from.toString()).put("days", days).put("done", true)))
+     * through, as the `agenda` tool's data gives them, `{overdue, days}`, with the badges and marks of `plugins`, and
+     * the change they are as of. */
+    suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, filter: Filter, plugins: String?): Pair<JSONObject, Long> =
+        read(context, token, "agenda", filter.on(JSONObject().put("from", from.toString()).put("days", days).put("done", true)), plugins)
 
-    /** The data of the read tool `tool` given `args`, and the change it is as of. */
-    private suspend fun read(context: Context, token: String, tool: String, args: JSONObject): Pair<JSONObject, Long> {
+    /** The data of the read tool `tool` given `args` and `plugins`, a JSON array, and the change it is as of. */
+    private suspend fun read(context: Context, token: String, tool: String, args: JSONObject, plugins: String?): Pair<JSONObject, Long> {
         // Today and starts go by the day and time here (docs/design/dates.md#开始时间).
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         args.put("today", now.toLocalDate().toString()).put("time", now.toLocalTime().toString())
+        // Only with some: servers before it turn down arguments they don't know.
+        plugins?.let(::JSONArray)?.takeIf { it.length() > 0 }?.let { args.put("plugins", it) }
         val reply = JSONObject(post(context, token, "/tools/$tool", args))
         return reply.getJSONObject("data") to reply.getLong("seq")
     }

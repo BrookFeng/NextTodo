@@ -345,9 +345,12 @@ class NextTodoPlugin : Plugin() {
         // Not `call.getLong`: that gives nothing for a number small enough to arrive as an Int.
         val seq = call.data.getLong("seq")
         val nextStart = call.getString("nextStart")
+        // None from a page from before the widgets drew plugins' badges, which a server not updated yet serves.
+        val plugins = call.getArray("plugins")?.toString() ?: "[]"
         work(call, R.string.updating_widgets) {
             // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
             val token = Server.token(context) ?: return@work JSObject()
+            Widget.setPlugins(context, plugins, token)
             var kept = false
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }

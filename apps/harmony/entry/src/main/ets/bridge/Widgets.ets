@@ -3,7 +3,7 @@ import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, write } from '../widgets/Files';
 import {
-  Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task,
+  Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task, TitleBadge,
   updateApp,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
@@ -84,6 +84,7 @@ interface PageTask {
   completions?: Completions;
   step?: number[];
   tags?: string[];
+  badges?: TitleBadge[];
 }
 
 const taskOf = (t: PageTask): Task => ({
@@ -95,6 +96,7 @@ const taskOf = (t: PageTask): Task => ({
   completions: t.completions,
   step: t.step,
   tags: t.tags,
+  badges: t.badges,
 });
 
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
@@ -106,6 +108,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
   const ids = cards();
   updateApp((k) => {
     k.session = now;
+    k.plugins = args['plugins'] as string[];
     // Those of cards gone go.
     const filters: Record<string, Chosen> = {};
     for (const id of ids) {
@@ -147,6 +150,7 @@ export async function clearWidgets(): Promise<undefined> {
   updateApp((k) => {
     k.session = undefined;
     k.done = {};
+    k.plugins = undefined;
   });
   named('list-app-').forEach((id) => remove(`list-app-${id}`));
   await draw();

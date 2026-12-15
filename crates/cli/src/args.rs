@@ -184,6 +184,8 @@ pub struct NextArgs {
     pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
+    #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签（--json 时）"))]
+    pub plugins: Vec<String>,
 }
 
 #[derive(Args)]
@@ -198,6 +200,8 @@ pub struct AgendaArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
+    #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签和日历上的标记（--json 时）"))]
+    pub plugins: Vec<String>,
 }
 
 #[derive(Args)]

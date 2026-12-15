@@ -184,7 +184,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
                 Row(line.defaultWeight().fillMaxWidth()) {
                     for (d in 0..6) {
                         val day = start.plusDays(7L * w + d)
-                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, listed[7 * w + d], week.labels[day], week.marked[day], lines, dots, titles, now, scale)
+                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, listed[7 * w + d], week.labels[day], week.marked[day], week.pluginMarks[day], lines, dots, titles, now, scale)
                     }
                 }
             }
@@ -281,25 +281,26 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
  * image ground takes two more each, a box around it and its ripple or the image; before Android 12, so
  * does a fixed size. */
 @Composable
-private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, mark: String?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
+private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, mark: String?, pluginMark: Badge?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
     val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = CELL_TOP).clickable(open(context, "nexttodo://calendar/month/$day"))
     // Every day sets today's ground and disc, each none but today's (`Colors.none`).
     Column(cell.background(if (today) colors.todayColumn else colors.none)) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             DayNumber(day.dayOfMonth, inMonth, today, scale)
-            // A tag marked before the festival, the solar term or the lunar day, as the app has it.
-            val text = mark ?: label?.text
+            // A tag marked, or else a plugin's mark, before the festival, the solar term or the lunar day, as the app has it.
+            val text = mark ?: pluginMark?.text ?: label?.text
             if (text != null) {
                 val color = when {
                     !inMonth -> colors.done
                     mark != null -> colors.tag(mark)
+                    pluginMark != null -> colors.badge(pluginMark.color)
                     label?.note == true -> colors.primary
                     else -> colors.secondary
                 }
                 // A long tag cut where it ends, as a title is.
                 val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                val small = GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = listOfNotNull(mark, label?.say).joinToString(" ") }
+                val small = GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = listOfNotNull(mark ?: pluginMark?.text, label?.say).joinToString(" ") }
                 Text(
                     text,
                     if (cut) small.height(firstLine(context, text, titles, 8f * scale, colors.face())) else small,

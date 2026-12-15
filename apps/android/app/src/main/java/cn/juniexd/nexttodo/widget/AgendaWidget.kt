@@ -135,7 +135,9 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                if (entry.later && !narrow) Text(context.getString(R.string.a_later_time), GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
+                val later = context.getString(R.string.a_later_time).takeIf { entry.later && !narrow }
+                if (!tiny && entry.badges.isNotEmpty()) TitleBadges(entry.badges, EDGE * 2 + taken(context, later, 6.dp, scale, colors.face()) + taken(context, time, 8.dp, scale, colors.face()), scale)
+                later?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1) }
                 if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
             }
             if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)

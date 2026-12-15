@@ -47,6 +47,9 @@ pub struct NextArgs {
     pub within: Option<u32>,
     #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "同时给出这些插件放在事项标题后面的小标签（badges），按这里的先后；小组件用")]
+    pub plugins: Vec<PluginId>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -64,6 +67,12 @@ pub struct AgendaArgs {
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(
+        with = "Vec<String>",
+        description = "同时给出这些插件放在事项标题后面的小标签（badges），和它们在这几天的日历上的标记（plugin_marks），同一天的按这里的先后取第一个；小组件用"
+    )]
+    pub plugins: Vec<PluginId>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

@@ -25,7 +25,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
     ],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
-  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] });
+  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] }, []);
   // October's six weeks begin on Monday 28 September.
   expect(overdue.map((t) => t.title)).toEqual(["旧报告"]);
   expect(days[0]).toMatchObject({ date: "2026-11-13", tasks: [], done: [{ title: "写周报", status: "done" }] });
@@ -46,9 +46,33 @@ test("the agenda widget says which tasks can be done now, and which time of a re
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
     completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
-  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] });
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, []);
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
   expect(due.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
+});
+
+test("the agenda widget has the badges after titles and the marks of the plugins it is given, the first given first, as the agenda tool does", () => {
+  const [a, b] = ["file/a", "file/b"];
+  const snapshot: Snapshot = {
+    folders: [],
+    tasks: [task(1, "写", { due: { date: "2026-11-21" } })],
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [],
+    plugin_badges: [
+      { plugin: a, task: id(1), text: "A", color: "primary", place: "title" },
+      { plugin: b, task: id(1), text: "B", color: "neutral", place: "title" },
+      { plugin: "file/c", task: id(1), text: "C", color: "neutral", place: "title" },
+    ],
+    plugin_marks: [
+      { plugin: a, day: "2026-11-21", text: "a", color: "warn" },
+      { plugin: b, day: "2026-11-21", text: "b", color: "warn" },
+      { plugin: b, day: "2026-11-22", text: "b2", color: "warn" },
+      { plugin: b, day: "2027-03-01", text: "out", color: "warn" },
+    ],
+    reminder_handles: [],
+  };
+  const { days, plugin_marks } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, [b, a].map((id) => ({ id, on: "all" })));
+  expect(days[0].tasks[0].badges).toEqual([{ plugin: b, text: "B", color: "neutral" }, { plugin: a, text: "A", color: "primary" }]);
+  expect(plugin_marks).toEqual([{ date: "2026-11-21", plugin: b, text: "b", color: "warn" }, { date: "2026-11-22", plugin: b, text: "b2", color: "warn" }]);
 });
 
 test("a “接下来” widget lists what is to be made within the days picked, overdue too, by the deadline of a task after it, as the next tool does", () => {

@@ -49,7 +49,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 ## 小组件
 
-五个小组件和 Android 的一样（[小组件](android/widgets.md)），用 ArkTS 卡片（Form Kit）写，在桌面长按 NextTodo 图标、从“卡片”里添加。日子的写法、颜色、外观和筛选由 App 算好交来，同 Android。不同在于：
+五个小组件和 Android 的一样（[小组件](android/widgets.md)），用 ArkTS 卡片（Form Kit）写，在桌面长按 NextTodo 图标、从“卡片”里添加。日子的写法、颜色、外观和筛选由 App 算好交来，插件的小标签和月历上的标记也同 Android，只是小标签超出标题那一段一半的截掉，同 App（卡片的行能限宽、裁剪，Glance 不能）。不同在于：
 
 - App 开着时，本地副本变了就按每张卡片的筛选把列表交给它（`formProvider.updateForm`）。卡片自己刷新由系统定时叫醒卡片的扩展（`FormExtensionAbility` 的 `onUpdateForm`，最短 30 分钟一次，Android 是 15 分钟），用令牌调用 `POST /tools/next`（“接下来”）或 `POST /tools/agenda`（别的几种，参数同 Android）；放着“一周”“时间轴”或“月历”时另取一次 `next`（只要 1 项，不筛选），为了其中下一个开始时刻，到时重画哪些可做，同 Android。
 - 点圆圈完成：卡片发 `call` 事件，在后台叫起 App（不显示界面），按[原生发出的改动](android.md#原生发出的改动)提交；本机模式下服务端就在 App 的进程里，这时没启动的先启动。完成后删掉“NextTodo 提醒”日历里这个事项这一次的提醒（[提醒](#提醒)）：重复事项下一次的留着，App 还没写上的等它下次运行时写；每日汇总不改。App 不在运行、由卡片在后台叫起时，系统不让它读写日历，也不给短时任务（实测），这一次的提醒等 App 下次打开时删，本机模式借网盘同步的也等那时写进网盘。
