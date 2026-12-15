@@ -1,5 +1,5 @@
 //! GitHub, as plugins are installed from it and shown (docs/design/plugins.md#安装和更新): read through its
-//! API without an account, which allows 60 calls an hour, so what does not change often is kept a day. Packages
+//! API without an account, which allows 60 calls an hour, so what does not change often is kept a while. Packages
 //! are downloaded from the website, which is not a call of the API; when the API turns the server away for the
 //! hour, files come from where GitHub serves them as they are, and the latest release's tag from the website.
 
@@ -19,6 +19,8 @@ use crate::error::ApiError;
 pub const LIST: &str = "JunieXD/nexttodo-plugins";
 
 const A_DAY: Duration = Duration::from_secs(24 * 3600);
+/// How long the list is kept: a plugin merged into it shows within this.
+const AN_HOUR: Duration = Duration::from_secs(3600);
 const JSON: &str = "application/vnd.github+json";
 /// A file's content as it is.
 const RAW: &str = "application/vnd.github.raw";
@@ -159,17 +161,17 @@ impl GitHub {
 
     pub fn repository(&self, repo: &PluginId) -> Result<Repository, ApiError> {
         let path = format!("/repos/{}", repo.as_str());
-        json(&self.kept(&path, || Ok(self.api(&path, JSON)?))?)
+        json(&self.kept(&path, A_DAY, || Ok(self.api(&path, JSON)?))?)
     }
 
     /// The community list.
     pub fn listed(&self) -> Result<Arc<[u8]>, ApiError> {
-        self.kept("plugins.json", || self.listed_file("plugins.json"))
+        self.kept("plugins.json", AN_HOUR, || self.listed_file("plugins.json"))
     }
 
     /// The list's weekly count of each plugin on it.
     pub fn stats(&self) -> Result<Arc<[u8]>, ApiError> {
-        self.kept("stats.json", || self.listed_file("stats.json"))
+        self.kept("stats.json", AN_HOUR, || self.listed_file("stats.json"))
     }
 
     /// The blocklist now: a version added to it is not to be installed from then on.
@@ -202,10 +204,10 @@ impl GitHub {
         }
     }
 
-    /// What `read` gave within the last day, or gives now.
-    fn kept(&self, key: &str, read: impl FnOnce() -> Result<Vec<u8>, ApiError>) -> Result<Arc<[u8]>, ApiError> {
+    /// What `read` gave within `kept_for`, or gives now.
+    fn kept(&self, key: &str, kept_for: Duration, read: impl FnOnce() -> Result<Vec<u8>, ApiError>) -> Result<Arc<[u8]>, ApiError> {
         if let Some(kept) = self.kept.lock().unwrap_or_else(PoisonError::into_inner).get(key)
-            && kept.at.elapsed() < A_DAY
+            && kept.at.elapsed() < kept_for
         {
             return Ok(kept.body.clone());
         }
