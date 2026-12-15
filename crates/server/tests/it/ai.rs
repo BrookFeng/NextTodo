@@ -334,6 +334,44 @@ async fn a_jobs_attachments_go_to_its_task_and_back_with_undo() {
 }
 
 #[tokio::test]
+async fn a_task_goes_back_to_ai_add_with_its_attachments_and_undo_brings_it_back() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
+    let (task, a, job) = (id(), id(), id());
+    t.upload(&s, &a, "image/png", b"png").await;
+    let add = json!({ "op": "attachment.add", "id": a, "name": "发票.png", "type": "image/png", "size": 3, "task_id": task });
+    assert_eq!(t.mutate(&s, json!([{ "op": "task.create", "id": task, "title": "报销 周五前交" }, add])).await.status, StatusCode::OK);
+    let both = json!({ "op": "attachment.update", "id": a, "task_id": task, "job_id": job });
+    assert_eq!(t.mutate(&s, json!([create(&job, "报销 周五前交", None), both])).await.status, StatusCode::BAD_REQUEST);
+
+    // As “AI 重新添加” hands it over (docs/ai.md#重新添加): one change.
+    fake.answer(Ok(r#"{"tasks": [{"title": "交报销", "attachments": "1"}]}"#));
+    let moved = json!({ "op": "attachment.update", "id": a, "job_id": job });
+    let readd = json!([create(&job, "报销 周五前交", None), moved, { "op": "task.delete", "id": task }]);
+    assert_eq!(t.mutate(&s, readd).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
+    let organized = &snap["tasks"][0];
+    assert_eq!((&organized["title"], &snap["attachments"][0]["task_id"]), (&json!("交报销"), &organized["id"]));
+    let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+    assert_eq!(shown["attachments"][0]["name"], "发票.png");
+
+    // The organizing undone, then the handing over: the task and its picture as they were.
+    let log = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
+    // The last change is organizing's; the user's last is handing it over (the job's start is one too).
+    let changes = log["changes"].as_array().unwrap();
+    let readd = changes.iter().rfind(|c| c["actor"].is_null()).unwrap()["id"].clone();
+    let ids = [changes.last().unwrap()["id"].clone(), readd];
+    for change in ids {
+        assert_eq!(t.mutate(&s, json!([{ "op": "undo", "mutation": change }])).await.status, StatusCode::OK);
+    }
+    let snap = t.snapshot(&s).await;
+    assert_eq!((&snap["tasks"][0]["title"], snap["tasks"].as_array().unwrap().len()), (&json!("报销 周五前交"), 1));
+    assert_eq!((&snap["attachments"][0]["task_id"], &snap["attachments"][0]["job_id"]), (&json!(task), &Value::Null));
+    assert!(snap["ai_jobs"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn a_model_that_sees_pictures_is_shown_the_jobs_and_puts_its_attachments_under_its_tasks() {
     let (t, fake) = server();
     let s = t.admin().await;

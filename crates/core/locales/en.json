@@ -1525,6 +1525,7 @@
   "附件“{{name}}”的旧内容已清理，不能撤销": "The earlier content of attachment “{{name}}” has been cleared and can't be brought back",
   "附件不在这台电脑上打开": "The attachment isn't open on this computer",
   "附件不存在": "The attachment doesn't exist",
+  "附件只能改属一个事项或一条 AI 整理请求：task_id 和 job_id 只能指定一个": "An attachment moves to one task or one AI request: give task_id or job_id, not both",
   "附件尚未读取": "The attachment hasn't been read yet",
   "附件改名_log": "renamed attachment",
   "附件的名称无效：{{error}}": "The attachment's name isn't valid: {{error}}",

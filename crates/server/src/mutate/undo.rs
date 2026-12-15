@@ -278,12 +278,20 @@ impl Cx<'_> {
         if all.iter().any(|e| matches!(e, Effect::Share(c) if owner(c) != self.user)) {
             return Err(ApiError::forbidden(tr!("仅共享人可添加、移除成员或修改权限")));
         }
+        // A request is its owner's alone: a change that made one, as handing a task back to AI add does, is
+        // theirs to undo.
+        let made = |list: &[Effect]| list.iter().filter(|e| matches!(e, Effect::AiJob(Change::Created(_)))).count();
+        if made(&all) != made(&seen) {
+            return Err(ApiError::forbidden(tr!("该批次中有无权查看的改动，无法撤销")));
+        }
         let of_job = |a: &Attachment| matches!(a.holder, Holder::Job(_));
         let jobs: BTreeSet<AttachmentId> = all
             .iter()
             .filter_map(|e| match e {
                 Effect::Attachment(Change::Created(a) | Change::Deleted(a)) if of_job(a) => Some(a.id),
-                Effect::Attachment(Change::Updated { before, after }) if of_job(before) || of_job(after) => Some(before.id),
+                // Taken from a request to the tasks it made. Moved into one, a task's would be gone to the
+                // others undoing it, the request keeping it.
+                Effect::Attachment(Change::Updated { before, .. }) if of_job(before) => Some(before.id),
                 _ => None,
             })
             .collect();

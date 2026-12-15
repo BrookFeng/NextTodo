@@ -746,3 +746,43 @@ async fn the_agenda_lists_what_others_are_to_do_in_shared_folders_till_one_keeps
     let r = t.tool(&s.alice, "set_prefs", json!({ "calendar_only_mine": ["/私人"] })).await;
     assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("/私人 不是共享的文件夹")));
 }
+
+#[tokio::test]
+async fn a_task_handed_back_to_ai_add_is_undone_only_by_whoever_holds_the_request() {
+    let s = shared().await;
+    let t = &s.t;
+    let hand_back = |task: &str, job: &str| {
+        json!([
+            { "op": "ai_job.create", "id": job, "text": "买瓷砖", "local_time": "2026-11-04 16:30 星期三", "folder_id": s.home },
+            { "op": "task.delete", "id": task },
+        ])
+    };
+    // With no attachment, the request alone is what Alice doesn't see.
+    let (paint, job) = (id(), id());
+    assert_eq!(
+        t.mutate(&s.bob, json!([{ "op": "task.create", "id": paint, "title": "买漆", "folder_id": s.home }])).await.status,
+        StatusCode::OK
+    );
+    let r = t.mutate(&s.bob, hand_back(&paint, &job)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.tool(&s.alice, "undo", json!({ "batch": r.body["seq"] })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("该批次中有无权查看的改动，无法撤销")));
+
+    let (tiles, a, job) = (id(), id(), id());
+    t.upload(&s.bob, &a, "image/png", b"png").await;
+    let picture = json!({ "op": "attachment.add", "id": a, "name": "样品.png", "type": "image/png", "size": 3, "task_id": tiles });
+    let r = t.mutate(&s.bob, json!([{ "op": "task.create", "id": tiles, "title": "买瓷砖", "folder_id": s.home }, picture])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // As “AI 重新添加” hands it over: the picture goes into Bob's own request, which Alice doesn't see.
+    let mut readd = hand_back(&tiles, &job);
+    readd.as_array_mut().unwrap().insert(1, json!({ "op": "attachment.update", "id": a, "job_id": job }));
+    let r = t.mutate(&s.bob, readd).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let readd = r.body["seq"].as_i64().unwrap();
+    let r = t.tool(&s.alice, "undo", json!({ "batch": readd })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("该批次中有无权查看的改动，无法撤销")));
+    let r = t.tool(&s.bob, "undo", json!({ "batch": readd })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&s.alice).await;
+    assert_eq!((&snap["attachments"][0]["id"], &snap["attachments"][0]["task_id"]), (&json!(a), &task(&snap, "买瓷砖")["id"]));
+}

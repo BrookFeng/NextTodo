@@ -521,7 +521,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         if (!live()) return;
         const was = store.getView();
         const limit = plugin.scope;
-        const needs = new Set(read.ops.map((op) => NEEDS[op.op]));
+        // A file handed to an AI request is shown to the model.
+        const needs = new Set(read.ops.flatMap((op): Needed[] => (op.op === "attachment.update" && op.job_id !== undefined ? ["attach", "ai"] : [NEEDS[op.op]])));
         for (const p of needs) if (p !== "write" && !may(p)) throw denied(p);
         if (needs.has("ai")) {
           if (!onHere(was.board, "ai")) throw new Refused("forbidden", tr("这台设备未启用 AI 整理"));

@@ -312,7 +312,8 @@ pub enum Op {
         #[ts(optional)]
         job_id: Option<AiJobId>,
     },
-    /// Renames an attachment, or moves it to a task: from an AI job to the task it is organized into.
+    /// Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task
+    /// to the job it goes back to AI add as (docs/ai.md#重新添加); to one of the two.
     #[serde(rename = "attachment.update")]
     AttachmentUpdate {
         id: AttachmentId,
@@ -322,6 +323,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         task_id: Option<TaskId>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        job_id: Option<AiJobId>,
     },
     /// Puts what was changed on a computer, uploaded under `file`, in place of `was`, the file it was
     /// opened as or last saved back as, in the attachment that has `was` (docs/design/attachments.md#电脑上改了自动存回).

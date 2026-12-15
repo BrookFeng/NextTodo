@@ -578,7 +578,7 @@ fn added(
             .iter()
             .filter(|a| a.holder == Holder::Job(job))
             .map(|a| match plan.holder(a.id, shown) {
-                Some(task) => Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task) },
+                Some(task) => Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task), job_id: None },
                 None => Op::AttachmentDelete { id: a.id },
             })
             .collect();

@@ -240,7 +240,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete` | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set` | 修改设置 |
 | `share` | `nt.apply` 里的 `share.add`、`share.remove`、`share.role` | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete` | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
+| `ai` | `nt.apply` 里的 `ai_job.create`、`ai_job.retry`、`ai_job.delete`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`） | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
 | `clipboard` | `nt.device.paste` | 读取剪贴板里的文字 |
 
 - 安装时还列出：在后台运行，加了哪些页面、视图、面板、菜单项和主题，适配的设备。

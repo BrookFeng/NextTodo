@@ -164,6 +164,14 @@ pub(super) fn due_text(d: &Due) -> String {
     }
 }
 
+/// How “AI 重新添加” starts the last paragraph of the text, with what the task had set (docs/ai.md#重新添加),
+/// as the app writes it in either language.
+const KEPT_MARKS: [&str; 2] = ["原来设好的：", "Set before:"];
+
+/// For a text that ends with what the task had set: added only then, as anything more in the instructions
+/// moves the model off other cases (docs/ai.md#重新添加).
+const KEPT: &str = r#"原文最后一段以“原来设好的：”（英文是 “Set before:”）开头，是这件事原来就设好的开始、截止、提醒、重复和标签：照写进 start、due、remind、repeat、repeat_until、tags，不按第 7 条增减：只有提醒、没有截止的不补 due，有开始的保留 start；按天数写的周期照天数写（“每 30 天”是 "30d"）；“下一次从完成那天算”的另写 "repeat_from": "done"。拆成几条时放到对应的事项上。"#;
+
 const CALENDAR: &str = r#"有 day 时，day 是用户在日历选中的日期、星期和可选的钟点，例如 "2026-11-30 星期一 13:00"。它不作相对日期的基准；“明天”“周五”“三天后”等仍从 local_time 算，即使选中的是今天。
 先按原规则识别开始、完成、前置完成后多久截止、重复、提醒，以及原文明说的截止日期和钟点。不要给已完成的事项补截止，不给有 due_after 的事项加 due，不改变重复事项按原规则算出的首次截止。
 其他待做事项的 due 按下面补齐。这覆盖第 7 条里只有原文明确说了时间才写 due、只有原文说了几点才写钟点、只有开始而无截止就不写 due 的限制：
@@ -306,7 +314,8 @@ pub fn prompt(
 
 /// The chat that gives the model `input`, a job and its folder as `prompt` makes them, with the
 /// instructions `system` and those for what else the input has: the people of a shared folder, other
-/// folders to put tasks in, the user's notes, the job's attachments and the calendar day. Without pictures. The local time has
+/// folders to put tasks in, the user's notes, the job's attachments, the calendar day and what a task handed
+/// back to AI add had set. Without pictures. The local time has
 /// the day in the lunar calendar after it, `2026-11-26 10:00 星期四 农历十月十八`: models can't work it out.
 pub fn chat(system: &str, input: &Value) -> Prompt {
     let mut system = system.to_owned();
@@ -321,6 +330,11 @@ pub fn chat(system: &str, input: &Value) -> Prompt {
         if input.get(key).is_some() {
             system = format!("{system}\n\n{more}");
         }
+    }
+    // A line of its own; edited before trying again, blank lines or Windows' line ends may follow it.
+    let last = input["text"].as_str().and_then(|t| t.lines().rev().find(|l| !l.trim().is_empty()));
+    if last.is_some_and(|l| KEPT_MARKS.iter().any(|m| l.trim_start().starts_with(m))) {
+        system = format!("{system}\n\n{KEPT}");
     }
     let mut input = input.clone();
     if let Some(local) = input["local_time"].as_str()
@@ -549,6 +563,15 @@ fn attachments(attachments: Option<Value>, shown: &HashMap<String, AttachmentId>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_task_handed_back_had_set_is_kept_and_other_texts_go_as_before() {
+        let kept = |text: &str| chat(SYSTEM, &json!({ "text": text })).system.ends_with(KEPT);
+        assert!(kept("取快递\n\n原来设好的：提醒：2026-11-28 15:00"));
+        assert!(kept("Call the bank\r\n\r\nSet before: Reminders: 2026-11-28 15:00\r\n\r\n"));
+        assert!(!kept("取快递\n\n提醒：2026-11-28 15:00"));
+        assert!(!kept("原来设好的：提醒：2026-11-28 15:00\n\n取快递"));
+    }
 
     #[test]
     fn pictures_go_with_a_job_as_the_fixtures_say() {

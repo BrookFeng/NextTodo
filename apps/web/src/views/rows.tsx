@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Pause, Play, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Pause, Play, Repeat, RotateCcw, SkipForward, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -11,12 +11,13 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
+import { readdable } from "../domain/jobs";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
-import { useCommit, useCountdown, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, useCountdown, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
@@ -62,6 +63,8 @@ export interface RowActions {
   reschedule(t: Task, date: string, time?: string | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */
   copy(t: Task): void;
+  /** Hands it back to AI add, as a job (docs/ai.md#重新添加). */
+  readd(t: Task): void;
   remove(t: Task): void;
 }
 
@@ -370,6 +373,7 @@ export function Occurrence({
  * dialogs they open. */
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path }: { selected?: boolean; path?: boolean }) {
   const { board } = useView();
+  const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
   const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
@@ -395,6 +399,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
     ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
+    ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
     { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
     ...plugins.items,
   ];

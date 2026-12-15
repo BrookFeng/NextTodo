@@ -644,10 +644,17 @@ class Applier {
         return;
       }
       case "attachment.update": {
+        if (op.task_id !== undefined && op.job_id !== undefined) {
+          throw new Rejected("invalid", tr("附件只能改属一个事项或一条 AI 整理请求：task_id 和 job_id 只能指定一个"));
+        }
         const before = this.attachment(op.id);
         const a = { ...before };
         if (op.name !== undefined) a.name = op.name;
         if (op.task_id !== undefined) [a.task_id, a.job_id] = [op.task_id, null];
+        if (op.job_id !== undefined) {
+          if (this.job(op.job_id).state === "running") throw new Rejected("conflict", tr("正在整理，请稍后再修改"));
+          [a.task_id, a.job_id] = [null, op.job_id];
+        }
         this.updateAttachment(before, a);
         return;
       }

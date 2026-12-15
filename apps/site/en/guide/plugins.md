@@ -178,7 +178,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `attach` | `nt.files.attach`, and `attachment.update` and `attachment.delete` in `nt.apply` (moving one to another task, only one it can read), since 1.2 | Add and delete attachments |
 | `settings` | `prefs.set` in `nt.apply`, since 1.2 | Change settings |
 | `share` | `share.*` in `nt.apply`, with `read` or `write` too, since 1.2 | Manage sharing: share folders with others and remove members |
-| `ai` | `ai_job.*` in `nt.apply`, with `write` too, since 1.2 | Use AI: your tasks and what it hands in go to the AI service you set up |
+| `ai` | `ai_job.*` in `nt.apply`, and `attachment.update` handing a file to a request (with `job_id`, `attach` too), with `write` too, since 1.2 | Use AI: your tasks and what it hands in go to the AI service you set up |
 | `clipboard` | `nt.device.paste`, since 1.2 | Read the text on the clipboard |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.

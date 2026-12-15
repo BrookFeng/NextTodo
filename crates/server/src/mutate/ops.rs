@@ -435,14 +435,25 @@ impl Cx<'_> {
                 };
                 self.create_attachment(a, side)
             }
-            Op::AttachmentUpdate { id, name, task_id } => {
+            Op::AttachmentUpdate { id, name, task_id, job_id } => {
                 let (before, side) = self.attachment(*id)?;
                 let mut a = before.clone();
                 if let Some(name) = name {
                     a.name = name.clone();
                 }
-                if let Some(t) = task_id {
-                    a.holder = Holder::Task(*t);
+                match (task_id, job_id) {
+                    (Some(t), None) => a.holder = Holder::Task(*t),
+                    (None, Some(j)) => {
+                        // What it is made of is read as it starts.
+                        if self.job(*j)?.state == JobState::Running {
+                            return Err(ApiError::conflict(tr!("正在整理，请稍后再修改")));
+                        }
+                        a.holder = Holder::Job(*j)
+                    }
+                    (None, None) => {}
+                    (Some(_), Some(_)) => {
+                        return Err(ApiError::invalid(tr!("附件只能改属一个事项或一条 AI 整理请求：task_id 和 job_id 只能指定一个"), None));
+                    }
                 }
                 self.update_attachment(before, side, a)
             }

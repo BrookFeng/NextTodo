@@ -12,11 +12,12 @@ import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
+import { readdable } from "../domain/jobs";
 import { skippable } from "../domain/repeat";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
 import { appended } from "../domain/text";
-import { useCommit, useSession, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -64,6 +65,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const { board } = useView();
   const t = board.task(id);
   const actions = useTaskActions();
+  const ai = useBuiltIn("ai");
   const color = useTaskColor();
   const commit = useCommit();
   const { snack } = useFeedback();
@@ -233,6 +235,11 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           {record}
           {!viewing && (
             <>
+              {ai && readdable(board, t) && (
+                <button className="row end-repeat" onClick={() => actions.readd(t)}>
+                  <div className="row-inner">{tr("AI 重新添加")}</div>
+                </button>
+              )}
               <button className="row end-repeat" onClick={() => actions.copy(t)}>
                 <div className="row-inner">{tr("复制一份")}</div>
               </button>

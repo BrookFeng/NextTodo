@@ -178,7 +178,7 @@ pasteButton.onclick = async () => {
 | `attach` | `nt.files.attach`，`nt.apply` 里的 `attachment.update`、`attachment.delete`（移到别的事项的，要读得到这个附件），1.2 起 | 添加和删除附件 |
 | `settings` | `nt.apply` 里的 `prefs.set`，1.2 起 | 修改设置 |
 | `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
-| `ai` | `nt.apply` 里的 `ai_job.*`，要同时要 `write`，1.2 起 | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
+| `ai` | `nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），要同时要 `write`，1.2 起 | 使用 AI 整理：事项和提交的内容会发给你设置的 AI 服务 |
 | `clipboard` | `nt.device.paste`，1.2 起 | 读取剪贴板里的文字 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。

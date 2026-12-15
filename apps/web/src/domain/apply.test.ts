@@ -192,6 +192,20 @@ test("attachments go with their task, folder or AI job, and come back with undo"
   run(d, 132, [{ op: "undo", mutation: id(129) }]);
   run(d, 133, [{ op: "undo", mutation: id(131) }]);
   expect([d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([id(2), null]);
+  // A task handed back to AI add (docs/ai.md#重新添加): its files go with the job, and come back with undo.
+  expect(() => apply(d, [{ op: "attachment.update", id: id(5), task_id: id(2), job_id: id(4) }], cx)).toThrow(Rejected);
+  run(d, 134, [
+    { op: "ai_job.create", id: id(7), text: "交发票", local_time: "2026-11-17 09:00 星期二" },
+    { op: "attachment.update", id: id(5), job_id: id(7) },
+    { op: "task.delete", id: id(2) },
+  ]);
+  expect([d.tasks.has(id(2)), d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([false, null, id(7)]);
+  run(d, 135, [{ op: "undo", mutation: id(134) }]);
+  expect([d.tasks.has(id(2)), d.jobs.has(id(7)), d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([true, false, id(2), null]);
+  // Not into one being organized, which has read what it is made of.
+  run(d, 136, [{ op: "ai_job.create", id: id(8), text: "交发票", local_time: "2026-11-17 09:00 星期二" }]);
+  d.jobs.set(id(8), { ...d.jobs.get(id(8))!, state: "running" });
+  expect(() => apply(d, [{ op: "attachment.update", id: id(5), job_id: id(8) }], cx)).toThrow(new Rejected("conflict", "正在整理，请稍后再修改"));
 });
 
 test("undo puts back only the fields the change touched", () => {

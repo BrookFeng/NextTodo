@@ -10,6 +10,9 @@ import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
 import { lastKey, newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
+import { readdOps, readdText, readdable } from "../domain/jobs";
+import { checkJobText } from "../domain/text";
+import { aiReady } from "../ai";
 import { follow, formatDue, inOrder, isoDate, startInOrder, took } from "../domain/dates";
 import { dueDefaults, startDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
@@ -18,7 +21,7 @@ import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { useMarking } from "./marks";
-import { folderUrl, useSelection } from "./nav";
+import { folderUrl, settingsUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
 import { dayLabel, pastUntil, rescheduled, sameDue } from "./reschedule";
 import { lost } from "./share";
@@ -34,7 +37,7 @@ export function useTaskActions(): RowActions & {
   unlink(before: TaskId, after: TaskId): void;
   resize(t: Task, start: string, due: string): void;
 } {
-  const { store } = useSession();
+  const { store, user } = useSession();
   const commit = useCommit();
   const commitCopy = useCommitCopy();
   const undo = useUndo();
@@ -282,6 +285,21 @@ export function useTaskActions(): RowActions & {
       if (!r) return;
       if (!inWidget) select(id);
       snack({ text: tr("已复制“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
+    async readd(task) {
+      if (!(await aiReady(user.id))) {
+        snack(tr("请先选择 AI 整理使用的模型"));
+        return navigate(settingsUrl("ai"));
+      }
+      const t = board().task(task.id);
+      if (!t || !readdable(board(), t)) return;
+      const text = checkJobText(readdText(t));
+      if (!text.ok) return snack(text.error);
+      const r = commit(readdOps(board(), t, uuidv7(), text.value, new Date()));
+      if (!r) return;
+      if (selected === t.id) close();
+      snack({ text: tr("已交给 AI 重新添加"), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     remove(t) {

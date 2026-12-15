@@ -1060,7 +1060,9 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 description: None,
             }
         }
-        (None, Some(id)) => Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None },
+        (None, Some(id)) => {
+            Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None, job_id: None }
+        }
         _ => return Err(ApiError::invalid(tr!("folder 和 attachment 须且只能指定一个"), None)),
     };
     Ok(vec![op].into())

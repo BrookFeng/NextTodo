@@ -608,11 +608,14 @@
       ]
     },
     {
-      "description": "Renames an attachment, or moves it to a task: from an AI job to the task it is organized into.",
+      "description": "Renames an attachment, or moves it: from an AI job to the task it is organized into, or from a task\nto the job it goes back to AI add as (docs/ai.md#重新添加); to one of the two.",
       "type": "object",
       "properties": {
         "id": {
           "$ref": "#/$defs/AttachmentId"
+        },
+        "job_id": {
+          "$ref": "#/$defs/AiJobId"
         },
         "name": {
           "$ref": "#/$defs/FileName"

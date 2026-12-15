@@ -234,7 +234,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `dep.add` | `before`、`after` | |
 | `dep.remove` | `before`、`after` | |
 | `attachment.add` | `id`、`name`、`type`、`size`，`task_id` 或 `job_id` | 把上传了的文件加为事项或 AI 整理请求的附件，规则见[数据模型](data-model.md#规则) |
-| `attachment.update` | `id`，可选 `name`、`task_id` | 改名，或改属另一个事项（AI 整理完成时、按原文添加时从请求改到事项） |
+| `attachment.update` | `id`，可选 `name`、`task_id`、`job_id`（`task_id`、`job_id` 最多给一个） | 改名，或改属另一个事项（AI 整理完成时、按原文添加时从请求改到事项），或改属一条 AI 整理请求（[AI 重新添加](ai.md#重新添加)时从事项改到请求；正在整理的不收） |
 | `attachment.save` | `file`、`was`、`type`、`size`、`task_id`、`name` | 把[电脑上改过的内容](design/attachments.md#电脑上改了自动存回)（上传为 `file`）存进现在用着 `was`（打开时的文件，或上次存回成的文件）的附件，换上新的；没有附件用着它（换过内容、撤销过或删了）时，另存为事项 `task_id` 的新附件，名为 `name`，ID 用 `file`。事项删了的返回 404，只能查看的返回 403 |
 | `attachment.delete` | `id` | |
 | `ai_job.create`、`ai_job.retry`、`ai_job.delete` | | 提交、重试、删除 AI 整理请求，见 [AI 整理](ai.md#接口) |
