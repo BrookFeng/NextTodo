@@ -8,7 +8,7 @@ Built-in features such as the calendar, the Chinese calendar, holidays, countdow
 
 In Settings → Plugins → Add plugin:
 
-- **Community plugins**: plugins other people publish. Search them by name, filter them by category, and tap one to install it.
+- **Community plugins**: plugins other people publish. Search them by name, filter them by category, sort them by downloads, stars or when they were last updated, and tap one to install it.
 - **Install from GitHub**: enter the plugin's repository, such as `https://github.com/JunieXD/nexttodo-pomodoro`, or just `JunieXD/nexttodo-pomodoro`.
 - **Install from file**: pick the `plugin.zip` its author gave you. Plugins installed from a file don't update by themselves: when there is a new version, use Update from file on the plugin's page.
 
@@ -51,7 +51,7 @@ The desktop app's menu bar mini window has only the panels plugins put there; pl
 
 ## Updates and rolling back
 
-- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there.
+- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there. To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too.
 - If a new version has problems, roll back to the one before on the plugin's page: the plugin's data goes back to what it was before the update, and it won't update again to the version you rolled back from.
 - Plugins found to be malicious go on a block list: they turn off on every device, and their page says why.
 

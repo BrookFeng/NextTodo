@@ -57,6 +57,8 @@ pub enum Command {
     Enable(EnableArgs),
     #[command(about = tr!("设置插件能读写哪些文件夹，不给文件夹时为所有事项"))]
     Scope(ScopeArgs),
+    #[command(name = "auto-update", about = tr!("设置从 GitHub 安装的插件是否每天自动更新"))]
+    AutoUpdate(AutoUpdateArgs),
     #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或更新已安装的插件"))]
     Install(InstallArgs),
     #[command(about = tr!("将插件退回上一个版本，数据恢复到更新前"))]
@@ -664,6 +666,14 @@ pub struct EnableArgs {
         help = tr!("all 所有设备、phones 所有手机、computers 所有电脑、none 停用，或一台或几台设备的名称或 ID，见 nexttodo devices")
     )]
     pub on: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct AutoUpdateArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+    #[arg(value_parser = ["on", "off"], help = tr!("on 每天自动更新，off 有新版本时在详情页同意后更新"))]
+    pub state: String,
 }
 
 #[derive(Args)]

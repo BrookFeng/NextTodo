@@ -848,32 +848,38 @@ fn plugin_row(r: &Row) -> rusqlite::Result<Plugin> {
         on: json(1, &on)?,
         package: package.map(|p| json(2, &p)).transpose()?,
         scope: scope.map(|s| json(3, &s)).transpose()?,
+        auto_update: r.get(4)?,
     })
 }
 
 /// The user's plugins whose being on is set.
 pub fn plugins(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin>> {
-    all(c, r#"SELECT id, "on", package, scope FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
+    all(c, r#"SELECT id, "on", package, scope, auto_update FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
 }
 
 /// Every user's plugins installed from GitHub, and whose each is.
 pub fn github_plugins(c: &Connection) -> rusqlite::Result<Vec<(String, Plugin)>> {
-    let plugins = all(c, r#"SELECT id, "on", package, scope, owner_id FROM plugins WHERE package IS NOT NULL ORDER BY id"#, [], |r| {
-        Ok((r.get(4)?, plugin_row(r)?))
-    })?;
+    let plugins =
+        all(c, r#"SELECT id, "on", package, scope, auto_update, owner_id FROM plugins WHERE package IS NOT NULL ORDER BY id"#, [], |r| {
+            Ok((r.get(5)?, plugin_row(r)?))
+        })?;
     Ok(plugins.into_iter().filter(|(_, p): &(String, Plugin)| p.id.github()).collect())
 }
 
 pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<Plugin>> {
-    c.query_row(r#"SELECT id, "on", package, scope FROM plugins WHERE owner_id = ?1 AND id = ?2"#, params![owner, id], plugin_row)
-        .optional()
+    c.query_row(
+        r#"SELECT id, "on", package, scope, auto_update FROM plugins WHERE owner_id = ?1 AND id = ?2"#,
+        params![owner, id],
+        plugin_row,
+    )
+    .optional()
 }
 
 /// Turns built-in plugin `b` on where `on` says, unless it is so: the change, if any.
 pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusqlite::Result<Option<Change<Plugin>>> {
     let id = PluginId::from(b);
     let before = load_plugin(c, owner, &id)?;
-    let after = Plugin { id, on, package: None, scope: None };
+    let after = Plugin { id, on, package: None, scope: None, auto_update: true };
     if before.as_ref() == Some(&after) {
         return Ok(None);
     }
@@ -893,14 +899,15 @@ fn plugin_files(p: Option<&Plugin>) -> HashSet<FileId> {
 /// `before` kept no longer from `now` on.
 pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &Plugin, now: i64) -> rusqlite::Result<()> {
     c.execute(
-        r#"INSERT INTO plugins (owner_id, id, "on", package, scope) VALUES (?1, ?2, ?3, ?4, ?5)
-           ON CONFLICT (owner_id, id) DO UPDATE SET "on" = ?3, package = ?4, scope = ?5"#,
+        r#"INSERT INTO plugins (owner_id, id, "on", package, scope, auto_update) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+           ON CONFLICT (owner_id, id) DO UPDATE SET "on" = ?3, package = ?4, scope = ?5, auto_update = ?6"#,
         params![
             owner,
             after.id,
             serde_json::to_string(&after.on).expect("plain data"),
             after.package.as_ref().map(|p| serde_json::to_string(p).expect("plain data")),
-            after.scope.as_ref().map(|s| serde_json::to_string(s).expect("plain data"))
+            after.scope.as_ref().map(|s| serde_json::to_string(s).expect("plain data")),
+            after.auto_update
         ],
     )?;
     let (was, is) = (plugin_files(before), plugin_files(Some(after)));

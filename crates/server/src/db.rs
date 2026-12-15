@@ -88,6 +88,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/073_badge_place.sql"),
     include_str!("../migrations/074_plugin_marks.sql"),
     include_str!("../migrations/075_badge_rank.sql"),
+    include_str!("../migrations/076_plugin_auto_update.sql"),
 ];
 
 #[derive(Clone)]

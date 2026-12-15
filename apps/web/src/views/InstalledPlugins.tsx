@@ -9,6 +9,7 @@ import { api, desktopOs, fileRequest, webLocal } from "../api/http";
 import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
+import type { Counted } from "../api/types/Counted";
 import type { Enabled } from "../api/types/Enabled";
 import type { FileId } from "../api/types/FileId";
 import type { FolderId } from "../api/types/FolderId";
@@ -33,7 +34,7 @@ import { useSession, useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
-import { Action, Info, Select } from "../ui/controls";
+import { Action, Info, Select, Switch } from "../ui/controls";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
@@ -152,7 +153,29 @@ function madeBy(p: ListedPlugin) {
   return p.screens.length === 1 ? tr("制作者：{{author}} · {{only}}", { author, only: p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑") }) : tr("制作者：{{author}}", { author });
 }
 
-/** The community list: searched, of a category, newest first. */
+/** What the community list is sorted by: the most first, the newest of the same first; those not counted yet
+ * last. */
+type Order = keyof Counted | "added";
+const ORDERS: [Order, string][] = [
+  ["downloads", tr("下载最多")],
+  ["stars", tr("星标最多")],
+  ["released", tr("最近更新")],
+  ["added", tr("最新加入")],
+];
+
+const byOrder = (order: Order) => (a: ListedPlugin, b: ListedPlugin) =>
+  (order === "added" ? 0 : (b.stats?.[order] ?? -1) - (a.stats?.[order] ?? -1)) || b.added.localeCompare(a.added);
+
+/** What the list's weekly count found of `p`: `下载 1,234 · 星标 12 · 12月10日更新`. */
+function counted({ downloads, stars, released }: Counted) {
+  return tr("下载 {{downloads}} · 星标 {{stars}} · {{date}}更新", {
+    downloads: downloads.toLocaleString(language),
+    stars: stars.toLocaleString(language),
+    date: dateOf(new Date(released), new Date()),
+  });
+}
+
+/** The community list: searched, of a category, sorted as picked. */
 function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(id: PluginId): void }) {
   const [, navigate] = useLocation();
   const { board } = useView();
@@ -161,6 +184,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   const [round, setRound] = useState(0);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
+  const [order, setOrder] = useState<Order>("downloads");
   useEffect(() => {
     let live = true;
     api<CommunityList>("GET", "/plugins/listed").then(
@@ -179,7 +203,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   const shown = (list ?? [])
     .filter((p) => !category || p.categories.includes(category))
     .filter((p) => !typed || [said(p.name), said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)))
-    .sort((a, b) => b.added.localeCompare(a.added));
+    .sort(byOrder(order));
   const installed = (id: PluginId) => board.snapshot.plugins.some((p) => p.id === id && p.package);
   return (
     <>
@@ -209,6 +233,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
         <p className="empty">{tr("未找到插件")}</p>
       ) : (
         <div className="group settings">
+          <Select<Order> look="row" label={tr("排序方式")} items={ORDERS} value={order} onChange={setOrder} />
           {shown.map((p) => (
             <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p.id))}>
               <div className="row-inner">
@@ -224,6 +249,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                   </span>
                   <span className="folder-sub">{said(p.description)}</span>
                   <span className="folder-sub full">{madeBy(p)}</span>
+                  {p.stats && <span className="folder-sub full">{counted(p.stats)}</span>}
                 </span>
                 <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>
               </div>
@@ -299,7 +325,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
         <div className="group settings">
           <Action
             label={tr("更新到 {{version}}", { version: k.pending.manifest.version })}
-            sub={tr("新版本需要更多权限，确认后才会更新")}
+            sub={installed.auto_update === false ? tr("已关闭自动更新，确认后才会更新") : tr("有新版本，确认后才会更新")}
             onClick={() => update.offer({ plugin: id, ...k.pending! })}
           />
         </div>
@@ -335,7 +361,10 @@ export function InstalledPage({ id }: { id: PluginId }) {
         {homepage && <Link href={homepage} label={tr("主页")} />}
         {github && <Link href={`https://github.com/${id}/issues`} label={tr("反馈问题")} />}
         {github ? (
-          <Action label={tr("检查更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.fromRepo(id, "github")} />
+          <>
+            <Action label={tr("检查更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.fromRepo(id, "github")} />
+            <Switch label={tr("自动更新")} on={installed.auto_update !== false} onChange={(on) => store.commit([{ op: "plugin.auto_update", plugin: id, on }])} />
+          </>
         ) : (
           <Action label={tr("从文件更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.pick()} />
         )}

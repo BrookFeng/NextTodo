@@ -154,7 +154,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 服务端访问 GitHub 一律匿名，回答缓存一天：检查从 GitHub 安装时总是重新取最新的 Release 和[停用名单](design/plugins.md#安装和更新)。另外两个接口给“添加插件”页和详情页，网页端的本机模式没有：
 
-- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序。
+- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序；`stats` 是列表每周的统计 `{stars, downloads, released}`（`released` 是最新 Release 的发布时间，毫秒），还没统计到的不给。
 - `GET /plugins/repository?plugin=所有者/仓库名`：仓库的星标数、主页和许可证 `{stars, homepage?, license?}`，GitHub 上没写的不给。
 
 都要登录，只读令牌也行；GitHub 的错误同检查。
@@ -245,6 +245,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
 | `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。给了 `theme` 没给 `plugin_theme`（不带 `if_unset`）时去掉 `plugin_theme`，即换回自带的主题。不进改动记录，不能撤销，只有和别的改动同一批改的 `root_sort_by`（如在根目录拖动事项时）随这一批撤销而退回，此后又改过的不动；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `plugin.enable` | `plugin`、`on` | 设插件 `plugin`（内置的或装上的，ID 见[插件](data-model.md#plugins)）在哪里启用：`all`、`phones`、`computers`、`none`，或设备 ID 的列表（至少一台，都要在[设备列表](data-model.md#devices)里，不在返回 404）。日历订阅（`ical`）、邮件和推送（`push`）由服务端运行，只能是 `all` 或 `none`。没有这个插件返回 404；在[停用名单](design/plugins.md#安装和更新)上的不能启用，返回 400。不进改动记录，不能撤销 |
+| `plugin.auto_update` | `plugin`、`on` | 设从 GitHub 装的插件 `plugin` 是否每天自动换上新版本（[安装和更新](design/plugins.md#安装和更新)）：`false` 时新版本都记为等同意的，停用名单照常检查。内置插件和从文件装的返回 400，没装返回 404。换版本时不变。不进改动记录，不能撤销 |
 | `plugin.scope` | `plugin`、`folders` | 设装上的插件 `plugin` 能读写哪些文件夹（[范围](design/plugins.md#权限)）：文件夹 ID 的列表，连同子文件夹；`null` 是所有事项。只对要了 `read`、`write` 的插件有用，由各设备照着限制。内置插件返回 400，没装返回 404。换版本时不变。不进改动记录，不能撤销 |
 | `plugin.install` | `plugin`、`manifest`、`file`、`size`、`on?` | 装上插件，或给装上的换一个版本：`file` 是 `POST /plugins/check` 留下的包，`plugin`、`manifest`、`size` 照它的回复填，见[插件](#插件)；插件 ID 是 GitHub 仓库的，包要是服务端从这个仓库下载的，不是的返回 400，装上时记下它的 Release。新装的按 `on` 启用，不给时按 `manifest` 适配的设备（`screens` 两种都有是 `all`，只有一种是 `phones` 或 `computers`），`one_device` 的是 `none`；换版本的不给 `on` 时启用范围不变。内置插件返回 400；包不是自己的返回 404，已被附件或别的插件用着返回 409（这个插件等同意的新版本 `pending` 的包除外，用它就是同意更新）。换了版本的，原来的包、数据、小标签和日历上的标记记为上一个版本（`previous`，见[插件](data-model.md#plugins)），更早的包没人用了，同删掉的附件的文件按时清理；同时清掉等同意的新版本、退掉的版本和停用的原因。[导入](local/backup.md#导入)的插件，装上后启用了才算同意了权限，还停着的照旧等启用时确认。不进改动记录，不能撤销 |
 | `plugin.rollback` | `plugin`、`generation` | 把插件 `plugin` [退回上一个版本](design/plugins.md#安装和更新)：换回 `previous` 的包，插件的数据、小标签和日历上的标记换成更新前的（小标签只回到还看得到的事项上），数据的代换成 `generation`（客户端新生成的 ID，同现在的代返回 400），之后不再自动更新到退掉的版本。没装返回 404，没有上一个版本返回 409。不进改动记录，不能撤销 |

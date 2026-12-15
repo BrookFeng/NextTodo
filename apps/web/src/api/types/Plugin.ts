@@ -13,4 +13,9 @@ export type Plugin = { id: PluginId, on: Enabled, package?: Package,
  * The folders, and all in them, an installed one may read and change beyond its own, as the user chose; all
  * without (docs/design/plugins.md#权限).
  */
-scope?: Array<FolderId>, };
+scope?: Array<FolderId>, 
+/**
+ * Whether the daily check puts a newer version from GitHub in place by itself; off, each waits for the user
+ * (docs/design/plugins.md#安装和更新).
+ */
+auto_update?: boolean, };

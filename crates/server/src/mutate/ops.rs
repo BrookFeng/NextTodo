@@ -726,7 +726,7 @@ impl Cx<'_> {
                 self.on_devices(on)?;
                 let mut after = match &before {
                     Some(p) => Plugin { on: on.clone(), ..p.clone() },
-                    None => Plugin { id: plugin.clone(), on: on.clone(), package: None, scope: None },
+                    None => Plugin { id: plugin.clone(), on: on.clone(), package: None, scope: None, auto_update: true },
                 };
                 // Turned on, what it may do is agreed to.
                 if let Some(k) = after.package.as_mut().filter(|_| *on != Enabled::OFF) {
@@ -740,6 +740,14 @@ impl Cx<'_> {
                 }
                 let before = store::load_plugin(self.c, self.user, plugin)?.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?;
                 let after = Plugin { scope: folders.clone(), ..before.clone() };
+                self.put_plugin(Some(before), after)
+            }
+            Op::PluginAutoUpdate { plugin, on } => {
+                if !plugin.github() {
+                    return Err(ApiError::invalid(tr!("只有从 GitHub 安装的插件会自动更新"), Some("plugin".into())));
+                }
+                let before = store::load_plugin(self.c, self.user, plugin)?.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?;
+                let after = Plugin { auto_update: *on, ..before.clone() };
                 self.put_plugin(Some(before), after)
             }
             Op::PluginInstall { plugin, manifest, file, size, on } => {
@@ -804,7 +812,13 @@ impl Cx<'_> {
                         blocked: None,
                     },
                 };
-                let after = Plugin { id: plugin.clone(), on, package: Some(package), scope: before.as_ref().and_then(|p| p.scope.clone()) };
+                let after = Plugin {
+                    id: plugin.clone(),
+                    on,
+                    package: Some(package),
+                    scope: before.as_ref().and_then(|p| p.scope.clone()),
+                    auto_update: before.as_ref().is_none_or(|p| p.auto_update),
+                };
                 if after.on != Enabled::OFF {
                     self.not_blocked(Some(&after))?;
                 }

@@ -583,6 +583,10 @@ pub enum Op {
     /// `null` (docs/design/plugins.md#权限).
     #[serde(rename = "plugin.scope")]
     PluginScope { plugin: PluginId, folders: Option<Vec<FolderId>> },
+    /// Whether the daily check puts newer versions of plugin `plugin`, installed from GitHub, in place by itself
+    /// (docs/design/plugins.md#安装和更新).
+    #[serde(rename = "plugin.auto_update")]
+    PluginAutoUpdate { plugin: PluginId, on: bool },
     /// Installs a plugin, or puts another version in place of the one installed: `file`, a package as
     /// `POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its
     /// screens say; an update stays where it was (docs/design/plugins.md#安装和更新).

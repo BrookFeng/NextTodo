@@ -1315,6 +1315,28 @@
       ]
     },
     {
+      "description": "Whether the daily check puts newer versions of plugin `plugin`, installed from GitHub, in place by itself\n(docs/design/plugins.md#安装和更新).",
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.auto_update"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "on"
+      ]
+    },
+    {
       "description": "Installs a plugin, or puts another version in place of the one installed: `file`, a package as\n`POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its\nscreens say; an update stays where it was (docs/design/plugins.md#安装和更新).",
       "type": "object",
       "properties": {

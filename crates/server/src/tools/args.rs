@@ -821,6 +821,15 @@ pub struct EnableArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct AutoUpdateArgs {
+    #[schemars(description = "从 GitHub 安装的插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+    #[schemars(description = "是否每天自动更新；false 时有新版本由用户在详情页同意后更新")]
+    pub on: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ScopeArgs {
     #[schemars(description = "插件的 ID 或名称，见 plugins")]
     pub plugin: String,

@@ -204,6 +204,11 @@ pub struct Plugin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub scope: Option<Vec<FolderId>>,
+    /// Whether the daily check puts a newer version from GitHub in place by itself; off, each waits for the user
+    /// (docs/design/plugins.md#安装和更新).
+    #[serde(default = "super::manifest::yes", skip_serializing_if = "super::manifest::is_yes")]
+    #[ts(optional, as = "Option<bool>")]
+    pub auto_update: bool,
 }
 
 impl Plugin {

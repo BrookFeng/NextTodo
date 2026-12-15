@@ -665,6 +665,13 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
             }),
         )
         .route(
+            "/repos/JunieXD/nexttodo-plugins/contents/stats.json",
+            get(|| async {
+                json!({ "plugins": { "juniexd/pomodoro": { "stars": 12, "downloads": 340, "released": "2026-12-01T08:00:00Z" } } })
+                    .to_string()
+            }),
+        )
+        .route(
             "/repos/JunieXD/nexttodo-plugins/contents/blocked.json",
             get(|State(s): State<Stub>| async move { s.blocked.lock().unwrap().to_string() }),
         )
@@ -707,6 +714,8 @@ async fn while_the_api_turns_the_server_away_plugins_still_install_from_the_webs
     let app = Router::new()
         .route("/JunieXD/nexttodo-plugins/HEAD/plugins.json", get(move || std::future::ready(list.to_string())))
         .route("/JunieXD/nexttodo-plugins/HEAD/blocked.json", get(|| async { r#"{"blocked":[]}"# }))
+        // Counted as a later list counts them.
+        .route("/JunieXD/nexttodo-plugins/HEAD/stats.json", get(|| async { r#"{"plugins":{"juniexd/pomodoro":{"stars":12}}}"# }))
         // Renamed: its old name goes to its new one first.
         .route("/juniexd/pomodoro/releases/latest", get(to(StatusCode::MOVED_PERMANENTLY, format!("{base}/juniexd/timer/releases/latest"))))
         .route("/juniexd/timer/releases/latest", get(to(StatusCode::FOUND, format!("{base}/juniexd/timer/releases/tag/v1.0.0"))))
@@ -720,7 +729,7 @@ async fn while_the_api_turns_the_server_away_plugins_still_install_from_the_webs
     // The website doesn't tell when it was published, nor what changed.
     assert_eq!((&checked["manifest"]["version"], &checked["release"]), (&json!("1.0.0"), &json!({ "notes": "" })));
     let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
-    assert_eq!(r.body["plugins"][0]["id"], json!("juniexd/pomodoro"), "{}", r.body);
+    assert_eq!((&r.body["plugins"][0]["id"], &r.body["plugins"][0]["stats"]), (&json!("juniexd/pomodoro"), &Value::Null), "{}", r.body);
     // What only the API tells waits for it.
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("GitHub 访问次数已达上限，请 23 分钟后重试")));
@@ -775,6 +784,7 @@ async fn the_community_list_and_a_repository_are_read_from_github() {
     // The one written as a later list has it is left out.
     let ids: Vec<&Value> = r.body["plugins"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&json!("juniexd/pomodoro")], "{}", r.body);
+    assert_eq!(r.body["plugins"][0]["stats"], json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     // Not a web address, the homepage is left out.
     assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));
@@ -844,6 +854,47 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     assert_eq!(t.mutate(&s, json!([rollback(&json!(id()))])).await.status, StatusCode::CONFLICT, "nothing to go back to");
     daily(&t).await;
     assert_eq!(t.snapshot(&s).await["plugins"][0]["package"]["manifest"]["version"], "1.1.0");
+}
+
+#[tokio::test]
+async fn with_auto_update_off_each_newer_version_waits_for_the_user() {
+    let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
+    let t = TestApp::with_github(&github(latest.clone(), nothing_blocked()).await);
+    let s = t.admin().await;
+    let (_, v1) = from_github(&t, &s, "juniexd/pomodoro").await;
+    t.mutate(&s, json!([install(&v1)])).await;
+    let r = t.ok(&s, "auto_update", json!({ "plugin": "juniexd/pomodoro", "on": false })).await;
+    assert!(r["text"].as_str().unwrap().contains("；不自动更新"), "{}", r["text"]);
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["auto_update"], false);
+    assert!(t.ok(&s, "plugins", json!({})).await["text"].as_str().unwrap().contains("不自动更新"));
+
+    // Asking for nothing more, a newer version waits all the same; agreed to, the choice stays.
+    *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
+    daily(&t).await;
+    let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
+    assert_eq!((&k["manifest"]["version"], &k["pending"]["manifest"]["version"]), (&json!("1.0.0"), &json!("1.1.0")));
+    let listed = t.ok(&s, "plugins", json!({})).await;
+    assert!(listed["text"].as_str().unwrap().contains("；有新版本 1.1.0，等用户在插件的详情页确认后更新"), "{}", listed["text"]);
+    // Not a change to undo, nor one to list.
+    let log = t.ok(&s, "log", json!({})).await;
+    assert!(!log["text"].as_str().unwrap().contains("无变化"), "{}", log["text"]);
+    let agree = json!({ "op": "plugin.install", "plugin": "juniexd/pomodoro", "manifest": k["pending"]["manifest"], "file": k["pending"]["file"], "size": k["pending"]["size"] });
+    assert_eq!(t.mutate(&s, json!([agree])).await.status, StatusCode::OK);
+    let p = t.snapshot(&s).await["plugins"][0].clone();
+    assert_eq!((&p["package"]["manifest"]["version"], &p["auto_update"]), (&json!("1.1.0"), &json!(false)));
+
+    // Turned on again, the next goes in place by itself.
+    let auto = |plugin: &str, on: bool| json!([{ "op": "plugin.auto_update", "plugin": plugin, "on": on }]);
+    assert_eq!(t.mutate(&s, auto("juniexd/pomodoro", true)).await.status, StatusCode::OK);
+    *latest.lock().unwrap() = ("v1.2.0".into(), Some(package("1.2.0")));
+    daily(&t).await;
+    let p = t.snapshot(&s).await["plugins"][0].clone();
+    assert_eq!((&p["package"]["manifest"]["version"], &p["auto_update"]), (&json!("1.2.0"), &Value::Null));
+
+    // Only those from GitHub update by themselves.
+    assert_eq!(t.mutate(&s, auto("file/pomodoro", false)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.mutate(&s, auto("calendar", false)).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.mutate(&s, auto("juniexd/none", false)).await.status, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

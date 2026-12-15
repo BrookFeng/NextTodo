@@ -241,11 +241,11 @@ pub struct Action {
     pub queue: bool,
 }
 
-fn yes() -> bool {
+pub(crate) fn yes() -> bool {
     true
 }
 
-fn is_yes(b: &bool) -> bool {
+pub(crate) fn is_yes(b: &bool) -> bool {
     *b
 }
 

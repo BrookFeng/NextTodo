@@ -20,10 +20,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs, DoneWhen, DropArgs,
-    EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText,
-    RenameArgs, RepeatText, Replace, RollbackArgs, ScopeArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs, TaskRef, TasksArgs,
-    UndoArgs, UninstallArgs, UnshareArgs, task_ref,
+    AddArgs, ApplyArgs, AttachArgs, AutoUpdateArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs,
+    DoneWhen, DropArgs, EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef,
+    PlanTask, RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, ScopeArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs,
+    TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -237,7 +237,11 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 }
                 _ => continue,
             };
-            lines.push(text::plugin(after, devices) + &text::scope(b, after).map_or_else(String::new, |paths| text::scope_said(&paths)));
+            let mut line = text::plugin(after, devices) + &text::scope(b, after).map_or_else(String::new, |paths| text::scope_said(&paths));
+            if !after.auto_update {
+                line += &tr!("；不自动更新");
+            }
+            lines.push(line);
             // Installed, another version, or one imported turned on: what it may do now.
             if let Some(k) = &after.package
                 && before.is_none_or(|b| b.file != k.file || b.unconfirmed)
@@ -1680,6 +1684,11 @@ fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId,
 /// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
 pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PluginEnable { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: enabled(w, a.on)? }].into())
+}
+
+/// Has the daily check put newer versions of a plugin from GitHub in place by itself, or leave each to the user.
+pub fn auto_update(w: &WriteCx, a: AutoUpdateArgs) -> Result<Write, ApiError> {
+    Ok(vec![Op::PluginAutoUpdate { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: a.on }].into())
 }
 
 /// Lets a plugin read and change the folders the user named alone, beyond its own; or all.

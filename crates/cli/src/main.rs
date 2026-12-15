@@ -254,6 +254,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let folders = if folders.is_empty() { Value::Null } else { Value::from(folders) };
             write("scope", json!({ "plugin": plugin, "folders": folders }), j)
         }
+        Command::AutoUpdate(AutoUpdateArgs { plugin, state }) => write("auto_update", json!({ "plugin": plugin, "on": state == "on" }), j),
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
         Command::Rollback(RollbackArgs { plugin }) => write("rollback", json!({ "plugin": plugin }), j),
         Command::Uninstall(UninstallArgs { plugin, keep_data }) => {

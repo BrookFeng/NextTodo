@@ -813,6 +813,14 @@ class Applier {
         this.setPlugin(was, op.folders ? { ...rest, scope: op.folders } : rest);
         return;
       }
+      case "plugin.auto_update": {
+        if (builtIn(op.plugin) || op.plugin.startsWith("file/")) throw new Rejected("invalid", tr("只有从 GitHub 安装的插件会自动更新"), "plugin");
+        const was = this.d.plugins.get(op.plugin);
+        if (!was) throw new Rejected("not_found", tr("未安装该插件"));
+        const { auto_update: _, ...rest } = was;
+        this.setPlugin(was, op.on ? rest : { ...rest, auto_update: false });
+        return;
+      }
       case "plugin.install": {
         // Whether its file is there and is the user's, its id the one its name or where it was downloaded from
         // gives, and the release it is, only the server knows.
@@ -838,7 +846,7 @@ class Applier {
                 // Not one the blocklist has, which going back would turn on again.
                 ...(had && !had.blocked && { previous: this.previous(op.plugin, had) }),
               };
-        const after = { id: op.plugin, on, package: package_, ...(was?.scope && { scope: was.scope }) };
+        const after = { id: op.plugin, on, package: package_, ...(was?.scope && { scope: was.scope }), ...(was?.auto_update === false && { auto_update: false }) };
         if (on !== "none") this.notBlocked(after);
         this.setPlugin(was, after);
         return;

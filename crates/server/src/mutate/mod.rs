@@ -469,7 +469,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         for m in import.plugin_marks.iter().filter(|m| m.plugin == p.id).take(MARKS_MAX) {
             cx.put_plugin_mark(None, m.clone())?;
         }
-        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope })?;
+        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update })?;
     }
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));

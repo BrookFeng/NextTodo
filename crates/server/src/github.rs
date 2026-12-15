@@ -167,6 +167,11 @@ impl GitHub {
         self.kept("plugins.json", || self.listed_file("plugins.json"))
     }
 
+    /// The list's weekly count of each plugin on it.
+    pub fn stats(&self) -> Result<Arc<[u8]>, ApiError> {
+        self.kept("stats.json", || self.listed_file("stats.json"))
+    }
+
     /// The blocklist now: a version added to it is not to be installed from then on.
     pub fn blocklist(&self) -> Result<Vec<u8>, ApiError> {
         self.listed_file("blocked.json")
@@ -272,7 +277,7 @@ fn json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
 }
 
 /// A time GitHub writes, `2026-12-10T08:00:00Z`, in milliseconds.
-mod rfc3339 {
+pub(crate) mod rfc3339 {
     use serde::{Deserialize, Deserializer};
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
