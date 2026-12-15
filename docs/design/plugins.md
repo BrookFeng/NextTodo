@@ -146,7 +146,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，`text` 1 到 4 个字、一行，`color` 同小标签；`set(日子, null)` 去掉；一次给多天的用 `set({日子: 标记或 null, …})`，一起生效，算一次写入，一次最多 1000 天；`list(从, 到)` 列出它在这几天加的。日子是 `YYYY-MM-DD`，不分时区，不随筛选和“显示已完成”变；每个插件每天最多一个，一共最多 2000 天，再多报 `invalid`。日期下面只写一个：先是标签的日历标记，再按插件装上的先后。不要权限，接口 1.2 起 |
 | `nt.notify` | `schedule({id, at, title, body, actions})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 这台设备上它还排着的（接口 1.2 起），要 `notify`，见下面的“插件的通知”。网页不能发通知：`nt.context.can.notify` 是 `false`，调用时抛出 `unsupported` |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` 用用户在 [AI 整理](../ai.md#模型配置)里正在用的那套模型回答，返回 `{text, json?, usage?}`；`available()` 这台设备现在用的模型。要 `ai`，见[调用 AI](#调用-ai)。接口 1.2 起 |
-| `nt.ui` | `open(ID)` 在主体里打开这个事项或文件夹；`toast(文字)` 底部提示条；`confirm(文字)` 确认框；`pickTask()`、`pickFolder()`、`pickDate()` 主体的选择面板；`choose(选项, {at, value})` 主体的下拉菜单，挂在插件里的元素 `at` 下面，选项是 `{value, label}`，`value` 那一项打勾，选了得到选的 `value`，没选得到 `null`；`openUrl(网址)` 先显示网址请用户确认，再用系统浏览器打开（读到的内容可能写在网址里），后台不能用；`close()` 关掉自己的对话框；`onBack(函数, {title})` 登记一层返回，见下（接口 1.2 起） |
+| `nt.ui` | `open(ID)` 在主体里打开这个事项或文件夹；`toast(文字)` 底部提示条；`confirm(文字)` 确认框；`pickTask()`、`pickFolder()`、`pickDate()` 主体的选择面板；`pickLook({name, color, icon})` 文件夹那个“颜色和图标”对话框，从给的颜色和图标开始，预览里写 `name`（不能为空，最多 100 字），得到 `{color, icon}`，取消得到 `null`（接口 1.2 起）；`choose(选项, {at, value})` 主体的下拉菜单，挂在插件里的元素 `at` 下面，选项是 `{value, label}`，`value` 那一项打勾，选了得到选的 `value`，没选得到 `null`；`openUrl(网址)` 先显示网址请用户确认，再用系统浏览器打开（读到的内容可能写在网址里），后台不能用；`close()` 关掉自己的对话框；`onBack(函数, {title})` 登记一层返回，见下（接口 1.2 起）。选择面板、`pickLook` 和 `choose` 同时只开一个，开着时再要的直接得到 `null` |
 | `nt.history(选项)` | 改动记录，同 agent 的 [`log`](../agent.md)：新的在前，`{before, limit}` 往前翻；`hidden` 的变化同改动记录一样不在里面。接口 1.2 起，要 `read`，选了范围的不能用 |
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次（批次号），同改动记录里的撤销：要联网，同样的规则，只是照[插件的文件夹](#插件的文件夹)的 `access`：`hidden` 的里面的留着，别的插件 `view` 的改不了，报 `forbidden`；得到撤销这一步的批次号，没有可撤销的变化时是 `null`，同样能再撤销。接口 1.2 起，要 `undo`（同时要 `write`） |
 | `nt.files` | `read(附件 ID)` 附件的内容（`Blob`），要 `read`，自己文件夹里的不要；`attach(事项 ID, 文件, 名字)` 上传并加为附件，得到附件的 ID，名字同界面里添加的一样（照片的系统名和空的名字换成“图片 3”这样的），最大 20 MB，在本机生效后返回，文件随同步上传，要 `attach`；`open({accept, multiple})` 请用户选文件，`save(文件, 名字)` 请用户存下文件，见[这台设备](#这台设备)。接口 1.2 起 |
@@ -218,13 +218,14 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 
 这些由 NextTodo 在加载插件时放进 iframe，不打包进插件：NextTodo 改版、换主题，各插件跟着变，不用发新版本。插件用得越多，越像 NextTodo 的一部分。
 
-- 主题变量：一组公开的 CSS 变量，`--nt-` 开头：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`；字体、字号、行高、圆角、间距。值由主体按当前的主题、明暗、主题色和[系统字号](../ui.md#字体和字号)算出，变了 iframe 里跟着变。主体内部的变量怎么改名、怎么重组都行，只改这一处对应。
-- 组件：`<nt-button>`、`<nt-row>`、`<nt-segmented>`、`<nt-switch>`、`<nt-badge>`、`<nt-icon>`、`<nt-empty>`，还有和列表里一样的事项行 `<nt-task>`，和事项描述一样显示 Markdown 的 `<nt-markdown>`，和主体一样的下拉框 `<nt-select>` 和数字 `<nt-stepper>`。公开的只有名字和属性，里面怎么画是主体的事，插件改不了它们内部的样式。普通的 `button`、`input`、`textarea` 也是主体的样子；普通的 `select` 只有框是，点开是系统的列表。
+- 主题变量：一组公开的 CSS 变量，`--nt-` 开头：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色 `--nt-color-red` 这样的 14 个（接口 1.2 起，同文件夹图标的颜色，跟着深浅色）；字体、字号、行高、圆角、间距。值由主体按当前的主题、明暗、主题色和[系统字号](../ui.md#字体和字号)算出，变了 iframe 里跟着变。主体内部的变量怎么改名、怎么重组都行，只改这一处对应。
+- 组件：`<nt-button>`、`<nt-row>`、`<nt-segmented>`、`<nt-switch>`、`<nt-badge>`、`<nt-icon>`、`<nt-empty>`，同文件夹图标的 `<nt-glyph>`，还有和列表里一样的事项行 `<nt-task>`，和事项描述一样显示 Markdown 的 `<nt-markdown>`，和主体一样的下拉框 `<nt-select>` 和数字 `<nt-stepper>`。公开的只有名字和属性，里面怎么画是主体的事，插件改不了它们内部的样式。普通的 `button`、`input`、`textarea` 也是主体的样子；普通的 `select` 只有框是，点开是系统的列表。
 - 文字选择同主体：拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，插件给它写 `user-select: text`。
 - `<nt-markdown text="…">` 按[描述](../ui.md#详情)的规则显示，不带原始 HTML 和脚本：只有网页链接能点，点了走 `nt.ui.openUrl`；图片只写它的说明文字。带 `checkable` 时点清单的勾选框，它改好自己的 `text`，发出 `change` 事件（`detail.text` 是改后的文字），由插件存下；不带时勾选框只显示。
 - `<nt-select value="…">` 里面放 `<option value="…">`，同主体的下拉框：框里写选中的那一项，点开是主体的菜单（`nt.ui.choose`），选了改好自己的 `value`，发出 `change` 事件；带 `disabled` 时点不开。
 - `<nt-stepper value min max step>` 同主体设置里的数字：“−”“+”一次加减 `step`（默认 1），也能直接输入，超出范围的取最近的一端；改了发出 `change` 事件，`value` 是数字。普通的 `input type="number"` 不带浏览器的上下箭头。
-- 主体的弹窗和写法：提示条、确认框，选事项、文件夹和日子的面板见 `nt.ui`，日期的写法见 `nt.format`，插件不自己画。
+- `<nt-glyph icon color size>`（接口 1.2 起）同文件夹的图标：`icon` 是文件夹的图标之一（[文件夹的 `icon`](../data-model.md#folders)），没有或这一版不认得的画默认的文件夹；`color` 是预设颜色的名字，同 `--nt-color-*` 跟着主题和深浅色，或 `#rrggbb`，照原样画，没有或不认得的是文字的颜色；`size` 默认 20。插件让用户选的用 `nt.ui.pickLook`。
+- 主体的弹窗和写法：提示条、确认框，选事项、文件夹、日子和颜色图标的面板见 `nt.ui`，日期的写法见 `nt.format`，插件不自己画。
 - 插件自己的排版随意，颜色、字号和间距用变量；检查工具查出写死的颜色。
 - 主题插件只给颜色和字体，在 `base` 那套自带的主题上改；圆角、间距、卡片和动效是每套自带主题自己的设计，跟着 `base`。主色和主题色也不给，同自带的主题，用用户选的主题色。浅色和深色给同样的变量，要么只给字体，要么连颜色一起给；颜色一个不少，这样每种文字在它所在的底色上看不看得清都算得出来：
 

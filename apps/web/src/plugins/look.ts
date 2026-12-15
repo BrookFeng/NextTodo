@@ -2,7 +2,7 @@
 // `--nt-` and the name, their values those of NextTodo's own as its theme, scheme and accent make them now.
 
 import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
-import { hexOfArgb } from "../domain/color";
+import { hexOfArgb, roles } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { isDark } from "../theme";
 import type { Look } from "./protocol";
@@ -28,5 +28,7 @@ export function look(): Look {
   for (const [name, own] of Object.entries(OWN)) variables[`--nt-${name}`] = css.getPropertyValue(own).trim();
   for (const [name, value] of Object.entries(LENGTHS)) variables[`--nt-${name}`] = value;
   CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = chartTone(hex, dark)));
+  // As folders' icons have them, `nt-glyph` too.
+  for (const [key, , hex] of FOLDER_COLORS) variables[`--nt-color-${key}`] = roles(hex)[dark ? "dark" : "light"];
   return { dark, variables };
 }

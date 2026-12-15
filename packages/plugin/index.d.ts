@@ -16,6 +16,8 @@ export type { Completion } from "./types/api/types/Completion.js";
 export type { Dependency } from "./types/api/types/Dependency.js";
 export type { Due } from "./types/api/types/Due.js";
 export type { Folder } from "./types/api/types/Folder.js";
+export type { FolderColor } from "./types/api/types/FolderColor.js";
+export type { FolderIcon } from "./types/api/types/FolderIcon.js";
 export type { FolderId } from "./types/api/types/FolderId.js";
 export type { LogBatch } from "./types/api/types/LogBatch.js";
 export type { Person } from "./types/api/types/Person.js";

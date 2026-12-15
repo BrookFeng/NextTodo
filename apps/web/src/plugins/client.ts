@@ -100,6 +100,7 @@ const nt: Nt = {
     pickTask: () => call("ui.pickTask"),
     pickFolder: () => call("ui.pickFolder"),
     pickDate: () => call("ui.pickDate"),
+    pickLook: (look) => call("ui.pickLook", look),
     choose: (options, { at, value }) => {
       const { x, y, width, height } = at.getBoundingClientRect();
       return call("ui.choose", options, { at: { x, y, width, height }, value });

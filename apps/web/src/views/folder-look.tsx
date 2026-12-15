@@ -114,6 +114,9 @@ const ICONS: [FolderIcon, LucideIcon, string][] = [
 
 const GLYPHS = new Map(ICONS.map(([key, icon]) => [key, icon]));
 
+/** Whether `code` is an icon folders can have, of this version. */
+export const isFolderIcon = (code: string): code is FolderIcon => GLYPHS.has(code as FolderIcon);
+
 /** The icon of a folder that looks as `look` says, `shared` with others or not. */
 const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
   (look.icon && GLYPHS.get(look.icon)) || (shared ? FolderUsers : FolderDefault);
@@ -182,23 +185,32 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
   const commit = useCommit();
   const undo = useUndo();
   const { snack } = useFeedback();
-  // Only what the user picks: the rest stays as it is by then, changed meanwhile on another device, say.
-  const [picked, setPicked] = useState<{ color?: FolderColor | null; icon?: FolderIcon | null }>({});
-  const color = picked.color === undefined ? f.color : picked.color;
-  const icon = picked.icon === undefined ? f.icon : picked.icon;
+  // Only what the user picked: the rest stays as it is by then, changed meanwhile on another device, say.
+  const save = ({ color, icon }: Look) => {
+    onClose();
+    if (color === f.color && icon === f.icon) return;
+    const r = commit([{ op: "folder.update", id: f.id, ...(color !== f.color && { color }), ...(icon !== f.icon && { icon }) }]);
+    if (r) snack({ text: tr("已修改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
+  };
+  return <LookDialog name={f.name} look={f} shared={board.sharedRoot(f.id) === f.id} onSave={save} onClose={onClose} />;
+}
+
+/** A colour and an icon, as folders have them. */
+export type Look = { color: FolderColor | null; icon: FolderIcon | null };
+
+/** The dialog that chooses a colour and an icon for `name`, from `look`, as folders have them, for a folder or a
+ * plugin (`nt.ui.pickLook`): `onSave` given them, `onClose` cancelled. `shared`, its default icon is a shared
+ * folder's. */
+export function LookDialog({ name, look, shared = false, onSave, onClose }: { name: string; look: Look; shared?: boolean; onSave(look: Look): void; onClose(): void }) {
+  const [picked, setPicked] = useState<Partial<Look>>({});
+  const color = picked.color === undefined ? look.color : picked.color;
+  const icon = picked.icon === undefined ? look.icon : picked.icon;
   // One of a newer version than this shows as the default, as it does elsewhere.
   const hex = color && hexOfColor(color);
   const own = ownColor(color);
   const [picking, setPicking] = useState(false);
   const setColor = (c: FolderColor | null) => setPicked((p) => ({ ...p, color: c }));
   const setIcon = (i: FolderIcon | null) => setPicked((p) => ({ ...p, icon: i }));
-  const shared = board.sharedRoot(f.id) === f.id;
-  const save = () => {
-    onClose();
-    if (color === f.color && icon === f.icon) return;
-    const r = commit([{ op: "folder.update", id: f.id, ...(color !== f.color && { color }), ...(icon !== f.icon && { icon }) }]);
-    if (r) snack({ text: tr("已修改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
-  };
   const iconChoice = (value: FolderIcon | null, label: string, face: LucideIcon) => (
     <button key={String(value)} type="button" className="look-icon" aria-label={label} aria-pressed={value === icon} title={label} onClick={() => setIcon(value)}>
       <Icon of={face} />
@@ -213,7 +225,7 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
           <button type="button" className="text-btn" onClick={onClose}>
             {tr("取消")}
           </button>
-          <button type="button" className="filled-btn" onClick={save}>
+          <button type="button" className="filled-btn" onClick={() => onSave({ color, icon })}>
             {tr("保存")}
           </button>
         </>
@@ -223,7 +235,7 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
         <span {...tint("folder-glyph", hex)}>
           <Icon of={glyph({ icon }, shared)} size={28} />
         </span>
-        <span className="truncate">{f.name}</span>
+        <span className="truncate">{name}</span>
       </div>
       <h2 className="look-title">{tr("颜色")}</h2>
       <div className="color-choices">

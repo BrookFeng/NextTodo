@@ -20,6 +20,7 @@ import type { BadgeColor } from "../api/types/BadgeColor";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
 import type { BuiltIn } from "../api/types/BuiltIn";
+import type { FolderColor } from "../api/types/FolderColor";
 import type { FolderId } from "../api/types/FolderId";
 import type { LogBatch } from "../api/types/LogBatch";
 import type { LogEntry } from "../api/types/LogEntry";
@@ -58,6 +59,9 @@ import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../views/detail-text";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
+import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
+import { parseHex } from "../domain/color";
+import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
 import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Mark, NotificationAction, Place } from "./api";
 import { srcdoc } from "./frame";
@@ -198,9 +202,10 @@ async function keepOn(k: Awake) {
   k.lock = lock;
 }
 
-/** `v`, text of 1 to `max` characters, as a call's argument must be. */
+/** `v`, text of 1 to `max` characters, as a call's argument must be: counted as the server counts them, not
+ * counted out past 2 code units each. */
 function text(v: unknown, max: number): string {
-  if (typeof v !== "string" || !v.trim() || v.length > max) throw new Refused("invalid", tr("文字不能为空，最多 {{count}} 字", { count: max }));
+  if (typeof v !== "string" || !v.trim() || v.length > 2 * max || [...v].length > max) throw new Refused("invalid", tr("文字不能为空，最多 {{count}} 字", { count: max }));
   return v;
 }
 
@@ -241,6 +246,17 @@ interface Choosing {
   at: Box;
   frame: HTMLIFrameElement;
   done(chosen: string | null): void;
+}
+
+/** `v`, what `nt.ui.pickLook` starts from: a name, and a colour and an icon as folders have them. */
+function lookOf(v: unknown): { name: string; look: Look } {
+  const l = v as Partial<Record<"name" | "color" | "icon", unknown>> | null;
+  const [color, icon] = [l?.color ?? null, l?.icon ?? null];
+  const preset = typeof color === "string" && FOLDER_COLORS.some(([key]) => key === color);
+  const own = typeof color === "string" && color.startsWith("#") ? parseHex(color) : null;
+  if (color !== null && !preset && !own) throw new Refused("invalid", tr("color 应为文件夹的颜色：预设的名字或 #rrggbb"));
+  if (icon !== null && (typeof icon !== "string" || !isFolderIcon(icon))) throw new Refused("invalid", tr("icon 应为文件夹的图标之一"));
+  return { name: text(l?.name, 100), look: { color: preset ? (color as FolderColor) : own, icon } };
 }
 
 function due(v: unknown): Due {
@@ -475,15 +491,29 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
   const [picking, setPicking] = useState<{ kind: "task" | "folder" | "date"; done(picked: string | null): void } | null>(null);
+  // The colour and icon the frame waits on, for `nt.ui.pickLook`.
+  const [looking, setLooking] = useState<{ name: string; look: Look; done(look: Look | null): void } | null>(null);
   // NextTodo's dropdown the frame waits on, for `nt.ui.choose`.
   const [choosing, setChoosing] = useState<Choosing | null>(null);
+  // One of those panels, dialogs and menus at a time: asking for another while one is open gets `null` at once.
+  const waiting = useRef(false);
+  const wait = <T,>(show: (done: (answer: T | null) => void) => void) => {
+    if (waiting.current) return Promise.resolve(null);
+    waiting.current = true;
+    return new Promise<T | null>((resolve) =>
+      show((answer) => {
+        waiting.current = false;
+        resolve(answer);
+      }),
+    );
+  };
   const pick = (kind: "task" | "folder" | "date") =>
-    new Promise<string | null>((resolve) =>
+    wait<string>((done) =>
       setPicking({
         kind,
         done(picked) {
           setPicking(null);
-          resolve(picked);
+          done(picked);
         },
       }),
     );
@@ -694,13 +724,25 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
         return pick("folder");
       case "ui.pickDate":
         return pick("date");
+      case "ui.pickLook": {
+        const asked = lookOf(args[0]);
+        return wait<Look>((done) =>
+          setLooking({
+            ...asked,
+            done(look) {
+              setLooking(null);
+              done(look);
+            },
+          }),
+        );
+      }
       case "ui.choose": {
         const items = options(args[0]);
         const how = args[1] as { at?: unknown; value?: unknown } | null;
         const shown = frame.current!;
         const at = placed(how?.at, shown.getBoundingClientRect());
         const value = typeof how?.value === "string" ? how.value : undefined;
-        return new Promise<string | null>((resolve) =>
+        return wait<string>((done) =>
           setChoosing({
             items,
             value,
@@ -708,7 +750,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
             frame: shown,
             done(chosen) {
               setChoosing(null);
-              resolve(chosen);
+              done(chosen);
             },
           }),
         );
@@ -1103,6 +1145,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onLevels, onError, served, o
       {picking?.kind === "task" && <TaskPicker only={reached && ((t) => reached(t.folder_id))} onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
       {picking?.kind === "folder" && <FolderPicker mode="plugin" only={reached} onPick={picking.done} onClose={() => picking.done(null)} />}
       {picking?.kind === "date" && <DatePicker onPick={picking.done} onClose={() => picking.done(null)} />}
+      {looking && <LookDialog name={looking.name} look={looking.look} onSave={looking.done} onClose={() => looking.done(null)} />}
       {choosing && <Choose {...choosing} />}
     </>
   );

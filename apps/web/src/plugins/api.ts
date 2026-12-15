@@ -14,6 +14,8 @@ import type { Completion } from "../api/types/Completion.js";
 import type { Dependency } from "../api/types/Dependency.js";
 import type { Due } from "../api/types/Due.js";
 import type { Folder } from "../api/types/Folder.js";
+import type { FolderColor } from "../api/types/FolderColor.js";
+import type { FolderIcon } from "../api/types/FolderIcon.js";
 import type { FolderId } from "../api/types/FolderId.js";
 import type { LogBatch } from "../api/types/LogBatch.js";
 import type { Op } from "../api/types/Op.js";
@@ -261,6 +263,10 @@ export interface Nt {
     pickFolder(): Promise<FolderId | null>;
     /** A day, `YYYY-MM-DD`. */
     pickDate(): Promise<string | null>;
+    /** A colour and an icon as folders have them, `<nt-glyph>` draws, chosen in NextTodo's own dialog, starting
+     * from those given, with `name` (not blank, at most 100 characters) in it; `null` when cancelled, or when
+     * another of NextTodo's pickers or menus is still open. Since 1.2. */
+    pickLook(look: { name: string; color?: FolderColor | null; icon?: FolderIcon | null }): Promise<{ color: FolderColor | null; icon: FolderIcon | null } | null>;
     /** One of `options`, the `value` of the one chosen, from NextTodo's dropdown menu under element `at`;
      * `value` is ticked. `null` when none is. */
     choose(options: { value: string; label: string }[], how: { at: Element; value?: string }): Promise<string | null>;
