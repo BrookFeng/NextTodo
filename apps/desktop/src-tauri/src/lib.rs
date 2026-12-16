@@ -464,6 +464,7 @@ pub fn run() {
             widget::widget_pinned,
             widget::dock_widgets,
             widget::widget_in_use,
+            widget::widget_through,
             widget::widget_dock
         ])
         .setup(|app| {

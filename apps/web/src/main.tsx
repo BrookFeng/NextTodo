@@ -31,6 +31,7 @@ import { applyTheme, nativeLook, onThemeChange } from "./theme";
 import { keepShown } from "./prefs";
 import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
+import { followThrough } from "./widget";
 import { measureTextScale } from "./text-scale";
 import { followZoom } from "./zoom";
 import { startSafety } from "./plugins/safety";
@@ -59,10 +60,11 @@ if (app === "android") document.documentElement.classList.add("android");
 if (app === "desktop" && !desktop.inReminderCard) void followZoom();
 if (desktop.inPanel) {
   document.documentElement.classList.add("in-panel");
-  if (desktop.inWidget) {
+  if (desktop.widgetLabel) {
     document.documentElement.classList.add("in-widget");
     paintWidget();
     desktop.reportUse();
+    followThrough(desktop.widgetLabel);
     void desktop.followDock();
   }
   restorePage();

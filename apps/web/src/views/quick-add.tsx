@@ -154,7 +154,7 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
  * `add-to.ts` keeps it. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
- * what each add sent. `at` a time picked on the day, it is due then; the field takes the focus each time `writing`
+ * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then; the field takes the focus each time `writing`
  * counts up while it is shown. A task added due on another day than `on` turns the calendar to it, by
  * `onDay`. */
 export function QuickAdd({
@@ -165,6 +165,7 @@ export function QuickAdd({
   hide = false,
   floats = false,
   onSent,
+  onLeave,
   onDay,
 }: {
   folder?: FolderId | null;
@@ -176,6 +177,7 @@ export function QuickAdd({
   writing?: number;
   hide?: boolean;
   onSent?: (sent: Sent) => void;
+  onLeave?: () => void;
 }) {
   const { board } = useView();
   const commit = useCommit();
@@ -300,6 +302,10 @@ export function QuickAdd({
     area.current?.focus();
   }, [writing]);
   const form = useRef<HTMLFormElement>(null);
+  // WebKit leaves the focus in a field hidden under it, where it would still count as typed in.
+  useEffect(() => {
+    if (hide && form.current!.contains(document.activeElement)) area.current!.blur();
+  }, [hide]);
   useFloor(form, floats);
   const completion = useCompletion(area, title, edit);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
@@ -333,10 +339,14 @@ export function QuickAdd({
     setActive(false);
     area.current!.blur();
   });
+  const left = useEffectEvent(() => {
+    onLeave?.();
+    leave();
+  });
   useEffect(() => {
     if (!active) return;
     const outside = (e: Event) =>
-      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"]');
+      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"], [role="listbox"]');
     // A press elsewhere folds the buttons once it is over, not as it starts: they would move what is
     // under the pointer, and the click would land beside it. The focus going to what was pressed is part
     // of the press. `null` while nothing is pressed.
@@ -346,13 +356,13 @@ export function QuickAdd({
     // Over with its click, or as a touch turns into scrolling; a mouse's once let go, after its click if
     // any: none comes on a disabled button, nor for the right button in WebKit before Safari 18.2.
     const over = () => {
-      if (elsewhere) leave();
+      if (elsewhere) left();
       elsewhere = null;
     };
     const up = (e: PointerEvent) => void (e.pointerType === "mouse" && (timer = setTimeout(over)));
     // A touch let go with no click, as a drag ends, left the focus where it was.
     const typed = () => void (elsewhere = null);
-    const focused = (e: Event) => elsewhere === null && outside(e) && leave();
+    const focused = (e: Event) => elsewhere === null && outside(e) && left();
     addEventListener("pointerdown", down, true);
     addEventListener("pointerup", up, true);
     addEventListener("click", over, true);

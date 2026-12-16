@@ -159,6 +159,7 @@ export function watch(
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
+      localStorage.removeItem(widgetThroughKey(removed));
       widgetRemoved(removed);
     }
   });
@@ -384,6 +385,8 @@ declare global {
 }
 
 export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
+/** Kept while the pointer goes through the widget `label` (widget.ts). */
+export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${label}`;
 
 type Widgets = { labels: string[]; full: boolean; dock: boolean };
 

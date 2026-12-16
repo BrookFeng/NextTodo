@@ -41,6 +41,8 @@ static AT_EDGE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SLID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Widgets typed in or with a menu open, as their pages say.
 static IN_USE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Widgets the pointer goes through, as their pages say: they never take it, in the edge or out.
+static THROUGH: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Each widget's last way in or out, and when it started: for its page, loaded since.
 static WAYS: Mutex<Vec<(String, Way, Instant)>> = Mutex::new(Vec::new());
 
@@ -58,6 +60,15 @@ fn slide(label: &str, sliding: bool) {
 
 pub fn in_use(label: &str, in_use: bool) {
     mark(&IN_USE, label, in_use);
+}
+
+pub fn through(label: &str, through: bool) {
+    mark(&THROUGH, label, through);
+}
+
+#[cfg(target_os = "macos")]
+fn passes(label: &str) -> bool {
+    THROUGH.lock().unwrap().iter().any(|l| l == label)
 }
 
 fn mark(set: &Mutex<Vec<String>>, label: &str, on: bool) {
@@ -220,7 +231,7 @@ fn move_to(window: &WebviewWindow, at: Rect, work: Rect, inside: bool) {
         ns.setLevel(if inside { objc2_app_kit::NSStatusWindowLevel } else { objc2_app_kit::NSFloatingWindowLevel });
         // From the top left of the main screen as Tao counts, to Cocoa's bottom left.
         ns.setFrameTopLeftPoint(CGPoint::new(at.x, CGDisplayPixelsHigh(CGMainDisplayID()) as f64 - at.y));
-        ns.setIgnoresMouseEvents(inside);
+        ns.setIgnoresMouseEvents(inside || passes(made.label()));
         let shown = at.meet(work);
         clip(&ns, (shown != at).then_some((at, shown)));
     });
@@ -278,7 +289,7 @@ fn unclip(window: &WebviewWindow) {
     let made = window.clone();
     let shown = window.run_on_main_thread(move || {
         if let Some(ns) = super::ns_window(&made) {
-            ns.setIgnoresMouseEvents(false);
+            ns.setIgnoresMouseEvents(passes(made.label()));
             clip(&ns, None);
         }
     });
@@ -491,7 +502,7 @@ pub fn watch(app: AppHandle) {
 fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
     let widgets: Vec<(String, WebviewWindow)> = app.webview_windows().into_iter().filter(|(label, _)| is_widget(label)).collect();
     docked.retain(|label, _| widgets.iter().any(|(l, _)| l == label));
-    for set in [&AT_EDGE, &SLID, &IN_USE] {
+    for set in [&AT_EDGE, &SLID, &IN_USE, &THROUGH] {
         set.lock().unwrap().retain(|label| widgets.iter().any(|(l, _)| l == label));
     }
     WAYS.lock().unwrap().retain(|(label, ..)| widgets.iter().any(|(l, _)| l == label));

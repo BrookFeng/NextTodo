@@ -1382,6 +1382,7 @@
   "设置插件能读写哪些文件夹，不给文件夹时为所有事项": "Set which folders a plugin may read and change; without any, all tasks",
   "设置文件夹的描述：存放的内容、项目背景等，Markdown，整段替换": "Set a folder's description: what goes in it, the project's background. Markdown, replaces the whole",
   "设置文件夹里事项的排序方式；有先后关系的一串照样排在一起": "Set how a folder sorts its tasks; tasks linked by dependencies stay together",
+  "设置点击穿透": "Set click-through",
   "设置码错误，请查看服务端日志中最新的一个": "Wrong setup code; see the latest one in the server's log",
   "设置语言": "Setting the language",
   "设置重复需要截止时间": "A repeat needs a due date",

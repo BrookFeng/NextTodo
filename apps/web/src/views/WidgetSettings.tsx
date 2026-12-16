@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { ChevronRight, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronRight, MousePointer2Off, Plus, RefreshCw, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
@@ -22,7 +22,7 @@ import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/f
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
-import { setDesktopLook, useDesktopLook } from "../widget";
+import { setDesktopLook, useDesktopLook, useThrough } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
@@ -130,8 +130,10 @@ function DesktopWidget() {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
+      <p className="group-note">{tr("开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。")}</p>
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
+        <Switch label={tr("快速添加栏")} sub={tr("关闭后点按顶部的 + 添加事项")} on={look.quickAdd} onChange={(quickAdd) => setDesktopLook({ ...look, quickAdd })} />
       </div>
       <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} desktop />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
@@ -154,6 +156,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
+  const [through, setThrough] = useThrough(label);
   const name = (
     <span>
       <PanelPageName path={path} />
@@ -166,12 +169,23 @@ function DesktopWidgetRow({ label }: { label: string }) {
         {PAGES.some((p) => p.path === path) ? (
           <button type="button" className="folder-main" onClick={() => setPicking(true)}>
             {name}
-            <span className="folder-sub">{widgetFilterName(board, { ...filter, within })}</span>
+            <span className="folder-sub">
+              {widgetFilterName(board, { ...filter, within })}
+              {through && ` · ${tr("点击穿透")}`}
+            </span>
           </button>
         ) : (
-          <span className="folder-main">{name}</span>
+          <span className="folder-main">
+            {name}
+            {through && <span className="folder-sub">{tr("点击穿透")}</span>}
+          </span>
         )}
         <span className="row-value">
+          <Tip label={tr("点击穿透")}>
+            <button type="button" className="icon-btn sm" aria-pressed={through} onClick={() => setThrough(!through)}>
+              <Icon of={MousePointer2Off} size={18} />
+            </button>
+          </Tip>
           <Tip label={tr("移除小组件")}>
             <button type="button" className="icon-btn sm" onClick={remove}>
               <Icon of={X} size={18} />

@@ -1,6 +1,6 @@
 // The menu bar panel and the desktop widgets share their contents (docs/desktop.md).
 
-import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, Pin, RefreshCw, X } from "lucide-react";
+import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, Pin, Plus, RefreshCw, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -33,6 +33,7 @@ import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
 import { tr } from "../i18n";
+import { useDesktopLook, useThroughHere } from "../widget";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
@@ -111,6 +112,26 @@ export function Panel() {
   const agenda = path === "/agenda";
   const view = page && "view" in page ? page.view : null;
   const pick = useCalendarPick(now, view ?? "week");
+  // A widget without the quick add bar shows it from its + or a time's box tapped in the calendar, until
+  // pressed away from or Esc; what was written in it stays (docs/desktop.md#桌面小组件).
+  const look = useDesktopLook();
+  const folds = inWidget && !look.quickAdd;
+  // Not to be clicked, a widget the pointer goes through has no quick add bar.
+  const through = useThroughHere();
+  const [adding, setAdding] = useState(false);
+  const [asked, setAsked] = useState(0);
+  const [boxed, setBoxed] = useState(pick.writing);
+  if (pick.writing !== boxed) {
+    setBoxed(pick.writing);
+    setAdding(true);
+  }
+  // Shown before the switch was turned off, it would stay with nothing to fold it.
+  const [folded, setFolded] = useState(folds);
+  if (folds !== folded) {
+    setFolded(folds);
+    setAdding(false);
+  }
+  const fold = folds ? () => setAdding(false) : undefined;
   const setView = (view: CalendarView) => navigate(`/calendar/${view}`);
   // Links out of the pages a panel hosts belong to the main window.
   const elsewhere = !page && path !== "/folders" && !folder;
@@ -125,7 +146,9 @@ export function Panel() {
   // A step back, the latest first: the details over the page, then choosing. A field over the page keeps
   // it, as the title being edited does; the quick add bar's closes the panel.
   useEscape((e) => {
-    if (!(e.target as Element).closest(".sheet :is(input, textarea)") && !back("panel")) close();
+    if ((e.target as Element).closest(".sheet :is(input, textarea)") || back("panel")) return;
+    if (folds && adding) setAdding(false);
+    else close();
   });
   const { store } = useSession();
   const { snack } = useFeedback();
@@ -141,6 +164,7 @@ export function Panel() {
   if (elsewhere) return null;
   if (added === undefined && path !== location) return <Redirect to={path} replace />;
   if (folder && !board.inTree(folder)) return <Redirect to="/" replace />;
+  const adds = view || board.editable(folder);
   const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : path;
   return (
     <>
@@ -153,6 +177,19 @@ export function Panel() {
             <>
               <Pages path={path} />
               <span className="hero-actions">
+                {folds && !through && adds && (
+                  <Tip label={tr("添加事项")}>
+                    <button
+                      className="icon-btn"
+                      onClick={() => {
+                        setAdding(true);
+                        setAsked((n) => n + 1);
+                      }}
+                    >
+                      <Icon of={Plus} />
+                    </button>
+                  </Tip>
+                )}
                 {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
                 {inLocalMode() && <SyncNow />}
                 {!inWidget && <PinButton />}
@@ -167,9 +204,26 @@ export function Panel() {
         </header>
         <ConnectionNote connection={connection} />
         {!batch.on && (view ? (
-          <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} onDay={pick.pick} />
+          <QuickAdd
+            key="calendar"
+            on={pick.picked}
+            at={pick.at}
+            writing={pick.writing + asked}
+            hide={through || (folds && !adding)}
+            onLeave={fold}
+            onDay={pick.pick}
+          />
         ) : (
-          board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
+          adds && (
+            <QuickAdd
+              key={path}
+              on={agenda ? board.now.today : undefined}
+              folder={next || agenda ? undefined : folder}
+              writing={asked}
+              hide={through || (folds && !adding)}
+              onLeave={fold}
+            />
+          )
         ))}
         {(next || agenda || view) && (
           <div className="tray-panels">
