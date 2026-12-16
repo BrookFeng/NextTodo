@@ -425,13 +425,13 @@ nt.actions.handle("books", async () =>
   | `<nt-task>` | 同列表中的事项行，要 `read` | `task`：事项 ID |
   | `<nt-markdown>` | 同事项描述显示 Markdown | `text`；带 `checkable` 时可点按勾选框，`change` 的 `detail.text` 是修改后的文字，由插件保存 |
 - 同 NextTodo 一样，拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，给它写 `user-select: text`。
-- 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-low`、`--nt-surface-container`、`--nt-surface-high`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-space`；形状同当前的主题（1.2 起）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（面板里页面的根元素带着面板四周的留白，别改它的 `padding`；`100vw` 含左右的留白，铺满内容用 `100%`；面板跟着内容长高，别用 `100vh` 这类跟着页面高度的写法，不然越长越高），卡片里分隔线的起点 `--nt-separator-inset`，输入框的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值）。换主题、深浅色和字号时，页面跟着变。
+- 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-low`、`--nt-surface-container`、`--nt-surface-high`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），选中的底和字 `--nt-selection`、`--nt-on-selection`，提示条的底、字和按钮 `--nt-inverse-surface`、`--nt-on-inverse-surface`、`--nt-inverse-primary`，轨道 `--nt-rail`，关系图的节点和连线 `--nt-graph-ready`、`--nt-graph-waiting`、`--nt-graph-done`、`--nt-graph-edge`（1.3 起），还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-space`；形状同当前的主题（1.2 起）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（面板里页面的根元素带着面板四周的留白，别改它的 `padding`；`100vw` 含左右的留白，铺满内容用 `100%`；面板跟着内容长高，别用 `100vh` 这类跟着页面高度的写法，不然越长越高），卡片里分隔线的起点 `--nt-separator-inset`，输入框的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值）。换主题、深浅色和字号时，页面跟着变。
 - 页面不涂底色：NextTodo 的底色、玻璃和主题的背景会透进来；要一块底的用 `<nt-card>` 或 `--nt-group`。玻璃主题下，插件的页面和文件夹视图里由 NextTodo 在页面底下画上同一块背景，`<nt-card>` 同 NextTodo 的卡片一样磨砂，自己画的卡片写 `-webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop)`（Safari 18 以前要前缀）；面板、设置页和菜单里，还有背景是用户自己选的照片时，卡片半透明、不模糊。
 - 组件和变量做不到的，才按主题写样式（1.2 起）：页面的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件是哪一套，插件的主题可以借别的）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, dark}`。
 
 ## 主题
 
-`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的。
+`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表和关系图是 1.3 起的。
 
 只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
 
@@ -471,6 +471,14 @@ nt.actions.handle("books", async () =>
 - 字体：`font`，逗号隔开的 1 到 5 个字体名，排在 `base` 的字体前面；`title-font` 同样写法，只用在页面的大标题上
 - 主题色：`accent`，用着这个主题时代替用户选的主题色，主色和容器色照主题色的算法生成
 - 渐变背景：`background-1` 到 `background-4`，页面左上、右上、左下、右下四个角的颜色，要连颜色一起给
+- 主色：`primary`、`on-primary`、`primary-container`、`on-primary-container`，代替主题色生成的主色、容器色和写在上面的颜色；和 `accent` 只能给一样
+- 选中：`selection`、`on-selection`，选中的行、左栏选中的一项、按下的按钮和筛选的底色和字；底部栏选中的一项只在 `default` 那套控件里用它，选中的行里的字照旧是各自的颜色
+- 提示条：`inverse-surface`、`on-inverse-surface`、`inverse-primary`，底部提示条的底、字和按钮
+- 轨道：`rail`，轨道线和等待中的虚线圈
+- 图表：`chart-1` 到 `chart-5`，插件画图表用的数据色
+- 关系图：`graph-ready`、`graph-waiting`、`graph-done`、`graph-edge`，可做、等待中、已完成的节点的底色和连线
+
+主色、选中、提示条、图表和关系图同渐变背景，要连颜色一起给；轨道上不写字，可以单独给。没给的照旧由主题色和颜色算出来。
 
 背景图写 `images: {light, dark}`：包里的 PNG、JPEG 或 WebP，最大 4 MB，铺满页面，上面蒙一层浅色 30% 的白、深色 35% 的黑；和渐变只能给一样。基于玻璃的，背景就是玻璃的背景。
 
@@ -488,7 +496,7 @@ nt.actions.handle("books", async () =>
 
 `fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色。
 
-文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1。渐变的四个颜色同 `surface` 一样算；基于玻璃又给了颜色、没给背景的，`text`、`text-variant` 在主题色生成的渐变上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
+文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1；给了主色的，查的是给的这几个，`on-primary` 在 `primary` 上、`on-primary-container` 在 `primary-container` 上也要至少 4.5:1，`primary`、`error`、`warn` 在 `primary-container` 上至少 3:1（月历里那些日子上的圆点）；月历里完成最多的日子（`primary-container` 上透出 24% 的 `primary`，深色 14%）上也要这样，`text` 至少 4.5:1，`text-variant` 和 `on-primary-container`（那几天的节日、节气）至少 3:1。`selection` 同另外三层底色一样查（选中的行上照常写着标题、小字和日期），`outline`（做完的事项）在它上面也要至少 3:1，`on-selection` 至少 4.5:1；`on-inverse-surface` 和 `inverse-primary` 在 `inverse-surface` 上至少 4.5:1；`chart-1` 到 `chart-5` 在五层底色上至少 3:1；关系图里 `on-primary-container`（没给主色的是主题色生成的）在 `graph-ready` 上、`text` 在 `graph-waiting` 上至少 4.5:1，`error`、`warn` 在这两种节点上、`outline` 在 `graph-done` 上、`graph-edge` 在 `surface` 上至少 3:1。渐变的四个颜色同 `surface` 一样算；基于玻璃又给了颜色、没给背景的，`text`、`text-variant` 在主题色生成的渐变上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
 主题还可以带一个完成音效（接口 1.2 起）：`sound` 写包里的 MP3 或 WAV 文件，最大 200 KB，只播前 3 秒。用户用着这个主题时，设置“完成音效”里多一项“主题音效”，选了才响。只给音效、不给颜色和字体的主题也行，`light`、`dark` 写 `{}`。
 

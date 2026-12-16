@@ -168,7 +168,7 @@
 :root[data-theme="glass"].in-widget[data-w-themed]:not([data-dock]) .panel::before, :root[data-theme="glass"] .widget-card.themed::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--widget-backdrop, var(--backdrop, var(--surface))); opacity: var(--w-opacity); pointer-events: none; }
 /* Rows clear on their card, not a second layer of it; pressed and chosen as ever. */
-:root[data-theme="glass"] :where(.row-inner, .chain-item) { background: transparent; }
+:root[data-theme="glass"] :where(.row-inner, .chain-item:not(.selected)) { background: transparent; }
 :root[data-theme="glass"] .row.swiping > .row-inner { background: var(--surface); }
 :root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
 :root[data-theme="glass"] .group { border-radius: 24px; -webkit-backdrop-filter: var(--card-glass); backdrop-filter: var(--card-glass); }

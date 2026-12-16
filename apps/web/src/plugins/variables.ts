@@ -25,6 +25,16 @@ export const OWN: Record<string, string> = {
   error: "--error",
   "error-container": "--error-container",
   press: "--press",
+  selection: "--secondary-container",
+  "on-selection": "--on-secondary-container",
+  "inverse-surface": "--inverse-surface",
+  "on-inverse-surface": "--inverse-on-surface",
+  "inverse-primary": "--inverse-primary",
+  rail: "--rail",
+  "graph-ready": "--graph-ready",
+  "graph-waiting": "--graph-waiting",
+  "graph-done": "--graph-done",
+  "graph-edge": "--graph-edge",
   font: "--font",
 };
 
@@ -51,17 +61,20 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
   const alpha = (name: string, a: number) => `rgba(${rgb(name).join(", ")}, ${a})`;
   const [variant, outline] = [rgb("outline-variant"), rgb("outline")];
   const rail = (i: 0 | 1 | 2) => Math.round(variant[i] * 0.75 + outline[i] * 0.25);
+  // Those it gives of what is worked out here, in their place.
+  const selection = values.selection ? "selection" : "surface-high";
   Object.assign(own, {
     "--surface-highest": v("surface-high"),
-    "--secondary-container": v("surface-high"),
-    "--on-secondary-container": v("text"),
+    "--secondary-container": v(selection),
+    "--on-secondary-container": values["on-selection"] ?? v("text"),
     "--seg-on": dark ? v("surface-high") : v("group"),
-    "--rail": hexOf([rail(0), rail(1), rail(2)]),
-    "--inverse-surface": v("text"),
-    "--inverse-on-surface": v("surface"),
-    "--inverse-primary": v("surface"),
+    "--rail": values.rail ?? hexOf([rail(0), rail(1), rail(2)]),
+    "--inverse-surface": values["inverse-surface"] ?? v("text"),
+    "--inverse-on-surface": values["on-inverse-surface"] ?? v("surface"),
+    "--inverse-primary": values["inverse-primary"] ?? v("surface"),
     "--bar-bg": alpha("surface", 0.92),
     "--press": alpha("text", 0.07),
+    ...(values["graph-edge"] && { "--graph-edge-opacity": "1" }),
   });
   // As styles/themes.css has glass's own: the cards as opaque as set (`--glass-alpha`), the bars' tint under
   // their blur, and what the list fades to under them.
@@ -72,7 +85,7 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
       "--surface-low": alpha("surface-low", dark ? 0.45 : 0.4),
       "--surface-container": alpha("surface-container", 0.5),
       "--surface-high": alpha("surface-high", 0.82),
-      "--secondary-container": alpha("surface-high", 0.8),
+      "--secondary-container": alpha(selection, 0.8),
       "--seg-on": dark ? alpha("surface-high", 0.9) : alpha("group", 0.95),
       "--bar-bg": alpha("surface", dark ? 0.7 : 0.74),
       "--bar-tint": alpha("surface", dark ? 0.5 : 0.46),

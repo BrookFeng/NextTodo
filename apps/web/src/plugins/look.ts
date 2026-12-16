@@ -6,7 +6,7 @@ import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utiliti
 import type { Status } from "../domain/board";
 import { hexOfArgb, roles } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
-import { controls, isDark, theme, themePicture } from "../theme";
+import { controls, isDark, pluginLook, theme, themePicture } from "../theme";
 import type { Place } from "./api";
 import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
@@ -83,7 +83,9 @@ export function look(place: Place, panel?: Element): Look {
   const variables: Record<string, string> = {};
   for (const [name, own] of Object.entries(OWN)) variables[`--nt-${name}`] = css.getPropertyValue(own).trim();
   for (const [name, value] of Object.entries(LENGTHS)) variables[`--nt-${name}`] = value;
-  CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = chartTone(hex, dark)));
+  // Of the plugin's theme where it gives them.
+  const given = pluginLook()?.[dark ? "dark" : "light"];
+  CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = given?.[`chart-${i + 1}`] ?? chartTone(hex, dark)));
   // As folders' icons have them, `nt-glyph` too.
   for (const [key, , hex] of FOLDER_COLORS) variables[`--nt-color-${key}`] = roles(hex)[dark ? "dark" : "light"];
 

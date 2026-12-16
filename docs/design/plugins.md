@@ -241,7 +241,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 
 这些由 NextTodo 在加载插件时放进 iframe，不打包进插件：NextTodo 改版、换主题，各插件跟着变，不用发新版本。插件用得越多，越像 NextTodo 的一部分。
 
-- 主题变量：一组公开的 CSS 变量，`--nt-` 开头。颜色：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色 `--nt-color-red` 这样的 14 个（接口 1.2 起，同文件夹图标的颜色，跟着深浅色）；字体、字号、行高、间距。样子（接口 1.2 起；以前只有一律 16 的 `--nt-radius` 和 10 的 `--nt-radius-small`）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（通栏的是 0；面板里页面的根元素带着面板四周的留白（`padding`，`100vw` 含左右两边；面板跟着内容长高，`100vh` 这类跟着页面高度的写法会让它越长越高），卡片同留白对齐是 0，通栏的是负的留白，贴到面板两边），卡片里分隔线的起点 `--nt-separator-inset`（从文字下面开始的是 16，贯穿的是 0），输入框和卡片里小块的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的字体、粗细和字距 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值，不磨砂时是 `none`）。值都随当前的主题（自带的和插件的）、明暗、主题色和[系统字号](../ui.md#字体和字号)变，变了 iframe 里跟着变。
+- 主题变量：一组公开的 CSS 变量，`--nt-` 开头。颜色：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色 `--nt-color-red` 这样的 14 个（接口 1.2 起，同文件夹图标的颜色，跟着深浅色），选中的底和字 `--nt-selection`、`--nt-on-selection`，提示条的底、字和按钮 `--nt-inverse-surface`、`--nt-on-inverse-surface`、`--nt-inverse-primary`，轨道 `--nt-rail`，关系图的节点和连线 `--nt-graph-ready`、`--nt-graph-waiting`、`--nt-graph-done`、`--nt-graph-edge`（这几组接口 1.3 起）；字体、字号、行高、间距。样子（接口 1.2 起；以前只有一律 16 的 `--nt-radius` 和 10 的 `--nt-radius-small`）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（通栏的是 0；面板里页面的根元素带着面板四周的留白（`padding`，`100vw` 含左右两边；面板跟着内容长高，`100vh` 这类跟着页面高度的写法会让它越长越高），卡片同留白对齐是 0，通栏的是负的留白，贴到面板两边），卡片里分隔线的起点 `--nt-separator-inset`（从文字下面开始的是 16，贯穿的是 0），输入框和卡片里小块的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的字体、粗细和字距 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值，不磨砂时是 `none`）。值都随当前的主题（自带的和插件的）、明暗、主题色和[系统字号](../ui.md#字体和字号)变，变了 iframe 里跟着变。
 - 样子的值不另记一份，从主体自己的元素量出来：主体的页面里藏着一组样品（一组卡片和它的小标题、小字，按钮，输入框，分段选择，开关，勾选框，大标题，图标），由当前的主题照常画，量它们的计算样式。主题怎么改、插件的主题怎么选，插件拿到的都是主体此刻画出来的样子。主体内部的变量和类名怎么改名、怎么重组都行，只改样品和这一处对应。
 - 主题名（接口 1.2 起）：iframe 的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件和动效是哪一套，插件的主题可以借别的，见下面 `style` 的 `controls`）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, dark}`。组件和变量做不到的才按它写样式，不按主题名写死。
 - 页面不涂底色：iframe 是透明的，主体的底色、玻璃和插件主题的背景透进来；要一块底的用 `<nt-card>` 或 `--nt-group`。主体的卡片是磨砂的时候（基于玻璃，透出的不是桌面，系统没要求降低透明度），铺满一块地方、自己滚动的页面（插件的页面和文件夹视图）里，NextTodo 在页面最底下画上主体此刻的背景（量主体窗口画出来的，图片连同图片本身传进来），按 iframe 在窗口里的位置对齐，窗口大小和 iframe 的位置变了跟着挪（手机上页面滑进滑出时按停下的位置）；用户自己选的照片不传给插件，这时同下面不画；`<nt-card>` 和不在卡片里的 `<nt-row>` 同主体的卡片一样磨砂，插件自己的卡片写 `-webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop)`（Safari 18 以前要前缀）。跟着内容长高、随主体一起滚动的（面板、设置页、菜单）不画，卡片半透明、不模糊：主体一滚动就要跟着挪，iframe 里跟不上，会错位。
@@ -284,6 +284,48 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 
   对比度按 WCAG 算：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上，至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn`（逾期、今天截止这类直接写在底色上的）在五层底色上、`outline`（做完的事项、输入框的提示）在 `surface` 和 `group` 上，至少 3:1。主题色的颜色也要看得清：主色在五层底色上至少 4.5:1；月历里有完成记录的日子底色是主题色的容器色，`text` 在它上面至少 4.5:1、`text-variant` 至少 3:1。各个主题色的主色在浅色里一样深（Material 的色调 40）、深色里一样浅（色调 80），容器色是色调 90 和 30，所以浅色的底色要够浅、深色的够深，深色的文字也要够浅。渐变的四个颜色当作底色算，要求同 `surface`。基于玻璃又给了颜色、没给背景的，卡片和栏是半透明的，透出主题色生成的渐变，卡片之间的标题直接写在它上面：`text`、`text-variant` 在它上面也要至少 4.5:1，浅色按它最深的一处、深色按最浅的一处算（色调 84 和 32）；主色不要求，自带的玻璃在这里也不到 4.5。背景图算不出来，一律蒙上那一层。颜色写 `#RRGGBB` 或 `#RGB`；字体写逗号隔开的 1 到 5 个字体名，只有名字，排在 `base` 的字体前面，设备上没有的就用后面的。主体内部的别的颜色由给的值定：底色都取给了的那几层（分段控件的选中项、更高一层的底色），提示条是 `text` 底上写 `surface`，底部栏和按下时的底色由它们混出来。不合这些的主题，检查工具和服务端同别的 `plugin.json` 错误一样不装。
 
+- 接口 1.3 起，主题能改到每个组件，还能带图标、装饰图、更多音效和动效，给用户留几个选项。仍然只给值，同 Obsidian 主题指南的建议（只改它的 400 多个变量，别写依赖类名的选择器：主题坏掉多半是选择器跟不上新版本）和 VS Code 的颜色主题、产品图标主题；每样东西怎么画、看不看得清、改版时跟不跟得上，照旧由主体管。
+
+  `light`、`dark` 里另外可以给这些，每组要么全给、要么不给，要连颜色一起给（同渐变背景，要算得出看不看得清；轨道上不写字，可以单独给）；没给的照现在由主题色和给了的颜色算出来。插件的页面里同名的主题变量（`--nt-selection` 这样的，图表的本来就有）跟着变：
+
+  | 给的 | 变量 | 要求 |
+  |---|---|---|
+  | 主色 | `primary`、`on-primary`、`primary-container`、`on-primary-container` | 代替主题色算出来的，同 `accent` 只能给一样：主色在五层底色上、`on-primary` 在主色上、`on-primary-container` 在容器色上至少 4.5:1；`text` 在容器色上至少 4.5:1、`text-variant` 至少 3:1；主色、`error`、`warn` 在容器色上至少 3:1（月历里有完成记录的日子上的圆点）；月历里完成最多的日子是容器色上透出主色（浅色 24%、深色 14%），上面这几样同样查，`text` 至少 4.5:1，`text-variant` 和那几天节日、节气用的 `on-primary-container` 至少 3:1 |
+  | 选中 | `selection`、`on-selection` | 选中的行、左栏选中的一项、按下的按钮和筛选（底部栏选中的一项只在 `default` 那套控件里），浅色的按钮和提示卡片同它；选中的行上照常写着标题、小字和日期，所以它同里面几层底色一样查，做完的事项的标题 `outline` 也要至少 3:1，`on-selection` 在它上面至少 4.5:1 |
+  | 提示条 | `inverse-surface`、`on-inverse-surface`、`inverse-primary` | 底部提示条的底、字和按钮；后两个在底上至少 4.5:1 |
+  | 轨道 | `rail` | 轨道线和等待中的虚线圈 |
+  | 图表 | `chart-1` 到 `chart-5` | 插件用的数据色；在五层底色上至少 3:1 |
+  | 关系图 | `graph-ready`、`graph-waiting`、`graph-done`、`graph-edge` | 可做、等待中、已完成的节点底色和连线；可做的节点上写 `on-primary-container`、等待中的写 `text`，至少 4.5:1，已完成的写 `outline`，至少 3:1；前两种节点上逾期、今天截止的日期 `error`、`warn` 至少 3:1；连线在 `surface` 和渐变的四个颜色上至少 3:1，给了的照这个颜色画，不再调淡 |
+
+  文件夹的 14 种预设颜色浅深共用，写在 `folders`：`{red, orange, amber, yellow, lime, green, teal, cyan, blue, indigo, purple, pink, brown, gray}`，可以只给几种。选了这种颜色的文件夹、事项和标签都换成主题的；画法同自己调的颜色，看不清的往黑或往白混到刚好够，所以不另要求对比度。
+
+  `style` 另外可以给：
+
+  | 项 | 值 | 管什么 |
+  |---|---|---|
+  | `rows` | `{look, density, done}`：`look` 是 `list` 连成一张卡片、行间分隔线（现在的）或 `cards` 每项一张小卡片；`density` 是 `compact`、`standard`、`relaxed`；`done` 是 `strike` 划掉、`fade` 变淡或 `both` | 事项行；紧凑的也不矮于手指点得准的 44 |
+  | `checkbox` | `{shape, stroke, mark}`：`circle`、`rounded`、`square`；线粗 1–3；勾上是 `check` 勾、`fill` 填满或 `dot` 实心点 | 勾选框；没给的跟着 `controls` |
+  | `bar` | `{look, marker}`：`solid` 贴底或 `floating` 悬浮的胶囊；选中的一页是 `pill` 一块底色、`underline` 下面一条短横线或 `icon` 只换实心图标 | 手机的底部栏 |
+  | `panels` | `solid` 贴着窗口边或 `floating` 浮着的板 | 电脑的左栏和详情栏 |
+  | `buttons` | `filled`、`tonal`、`outlined` | 主要的按钮（确认框的确定、添加） |
+  | `inputs` | `filled`、`outlined`、`underlined` | 输入框 |
+  | `shadow` | `{x, y, blur, opacity}`：`x` −8–8、`y` 0–16、`blur` 0–32，`opacity` 0–40（百分比） | 卡片的投影，`edge` 是 `shadow` 时；`blur` 为 0 是像素风那样的硬投影，颜色用 `text` |
+  | `today` | `circle`、`square`、`underline`、`outline` | 日历、月历和时间轴里今天的日期 |
+  | `graph` | `{radius, edges, width}`：节点圆角 0–20；连线 `curved` 曲线、`straight` 直线或 `elbow` 折线；线宽 1–3 | 关系图 |
+  | `badges` | `tonal`、`outlined` | 事项上的小标签和状态 |
+  | `text` | `{weight, leading}`：正文字重 400 或 500；行距 `standard` 或 `relaxed` | 正文；字号照旧跟着系统 |
+  | `motion` | `{look, speed}`：动效借 `default`、`plain`、`paper`、`glass` 哪一套；快慢 50–150（百分比） | 弹窗、菜单、选中标记、开关这些的动效；没给的跟着 `controls` |
+  | `done` | `none`、`pop` 弹一下、`burst` 迸开一圈小点、`ink` 一笔画出来 | 勾上时的效果 |
+
+  素材，都是包里的文件：
+
+  - 图标 `icons`：`{"图标名": "包里的 SVG"}`，按公开的图标名换掉主体的图标，同 VS Code 的产品图标主题：两条栏和左栏的各页、添加、搜索、更多、设置、筛选、列表、关系图、日历、返回、关闭、删除、撤销、提醒、重复、截止、开始、标签、附件、共享等，名单写在开发文档里，以后只加不改名。只取形状，用文字的颜色画，同插件的图标；没换的照旧，`icons` 的线宽照常作用在换上的线条图标上。
+  - 装饰图：`images` 另外可以给 `empty`（列表空了、都做完了、搜索没有结果时那里的图，代替原来的图标，最大 160×160）和 `header`（各页大标题上面的一条图，高不超过 120，跟着页面滚走），各是 `{light, dark}`，规格同背景图。装饰图盖不住字和能点的地方。
+  - 音效 `sounds`：`{done, unlock, clear}`，勾上、做完后有事项解锁、“接下来”里的事项都做完了，规格同 `sound`（`sound` 是 `done` 的旧写法）。用着这个主题时，设置“完成音效”下面多一个开关“主题的其他音效”，默认关。
+
+  选项 `options`（同 Obsidian 社区插件 Style Settings 让主题给用户的选项）：最多 8 个，每个是开关或几选一，`{id, name, choices: [{id, name, light?, dark?, style?, images?, folders?}]}`，第一项是默认；选了的那一项盖在主题的值上。用户在设置“外观”选了这个主题以后、它下面的“主题选项”里选，存在这台设备上，同主题。各项合起来最多 256 种组合，检查工具每种都查。
+
+  Android 和鸿蒙的小组件、Android 的通知和提醒卡片同现在一样只用颜色和主题色（包括文件夹颜色），用不上图标、装饰图和样子。
 - 改不了的：字号、页面的结构，藏不住东西，也没法把能点的地方做小；系统打开了“减少动态效果”“降低透明度”时照常生效。所以主题联不了网，也藏不住界面：主题再难看，设置照样找得到，换回别的主题就行。
 - 这些项和取值是承诺的接口，以后只加不改；一样东西改版了（比如纸张的勾选框重画了），用它的主题跟着变，不用发新版本。
 

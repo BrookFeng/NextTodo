@@ -148,10 +148,21 @@ text_enum!(
 const MOST_FONTS: usize = 4;
 
 /// The variables a theme gives values for, in groups it gives all or none of: the colours, for what is
-/// written on each background to be told readable; the fonts; its own accent; and the four corners of a
-/// gradient behind the page.
-const GROUPS: [&[&str]; 5] =
-    [COLOURS, &["font"], &["title-font"], &["accent"], &["background-1", "background-2", "background-3", "background-4"]];
+/// written on each background to be told readable; the fonts; its own accent; the four corners of a
+/// gradient behind the page; and since 1.3, those in place of what is worked out of the colours.
+const GROUPS: [&[&str]; 11] = [
+    COLOURS,
+    &["font"],
+    &["title-font"],
+    &["accent"],
+    &["background-1", "background-2", "background-3", "background-4"],
+    PRIMARY,
+    SELECTION,
+    INVERSE,
+    &["rail"],
+    CHARTS,
+    GRAPH,
+];
 
 const COLOURS: &[&str] = &[
     "surface",
@@ -172,16 +183,34 @@ const COLOURS: &[&str] = &[
 /// The backgrounds text is written on in any theme.
 const BACKGROUNDS: [&str; 5] = ["surface", "surface-low", "surface-container", "surface-high", "group"];
 
+/// The primary colour and its container, with what is written on them, in place of the accent's.
+const PRIMARY: &[&str] = &["primary", "on-primary", "primary-container", "on-primary-container"];
+/// What is selected: rows, the side bar's page, filters pressed.
+const SELECTION: &[&str] = &["selection", "on-selection"];
+/// The bar of tips at the bottom: its background, text and button.
+const INVERSE: &[&str] = &["inverse-surface", "on-inverse-surface", "inverse-primary"];
+/// The colours of data in charts.
+const CHARTS: &[&str] = &["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
+/// The graph's nodes that can be done, are waiting and are done, and its edges.
+const GRAPH: &[&str] = &["graph-ready", "graph-waiting", "graph-done", "graph-edge"];
+/// The groups since 1.3, given with the colours they are told readable on.
+const SINCE_1_3: [&[&str]; 6] = [PRIMARY, SELECTION, INVERSE, &["rail"], CHARTS, GRAPH];
+
 /// What is written on what, and the contrast it needs as WCAG measures it: 4.5 for text, 3 for that
-/// written less often on the inner backgrounds, for the colours of overdue and the like and for what is
-/// done, in `outline`. `primary` and `primary-container` are the accent's, the user's or the theme's: the
-/// month's days are written on the container where something was done. `pages`, the backgrounds of the page
-/// besides the surface, ask what it does; glass's `backdrop`, where `through`, only that the text, the titles
-/// written between the cards, be read on it: nor does NextTodo's own glass keep the accent's 4.5 there.
-fn readable<'a>(pages: &'a [&'a str], through: bool) -> impl Iterator<Item = (&'static str, &'a str, f64)> {
+/// written less often on the inner backgrounds, for the colours of overdue and the like, for what is done,
+/// in `outline`, and for data in charts. `primary` and its container are the accent's, the user's or the
+/// theme's: the month's days are written on the container where something was done, so are the graph's
+/// nodes that can be done on theirs, with their dates overdue and due today. What is selected keeps what is
+/// written on it, as an inner background, done rows' titles too. `pages`, the backgrounds of the page besides
+/// the surface, ask what it does; glass's `backdrop`, where `through`, only that the text, the titles written
+/// between the cards, be read on it: nor does NextTodo's own glass keep the accent's 4.5 there. Where the
+/// theme gives its own `primary` colours, the marks on the month's days are told apart from their container
+/// too, and all on the busiest days from the primary colour seen through it, as any accent's are.
+fn readable(pages: &'static [&'static str], through: bool, primary: bool) -> impl Iterator<Item = (&'static str, &'static str, f64)> {
     BACKGROUNDS
         .iter()
         .map(|on| (*on, matches!(*on, "surface" | "group")))
+        .chain([("selection", false)])
         .chain(pages.iter().map(|on| (*on, true)))
         .flat_map(|(on, page)| {
             let mut pairs = vec![
@@ -191,17 +220,47 @@ fn readable<'a>(pages: &'a [&'a str], through: bool) -> impl Iterator<Item = (&'
                 ("error", on, 3.0),
                 ("warn", on, 3.0),
             ];
-            if page {
+            if page || on == "selection" {
                 pairs.push(("outline", on, 3.0));
             }
             pairs
         })
+        .chain(BACKGROUNDS.iter().chain(pages).flat_map(|on| CHARTS.iter().map(move |chart| (*chart, *on, 3.0))))
+        .chain(["surface"].iter().chain(pages).map(|on| ("graph-edge", *on, 3.0)))
         .chain([
             ("on-warn", "warn", 4.5),
             ("error", "error-container", 4.5),
             ("text", "primary-container", 4.5),
             ("text-variant", "primary-container", 3.0),
+            ("on-primary", "primary", 4.5),
+            ("on-primary-container", "primary-container", 4.5),
+            ("on-selection", "selection", 4.5),
+            ("on-inverse-surface", "inverse-surface", 4.5),
+            ("inverse-primary", "inverse-surface", 4.5),
+            ("on-primary-container", "graph-ready", 4.5),
+            ("error", "graph-ready", 3.0),
+            ("warn", "graph-ready", 3.0),
+            ("text", "graph-waiting", 4.5),
+            ("error", "graph-waiting", 3.0),
+            ("warn", "graph-waiting", 3.0),
+            ("outline", "graph-done", 3.0),
         ])
+        .chain(
+            primary
+                .then(|| {
+                    ["primary-container", BUSIEST].into_iter().flat_map(|on| {
+                        [("primary", on, 3.0), ("error", on, 3.0), ("warn", on, 3.0)].into_iter().chain(
+                            // Festivals and solar terms there in the colour written on the container.
+                            (on == BUSIEST)
+                                .then_some([("text", on, 4.5), ("text-variant", on, 3.0), ("on-primary-container", on, 3.0)])
+                                .into_iter()
+                                .flatten(),
+                        )
+                    })
+                })
+                .into_iter()
+                .flatten(),
+        )
         .chain(through.then_some([("text", BACKDROP, 4.5), ("text-variant", BACKDROP, 4.5)]).into_iter().flatten())
 }
 
@@ -211,12 +270,12 @@ fn tone(tone: f64) -> f64 {
 }
 
 /// How light the accent's colours are, in light and in dark: every accent's primary is Material's tone 40
-/// and 80, its container 90 and 30 (apps/web/src/domain/accent.ts).
-fn accent(dark: bool) -> [(&'static str, f64); 2] {
+/// and 80, its container 90 and 30, what is written on it 10 and 90 (apps/web/src/domain/accent.ts).
+fn accent(dark: bool) -> [(&'static str, f64); 3] {
     if dark {
-        [("primary", tone(80.0)), ("primary-container", tone(30.0))]
+        [("primary", tone(80.0)), ("primary-container", tone(30.0)), ("on-primary-container", tone(90.0))]
     } else {
-        [("primary", tone(40.0)), ("primary-container", tone(90.0))]
+        [("primary", tone(40.0)), ("primary-container", tone(90.0)), ("on-primary-container", tone(10.0))]
     }
 }
 
@@ -224,6 +283,13 @@ fn accent(dark: bool) -> [(&'static str, f64); 2] {
 /// gradient, as dark as it gets in light and as light as it gets in dark (`backdrop` in
 /// apps/web/src/domain/accent.ts).
 const BACKDROP: &str = "backdrop";
+/// The month's busiest days: the container under the primary colour, as see-through as
+/// apps/web/src/styles/dates.css lays it on, in light and in dark.
+const BUSIEST: &str = "busiest";
+fn busiest(primary: [u8; 3], container: [u8; 3], dark: bool) -> f64 {
+    let a = if dark { 0.14 } else { 0.24 };
+    luminance(std::array::from_fn(|i| (f64::from(primary[i]) * a + f64::from(container[i]) * (1.0 - a)).round() as u8))
+}
 fn backdrop(dark: bool) -> f64 {
     tone(if dark { 32.0 } else { 84.0 })
 }
@@ -238,6 +304,11 @@ impl PluginTheme {
             || !self.fonts.is_empty()
             || self.sound.is_some()
             || self.light.keys().any(added)
+    }
+
+    /// Whether it uses what came in API 1.3.
+    pub(super) fn since_1_3(&self) -> bool {
+        self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
     }
 
     /// Every file it names, for the package to have.
@@ -261,6 +332,18 @@ impl PluginTheme {
         let gradient = self.light.contains_key("background-1");
         if gradient && !self.light.contains_key("surface") {
             return Err(tr!("主题 {{theme}} 设置了渐变背景，须同时设置颜色：文字要在背景上看得清", theme = theme));
+        }
+        // All but the rail, which nothing is written on.
+        let worked_out = self.light.keys().find(|name| *name != "rail" && SINCE_1_3.iter().any(|g| g.contains(&name.as_str())));
+        if let Some(name) = worked_out.filter(|_| !self.light.contains_key("surface")) {
+            return Err(tr!(
+                "主题 {{theme}} 设置了 {{name}}，须同时设置颜色：要看得出它和底色、文字放在一起看不看得清",
+                theme = theme,
+                name = name
+            ));
+        }
+        if self.light.contains_key("accent") && self.light.contains_key("primary") {
+            return Err(tr!("主题 {{theme}} 的 accent 和 primary 只能设置一种", theme = theme));
         }
         if gradient && self.images.is_some() {
             return Err(tr!("主题 {{theme}} 的渐变背景和背景图只能设置一种", theme = theme));
@@ -304,28 +387,47 @@ impl PluginTheme {
             if !values.contains_key("surface") {
                 continue;
             }
-            for (text, background, needs) in readable(pages, through) {
+            let primary = values.contains_key("primary");
+            if primary {
+                let [p, c] = ["primary", "primary-container"].map(|n| color(&values[n]).expect("checked"));
+                lightness.insert(BUSIEST, busiest(p, c, dark));
+            }
+            for (text, background, needs) in readable(pages, through, primary) {
                 let (Some(&a), Some(&b)) = (lightness.get(text), lightness.get(background)) else { continue };
                 let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
                 if ratio < needs {
                     // Down, for 4.499 not to read as enough.
                     let ratio = format!("{:.2}", (ratio * 100.0).floor() / 100.0);
-                    return Err(match (background == BACKDROP, dark) {
-                        (true, true) => tr!(
+                    return Err(match (background, dark) {
+                        (BUSIEST, true) => tr!(
+                            "主题 {{theme}} 的深色中 {{text}} 在月历里完成最多的日子上的对比度仅为 {{ratio}}，须至少为 {{needs}}",
+                            theme = theme,
+                            text = text,
+                            ratio = ratio,
+                            needs = needs
+                        ),
+                        (BUSIEST, false) => tr!(
+                            "主题 {{theme}} 的浅色中 {{text}} 在月历里完成最多的日子上的对比度仅为 {{ratio}}，须至少为 {{needs}}",
+                            theme = theme,
+                            text = text,
+                            ratio = ratio,
+                            needs = needs
+                        ),
+                        (BACKDROP, true) => tr!(
                             "主题 {{theme}} 的深色中 {{text}} 在主题色生成的渐变背景上的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
                             ratio = ratio,
                             needs = needs
                         ),
-                        (true, false) => tr!(
+                        (BACKDROP, false) => tr!(
                             "主题 {{theme}} 的浅色中 {{text}} 在主题色生成的渐变背景上的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
                             ratio = ratio,
                             needs = needs
                         ),
-                        (false, true) => tr!(
+                        (_, true) => tr!(
                             "主题 {{theme}} 的深色中 {{text}} 和 {{background}} 的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
@@ -333,7 +435,7 @@ impl PluginTheme {
                             ratio = ratio,
                             needs = needs
                         ),
-                        (false, false) => tr!(
+                        (_, false) => tr!(
                             "主题 {{theme}} 的浅色中 {{text}} 和 {{background}} 的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
@@ -504,6 +606,122 @@ mod tests {
         let t: PluginTheme = serde_json::from_value(t).unwrap();
         let files: Vec<&str> = t.files().map(PackagePath::as_str).collect();
         assert_eq!(files, ["leaves.jpg", "night.webp", "fonts/display.woff2", "fonts/italic.woff2"]);
+    }
+
+    /// Forest's own of what is worked out of its colours, since 1.3, readable in light and dark.
+    fn worked_out() -> Value {
+        json!({
+            "light": {
+                "primary": "#2E6B4F", "on-primary": "#FFFFFF", "primary-container": "#B4EFD0", "on-primary-container": "#002113",
+                "selection": "#D7E8DC", "on-selection": "#10241A",
+                "inverse-surface": "#2C3630", "on-inverse-surface": "#EAF2EC", "inverse-primary": "#99D5B5", "rail": "#C3D1C8",
+                "chart-1": "#2563EB", "chart-2": "#C2410C", "chart-3": "#15803D", "chart-4": "#7E22CE", "chart-5": "#BE185D",
+                "graph-ready": "#B4EFD0", "graph-waiting": "#FFFFFF", "graph-done": "#E7EEE9", "graph-edge": "#6F8578"
+            },
+            "dark": {
+                "primary": "#8FD5B0", "on-primary": "#003822", "primary-container": "#1F5139", "on-primary-container": "#B4EFD0",
+                "selection": "#223A2D", "on-selection": "#E4EFE8",
+                "inverse-surface": "#E4EFE8", "on-inverse-surface": "#2C3630", "inverse-primary": "#2E6B4F", "rail": "#2E4237",
+                "chart-1": "#60A5FA", "chart-2": "#FB923C", "chart-3": "#4ADE80", "chart-4": "#C084FC", "chart-5": "#F472B6",
+                "graph-ready": "#1F5139", "graph-waiting": "#1A2A21", "graph-done": "#1E2E25", "graph-edge": "#6F8578"
+            }
+        })
+    }
+
+    /// Forest with `values` given too, in light and dark.
+    fn forest_with(values: &Value) -> Value {
+        let mut t = forest();
+        for scheme in ["light", "dark"] {
+            for (name, value) in values[scheme].as_object().unwrap() {
+                t[scheme][name] = value.clone();
+            }
+        }
+        t
+    }
+
+    #[test]
+    fn takes_its_own_of_what_is_worked_out_where_readable() {
+        assert_eq!(checked(forest_with(&worked_out())), Ok(()));
+        let since = |t: Value| serde_json::from_value::<PluginTheme>(t).unwrap().since_1_3();
+        assert!(since(forest_with(&worked_out())) && !since(forest()));
+        let changed = |scheme: &str, name: &str, value: &str| {
+            let mut values = worked_out();
+            values[scheme][name] = json!(value);
+            checked(forest_with(&values)).unwrap_err()
+        };
+        // What is selected keeps what is written on it.
+        assert_eq!(
+            changed("light", "selection", "#7F8F85"),
+            "主题 forest 的浅色中 text-variant 和 selection 的对比度仅为 2.55，须至少为 3"
+        );
+        assert_eq!(
+            changed("light", "on-selection", "#B0C0B5"),
+            "主题 forest 的浅色中 on-selection 和 selection 的对比度仅为 1.48，须至少为 4.5"
+        );
+        assert_eq!(changed("dark", "chart-3", "#1E3A2A"), "主题 forest 的深色中 chart-3 和 surface 的对比度仅为 1.35，须至少为 3");
+        assert_eq!(changed("light", "graph-edge", "#D0D8D2"), "主题 forest 的浅色中 graph-edge 和 surface 的对比度仅为 1.35，须至少为 3");
+        assert_eq!(
+            changed("light", "inverse-primary", "#3A4A40"),
+            "主题 forest 的浅色中 inverse-primary 和 inverse-surface 的对比度仅为 1.33，须至少为 4.5"
+        );
+        // Done rows keep their titles when selected.
+        assert_eq!(changed("light", "selection", "#CFE0D4"), "主题 forest 的浅色中 outline 和 selection 的对比度仅为 2.87，须至少为 3");
+        // The nodes that can be done are written on as the primary's container is, dates overdue too.
+        assert_eq!(
+            changed("dark", "graph-ready", "#9FCFB5"),
+            "主题 forest 的深色中 on-primary-container 和 graph-ready 的对比度仅为 1.34，须至少为 4.5"
+        );
+        assert_eq!(changed("light", "graph-ready", "#8FA89A"), "主题 forest 的浅色中 error 和 graph-ready 的对比度仅为 2.56，须至少为 3");
+        // The month's marks on the container of its own primary colours.
+        assert_eq!(
+            changed("light", "primary-container", "#9DB5A6"),
+            "主题 forest 的浅色中 primary 和 primary-container 的对比度仅为 2.87，须至少为 3"
+        );
+        // Its busiest days, the container under the primary colour, as well as the container itself.
+        let mut busy = worked_out();
+        busy["light"]["primary"] = json!("#111111");
+        busy["light"]["primary-container"] = json!("#A8B8AE");
+        assert_eq!(
+            checked(forest_with(&busy)),
+            Err("主题 forest 的浅色中 error 在月历里完成最多的日子上的对比度仅为 1.96，须至少为 3".into())
+        );
+        let mut noted = worked_out();
+        noted["light"]["primary"] = json!("#202020");
+        noted["light"]["on-primary-container"] = json!("#646464");
+        assert_eq!(
+            checked(forest_with(&noted)),
+            Err("主题 forest 的浅色中 on-primary-container 在月历里完成最多的日子上的对比度仅为 2.82，须至少为 3".into())
+        );
+        // Edges on the gradient too.
+        let mut gradient = forest_with(&worked_out());
+        for (scheme, corners) in [("light", ["#E0E8E2", "#F3F8F4", "#F3F8F4", "#F3F8F4"]), ("dark", ["#14201A"; 4])] {
+            for (i, c) in corners.iter().enumerate() {
+                gradient[scheme][format!("background-{}", i + 1)] = json!(c);
+            }
+        }
+        gradient["light"]["graph-edge"] = json!("#82928A");
+        assert_eq!(checked(gradient), Err("主题 forest 的浅色中 graph-edge 和 background-1 的对比度仅为 2.61，须至少为 3".into()));
+        // The rail, which nothing is written on, alone.
+        let mut rail = forest();
+        for scheme in ["light", "dark"] {
+            rail[scheme] = json!({ "rail": "#C3D1C8" });
+        }
+        assert_eq!(checked(rail), Ok(()));
+        let mut part = worked_out();
+        for scheme in ["light", "dark"] {
+            part[scheme].as_object_mut().unwrap().remove("on-selection");
+        }
+        assert_eq!(checked(forest_with(&part)).unwrap_err(), "主题 forest 设置了 selection，须同时设置 on-selection");
+        let mut bare = forest();
+        for scheme in ["light", "dark"] {
+            bare[scheme] = worked_out()[scheme].clone();
+        }
+        assert_eq!(checked(bare).unwrap_err(), "主题 forest 设置了 chart-1，须同时设置颜色：要看得出它和底色、文字放在一起看不看得清");
+        let mut both = forest_with(&worked_out());
+        for scheme in ["light", "dark"] {
+            both[scheme]["accent"] = json!("#2E7D5B");
+        }
+        assert_eq!(checked(both).unwrap_err(), "主题 forest 的 accent 和 primary 只能设置一种");
     }
 
     #[test]
