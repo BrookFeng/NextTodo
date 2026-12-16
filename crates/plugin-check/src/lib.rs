@@ -316,6 +316,8 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("ai_job.*", "write", !asked(Permission::Write) && op("ai_job.")),
         ("nt.ai", "ai", !asked(Permission::Ai) && uses(html, "nt.ai.")),
         ("nt.device.paste", "clipboard", !asked(Permission::Clipboard) && uses(html, "nt.device.paste(")),
+        ("nt.backup", "backup", !asked(Permission::Backup) && uses(html, "nt.backup(")),
+        ("nt.auth.signIn", "network", !asked(Permission::Network) && uses(html, "nt.auth.signIn(")),
     ]
     .into_iter()
     .filter_map(|(api, permission, missing)| missing.then_some((api, permission)))

@@ -21,6 +21,7 @@ import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-sett
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 import { busy } from "./reload";
+import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
@@ -347,8 +348,9 @@ export function whenRemoved(f: () => Promise<boolean>) {
 }
 
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
- * window for what to show, from the panel, a click on a reminder or a plugin's notification come, and
- * for the menu's 锁定, which with no lock set opens its settings; a widget for being removed. */
+ * window for what to show, from the panel, a click on a reminder or a plugin's notification come, for a
+ * plugin's sign-in on another site coming back, and for the menu's 锁定, which with no lock set opens its
+ * settings; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
@@ -357,6 +359,7 @@ export async function listen() {
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
   const open = (path: string) => navigate(path, { state: { opened: Date.now() } });
   await here.listen<string>("open", (e) => open(e.payload));
+  await here.listen<string>("oauth", (e) => signedIn(new URLSearchParams(e.payload)));
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
   await here.listen<string>("bring", (e) => busy() || open(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));

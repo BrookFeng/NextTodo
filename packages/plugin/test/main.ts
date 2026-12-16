@@ -140,5 +140,12 @@ chat.push({ role: "assistant", content: first.text }, { role: "user", content: "
 const why = await nt.ai.complete({ messages: chat, images: model?.images ? [new Blob([], { type: "image/png" })] : [] });
 console.log(first.json, why.text, why.usage?.input);
 
+// Signing in to another site, and the whole backup to keep there.
+const site = new URL("https://login.example.com/authorize");
+site.search = new URLSearchParams({ client_id: "test", response_type: "code", redirect_uri: nt.auth.redirect, code_challenge: "x", code_challenge_method: "S256" }).toString();
+const signed: Record<string, string> | null = await nt.auth.signIn(site.href);
+const backup: { name: string; file: Blob } = await nt.backup();
+console.log(signed?.code, backup.name, backup.file.size);
+
 draw().catch((e: NtError) => console.log(e.code, e.message));
 off.forEach((stop) => stop());

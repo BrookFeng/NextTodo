@@ -95,6 +95,8 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.undo(batch)` | Undoes a batch of `nt.history`, as the history does, online; gives the batch undoing it, `null` when nothing was left to undo; needs `undo`, not with a scope. As in the history, except in plugins' folders: what is in hidden ones stays, and view-only ones of other plugins can't change. Since 1.2 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); needs `read`, not with a scope. Since 1.2 |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` answers with the model the user has in use for AI, giving `{text, json?, usage?}`; `thinking` is `off`, `low` or `high`, the config's when left out. `available()` gives the model in use, `{model, images}`, `null` with none set up. Needs `ai`, see [Calling AI](#calling-ai). Since 1.2 |
+| `nt.auth` | `signIn(authorization address)` asks the user to sign in to an account on another site, giving what the site sends back; `redirect` is the callback address to register with the site. Needs `network`, see [Signing in to other sites](#signing-in-to-other-sites). Since 1.3 |
+| `nt.backup()` | gives the same file as Export backup in Settings, `{name, file}` (a `.tar`, `file` a `Blob`): the account's tasks, attachments, settings and plugin data, without folders others share, for plugins that back up to a cloud drive; works in the background too. Throws `failed` when the server can't be reached, `too_fast` while the last one isn't done. To restore, the plugin hands the file it downloaded to the user with `nt.files.save`, who picks it in Import backup. Throws `unsupported` in local mode, the devices paired with a computer in local mode included. Needs `backup`, not with a scope chosen. Since 1.3 |
 
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
@@ -183,6 +185,53 @@ const { json } = await nt.ai.complete({
 
 A plugin has one call at a time: calling again before the last is answered throws `too_fast`, as do more than 60 calls an hour or 300 a day; a call is waited for 5 minutes at most. Where AI is off on the device it throws `forbidden`; with no model set up, offline, or when the API fails or takes too long, `failed`. Calls are billed by the user's own provider, and each goes into the usage, where the plugin's page shows the user how many tokens it took: don't call it over and over in the background.
 
+### Signing in to other sites
+
+`nt.auth.signIn` asks the user to sign in to an account on another site (OAuth 2.0 authorization code with PKCE), for plugins that import from other to-do apps, back up to cloud drives and the like. NextTodo only opens the site's sign-in page and takes the result back; exchanging and refreshing tokens and calling the site's API the plugin does itself, which needs `network`.
+
+- Register an app with the site, with `nt.auth.redirect` (`https://juniexd.github.io/NextTodo/oauth/`) as the redirect address, the same on every platform and server. With Microsoft register it as a single-page application (refresh tokens last 24 hours); with Dropbox add `token_access_type=offline` for long-lived access. Google doesn't work: with a web redirect address it must be a web application, whose token requests need the client secret, which Google requires to be kept confidential, so it can't go in a published plugin.
+- The authorization address carries `client_id`, `scope`, `response_type=code`, the PKCE `code_challenge` (`S256`) and `redirect_uri`; NextTodo fills in `state`. It must be HTTPS, its site in `network` and `redirect_uri` `nt.auth.redirect`, or it throws `invalid`.
+- Once the user confirms, NextTodo opens the sign-in page in the system's browser (a new tab on the web); after signing in and agreeing the user comes back to NextTodo, and the plugin gets what the site sent: `{code}`, or `{error, error_description}`. It gets `null` when the user cancels, doesn't come back within 10 minutes, or the plugin calls `signIn` again. The plugin isn't told when the user cancels in the browser, so don't disable the sign-in button while waiting: tapping it again ends the last one.
+- Exchange `code` with the PKCE verifier for tokens. Keep tokens every device needs in `nt.storage` (synced with the account, not encrypted), ones for this device only in `nt.device.storage`.
+- Only in the plugin's pages, panels and dialogs; in the background and in the desktop's menu bar mini window it throws `unsupported`. `crypto.subtle` is there only on HTTPS pages and in the apps: on a server over plain HTTP the web page can't work out `code_challenge`, so ask the user to use the app or an HTTPS address.
+
+```js
+// Signs in to a personal Microsoft account (consumers; organizations for work or school accounts, registered for those), giving the tokens; null when canceled, throwing when it fails
+async function signInToMicrosoft() {
+  const CLIENT_ID = "the app ID registered with Microsoft";
+  const verifier = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const site = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
+  const url = new URL(`${site}/authorize`);
+  url.search = new URLSearchParams({
+    client_id: CLIENT_ID, response_type: "code", redirect_uri: nt.auth.redirect,
+    scope: "Tasks.Read offline_access", code_challenge: challenge, code_challenge_method: "S256",
+  }).toString();
+  const back = await nt.auth.signIn(url.href);
+  if (!back) return null;
+  if (!back.code) throw new Error(back.error_description ?? back.error);
+  const res = await fetch(`${site}/token`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: CLIENT_ID, grant_type: "authorization_code", code: back.code, redirect_uri: nt.auth.redirect, code_verifier: verifier }),
+  });
+  if (!res.ok) throw new Error(`Token request failed: ${res.status}`);
+  return res.json(); // { access_token, refresh_token, expires_in }
+}
+
+// The button stays enabled while waiting: tapping it again signs in anew, and only the last one's result is kept
+let latest = 0;
+document.querySelector("#sign-in").addEventListener("click", async () => {
+  const mine = ++latest;
+  try {
+    const tokens = await signInToMicrosoft();
+    if (tokens && mine === latest) await nt.storage.set("microsoft", tokens);
+  } catch (e) {
+    if (mine === latest) nt.ui.toast("Sign-in failed. Please try again.");
+  }
+});
+```
+
 ## Permissions
 
 Ask only for what you use; calls without the permission fail. Installing and updating show the user what a plugin asks for, and a version asking for more permissions or sites, or a background for the first time, waits for the user to agree.
@@ -200,6 +249,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `share` | `share.*` in `nt.apply`, with `read` or `write` too, since 1.2 | Manage sharing: share folders with others and remove members |
 | `ai` | `nt.ai`; `ai_job.*` in `nt.apply`, and `attachment.update` handing a file to a request (with `job_id`, `attach` too), these two with `write` too, since 1.2 | Use AI: what the plugin hands it, tasks perhaps among it, goes to the AI service you set up, billed by your provider |
 | `clipboard` | `nt.device.paste`, since 1.2 | Read the text on the clipboard |
+| `backup` | `nt.backup`, since 1.3 | Read a full backup: all tasks, attachments, settings and other plugins' data |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.
 
@@ -448,6 +498,7 @@ Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Li
 
 - Notifications: none on the web; none from the desktop app once it has quit, coming as it opens again, and its system notifications can't be taken back once shown nor have buttons (the pop-up reminder cards on Mac and Windows have them and can be), opening the window only on those two; on HarmonyOS the system calendar shows them, tapping one opens the event in the calendar without the background hearing of it, and one sent now doesn't come.
 - Background: paused on phones while the app is in the background, going on when it comes back.
+- Signing in to other sites: a web app opened from an iPhone's home screen doesn't get the result (it doesn't share Safari's storage); ask the user to sign in in the app or in Safari.
 - Developer mode: on the web and in the desktop app only.
 - The desktop app's menu bar mini window runs only the panels put there (`at: "tray"`); the desktop widgets and Android's quick add card run no plugins, the widgets drawing only badges and marks on the calendar.
 

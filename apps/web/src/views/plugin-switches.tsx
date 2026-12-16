@@ -82,6 +82,8 @@ function allowed(p: Exclude<Permission, "network">): string {
       return tr("使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费");
     case "clipboard":
       return tr("读取剪贴板里的文字");
+    case "backup":
+      return tr("读取完整的备份：所有事项、附件、设置和其他插件的数据");
   }
 }
 
@@ -90,8 +92,9 @@ export const added = (had: boolean) => (had ? "" : tr("（新增）"));
 
 /** The caution installing plugin `m` gives, by what it may read and where it may send it. */
 export function caution(m: Manifest): string {
-  if (!m.permissions?.some((p) => p === "read" || p === "write")) return tr("请仅安装可信作者的插件。");
-  if (m.permissions.includes("network")) return tr("插件读取的事项可能被发送到上述网站。请仅安装可信作者的插件。");
+  if (!m.permissions?.some((p) => p === "read" || p === "write" || p === "backup")) return tr("请仅安装可信作者的插件。");
+  if (m.permissions.includes("network"))
+    return m.permissions.includes("backup") ? tr("插件读取的备份可能被发送到上述网站。请仅安装可信作者的插件。") : tr("插件读取的事项可能被发送到上述网站。请仅安装可信作者的插件。");
   return tr("NextTodo 将拦截插件的网络连接，但无法完全保证其读取的内容不被传出。请仅安装可信作者的插件。");
 }
 

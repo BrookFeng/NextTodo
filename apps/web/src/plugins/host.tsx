@@ -7,7 +7,8 @@ import { createPortal } from "react-dom";
 import { Select as Choice, Popover } from "radix-ui";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
-import { ApiError, api, app } from "../api/http";
+import { ApiError, api, app, fetchExport } from "../api/http";
+import { inPanel } from "../desktop";
 import { localAiConfig, serverInUse } from "../ai";
 import type { AiAnswer } from "../api/types/AiAnswer";
 import type { AiAsk } from "../api/types/AiAsk";
@@ -40,7 +41,7 @@ import { timesBetween } from "../domain/calendar";
 import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
 import { nextDue } from "../domain/repeat";
-import { dateOf, day, dueLabel, nextFive } from "../domain/dates";
+import { dateOf, day, dueLabel, isoDate, nextFive } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { UserError, language, tr } from "../i18n";
 import { input, isLocked } from "../lock";
@@ -65,13 +66,14 @@ import { TimeMenu } from "../views/due";
 import { parseHex } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import type { CalendarDay, Changed, Context, Data, ErrorCode, InstalledPlugin, Json, Mark, NotificationAction, Place } from "./api";
+import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place } from "./api";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
 import { NEEDS, type Needed, readOps, readValue } from "./ops";
+import { signIn } from "./auth";
 import { type Served, devFile, useServed } from "./dev";
 import { can } from "./here";
 import { onDevice, onHere } from "./on-device";
@@ -146,11 +148,13 @@ class Refused {
 }
 
 /** Why a plugin without permission `p` can't do what needs it. */
-const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard") =>
+const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup") =>
   new Refused(
     "forbidden",
     p === "undo"
       ? tr("插件无撤销改动的权限")
+      : p === "backup"
+        ? tr("插件无读取备份的权限")
       : p === "clipboard"
         ? tr("插件无读取剪贴板的权限")
         : p === "attach"
@@ -347,6 +351,23 @@ const AI_MS = 330_000;
 /** The plugins with a call to the model under way here, by user and plugin: another is turned down before its
  * images are read. */
 const asking = new Set<string>();
+/** Each plugin's sign-in waited on, by user and plugin: a new one ends the last. */
+const signing = new Map<string, AbortController>();
+/** Each plugin's backup under way, by user and plugin. */
+const backingUp = new Set<string>();
+
+/** Whether a plugin connecting to `network` reaches `host`, as its frame's content security policy lets it. */
+const reaches = (network: string[], host: string) =>
+  network.some((site) => site === "*" || site === host || (site.startsWith("*.") && host.endsWith(site.slice(1))));
+
+/** `s` as an address, `null` when it isn't one. */
+function address(s: string): URL | null {
+  try {
+    return new URL(s);
+  } catch {
+    return null;
+  }
+}
 
 /** `v`, a request as `nt.ai.complete` takes it, as the server takes it but for whose it is. */
 async function aiAsk(v: unknown): Promise<Omit<AiAsk, "plugin" | "config">> {
@@ -1050,6 +1071,45 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
           ...(name && { holidayName: name }),
         };
         return d;
+      }
+      case "auth.signIn": {
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法登录其他网站"));
+        // Only the main window hears the sign-in coming back (`nexttodo://oauth`, desktop.ts).
+        if (inPanel) throw new Refused("unsupported", tr("仅可在主窗口中登录其他网站"));
+        const url = address(text(args[0], 8000));
+        if (url?.protocol !== "https:") throw new Refused("invalid", tr("登录页须为 https 网址"));
+        if (!reaches(m.network ?? [], url.hostname)) throw new Refused("invalid", tr("登录页的网站须在 network 中"));
+        if (url.searchParams.get("redirect_uri") !== AUTH_REDIRECT) throw new Refused("invalid", tr("redirect_uri 须为 nt.auth.redirect"));
+        // Asking again ends the last one at once, declined or not.
+        const mine = `${user.id} ${plugin.id}`;
+        signing.get(mine)?.abort();
+        const stop = new AbortController();
+        signing.set(mine, stop);
+        const ended = () => stop.abort();
+        signal.addEventListener("abort", ended);
+        try {
+          const agreed = await confirm({ title: tr("登录其他网站？"), body: tr("“{{name}}”请求登录 {{site}} 上的账号", { name: said(m.name), site: url.hostname }), ok: tr("继续") });
+          if (!agreed || stop.signal.aborted || !live()) return null;
+          return await signIn(url, stop.signal);
+        } finally {
+          signal.removeEventListener("abort", ended);
+          if (signing.get(mine) === stop) signing.delete(mine);
+        }
+      }
+      case "backup": {
+        if (!may("backup")) throw denied("backup");
+        if (plugin.scope) throw new Refused("forbidden", tr("限定了范围的插件无法读取备份"));
+        // Its backup is made by the app's native part, not by the server (docs/local/backup.md#备份); the devices
+        // paired with such a computer use its account too.
+        if (user.local) throw new Refused("unsupported", tr("本机模式中无法读取备份"));
+        const mine = `${user.id} ${plugin.id}`;
+        if (backingUp.has(mine)) throw new Refused("too_fast", tr("插件上一次读取的备份尚未完成"));
+        backingUp.add(mine);
+        try {
+          return await asked(tr("读取备份"), fetchExport(isoDate(new Date())));
+        } finally {
+          backingUp.delete(mine);
+        }
       }
       case "plugins.keys":
       case "plugins.get": {

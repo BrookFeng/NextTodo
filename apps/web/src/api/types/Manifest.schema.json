@@ -459,7 +459,8 @@
         "settings",
         "share",
         "ai",
-        "clipboard"
+        "clipboard",
+        "backup"
       ]
     },
     "PlaceId": {

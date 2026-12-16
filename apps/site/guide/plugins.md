@@ -95,6 +95,8 @@
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
 | `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` 用用户在 AI 整理里正在用的那套模型回答，得到 `{text, json?, usage?}`，`thinking` 是 `off`、`low`、`high`，不写用配置的；`available()` 正在用的模型 `{model, images}`，没有配置时是 `null`。要 `ai`，见[调用 AI](#调用-ai)。1.2 起 |
+| `nt.auth` | `signIn(授权地址)` 请用户登录别的网站的账号，得到对方带回的参数；`redirect` 是要在对方网站上登记的回调地址。要 `network`，见[登录别的网站](#登录别的网站)。1.3 起 |
+| `nt.backup()` | 得到和设置里“导出备份”一样的文件 `{name, file}`（`.tar`，`file` 是 `Blob`）：这个账号的事项、附件、设置和插件的数据，不含别人共享来的文件夹，给备份到网盘的插件，后台也能用。连不上服务器时报 `failed`，上一个没完时报 `too_fast`。恢复时插件把下载回来的文件经 `nt.files.save` 交给用户，用户在“导入备份”里选它。本机模式里（包括连着本机模式电脑的设备）报 `unsupported`。要 `backup`，选了范围的不能用。1.3 起 |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
@@ -183,6 +185,53 @@ const { json } = await nt.ai.complete({
 
 每个插件同时只能有一个请求，上一个没回答完时再调用报 `too_fast`；每小时最多 60 次、每天最多 300 次，超了也报 `too_fast`；一次最多等 5 分钟。这台设备停用了 AI 整理时报 `forbidden`；没有配置、离线、接口出错或超时报 `failed`。调用按用户自己的服务商计费，每次都记进用量，用户在插件的详情页能看到它用了多少 token：不要在后台里反复调用。
 
+### 登录别的网站
+
+`nt.auth.signIn` 请用户登录别的网站的账号（OAuth 2.0 的授权码加 PKCE），给导入别的待办应用、备份到网盘这类插件。主体只打开对方的登录页、接住登录后的结果；换令牌、刷新和调对方的接口由插件自己连，要 `network`。
+
+- 在对方网站上登记应用，回调地址填 `nt.auth.redirect`（`https://juniexd.github.io/NextTodo/oauth/`），各端、各服务器都是这一个。微软登记成“单页应用”（刷新令牌 24 小时）；Dropbox 要长期用的加 `token_access_type=offline`。Google 不行：用网页地址回调的只能登记成“Web 应用”，换令牌要带 client secret，Google 要求保密，不能写在公开的插件里。
+- 授权地址带上 `client_id`、`scope`、`response_type=code`、PKCE 的 `code_challenge`（`S256`）和 `redirect_uri`；`state` 由 NextTodo 填。地址要是 HTTPS，网站在 `network` 里，`redirect_uri` 是 `nt.auth.redirect`，不然报 `invalid`。
+- 用户确认后，NextTodo 在系统浏览器（网页上是新标签页）里打开登录页，用户登录、同意后回到 NextTodo，插件得到对方带回的参数：`{code}`，或 `{error, error_description}`。用户取消、10 分钟内没回来、插件又调了一次 `signIn` 时是 `null`。用户在浏览器里取消时插件不知道，所以等待时不要禁用登录按钮：再点一次就结束上一次。
+- 拿 `code` 和 PKCE 的校验码换令牌。几台设备都要用的令牌存 `nt.storage`（随账号同步，不加密），只在这台设备上用的存 `nt.device.storage`。
+- 只能在插件的页面、面板和对话框里用；后台里、桌面的菜单栏小窗里报 `unsupported`。`crypto.subtle` 只在 HTTPS 的网页和 App 里有：服务器用 HTTP 时，网页上算不出 `code_challenge`，请用户用 App 或 HTTPS 的网址。
+
+```js
+// 登录个人微软账号（consumers；工作或学校账号用 organizations，登记时选相应的账号类型），得到令牌；取消时是 null，失败时抛出
+async function signInToMicrosoft() {
+  const CLIENT_ID = "在微软登记的应用 ID";
+  const verifier = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const challenge = btoa(String.fromCharCode(...digest)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const site = "https://login.microsoftonline.com/consumers/oauth2/v2.0";
+  const url = new URL(`${site}/authorize`);
+  url.search = new URLSearchParams({
+    client_id: CLIENT_ID, response_type: "code", redirect_uri: nt.auth.redirect,
+    scope: "Tasks.Read offline_access", code_challenge: challenge, code_challenge_method: "S256",
+  }).toString();
+  const back = await nt.auth.signIn(url.href);
+  if (!back) return null;
+  if (!back.code) throw new Error(back.error_description ?? back.error);
+  const res = await fetch(`${site}/token`, {
+    method: "POST",
+    body: new URLSearchParams({ client_id: CLIENT_ID, grant_type: "authorization_code", code: back.code, redirect_uri: nt.auth.redirect, code_verifier: verifier }),
+  });
+  if (!res.ok) throw new Error(`换令牌失败：${res.status}`);
+  return res.json(); // { access_token, refresh_token, expires_in }
+}
+
+// 等待时不禁用按钮，再点一次就重新登录，只留最后一次的结果
+let latest = 0;
+document.querySelector("#sign-in").addEventListener("click", async () => {
+  const mine = ++latest;
+  try {
+    const tokens = await signInToMicrosoft();
+    if (tokens && mine === latest) await nt.storage.set("microsoft", tokens);
+  } catch (e) {
+    if (mine === latest) nt.ui.toast("登录失败，请重试");
+  }
+});
+```
+
 ## 权限
 
 只要用得上的；没要的接口直接报错。安装和更新时，用户看到插件要的权限；新版本多要了权限、网站或第一次有了后台，用户同意后才更新。
@@ -200,6 +249,7 @@ const { json } = await nt.ai.complete({
 | `share` | `nt.apply` 里的 `share.*`，要同时要 `read` 或 `write`，1.2 起 | 管理共享：把文件夹共享给别人、移除成员 |
 | `ai` | `nt.ai`；`nt.apply` 里的 `ai_job.*`，以及把附件交给请求的 `attachment.update`（带 `job_id`，同时要 `attach`），这两样要同时要 `write`，1.2 起 | 使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费 |
 | `clipboard` | `nt.device.paste`，1.2 起 | 读取剪贴板里的文字 |
+| `backup` | `nt.backup`，1.3 起 | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
 
@@ -448,6 +498,7 @@ nt.actions.handle("books", async () =>
 
 - 通知：网页上不能发；桌面 App 退出后不发，再打开时补上，系统通知弹出后收不回，也没有按钮（Mac 和 Windows 的弹窗提醒卡片上有，也收得回），打开窗口只在这两种电脑上有；鸿蒙上由系统日历发出，点开的是日历里的日程，后台收不到，现在就发的发不出来。
 - 后台：手机上 App 退到后台时暂停，回到前台再接着跑。
+- 登录别的网站：iPhone 主屏幕上打开的网页收不到登录的结果（它和 Safari 不共用存储），请用户用 App 或在 Safari 里登录。
 - 开发者模式：只在网页版和桌面 App 上有。
 - 桌面的菜单栏小窗里只运行放在那里的面板（`at: "tray"`）；桌面小组件和 Android 的快速添加卡片里不运行插件，小组件只画小标签和日历上的标记。
 

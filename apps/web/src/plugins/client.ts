@@ -193,6 +193,11 @@ const nt: Nt = {
     complete: (request) => call("ai.complete", request),
     available: () => call("ai.available"),
   },
+  auth: {
+    redirect: start.redirect,
+    signIn: (url) => call("auth.signIn", url),
+  },
+  backup: () => call("backup"),
   plugins: {
     keys: (plugin) => call("plugins.keys", plugin),
     get: (plugin, key) => call("plugins.get", plugin, key),

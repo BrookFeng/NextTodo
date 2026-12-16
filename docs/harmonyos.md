@@ -24,7 +24,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
   - 插件 `NextTodo` 的接口（`mobile.ts`）照旧，鸿蒙上由桥实现，方法名、参数和返回值不变；用不上的不实现，网页端在鸿蒙上不调用，同 [iOS](ios.md#结构)。
   - 请求：CapacitorHttp 换成桥的 `request`，由原生 HTTP 发出，不受跨域限制；GET 也走它（Android 上是 CapacitorHttp 接管了全局的 `fetch`）。附件的文件和导出的备份照旧用 ArkWeb 自己的 `fetch`。
   - 会话和页面存的其他设置：Capacitor Preferences 换成系统的首选项（`@ohos.data.preferences`，App 私有）；会话同 [Android](android.md#连接服务器) 存成一项，旧版本分开存的在 `EntryAbility` 启动时合成。
-  - App 的事件：打开链接（`nexttodo://…`，从小组件点进来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
+  - App 的事件：打开链接（`nexttodo://…`，从小组件点进来，插件[登录别的网站](design/plugins.md#登录别的网站)后从浏览器回来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
   - 键盘：ArkWeb 的 `keyboardAvoidMode` 设为让页面变矮（`RESIZE_CONTENT`），同 Android 的 WebView。
   - 缩放：关掉 ArkWeb 默认开着的双指缩放（`zoomAccess(false)`），整个页面不跟着放大，同 Android 和 iOS 的 App；关系图、图片查看照样能捏合缩放。
   - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 Android 的 SystemBars；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。

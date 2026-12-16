@@ -139,6 +139,7 @@ pub fn permissions(m: &Manifest) -> String {
             Permission::Share => tr!("管理共享：把文件夹共享给别人、移除成员"),
             Permission::Ai => tr!("使用 AI：插件交给它的内容（可能包括事项）会发给你设置的 AI 服务，按你的服务商计费"),
             Permission::Clipboard => tr!("读取剪贴板里的文字"),
+            Permission::Backup => tr!("读取完整的备份：所有事项、附件、设置和其他插件的数据"),
         })
         .collect();
     if said.is_empty() { tr!("无需权限") } else { said.join(&tr!("；")) }

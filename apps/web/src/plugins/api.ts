@@ -31,7 +31,11 @@ import type { User } from "../api/types/User.js";
 
 /** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
  * to it. */
-export const API_VERSION = "1.2";
+export const API_VERSION = "1.3";
+
+/** Where a site a plugin signs in on sends the user back to, which the plugin registers with it: the website's page that
+ * hands the result to NextTodo (docs/design/plugins.md#登录别的网站). */
+export const AUTH_REDIRECT = "https://juniexd.github.io/NextTodo/oauth/";
 
 /** Where a frame of a plugin shows (docs/design/plugins.md#扩展点); `dialog` since 1.2. */
 export type Place = "page" | "view" | "panel" | "menu" | "dialog" | "settings" | "background";
@@ -367,6 +371,22 @@ export interface Nt {
     /** The model in use, and whether it sees images; `null` with none set up. */
     available(): Promise<{ model: string; images: boolean } | null>;
   };
+  /** Signing in on another site, OAuth 2.0's authorization code with PKCE (docs/design/plugins.md#登录别的网站): the
+   * plugin exchanges the code for its tokens itself, over `network`. Since 1.3. */
+  auth: {
+    /** The redirect URI to register with the site, and to send with the token request. */
+    readonly redirect: string;
+    /** Opens the site's sign-in at `url`, its authorization address with the plugin's `client_id`, `scope`,
+     * `response_type=code`, a PKCE `code_challenge` and `redirect_uri` set to `redirect`, over HTTPS to a site
+     * `network` names, once the user agrees; NextTodo sets `state`. What the site sends back, `state` left out: `{code}`,
+     * or `{error, error_description}`. `null` when the user declines, after 10 minutes, or once it is called again. Not
+     * in the background nor in the desktop app's menu bar panel, where it throws `unsupported`. */
+    signIn(url: string): Promise<Record<string, string> | null>;
+  };
+  /** The account's own data, as “导出备份” gives it: a `.tar` and its name, for the user to restore with “导入备份”. With
+   * `backup`, not with a scope; throws `failed` when the server can't be reached, `too_fast` while the last one is under
+   * way, `unsupported` in local mode and on the devices paired with a computer in it. Since 1.3. */
+  backup(): Promise<{ name: string; file: Blob }>;
   /** Other plugins' public data, under keys starting `public:`; with `read`, not with a scope. Since 1.2. */
   plugins: {
     keys(plugin: PluginId): Promise<string[]>;

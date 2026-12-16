@@ -55,7 +55,9 @@ export type Call =
   | "ai.complete"
   | "ai.available"
   | "plugins.keys"
-  | "plugins.get";
+  | "plugins.get"
+  | "auth.signIn"
+  | "backup";
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }
@@ -133,4 +135,6 @@ export interface ThemeFontFile {
 export interface Start {
   context: Context;
   look: Look;
+  /** `nt.auth.redirect`. */
+  redirect: string;
 }

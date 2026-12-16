@@ -441,7 +441,8 @@ export function InstalledPage({ id }: { id: PluginId }) {
 function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[] | null; onChange(folders: FolderId[] | null): void }) {
   const { board } = useView();
   const [picking, setPicking] = useState(false);
-  if (!m.permissions?.some((p) => p === "read" || p === "write")) return null;
+  // One that read before, now only backing up, keeps the range it had, which stops its backups: it can be lifted here.
+  if (!m.permissions?.some((p) => p === "read" || p === "write") && folders === null) return null;
   return (
     <>
       <div className="group settings">
@@ -708,6 +709,7 @@ function limits(m: Manifest): string[] {
   return [
     ...(m.permissions?.includes("notify") ? [tr("网页上无法发送通知"), tr("桌面 App 退出后不发送通知，再次打开时补发"), tr("鸿蒙上点按通知时打开系统日历")] : []),
     ...(m.permissions?.includes("clipboard") ? [tr("鸿蒙和 Linux 上无法读取剪贴板")] : []),
+    ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

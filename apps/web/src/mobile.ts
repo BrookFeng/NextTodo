@@ -27,6 +27,7 @@ import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { deviceDigests, deviceReminders } from "./domain/reminders";
 import { badgeCounts, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import { atNextChange, badgeFrom } from "./badge";
+import { signedIn } from "./plugins/auth";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { DeviceNotice } from "./plugins/here";
@@ -785,10 +786,12 @@ export const forget = () => NextTodo.forgetChanges();
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
  * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
- * share, `nexttodo://shared`, into what is next's add box. */
+ * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
+ * back, `nexttodo://oauth?…` (docs/design/plugins.md#登录别的网站). */
 function open(url: string) {
-  const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page|shared)\/?(.*)$/.exec(url) ?? [];
-  if (kind === "task") navigate(`/?open=${id}`);
+  const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
+  if (kind === "oauth") signedIn(new URL(url).searchParams);
+  else if (kind === "task") navigate(`/?open=${id}`);
   else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {

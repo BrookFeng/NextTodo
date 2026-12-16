@@ -33,6 +33,15 @@
                 <data android:host="page" />
             </intent-filter>
 
+            <!-- A plugin's sign-in on another site comes back from the browser as nexttodo://oauth?…
+                 (docs/design/plugins.md#登录别的网站). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nexttodo" android:host="oauth" />
+            </intent-filter>
+
         </activity>
 
         <!-- The home screen's way in, one for each app icon, one enabled at a time; long pressed, the

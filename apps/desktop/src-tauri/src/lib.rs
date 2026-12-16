@@ -39,7 +39,6 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::webview::NewWindowResponse;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
-#[cfg(windows)]
 use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 #[cfg(not(windows))]
@@ -357,7 +356,6 @@ pub fn run() {
         }
     }));
     // After the single instance, which hands it the links the app is started anew with.
-    #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
     #[cfg(not(windows))]
     let builder = builder.plugin(tauri_plugin_notification::init());
@@ -473,7 +471,13 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if app.env().appimage.is_some() {
                 let handle = app.handle().clone();
-                tauri::async_runtime::spawn_blocking(move || cli::refresh(&handle));
+                tauri::async_runtime::spawn_blocking(move || {
+                    cli::refresh(&handle);
+                    // Its `nexttodo://` links, which deb and rpm register as they are installed.
+                    if let Err(e) = handle.deep_link().register_all() {
+                        tracing::warn!("nexttodo:// links not registered: {e}");
+                    }
+                });
             }
             // On Windows the page of the link the app is started with.
             #[cfg(windows)]
@@ -511,19 +515,29 @@ pub fn run() {
                     open_main(handle.clone(), reminders::page(task));
                 })?;
             }
-            // On Windows by its link, which the app started anew hands over. Not before both windows
-            // `open_main` uses are made: making one pumps messages, which may bring a link.
-            #[cfg(windows)]
-            {
-                let handle = app.handle().clone();
-                app.deep_link().on_open_url(move |event| {
-                    let urls = event.urls();
-                    reminders::opened(&handle, urls.first().and_then(reminders::task_of));
-                    if let Some(page) = linked(&urls) {
-                        open_main(handle.clone(), page);
+            // A plugin's sign-in on another site coming back to the main window, where plugins sign in
+            // (docs/design/plugins.md#登录别的网站); on Windows a reminder by its link too, which the app
+            // started anew hands over. Not before both windows `open_main` uses are made: making one
+            // pumps messages, which may bring a link.
+            let handle = app.handle().clone();
+            app.deep_link().on_open_url(move |event| {
+                let urls = event.urls();
+                match urls.first() {
+                    Some(url) if url.host_str() == Some("oauth") => {
+                        show(&handle);
+                        let _ = handle.emit_to("main", "oauth", url.query().unwrap_or_default());
                     }
-                });
-            }
+                    #[cfg(windows)]
+                    _ => {
+                        reminders::opened(&handle, urls.first().and_then(reminders::task_of));
+                        if let Some(page) = linked(&urls) {
+                            open_main(handle.clone(), page);
+                        }
+                    }
+                    #[cfg(not(windows))]
+                    _ => {}
+                }
+            });
             // One that can't be read does nothing, and the settings tell.
             let _ = shortcut::register(app.handle());
             reminders::start(app.handle().clone());
