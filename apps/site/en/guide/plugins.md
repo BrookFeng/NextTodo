@@ -383,6 +383,38 @@ nt.actions.handle("books", async () =>
 
 Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later.
 
+A plugin with only themes needs no pages. Here is a whole one, ready to install, with warm colours in light and dark. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package), run `npm run build`, install it from the file, then pick it in Settings → Appearance:
+
+```json
+{
+  "name": { "zh": "暖纸", "en": "Warm paper" },
+  "description": { "zh": "米色的底，暖色的字", "en": "Cream backgrounds with warm text" },
+  "author": { "name": "Your name" },
+  "version": "1.0.0",
+  "api": "1.0",
+  "categories": ["theme"],
+  "icon": "icon.svg",
+  "screens": ["phone", "computer"],
+  "themes": [
+    {
+      "id": "warm",
+      "name": { "zh": "暖纸", "en": "Warm paper" },
+      "base": "default",
+      "light": {
+        "surface": "#FBF8F2", "surface-low": "#F5F1EA", "surface-container": "#EFEAE2", "surface-high": "#E9E4DC", "group": "#FFFFFF",
+        "text": "#1F1B16", "text-variant": "#4D463C", "outline": "#7F7667", "outline-variant": "#D0C5B4",
+        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6"
+      },
+      "dark": {
+        "surface": "#16130F", "surface-low": "#1E1A16", "surface-container": "#25211C", "surface-high": "#2D2924", "group": "#221E1A",
+        "text": "#ECE1D4", "text-variant": "#D0C5B4", "outline": "#99907F", "outline-variant": "#4D463C",
+        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A"
+      }
+    }
+  ]
+}
+```
+
 `light` and `dark` give the same entries, each group all or none of it:
 
 - Colours: `surface`, `surface-low`, `surface-container`, `surface-high`, `group`, `text`, `text-variant`, `outline`, `outline-variant`, `warn`, `on-warn`, `error`, `error-container`, as `#RRGGBB`

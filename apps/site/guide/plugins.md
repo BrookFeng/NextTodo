@@ -383,6 +383,38 @@ nt.actions.handle("books", async () =>
 
 `plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的。
 
+只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
+
+```json
+{
+  "name": { "zh": "暖纸", "en": "Warm paper" },
+  "description": { "zh": "米色的底，暖色的字", "en": "Cream backgrounds with warm text" },
+  "author": { "name": "你的名字" },
+  "version": "1.0.0",
+  "api": "1.0",
+  "categories": ["theme"],
+  "icon": "icon.svg",
+  "screens": ["phone", "computer"],
+  "themes": [
+    {
+      "id": "warm",
+      "name": { "zh": "暖纸", "en": "Warm paper" },
+      "base": "default",
+      "light": {
+        "surface": "#FBF8F2", "surface-low": "#F5F1EA", "surface-container": "#EFEAE2", "surface-high": "#E9E4DC", "group": "#FFFFFF",
+        "text": "#1F1B16", "text-variant": "#4D463C", "outline": "#7F7667", "outline-variant": "#D0C5B4",
+        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6"
+      },
+      "dark": {
+        "surface": "#16130F", "surface-low": "#1E1A16", "surface-container": "#25211C", "surface-high": "#2D2924", "group": "#221E1A",
+        "text": "#ECE1D4", "text-variant": "#D0C5B4", "outline": "#99907F", "outline-variant": "#4D463C",
+        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A"
+      }
+    }
+  ]
+}
+```
+
 `light`、`dark` 给同样的几项，每组要么全给、要么不给：
 
 - 颜色：`surface`、`surface-low`、`surface-container`、`surface-high`、`group`、`text`、`text-variant`、`outline`、`outline-variant`、`warn`、`on-warn`、`error`、`error-container`，写 `#RRGGBB`
