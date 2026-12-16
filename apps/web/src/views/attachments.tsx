@@ -380,7 +380,7 @@ export function useLinkDropped() {
 /** In the desktop app, linking files or folders on this computer from a description, with the button
  * `children` makes: `onLink` gets the links, a line each (docs/ui/attachments.md). Nothing elsewhere,
  * where they would not open. */
-export function LinkPaths({ className, label, onLink, children }: { className: string; label?: string; onLink(links: string): void; children: ReactNode }) {
+function LinkPaths({ className, onLink, children }: { className: string; onLink(links: string): void; children: ReactNode }) {
   const { snack } = useFeedback();
   if (app !== "desktop") return null;
   const pick = (folders: boolean) => () =>
@@ -391,7 +391,6 @@ export function LinkPaths({ className, label, onLink, children }: { className: s
   return (
     <MenuButton
       className={className}
-      label={label}
       align="start"
       items={[
         { icon: FileIcon, label: tr("文件"), onSelect: pick(false) },
@@ -400,6 +399,27 @@ export function LinkPaths({ className, label, onLink, children }: { className: s
     >
       {children}
     </MenuButton>
+  );
+}
+
+/** The rows at the end of a task's attachments, in its details and on the new task page: adding files,
+ * and in the desktop app linking to paths on this computer from the description. */
+export function AddFiles({ onAdd, onLink }: { onAdd(files: File[]): void; onLink(links: string): void }) {
+  return (
+    <>
+      <ChooseFiles className="row add-row" onAdd={onAdd}>
+        <div className="row-inner">
+          <Icon of={Plus} />
+          {tr("添加附件")}
+        </div>
+      </ChooseFiles>
+      <LinkPaths className="row add-row" onLink={onLink}>
+        <div className="row-inner">
+          <Icon of={Plus} />
+          {tr("链接电脑上的文件")}
+        </div>
+      </LinkPaths>
+    </>
   );
 }
 
@@ -528,22 +548,7 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onL
               .map((a) => (
                 <FileRow key={a.id} a={a} waiting={waiting.has(a.file)} menu={actions.menu(a)} onOpen={() => open(a)} />
               ))}
-            {editing && (
-              <ChooseFiles className="row add-row" onAdd={onAdd}>
-                <div className="row-inner">
-                  <Icon of={Plus} />
-                  {tr("添加附件")}
-                </div>
-              </ChooseFiles>
-            )}
-            {editing && (
-              <LinkPaths className="row add-row" onLink={onLink}>
-                <div className="row-inner">
-                  <Icon of={Plus} />
-                  {tr("链接电脑上的文件")}
-                </div>
-              </LinkPaths>
-            )}
+            {editing && <AddFiles onAdd={onAdd} onLink={onLink} />}
           </div>
         </>
       )}

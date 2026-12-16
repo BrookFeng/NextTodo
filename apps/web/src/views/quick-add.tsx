@@ -774,8 +774,8 @@ export function QuickAdd({
           onFolder={folder === undefined ? () => setPicking(true) : undefined}
           onDates={setDating}
           staged={staged}
+          onStage={(list) => void addFiles(list)}
           onUnstage={unstage}
-          clip={clip}
           canAdd={!blank(title)}
           onAdd={() => add() && setFull(false)}
           onClose={() => setFull(false)}

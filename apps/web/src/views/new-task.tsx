@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { Bell, CirclePlay, Clock, FileText, FolderSymlink, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
+import { Bell, CirclePlay, Clock, FileText, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -22,7 +22,7 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { ListButtons } from "../ui/md-lists";
-import { LinkPaths, StagedFiles } from "./attachments";
+import { AddFiles, StagedFiles } from "./attachments";
 import { Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import type { DatesTab } from "./due";
@@ -109,9 +109,8 @@ export function NewTaskPage(p: {
   /** Opens the dialog of dates and reminders, the bar's, on `tab`. */
   onDates(tab: DatesTab): void;
   staged: Staged[];
+  onStage(files: File[]): void;
   onUnstage(f: Staged): void;
-  /** The button to add files. */
-  clip: React.ReactNode;
   canAdd: boolean;
   onAdd(): void;
   onClose(): void;
@@ -185,20 +184,18 @@ export function NewTaskPage(p: {
             </div>
             <div className="d-sec">
               <h3>{tr("附件")}</h3>
-              {p.clip}
-              <LinkPaths
-                className="qa-btn icon"
-                label={tr("链接电脑上的文件")}
+            </div>
+            <div className="group attachments">
+              <StagedFiles files={p.staged} onRemove={p.onUnstage} />
+              <AddFiles
+                onAdd={p.onStage}
                 onLink={(links) => {
                   const c = appended(set.description ?? "", links);
                   if (!c.ok) return snack(c.error);
                   onSet({ ...set, description: c.value });
                 }}
-              >
-                <Icon of={FolderSymlink} size={16} />
-              </LinkPaths>
+              />
             </div>
-            <StagedFiles files={p.staged} onRemove={p.onUnstage} />
             <Links
               title={tr("前置")}
               note={tr("以下事项完成后，才能开始此项")}
