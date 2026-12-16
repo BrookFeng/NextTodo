@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
@@ -41,8 +41,8 @@ static AT_EDGE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SLID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Widgets typed in or with a menu open, as their pages say.
 static IN_USE: Mutex<Vec<String>> = Mutex::new(Vec::new());
-/// Each widget's last way in or out: for its page, loaded since.
-static WAYS: Mutex<Vec<(String, Way)>> = Mutex::new(Vec::new());
+/// Each widget's last way in or out, and when it started: for its page, loaded since.
+static WAYS: Mutex<Vec<(String, Way, Instant)>> = Mutex::new(Vec::new());
 
 pub fn at_edge(label: &str) -> bool {
     AT_EDGE.lock().unwrap().iter().any(|l| l == label)
@@ -390,8 +390,8 @@ enum State {
 /// A way in or out, as a widget's page is told it to draw the strip shortening along, in logical pixels:
 /// the edge; from and to how far on the way in; how far of that the window goes, then each end of the
 /// strip, as wide as `strip`; how long the window is along the edge, `side`, by which the page has its
-/// own pixels; how long it takes, from when it `started`, in milliseconds since 1970: the page's clock is
-/// the system's too, whatever time the message takes.
+/// own pixels; how long it takes, of which `elapsed` has gone as it is told, in milliseconds: the page
+/// counts from there on its own clock, which drifts from the system's by seconds a day.
 #[derive(Clone, Copy, Serialize)]
 pub struct Way {
     edge: Edge,
@@ -402,7 +402,7 @@ pub struct Way {
     strip: f64,
     side: f64,
     ms: f64,
-    started: f64,
+    elapsed: f64,
 }
 
 /// Starts a widget on its way in, or `out`, from `from` that far on the way in; at once where the system
@@ -431,12 +431,12 @@ fn tell(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from
         strip: STRIP,
         side: px(if place.edge == Edge::Top { place.open.width } else { place.open.height }),
         ms: time.as_secs_f64() * 1000.0,
-        started: SystemTime::now().duration_since(UNIX_EPOCH).expect("past 1970").as_secs_f64() * 1000.0,
+        elapsed: 0.0,
     };
     {
         let mut ways = WAYS.lock().unwrap();
-        ways.retain(|(l, _)| l != label);
-        ways.push((label.to_owned(), way));
+        ways.retain(|(l, ..)| l != label);
+        ways.push((label.to_owned(), way, Instant::now()));
     }
     if let Err(e) = app.emit_to(label, "dock", way) {
         tracing::warn!("docked widget's page not told: {e}");
@@ -445,7 +445,11 @@ fn tell(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from
 
 /// The last way in or out of a widget, for its page.
 pub fn way(label: &str) -> Option<Way> {
-    WAYS.lock().unwrap().iter().find(|(l, _)| l == label).map(|&(_, way)| way)
+    WAYS.lock()
+        .unwrap()
+        .iter()
+        .find(|(l, ..)| l == label)
+        .map(|&(_, way, start)| Way { elapsed: start.elapsed().as_secs_f64() * 1000.0, ..way })
 }
 
 /// Whether the system is set to reduce motion.
@@ -490,7 +494,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
     for set in [&AT_EDGE, &SLID, &IN_USE] {
         set.lock().unwrap().retain(|label| widgets.iter().any(|(l, _)| l == label));
     }
-    WAYS.lock().unwrap().retain(|(label, _)| widgets.iter().any(|(l, _)| l == label));
+    WAYS.lock().unwrap().retain(|(label, ..)| widgets.iter().any(|(l, _)| l == label));
     if widgets.is_empty() {
         return false;
     }

@@ -428,8 +428,8 @@ export function reportUse() {
 /** A way into the edge of the screen or out, as the app tells a widget's page (docs/desktop.md#桌面小组件,
  * 贴边收起), in logical pixels: from and to how far on the way in, of which the window goes `travel`, then
  * each end of the strip left in sight, `strip` wide, goes `cut`; the window `side` long along the edge;
- * over `ms` from when it `started`, in milliseconds since 1970. */
-type Way = { edge: "left" | "right" | "top"; from: number; to: number; travel: number; cut: number; strip: number; side: number; ms: number; started: number };
+ * over `ms` milliseconds, of which `elapsed` had gone as the app told it. */
+type Way = { edge: "left" | "right" | "top"; from: number; to: number; travel: number; cut: number; strip: number; side: number; ms: number; elapsed: number };
 
 /** As the card's corners (styles/desktop.css). */
 const RADIUS = 12;
@@ -448,15 +448,17 @@ function clip(edge: Way["edge"], w: number, h: number, c: number, k: number) {
 }
 
 /** Shortens the strip of this widget left in sight at the edge to a bar, tinting it, and back, as the
- * app moves the window: on the same curve and the same clock; drawn anew as the page is sized anew, by
+ * app moves the window: on the same curve, from the same start; drawn anew as the page is sized anew, by
  * the text size say. */
 export async function followDock() {
   const root = document.documentElement;
   let way: Way | undefined;
+  /** When `way` started on this page's clock, which drifts from the system's by seconds a day. */
+  let start = 0;
   let frame = 0;
   const draw = (now: number) => {
     if (!way) return;
-    const part = way.ms === 0 ? 1 : Math.min(1, Math.max(0, (now - (way.started - performance.timeOrigin)) / way.ms));
+    const part = way.ms === 0 ? 1 : Math.min(1, Math.max(0, (now - start) / way.ms));
     const cut = way.from + (way.to - way.from) * (1 - (1 - part) ** 3) - way.travel;
     if (cut > 0) {
       const { width, height } = document.body.getBoundingClientRect();
@@ -472,17 +474,16 @@ export async function followDock() {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(draw);
   };
-  addEventListener("resize", redraw);
-  await getCurrentWindow().listen<Way>("dock", ({ payload }) => {
-    way = payload;
+  const follow = (told: Way) => {
+    way = told;
+    start = performance.now() - told.elapsed;
     redraw();
-  });
+  };
+  addEventListener("resize", redraw);
+  await getCurrentWindow().listen<Way>("dock", ({ payload }) => follow(payload));
   // On its way since before this page listened, or in already as it loads.
   const last = await invoke<Way | null>("widget_dock");
-  if (!way && last) {
-    way = last;
-    redraw();
-  }
+  if (!way && last) follow(last);
 }
 
 /** The panel's global shortcut, as `control+alt+KeyK`, and whether another app had it when the app
