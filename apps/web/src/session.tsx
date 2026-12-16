@@ -31,7 +31,7 @@ import * as mobile from "./mobile";
 import { watchBadge } from "./badge";
 import { badgesHere } from "./remind-settings";
 import * as desktop from "./desktop";
-import { deviceNotices, onDeviceNotices } from "./plugins/here";
+import { deviceNotices, keepTap, noticeTap, onDeviceNotices } from "./plugins/here";
 import { lastMade } from "./plugins/notices";
 import { onHere } from "./plugins/on-device";
 import { resume, resumedElsewhere } from "./plugins/safety";
@@ -251,7 +251,12 @@ export class Session {
         const made = this.store.commit(ops);
         madeByUser(this.store, user.id, made.id, made.effects);
       };
-      this.unwatch = desktop.watch(this.store, notices, this.settled(), caughtUp, commit, failed, (label) => {
+      // A button of a plugin's notification clicked on the reminder card, as tapped on a phone's.
+      const tap = (link: string) => {
+        const t = noticeTap(new URL(link).searchParams);
+        if (t) keepTap(this.store.getView().board, user.id, t);
+      };
+      this.unwatch = desktop.watch(this.store, { ...notices, tap }, this.settled(), caughtUp, commit, failed, (label) => {
         forgetWidgetFilter(label);
         forgetWidgetFolders(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));

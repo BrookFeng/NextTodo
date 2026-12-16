@@ -20,6 +20,7 @@ import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
+import { busy } from "./reload";
 import type { Scheme } from "./theme";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
@@ -31,6 +32,11 @@ type Digest = { at: number; title: string; body: string; task: null };
 
 /** What the app shows, on the reminder card too: a task's reminder, as the phones take it, or a digest. */
 export type Reminder = DeviceReminder | Digest;
+
+/** What is on the reminder card: a reminder, or a plugin's notification (docs/desktop.md#弹窗提醒). */
+export type OnCard = Reminder | DeviceNotice;
+
+export const isNotice = (c: OnCard): c is DeviceNotice => "key" in c;
 
 /** Whether `r`'s task is still to start `now`, by this computer's clock. */
 export const starts = (r: DeviceReminder, now: Date) => r.start !== null && new Date(`${r.start}T${r.start_time ?? "00:00"}`) > now;
@@ -54,10 +60,11 @@ const doneFromCard = (r: DeviceReminder): Op[] => [{ op: "task.update", id: r.ta
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
  * those missed meanwhile (docs/desktop.md#提醒). Asked anew as one comes due, hands them over once it has
  * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Tasks done
- * on the reminder card are marked done by `commit`. Returns how to stop and clear them. */
+ * on the reminder card are marked done by `commit`; the buttons of the plugins' notifications clicked there go to
+ * `notices.tap`, by the links they would open. Returns how to stop and clear them. */
 export function watch(
   store: Store,
-  notices: Notices,
+  notices: Notices & { tap(link: string): void },
   settled: Promise<void>,
   caughtUp: () => Promise<void>,
   commit: (ops: Op[]) => void,
@@ -94,7 +101,8 @@ export function watch(
   const shown = () => document.visibilityState === "visible" && changed();
   const unsubscribe = store.subscribe(changed);
   const unset = onRemindSettings(changed);
-  const unnoticed = notices.on(changed);
+  // At once: one a plugin takes back in the moments before it comes would come still, its window up.
+  const unnoticed = notices.on(() => void (handing && update().catch(failed)));
   // At once: a reminder due in the meantime would say what it is of.
   const unwatch = onLock(() => void (handing && update().catch(failed)));
   document.addEventListener("visibilitychange", shown);
@@ -139,6 +147,15 @@ export function watch(
       }
     })
     .catch(failed);
+  const tapped = getCurrentWindow()
+    .listen<string>("notice-tapped", ({ payload }) => {
+      try {
+        notices.tap(payload);
+      } catch (e) {
+        failed(e);
+      }
+    })
+    .catch(failed);
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -160,6 +177,7 @@ export function watch(
     (await asked)?.();
     (await completed)?.();
     (await handled)?.();
+    (await tapped)?.();
     // Those due but not shown yet go too.
     await invoke("clear_reminders", { made: notices.made() });
   };
@@ -195,17 +213,18 @@ export async function showDesktop(scheme: Scheme | undefined) {
 export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
 
 /** The reminder card's (docs/desktop.md#弹窗提醒): what is on it, which its page is told has changed, and
- * what is done with each, which takes it off. Placed `height` high once drawn, it shows; closed, the tray
- * keeps what is on it. */
+ * what is done with each, which takes it off: a plugin's notification's button `tap`ped, its plugin's background
+ * hears of it. Placed `height` high once drawn, it shows; closed, the tray keeps what is on it. */
 export const reminderCard = {
-  list: () => invoke<Reminder[]>("reminder_cards"),
+  list: () => invoke<OnCard[]>("reminder_cards"),
   onChange: (changed: () => void) => getCurrentWindow().listen("cards-changed", changed),
   place: (height: number) => invoke<void>("place_card", { height }),
   close: () => invoke<void>("close_card"),
-  dismiss: (r: Reminder) => invoke<void>("dismiss_card", { task: r.task, at: r.at }),
+  dismiss: (c: OnCard) => (isNotice(c) ? invoke<void>("dismiss_notice", { key: c.key, made: c.made }) : invoke<void>("dismiss_card", { task: c.task, at: c.at })),
   complete: (r: DeviceReminder) => invoke<void>("complete_card", { task: r.task, at: r.at }),
   snooze: (r: DeviceReminder, minutes: number) => invoke<void>("snooze_card", { task: r.task, at: r.at, minutes }),
-  open: (r: Reminder) => invoke<void>("open_card", { task: r.task, at: r.at }),
+  open: (c: OnCard) => (isNotice(c) ? invoke<void>("open_notice", { key: c.key, made: c.made }) : invoke<void>("open_card", { task: c.task, at: c.at })),
+  tap: (n: DeviceNotice, action: number) => invoke<void>("tap_notice", { key: n.key, made: n.made, action }),
 };
 
 /** Shows `path` in the main window: the panel's task or page, which it closes for. */
@@ -327,15 +346,18 @@ export function whenRemoved(f: () => Promise<boolean>) {
 }
 
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
- * window for what to show, from the panel or a click on a reminder, and for the menu's 锁定, which
- * with no lock set opens its settings; a widget for being removed. */
+ * window for what to show, from the panel, a click on a reminder or a plugin's notification come, and
+ * for the menu's 锁定, which with no lock set opens its settings; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await beforeRemove()) && (await invoke("close_widget"))));
   // Not under what covers it, the details or a list, which it shows again as they were.
   if (inPanel) return void (await here.listen("shown", () => document.querySelector(".sheet") || navigate(`${location.pathname}?add`, { replace: true })));
   // Each time anew, for the page to show it over a search (views/Desktop.tsx).
-  await here.listen<string>("open", (e) => navigate(e.payload, { state: { opened: Date.now() } }));
+  const open = (path: string) => navigate(path, { state: { opened: Date.now() } });
+  await here.listen<string>("open", (e) => open(e.payload));
+  // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
+  await here.listen<string>("bring", (e) => busy() || open(e.payload));
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
 }
 

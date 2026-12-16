@@ -189,7 +189,7 @@ On Android, reminders pop up at the top of the screen:
 
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
-The Mac and Windows apps use such cards by default too: one pops up in the bottom right corner of the screen (top right on a Mac) on time and stays until you deal with it, without taking the focus from the window you're using. For system notifications instead, turn off "Pop-up reminders" in "Settings → Reminders".
+The Mac and Windows apps use such cards by default too: one pops up in the bottom right corner of the screen (top right on a Mac) on time and stays until you deal with it, without taking the focus from the window you're using. Plugins' notifications, like the end of a Pomodoro, do the same. For system notifications instead, turn off "Pop-up reminders" in "Settings → Reminders".
 
 On HarmonyOS, reminders are written into the system calendar, which shows them on time, see [HarmonyOS reminders](./install#harmonyos-reminders).
 

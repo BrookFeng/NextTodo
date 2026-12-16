@@ -133,6 +133,12 @@
 .rc-title.done { color: var(--outline); text-decoration: line-through; }
 .rc-meta { font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rc-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; color: var(--on-surface-variant); }
+/* A plugin's notification: whose it is above, what it says below the title. */
+.rc-from { font-size: 12px; line-height: 16px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+/* Its buttons, as long as the plugin wrote them, end in “…” rather than go past the card, as on Android. */
+.rc-buttons > .text-btn { flex: none; }
+.rc-buttons > button:not(.text-btn) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .rc-more { font-size: 13px; line-height: 44px; color: var(--on-surface-variant); white-space: nowrap; }
 .rc-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-right: 8px; }
 .rc-gap { flex: 1; }

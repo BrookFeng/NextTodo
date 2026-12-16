@@ -16,6 +16,10 @@ export interface Notice {
   title: string;
   body: string;
   actions?: NotificationAction[];
+  /** Not on the reminder card. */
+  card?: false;
+  /** Opens the main window on its page as it comes, where the device can. */
+  window?: true;
   made: number;
 }
 
@@ -69,7 +73,7 @@ export function scheduled(user: string, plugin: PluginId, generation: FileId) {
   const now = Date.now();
   return kept(user, now)
     .filter((n) => n.plugin === plugin && n.generation === generation && n.at > now)
-    .map(({ id, at, title, body, actions }) => ({ id, at, title, ...(body && { body }), ...(actions && { actions }) }));
+    .map(({ id, at, title, body, actions, card, window }) => ({ id, at, title, ...(body && { body }), ...(actions && { actions }), ...(card === false && { card }), ...(window && { window }) }));
 }
 
 /** The notification `t` was tapped on, as the user still has it: not cancelled, nor scheduled again since, with that
@@ -80,12 +84,12 @@ const tappedOn = (user: string, t: Tap) =>
 const taps = (user: string): KeptTap[] => JSON.parse(localStorage.getItem(TAPS + user) ?? "[]");
 const saveTaps = (user: string, list: KeptTap[]) => keep(TAPS + user, list.length ? JSON.stringify(list) : null);
 
-/** Keeps tap `t` for its plugin's background, if it is on a notification the user has, which goes then: the app takes
- * it away where it shows, and it is tapped once. */
-export function tap(user: string, t: Tap) {
+/** Takes off the notification tap `t` is on, if the user has it, the app taking it away where it shows: it is tapped
+ * once. `background`, the tap is kept for the plugin's background. */
+export function tap(user: string, t: Tap, background: boolean) {
   const n = tappedOn(user, t);
   if (!n) return;
-  saveTaps(user, [...taps(user), { ...t, generation: n.generation }]);
+  if (background) saveTaps(user, [...taps(user), { ...t, generation: n.generation }]);
   save(
     user,
     kept(user, Date.now()).filter((k) => k.plugin !== n.plugin || k.id !== n.id || k.made !== n.made),

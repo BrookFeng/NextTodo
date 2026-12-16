@@ -62,8 +62,11 @@ export function usePluginPages(): PluginPageOf[] {
 /** What plugins can do on this device, `nt.context.can` (docs/design/plugins.md#这台设备). */
 export const can = {
   notify: phoneApp || app === "desktop",
-  // Desktop notifications have their 打开 alone; HarmonyOS's are the calendar's.
-  notifyActions: app === "android" || app === "ios",
+  // On computers, the reminder card has them, notifications their 打开 alone (docs/desktop.md#弹窗提醒), and Linux
+  // no card; HarmonyOS's are the calendar's.
+  notifyActions: app === "android" || app === "ios" || (app === "desktop" && desktopOs !== "Linux"),
+  // Phones' apps can't come to the front by themselves, nor can Linux's windows under Wayland.
+  notifyWindow: app === "desktop" && desktopOs !== "Linux",
   // Android's WebView never lets a page read it, its native part does; ArkWeb's and WebKitGTK's ask nobody, nor do
   // the apps.
   paste: app === "android" || (app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "clipboard" in navigator && "readText" in navigator.clipboard),
@@ -77,7 +80,9 @@ export const can = {
 /** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content
  * is hidden, it being the title then; `open`, the address tapping it opens; `actions`, its buttons, each opening its
- * own, none where the content is hidden or the device shows none. */
+ * own, none where the content is hidden or the device shows none; `card`, false where the plugin has it a
+ * notification only, not on the reminder card; `window`, the address the main window opens on as it comes, where the
+ * plugin asks and the device can (docs/design/plugins.md#运行). */
 export interface DeviceNotice {
   key: string;
   at: number;
@@ -87,6 +92,8 @@ export interface DeviceNotice {
   from?: string;
   open: string;
   actions?: { title: string; open: string }[];
+  card?: false;
+  window?: string;
 }
 
 /** The tap on a plugin's notification that the address a `DeviceNotice` opens has in `params`; none for another. */
@@ -95,10 +102,11 @@ export function noticeTap(params: URLSearchParams): Tap | null {
   return id === null || plugin === null || made === null ? null : { plugin, id, made: Number(made), action: params.get("action") };
 }
 
-/** Keeps tap `t` for its plugin's background, where it is on this device and has one (docs/design/plugins.md#运行). */
+/** Takes off the notification tap `t` is on, keeping the tap for its plugin's background where it has one; the plugin
+ * on this device (docs/design/plugins.md#运行). */
 export function keepTap(board: Board, user: string, t: Tap) {
   const p = board.snapshot.plugins.find((p) => p.id === t.plugin);
-  if (p && onDevice(board, p) && p.package!.manifest.background) tap(user, t);
+  if (p && onDevice(board, p)) tap(user, t, p.package!.manifest.background !== undefined);
 }
 
 /** The plugins' notifications for the app to show (docs/design/plugins.md#运行): of plugins for this device, as
@@ -110,11 +118,14 @@ export function deviceNotices(board: Board, user: string, hidden: boolean): Devi
     if (!p || !onDevice(board, p) || p.package!.generation !== n.generation || !p.package!.manifest.permissions?.includes("notify")) return [];
     const m = p.package!.manifest;
     const page = m.pages?.[0];
+    const link = `nexttodo://page${page ? pluginPageUrl(p.id, page.id) : pluginUrl(p.id)}`;
     // Which it is, for the tap to go to its background (`noticeTap`).
     const tapped = (action?: string) =>
-      `nexttodo://page${page ? pluginPageUrl(p.id, page.id) : pluginUrl(p.id)}?${new URLSearchParams({ notification: n.id, plugin: p.id, made: String(n.made), ...(action !== undefined && { action }) })}`;
+      `${link}?${new URLSearchParams({ notification: n.id, plugin: p.id, made: String(n.made), ...(action !== undefined && { action }) })}`;
     const actions = !hidden && can.notifyActions && n.actions?.length ? { actions: n.actions.map((a) => ({ title: a.title, open: tapped(a.action) })) } : {};
-    return [{ key: `${p.id} ${n.id}`, at: n.at, made: n.made, ...(hidden ? { title: said(m.name), body: "" } : { title: n.title, body: n.body, from: said(m.name) }), open: tapped(), ...actions }];
+    const card = n.card === false ? { card: n.card } : {};
+    const window = can.notifyWindow && n.window ? { window: link } : {};
+    return [{ key: `${p.id} ${n.id}`, at: n.at, made: n.made, ...(hidden ? { title: said(m.name), body: "" } : { title: n.title, body: n.body, from: said(m.name) }), open: tapped(), ...actions, ...card, ...window }];
   });
 }
 

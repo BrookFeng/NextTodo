@@ -26,6 +26,9 @@ object Channels {
     /** The community plugins' notifications: a banner, as reminders (docs/design/plugins.md#运行). */
     const val PLUGINS = "plugins"
 
+    /** Those shown on the reminder card as well: a sound, no banner, as reminders (docs/android/reminders.md#弹窗提醒). */
+    const val PLUGINS_QUIET = "plugins-quiet"
+
     /** Made at every start, and as the language changes: the names follow the app, the user's settings stay. */
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -37,6 +40,7 @@ object Channels {
                 NotificationChannel(DIGEST, speaking.getString(R.string.channel_digest), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(REFUSED, speaking.getString(R.string.channel_refused), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(PLUGINS, speaking.getString(R.string.channel_plugins), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(PLUGINS_QUIET, speaking.getString(R.string.channel_plugins_card), NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
         dropPlugin(context, manager)

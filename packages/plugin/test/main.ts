@@ -1,10 +1,10 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
-console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.paste, can.share, can.vibrate, can.keepAwake);
+console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
 
 const off = [
   nt.on("context", (c) => console.log(c.place)),
@@ -88,9 +88,11 @@ async function draw() {
 
   if (nt.context.can.notify) {
     const actions: NotificationAction[] = [{ action: "rest", title: "开始休息" }];
-    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions });
+    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions, window: nt.context.can.notifyWindow });
+    await nt.notify.schedule({ id: "synced", at: Date.now(), title: "已同步", card: false });
     await nt.notify.cancel("break");
-    if ((await nt.notify.list()).some((n) => n.id === "break")) throw new Error("still scheduled");
+    const listed: Notification[] = await nt.notify.list();
+    if (listed.some((n) => n.id === "break") || listed.some((n) => n.id === "synced" && n.card !== false)) throw new Error("not as scheduled");
   }
 
   const picked = await nt.ui.pickTask();

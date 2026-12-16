@@ -194,7 +194,7 @@ When these notifications are turned down or silenced, the row says "“Reminders
 
 ### In Android's notification settings, how do "Reminders" and "Reminders (with the card)" differ? {#two-channels}
 
-Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the bottom of the screen on time, and the notification then goes through "Reminders (with the card)": it sounds and vibrates as usual, but no banner pops up at the top, so the same reminder doesn't show twice. The two can have different sounds.
+Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the bottom of the screen on time, and the notification then goes through "Reminders (with the card)": it sounds and vibrates as usual, but no banner pops up at the top, so the same reminder doesn't show twice. The two can have different sounds. Plugins' notifications come in "Plugin notifications" and "Plugin notifications (with the card)" the same way.
 
 ### On Android, reminders stop soon after the app goes to the background {#background}
 

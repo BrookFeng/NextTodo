@@ -142,6 +142,89 @@ fn open_main(app: AppHandle, path: String) {
     let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
 }
 
+/// The main window at `path` in front of the other windows, the focus left with the app in use, for a plugin's
+/// notification asking to (docs/design/plugins.md#运行). On the main thread, where the windows are.
+#[cfg(not(target_os = "linux"))]
+fn bring_main(app: &AppHandle, path: String) {
+    let handle = app.clone();
+    let brought = app.run_on_main_thread(move || {
+        if let Err(e) = bring(&handle, path) {
+            tracing::warn!("main window not brought to the front: {e}");
+        }
+    });
+    if let Err(e) = brought {
+        tracing::warn!("main window not brought to the front: {e}");
+    }
+}
+
+/// Shows the main window in front of the other windows as `show` does, but for the focus, which `set_focus` takes by
+/// force; its page goes to `path` unless something is typed or asked there (desktop.ts). Not over something full
+/// screen, which the reminder card holds back for too, nor while a window of the app has the focus: the user is at
+/// the app already, and the panel, say, would close on them. macOS orders it front without making the app active.
+/// On Windows tao shows a hidden one, keeping track of it, and Windows leaves the focus with the app in use as for any
+/// window come up from behind; Win32 restores and raises it, without activating it as tao's restore and its flags do.
+#[cfg(not(target_os = "linux"))]
+fn bring(app: &AppHandle, path: String) -> Result<(), Box<dyn std::error::Error>> {
+    if card::busy() || in_use() {
+        return Ok(());
+    }
+    app.emit_to("main", "bring", path)?;
+    let window = &app.get_webview_window("main").expect("the main window is in tauri.conf.json");
+    // In the Dock with the window, as `show` has it.
+    #[cfg(target_os = "macos")]
+    app.set_activation_policy(ActivationPolicy::Regular)?;
+    seen::show(window)?;
+    #[cfg(target_os = "macos")]
+    {
+        window.unminimize()?;
+        if let Some(ns) = widget::ns_window(window) {
+            ns.orderFrontRegardless();
+        }
+    }
+    #[cfg(windows)]
+    raise(window.hwnd()?, window.is_minimized()?)?;
+    Ok(())
+}
+
+/// Whether a window of the app has the focus, the panel say, as AppKit has it: tao says yes for the reminder card, which
+/// can't have it (card.rs).
+#[cfg(target_os = "macos")]
+fn in_use() -> bool {
+    objc2_app_kit::NSApplication::sharedApplication(objc2::MainThreadMarker::new().expect("on the main thread")).keyWindow().is_some()
+}
+
+/// Whether a window of the app has the focus, the panel say, as Windows has it: tao says no while the page has it, in a
+/// window of the web view's own.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; these take a handle and write a number")]
+fn in_use() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut process = 0;
+    // SAFETY: the window in front, null when none, for which the call only finds no process; it writes the number.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&raw mut process)) };
+    process == std::process::id()
+}
+
+/// Restores `window` if `minimized`, and puts it above the other windows but those on top of all, by Win32.
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; these take a handle and flags")]
+fn raise(window: windows::Win32::Foundation::HWND, minimized: bool) -> windows::core::Result<()> {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_NOTOPMOST, HWND_TOPMOST, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow,
+    };
+    if minimized {
+        // SAFETY: a window handle, which, gone meanwhile, only makes the call fail; it returns whether the window was
+        // visible before, nothing to check.
+        let _ = unsafe { ShowWindow(window, SW_SHOWNOACTIVATE) };
+    }
+    // On top of all and back again: the way to the top of the others without being activated.
+    for after in [HWND_TOPMOST, HWND_NOTOPMOST] {
+        // SAFETY: as above.
+        unsafe { SetWindowPos(window, Some(after), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }?;
+    }
+    Ok(())
+}
+
 /// This run of the app, as the time a page first asked: with the privacy lock on, the pages lock once
 /// a run (docs/design.md#隐私锁).
 static RUN: std::sync::LazyLock<u64> =
@@ -330,6 +413,9 @@ pub fn run() {
             reminders::complete_card,
             reminders::snooze_card,
             reminders::open_card,
+            reminders::dismiss_notice,
+            reminders::open_notice,
+            reminders::tap_notice,
             language::set_language,
             updates::update,
             updates::restart,

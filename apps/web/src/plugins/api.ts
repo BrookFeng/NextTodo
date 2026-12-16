@@ -61,8 +61,8 @@ export interface Context {
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
   /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. `notifyActions`, whether
-   * its notifications show their buttons. */
-  can: { notify: boolean; notifyActions: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
+   * its notifications show their buttons; `notifyWindow`, whether one can open the main window (`Notification.window`). */
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
 }
 
 export interface Data {
@@ -160,6 +160,14 @@ export interface Notification {
   body?: string;
   /** Two at most, where `context.can.notifyActions`; tapping one, the background hears `notification`. Since 1.2. */
   actions?: NotificationAction[];
+  /** `false`: a notification only, not on the reminder card where the user has pop-up reminders on, for what can
+   * wait, as "sync done". Since 1.2. */
+  card?: boolean;
+  /** `true`: as it comes, the main window also comes up in front of the other windows, without the focus, on the
+   * plugin's page, where `context.can.notifyWindow`: not when it comes a minute or more late, as after the computer
+   * slept, nor while the user is in NextTodo already; on the page it is on where something is typed or asked there.
+   * For what the user should stop for, only where the user turned it on in the plugin's settings. Since 1.2. */
+  window?: boolean;
 }
 
 export interface NotificationAction {

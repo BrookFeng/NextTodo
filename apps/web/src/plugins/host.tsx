@@ -762,17 +762,20 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
           if (!live()) return;
           return cancel(user.id, plugin.id, id);
         }
-        const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown; actions?: unknown };
+        const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown; actions?: unknown; card?: unknown; window?: unknown };
         const [id, title] = [text(n.id, 64), text(n.title, 100)];
         const body = n.body === undefined || n.body === "" ? "" : text(n.body, 500);
         const actions = n.actions === undefined ? undefined : noticeActions(n.actions);
         if (actions?.length && !m.background) throw new Refused("invalid", tr("带按钮的通知要有后台：点按钮时交给后台"));
+        for (const [name, v] of [["card", n.card], ["window", n.window]] as const)
+          if (v !== undefined && typeof v !== "boolean") throw new Refused("invalid", tr("{{name}} 应为 true 或 false", { name }));
         const now = Date.now();
         if (typeof n.at !== "number" || !Number.isInteger(n.at) || n.at > now + AHEAD_MS) throw new Refused("invalid", tr("时间应为 30 天以内的 Unix 毫秒"));
         await wrote(plugin.id);
         if (signal.aborted) throw signal.reason;
         if (!live()) return;
-        if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body, ...(actions?.length && { actions }) }))
+        const notice = { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body, ...(actions?.length && { actions }), ...(n.card === false && { card: false as const }), ...(n.window === true && { window: true as const }) };
+        if (!schedule(user.id, notice))
           throw new Refused("invalid", tr("每个插件最多排队 {{count}} 条通知", { count: MOST }));
         return;
       }

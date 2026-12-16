@@ -31,6 +31,9 @@ import java.time.LocalTime
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What the reminder card shows: a task's reminder, or a plugin's notification (docs/android/reminders.md#弹窗提醒). */
+sealed interface OnCard
+
 /** A task's reminder, as the app hands them over (`apps/web/src/mobile.ts`): at `at`, in
  * milliseconds; `occurrence`, the time it is of should the task repeat, the same for a task's reminders
  * of one time; `completable`, whether it can be done from the reminder, which a repeating task's at a
@@ -50,7 +53,7 @@ data class Reminder(
     val start: LocalDate?,
     val startTime: LocalTime?,
     val until: Long? = null,
-) {
+) : OnCard {
     /** What the notification says under the title, expanded. */
     val text get() = listOfNotNull(body, note).joinToString("\n")
 
@@ -210,13 +213,16 @@ object Reminders {
     private class Digest(val at: Long, val tasks: List<Left>)
 
     /** A plugin's notification: `key`, which it is; `made`, when it was scheduled; `from`, the plugin's name, none
-     * where the content is hidden; `open`, the address tapping it opens; `actions`, its buttons, `{title, open}`. */
-    private class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String, val actions: JSONArray?)
+     * where the content is hidden; `open`, the address tapping it opens; `actions`, its buttons, `{title, open}`;
+     * `card`, whether it goes on the reminder card, as a reminder does, or is a notification only. */
+    class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String, val actions: JSONArray?, val card: Boolean) : OnCard
 
     private fun notices(context: Context): List<Notice> {
         val list = JSONArray(prefs(context).getString(NOTICES, "[]"))
         return (0 until list.length()).map { i ->
-            list.getJSONObject(i).run { Notice(getString("key"), getLong("at"), getLong("made"), getString("title"), getString("body"), if (has("from")) getString("from") else null, getString("open"), optJSONArray("actions")) }
+            list.getJSONObject(i).run {
+                Notice(getString("key"), getLong("at"), getLong("made"), getString("title"), getString("body"), if (has("from")) getString("from") else null, getString("open"), optJSONArray("actions"), optBoolean("card", true))
+            }
         }
     }
 
@@ -335,7 +341,7 @@ object Reminders {
      * `telling`, how they say what they are of, and `digestTime`, when the digest comes, are for fetching
      * them; no `telling` from an older web app, and then none are fetched. */
     @Synchronized
-    fun update(context: Context, list: String, digest: String, notices: String, made: Long, seq: Long?, every: Int?, telling: String?, digestTime: String?, badge: String): List<Reminder> {
+    fun update(context: Context, list: String, digest: String, notices: String, made: Long, seq: Long?, every: Int?, telling: String?, digestTime: String?, badge: String): List<OnCard> {
         prefs(context).edit().putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1)
             .putString(TELLING, telling).putString(DIGEST_TIME, digestTime).putString(BADGE, badge).commit()
         return take(context, list, digest, notices to made, seq, every)
@@ -356,7 +362,7 @@ object Reminders {
      * (docs/android/reminders.md#弹出前先取最新的): what `update` returns, or none. The times done here
      * stay kept: the app may hand over a list behind this one yet. */
     @Synchronized
-    fun fetched(context: Context, got: JSONObject, asking: Asking): List<Reminder>? {
+    fun fetched(context: Context, got: JSONObject, asking: Asking): List<OnCard>? {
         if (prefs(context).getLong(HANDED, 0) != asking.handed) return null
         prefs(context).edit().putLong(HANDED, asking.handed + 1).commit()
         val every = prefs(context).getInt(EVERY, 0).takeIf { it > 0 }
@@ -372,7 +378,7 @@ object Reminders {
     }
 
     /** `notices`, with the latest `made` on the device then, none where fetched: the server has none of them. */
-    private fun take(context: Context, list: String, digest: String, notices: Pair<String, Long>?, seq: Long?, every: Int?): List<Reminder> {
+    private fun take(context: Context, list: String, digest: String, notices: Pair<String, Long>?, seq: Long?, every: Int?): List<OnCard> {
         val fetched = notices == null
         // Which reminder, and when it was to show: by its time, put off, or again.
         val scheduled = times(context).map { (r, at) -> Triple(r.task, r.at, at) }.toSet()
@@ -496,7 +502,7 @@ object Reminders {
                 extras.getString(OPEN) != n.open ||
                 extras.getString(ACTIONS) != n.actions?.toString()
             ) {
-                post(context, n, again = true)
+                post(context, n, quiet = shown.notification.channelId == Channels.PLUGINS_QUIET, again = true)
             }
         }
     }
@@ -507,11 +513,11 @@ object Reminders {
 
     /** Shows the reminders that came due since the last time, those put off too, of those `which` picks,
      * the daily digest of those `digested` picks, and the plugins' notifications due that `noticed` picks, by the
-     * last time; sets the alarm for the next. Returns the reminders
+     * last time; sets the alarm for the next. Returns the reminders and plugins' notifications
      * to show on the reminder card as well, when it is to be: with those that came due while the phone
      * was locked, should it have been unlocked unheard. */
     @Synchronized
-    private fun show(context: Context, which: (Reminder, at: Long) -> Boolean, digested: (Digest) -> Boolean, noticed: (Notice, mark: Long) -> Boolean): List<Reminder> {
+    private fun show(context: Context, which: (Reminder, at: Long) -> Boolean, digested: (Digest) -> Boolean, noticed: (Notice, mark: Long) -> Boolean): List<OnCard> {
         val now = System.currentTimeMillis()
         Badge.show(context, counted(context, now))
         val mark = mark(context, now)
@@ -540,27 +546,44 @@ object Reminders {
         val present = present(context)
         for (r in due) post(context, r, quiet = card && present, again = false, ongoing = ongoingOn(context))
         digest?.let { post(context, it, digest(context).getBoolean("hide")) }
-        for (n in notices(context).filter { it.at <= now && noticed(it, mark) }) post(context, n, again = false)
+        val pluginsDue = notices(context).filter { it.at <= now && noticed(it, mark) }
+        for (n in pluginsDue) post(context, n, quiet = card && present && n.card, again = false)
+        val carded = pluginsDue.filter { it.card }
         if (!card) return emptyList()
-        if (present) return unlocked(context) + due
+        if (present) return unlocked(context) + due + carded
         val locked = locked(context)
         for (r in due) locked.put(r.task, r.at)
+        for (n in carded) locked.put(lockedKey(n), n.at)
         prefs(context).edit().putString(LOCKED, locked.toString()).commit()
         return emptyList()
     }
 
-    /** The phone has been unlocked: the reminders that came due while it was locked, for the card. Only
-     * those still in a notification and not done, deleted, moved or put off since. */
+    /** Which plugin's notification it is among the reminders come due while the phone was locked, which are by task. */
+    private fun lockedKey(n: Notice) = "$NOTICE ${n.key}"
+
+    /** The phone has been unlocked: the reminders and plugins' notifications that came due while it was locked, for
+     * the card. Only those still in a notification, and not done, deleted, moved, put off, cancelled or scheduled
+     * anew since. */
     @Synchronized
-    fun unlocked(context: Context): List<Reminder> {
+    fun unlocked(context: Context): List<OnCard> {
         val locked = locked(context)
         if (locked.length() == 0) return emptyList()
         prefs(context).edit().remove(LOCKED).commit()
         if (!card(context)) return emptyList()
-        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications
-            .mapNotNull { n -> n.notification.extras.getString(TASK)?.let { it to n.notification.extras.getLong(AT) } }.toSet()
-        return current(context).filter { locked.optLong(it.task) == it.at && (it.task to it.at) in shown }
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.map { it.notification.extras }
+        val reminders = shown.mapNotNull { e -> e.getString(TASK)?.let { it to e.getLong(AT) } }.toSet()
+        val posted = shown.mapNotNull { e -> e.getString(NOTICE)?.let { it to e.getLong(AT) } }.toSet()
+        return current(context).filter { locked.optLong(it.task) == it.at && (it.task to it.at) in reminders } +
+            notices(context).filter { it.card && locked.optLong(lockedKey(it)) == it.at && (it.key to it.at) in posted }
     }
+
+    /** Plugin notification `key` scheduled as `made`, as it is now, for the card; none once cancelled, scheduled anew
+     * or taken away with its plugin. */
+    @Synchronized
+    fun notice(context: Context, key: String, made: Long): Notice? = notices(context).find { it.key == key && it.made == made }
+
+    /** Plugin notification `n` seen and let go on the card (“知道了”): its notification goes; the plugin is not told. */
+    fun dismiss(context: Context, n: Notice) = context.getSystemService(NotificationManager::class.java).cancel("$NOTICE ${n.key}", 0)
 
     private fun locked(context: Context) = JSONObject(prefs(context).getString(LOCKED, "{}"))
 
@@ -793,13 +816,13 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).notify(r.task, 0, notification)
     }
 
-    /** Shows plugin notification `n`, in place of one shown before; `again`, shown already and only brought up to
-     * date, without a sound. */
-    private fun post(context: Context, n: Notice, again: Boolean) {
+    /** Shows plugin notification `n`, in place of one shown before; `quiet` while the card shows it, without a banner;
+     * `again`, shown already and only brought up to date, without a sound. */
+    private fun post(context: Context, n: Notice, quiet: Boolean, again: Boolean) {
         // The intents differ by their address, so one request code does for all. Opened from a button, the page takes the
         // notification off the list it hands over, which takes it away here.
         val opening = { url: String -> PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE) }
-        val builder = Notification.Builder(context, Channels.PLUGINS)
+        val builder = Notification.Builder(context, if (quiet) Channels.PLUGINS_QUIET else Channels.PLUGINS)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
             .setContentTitle(n.title)

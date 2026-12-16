@@ -176,6 +176,7 @@
   "{{message}}，": "{{message}}, ",
   "{{model}} · 仅本机": "{{model}} · This device only",
   "{{name}} {{version}} · {{author}}": "{{name}} {{version}} · {{author}}",
+  "{{name}} 应为 true 或 false": "{{name}} should be true or false",
   "{{name}}，{{tile}}": "{{name}}, {{tile}}",
   "{{name}}（{{account}}）": "{{name}} ({{account}})",
   "{{name}}的界面大小": "{{name}} size",

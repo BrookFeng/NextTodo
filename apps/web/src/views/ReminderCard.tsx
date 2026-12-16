@@ -1,21 +1,23 @@
 // The desktop app's reminder card (docs/desktop.md#弹窗提醒), in a window of its own at a corner of the
-// screen: up to 3 reminders, stacked, the newest nearest the corner, or one at a time, the others behind
-// them, as on Android's card. The page has no copy of the data: what is on the card comes from the app,
-// and what is done with each goes back to it, a task done by the main window's page.
+// screen: up to 3 reminders and plugins' notifications, stacked, the newest nearest the corner, or one at a
+// time, the others behind them, as on Android's card. The page has no copy of the data: what is on the card
+// comes from the app, and what is done with each goes back to it, a task done by the main window's page.
 
 import { AlarmClock, ArrowLeft, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceReminder } from "../api/types/DeviceReminder";
-import { type Reminder, ready, reminderCard, starts } from "../desktop";
+import { type OnCard, type Reminder, isNotice, ready, reminderCard, starts } from "../desktop";
 import { REMIND_UNITS, hoursText, minutesText, startLabel, upperFirst } from "../domain/dates";
 import { tr } from "../i18n";
+import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { LINGER_MS } from "./marks";
 
-/** Which of a task's reminders it is, for what is on the card to tell them apart. */
-const keyOf = (r: Reminder) => `${r.task} ${r.at}`;
+/** Which it is, for what is on the card to tell them apart: which of a task's reminders, or which plugin's
+ * notification as scheduled. */
+const keyOf = (c: OnCard) => (isNotice(c) ? `notice ${c.key} ${c.made}` : `${c.task} ${c.at}`);
 
 /** What the card says under the title: what the notification says, and what the task waits for. */
 function meta(r: Reminder, now: Date) {
@@ -29,14 +31,14 @@ type Leaving = { r: DeviceReminder; minutes: number | null; told: boolean };
 
 export function ReminderCard() {
   const atOnce = useCardsAtOnce();
-  const [list, setList] = useState<Reminder[] | null>(null);
+  const [list, setList] = useState<OnCard[] | null>(null);
   // Each done or put off here stays its moment, saying so, whatever comes meanwhile; then the app is told,
   // and it stays as it is until the app has taken it off, or the card goes.
   const [leaving, setLeaving] = useState<Leaving[]>([]);
   // Those shown first come in with the window; the others after them, on the card.
   const [first, setFirst] = useState<Set<string> | null>(null);
   // The list as last read, for the timers below.
-  const latest = useRef<Reminder[] | null>(null);
+  const latest = useRef<OnCard[] | null>(null);
   useEffect(() => {
     // Replies may come out of order: only the last one asked for counts.
     let asked = 0;
@@ -57,7 +59,7 @@ export function ReminderCard() {
     void stop.then(read);
     return () => void stop.then((unlisten) => unlisten());
   }, []);
-  const listed = (r: Reminder) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
+  const listed = (r: OnCard) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
   // Told the app once its moment is over, whether its card is shown then or not.
   const leave = useCallback((r: DeviceReminder, minutes: number | null) => {
     const l: Leaving = { r, minutes, told: false };
@@ -99,6 +101,7 @@ export function ReminderCard() {
       <div ref={stack} className="reminder-stack">
         {[...shown].reverse().map((r, i) => {
           const key = keyOf(r);
+          if (isNotice(r)) return <NoticeCard key={key} n={r} more={i === 0 ? more : 0} next={first !== null && !first.has(key)} closable={staying.length === 0} />;
           return (
             <Card
               key={key}
@@ -182,6 +185,44 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
           )}
         </div>
       )}
+    </article>
+  );
+}
+
+/** Plugin notification `n`'s card: whose it is, and what; its buttons go to the plugin's background, a click on
+ * it opens its page, as on the notification (docs/design/plugins.md#运行). As `Card` but for those. */
+function NoticeCard({ n, more, next, closable }: { n: DeviceNotice; more: number; next: boolean; closable: boolean }) {
+  const actions = n.actions ?? [];
+  return (
+    <article className={`reminder-card${next ? " rc-next" : ""}`}>
+      <div className="rc-head">
+        <button className="rc-text" onClick={() => void reminderCard.open(n)}>
+          {n.from && <span className="rc-from">{n.from}</span>}
+          <span className="rc-title">{n.title}</span>
+          {n.body && <span className="rc-body">{n.body}</span>}
+        </button>
+        {more > 0 && <span className="rc-more">{tr("另有 {{count}} 项", { count: more })}</span>}
+        <button className="icon-btn" aria-label={tr("关闭")} disabled={!closable} onClick={() => void reminderCard.close()}>
+          <Icon of={X} />
+        </button>
+      </div>
+      <div className="rc-actions rc-buttons">
+        <button className="text-btn" onClick={() => void reminderCard.dismiss(n)}>
+          {tr("知道了")}
+        </button>
+        <span className="rc-gap" />
+        {actions.length ? (
+          actions.map((a, i) => (
+            <button key={a.open} className={i === actions.length - 1 ? "filled-btn" : "tonal-btn"} onClick={() => void reminderCard.tap(n, i)}>
+              {a.title}
+            </button>
+          ))
+        ) : (
+          <button className="filled-btn" onClick={() => void reminderCard.open(n)}>
+            {tr("打开")}
+          </button>
+        )}
+      </div>
     </article>
   );
 }

@@ -76,7 +76,7 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`），对话框里打开时给的参数（`args`，1.2 起）；变了时收到 `context` 事件 |
+| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.notifyWindow`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`），对话框里打开时给的参数（`args`，1.2 起）；变了时收到 `context` 事件 |
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs`、插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）和 AI 整理的请求 `ai_jobs`；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹） |
@@ -84,7 +84,7 @@
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color, place?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），不给是同标签一起；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
-| `nt.notify` | `schedule({id, at, title, body, actions})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
+| `nt.notify` | `schedule({id, at, title, body, actions, card, window})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
 | `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
@@ -128,9 +128,13 @@ await nt.badges.set(badges);
 
 ### 通知
 
-`nt.notify.schedule({id, at, title, body, actions})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。`nt.notify.list()` 列出这台设备上还排着的，后台重新启动时用它对照：之前排的有哪些已经不要了。通知写明是哪个插件的，点开打开插件的第一个页面；用户打开了“隐藏通知内容”时只写插件的名字。
+`nt.notify.schedule({id, at, title, body, actions, card, window})`：`id` 是你定的，同一个 `id` 再排一次就换掉前一条；`at` 是 Unix 毫秒，最晚 30 天后，早于现在的（比如 `Date.now()`）现在就发；`title` 最多 100 字，`body` 最多 500 字，纯文本。每个插件在一台设备上最多排着 20 条。`nt.notify.list()` 列出这台设备上还排着的，后台重新启动时用它对照：之前排的有哪些已经不要了。通知写明是哪个插件的，点开打开插件的第一个页面；用户打开了“隐藏通知内容”时只写插件的名字。
 
-`actions` 是通知上的按钮（1.2 起），最多两个 `{action, title}`：`action` 是你定的，1 到 32 字，同一条里不重复；`title` 1 到 20 字；两个都只写一行，不能全是空白。点按钮打开 NextTodo，后台收到 `notification` 事件 `{id, action}`；点通知本身打开插件的页面，后台也收到，`action` 是 `null`。点过的通知收起，不再在这台设备上弹出。后台没在运行时，等它加载好再交给它；那条通知已经取消或换成了新的一条时不再交。带按钮的插件要有后台。按钮只在 Android 和 iOS 上有，先看 `nt.context.can.notifyActions`，没有的设备上通知照常发、不带按钮；“隐藏通知内容”打开时也不带。
+`actions` 是通知上的按钮（1.2 起），最多两个 `{action, title}`：`action` 是你定的，1 到 32 字，同一条里不重复；`title` 1 到 20 字；两个都只写一行，不能全是空白。点按钮打开 NextTodo（电脑的卡片上不打开），后台收到 `notification` 事件 `{id, action}`；点通知本身打开插件的页面，后台也收到，`action` 是 `null`。点过的通知收起，不再在这台设备上弹出。后台没在运行时，等它加载好再交给它；那条通知已经取消或换成了新的一条时不再交。带按钮的插件要有后台。按钮在 Android、iOS 的通知和电脑的弹窗提醒卡片上有，先看 `nt.context.can.notifyActions`，没有的地方通知照常发、不带按钮；“隐藏通知内容”打开时也不带。
+
+用户开着“弹窗提醒”的电脑和 Android 上，通知同 NextTodo 的提醒一样弹出一张卡片，不点不收起，电脑上开着勿扰也看得到：适合番茄钟结束、打卡提醒这类到点就要看到的。“同步完成”这类不用马上看的消息写 `card: false`（1.2 起），只发通知。
+
+要用户停下来的事（番茄钟结束、该起来走走），可以写 `window: true`（1.2 起）：到点时照常发通知，同时把 NextTodo 的主窗口打开到插件的页面，放到最前面，不抢焦点。只有 Mac 和 Windows 的 App 上有，先看 `nt.context.can.notifyWindow`；有应用全屏放演示、玩游戏时、用户正在用 NextTodo 时（它的窗口有焦点）和晚了一分钟以上的（电脑睡着时到点的）不打开。主窗口里正在输入或开着对话框时，窗口照样到前面，但停在原来的页面。打开窗口不算点开通知，后台收不到 `notification`。
 
 在各端的 App 上能发，网页上不能，先看 `nt.context.can.notify`，不能发的把入口藏起来。插件在这台设备上停用、删除或退出登录时，排着的和已经弹出的一起收回。
 
@@ -410,7 +414,7 @@ nt.actions.handle("books", async () =>
 
 插件在网页和 Android、iOS、鸿蒙、macOS、Windows、Linux 的 App 里都能运行，写的是同一份代码，差别在：
 
-- 通知：网页上不能发；桌面 App 退出后不发，再打开时补上，已经弹出的收不回，也没有按钮；鸿蒙上由系统日历发出，点开的是日历里的日程，后台收不到，现在就发的发不出来。
+- 通知：网页上不能发；桌面 App 退出后不发，再打开时补上，系统通知弹出后收不回，也没有按钮（Mac 和 Windows 的弹窗提醒卡片上有，也收得回），打开窗口只在这两种电脑上有；鸿蒙上由系统日历发出，点开的是日历里的日程，后台收不到，现在就发的发不出来。
 - 后台：手机上 App 退到后台时暂停，回到前台再接着跑。
 - 开发者模式：只在网页版和桌面 App 上有。
 - 桌面的菜单栏小窗里只运行放在那里的面板（`at: "tray"`）；桌面小组件和 Android 的快速添加卡片里不运行插件，小组件只画小标签和日历上的标记。
@@ -424,6 +428,7 @@ nt.actions.handle("books", async () =>
 - 文案用 NextTodo 的叫法：事项、文件夹、截止、开始、完成；名字、介绍和界面至少有中文和英文。
 - 介绍（`description`）一句话说清插件做什么，中文不超过 40 字、英文不超过 120 个字符：列表里最多显示两行，详细的写在 `README.md`。
 - 权限只要用得上的，联网写明网站，确实要任意网站才写 `*`。
+- `window: true` 会打断用户，只在用户自己在插件的设置里打开时用，默认关。
 
 ## 版本
 

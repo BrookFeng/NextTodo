@@ -12,26 +12,29 @@ async function allSaved(store: Store): Promise<boolean> {
   }
 }
 
-/** Whether something is being typed or asked on the page, which loading it again would lose; not an
- * overlay playing its way out (`ui/leave.ts`). */
-const busy = () =>
-  !!document.activeElement?.matches("input, textarea, [contenteditable=true]") ||
+/** Whether something is being typed or asked on the page, which loading it again or leaving it would lose: in a
+ * plugin's frame too, which can't be looked into; not an overlay playing its way out (`ui/leave.ts`). */
+export const busy = () =>
+  !!document.activeElement?.matches("input, textarea, [contenteditable=true], iframe") ||
   !!document.querySelector(":is([role=dialog], [role=alertdialog]):not([inert], [inert] *)");
 
 /** Once nothing is being typed or asked: looked at again as the page changes, and once focus has left
- * what is typed in, which keeps it as it is left. */
+ * what is typed in, which keeps it as it is left, or come back from a plugin's frame, which tells of no
+ * focusout. */
 const idle = () =>
   new Promise<void>((done) => {
     const check = () => {
       if (busy()) return;
       watching.disconnect();
       removeEventListener("focusout", left);
+      removeEventListener("focus", left);
       done();
     };
     const left = () => setTimeout(check);
     const watching = new MutationObserver(check);
     watching.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert"] });
     addEventListener("focusout", left);
+    addEventListener("focus", left);
     check();
   });
 
