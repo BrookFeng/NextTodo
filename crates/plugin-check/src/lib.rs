@@ -168,7 +168,7 @@ fn pages(m: &Manifest) -> impl Iterator<Item = &PackagePath> {
         .map(|p| &p.file)
         .chain(m.panels.iter().map(|p| &p.file))
         .chain(m.menus.iter().map(|m| &m.file))
-        .chain(m.dialogs.iter().map(|d| &d.file))
+        .chain(m.dialogs.iter().flatten().map(|d| &d.file))
         .chain(&m.settings)
         .chain(&m.background)
 }
@@ -254,7 +254,7 @@ fn media(u: &Unpacked) -> Vec<String> {
             said.push(tr!("背景图 {{file}} 不应超过 4 MB", file = p.as_str()));
         }
     }
-    for p in m.themes.iter().flat_map(|t| t.fonts.iter().map(|f| &f.file)).collect::<BTreeSet<_>>() {
+    for p in m.themes.iter().flat_map(|t| t.fonts.iter().flatten().map(|f| &f.file)).collect::<BTreeSet<_>>() {
         if !bytes(p).starts_with(b"wOF2") {
             said.push(tr!("字体 {{file}} 应为 WOFF2 文件", file = p.as_str()));
         } else if bytes(p).len() > THEME_FILE_SIZE {

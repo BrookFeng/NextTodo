@@ -19,4 +19,8 @@ import type { Site } from "./Site.js";
 /**
  * A plugin's `plugin.json`.
  */
-export type Manifest = { name: Localized, description: Localized, author: Author, version: PluginVersion, api: ApiVersion, categories: Array<Category>, icon: PackagePath, screenshots?: Array<PackagePath>, homepage?: string, license?: string, screens: Array<DeviceKind>, one_device?: boolean, permissions?: Array<Permission>, network?: Array<Site>, network_reason?: Localized, pages?: Array<Page>, views?: Array<Page>, panels?: Array<Panel>, menus?: Array<Menu>, dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, agent?: Agent, };
+export type Manifest = { name: Localized, description: Localized, author: Author, version: PluginVersion, api: ApiVersion, categories: Array<Category>, icon: PackagePath, screenshots?: Array<PackagePath>, homepage?: string, license?: string, screens: Array<DeviceKind>, one_device?: boolean, permissions?: Array<Permission>, network?: Array<Site>, network_reason?: Localized, pages?: Array<Page>, views?: Array<Page>, panels?: Array<Panel>, menus?: Array<Menu>, 
+/**
+ * Since 1.2: asking for it written empty too, which older versions refuse.
+ */
+dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, agent?: Agent, };

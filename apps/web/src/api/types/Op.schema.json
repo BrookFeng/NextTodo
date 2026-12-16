@@ -2173,6 +2173,7 @@
           "$ref": "#/$defs/Localized"
         },
         "dialogs": {
+          "description": "Since 1.2: asking for it written empty too, which older versions refuse.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Dialog"
@@ -2460,7 +2461,7 @@
           }
         },
         "fonts": {
-          "description": "Fonts in the package, which `font` and `title-font` name. Since 1.2.",
+          "description": "Fonts in the package, which `font` and `title-font` name. Since 1.2: asking for it written empty too, which\nolder versions refuse.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/ThemeFont"

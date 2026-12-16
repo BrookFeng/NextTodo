@@ -329,9 +329,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Menu>>")]
     pub menus: Vec<Menu>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(optional, as = "Option<Vec<Dialog>>")]
-    pub dialogs: Vec<Dialog>,
+    /// Since 1.2: asking for it written empty too, which older versions refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dialogs: Option<Vec<Dialog>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub settings: Option<PackagePath>,
@@ -404,7 +405,7 @@ impl Manifest {
         if self.api.parts() < (1, 2) && self.panels.iter().any(|p| p.at == PanelAt::Tray) {
             return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
         }
-        if self.api.parts() < (1, 2) && !self.dialogs.is_empty() {
+        if self.api.parts() < (1, 2) && self.dialogs.is_some() {
             return Err(tr!("有对话框的插件，接口版本须为 1.2 或更高"));
         }
         let has = |p| self.permissions.contains(&p);
@@ -419,7 +420,7 @@ impl Manifest {
             && unique(self.views.iter().map(|p| &p.id).collect())
             && unique(self.panels.iter().map(|p| &p.id).collect())
             && unique(self.menus.iter().map(|m| &m.id).collect())
-            && unique(self.dialogs.iter().map(|d| &d.id).collect())
+            && unique(self.dialogs.iter().flatten().map(|d| &d.id).collect())
             && unique(self.themes.iter().map(|t| &t.id).collect()))
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
@@ -492,7 +493,7 @@ impl Manifest {
             .chain(pages)
             .chain(self.panels.iter().map(|p| &p.file))
             .chain(self.menus.iter().map(|m| &m.file))
-            .chain(self.dialogs.iter().map(|d| &d.file))
+            .chain(self.dialogs.iter().flatten().map(|d| &d.file))
             .chain(&self.settings)
             .chain(&self.background)
             .chain(self.themes.iter().flat_map(PluginTheme::files))
@@ -606,6 +607,22 @@ mod tests {
         let mut nothing = pomodoro();
         nothing.as_object_mut().unwrap().retain(|k, _| !matches!(k.as_str(), "pages" | "panels"));
         assert!(read(nothing).is_err());
+    }
+
+    #[test]
+    fn asks_for_the_api_of_a_field_written_empty() {
+        // Older versions refuse a field they don't know, empty or not.
+        let with = |api: &str, set: &dyn Fn(&mut Value)| {
+            let mut m = pomodoro();
+            m["api"] = json!(api);
+            m["themes"] = json!([{ "id": "t", "name": { "zh": "主题" }, "base": "plain", "light": {}, "dark": {} }]);
+            set(&mut m);
+            read(m)
+        };
+        assert!(with("1.1", &|_| ()).is_ok());
+        assert!(with("1.1", &|m| m["themes"][0]["fonts"] = json!([])).is_err());
+        assert!(with("1.1", &|m| m["dialogs"] = json!([])).is_err());
+        assert!(with("1.2", &|m| m["dialogs"] = json!([])).is_ok());
     }
 
     #[test]

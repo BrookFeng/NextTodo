@@ -27,10 +27,11 @@ pub struct PluginTheme {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub style: Option<ThemeStyle>,
-    /// Fonts in the package, which `font` and `title-font` name. Since 1.2.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(optional, as = "Option<Vec<ThemeFont>>")]
-    pub fonts: Vec<ThemeFont>,
+    /// Fonts in the package, which `font` and `title-font` name. Since 1.2: asking for it written empty too, which
+    /// older versions refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fonts: Option<Vec<ThemeFont>>,
     /// What a task marked done sounds like, in the package: MP3 or WAV, played for 3 seconds at most.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -301,7 +302,7 @@ impl PluginTheme {
         self.base == Theme::Glass
             || self.images.is_some()
             || self.style.is_some()
-            || !self.fonts.is_empty()
+            || self.fonts.is_some()
             || self.sound.is_some()
             || self.light.keys().any(added)
     }
@@ -313,7 +314,7 @@ impl PluginTheme {
 
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
-        self.images.iter().flat_map(|i| [&i.light, &i.dark]).chain(self.fonts.iter().map(|f| &f.file)).chain(&self.sound)
+        self.images.iter().flat_map(|i| [&i.light, &i.dark]).chain(self.fonts.iter().flatten().map(|f| &f.file)).chain(&self.sound)
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
@@ -351,10 +352,11 @@ impl PluginTheme {
         if let Some(style) = &self.style {
             style.check(theme, self.base)?;
         }
-        if self.fonts.len() > MOST_FONTS {
+        let fonts = self.fonts.as_deref().unwrap_or_default();
+        if fonts.len() > MOST_FONTS {
             return Err(tr!("主题 {{theme}} 最多带 {{count}} 个字体文件", count = MOST_FONTS, theme = theme));
         }
-        for f in &self.fonts {
+        for f in fonts {
             if !font(&f.family) || f.family.contains(',') {
                 return Err(tr!("主题 {{theme}} 的字体名 {{family}} 应为一个字体名", theme = theme, family = f.family));
             }

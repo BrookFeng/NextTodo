@@ -20,7 +20,8 @@ images?: ThemeImages,
  */
 style?: ThemeStyle, 
 /**
- * Fonts in the package, which `font` and `title-font` name. Since 1.2.
+ * Fonts in the package, which `font` and `title-font` name. Since 1.2: asking for it written empty too, which
+ * older versions refuse.
  */
 fonts?: Array<ThemeFont>, 
 /**
