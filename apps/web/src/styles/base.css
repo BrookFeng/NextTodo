@@ -1,6 +1,8 @@
 :root {
   /* How much the system enlarges text, measured as the app starts (text-scale.ts). */
   --text-scale: 1;
+  /* The text's weight and its lines' height, which a plugin's theme can change (theme.ts). */
+  --text-weight: 400; --leading: 1.4;
   /* The default accent's primary, which its swatch shows too; the others are made in theme.ts. Each
      theme makes its primary of the accent's (styles/themes.css). */
   --accent-emerald: #1B6B51; --accent: var(--accent-emerald);
@@ -62,7 +64,7 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
 html, body { margin: 0; height: 100%; background: var(--surface); color: var(--on-surface); }
-body { font: 16px/1.4 var(--font); -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+body { font: var(--text-weight) 16px/var(--leading) var(--font); -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
 /* Android's WebView is told not to zoom the page with a pinch, yet on some phones it still does: the page
    refuses it too. The graph and the picture viewer zoom by their own code, as before; a pinch swipes nothing
    (ui/swipe.ts). */

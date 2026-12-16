@@ -220,7 +220,7 @@ export function TimeGrid({
       </div>
       {cell && inCell && (
         <Modal title={`${dayName(cell.date)} ${slotTime(cell.from)}–${cell.to === 48 ? "24:00" : slotTime(cell.to)}`} onClose={() => setCell(null)}>
-          <div className="group">
+          <div className="group tasks">
             {inCell.map((b) =>
               b.later ? (
                 <Occurrence path key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />

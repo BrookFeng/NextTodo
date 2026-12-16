@@ -6,14 +6,14 @@
 .fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; overflow-wrap: anywhere; }
 .fold-title .chev { display: inline-flex; flex-shrink: 0; margin-left: auto; transition: transform .2s, color .15s; }
 .fold-title[aria-expanded="false"] .chev { transform: rotate(-90deg); }
-.fold-count { flex-shrink: 0; white-space: nowrap; font-weight: 400; }
+.fold-count { flex-shrink: 0; white-space: nowrap; font-weight: var(--text-weight); }
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
 /* Two cards one after the other, with no title between them, apart all the same. */
 .group + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
 .row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
-.row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
+.row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
 .row:active > .row-inner, .row.pressed > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .row.selected > .row-inner { background: var(--secondary-container); }
 /* Batch operations: the box on the right, the row tinted once chosen; what cannot be chosen fades. */
@@ -42,7 +42,7 @@
 .row.swiping .swipe-bg :is(.move, .more) { background: var(--outline); }
 .row.swiping .row-inner { transition: none; }
 
-.check { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--outline); display: grid; place-items: center; color: transparent; flex: none; background: var(--group-bg); transition: background .2s, border-color .2s, color .15s; }
+.check { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--outline); display: grid; place-items: center; place-content: center; color: transparent; flex: none; background: var(--group-bg); transition: background .2s, border-color .2s, color .15s; }
 .check::before { content: ""; position: absolute; inset: -10px; }
 .check.ready { border-color: var(--primary); }
 .check.waiting { border: 2px dashed var(--rail); }
@@ -99,7 +99,7 @@
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
-.tag-rows .add-row:disabled > .row-inner { color: var(--on-surface-variant); font-weight: 400; cursor: default; }
+.tag-rows .add-row:disabled > .row-inner { color: var(--on-surface-variant); font-weight: var(--text-weight); cursor: default; }
 /* A task's tags in its details, a long name cut short. */
 .tag-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 10px; border-radius: 8px; background: var(--surface-highest); color: var(--on-surface); font-size: 14px; }
 .tag-chip .tag-dot { width: 8px; height: 8px; }
@@ -118,7 +118,7 @@
 .m-warn { color: var(--warn); font-weight: 500; }
 .task.unlocked > .row-inner { animation: unlock 1.6s ease-out; }
 .task.unlocked .check { animation: ring 1s ease-out; }
-@keyframes unlock { 0%, 30% { background: var(--primary-container); } }
+@keyframes unlock { 0%, 30% { background-color: var(--primary-container); } }
 @keyframes ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary), transparent 30%); } 100% { box-shadow: 0 0 0 12px transparent; } }
 
 /* rail list: the dependency gutter */
@@ -209,7 +209,7 @@
 .color-fields { display: flex; gap: 10px; }
 .color-fields label { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--on-surface-variant); }
 .color-fields label:first-child { flex: 1.8; }
-.color-fields input { width: 100%; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: 400 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
+.color-fields input { width: 100%; min-width: 0; height: 36px; border-radius: 10px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 8px; font: var(--text-weight) 15px var(--font); color: var(--on-surface); outline: none; font-variant-numeric: tabular-nums; }
 .color-fields input:focus { border-color: var(--primary); }
 .folder-glyph { display: inline-flex; flex: none; color: var(--fc-accent, currentColor); }
 /* In a list, where a task's tick is, so that the names start alike. */
@@ -415,7 +415,7 @@ label.row { cursor: pointer; }
 .job.running .job-ic svg { animation: spin 1s linear infinite; }
 .job.failed .job-ic, .job.failed .job-status { color: var(--error); }
 .job.ready .job-status { color: var(--primary); }
-.suggestion-place { flex-shrink: 0; max-width: 45%; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
+.suggestion-place { flex-shrink: 0; max-width: 45%; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--text-weight); }
 .suggestion-reason { margin: -2px 32px 8px; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
 .suggestion-part .row-inner { align-items: flex-start; cursor: pointer; }
 .suggestion-part .box { margin-top: 2px; }

@@ -99,9 +99,9 @@
 /* A card of paper, its lines across it. */
 :root[data-theme="paper"] .group { --sep-across: 0px; border-radius: 6px; box-shadow: var(--paper-edge); }
 /* The margin of a page, between the boxes and the titles, as far in as the rail goes. */
-:root[data-controls="paper"] .row.task::after { content: ""; position: absolute; z-index: 4; top: 0; bottom: 0; left: 50px; width: 1px; background: rgba(196, 92, 70, .28); pointer-events: none; }
+:root[data-controls="paper"] .row.task > .row-inner::before { content: ""; position: absolute; z-index: 4; top: 0; bottom: 0; left: 50px; width: 1px; background: rgba(196, 92, 70, .28); pointer-events: none; }
 :root[data-controls="paper"] .row.task .check { margin: 0 16px 0 3px; }
-:root[data-controls="paper"] .rail-list .row.task::after { left: calc(var(--gutter) - 2px); }
+:root[data-controls="paper"] .rail-list .row.task > .row-inner::before { left: calc(var(--gutter) - 2px); }
 :root[data-controls="paper"] .rail-list .row-inner { padding-left: calc(var(--gutter) + 12px); }
 /* Its middle where the round one's is, on the rail. */
 :root[data-controls="paper"] .rail-list .row.task .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 8.5px); margin: 0 0 0 3.5px; }
@@ -241,7 +241,7 @@
 :root[data-controls="paper"] .check.pop { animation: none; }
 :root[data-controls="paper"] .check.done.pop svg path { stroke-dasharray: 24; animation: ink .3s ease-out both; }
 @keyframes ink { from { stroke-dashoffset: 24; } }
-:root[data-controls="paper"] .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
+:root[data-controls="paper"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
   background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px; animation: strike .3s ease-out .12s both; }
 @keyframes strike { from { background-size: 0 1px; } }
 :root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform .3s var(--ease); }
@@ -337,6 +337,65 @@
 :root[data-title-font] :is(.large-title, .main-title) { font-family: var(--title-font); }
 /* The icons drawn in the design's line; those drawn bolder, as ticks, as they are. */
 :root[data-icons] svg.lucide[stroke-width="1.8"] { stroke-width: var(--icon-stroke); }
+/* Task rows each a small card, the list of them clear: drawn by the row itself, its background kept off a band above
+   and below it, so that the rows keep their heights, the rail its places, and the rows what they show when pressed,
+   picked or dragged over. A task followed by what comes after it one card with it; one dragged lifted without the
+   bands. On glass, the list frosted under its tinted rows. Lists of tasks alone: not the tree's folders. */
+:root[data-rows="cards"] { --row-r: 12px; --row-edge: inset 0 0 0 .5px var(--outline-variant); --row-lift: 0 0 transparent; }
+:root[data-rows="cards"][data-theme="plain"] { --row-r: 0px; }
+:root[data-rows="cards"][data-theme="paper"] { --row-r: 4px; --row-lift: 0 1px 3px rgba(80, 58, 25, .16); }
+:root[data-rows="cards"][data-theme="paper"][data-scheme="dark"] { --row-lift: 0 1px 3px rgba(0, 0, 0, .5); }
+:root[data-rows="cards"][data-theme="glass"] { --row-r: 18px; --row-edge: var(--glass-edge); }
+:root[data-rows="cards"][data-r-card] { --row-r: min(var(--r-card), 18px); }
+:root[data-rows="cards"][data-cards="flush"] { --row-r: 0px; }
+:root[data-rows="cards"][data-edge="none"] { --row-edge: 0 0 transparent; --row-lift: 0 0 transparent; }
+:root[data-rows="cards"][data-edge="line"] { --row-lift: 0 0 transparent; }
+:root[data-rows="cards"][data-edge="shadow"] { --row-lift: 0 1px 4px rgba(0, 0, 0, .14); }
+:root[data-rows="cards"][data-edge="shadow"][data-scheme="dark"] { --row-lift: 0 1px 4px rgba(0, 0, 0, .5); }
+:root[data-rows="cards"] .group.tasks:not(.drag-ghost) { border-radius: 0; background: none; box-shadow: none; }
+:root[data-rows="cards"]:not([data-theme="glass"]) .group.tasks:not(.drag-ghost) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-rows="cards"] .tasks .row::before { display: none; }
+:root[data-rows="cards"] .tasks .row > .row-inner { border-block: 3px solid transparent; border-radius: var(--row-r) / calc(var(--row-r) + 3px);
+  padding-block: calc(var(--row-pad-y, 10px) - 3px); background-clip: padding-box; box-shadow: var(--row-edge); }
+/* The lift under a card drawn apart from it: a card drawing it would lift its boxes under the rail's line. */
+:root[data-rows="cards"] .tasks .row::after { content: ""; position: absolute; inset: 3px 0; border-radius: var(--row-r); box-shadow: var(--row-lift); pointer-events: none; }
+/* No weightier than a row pressed, picked or dragged over: glass's clear rows a card's colour. */
+:root[data-rows="cards"] :where(.tasks :is(.row > .row-inner, .chain)) { background-color: var(--group-bg); }
+:root[data-rows="cards"] .tasks .swipe-bg { inset: 3px 0; overflow: hidden; border-radius: var(--row-r); }
+:root[data-rows="cards"] .tasks .row.chain-open > .row-inner { border-bottom-width: 0; padding-bottom: var(--row-pad-y, 10px); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+:root[data-rows="cards"] .tasks .row.chain-open::after { bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; clip-path: inset(-8px -8px 0); }
+:root[data-rows="cards"] .tasks .chain { margin-bottom: 3px; overflow: hidden; border-radius: 0 0 var(--row-r) var(--row-r); box-shadow: var(--row-edge), var(--row-lift); clip-path: inset(0 -8px -8px); }
+/* Along the rail, the boxes where it has them, not moved down by the band. */
+:root[data-rows="cards"] .tasks .rail-list .row.task .check { margin-top: -3px; }
+:root[data-rows="cards"] .tasks.drag-ghost { border-radius: var(--row-r); }
+:root[data-rows="cards"] .tasks.drag-ghost .row > .row-inner { border-block-width: 0; padding-block: var(--row-pad-y, 10px); border-radius: var(--row-r); }
+:root[data-rows="cards"] .tasks.drag-ghost .row::after { content: none; }
+/* How close the task rows are: never less than a finger takes, 44. Along the rail, as tall as it has them. */
+:root[data-density="compact"] :not(.rail-list) > .row.task > .row-inner { min-height: 48px; --row-pad-y: 6px; }
+:root[data-density="relaxed"] :not(.rail-list) > .row.task > .row-inner { min-height: 64px; --row-pad-y: 14px; }
+:root[data-density="compact"] .rail-list .row { --row-h: 56px; }
+:root[data-density="compact"] .rail-list .row.noted { --row-h: 76px; }
+:root[data-density="relaxed"] .rail-list .row { --row-h: 72px; }
+:root[data-density="relaxed"] .rail-list .row.noted { --row-h: 92px; }
+/* A task done or given up, its title struck through, faded, or both as in the themes of NextTodo's own. */
+:root[data-done-look="strike"] .task:is(.done, .dropped) .task-title { color: inherit; text-decoration-color: currentColor; }
+:root[data-done-look="fade"] .task:is(.done, .dropped) .task-title { text-decoration: none; }
+/* The check boxes: their shape and line, and what marks one done, over those of the controls. Given up, ringed
+   with a cross in it unless filled. */
+:root[data-check-shape="circle"] .check { border-radius: 50%; }
+:root[data-check-shape="rounded"] .check { border-radius: 30%; }
+:root[data-check-shape="square"] .check { border-radius: 12%; }
+:root[data-check-stroke] .check:is(.ready, .waiting, .paused, .done, .dropped) { border-width: var(--check-stroke); }
+:root[data-check-mark] .check:is(.done, .dropped) svg { transform: none; }
+:root[data-check-mark="fill"] .check.done { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+:root[data-check-mark="fill"] .check.dropped { background: var(--outline); border-color: var(--outline); color: var(--surface); }
+:root[data-check-mark]:not([data-check-mark="fill"]) .check.dropped { background: transparent; border-color: var(--outline); color: var(--outline); }
+:root[data-check-mark="check"] .check.done { background: transparent; border-color: var(--primary); color: var(--primary); }
+:root[data-check-mark="dot"] .check.done { background: radial-gradient(circle, var(--primary) 0 38%, transparent 42%); border-color: var(--primary); color: transparent; }
+/* Tags and badges tinted, or with a line round them in their colour. */
+:root[data-badges="outlined"] :is(.m-tag, .tag-chip) { position: relative; isolation: isolate; background: none; }
+:root[data-badges="outlined"] :is(.m-tag, .tag-chip)::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: none; box-shadow: inset 0 0 0 1px currentColor; opacity: .5; }
 
 /* ---------- The themes to choose from, in 外观 ---------- */
 .theme-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)); justify-content: space-between; gap: 10px; margin: 0 16px; }

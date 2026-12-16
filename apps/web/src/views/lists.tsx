@@ -313,7 +313,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             <span>{tr("事项")}</span>
             <span>{tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })}</span>
           </h2>
-          <div className="group">
+          <div className="group tasks">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
             {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
@@ -459,7 +459,7 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (
-    <div className="group" ref={list}>
+    <div className="group tasks" ref={list}>
       {children}
     </div>
   );

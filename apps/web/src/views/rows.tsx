@@ -43,6 +43,7 @@ import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
+import { useDensity } from "../theme";
 import { useRowNotes } from "../prefs";
 
 export interface RowActions {
@@ -596,7 +597,7 @@ export function RailList({
   // With more lanes the titles get squeezed: the graph view shows them better.
   const [notes] = useRowNotes();
   const noted = notes ? tasks.map((t) => rowNote(t) !== undefined) : [];
-  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale(), noted));
+  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale(), noted, useDensity()));
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const indent = unfolded?.indent ?? 0;
   const [, setView] = useFolderView();
@@ -661,7 +662,7 @@ export function RailList({
             </div>
           </button>
         ))}
-      <div className="rail-list reorderable" ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
+      <div className={unfolded ? "rail-list reorderable" : "rail-list reorderable tasks"} ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
         {layout && (
           <svg className="rail" width={layout.gutter} height={layout.height} style={{ left: indent }}>
             {layout.paths.map((p) => (

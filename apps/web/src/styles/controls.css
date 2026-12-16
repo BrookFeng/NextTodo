@@ -1,12 +1,12 @@
 .title-edit { width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: 600 22px/1.3 var(--font); color: var(--on-surface); field-sizing: content; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 16px 14px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
-.field input, .select { height: 48px; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: 400 16px var(--font); color: var(--on-surface); outline: none; }
+.field input, .select { height: 48px; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: var(--text-weight) 16px var(--font); color: var(--on-surface); outline: none; }
 .field input:focus, :where([data-keys]) .select:focus-visible, .select[data-state="open"] { border-color: var(--primary); }
 /* A choice from a menu, in a box like a text field's. */
 .select { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
 .select svg { color: var(--outline); flex: none; }
-.field .hint { font-weight: 400; color: var(--outline); }
-.field textarea { border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 10px 14px; font: 400 15px/1.5 var(--font); color: var(--on-surface); outline: none; resize: vertical; min-height: 120px; }
+.field .hint { font-weight: var(--text-weight); color: var(--outline); }
+.field textarea { border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 10px 14px; font: var(--text-weight) 15px/1.5 var(--font); color: var(--on-surface); outline: none; resize: vertical; min-height: 120px; }
 .field textarea:focus { border-color: var(--primary); }
 .field .link-btn { color: var(--primary); font-weight: 500; }
 .field.field-switch { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
@@ -119,7 +119,7 @@
 .desk .main-head.cal-narrow + .quick-add { max-width: 648px; }
 .secret { margin: 0 16px 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface-container); font: 13px/1.5 ui-monospace, Menlo, monospace; display: flex; align-items: center; gap: 8px; }
 .secret span { flex: 1; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
-.field .secret { margin: 0; font-weight: 400; color: var(--on-surface); }
+.field .secret { margin: 0; font-weight: var(--text-weight); color: var(--on-surface); }
 .copy-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; }
 .copy-head .seg button { white-space: nowrap; }
 .dialog .field { margin: 0 0 20px; }
@@ -157,7 +157,7 @@
 .menu-item[data-disabled] { color: var(--outline); cursor: default; }
 /* Where a menu opened by a swipe hangs from: the row's end, below it. */
 .menu-anchor { position: absolute; right: 16px; bottom: 0; }
-.menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: 400; }
+.menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: var(--text-weight); }
 .menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which
    keeps its own room. */

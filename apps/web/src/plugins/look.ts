@@ -12,7 +12,7 @@ import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
 
 /** Lengths, the same in every theme. */
-const LENGTHS = { space: "16px", "font-size": "16px", "line-height": "1.4" };
+const LENGTHS = { space: "16px", "font-size": "16px" };
 
 /** The hues of the data in charts, apart and in order: of the folders' colours. */
 const CHART = ["blue", "orange", "green", "purple", "pink"].map((key) => FOLDER_COLORS.find(([k]) => k === key)![2]);
@@ -24,6 +24,8 @@ const chartTone = (hex: string, dark: boolean) => {
 };
 
 const STATUSES: Status[] = ["ready", "waiting", "paused", "done", "dropped"];
+/** The colours of `nt-badge`, as those of plugins' badges on tasks. */
+const BADGES = ["primary", "error", "warn", "neutral"];
 
 /** NextTodo's own elements, which its theme draws: put in the page out of sight a moment to be measured. */
 const SAMPLES = `<div class="large-title">A</div>
@@ -35,6 +37,9 @@ const SAMPLES = `<div class="large-title">A</div>
 <div class="seg" style="--n: 2; --i: 0"><button data-state="checked">A</button><button>A</button></div>
 <button class="switch"><span></span></button><button class="switch" data-state="checked"><span data-state="checked"></span></button>
 ${STATUSES.map((s) => `<button class="check ${s}"><svg class="lucide" stroke-width="2.6"></svg></button>`).join("")}
+<div class="group"><div class="row task done"><div class="row-inner"><span class="task-title">A</span></div></div></div>
+<div class="group tasks"><div class="row task"><div class="row-inner">A</div></div><div class="row task pressed"><div class="row-inner">A</div></div></div>
+${BADGES.map((c) => `<span class="m-tag badge-${c}">A</span>`).join("")}
 <svg class="lucide" stroke-width="1.8"></svg>`;
 
 /** Measured on one side or corner: alike all round on the samples. */
@@ -45,7 +50,7 @@ const SIDE: Record<string, string> = {
   "border-color": "border-top-color",
   padding: "padding-top",
 };
-const BOX = ["width", "height", "border-radius", "border-width", "border-style", "border-color", "background-color", "box-shadow"];
+const BOX = ["width", "height", "border-radius", "border-width", "border-style", "border-color", "background-color", "background-image", "box-shadow"];
 const MOTION = ["transition-property", "transition-duration", "transition-timing-function", "transition-delay"];
 
 /** A part of the components as a sample is drawn: the rule in the components, the sample (`::` and its
@@ -68,6 +73,13 @@ const PARTS: Part[] = [
   ...STATUSES.flatMap((s): Part[] => [
     [`.check.${s}`, `.check.${s}`, [...BOX, "color"]],
     [`.check.${s} svg`, `.check.${s} svg`, ["transform", "stroke-width"]],
+  ]),
+  [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
+  [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
+  [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
+  ...BADGES.flatMap((c): Part[] => [
+    [`.badge.${c}`, `.m-tag.badge-${c}`, ["color", "background-color"]],
+    [`.badge.${c}::before`, `.m-tag.badge-${c}::before`, ["content", "background-color", "opacity", "box-shadow"]],
   ]),
 ];
 
@@ -125,6 +137,18 @@ export function look(place: Place, panel?: Element): Look {
   parts.push(`.label { padding-inline: ${left(".group-title")}px; }`, `.note { padding-inline: ${left(".group-note")}px; }`);
   // The segmented control's mark as wide as an option, across the room on its sides.
   parts.push(`.seg::before { width: calc((100% - 2 * ${read(".seg::before").left}) / var(--n)); }`);
+  // The tasks each a card, in a card of tasks alone, as the theme's rows have them: apart by the bands NextTodo's
+  // keep clear above and below each, as tall as they leave them, never less than a finger takes.
+  if (document.documentElement.dataset.rows === "cards") {
+    const [row, lift] = [read(".tasks .row-inner"), read(".tasks .row::after")];
+    const band = parseFloat(row.borderTopWidth);
+    const shadows = [row.boxShadow, lift.boxShadow].filter((s) => s !== "none").join(", ") || "none";
+    parts.push(
+      `.card.tasks { display: grid; grid-template-columns: minmax(0, 1fr); gap: ${2 * band}px; padding-block: ${band}px; overflow: visible; border-radius: 0; background: none; box-shadow: none; }`,
+      `.card.tasks ::slotted(nt-task) { min-height: max(44px, calc(${row.minHeight} - ${2 * band}px)); padding-block: ${row.paddingTop}; border-radius: ${lift.borderTopLeftRadius}; background-color: ${row.backgroundColor}; box-shadow: ${shadows}; }`,
+      `.card.tasks ::slotted(nt-task:active) { background-color: ${read(".tasks .pressed > .row-inner").backgroundColor}; }`,
+    );
+  }
   // What is pressed swelling, with the glass's controls.
   const [swell, wide] = [css.getPropertyValue("--swell").trim(), css.getPropertyValue("--swell-wide").trim()];
   if (swell) parts.push(`.switch:not(:disabled):active { scale: ${swell}; }`, `.press:not(:disabled):active { scale: ${wide}; }`);

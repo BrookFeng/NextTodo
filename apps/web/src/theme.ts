@@ -5,6 +5,7 @@
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
+import type { Density } from "./api/types/Density";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { PluginTheme } from "./api/types/PluginTheme";
@@ -209,6 +210,13 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Rec
     titleWeight: title?.weight === undefined ? undefined : "",
     titleTracking: title?.tracking === undefined ? undefined : "",
     titleFont: titleFont === undefined ? undefined : "",
+    rows: style?.rows?.look,
+    density: style?.rows?.density,
+    doneLook: style?.rows?.done,
+    checkShape: style?.checkbox?.shape,
+    checkStroke: style?.checkbox?.stroke === undefined ? undefined : "",
+    checkMark: style?.checkbox?.mark,
+    badges: style?.badges,
   };
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) delete root.dataset[key];
@@ -219,6 +227,9 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Rec
     ...(title?.weight !== undefined && { "--title-weight": String(title.weight) }),
     ...(title?.tracking !== undefined && { "--title-tracking": `${title.tracking / 100}em` }),
     ...(style?.icons && { "--icon-stroke": STROKES[style.icons] }),
+    ...(style?.checkbox?.stroke !== undefined && { "--check-stroke": `${style.checkbox.stroke}px` }),
+    ...(style?.text?.weight !== undefined && { "--text-weight": String(style.text.weight) }),
+    ...(style?.text?.leading === "relaxed" && { "--leading": "1.6" }),
   };
 }
 
@@ -451,3 +462,6 @@ export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
 export const useGlass = () => useSyncExternalStore(onThemeChange, glass);
 export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLook);
 export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folderPalette);
+
+/** How close the task rows are, as the plugin's theme has them. */
+export const useDensity = (): Density => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.rows?.density ?? "standard");

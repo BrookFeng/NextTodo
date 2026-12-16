@@ -406,7 +406,7 @@ export function AgendaBody({ now }: { now: Date }) {
       {late.length > 0 && (
         <section>
           <h2 className="group-title overdue">{tr("已逾期")}</h2>
-          <div className="group">{board.byDue(late).map(row)}</div>
+          <div className="group tasks">{board.byDue(late).map(row)}</div>
         </section>
       )}
       {shown.map(([date, due]) => {
@@ -418,7 +418,7 @@ export function AgendaBody({ now }: { now: Date }) {
         return (
           <section key={date}>
             <h2 className="group-title">{heading}</h2>
-            <div className="group">
+            <div className="group tasks">
               {due.map(({ task, later }) =>
                 later ? <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
               )}
@@ -504,7 +504,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       {overdue.length > 0 && (
         <>
           <h3 className="group-title overdue">{tr("已逾期")}</h3>
-          <div className="group">
+          <div className="group tasks">
             {overdue.map((task) => (
               <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
             ))}
@@ -514,7 +514,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       {due.length + ended.length > 0 && (
         <>
           <h3 className="group-title">{tr("截止")}</h3>
-          <div className="group">
+          <div className="group tasks">
             {due.map(({ task, later }) =>
               later ? (
                 <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
@@ -529,7 +529,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       {doneThen.length > 0 && (
         <>
           <h3 className="group-title">{tr("完成")}</h3>
-          <div className="group">
+          <div className="group tasks">
             {doneThen.map(row)}
           </div>
         </>

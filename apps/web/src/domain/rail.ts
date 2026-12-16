@@ -1,13 +1,15 @@
 // The dependency rail on the left of a folder's list (docs/ui.md#轨道).
 
+import type { Density } from "../api/types/Density";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
 import { type Edge, edgesAmong } from "./graph";
 
 const ROW = 64;
-/** A row with a line of its description under the title (docs/ui.md#事项行). */
-const NOTED_ROW = 84;
+/** How tall a row is, and one with a line of its description under the title (docs/ui.md#事项行), as close as the
+ * theme has rows (styles/themes.css). */
+const ROWS: Record<Density, [row: number, noted: number]> = { compact: [56, 76], standard: [ROW, 84], relaxed: [72, 92] };
 const LANE = 24;
 const laneX = (c: number) => 28 + c * LANE;
 
@@ -20,12 +22,13 @@ export interface RailRow {
   clear: number;
 }
 
-/** A folder's rows, 64 high, 84 those `noted`, grown as much as the system enlarges text by `scale`
+/** A folder's rows, as tall as `density` has them, grown as much as the system enlarges text by `scale`
  * (docs/ui.md#轨道). */
-export function folderRows(scale: number, noted: boolean[] = []): (i: number) => RailRow {
+export function folderRows(scale: number, noted: boolean[] = [], density: Density = "standard"): (i: number) => RailRow {
+  const [row, notedRow] = ROWS[density];
   const tops = [0];
   return (i) => {
-    for (let k = tops.length; k <= i + 1; k++) tops.push(tops[k - 1] + (noted[k - 1] ? NOTED_ROW : ROW) * scale);
+    for (let k = tops.length; k <= i + 1; k++) tops.push(tops[k - 1] + (noted[k - 1] ? notedRow : row) * scale);
     return { top: tops[i], mid: (tops[i] + tops[i + 1]) / 2, bottom: tops[i + 1], clear: 12 };
   };
 }

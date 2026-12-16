@@ -275,6 +275,14 @@
       },
       "additionalProperties": false
     },
+    "Badges": {
+      "description": "Tags and badges tinted in their colour, or with a line round them in it.",
+      "type": "string",
+      "enum": [
+        "tonal",
+        "outlined"
+      ]
+    },
     "Cards": {
       "description": "The groups of a list: cards inside the page's edges, or edge to edge.",
       "type": "string",
@@ -295,6 +303,68 @@
         "integration",
         "theme",
         "tool"
+      ]
+    },
+    "CheckMark": {
+      "description": "What marks a box done: a tick, the box filled with a tick in it, or a dot in it.",
+      "type": "string",
+      "enum": [
+        "check",
+        "fill",
+        "dot"
+      ]
+    },
+    "CheckShape": {
+      "type": "string",
+      "enum": [
+        "circle",
+        "rounded",
+        "square"
+      ]
+    },
+    "CheckboxStyle": {
+      "description": "The check boxes: their shape, their line 1 to 3 wide, and what marks one done.",
+      "type": "object",
+      "properties": {
+        "mark": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckMark"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shape": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckShape"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stroke": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Density": {
+      "description": "How close the task rows are: even compact ones take a finger, 44 high at least.",
+      "type": "string",
+      "enum": [
+        "compact",
+        "standard",
+        "relaxed"
       ]
     },
     "DeviceKind": {
@@ -322,6 +392,15 @@
         "file"
       ]
     },
+    "DoneLook": {
+      "description": "A task done or given up: its title struck through, faded, or both.",
+      "type": "string",
+      "enum": [
+        "strike",
+        "fade",
+        "both"
+      ]
+    },
     "Edge": {
       "description": "What is round a card: nothing, a fine line, or a line and a soft shadow.",
       "type": "string",
@@ -345,6 +424,13 @@
         "light",
         "regular",
         "bold"
+      ]
+    },
+    "Leading": {
+      "type": "string",
+      "enum": [
+        "standard",
+        "relaxed"
       ]
     },
     "Localized": {
@@ -640,6 +726,50 @@
       },
       "additionalProperties": false
     },
+    "RowsLook": {
+      "type": "string",
+      "enum": [
+        "list",
+        "cards"
+      ]
+    },
+    "RowsStyle": {
+      "description": "The task rows: one card with lines between them, or a small card each; how close they are; and how a task done\nor given up looks.",
+      "type": "object",
+      "properties": {
+        "density": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Density"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "done": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoneLook"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "look": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowsLook"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Separators": {
       "description": "Where the lines between rows start: under the text, or at the card's edge.",
       "type": "string",
@@ -651,6 +781,32 @@
     "Site": {
       "type": "string",
       "format": "Site"
+    },
+    "TextStyle": {
+      "description": "The text: its weight, 400 or 500, and how far apart its lines are.",
+      "type": "object",
+      "properties": {
+        "leading": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Leading"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weight": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "Theme": {
       "description": "The whole look of the apps, not only their colours (docs/ui/themes.md).",
@@ -718,10 +874,32 @@
       "description": "A theme's choices of the look, each the base's where not given.",
       "type": "object",
       "properties": {
+        "badges": {
+          "description": "The tags and badges on tasks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Badges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "cards": {
           "anyOf": [
             {
               "$ref": "#/$defs/Cards"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checkbox": {
+          "description": "The tasks' check boxes, over those of `controls`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckboxStyle"
             },
             {
               "type": "null"
@@ -769,10 +947,32 @@
             }
           ]
         },
+        "rows": {
+          "description": "The task rows. Since 1.3, as all below.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowsStyle"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "separators": {
           "anyOf": [
             {
               "$ref": "#/$defs/Separators"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "text": {
+          "description": "The text, its size as the system has it.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TextStyle"
             },
             {
               "type": "null"

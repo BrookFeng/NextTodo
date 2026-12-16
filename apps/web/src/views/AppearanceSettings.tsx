@@ -259,6 +259,7 @@ function PluginTile({ theme: { look: l, name, from }, accent, dark }: { theme: T
     ...(style?.cards === "flush" && { "--shot-r": "0", "--shot-sep": `.5px solid ${line}`, "--shot-inset": "0" }),
     ...(style?.edge && { "--shot-shadow": { none: "none", line: `0 0 0 .5px ${line}`, shadow: "0 3px 6px -3px rgba(0, 0, 0, .4)" }[style.edge] }),
     ...(style?.controls && { "--shot-check-r": style.controls === "paper" ? "2px" : "50%" }),
+    ...(style?.checkbox?.shape && { "--shot-check-r": { circle: "50%", rounded: "30%", square: "1px" }[style.checkbox.shape] }),
   } as CSSProperties;
   return (
     <RadioGroup.Item value={pickedKey(l)} className={`theme-tile ${l.base}`}>

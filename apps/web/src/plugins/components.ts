@@ -267,7 +267,7 @@ define(
 );
 
 /** A group, as NextTodo's: its `label` over a card of what is in it, rows say, and under it what is in the slot `note`.
- * Apart from one before it, without a label too. */
+ * Apart from one before it, without a label too. Of tasks alone, each its own card where the theme's rows are. */
 class NtCard extends HTMLElement {
   static observedAttributes = ["label"];
   #root: ShadowRoot | undefined;
@@ -288,6 +288,14 @@ class NtCard extends HTMLElement {
     const fill = () => (note.hidden = slot.assignedNodes().length === 0);
     slot.addEventListener("slotchange", fill);
     fill();
+    const rows = this.#root.querySelector<HTMLSlotElement>(".card > slot")!;
+    const tasks = () => {
+      const all = rows.assignedNodes();
+      const task = (n: Node) => n.nodeName === "NT-TASK";
+      rows.parentElement!.classList.toggle("tasks", all.some(task) && all.every((n) => task(n) || (n.nodeType === Node.TEXT_NODE && !n.textContent?.trim())));
+    };
+    rows.addEventListener("slotchange", tasks);
+    tasks();
     this.#draw();
   }
   attributeChangedCallback() {
@@ -303,16 +311,15 @@ class NtCard extends HTMLElement {
 }
 customElements.define("nt-card", NtCard);
 
+/** As tasks' tags and plugins' badges on them: tinted or outlined in their colour, its layer under the text drawn by
+ * the parts. */
 define(
   "nt-badge",
   ["color"],
-  () => "<slot></slot>",
-  `:host { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 6px; font-size: 12px; font-weight: 500;
-     color: var(--nt-on-primary-container); background: var(--nt-primary-container); white-space: nowrap; }
-   :host([color="error"]) { color: var(--nt-error); background: var(--nt-error-container); }
-   :host([color="warn"]) { color: var(--nt-on-warn); background: var(--nt-warn); }
-   :host([color="neutral"]) { color: var(--nt-text-variant); background: var(--nt-surface-container); }
-   .in { display: contents; }`,
+  (h) => `<span class="badge ${(["error", "warn", "neutral"] as const).find((c) => c === h.getAttribute("color")) ?? "primary"}"><slot></slot></span>`,
+  `:host { display: inline-flex; vertical-align: middle; } .in { display: contents; }
+   .badge { position: relative; isolation: isolate; display: inline-flex; align-items: center; line-height: 1; white-space: nowrap; }
+   .badge::before { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }`,
 );
 
 define(
@@ -443,7 +450,7 @@ class NtSelect extends HTMLElement {
       :host { display: inline-flex; min-width: 0; }
       ${COMMON}
       button { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: var(--nt-radius-small);
-        font: 400 var(--nt-font-size) var(--nt-font); color: var(--nt-text); background: var(--nt-group); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+        font: var(--nt-font-weight) var(--nt-font-size) var(--nt-font); color: var(--nt-text); background: var(--nt-group); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
       span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       svg { flex: none; color: var(--nt-outline); }
       button:focus-visible { outline: none; border-color: var(--nt-primary); }
@@ -571,7 +578,7 @@ class NtTime extends HTMLElement {
       :host { display: inline-flex; }
       ${COMMON}
       button { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 6px 0 10px; border: 0; border-radius: var(--nt-radius-small);
-        font: 400 var(--nt-font-size) var(--nt-font); font-variant-numeric: tabular-nums; color: var(--nt-text-variant); background: none; cursor: pointer; transition: background-color .15s; }
+        font: var(--nt-font-weight) var(--nt-font-size) var(--nt-font); font-variant-numeric: tabular-nums; color: var(--nt-text-variant); background: none; cursor: pointer; transition: background-color .15s; }
       @media (hover: hover) { button:not(:disabled):hover { background: var(--nt-press); } }
       button:not(:disabled):active { background: var(--nt-press); }
       svg { flex: none; color: var(--nt-outline); }
@@ -738,7 +745,7 @@ class NtTask extends HTMLElement {
       :host { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
       ${COMMON}
       :host(:active) { background: var(--nt-press); }
-      .check { flex: none; display: grid; place-items: center; }
+      .check { flex: none; display: grid; place-items: center; place-content: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
       .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }

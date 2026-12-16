@@ -36,6 +36,8 @@ export const OWN: Record<string, string> = {
   "graph-done": "--graph-done",
   "graph-edge": "--graph-edge",
   font: "--font",
+  "font-weight": "--text-weight",
+  "line-height": "--leading",
 };
 
 /** NextTodo's own variables as values `values` of a plugin's theme make them, in light or `dark`

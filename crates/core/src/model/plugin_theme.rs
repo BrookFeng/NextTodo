@@ -78,7 +78,101 @@ pub struct ThemeStyle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icons: Option<Icons>,
+    /// The task rows. Since 1.3, as all below.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rows: Option<RowsStyle>,
+    /// The tasks' check boxes, over those of `controls`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub checkbox: Option<CheckboxStyle>,
+    /// The tags and badges on tasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub badges: Option<Badges>,
+    /// The text, its size as the system has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<TextStyle>,
 }
+
+/// The task rows: one card with lines between them, or a small card each; how close they are; and how a task done
+/// or given up looks.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct RowsStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub look: Option<RowsLook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub density: Option<Density>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub done: Option<DoneLook>,
+}
+
+text_enum!(
+    RowsLook { List = "list", Cards = "cards" }
+);
+
+text_enum!(
+    /// How close the task rows are: even compact ones take a finger, 44 high at least.
+    Density { Compact = "compact", Standard = "standard", Relaxed = "relaxed" }
+);
+
+text_enum!(
+    /// A task done or given up: its title struck through, faded, or both.
+    DoneLook { Strike = "strike", Fade = "fade", Both = "both" }
+);
+
+/// The check boxes: their shape, their line 1 to 3 wide, and what marks one done.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct CheckboxStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shape: Option<CheckShape>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub stroke: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mark: Option<CheckMark>,
+}
+
+text_enum!(
+    CheckShape { Circle = "circle", Rounded = "rounded", Square = "square" }
+);
+
+text_enum!(
+    /// What marks a box done: a tick, the box filled with a tick in it, or a dot in it.
+    CheckMark { Check = "check", Fill = "fill", Dot = "dot" }
+);
+
+text_enum!(
+    /// Tags and badges tinted in their colour, or with a line round them in it.
+    Badges { Tonal = "tonal", Outlined = "outlined" }
+);
+
+/// The text: its weight, 400 or 500, and how far apart its lines are.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct TextStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub weight: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leading: Option<Leading>,
+}
+
+text_enum!(
+    Leading { Standard = "standard", Relaxed = "relaxed" }
+);
 
 /// How round the corners are, in pixels: of the cards up to 28, of the controls up to 20, which is round at
 /// the ends, and of the dialogs up to 32.
@@ -314,7 +408,9 @@ impl PluginTheme {
 
     /// Whether it uses what came in API 1.3.
     pub(super) fn since_1_3(&self) -> bool {
-        self.folders.is_some() || self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
+        self.folders.is_some()
+            || self.style.as_ref().is_some_and(ThemeStyle::since_1_3)
+            || self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
     }
 
     /// Every file it names, for the package to have.
@@ -462,6 +558,10 @@ impl PluginTheme {
 }
 
 impl ThemeStyle {
+    fn since_1_3(&self) -> bool {
+        self.rows.is_some() || self.checkbox.is_some() || self.badges.is_some() || self.text.is_some()
+    }
+
     fn check(&self, theme: &str, base: Theme) -> Result<(), String> {
         if let Some(r) = &self.radius {
             for (name, value, most) in [("card", r.card, 28), ("control", r.control, 20), ("dialog", r.dialog, 32)] {
@@ -480,6 +580,12 @@ impl ThemeStyle {
             if t.tracking.is_some_and(|t| !(-4..=12).contains(&t)) {
                 return Err(tr!("主题 {{theme}} 的 title.tracking 应为 -4 到 12", theme = theme));
             }
+        }
+        if self.checkbox.as_ref().and_then(|c| c.stroke).is_some_and(|s| !(1..=3).contains(&s)) {
+            return Err(tr!("主题 {{theme}} 的 checkbox.stroke 应为 1 到 3", theme = theme));
+        }
+        if self.text.as_ref().and_then(|t| t.weight).is_some_and(|w| w != 400 && w != 500) {
+            return Err(tr!("主题 {{theme}} 的 text.weight 应为 400 或 500", theme = theme));
         }
         Ok(())
     }
@@ -650,6 +756,21 @@ mod tests {
     }
 
     #[test]
+    fn takes_the_looks_of_rows_boxes_badges_and_text_since_1_3() {
+        let since = |style: Value| {
+            let mut t = forest();
+            t["style"] = style;
+            assert_eq!(checked(t.clone()), Ok(()));
+            serde_json::from_value::<PluginTheme>(t).unwrap().since_1_3()
+        };
+        assert!(!since(json!({ "cards": "inset" })));
+        assert!(since(json!({ "rows": { "look": "cards", "density": "compact", "done": "fade" } })));
+        assert!(since(json!({ "checkbox": { "shape": "square", "stroke": 3, "mark": "dot" } })));
+        assert!(since(json!({ "badges": "outlined" })));
+        assert!(since(json!({ "text": {} })));
+    }
+
+    #[test]
     fn takes_presets_colours_since_1_3() {
         let mut t = forest();
         t["folders"] = json!({ "red": "#C0392B", "gray": "#999" });
@@ -793,6 +914,8 @@ mod tests {
         assert_eq!(styled(json!({ "radius": { "control": 21 } })), "主题 forest 的 radius.control 应为 0 到 20");
         assert_eq!(styled(json!({ "title": { "weight": 350 } })), "主题 forest 的 title.weight 应为 400 到 900 的整百");
         assert_eq!(styled(json!({ "title": { "tracking": 13 } })), "主题 forest 的 title.tracking 应为 -4 到 12");
+        assert_eq!(styled(json!({ "checkbox": { "stroke": 0 } })), "主题 forest 的 checkbox.stroke 应为 1 到 3");
+        assert_eq!(styled(json!({ "text": { "weight": 600 } })), "主题 forest 的 text.weight 应为 400 或 500");
         let fonts = |fonts: Value| {
             let mut t = forest();
             t["fonts"] = fonts;

@@ -397,7 +397,7 @@ impl Manifest {
             return Err(tr!("主题基于玻璃，或带样子、字体文件、背景、完成音效、标题字体、主题色的插件，接口版本须为 1.2 或更高"));
         }
         if self.api.parts() < (1, 3) && self.themes.iter().any(PluginTheme::since_1_3) {
-            return Err(tr!("主题设置主色、选中、提示条、轨道、图表、关系图或文件夹颜色的插件，接口版本须为 1.3 或更高"));
+            return Err(tr!("主题用了接口 1.3 才有的颜色或样子的插件，接口版本须为 1.3 或更高"));
         }
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
