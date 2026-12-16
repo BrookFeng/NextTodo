@@ -1,10 +1,10 @@
 // The plugins' pages (docs/ui/plugins.md#页面): on a computer in the sidebar under the calendar, shown in the
-// middle column; on a phone a tab before the settings, listing them, or the page when there is one or one is put
-// there. Which are shown, in what order and which is the tab are kept on this device (docs/ui/settings.md#页面).
+// middle column; on a phone pages of the tab bar, its item the one opened last, with a grid of them to go to another
+// (PluginGrid.tsx). Which are shown, in what order and which was opened last are kept on this device
+// (docs/ui/settings.md#页面).
 
 import { Puzzle, Settings } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";
@@ -13,14 +13,13 @@ import { type Levels, PluginBlock, usePackageImage } from "../plugins/host";
 import { Modal, Tip } from "../ui/feedback";
 import { tr } from "../i18n";
 import { Icon } from "../ui/icons";
-import { Select, Switch } from "../ui/controls";
+import { Switch } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
-import { useWide } from "../ui/hooks";
 import { keep, useKept } from "../kept";
 import { useView } from "../session";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
-import { PLUGIN_PAGES_URL, pluginPageUrl } from "./nav";
+import { pluginPageUrl } from "./nav";
 import { PanelSwitches, panelsHere } from "./PluginPanels";
 import { installedName, said } from "./plugin-switches";
 
@@ -35,23 +34,25 @@ export function usePluginPageAt(location: string): PluginPageOf | null | undefin
 const PREFIX = "nexttodo.pluginPages:";
 
 /** What is kept of the pages on this device for each user, each page by `keyOf`: the order they were put in, of
- * those not here now too, which keep their place; those hidden; the one the phone's tab opens. */
+ * those not here now too, which keep their place; those hidden; the one opened last, which the phone's tab bar shows. */
 interface Kept {
   order: string[];
   hidden: string[];
-  tab: string | null;
+  last: string | null;
 }
+
+const read = (kept: string | null): Kept => ({ order: [], hidden: [], last: null, ...(kept && JSON.parse(kept)) });
 
 function useKeptPages(): [Kept, (change: Partial<Kept>) => void] {
   const { board } = useView();
   const key = PREFIX + board.me;
-  const read = (kept: string | null): Kept => ({ order: [], hidden: [], tab: null, ...(kept && JSON.parse(kept)) });
   // Onto what is kept as it is changed: another window may have changed something else just before.
-  return [read(useKept(key)[0]), (change) => keep(key, JSON.stringify({ ...read(localStorage.getItem(key)), ...change }))];
+  const change = useCallback((change: Partial<Kept>) => keep(key, JSON.stringify({ ...read(localStorage.getItem(key)), ...change })), [key]);
+  return [read(useKept(key)[0]), change];
 }
 
 /** How a page is kept, as the panels are. */
-const keyOf = ({ plugin, page }: PluginPageOf) => `${plugin.id} ${page.id}`;
+export const keyOf = ({ plugin, page }: PluginPageOf) => `${plugin.id} ${page.id}`;
 
 /** The plugins' pages here in the order they were put in on this device, those never put in it last. */
 function useOrdered(): PluginPageOf[] {
@@ -63,20 +64,33 @@ function useOrdered(): PluginPageOf[] {
   return [...usePluginPages()].sort((a, b) => at(a) - at(b));
 }
 
-/** The pages the sidebar and the phone's list show: not hidden on this device, in its order. */
+/** The pages the sidebar and the phone's grid show: not hidden on this device, in its order. */
 export function useShownPages(): PluginPageOf[] {
   const [{ hidden }] = useKeptPages();
   return useOrdered().filter((p) => !hidden.includes(keyOf(p)));
 }
 
-/** Where the phone's tab for the plugins' pages goes, and how it looks: the one page shown, or the one put there;
- * else the list. `list`, whether that page has the list to go back to. None without any shown. */
-export function usePluginsTab(): { to: string; title: string; icon?: [Package, string]; list: boolean } | null {
-  const pages = useShownPages();
-  const [{ tab }] = useKeptPages();
-  const one = pages.length === 1 ? pages[0] : pages.find((p) => keyOf(p) === tab);
-  if (one) return { to: pluginPageUrl(one.plugin.id, one.page.id), title: said(one.page.title), icon: [one.plugin.package!, one.page.icon], list: pages.length > 1 };
-  return pages.length ? { to: PLUGIN_PAGES_URL, title: "", list: true } : null;
+/** Puts the pages `now`, by `keyOf`, in that order, in the places they had among all kept: others, hidden or whose
+ * plugin is off meanwhile, keep theirs. */
+export function useArrange(): (now: string[]) => void {
+  const [{ order }, change] = useKeptPages();
+  const here = useOrdered().map(keyOf);
+  return (now) => {
+    // Those here never put in order yet too, in the places they are shown in, as those hidden from the grid.
+    const all = [...order, ...here.filter((k) => !order.includes(k))];
+    const moving = new Set(now);
+    let next = 0;
+    change({ order: all.map((k) => (moving.has(k) ? now[next++] : k)) });
+  };
+}
+
+/** The phone's tab bar item for the plugins' pages: `page`, the one opened last here, else the one shown, else none
+ * for “插件”. None without any page shown or opened. */
+export function usePluginsTab(): { page: PluginPageOf | null } | undefined {
+  const shown = useShownPages();
+  const [{ last }] = useKeptPages();
+  const page = usePluginPages().find((p) => keyOf(p) === last) ?? (shown.length === 1 ? shown[0] : null);
+  return page || shown.length ? { page } : undefined;
 }
 
 /** An icon in package `k`, as big as NextTodo's own and in the text's color like them (an `img` would draw
@@ -90,8 +104,12 @@ export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; s
   );
 }
 
-/** What page `of` shows, filling the room under its title, telling of its levels to go back from. */
+/** What page `of` shows, filling the room under its title, telling of its levels to go back from; from then on the one
+ * opened last. */
 export function PluginPageBody({ of, onLevels }: { of: PluginPageOf; onLevels(levels: Levels | null): void }) {
+  const [, change] = useKeptPages();
+  const key = keyOf(of);
+  useEffect(() => change({ last: key }), [change, key]);
   return (
     <div className="plugin-page">
       <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} onLevels={onLevels} />
@@ -149,37 +167,10 @@ export function LevelCrumbs({ names, levels }: { names: string[]; levels: Levels
   ));
 }
 
-/** Page `of`'s title, and its plugin's name when that is another. */
-const named = ({ plugin, page }: PluginPageOf) => {
-  const [title, name] = [said(page.title), installedName(plugin.package!.manifest)];
-  return { title, name: name === title ? undefined : name };
-};
+/** Page `of`'s title, and its plugin's name. */
+export const named = ({ plugin, page }: PluginPageOf) => ({ title: said(page.title), name: installedName(plugin.package!.manifest) });
 
-/** The plugins' pages shown, a row each: its icon and title, its plugin's name under it when that is another. */
-export function PluginPageList() {
-  const pages = useShownPages();
-  const [, navigate] = useLocation();
-  return (
-    <div className="group">
-      {pages.map((of) => {
-        const { title, name } = named(of);
-        return (
-          <button key={keyOf(of)} className="row" onClick={() => navigate(pluginPageUrl(of.plugin.id, of.page.id))}>
-            <div className="row-inner">
-              <PluginIcon k={of.plugin.package!} path={of.page.icon} />
-              <span className="folder-main">
-                <span>{title}</span>
-                {name && <span className="folder-sub">{name}</span>}
-              </span>
-            </div>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/** “页面” in the plugins' settings: whether each page is shown and in what order, and on a phone which is the tab. */
+/** “页面” in the plugins' settings: whether each page is shown and in what order. */
 export function PageSettings() {
   const { board } = useView();
   const pages = useOrdered();
@@ -190,7 +181,6 @@ export function PageSettings() {
       <FoldTitle label={tr("页面", { context: "group" })} open={open} folded={tr("{{count}} 个", { count: pages.length, context: "pages" })} onToggle={() => setGroupClosed(board.me, "plugins-pages", open)} />
       <Fold open={open}>
         <PageRows pages={pages} />
-        <TabChoice />
         <p className="group-note">{tr("长按拖动可调整顺序。仅对这台设备生效")}</p>
       </Fold>
     </>
@@ -198,56 +188,26 @@ export function PageSettings() {
 }
 
 function PageRows({ pages }: { pages: PluginPageOf[] }) {
-  const [{ order, hidden }, keep] = useKeptPages();
+  const [{ hidden, last }, keep] = useKeptPages();
+  const arrange = useArrange();
   const list = useRef<HTMLDivElement>(null);
-  // Those here now in their new order, in the places they had among all kept: one whose plugin is off meanwhile
-  // keeps its own.
-  const arrange = (now: string[]) => {
-    const all = [...order, ...now.filter((k) => !order.includes(k))];
-    const here = new Set(now);
-    let next = 0;
-    keep({ order: all.map((k) => (here.has(k) ? now[next++] : k)) });
-  };
   useRowDrag(list, ".row", {
     places: (from) => pages.map((_, at) => ({ at, rows: () => moved(pages.length, from, at) })),
     drop: (from, to) => arrange(moved(pages.length, from, to).map((i) => keyOf(pages[i]))),
     canInto: () => false,
     into() {},
   });
-  const show = (key: string, on: boolean) => keep({ hidden: on ? hidden.filter((k) => k !== key) : [...hidden, key] });
+  // Hidden, it is no longer the tab bar's item either.
+  const show = (key: string, on: boolean) => keep(on ? { hidden: hidden.filter((k) => k !== key) } : { hidden: [...hidden, key], last: last === key ? null : last });
   return (
     <div className="group settings reorderable" ref={list}>
       {pages.map((of) => {
         const { title, name } = named(of);
         const key = keyOf(of);
         return (
-          <Switch key={key} icon={<PluginIcon k={of.plugin.package!} path={of.page.icon} />} label={title} sub={name} on={!hidden.includes(key)} onChange={(on) => show(key, on)} />
+          <Switch key={key} icon={<PluginIcon k={of.plugin.package!} path={of.page.icon} />} label={title} sub={name === title ? undefined : name} on={!hidden.includes(key)} onChange={(on) => show(key, on)} />
         );
       })}
-    </div>
-  );
-}
-
-/** On a phone, which of the pages shown the tab opens, or the list. */
-function TabChoice() {
-  const pages = useShownPages();
-  const [{ tab }, keep] = useKeptPages();
-  const wide = useWide();
-  if (wide || pages.length < 2) return null;
-  // Its plugin's name after a title another page has too.
-  const label = (p: PluginPageOf) => {
-    const { title, name } = named(p);
-    return name && pages.some((o) => o !== p && named(o).title === title) ? `${title} · ${name}` : title;
-  };
-  return (
-    <div className="group settings">
-      <Select
-        look="row"
-        label={tr("底部栏")}
-        items={[["list", tr("插件列表")], ...pages.map((p): [string, string] => [keyOf(p), label(p)])]}
-        value={pages.some((p) => keyOf(p) === tab) ? tab! : "list"}
-        onChange={(v) => keep({ tab: v === "list" ? null : v })}
-      />
     </div>
   );
 }

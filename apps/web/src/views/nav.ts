@@ -51,9 +51,8 @@ export const addPluginUrl = `${settingsUrl("plugins")}/add`;
 /** The link that installs a plugin, `?repo=` saying which (docs/ui/settings.md#插件): no plugin's page. */
 export const ADD_PLUGIN_LINK = "/plugins/add";
 
-/** The plugins' pages: a phone's list of them, and one of them (views/PluginPages.tsx). */
-export const PLUGIN_PAGES_URL = "/plugins";
-export const pluginPageUrl = (id: PluginId, page: string) => `${PLUGIN_PAGES_URL}/${id}/${page}`;
+/** A plugin's page (views/PluginPages.tsx). */
+export const pluginPageUrl = (id: PluginId, page: string) => `/plugins/${id}/${page}`;
 
 /** Task `id`'s details in the main window, on the page of the panel's or a widget's at `location`: the
  * calendar for its views. */

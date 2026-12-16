@@ -62,8 +62,8 @@ function light(was: HTMLElement | null, now: HTMLElement | null) {
 }
 
 export interface Gesture {
-  /** Whether a press on `row` may lift it. */
-  can(row: HTMLElement): boolean;
+  /** Whether a press on `row` may lift it; `held`, by holding it still, as a finger does, not by moving as a mouse. */
+  can(row: HTMLElement, held: boolean): boolean;
   /** `held`: by holding it still, as on a phone, not by moving. */
   lift(row: HTMLElement, x: number, y: number, held: boolean): void;
   move(x: number, y: number): void;
@@ -92,7 +92,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     const { id, x, y, row, touched, timer } = press!;
     press = null;
     // Gone or changed while held.
-    if (!el.contains(row) || !g.can(row)) return;
+    if (!el.contains(row) || !g.can(row, timer !== undefined)) return;
     // No tap, should lifting it fail; and held only once the gesture has it up, for letting go then to
     // end no drag.
     spent = id;
@@ -117,7 +117,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
   const down = (e: PointerEvent) => {
     const row = (e.target as Element).closest<HTMLElement>(rows);
     // With Control held, a Mac takes the click for a right click: it opens the row's menu.
-    if (!e.isPrimary || e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row)) return;
+    if (!e.isPrimary || e.button !== 0 || e.ctrlKey || !row || !el.contains(row) || lifted !== null || !g.can(row, e.pointerType !== "mouse")) return;
     spent = null;
     press = { id: e.pointerId, x: e.clientX, y: e.clientY, row, touched: e.target!, timer: e.pointerType === "mouse" ? undefined : setTimeout(lift, HOLD_MS) };
   };

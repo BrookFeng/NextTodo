@@ -20,7 +20,7 @@
 
 1. 打开模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template)，点“Use this template”建自己的仓库，克隆下来。它本身就是一个插件“今天截止”。
 2. `npm install`，再 `npm run build`，打出 `dist/plugin.zip`。
-3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏（手机上是底部栏的“插件”）多了“今天截止”。
+3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上是底部栏“设置”前面的一项）。
 4. `npm run dev`，再在网页版或桌面 App 的“设置 → 插件”最下面打开“开发者模式”：改了代码几秒内就重新加载，不用再打包安装。
 
 开发者模式按 `plugin.json` 的英文名找装着的插件，换它的页面和主题：主题改了几秒内就换上，不合规定的在“插件”页写明原因、照旧用装着的；改了 `plugin.json` 里别的（名字、权限、页面）要重新 `npm run build`、从文件安装。手机上没有开发者模式，每次改完重新打包、从文件安装。
@@ -58,7 +58,7 @@
 
 | 扩展点 | 写法 | 在哪 |
 |---|---|---|
-| 页面 | `pages: [{id, title, icon, file}]` | 电脑左栏，手机底部栏的“插件” |
+| 页面 | `pages: [{id, title, icon, file}]` | 电脑左栏，手机底部栏“设置”前面的一项 |
 | 文件夹视图 | `views: [{id, title, icon, file}]` | 文件夹页“列表、关系图”的切换里，`nt.context.folder` 是这个文件夹 |
 | 面板 | `panels: [{id, at, file}]`，`at` 是 `detail`、`next` 或 `tray`（1.2 起） | 事项详情里描述下面，“接下来”的列表上面，或桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载） |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |

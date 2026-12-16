@@ -1,6 +1,6 @@
 // The phone layout: one page at a time with a tab bar, details in a bottom sheet.
 
-import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, Puzzle, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, Search } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
@@ -27,13 +27,14 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { PLUGIN_PAGES_URL, addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
-import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import { PluginsTab } from "./PluginGrid";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
@@ -69,17 +70,17 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       ? "settings"
       : location === "/calendar" && calendar
         ? "calendar"
-        : location === PLUGIN_PAGES_URL || pluginPage !== undefined
+        : pluginPage !== undefined
           ? "plugins"
           : "next";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && !!plugins?.list) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, location, anim: "" });
   if (page.tab !== tab || page.depth !== depth || page.location !== location) {
     // Only going deeper or back within a tab: not to another page as deep, nor the same page with more or fewer
-    // above it, as a plugin's page put in the tab or taken out.
+    // above it, as a folder moved meanwhile.
     const anim = tab !== page.tab || location === page.location || depth === page.depth ? "" : depth > page.depth ? " anim-push" : " anim-pop";
     setPage({ tab, depth, location, anim });
   }
@@ -99,40 +100,20 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
   else if (tab === "plugins") {
-    // Turned off here, removed or hidden meanwhile, say: to what the tab opens now, or with none to “接下来”.
-    screen =
-      location === PLUGIN_PAGES_URL && plugins ? (
-        <Screen key="plugins" title={tr("插件")} anim={anim}>
-          <div className="hero">
-            <h1 className="large-title">{tr("插件")}</h1>
-          </div>
-          <PluginPageList />
-        </Screen>
-      ) : pluginPage ? (
-        <Screen
-          key={location}
-          title={names.at(-1)!}
-          nav={
-            levels ? (
-              <BackButton label={names.at(-2)!} onClick={() => levels.back()} />
-            ) : plugins?.list ? (
-              <Back to={PLUGIN_PAGES_URL} label={tr("插件")} />
-            ) : undefined
-          }
-          anim={anim}
-          fill
-        >
-          <div className="hero">
-            <h1 className="large-title">{names.at(-1)}</h1>
-            <span className="hero-actions">
-              <PluginSettingsButton of={pluginPage} />
-            </span>
-          </div>
-          <PluginPageBody of={pluginPage} onLevels={setLevels} />
-        </Screen>
-      ) : (
-        <Redirect to={plugins?.to ?? "/"} replace />
-      );
+    // Its plugin turned off here or removed meanwhile, say: to “接下来”.
+    screen = pluginPage ? (
+      <Screen key={location} title={names.at(-1)!} nav={levels && <BackButton label={names.at(-2)!} onClick={() => levels.back()} />} anim={anim} fill>
+        <div className="hero">
+          <h1 className="large-title">{names.at(-1)}</h1>
+          <span className="hero-actions">
+            <PluginSettingsButton of={pluginPage} />
+          </span>
+        </div>
+        <PluginPageBody of={pluginPage} onLevels={setLevels} />
+      </Screen>
+    ) : (
+      <Redirect to="/" replace />
+    );
   }
   else if (tab === "settings") {
     screen =
@@ -176,12 +157,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           {tabButton("next", tr("接下来"), CircleCheck, "/")}
           {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
-          {plugins && (
-            <button className={`tab${tab === "plugins" ? " on" : ""}`} onClick={() => navigate(plugins.to)}>
-              <span className="tab-ic">{plugins.icon ? <PluginIcon k={plugins.icon[0]} path={plugins.icon[1]} size={22} /> : <Icon of={Puzzle} size={22} />}</span>
-              <span className="tab-label">{plugins.title || tr("插件")}</span>
-            </button>
-          )}
+          {plugins && <PluginsTab of={plugins.page} on={tab === "plugins"} />}
           <button className={`tab${tab === "settings" ? " on" : ""}`} onClick={() => navigate(settingsUrl())}>
             <span className="tab-ic">
               <span className="avatar">{[...user.display_name][0]}</span>

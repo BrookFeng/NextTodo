@@ -73,6 +73,29 @@
 .nav .batch-title { font-size: 18px; font-weight: 600; white-space: nowrap; }
 .nav .batch-all { justify-self: end; }
 
+/* The plugins' pages in a grid over the tab bar, a menu with a dialog's corners (docs/ui/plugins.md#插件网格);
+   `--grid-x` its room on each side, which views/PluginGrid.tsx grows it from the item by. */
+.grid-scrim { position: absolute; z-index: 59; inset: 0; background: rgba(0, 0, 0, .16); }
+.grid-scrim[data-state="open"] { animation: fade .18s; }
+.grid-scrim[data-state="closed"] { animation: fade-out .12s var(--ease-exit) forwards; }
+.menu.plugin-grid { --grid-x: 12px; position: absolute; left: var(--grid-x); right: var(--grid-x); bottom: calc(var(--tabbar-h) + 8px); min-width: 0; max-height: 60%;
+  display: flex; flex-direction: column; overflow: hidden; padding: 4px 8px 8px; border-radius: 28px; }
+.plugin-grid-head { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; }
+.plugin-grid-title { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+.plugin-tiles { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(25%, 76px), 1fr)); }
+.plugin-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px 10px; font-size: 12px; color: var(--on-surface); }
+.plugin-tile-ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--group-bg); transition: background-color .15s; }
+.plugin-tile:is(.on, [data-pointed]) .plugin-tile-ic { background: var(--secondary-container); color: var(--on-secondary-container); }
+.plugin-tile.on .plugin-tile-title { color: var(--primary); }
+.plugin-tile > :not(.plugin-tile-ic) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-tile-sub { margin-top: -4px; font-size: 11px; color: var(--on-surface-variant); }
+.plugin-tiles.reordering > .plugin-tile { transition: transform .2s var(--ease); }
+.plugin-tile[data-lifted] { visibility: hidden; }
+/* A copy of the tile lifted follows the finger over the panel, a little bigger. */
+.tile-ghost { position: fixed; z-index: 61; margin: 0; pointer-events: none; scale: 1.08; animation: tile-lift .15s var(--ease); }
+.tile-ghost .plugin-tile-ic { box-shadow: var(--shadow-3); }
+@keyframes tile-lift { from { scale: 1; } }
+
 /* Android's quick add card: a sheet at the bottom, the app it is over showing dimmed above it. */
 .in-card, .in-card body, .app.card { background: transparent; }
 .card-page { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }

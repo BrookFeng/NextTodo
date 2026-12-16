@@ -20,7 +20,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
-3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, under Plugins in the bottom bar).
+3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, in the bottom bar before Settings).
 4. `npm run dev`, then turn on Developer mode at the bottom of Settings → Plugins on the web or in the desktop app: a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
 Developer mode finds the installed plugin by the English name in `plugin.json` and swaps its pages and themes: a changed theme shows within seconds, and one that breaks the rules keeps the installed version, with the reason on the Plugins page. After changing anything else in `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
@@ -58,7 +58,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 
 | Extension point | How | Where |
 |---|---|---|
-| Page | `pages: [{id, title, icon, file}]` | In the sidebar on a computer, under Plugins in a phone's bottom bar |
+| Page | `pages: [{id, title, icon, file}]` | In the sidebar on a computer, the bottom bar's item before Settings on a phone |
 | Folder view | `views: [{id, title, icon, file}]` | Beside List and Graph on a folder's page; `nt.context.folder` is the folder |
 | Panel | `panels: [{id, at, file}]`, `at` being `detail`, `next` or `tray` (since 1.2) | Under the description in a task's details, above the list in Next, or above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens) |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
