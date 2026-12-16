@@ -94,6 +94,75 @@ pub struct ThemeStyle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub text: Option<TextStyle>,
+    /// The phone's tab bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub bar: Option<BarStyle>,
+    /// The sidebar and the details on a computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub panels: Option<Panels>,
+    /// The main buttons: a dialog's OK, adding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub buttons: Option<Buttons>,
+    /// The fields.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub inputs: Option<Inputs>,
+    /// The cards' shadow, with `edge` a shadow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub shadow: Option<Shadow>,
+}
+
+/// The phone's tab bar: along the bottom or a capsule floating over it; and what marks the page it is on.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct BarStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub look: Option<BarLook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub marker: Option<BarMarker>,
+}
+
+text_enum!(
+    BarLook { Solid = "solid", Floating = "floating" }
+);
+
+text_enum!(
+    /// What marks the page the tab bar is on: a tinted pill under its icon, a short line under it, or its icon and
+    /// name in the primary colour alone.
+    BarMarker { Pill = "pill", Underline = "underline", Icon = "icon" }
+);
+
+text_enum!(
+    /// The sidebar and the details against the window's edges, or two panes floating apart from them.
+    Panels { Solid = "solid", Floating = "floating" }
+);
+
+text_enum!(
+    Buttons { Filled = "filled", Tonal = "tonal", Outlined = "outlined" }
+);
+
+text_enum!(
+    /// Fields filled, in a line round them, or over a line.
+    Inputs { Filled = "filled", Outlined = "outlined", Underlined = "underlined" }
+);
+
+/// The cards' shadow in the text's colour: across -8 to 8, down 0 to 16, blurred 0 to 32, hard as in pixel art at 0,
+/// and 0 to 40 percent strong.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Shadow {
+    pub x: i8,
+    pub y: u8,
+    pub blur: u8,
+    pub opacity: u8,
 }
 
 /// The task rows: one card with lines between them, or a small card each; how close they are; and how a task done
@@ -559,7 +628,15 @@ impl PluginTheme {
 
 impl ThemeStyle {
     fn since_1_3(&self) -> bool {
-        self.rows.is_some() || self.checkbox.is_some() || self.badges.is_some() || self.text.is_some()
+        self.rows.is_some()
+            || self.checkbox.is_some()
+            || self.badges.is_some()
+            || self.text.is_some()
+            || self.bar.is_some()
+            || self.panels.is_some()
+            || self.buttons.is_some()
+            || self.inputs.is_some()
+            || self.shadow.is_some()
     }
 
     fn check(&self, theme: &str, base: Theme) -> Result<(), String> {
@@ -586,6 +663,27 @@ impl ThemeStyle {
         }
         if self.text.as_ref().and_then(|t| t.weight).is_some_and(|w| w != 400 && w != 500) {
             return Err(tr!("主题 {{theme}} 的 text.weight 应为 400 或 500", theme = theme));
+        }
+        if let Some(s) = &self.shadow {
+            if self.edge != Some(Edge::Shadow) {
+                return Err(tr!("主题 {{theme}} 给了 shadow，edge 应为 shadow", theme = theme));
+            }
+            for (name, value, least, most) in [
+                ("x", i16::from(s.x), -8, 8),
+                ("y", s.y.into(), 0, 16),
+                ("blur", s.blur.into(), 0, 32),
+                ("opacity", s.opacity.into(), 0, 40),
+            ] {
+                if !(least..=most).contains(&value) {
+                    return Err(tr!(
+                        "主题 {{theme}} 的 shadow.{{name}} 应为 {{least}} 到 {{most}}",
+                        theme = theme,
+                        name = name,
+                        least = least,
+                        most = most
+                    ));
+                }
+            }
         }
         Ok(())
     }
@@ -756,7 +854,7 @@ mod tests {
     }
 
     #[test]
-    fn takes_the_looks_of_rows_boxes_badges_and_text_since_1_3() {
+    fn takes_the_components_looks_since_1_3() {
         let since = |style: Value| {
             let mut t = forest();
             t["style"] = style;
@@ -768,6 +866,9 @@ mod tests {
         assert!(since(json!({ "checkbox": { "shape": "square", "stroke": 3, "mark": "dot" } })));
         assert!(since(json!({ "badges": "outlined" })));
         assert!(since(json!({ "text": {} })));
+        assert!(since(json!({ "bar": { "look": "floating", "marker": "underline" } })));
+        assert!(since(json!({ "panels": "floating", "buttons": "tonal", "inputs": "underlined" })));
+        assert!(since(json!({ "edge": "shadow", "shadow": { "x": 4, "y": 4, "blur": 0, "opacity": 40 } })));
     }
 
     #[test]
@@ -916,6 +1017,18 @@ mod tests {
         assert_eq!(styled(json!({ "title": { "tracking": 13 } })), "主题 forest 的 title.tracking 应为 -4 到 12");
         assert_eq!(styled(json!({ "checkbox": { "stroke": 0 } })), "主题 forest 的 checkbox.stroke 应为 1 到 3");
         assert_eq!(styled(json!({ "text": { "weight": 600 } })), "主题 forest 的 text.weight 应为 400 或 500");
+        assert_eq!(
+            styled(json!({ "edge": "shadow", "shadow": { "x": -9, "y": 2, "blur": 8, "opacity": 20 } })),
+            "主题 forest 的 shadow.x 应为 -8 到 8"
+        );
+        assert_eq!(
+            styled(json!({ "edge": "shadow", "shadow": { "x": 0, "y": 2, "blur": 8, "opacity": 41 } })),
+            "主题 forest 的 shadow.opacity 应为 0 到 40"
+        );
+        assert_eq!(
+            styled(json!({ "edge": "line", "shadow": { "x": 0, "y": 2, "blur": 8, "opacity": 20 } })),
+            "主题 forest 给了 shadow，edge 应为 shadow"
+        );
         let fonts = |fonts: Value| {
             let mut t = forest();
             t["fonts"] = fonts;

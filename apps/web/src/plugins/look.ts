@@ -32,8 +32,9 @@ const SAMPLES = `<div class="large-title">A</div>
 <div class="group-title">A</div>
 <div class="group settings"><div class="row"><div class="row-inner">A</div></div><div class="row"><div class="row-inner">A</div></div></div><div class="group"></div>
 <div class="group-note">A</div>
-<button class="filled-btn">A</button>
+<button class="filled-btn">A</button><button class="tonal-btn">A</button>
 <div class="field"><input></div>
+<button class="select">A</button>
 <div class="seg" style="--n: 2; --i: 0"><button data-state="checked">A</button><button>A</button></div>
 <button class="switch"><span></span></button><button class="switch" data-state="checked"><span data-state="checked"></span></button>
 ${STATUSES.map((s) => `<button class="check ${s}"><svg class="lucide" stroke-width="2.6"></svg></button>`).join("")}
@@ -51,6 +52,13 @@ const SIDE: Record<string, string> = {
   padding: "padding-top",
 };
 const BOX = ["width", "height", "border-radius", "border-width", "border-style", "border-color", "background-color", "background-image", "box-shadow"];
+/** A field's box: its edge side by side, a line under it alone say, its corners and its background. */
+const FIELD = [
+  "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+  "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
+  "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
+  "background-color",
+];
 const MOTION = ["transition-property", "transition-duration", "transition-timing-function", "transition-delay"];
 
 /** A part of the components as a sample is drawn: the rule in the components, the sample (`::` and its
@@ -60,7 +68,8 @@ const PARTS: Part[] = [
   [".label", ".group-title", ["font-size", "font-weight", "letter-spacing", "text-transform", "color", "margin-top", "margin-bottom"]],
   [".note", ".group-note", ["font-size", "line-height", "color", "margin-top"]],
   [".apart", ".group + .group", ["margin-top"]],
-  [".filled", ".filled-btn", ["box-shadow"]],
+  [".filled", ".filled-btn", ["background-color", "color", "box-shadow"]],
+  [".tonal", ".tonal-btn", ["background-color", "color", "box-shadow"]],
   [".press", ".filled-btn", MOTION],
   [".seg", ".seg", ["border-radius", "background-color", "padding"]],
   [".seg button", ".seg button:not([data-state])", ["border-radius", "min-height", "font-weight", "color", ...MOTION]],
@@ -74,6 +83,7 @@ const PARTS: Part[] = [
     [`.check.${s}`, `.check.${s}`, [...BOX, "color"]],
     [`.check.${s} svg`, `.check.${s} svg`, ["transform", "stroke-width"]],
   ]),
+  ["[role=combobox]", ".select", FIELD],
   [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
   [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
   [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
@@ -129,10 +139,19 @@ export function look(place: Place, panel?: Element): Look {
     // Unprefixed in WebKit from Safari 18 on.
     "--nt-card-backdrop": (paintedBehind(place) && paintable() && (card.getPropertyValue("backdrop-filter") || card.getPropertyValue("-webkit-backdrop-filter"))) || "none",
   });
-  const parts = PARTS.map(([rule, selector, properties]) => {
+  const rule = (rule: string, selector: string, properties: string[]) => {
     const style = read(selector);
     return `${rule} { ${properties.map((p) => `${p}: ${style.getPropertyValue(SIDE[p] ?? p)};`).join(" ")} }`;
-  });
+  };
+  const parts = PARTS.map((part) => rule(...part));
+  // The page's plain buttons and fields as NextTodo's main buttons and fields, of no weight: the plugin's own styles win.
+  const plain = [rule(":where(button)", ".filled-btn", ["background-color", "color", "box-shadow"]), rule(":where(input, select, textarea)", ".field input", FIELD)];
+  // A field typed in with its line as much thicker as the theme's fields have it (themes.css).
+  const ring = read(".field input").getPropertyValue("--field-ring").trim();
+  if (ring) {
+    plain.push(`:where(input:not([type="checkbox"], [type="radio"], [type="range"]):focus, textarea:focus) { box-shadow: inset ${ring} var(--nt-primary); }`);
+    parts.push(`[role=combobox]:focus-visible { box-shadow: inset ${ring} var(--nt-primary); }`);
+  }
   // Where the card's title and note start in it.
   parts.push(`.label { padding-inline: ${left(".group-title")}px; }`, `.note { padding-inline: ${left(".group-note")}px; }`);
   // The segmented control's mark as wide as an option, across the room on its sides.
@@ -162,7 +181,7 @@ export function look(place: Place, panel?: Element): Look {
     room = `${own.getPropertyValue("--panel-y").trim()} ${x}`;
     variables["--nt-card-margin"] = parseFloat(variables["--nt-card-margin"]) ? "0px" : `-${x}`;
   }
-  return { dark, theme: theme(), controls: controls(), variables, parts: parts.join("\n"), room };
+  return { dark, theme: theme(), controls: controls(), variables, parts: parts.join("\n"), plain: plain.join("\n"), room };
 }
 
 /** What of the window's background a frame can paint under its page, and the pictures in it by their address: none

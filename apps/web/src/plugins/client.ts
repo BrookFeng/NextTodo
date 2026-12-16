@@ -8,7 +8,12 @@ import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } f
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 const send = (m: FromFrame) => parent.postMessage(m, "*");
 
-function look({ dark, theme, controls, variables, room }: Look) {
+/** The rules of the page's plain buttons and fields, as NextTodo draws its own (look.ts): after frame.css, before the
+ * plugin's own styles. */
+const plain = document.head.appendChild(document.createElement("style"));
+
+function look({ dark, theme, controls, variables, plain: rules, room }: Look) {
+  plain.textContent = rules;
   const root = document.documentElement;
   root.style.colorScheme = dark ? "dark" : "light";
   if (room) {

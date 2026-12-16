@@ -38,8 +38,6 @@
 :root[data-controls="plain"] .rail-list .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 11px); margin-left: 1px; }
 :root[data-theme="plain"] .tabbar { background: var(--bar-bg); box-shadow: 0 -.5px 0 var(--outline-variant); }
 :root[data-controls="plain"] .tab { gap: 1px; font-size: 11px; }
-:root[data-controls="plain"] .tab.on { color: var(--primary); }
-:root[data-controls="plain"] .tab.on .tab-ic { background: none; color: var(--primary); }
 :root[data-theme="plain"] .quick-add { border-radius: 14px; background: var(--surface-container); box-shadow: none; }
 :root[data-theme="plain"] .quick-add .qa-field { border-radius: 10px; background: transparent; }
 :root[data-theme="plain"] :is(.filled-btn, .tonal-btn) { border-radius: 10px; }
@@ -116,8 +114,6 @@
 :root[data-theme="paper"] .quick-add { border-radius: 8px; box-shadow: var(--shadow-3); }
 :root[data-theme="paper"] .quick-add .qa-field { border-radius: 4px; background: transparent; }
 :root[data-theme="paper"] .tabbar { background: var(--bar-bg); box-shadow: 0 -1px 0 var(--outline-variant), 0 -3px 0 var(--surface), 0 -4px 0 var(--outline-variant); }
-:root[data-controls="paper"] .tab.on { color: var(--on-surface); }
-:root[data-controls="paper"] .tab.on .tab-ic { background: none; color: var(--primary); }
 :root[data-theme="paper"] :is(.filled-btn, .tonal-btn) { border-radius: 6px; }
 :root[data-theme="paper"] .seg { border-radius: 6px; }
 :root[data-theme="paper"] :is(.seg button, .seg::before) { border-radius: 4px; }
@@ -198,22 +194,14 @@
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }
 :root[data-theme="glass"] .quick-add .qa-field { border-radius: 21px; background: transparent; }
-:root[data-controls="glass"] .tab.on { color: var(--primary); }
-:root[data-controls="glass"] .tab.on .tab-ic { background: none; color: var(--primary); }
-/* The tab bar floating, a capsule, the quick add over it. */
-:root[data-theme="glass"][data-floating] { --tabbar-h: calc(76px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
-:root[data-theme="glass"][data-floating] .tabbar { left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding: 4px; border-radius: 32px; }
 /* The list fades out as it goes under the bars. */
 :root[data-theme="glass"] .screen::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + 90px);
   background: linear-gradient(to bottom, transparent, var(--edge-fade) 62%); pointer-events: none; }
 :root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { box-shadow: inset 0 0 0 100vmax var(--hover), inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 12px -4px rgba(0, 0, 0, .2); }
-/* On a computer, the sidebar and the details two panes of glass, apart from the window's edges. */
-:root[data-theme="glass"] :is(.sidebar, .detail-pane) { margin: 10px; border: 0; border-radius: 22px; background: var(--surface-low); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass);
-  box-shadow: var(--glass-edge), var(--glass-shadow); }
-:root[data-theme="glass"] .sb-inner { width: calc(var(--sidebar) - 20px); }
-:root[data-theme="glass"] .pane-inner { width: calc(var(--pane) - 20px); }
-:root[data-theme="glass"] .over .detail-pane { width: calc(var(--pane-w) - 20px); }
-:root[data-theme="glass"] .side-closed .sidebar, :root[data-theme="glass"] .pane-closed .detail-pane { margin-inline: 0; box-shadow: none; }
+/* On a computer, the sidebar and the details panes of glass, floating apart from the window's edges unless the
+   plugin's theme has them against them (the bar's and panes' places at the end). */
+:root[data-theme="glass"] :is(.sidebar, .detail-pane) { background: var(--surface-low); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+:root[data-theme="glass"][data-panels="floating"] :is(.sidebar, .detail-pane) { border-radius: 22px; box-shadow: var(--glass-edge), var(--glass-shadow); }
 /* Where the system asks for less transparency, the cards solid. */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-theme="glass"] { --group-bg: #FFFFFF; --surface-low: #F5FBF6; --surface-high: #FFFFFF; --bar-bg: #F5FBF6; --bar-tint: #FFFFFF; }
@@ -245,7 +233,7 @@
   background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px; animation: strike .3s ease-out .12s both; }
 @keyframes strike { from { background-size: 0 1px; } }
 :root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform .3s var(--ease); }
-:root[data-controls="paper"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: 0; bottom: calc(var(--safe-bottom) + 5px); width: calc(100% / var(--n)); height: 2px;
+:root[data-bar-marker="underline"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: 0; bottom: calc(var(--safe-bottom) + 5px); width: calc(100% / var(--n)); height: 2px;
   background: linear-gradient(var(--primary), var(--primary)) no-repeat center / 16px 2px; transform: translateX(calc(var(--i) * 100%)); transition: transform .3s var(--ease); }
 :root[data-controls="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter, .menu[data-state="open"]) { animation: paper-in .3s var(--ease); }
 :root[data-controls="paper"] :is(.dialog-scrim.leave .dialog, .desk .modal.leave, .desk .editor.leave, .menu[data-state="closed"]) { animation: paper-out .16s var(--ease-exit) forwards; }
@@ -270,18 +258,18 @@
   --lens-edge: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 .5px rgba(255, 255, 255, .08), 0 4px 12px -4px rgba(0, 0, 0, .6);
   --lens-tint: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .02));
 }
-:root[data-controls="glass"] :is(.seg, .tabbar) { touch-action: pan-y; }
+:root[data-controls="glass"] .seg, :root[data-bar-marker="lens"] .tabbar { touch-action: pan-y; }
 :root[data-controls="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform .4s var(--glide); }
-:root[data-controls="glass"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
+:root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
   border-radius: 28px; background: var(--lens-tint); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
   transition: transform .4s var(--glide); pointer-events: none; }
-@supports (color: color-mix(in srgb, red, red)) { :root[data-controls="glass"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); } }
-:root[data-controls="glass"][data-floating] .tabbar::before { bottom: 4px; }
-:root[data-controls="paper"][data-floating] .tabbar:not(.batch-bar)::before { bottom: 5px; }
+@supports (color: color-mix(in srgb, red, red)) { :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); } }
+:root[data-bar-marker="lens"][data-floating] .tabbar::before { bottom: 4px; }
+:root[data-bar-marker="underline"][data-floating] .tabbar:not(.batch-bar)::before { bottom: 5px; }
 /* None picked, as on a hidden plugin page opened by a link, with no tab for the plugins' pages: no mark but while
    dragged. */
 .tabbar.unpicked:not(.dragging)::before { opacity: 0; }
-:root[data-controls="glass"] :is(.seg, .tabbar).dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear; }
+:root[data-controls="glass"] .seg.dragging::before, :root[data-bar-marker="lens"] .tabbar.dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear; }
 :root[data-controls="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .3s var(--glide); }
@@ -396,6 +384,41 @@
 :root[data-badges="outlined"] :is(.m-tag, .tag-chip) { position: relative; isolation: isolate; background: none; }
 :root[data-badges="outlined"] :is(.m-tag, .tag-chip)::before {
   content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: none; box-shadow: inset 0 0 0 1px currentColor; opacity: .5; }
+/* What marks the page the tab bar is on (theme.ts): a tinted pill under its icon (shell.css), or the icon in the
+   primary colour, its name too where nothing else marks it, over a short line or under glass's lens. */
+:root:is([data-bar-marker="icon"], [data-bar-marker="lens"]) .tab.on { color: var(--primary); }
+:root:is([data-bar-marker="icon"], [data-bar-marker="underline"], [data-bar-marker="lens"]) .tab.on .tab-ic { background: none; color: var(--primary); }
+/* The tab bar floating, a capsule, the quick add over it; glass's of glass. */
+:root[data-floating] { --tabbar-h: calc(76px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
+:root[data-floating] .tabbar { left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding: 4px; border-radius: 32px; }
+:root[data-floating]:not([data-theme="glass"]) .tabbar { box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
+/* On a computer, the sidebar and the details two panes floating apart from the window's edges (theme.ts). */
+:root[data-panels="floating"] :is(.sidebar, .detail-pane) { margin: 10px; border: 0; border-radius: 16px; box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
+:root[data-panels="floating"] .sb-inner { width: calc(var(--sidebar) - 20px); }
+:root[data-panels="floating"] .pane-inner { width: calc(var(--pane) - 20px); }
+:root[data-panels="floating"] .over .detail-pane { width: calc(var(--pane-w) - 20px); }
+:root[data-panels="floating"] .side-closed .sidebar, :root[data-panels="floating"] .pane-closed .detail-pane { margin-inline: 0; box-shadow: none; }
+/* The main buttons, the quick add bar's adding too: filled, tinted, or a line round them. */
+:root[data-buttons="tonal"] :is(.filled-btn, .qa-btn.send) { background: var(--primary-container); color: var(--on-primary-container); }
+:root[data-buttons="outlined"] :is(.filled-btn, .qa-btn.send) { background: transparent; color: var(--primary); box-shadow: inset 0 0 0 100vmax var(--hover), inset 0 0 0 1px var(--outline); }
+/* The fields: filled, in a line round them, or over a line. Where one is typed in, the line in the primary colour and
+   twice as thick, for it to show even where the theme's outline is its primary colour; in the error's where what is
+   in it is wrong. Frames' fields take the ring (look.ts). */
+:root[data-inputs] :is(.field input, .field textarea, .select, .search, .time-input, .color-fields input) { --field-ring: 0 0 0 1px; border: 1px solid transparent; }
+:root[data-inputs="filled"] :is(.field input, .field textarea, .select, .search, .time-input, .color-fields input) { background: var(--surface-container); }
+:root[data-inputs="outlined"] :is(.field input, .field textarea, .select, .search, .time-input, .color-fields input) { border-color: var(--outline); background: transparent; }
+:root[data-inputs="underlined"] :is(.field input, .field textarea, .select, .search, .time-input, .color-fields input) {
+  --field-ring: 0 -1px 0; border-width: 0 0 1px; border-color: var(--outline); border-radius: 0; background: transparent; }
+:root[data-inputs] :is(.field input:focus, .field textarea:focus, .select[data-state="open"], :where([data-keys]) .select:focus-visible, .search:focus-within, .time-input:focus, .color-fields input:focus) {
+  --field-line: var(--primary); border-color: var(--field-line); box-shadow: inset var(--field-ring) var(--field-line); }
+:root[data-inputs] :is(.field.error :is(input, textarea), .time-input[aria-invalid="true"]) { --field-line: var(--error); border-color: var(--error); }
+/* The cards' shadow where the theme gives it, in the text's colour, and a small one like it under each task's card;
+   where colours can't be mixed, the edge's own. */
+@supports (color: color-mix(in srgb, red, red)) {
+  :root[data-shadow] { --shadow-ink: color-mix(in srgb, var(--on-surface) var(--shadow-opacity), transparent); }
+  :root[data-shadow][data-edge="shadow"] .group { box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-x) var(--shadow-y) var(--shadow-blur) var(--shadow-ink); }
+  :root[data-shadow][data-edge="shadow"][data-rows="cards"] { --row-lift: 0 min(var(--shadow-y), 3px) min(var(--shadow-blur), 3px) var(--shadow-ink); }
+}
 
 /* ---------- The themes to choose from, in 外观 ---------- */
 .theme-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)); justify-content: space-between; gap: 10px; margin: 0 16px; }

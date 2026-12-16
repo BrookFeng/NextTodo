@@ -223,7 +223,11 @@ define(
 define(
   "nt-button",
   ["variant", "disabled"],
-  (h) => `<button class="press ${["text", "danger"].includes(h.getAttribute("variant") ?? "") ? "" : "filled"}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
+  (h) => {
+    const variant = h.getAttribute("variant");
+    const look = variant === "tonal" ? "tonal" : variant === "text" || variant === "danger" ? "" : "filled";
+    return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`;
+  },
   `:host { display: inline-flex; } .in { display: contents; }
    button { position: relative; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
      display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
@@ -231,7 +235,6 @@ define(
    button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .15s; pointer-events: none; }
    @media (hover: hover) { button:not(:disabled):hover::after { opacity: .08; } }
    :host(:is([variant="text"], [variant="danger"])) button:not(:disabled):active::after { opacity: .12; }
-   :host([variant="tonal"]) button { color: var(--nt-on-selection); background: var(--nt-selection); }
    :host([variant="text"]) button { color: var(--nt-primary); background: none; padding: 0 14px; }
    :host([variant="danger"]) button { color: var(--nt-error); background: none; padding: 0 14px; }
    button:disabled { opacity: .45; cursor: default; }

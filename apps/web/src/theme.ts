@@ -192,10 +192,12 @@ function corneredBy(style: ThemeStyle | undefined): Record<string, string> {
 }
 
 const STROKES = { light: "1.4", regular: "1.8", bold: "2.2" } as const;
+/** What marks the page the tab bar is on, as each of NextTodo's own controls has it (styles/themes.css). */
+const MARKERS = { default: "pill", plain: "icon", paper: "underline", glass: "lens" } as const;
 
 /** What plugin's theme `look` chooses of the look, as `root`'s data attributes, those it leaves to its base taken
- * off (styles/themes.css); returns the variables they go with. */
-function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Record<string, string> {
+ * off or as theme `t` has them (styles/themes.css); returns the variables they go with. */
+function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: Theme): Record<string, string> {
   const style = look?.style;
   const title = style?.title;
   const titleFont = look?.[night ? "dark" : "light"]["title-font"];
@@ -217,6 +219,11 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Rec
     checkStroke: style?.checkbox?.stroke === undefined ? undefined : "",
     checkMark: style?.checkbox?.mark,
     badges: style?.badges,
+    barMarker: style?.bar?.marker ?? MARKERS[controls()],
+    panels: style?.panels ?? (t === "glass" ? "floating" : "solid"),
+    buttons: style?.buttons,
+    inputs: style?.inputs,
+    shadow: style?.shadow === undefined ? undefined : "",
   };
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) delete root.dataset[key];
@@ -230,6 +237,12 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean): Rec
     ...(style?.checkbox?.stroke !== undefined && { "--check-stroke": `${style.checkbox.stroke}px` }),
     ...(style?.text?.weight !== undefined && { "--text-weight": String(style.text.weight) }),
     ...(style?.text?.leading === "relaxed" && { "--leading": "1.6" }),
+    ...(style?.shadow && {
+      "--shadow-x": `${style.shadow.x}px`,
+      "--shadow-y": `${style.shadow.y}px`,
+      "--shadow-blur": `${style.shadow.blur}px`,
+      "--shadow-opacity": `${style.shadow.opacity}%`,
+    }),
   };
 }
 
@@ -307,7 +320,7 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
     else root.dataset[key] = value;
   }
   root.toggleAttribute("data-backdrop", "--backdrop" in made);
-  Object.assign(made, choose(root, look, night));
+  Object.assign(made, choose(root, look, night, t));
   for (const name of worn) root.style.removeProperty(name);
   // Over the base theme's font, read once its own are back.
   const glassy = t === "glass" ? (lessTransparent.matches ? "solid" : "frosted") : undefined;
@@ -322,7 +335,9 @@ export function applyTheme() {
   const g = t === "glass" ? glass() : undefined;
   if (g?.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
   applied = dress(root, a, t, night, g, applied);
-  root.toggleAttribute("data-floating", g?.floating === true);
+  // The tab bar as the plugin's theme has it, or glass's as set.
+  const bar = pluginLook()?.style?.bar?.look;
+  root.toggleAttribute("data-floating", bar ? bar === "floating" : g?.floating === true);
   const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
   if (through !== showing) {
     showing = through;

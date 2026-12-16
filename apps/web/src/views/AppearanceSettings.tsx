@@ -289,7 +289,7 @@ function usePicture(from: From, path: string | undefined) {
 }
 
 /** The glass theme's look on this device (docs/ui/themes.md#玻璃): what is behind it, how much it blurs, how
- * opaque its cards are, and, where there is a tab bar, whether it floats. */
+ * opaque its cards are, and, where there is a tab bar the plugin's theme leaves it to, whether it floats. */
 function GlassLook() {
   const look = useGlass();
   const theirs = usePluginLook();
@@ -353,7 +353,7 @@ function GlassLook() {
         />
         {range(tr("模糊"), look.blur, (blur) => setGlass({ blur }))}
         {range(tr("卡片不透明度"), look.opacity, (opacity) => setGlass({ opacity }))}
-        {!wide && <Switch label={tr("悬浮底部栏")} on={look.floating} onChange={(floating) => setGlass({ floating })} />}
+        {!wide && !theirs?.style?.bar?.look && <Switch label={tr("悬浮底部栏")} on={look.floating} onChange={(floating) => setGlass({ floating })} />}
       </div>
       <p className="group-note">{tr("渐变由主题色生成，也可选择一张图片，电脑上还可透出桌面。图片仅保存在这台设备上。")}</p>
     </>

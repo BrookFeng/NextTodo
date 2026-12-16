@@ -1,6 +1,6 @@
 // With the glass theme's controls, the marker of what is picked among a row of buttons, a segmented control's or the
-// tab bar's, is a lens a finger can drag across them, which lets go onto the nearest
-// (docs/ui/themes.md#玻璃): the row's `--drag` is where it is meanwhile. The theme is the page's, as the CSS
+// tab bar's where the theme leaves its marker to them, is a lens a finger can drag across them, which lets go onto the
+// nearest (docs/ui/themes.md#玻璃): the row's `--drag` is where it is meanwhile. The theme is the page's, as the CSS
 // has it.
 
 /** How far a finger goes before it drags rather than taps. */
@@ -30,7 +30,8 @@ export function lens(el: HTMLElement | null) {
     el.style.removeProperty("--drag");
   };
   const down = (e: PointerEvent) => {
-    if (e.button === 0 && document.documentElement.dataset.controls === "glass") pressed = { x: e.clientX, id: e.pointerId };
+    const root = document.documentElement.dataset;
+    if (e.button === 0 && (el.classList.contains("tabbar") ? root.barMarker === "lens" : root.controls === "glass")) pressed = { x: e.clientX, id: e.pointerId };
   };
   const move = (e: PointerEvent) => {
     if (pressed?.id !== e.pointerId || (!dragging && Math.abs(e.clientX - pressed.x) < SLOP)) return;

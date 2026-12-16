@@ -294,7 +294,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   | 给的 | 变量 | 要求 |
   |---|---|---|
   | 主色 | `primary`、`on-primary`、`primary-container`、`on-primary-container` | 代替主题色算出来的，同 `accent` 只能给一样：主色在五层底色上、`on-primary` 在主色上、`on-primary-container` 在容器色上至少 4.5:1；`text` 在容器色上至少 4.5:1、`text-variant` 至少 3:1；主色、`error`、`warn` 在容器色上至少 3:1（月历里有完成记录的日子上的圆点）；月历里完成最多的日子是容器色上透出主色（浅色 24%、深色 14%），上面这几样同样查，`text` 至少 4.5:1，`text-variant` 和那几天节日、节气用的 `on-primary-container` 至少 3:1 |
-  | 选中 | `selection`、`on-selection` | 选中的行、左栏选中的一项、按下的按钮和筛选（底部栏选中的一项只在 `default` 那套控件里），浅色的按钮和提示卡片同它；选中的行上照常写着标题、小字和日期，所以它同里面几层底色一样查，做完的事项的标题 `outline` 也要至少 3:1，`on-selection` 在它上面至少 4.5:1 |
+  | 选中 | `selection`、`on-selection` | 选中的行、左栏选中的一项、按下的按钮和筛选（底部栏选中的一项只在用 `pill` 标出时，见下面的 `bar`），浅色的按钮和提示卡片同它；选中的行上照常写着标题、小字和日期，所以它同里面几层底色一样查，做完的事项的标题 `outline` 也要至少 3:1，`on-selection` 在它上面至少 4.5:1 |
   | 提示条 | `inverse-surface`、`on-inverse-surface`、`inverse-primary` | 底部提示条的底、字和按钮；后两个在底上至少 4.5:1 |
   | 轨道 | `rail` | 轨道线和等待中的虚线圈 |
   | 图表 | `chart-1` 到 `chart-5` | 插件用的数据色；在五层底色上至少 3:1 |
@@ -308,11 +308,11 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   |---|---|---|
   | `rows` | `{look, density, done}`：`look` 是 `list` 连成一张卡片、行间分隔线（现在的）或 `cards` 每项一张小卡片；`density` 是 `compact`、`standard`、`relaxed`；`done` 是 `strike` 划掉、`fade` 变淡或 `both` | 事项行，插件里只放 `<nt-task>` 的 `<nt-card>` 也是；紧凑的也不矮于手指点得准的 44 |
   | `checkbox` | `{shape, stroke, mark}`：`circle`、`rounded`、`square`；线粗 1–3；勾上是 `check` 勾、`fill` 填满或 `dot` 实心点 | 勾选框；没给的跟着 `controls` |
-  | `bar` | `{look, marker}`：`solid` 贴底或 `floating` 悬浮的胶囊；选中的一页是 `pill` 一块底色、`underline` 下面一条短横线或 `icon` 只换实心图标 | 手机的底部栏 |
+  | `bar` | `{look, marker}`：`solid` 贴底或 `floating` 悬浮的胶囊；选中的一页是 `pill` 图标下一块底色（同默认）、`underline` 下面一条短横线（同纸张）或 `icon` 图标和名字换成主色（同简洁），没给 `marker` 的同 `controls` 那套 | 手机的底部栏；给了 `look` 的，玻璃的“悬浮底部栏”开关不再显示 |
   | `panels` | `solid` 贴着窗口边或 `floating` 浮着的板 | 电脑的左栏和详情栏 |
   | `buttons` | `filled`、`tonal`、`outlined` | 主要的按钮（确认框的确定、添加） |
-  | `inputs` | `filled`、`outlined`、`underlined` | 输入框 |
-  | `shadow` | `{x, y, blur, opacity}`：`x` −8–8、`y` 0–16、`blur` 0–32，`opacity` 0–40（百分比） | 卡片的投影，`edge` 是 `shadow` 时；`blur` 为 0 是像素风那样的硬投影，颜色用 `text` |
+  | `inputs` | `filled`、`outlined`、`underlined` | 输入框、下拉框和搜索框 |
+  | `shadow` | `{x, y, blur, opacity}`：`x` −8–8、`y` 0–16、`blur` 0–32，`opacity` 0–40（百分比） | 卡片的投影，要同时把 `edge` 设为 `shadow`；`blur` 为 0 是像素风那样的硬投影，颜色用 `text`；事项一项一张小卡片时，每张下面一道同样浓淡、软硬的小投影，不超过 3 |
   | `today` | `circle`、`square`、`underline`、`outline` | 日历、月历和时间轴里今天的日期 |
   | `graph` | `{radius, edges, width}`：节点圆角 0–20；连线 `curved` 曲线、`straight` 直线或 `elbow` 折线；线宽 1–3 | 关系图 |
   | `badges` | `tonal`、`outlined` | 事项上的小标签和状态 |

@@ -474,7 +474,7 @@ nt.actions.handle("books", async () =>
 - 主题色：`accent`，用着这个主题时代替用户选的主题色，主色和容器色照主题色的算法生成
 - 渐变背景：`background-1` 到 `background-4`，页面左上、右上、左下、右下四个角的颜色，要连颜色一起给
 - 主色：`primary`、`on-primary`、`primary-container`、`on-primary-container`，代替主题色生成的主色、容器色和写在上面的颜色；和 `accent` 只能给一样
-- 选中：`selection`、`on-selection`，选中的行、左栏选中的一项、按下的按钮和筛选的底色和字；底部栏选中的一项只在 `default` 那套控件里用它，选中的行里的字照旧是各自的颜色
+- 选中：`selection`、`on-selection`，选中的行、左栏选中的一项、按下的按钮和筛选的底色和字；底部栏选中的一项只在用 `pill` 标出时用它（见 `bar`），选中的行里的字照旧是各自的颜色
 - 提示条：`inverse-surface`、`on-inverse-surface`、`inverse-primary`，底部提示条的底、字和按钮
 - 轨道：`rail`，轨道线和等待中的虚线圈
 - 图表：`chart-1` 到 `chart-5`，插件画图表用的数据色
@@ -501,6 +501,11 @@ nt.actions.handle("books", async () =>
 | `checkbox` | 勾选框 `{shape, stroke, mark}`：`circle`、`rounded`、`square`；线粗 1–3；勾上是 `check` 一个勾、`fill` 填满后打勾或 `dot` 中间一个实心点；没给的跟着 `controls` |
 | `badges` | 事项上的标签和小标签：`tonal` 浅底色，`outlined` 一圈细线 |
 | `text` | 正文 `{weight, leading}`：字重 400 或 500，行距 `standard` 或 `relaxed`；字号照旧跟着系统 |
+| `bar` | 手机的底部栏 `{look, marker}`：`solid` 贴底或 `floating` 悬浮的胶囊；选中的一页是 `pill` 图标下一块底色、`underline` 下面一条短横线或 `icon` 图标和名字换成主色，没给 `marker` 的同 `controls` 那套；给了 `look` 的，玻璃的“悬浮底部栏”开关不再显示 |
+| `panels` | 电脑的左栏和详情栏：`solid` 贴着窗口边，`floating` 离开窗口边浮着 |
+| `buttons` | 主要的按钮（确定、添加）：`filled` 主色填满、`tonal` 浅底色、`outlined` 一圈细线 |
+| `inputs` | 输入框、下拉框和搜索框：`filled` 浅底色、`outlined` 一圈细线、`underlined` 下面一条线 |
+| `shadow` | 卡片的投影 `{x, y, blur, opacity}`，要同时把 `edge` 设为 `shadow`：`x` −8–8、`y` 0–16、`blur` 0–32（0 是像素风那样的硬投影）、`opacity` 0–40（百分比），颜色同 `text`；事项一项一张小卡片时，每张下面一道同样浓淡、软硬的小投影，不超过 3 |
 
 `fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色。
 

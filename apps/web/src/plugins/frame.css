@@ -4,6 +4,7 @@
 :root {
   font: var(--nt-font-weight) var(--nt-font-size)/var(--nt-line-height) var(--nt-font);
   color: var(--nt-text);
+  accent-color: var(--nt-primary);
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
 }
@@ -15,22 +16,22 @@ body { -webkit-user-select: none; user-select: none; cursor: default; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
 a { color: var(--nt-primary); }
+/* Their colours and edges, the fields' too, NextTodo's main buttons' and fields' (look.ts). */
 button {
   min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
-  font: inherit; font-size: 14px; font-weight: 600; color: var(--nt-on-primary); background: var(--nt-primary); cursor: pointer;
-  transition: background-color .15s;
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
-/* As NextTodo's buttons, its text's colour over it. No weightier than `button`: a plugin's own background for a button stays. */
-@media (hover: hover) { button:where(:not(:disabled):hover) { background-color: color-mix(in srgb, var(--nt-primary), var(--nt-on-primary) 8%); } }
-button:disabled { opacity: .45; cursor: default; }
-input, select, textarea {
-  min-height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: var(--nt-radius-small);
-  font: inherit; color: var(--nt-text); background: var(--nt-group);
-}
+/* As NextTodo's buttons, shaded in their text's colour. No weightier than `button`: a plugin's own background for a
+   button stays. */
+@media (hover: hover) { @supports (color: color-mix(in srgb, red, red)) { button:where(:not(:disabled):hover) { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent) 0 0); } } }
+:is(button, input, select, textarea):disabled { opacity: .45; cursor: default; }
+input, select, textarea { min-height: 48px; padding: 0 14px; border-style: solid; font: inherit; color: var(--nt-text); }
 textarea { padding: 10px 14px; }
 :is(input, select, textarea):focus { outline: none; border-color: var(--nt-primary); }
+/* What the system draws, where the line round it doesn't show: a ring round it where the keyboard is. */
+:is(select, input:where([type="checkbox"], [type="radio"], [type="range"])):focus-visible { outline: 2px solid var(--nt-primary); outline-offset: 2px; }
 /* A number typed, without the browser's arrows squeezed against it: <nt-stepper> steps one. */
 input[type="number"] { appearance: textfield; }
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
-input[type="checkbox"], input[type="radio"] { min-height: 0; accent-color: var(--nt-primary); }
+input[type="checkbox"], input[type="radio"] { min-height: 0; }
 hr { border: 0; border-top: .5px solid var(--nt-outline-variant); }

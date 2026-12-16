@@ -474,7 +474,7 @@ A plugin with only themes needs no pages. Here is a whole one, ready to install,
 - Accent: `accent`, in place of the accent the user picked while the theme is on; the primary and container colours come from it as from any accent
 - Gradient: `background-1` to `background-4`, the colours of the page's top left, top right, bottom left and bottom right corners, with the colours given too
 - Primary: `primary`, `on-primary`, `primary-container`, `on-primary-container`, in place of the primary and container colours made from the accent and what is written on them; a theme gives these or `accent`, not both
-- Selection: `selection`, `on-selection`, the background and text of selected rows, the side bar's current page, pressed buttons and filters; the bottom bar's current page has them only with the `default` controls, and the text in selected rows keeps its own colours
+- Selection: `selection`, `on-selection`, the background and text of selected rows, the side bar's current page, pressed buttons and filters; the bottom bar's current page has them only when marked by `pill` (see `bar`), and the text in selected rows keeps its own colours
 - Toasts: `inverse-surface`, `on-inverse-surface`, `inverse-primary`, the background, text and button of the toasts at the bottom
 - Rail: `rail`, the rail's line and the dashed circles of what is waiting
 - Charts: `chart-1` to `chart-5`, the colours of data in plugins' charts
@@ -501,6 +501,11 @@ Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in th
 | `checkbox` | Check boxes `{shape, stroke, mark}`: `circle`, `rounded` or `square`; lines 1–3 wide; checked is `check` a tick, `fill` filled with a tick or `dot` a solid dot; what isn't given follows `controls` |
 | `badges` | Tags and badges on tasks: `tonal`, a light tint, or `outlined`, a fine line round them |
 | `text` | Body text `{weight, leading}`: weight 400 or 500, line spacing `standard` or `relaxed`; its size follows the system as ever |
+| `bar` | The phone's tab bar `{look, marker}`: `solid` along the bottom or `floating`, a capsule over it; the page it is on marked by `pill`, a tint under its icon, `underline`, a short line under it, or `icon`, its icon and name in the primary colour, as the `controls` mark it without `marker`; with `look` given, glass's Floating tab bar switch is gone |
+| `panels` | The sidebar and the details on a computer: `solid` against the window's edges, `floating` apart from them |
+| `buttons` | The main buttons (OK, adding): `filled` in the primary colour, `tonal` a light tint, `outlined` a fine line round them |
+| `inputs` | Fields, dropdowns and search boxes: `filled` a light tint, `outlined` a fine line round them, `underlined` a line under them |
+| `shadow` | Cards' shadow `{x, y, blur, opacity}`, with `edge` set to `shadow` too: `x` −8–8, `y` 0–16, `blur` 0–32 (0 for a hard shadow as in pixel art), `opacity` 0–40 (percent), in the `text` colour; with a small card for each task, a small one under each, as strong and as hard, 3 at most |
 
 `fonts` lists font files in the package, `[{family, file, weight, style}]`: WOFF2, 4 at most, 4 MB each at most, `weight` from 100 to 900 in hundreds (400 if not given), `style` `normal` or `italic`; `font` and `title-font` name them by `family`. Plugins' pages get them too; the native widgets and notifications use the colours alone.
 

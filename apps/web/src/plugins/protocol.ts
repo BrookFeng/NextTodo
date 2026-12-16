@@ -96,14 +96,16 @@ export type ToFrame =
   | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E] } }[keyof Events];
 
 /** How NextTodo looks now, for the frame to look the same (look.ts): dark or light, the theme and whose controls,
- * the public theme variables' values, and the rules of the components' parts, for them alone; and the room the page
- * keeps clear around what it shows, a panel's (`padding`'s value), or none. */
+ * the public theme variables' values, the rules of the components' parts, for them alone, and of the page's plain
+ * buttons and fields, which the plugin's own styles win over; and the room the page keeps clear around what it shows, a
+ * panel's (`padding`'s value), or none. */
 export interface Look {
   dark: boolean;
   theme: Theme;
   controls: Theme;
   variables: Record<string, string>;
   parts: string;
+  plain: string;
   room: string;
 }
 

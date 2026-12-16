@@ -1765,6 +1765,43 @@
         "outlined"
       ]
     },
+    "BarLook": {
+      "type": "string",
+      "enum": [
+        "solid",
+        "floating"
+      ]
+    },
+    "BarMarker": {
+      "description": "What marks the page the tab bar is on: a tinted pill under its icon, a short line under it, or its icon and\nname in the primary colour alone.",
+      "type": "string",
+      "enum": [
+        "pill",
+        "underline",
+        "icon"
+      ]
+    },
+    "BarStyle": {
+      "description": "The phone's tab bar: along the bottom or a capsule floating over it; and what marks the page it is on.",
+      "type": "object",
+      "properties": {
+        "look": {
+          "$ref": "#/$defs/BarLook"
+        },
+        "marker": {
+          "$ref": "#/$defs/BarMarker"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Buttons": {
+      "type": "string",
+      "enum": [
+        "filled",
+        "tonal",
+        "outlined"
+      ]
+    },
     "Cards": {
       "description": "The groups of a list: cards inside the page's edges, or edge to edge.",
       "type": "string",
@@ -2155,6 +2192,15 @@
         "bold"
       ]
     },
+    "Inputs": {
+      "description": "Fields filled, in a line round them, or over a line.",
+      "type": "string",
+      "enum": [
+        "filled",
+        "outlined",
+        "underlined"
+      ]
+    },
     "JobKind": {
       "oneOf": [
         {
@@ -2488,6 +2534,14 @@
         "detail",
         "next",
         "tray"
+      ]
+    },
+    "Panels": {
+      "description": "The sidebar and the details against the window's edges, or two panes floating apart from them.",
+      "type": "string",
+      "enum": [
+        "solid",
+        "floating"
       ]
     },
     "Permission": {
@@ -2993,6 +3047,43 @@
         "full"
       ]
     },
+    "Shadow": {
+      "description": "The cards' shadow in the text's colour: across -8 to 8, down 0 to 16, blurred 0 to 32, hard as in pixel art at 0,\nand 0 to 40 percent strong.",
+      "type": "object",
+      "properties": {
+        "blur": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "opacity": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "x": {
+          "type": "integer",
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128
+        },
+        "y": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "blur",
+        "opacity"
+      ]
+    },
     "Show": {
       "description": "Where in the app the tasks of a plugin's folder may show (docs/design/plugins.md#插件的文件夹): the folder\ntree, search and filters; 接下来; the calendar; reminders.",
       "type": "string",
@@ -3139,6 +3230,14 @@
           "description": "The tags and badges on tasks.",
           "$ref": "#/$defs/Badges"
         },
+        "bar": {
+          "description": "The phone's tab bar.",
+          "$ref": "#/$defs/BarStyle"
+        },
+        "buttons": {
+          "description": "The main buttons: a dialog's OK, adding.",
+          "$ref": "#/$defs/Buttons"
+        },
         "cards": {
           "$ref": "#/$defs/Cards"
         },
@@ -3156,6 +3255,14 @@
         "icons": {
           "$ref": "#/$defs/Icons"
         },
+        "inputs": {
+          "description": "The fields.",
+          "$ref": "#/$defs/Inputs"
+        },
+        "panels": {
+          "description": "The sidebar and the details on a computer.",
+          "$ref": "#/$defs/Panels"
+        },
         "radius": {
           "$ref": "#/$defs/Radius"
         },
@@ -3165,6 +3272,10 @@
         },
         "separators": {
           "$ref": "#/$defs/Separators"
+        },
+        "shadow": {
+          "description": "The cards' shadow, with `edge` a shadow.",
+          "$ref": "#/$defs/Shadow"
         },
         "text": {
           "description": "The text, its size as the system has it.",
