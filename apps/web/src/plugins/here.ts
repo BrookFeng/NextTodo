@@ -75,6 +75,9 @@ export const can = {
   // WebKit has none: iOS's native part; ArkWeb's is not known to work. A computer has nothing to vibrate.
   vibrate: app === "ios" || app === "harmony" || (app !== "desktop" && "vibrate" in navigator),
   keepAwake: "wakeLock" in navigator,
+  // iOS's and HarmonyOS's native parts, iOS's WebKit asking again each time the app starts; the computers' WebViews
+  // give a page none.
+  location: app === "ios" || app === "harmony" || (app !== "desktop" && "geolocation" in navigator && isSecureContext),
 };
 
 /** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for

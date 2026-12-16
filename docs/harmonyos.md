@@ -99,7 +99,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 - 上传、下载用 ArkWeb 自己的 `fetch`，同 [Android](android.md#附件)；页面的来源同 Android，服务端不用改。
 - 打开：分段写进缓存目录后交给系统打开（`startAbility`，`ohos.want.action.viewData`），没有能打开的 App 时提示。保存：系统的文件选择器（`DocumentViewPicker`）。文件名按服务端的规则（`crates/harmony` 的 `fileName`）。
 - 选文件、拍照：页面的 `<input type="file">` 由 ArkWeb 自己弹出系统的选择（图库、拍照或录像、文件），不用原生代码。
-- 社区插件的[系统分享](design/plugins.md#这台设备)（`share`）：文件同样先写好，文字和文件交给系统分享（`systemShare.ShareController`，批量模式）。插件的震动（`vibrate`）用 `vibrator.startVibration`，声明 `ohos.permission.VIBRATE`。读剪贴板要受限的权限或系统的粘贴按钮，鸿蒙上不提供。
+- 社区插件的[系统分享](design/plugins.md#这台设备)（`share`）：文件同样先写好，文字和文件交给系统分享（`systemShare.ShareController`，批量模式）。插件的震动（`vibrate`）用 `vibrator.startVibration`，声明 `ohos.permission.VIBRATE`。读剪贴板要受限的权限或系统的粘贴按钮，鸿蒙上不提供。插件取位置（`location`）用定位服务的 `getCurrentLocation`（优先快），声明并在第一次用时请求 `ohos.permission.APPROXIMATELY_LOCATION`（大致位置），位置信息关着时报错让用户打开；ArkWeb 的 `navigator.geolocation` 要 App 自己回答每个网页的询问（`onGeolocationShow`），所以不用。
 
 ## 分享到 NextTodo
 

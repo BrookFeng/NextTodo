@@ -460,7 +460,8 @@
         "share",
         "ai",
         "clipboard",
-        "backup"
+        "backup",
+        "location"
       ]
     },
     "PlaceId": {

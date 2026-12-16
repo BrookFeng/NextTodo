@@ -163,7 +163,7 @@ text_enum!(
     /// What a plugin may do beyond its own place (docs/design/plugins.md#权限).
     Permission {
         Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
-        Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard", Backup = "backup",
+        Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard", Backup = "backup", Location = "location",
     }
 );
 
@@ -389,8 +389,8 @@ impl Manifest {
         if self.api.parts() < (1, 2) && since_1_2.iter().any(|p| self.permissions.contains(p)) {
             return Err(tr!("申请 undo、attach、settings、share、ai、clipboard 权限的插件，接口版本须为 1.2 或更高"));
         }
-        if self.api.parts() < (1, 3) && self.permissions.contains(&Permission::Backup) {
-            return Err(tr!("申请 backup 权限的插件，接口版本须为 1.3 或更高"));
+        if self.api.parts() < (1, 3) && [Permission::Backup, Permission::Location].iter().any(|p| self.permissions.contains(p)) {
+            return Err(tr!("申请 backup、location 权限的插件，接口版本须为 1.3 或更高"));
         }
         if self.api.parts() < (1, 2) && self.themes.iter().any(PluginTheme::since_1_2) {
             return Err(tr!("主题基于玻璃，或带样子、字体文件、背景、完成音效、标题字体、主题色的插件，接口版本须为 1.2 或更高"));

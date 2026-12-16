@@ -131,6 +131,10 @@ document.body.addEventListener("click", async () => {
 await nt.device.copy("今天的事");
 if (can.vibrate) await nt.device.vibrate(200);
 if (can.keepAwake) await nt.device.keepAwake(true);
+if (can.location) {
+  const { latitude, longitude }: { latitude: number; longitude: number } = await nt.device.location();
+  console.log(latitude, longitude);
+}
 
 // The user's model, asked on.
 const model: { model: string; images: boolean } | null = await nt.ai.available();

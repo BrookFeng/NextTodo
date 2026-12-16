@@ -44,6 +44,7 @@ export type Call =
   | "device.share"
   | "device.vibrate"
   | "device.keepAwake"
+  | "device.location"
   | "device.storage.get"
   | "device.storage.set"
   | "device.storage.remove"

@@ -7,6 +7,7 @@ import { openAttachment, saveAttachment, share, writeAttachment } from './Attach
 import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCalendar } from './Calendar';
 import { allowed, ask } from './Calendars';
 import { forget, signIn } from './Changes';
+import { location } from './Location';
 import { findComputer } from './Computers';
 import { certificateInvalid } from './Http';
 import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
@@ -156,6 +157,7 @@ export const nextTodoPlugin: Plugin = {
     await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });
     return undefined;
   }),
+  'location': work($r('app.string.locating'), location),
   'takeShared': work($r('app.string.reading_shared'), takeShared),
   'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
   'calendar': work($r('app.string.reading_calendar_settings'), calendarTarget),

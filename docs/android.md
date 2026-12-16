@@ -135,7 +135,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
   - `saveAttachment`：用 `ACTION_CREATE_DOCUMENT` 让用户选位置，复制进去。
   - `share`：社区插件的[系统分享](design/plugins.md#这台设备)（WebView 没有 Web Share），文件同样先写好，经 FileProvider 用 `ACTION_SEND`（几个文件时 `ACTION_SEND_MULTIPLE`）交给系统的分享面板，授予临时的读权限。
   - 这些文件在下次启动 App 时删掉。
-- 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。
+- 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。插件取位置（`location`）用 WebView 的 `navigator.geolocation`，由 Capacitor 第一次用时请求系统的定位权限；清单里声明大致的，精确的只声明到 Android 11：Capacitor 两个一起要，Android 12 以前只给了大致的也不让网页用；Android 12 起再要精确的，每次打开 App 都会问要不要改成精确位置。用户选“大致位置”就够，NextTodo 交给插件的只到小数点后两位。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
 
 ## 更新

@@ -717,6 +717,7 @@ function limits(m: Manifest): string[] {
     ...(m.permissions?.includes("notify") ? [tr("网页上无法发送通知"), tr("桌面 App 退出后不发送通知，再次打开时补发"), tr("鸿蒙上点按通知时打开系统日历")] : []),
     ...(m.permissions?.includes("clipboard") ? [tr("鸿蒙和 Linux 上无法读取剪贴板")] : []),
     ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
+    ...(m.permissions?.includes("location") ? [tr("桌面 App 上无法获取位置")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }

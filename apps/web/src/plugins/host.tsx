@@ -148,22 +148,24 @@ class Refused {
 }
 
 /** Why a plugin without permission `p` can't do what needs it. */
-const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup") =>
+const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location") =>
   new Refused(
     "forbidden",
     p === "undo"
       ? tr("插件无撤销改动的权限")
       : p === "backup"
         ? tr("插件无读取备份的权限")
-      : p === "clipboard"
-        ? tr("插件无读取剪贴板的权限")
-        : p === "attach"
-          ? tr("插件无添加和删除附件的权限")
-          : p === "settings"
-            ? tr("插件无修改设置的权限")
-            : p === "share"
-              ? tr("插件无管理共享的权限")
-              : tr("插件无使用 AI 整理的权限"),
+        : p === "clipboard"
+          ? tr("插件无读取剪贴板的权限")
+          : p === "location"
+            ? tr("插件无获取位置的权限")
+            : p === "attach"
+              ? tr("插件无添加和删除附件的权限")
+              : p === "settings"
+                ? tr("插件无修改设置的权限")
+                : p === "share"
+                  ? tr("插件无管理共享的权限")
+                  : tr("插件无使用 AI 整理的权限"),
   );
 
 /** What this device does for a plugin, the browser's or the app's native part, its failure as the plugin's error. */
@@ -173,6 +175,31 @@ async function device<T>(what: string, done: Promise<T>): Promise<T> {
   } catch (e) {
     throw new Refused("failed", forUser(what, e));
   }
+}
+
+/** Where this device was found last for `nt.device.location`, and when. */
+let found: { at: { latitude: number; longitude: number }; when: number } | undefined;
+
+/** Where this device is for `nt.device.location` (docs/design/plugins.md#这台设备), to about a kilometre: two decimals
+ * of a degree; one found in the last ten minutes will do. Null when the user doesn't allow it. */
+async function located(): Promise<{ latitude: number; longitude: number } | null> {
+  if (found && Date.now() - found.when < 10 * 60_000) return found.at;
+  const at = app === "ios" || app === "harmony" ? (await NextTodo.location()).at : await browserLocation();
+  if (!at) return null;
+  const rough = (degrees: number) => Math.round(degrees * 100) / 100;
+  found = { at: { latitude: rough(at.latitude), longitude: rough(at.longitude) }, when: Date.now() };
+  return found.at;
+}
+
+/** Where the browser says this device is. */
+function browserLocation(): Promise<{ latitude: number; longitude: number } | null> {
+  return new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude }),
+      (e) => (e.code === e.PERMISSION_DENIED ? resolve(null) : reject(new Error(e.message))),
+      { timeout: 15_000 },
+    ),
+  );
 }
 
 const longText = (s: unknown): s is string | undefined => s === undefined || (typeof s === "string" && s.length <= 10_000);
@@ -1032,6 +1059,14 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         if (!on) return k.lock?.release();
         if (!k.lock || k.lock.released) await device(tr("保持亮屏"), keepOn(k));
         return;
+      }
+      case "device.location": {
+        if (!may("location")) throw denied("location");
+        if (!can.location) throw new Refused("unsupported", tr("这台设备无法获取位置"));
+        const at = await device(tr("获取位置"), located());
+        if (!at)
+          throw new Refused("forbidden", app === null ? tr("未允许获取位置，请检查浏览器和系统的定位设置") : tr("未允许 NextTodo 获取位置，可在系统设置中允许"));
+        return at;
       }
       case "ai.complete": {
         usingAi();

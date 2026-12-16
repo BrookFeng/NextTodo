@@ -60,9 +60,10 @@ export interface Context {
   theme: { base: Theme; controls: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2. `notifyActions`, whether
-   * its notifications show their buttons; `notifyWindow`, whether one can open the main window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean };
+  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2, `location` since 1.3.
+   * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
+   * window (`Notification.window`). */
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
 }
 
 export interface Data {
@@ -343,6 +344,9 @@ export interface Nt {
     /** The screen stays on while the plugin's page, panel, view or dialog shows, `false` letting it go; not in the
      * background. */
     keepAwake(on: boolean): Promise<void>;
+    /** Where the device is, roughly: latitude and longitude to two decimals, about a kilometre; with `location`, in the
+     * background too. Asks the user the first time; throws `forbidden` when they don't allow it. Since 1.3. */
+    location(): Promise<{ latitude: number; longitude: number }>;
     /** Its own data on this device alone, as `storage` is but kept here, up to 20 KB counted as `storage` counts: what
      * is of this device, a pane's width say. None again once its data starts anew: rolled back, or removed and installed
      * again, its data kept or not. */

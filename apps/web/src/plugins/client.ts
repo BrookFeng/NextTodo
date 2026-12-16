@@ -177,6 +177,7 @@ const nt: Nt = {
     share: (data) => call("device.share", data),
     vibrate: (ms) => call("device.vibrate", ms),
     keepAwake: (on) => call("device.keepAwake", on),
+    location: () => call("device.location"),
     storage: {
       get: (key) => call("device.storage.get", key),
       set: (key, value) => call("device.storage.set", key, value),

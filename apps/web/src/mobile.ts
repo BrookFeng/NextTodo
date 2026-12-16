@@ -248,6 +248,8 @@ export interface NextTodoPlugin {
   copy(o: { text: string }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: vibrates for `ms` milliseconds. */
   vibrate(o: { ms: number }): Promise<void>;
+  /** For a plugin, iOS and HarmonyOS: where the device is, roughly; null when the user doesn't allow it. */
+  location(): Promise<{ at: { latitude: number; longitude: number } | null }>;
   /** For the plugins' safe mode (plugins/safety.ts), Android and HarmonyOS: the app's page, by the id it goes by,
    * watched from now on for getting stuck; and of `pages`, those that got stuck or whose renderer went. */
   watch(options: { page: string }): Promise<void>;

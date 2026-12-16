@@ -1,5 +1,6 @@
 import Capacitor
 import CoreHaptics
+import CoreLocation
 import QuickLook
 import UIKit
 import UniformTypeIdentifiers
@@ -21,14 +22,14 @@ func forUser(_ what: String, _ e: Error, file: String = #fileID, line: Int = #li
 /// What the web app asks of iOS beyond the stock plugins: the methods of `apps/web/src/mobile.ts` that
 /// iOS has (docs/ios.md#结构).
 @objc(NextTodoPlugin)
-public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate, QLPreviewControllerDataSource {
+public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate, QLPreviewControllerDataSource, CLLocationManagerDelegate {
     public let identifier = "NextTodoPlugin"
     public let jsName = "NextTodo"
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage", "vibrate",
+        "appIcon", "setAppIcon", "setLanguage", "vibrate", "location",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -41,6 +42,10 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     private var previewing: URL?
     /// What `vibrate` plays on, kept between calls; on the main thread.
     private var haptics: CHHapticEngine?
+    /// What `location` asks, made on first use; on the main thread.
+    private var locator: CLLocationManager?
+    /// The calls to `location` waiting for an answer; on the main thread.
+    private var locating: [CAPPluginCall] = []
 
     /// The attachments opened in the last run go as the page loads.
     override public func load() {
@@ -339,6 +344,65 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
                 call.reject(forUser(tr("vibrating"), error))
             }
         }
+    }
+
+    /// Where the device is, roughly, for a plugin (docs/design/plugins.md#这台设备): `at`, its latitude and longitude,
+    /// null when the user doesn't allow it. Asks the user the first time. Not WebKit's own, which asks again for the
+    /// page's origin each time the app starts.
+    @objc func location(_ call: CAPPluginCall) {
+        // Off for the whole device reads to the app as turned down; Apple asks not to check it on the main thread.
+        guard CLLocationManager.locationServicesEnabled() else { return call.reject(tr("location_off")) }
+        DispatchQueue.main.async {
+            // Asked in the background, the user is never asked and the call would wait for good.
+            guard UIApplication.shared.applicationState != .background else { return call.reject(tr("location_background")) }
+            let locator = self.locator ?? CLLocationManager()
+            if self.locator == nil {
+                locator.desiredAccuracy = kCLLocationAccuracyKilometer
+                locator.delegate = self
+                self.locator = locator
+            }
+            switch locator.authorizationStatus {
+            case .denied, .restricted:
+                call.resolve(["at": NSNull()])
+            case .notDetermined:
+                self.locating.append(call)
+                locator.requestWhenInUseAuthorization()
+            default:
+                self.locating.append(call)
+                locator.requestLocation()
+            }
+        }
+    }
+
+    public func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        guard !locating.isEmpty else { return }
+        switch manager.authorizationStatus {
+        case .notDetermined: return
+        case .denied, .restricted: answer { $0.resolve(["at": NSNull()]) }
+        default: manager.requestLocation()
+        }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let at = Self.at(locations.last!)
+        answer { $0.resolve(at) }
+    }
+
+    public func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        if (error as? CLError)?.code == .denied { return answer { $0.resolve(["at": NSNull()]) } }
+        let said = forUser(tr("locating"), error)
+        answer { $0.reject(said) }
+    }
+
+    /// Answers the calls to `location` waiting.
+    private func answer(_ how: (CAPPluginCall) -> Void) {
+        let calls = locating
+        locating = []
+        calls.forEach(how)
+    }
+
+    private static func at(_ l: CLLocation) -> [String: Any] {
+        ["at": ["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude]]
     }
 
     /// Shows `picker` for `call`, made on the main thread as UIKit wants: `picked` hears what the user picked, nil
