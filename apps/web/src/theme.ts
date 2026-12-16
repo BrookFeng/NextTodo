@@ -6,6 +6,7 @@ import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
 import type { Density } from "./api/types/Density";
+import type { GraphEdges } from "./api/types/GraphEdges";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
 import type { PluginTheme } from "./api/types/PluginTheme";
@@ -75,6 +76,11 @@ export const folderPalette = (): FolderPalette => {
 };
 /** Whose controls, and how they move: the theme's own, or another's a plugin's theme takes. */
 export const controls = (): Theme => pluginLook()?.style?.controls ?? theme();
+/** As which theme dialogs and menus move: a plugin's theme's choice, or as its controls. */
+export const motion = (): Theme => pluginLook()?.style?.motion?.look ?? controls();
+/** How much longer than NextTodo's own the motion of dialogs, menus, markers and switches takes, with `look`. */
+const paceOf = (look: PluginLook | null) => 100 / (look?.style?.motion?.speed ?? 100);
+export const pace = () => paceOf(pluginLook());
 export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
 
 /** What is behind the glass: a gradient of the accent, a picture, or in the desktop app the desktop. */
@@ -194,6 +200,8 @@ function corneredBy(style: ThemeStyle | undefined): Record<string, string> {
 const STROKES = { light: "1.4", regular: "1.8", bold: "2.2" } as const;
 /** What marks the page the tab bar is on, as each of NextTodo's own controls has it (styles/themes.css). */
 const MARKERS = { default: "pill", plain: "icon", paper: "underline", glass: "lens" } as const;
+/** What ticking a task does, as each of NextTodo's own controls has it (styles/themes.css). */
+const TICKS = { default: "pop", plain: "none", paper: "ink", glass: "pop" } as const;
 
 /** What plugin's theme `look` chooses of the look, as `root`'s data attributes, those it leaves to its base taken
  * off or as theme `t` has them (styles/themes.css); returns the variables they go with. */
@@ -224,6 +232,9 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: T
     buttons: style?.buttons,
     inputs: style?.inputs,
     shadow: style?.shadow === undefined ? undefined : "",
+    today: style?.today,
+    motion: motion(),
+    doneEffect: style?.done ?? TICKS[controls()],
   };
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) delete root.dataset[key];
@@ -243,6 +254,9 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: T
       "--shadow-blur": `${style.shadow.blur}px`,
       "--shadow-opacity": `${style.shadow.opacity}%`,
     }),
+    ...(style?.graph?.radius !== undefined && { "--node-r": `${style.graph.radius}px` }),
+    ...(style?.graph?.width !== undefined && { "--edge-w": String(style.graph.width) }),
+    ...(style?.motion?.speed !== undefined && { "--pace": String(paceOf(look)) }),
   };
 }
 
@@ -446,11 +460,11 @@ export function tuneAccent(color: Hex) {
 dark.addEventListener("change", () => crossFade(changed));
 // The glass's colours solid there, which the widgets take too (styles/themes.css).
 lessTransparent.addEventListener("change", () => theme() === "glass" && changed());
-// Where the last tap was, for the glass controls' dialogs to grow out of (styles/themes.css).
+// Where the last tap was, for the glass's dialogs to grow out of (styles/themes.css).
 addEventListener(
   "pointerdown",
   (e) => {
-    if (document.documentElement.dataset.controls !== "glass") return;
+    if (document.documentElement.dataset.motion !== "glass") return;
     document.documentElement.style.setProperty("--tap-x", `${e.clientX}px`);
     document.documentElement.style.setProperty("--tap-y", `${e.clientY}px`);
   },
@@ -470,6 +484,7 @@ export const onThemeChange = (l: () => void) => {
 export const useScheme = () => useSyncExternalStore(onThemeChange, scheme);
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useControls = () => useSyncExternalStore(onThemeChange, controls);
+export const useMotion = () => useSyncExternalStore(onThemeChange, motion);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
 export const useAccentShown = () => useSyncExternalStore(onThemeChange, accentShown);
 export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLook);
@@ -479,4 +494,6 @@ export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLoo
 export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folderPalette);
 
 /** How close the task rows are, as the plugin's theme has them. */
+/** How the graph's lines go: a plugin's theme's, curved if it says nothing. */
+export const useGraphLines = (): GraphEdges => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.graph?.edges ?? "curved");
 export const useDensity = (): Density => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.rows?.density ?? "standard");

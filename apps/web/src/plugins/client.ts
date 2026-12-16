@@ -12,7 +12,7 @@ const send = (m: FromFrame) => parent.postMessage(m, "*");
  * plugin's own styles. */
 const plain = document.head.appendChild(document.createElement("style"));
 
-function look({ dark, theme, controls, variables, plain: rules, room }: Look) {
+function look({ dark, theme, controls, motion, variables, plain: rules, room }: Look) {
   plain.textContent = rules;
   const root = document.documentElement;
   root.style.colorScheme = dark ? "dark" : "light";
@@ -24,7 +24,7 @@ function look({ dark, theme, controls, variables, plain: rules, room }: Look) {
     root.style.setProperty("-webkit-mask-image", fading);
     root.style.setProperty("mask-image", fading);
   }
-  Object.assign(root.dataset, { ntTheme: theme, ntControls: controls, ntScheme: dark ? "dark" : "light" });
+  Object.assign(root.dataset, { ntTheme: theme, ntControls: controls, ntMotion: motion, ntScheme: dark ? "dark" : "light" });
   for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
 }
 look(start.look);

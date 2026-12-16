@@ -50,7 +50,7 @@ import { NextTodo } from "../native";
 import { useSession, useUndo, useView } from "../session";
 import { dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
-import { onThemeChange, useControls, useDark, useTheme } from "../theme";
+import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
 import { copyText } from "../ui/clipboard";
@@ -473,8 +473,9 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   const wide = useWide();
   const base = useTheme();
   const controls = useControls();
+  const motion = useMotion();
   const dark = useDark();
-  return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, dark }, layout: wide ? "wide" : "narrow", can };
+  return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can };
 }
 
 /** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of

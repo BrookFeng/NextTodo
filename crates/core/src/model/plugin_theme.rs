@@ -114,7 +114,66 @@ pub struct ThemeStyle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub shadow: Option<Shadow>,
+    /// Today in the calendars, the month and the timeline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub today: Option<Today>,
+    /// The dependency graph.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub graph: Option<GraphStyle>,
+    /// How dialogs, menus, markers and switches move, over those of `controls`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub motion: Option<MotionStyle>,
+    /// What ticking a task does, over that of `controls`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub done: Option<DoneEffect>,
 }
+
+text_enum!(
+    /// Today: a disc, a square, a line under it or a ring round it.
+    Today { Circle = "circle", Square = "square", Underline = "underline", Outline = "outline" }
+);
+
+/// The dependency graph: its tasks' corners up to 20, its lines curved, straight or at right angles, 1 to 3 wide.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct GraphStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub radius: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub edges: Option<GraphEdges>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub width: Option<u8>,
+}
+
+text_enum!(
+    GraphEdges { Curved = "curved", Straight = "straight", Elbow = "elbow" }
+);
+
+/// How things move: as which of NextTodo's own themes moves them, and how fast, 50 to 150 percent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct MotionStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub look: Option<Theme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub speed: Option<u8>,
+}
+
+text_enum!(
+    /// What ticking a task does: nothing, the box bouncing, dots bursting round it, or its tick drawn in one stroke.
+    DoneEffect { None = "none", Pop = "pop", Burst = "burst", Ink = "ink" }
+);
 
 /// The phone's tab bar: along the bottom or a capsule floating over it; and what marks the page it is on.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -637,6 +696,10 @@ impl ThemeStyle {
             || self.buttons.is_some()
             || self.inputs.is_some()
             || self.shadow.is_some()
+            || self.today.is_some()
+            || self.graph.is_some()
+            || self.motion.is_some()
+            || self.done.is_some()
     }
 
     fn check(&self, theme: &str, base: Theme) -> Result<(), String> {
@@ -663,6 +726,17 @@ impl ThemeStyle {
         }
         if self.text.as_ref().and_then(|t| t.weight).is_some_and(|w| w != 400 && w != 500) {
             return Err(tr!("主题 {{theme}} 的 text.weight 应为 400 或 500", theme = theme));
+        }
+        if let Some(g) = &self.graph {
+            if g.radius.is_some_and(|r| r > 20) {
+                return Err(tr!("主题 {{theme}} 的 graph.radius 应为 0 到 20", theme = theme));
+            }
+            if g.width.is_some_and(|w| !(1..=3).contains(&w)) {
+                return Err(tr!("主题 {{theme}} 的 graph.width 应为 1 到 3", theme = theme));
+            }
+        }
+        if self.motion.as_ref().and_then(|m| m.speed).is_some_and(|s| !(50..=150).contains(&s)) {
+            return Err(tr!("主题 {{theme}} 的 motion.speed 应为 50 到 150", theme = theme));
         }
         if let Some(s) = &self.shadow {
             if self.edge != Some(Edge::Shadow) {
@@ -869,6 +943,9 @@ mod tests {
         assert!(since(json!({ "bar": { "look": "floating", "marker": "underline" } })));
         assert!(since(json!({ "panels": "floating", "buttons": "tonal", "inputs": "underlined" })));
         assert!(since(json!({ "edge": "shadow", "shadow": { "x": 4, "y": 4, "blur": 0, "opacity": 40 } })));
+        assert!(since(json!({ "today": "underline" })));
+        assert!(since(json!({ "graph": { "radius": 20, "edges": "elbow", "width": 3 } })));
+        assert!(since(json!({ "motion": { "look": "paper", "speed": 50 }, "done": "burst" })));
     }
 
     #[test]
@@ -1029,6 +1106,9 @@ mod tests {
             styled(json!({ "edge": "line", "shadow": { "x": 0, "y": 2, "blur": 8, "opacity": 20 } })),
             "主题 forest 给了 shadow，edge 应为 shadow"
         );
+        assert_eq!(styled(json!({ "graph": { "radius": 21 } })), "主题 forest 的 graph.radius 应为 0 到 20");
+        assert_eq!(styled(json!({ "graph": { "width": 0 } })), "主题 forest 的 graph.width 应为 1 到 3");
+        assert_eq!(styled(json!({ "motion": { "speed": 151 } })), "主题 forest 的 motion.speed 应为 50 到 150");
         let fonts = |fonts: Value| {
             let mut t = forest();
             t["fonts"] = fonts;

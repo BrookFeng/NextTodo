@@ -211,32 +211,26 @@
 }
 
 /* ---------- Motion ---------- */
-/* Each theme's with its controls (`data-controls`, theme.ts). Where the system asks for less motion, none of it
-   plays, as in the default theme (styles/base.css). */
+/* The dialogs, the menus, the markers of what is picked and the switches moving as one of the themes moves them
+   (`data-motion`, theme.ts), at a plugin's theme's pace (`--pace`, base.css); the markers as their controls draw
+   them. Where the system asks for less motion, none of it plays, as in the default theme (styles/base.css). */
 
 /* 简洁: quick, never past where it goes. */
-:root[data-controls="plain"] { --ease: cubic-bezier(.2, 0, 0, 1); --ease-move: cubic-bezier(.2, 0, 0, 1); }
-:root[data-controls="plain"] .seg::before { transition-duration: .14s; }
-:root[data-controls="plain"] .check.pop { animation: none; }
-:root[data-controls="plain"] :is(.modal.enter, .sheet.enter) { animation-duration: .24s; }
-:root[data-controls="plain"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: rise .16s var(--ease); }
-:root[data-controls="plain"] .menu[data-state="open"] { animation: rise .12s var(--ease); }
+:root[data-motion="plain"] { --ease: cubic-bezier(.2, 0, 0, 1); --ease-move: cubic-bezier(.2, 0, 0, 1); }
+:root[data-controls="plain"] .seg::before { transition-duration: calc(.14s * var(--pace)); }
+:root[data-motion="plain"] :is(.modal.enter, .sheet.enter) { animation-duration: calc(.24s * var(--pace)); }
+:root[data-motion="plain"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: rise calc(.16s * var(--pace)) var(--ease); }
+:root[data-motion="plain"] .menu[data-state="open"] { animation: rise calc(.12s * var(--pace)) var(--ease); }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
-/* 纸张: ink and paper. The tick written in a stroke, the title struck through; an underline slides to what
-   is picked; dialogs and menus drawn out from below, never scaled. */
-:root[data-controls="paper"] { --ease: cubic-bezier(.2, .7, .3, 1); }
-:root[data-controls="paper"] .check.pop { animation: none; }
-:root[data-controls="paper"] .check.done.pop svg path { stroke-dasharray: 24; animation: ink .3s ease-out both; }
-@keyframes ink { from { stroke-dashoffset: 24; } }
-:root[data-controls="paper"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
-  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px; animation: strike .3s ease-out .12s both; }
-@keyframes strike { from { background-size: 0 1px; } }
-:root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform .3s var(--ease); }
+/* 纸张: ink and paper. An underline slides to what is picked; dialogs and menus drawn out from below, never
+   scaled. */
+:root[data-motion="paper"] { --ease: cubic-bezier(.2, .7, .3, 1); }
+:root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform calc(.3s * var(--pace)) var(--ease); }
 :root[data-bar-marker="underline"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: 0; bottom: calc(var(--safe-bottom) + 5px); width: calc(100% / var(--n)); height: 2px;
-  background: linear-gradient(var(--primary), var(--primary)) no-repeat center / 16px 2px; transform: translateX(calc(var(--i) * 100%)); transition: transform .3s var(--ease); }
-:root[data-controls="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter, .menu[data-state="open"]) { animation: paper-in .3s var(--ease); }
-:root[data-controls="paper"] :is(.dialog-scrim.leave .dialog, .desk .modal.leave, .desk .editor.leave, .menu[data-state="closed"]) { animation: paper-out .16s var(--ease-exit) forwards; }
+  background: linear-gradient(var(--primary), var(--primary)) no-repeat center / 16px 2px; transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.3s * var(--pace)) var(--ease); }
+:root[data-motion="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter, .menu[data-state="open"]) { animation: paper-in calc(.3s * var(--pace)) var(--ease); }
+:root[data-motion="paper"] :is(.dialog-scrim.leave .dialog, .desk .modal.leave, .desk .editor.leave, .menu[data-state="closed"]) { animation: paper-out calc(.16s * var(--pace)) var(--ease-exit) forwards; }
 @keyframes paper-in { from { transform: translateY(18px); opacity: 0; } }
 @keyframes paper-out { to { transform: translateY(10px); opacity: 0; } }
 
@@ -244,7 +238,6 @@
    dragged across inside its row (ui/lens.ts); what is pressed swells a little; dialogs and menus grow out of
    what was tapped. */
 :root[data-controls="glass"] {
-  --glide: cubic-bezier(.22, 1, .36, 1);
   /* How much what is pressed swells: a wide button less, not out over what it sits in. */
   --swell: 1.08;
   --swell-wide: 1.02;
@@ -259,10 +252,10 @@
   --lens-tint: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .02));
 }
 :root[data-controls="glass"] .seg, :root[data-bar-marker="lens"] .tabbar { touch-action: pan-y; }
-:root[data-controls="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform .4s var(--glide); }
+:root[data-controls="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform calc(.4s * var(--pace)) var(--glide); }
 :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
   border-radius: 28px; background: var(--lens-tint); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
-  transition: transform .4s var(--glide); pointer-events: none; }
+  transition: transform calc(.4s * var(--pace)) var(--glide); pointer-events: none; }
 @supports (color: color-mix(in srgb, red, red)) { :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); } }
 :root[data-bar-marker="lens"][data-floating] .tabbar::before { bottom: 4px; }
 :root[data-bar-marker="underline"][data-floating] .tabbar:not(.batch-bar)::before { bottom: 5px; }
@@ -273,19 +266,19 @@
 :root[data-controls="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .3s var(--glide); }
-:root[data-controls="glass"] .switch { transition: background .2s, scale .3s var(--glide); }
+:root[data-controls="glass"] .switch { transition: background calc(.2s * var(--pace)), scale .3s var(--glide); }
 
 :root[data-controls="glass"] :is(.icon-btn, .check, .switch):not(:disabled):active { scale: var(--swell); }
 :root[data-controls="glass"] :is(.filled-btn, .tonal-btn):not(:disabled):active { scale: var(--swell-wide); }
 /* A switch's knob stretches as it is held. */
-:root[data-controls="glass"] .switch span { transition: transform .3s var(--glide), width .3s var(--glide); }
+:root[data-controls="glass"] .switch span { transition: transform calc(.3s * var(--pace)) var(--glide), width calc(.3s * var(--pace)) var(--glide); }
 :root[data-controls="glass"] .switch:active span { width: 26px; }
 :root[data-controls="glass"] .switch:active span[data-state="checked"] { transform: translateX(12px); }
 /* Out of where the last tap was (`--tap-x`, `--tap-y`, theme.ts); the desktop's dialogs are a little above
    the middle. */
-:root[data-controls="glass"] .dialog-scrim.enter .dialog { animation: grow .35s var(--glide); }
-:root[data-controls="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow .35s var(--glide); }
-:root[data-controls="glass"] .menu[data-state="open"] { animation: lens-open .25s var(--glide); }
+:root[data-motion="glass"] .dialog-scrim.enter .dialog { animation: grow calc(.35s * var(--pace)) var(--glide); }
+:root[data-motion="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow calc(.35s * var(--pace)) var(--glide); }
+:root[data-motion="glass"] .menu[data-state="open"] { animation: lens-open calc(.25s * var(--pace)) var(--glide); }
 /* A page of the middle column, and a screen gone back to, come without fading: inside what fades, WebKit leaves
    the glass bars unblurred till it ends, what scrolls under them showing through. */
 :root[data-theme="glass"] .main > :not(.main-tools) { animation: none; }
@@ -293,6 +286,26 @@
 @keyframes glass-pop-in { from { transform: translateX(-28%); } }
 @keyframes grow { from { opacity: 0; transform: translate(calc(var(--tap-x, 50vw) - 50vw), calc(var(--tap-y, 50vh) - 50vh)) scale(.2); } }
 @keyframes lens-open { from { opacity: 0; transform: scale(.6); } }
+
+/* ---------- Ticking a task ---------- */
+/* What ticking it does (`data-done-effect`, theme.ts): the box bouncing (lists.css), dots bursting round it as it
+   does, nothing, or the tick written in a stroke and the title struck through. */
+:root:is([data-done-effect="none"], [data-done-effect="ink"]) .check.pop { animation: none; }
+:root[data-done-effect="burst"] .check.done.pop::after {
+  --dot: radial-gradient(circle, var(--primary) 0 2px, transparent 2.5px);
+  content: ""; position: absolute; inset: -9px; pointer-events: none;
+  background: var(--dot), var(--dot), var(--dot), var(--dot), var(--dot), var(--dot), var(--dot), var(--dot);
+  background-size: 6px 6px; background-repeat: no-repeat;
+  background-position: 50% 0, 85% 15%, 100% 50%, 85% 85%, 50% 100%, 15% 85%, 0 50%, 15% 15%;
+  animation: burst calc(.5s * var(--pace)) ease-out both; }
+@keyframes burst { from { scale: .5; } 50% { opacity: 1; } to { scale: 1.15; opacity: 0; } }
+:root[data-done-effect="ink"] .check.done.pop svg path { stroke-dasharray: 24; animation: ink calc(.3s * var(--pace)) ease-out both; }
+@keyframes ink { from { stroke-dashoffset: 24; } }
+:root[data-done-effect="ink"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px; animation: strike calc(.3s * var(--pace)) ease-out calc(.12s * var(--pace)) both; }
+/* Struck through at once where the system asks for less motion: the lengths are cut (base.css), this wait isn't. */
+@media (prefers-reduced-motion: reduce) { :root[data-done-effect="ink"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
+@keyframes strike { from { background-size: 0 1px; } }
 
 /* ---------- A plugin's theme's choices of the look (docs/design/plugins.md#主题变量和组件) ----------
    Over its base's, each only where it makes one (theme.ts), the variables theme.ts works out. */
@@ -419,6 +432,21 @@
   :root[data-shadow][data-edge="shadow"] .group { box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-x) var(--shadow-y) var(--shadow-blur) var(--shadow-ink); }
   :root[data-shadow][data-edge="shadow"][data-rows="cards"] { --row-lift: 0 min(var(--shadow-y), 3px) min(var(--shadow-blur), 3px) var(--shadow-ink); }
 }
+/* Today in the calendars, the month and the timeline: a disc (dates.css), a square, a line under it or a ring round
+   it. The day picked as it is. */
+:root[data-today="square"] :is(.cal-grid [aria-current="date"] .cal-num, .cal-titled.today .cal-num) { border-radius: 4px; }
+:root[data-today="square"] :is(.cal-days, .cal-months) [aria-current="date"] span { border-radius: 4px; }
+:root[data-today="square"] .cal-mini [aria-current="date"] { border-radius: 4px; }
+:root[data-today="outline"] :is(.cal-grid [aria-current="date"] .cal-num, .cal-titled.today .cal-num) { background: none; color: var(--primary); box-shadow: inset 0 0 0 1.5px var(--primary); }
+:root[data-today="underline"] :is(.cal-grid [aria-current="date"] .cal-num, .cal-titled.today .cal-num) { border-radius: 0; background: none; color: var(--primary); box-shadow: inset 0 -2px var(--primary); }
+/* In the date picker, a short line low in the day, clear of the lunar day under it however large the text, the ring
+   round it left to where the keyboard is; in the year's small months, under the day, in the gap below it: the day's
+   own colour is the primary colour on its busiest. */
+:root[data-today="underline"] :is(.cal-days, .cal-months) span { padding-block: 5px; }
+:root[data-today="underline"] :is(.cal-days, .cal-months) [aria-current="date"]:not([aria-pressed="true"]) span {
+  outline: none; background-image: linear-gradient(var(--primary), var(--primary)); background-repeat: no-repeat; background-position: 50% calc(100% - 3px); background-size: 14px 2px; }
+:root[data-today="underline"] .cal-mini [aria-current="date"]:not(:focus-visible) { box-shadow: 0 3px 0 -1px var(--primary); }
+:root[data-today="underline"] .tg-day[aria-current="date"] .cal-num { box-shadow: inset 0 -2px var(--primary); }
 
 /* ---------- The themes to choose from, in 外观 ---------- */
 .theme-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)); justify-content: space-between; gap: 10px; margin: 0 16px; }

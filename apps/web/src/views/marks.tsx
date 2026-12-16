@@ -4,9 +4,11 @@
 import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
 import type { TaskId } from "../api/types/TaskId";
 import type { Dated } from "../domain/board";
+import { pace } from "../theme";
 
 interface Marks {
-  pop: TaskId | null;
+  /** Ticked, for as long as what ticking does takes. */
+  pop: Set<TaskId>;
   /** Each with the deadline of a task after it that it was listed by in “接下来” (`Board.dueBy`):
    * once done it has none, and completing it may have fixed or ended those after it. */
   linger: ReadonlyMap<TaskId, Dated | undefined>;
@@ -22,7 +24,7 @@ interface Marking {
   flash(ids: TaskId[]): void;
 }
 
-const MarksContext = createContext<Marks>({ pop: null, linger: new Map(), leaving: new Set(), flash: new Set() });
+const MarksContext = createContext<Marks>({ pop: new Set(), linger: new Map(), leaving: new Set(), flash: new Set() });
 const MarkingContext = createContext<Marking>(null!);
 
 export const useMarks = () => useContext(MarksContext);
@@ -33,12 +35,13 @@ export const LINGER_MS = 900;
 /** As long as `.task.leaving` takes to fold (styles/lists.css). */
 const LEAVE_MS = 300;
 const FLASH_MS = 1700;
-const POP_MS = 400;
+/** As long as the longest of what ticking does takes (styles/themes.css), at NextTodo's own pace. */
+const POP_MS = 550;
 
 export function MarksProvider({ children }: { children: ReactNode }) {
-  const [marks, setMarks] = useState<Marks>({ pop: null, linger: new Map(), leaving: new Set(), flash: new Set() });
+  const [marks, setMarks] = useState<Marks>({ pop: new Set(), linger: new Map(), leaving: new Set(), flash: new Set() });
   const marking = useMemo<Marking>(() => {
-    const change = (key: "leaving" | "flash", ids: TaskId[], add: boolean) =>
+    const change = (key: "pop" | "leaving" | "flash", ids: TaskId[], add: boolean) =>
       setMarks((m) => {
         const set = new Set(m[key]);
         for (const id of ids) {
@@ -56,9 +59,12 @@ export function MarksProvider({ children }: { children: ReactNode }) {
       });
     /** The lingering tasks' timers. */
     const timers = new Map<TaskId, ReturnType<typeof setTimeout>[]>();
+    /** The ticked tasks' timers: one ticked again keeps its mark the longer, others theirs. */
+    const ticks = new Map<TaskId, ReturnType<typeof setTimeout>>();
     const pop = (id: TaskId) => {
-      setMarks((m) => ({ ...m, pop: id }));
-      setTimeout(() => setMarks((m) => (m.pop === id ? { ...m, pop: null } : m)), POP_MS);
+      clearTimeout(ticks.get(id));
+      change("pop", [id], true);
+      ticks.set(id, setTimeout(() => (ticks.delete(id), change("pop", [id], false)), POP_MS * pace()));
     };
     const flash = (ids: TaskId[]) => {
       if (!ids.length) return;

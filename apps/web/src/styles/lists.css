@@ -49,8 +49,11 @@
 .check.paused { border-color: var(--rail); color: var(--on-surface-variant); }
 .check.done { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .check.dropped { background: var(--outline); border-color: var(--outline); color: var(--surface); }
-.check.pop { animation: pop .35s var(--ease); }
+.check.pop { animation: pop calc(.35s * var(--pace)) var(--ease); }
+/* Ticked again while its reopening still pops, it pops anew: only another name restarts an animation. */
+.check.done.pop { animation-name: pop-done; }
 @keyframes pop { 40% { transform: scale(1.22); } }
+@keyframes pop-done { 40% { transform: scale(1.22); } }
 @media (hover: hover) { .check.ready:not(:disabled):hover { color: var(--primary); } }
 .check:disabled { cursor: default; }
 .check.lg { width: 30px; height: 30px; }
@@ -302,15 +305,15 @@
 
 /* segmented control */
 /* On or off: on in the primary color, the dot on the right. */
-.switch { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--outline-variant); transition: background .2s; }
+.switch { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; background: var(--outline-variant); transition: background calc(.2s * var(--pace)); }
 .switch[data-state="checked"] { background: var(--primary); }
-.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s var(--ease); }
+.switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform calc(.2s * var(--pace)) var(--ease); }
 .switch span[data-state="checked"] { transform: translateX(18px); }
 :where([data-keys]) .switch:focus-visible { box-shadow: 0 0 0 2px var(--group-bg), 0 0 0 4px var(--primary); outline: none; }
 label.row { cursor: pointer; }
 .seg { position: relative; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: 10px; background: var(--surface-container); }
 /* The thumb under the one picked, of `--n`, slides to it from the one before. */
-.seg::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n)); border-radius: 8px; background: var(--seg-on); box-shadow: var(--shadow-1); transform: translateX(calc(var(--i) * 100%)); transition: transform .25s var(--ease); }
+.seg::before { content: ""; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--n)); border-radius: 8px; background: var(--seg-on); box-shadow: var(--shadow-1); transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.25s * var(--pace)) var(--ease); }
 .seg button { position: relative; min-height: 30px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; transition: color .2s; }
 .seg button[data-state="checked"] { color: var(--on-surface); }
 .seg.sm button { min-height: 26px; font-size: 13px; }
@@ -396,8 +399,8 @@ label.row { cursor: pointer; }
 .qa-row-in .qa-btns { padding-top: 5px; min-width: 0; }
 /* AI organizing's text expanded: a page of its own on phones, a large window on computers */
 .editor { position: absolute; z-index: 31; inset: 0; display: flex; flex-direction: column; background: var(--surface-low); padding: var(--safe-top) 0 calc(12px + var(--safe-bottom)); }
-.editor.enter { animation: sheet-in .38s var(--ease); }
-.editor.leave { animation: sheet-out .26s var(--ease-exit) forwards; }
+.editor.enter { animation: sheet-in calc(.38s * var(--pace)) var(--ease); }
+.editor.leave { animation: sheet-out calc(.26s * var(--pace)) var(--ease-exit) forwards; }
 .editor > textarea { flex: 1; min-height: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 1.6; padding: 4px 16px 12px; }
 .editor .staged-list { padding-inline: 16px; }
 .editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }
@@ -472,10 +475,12 @@ label.row { cursor: pointer; }
 .react-flow__edge { cursor: pointer; transition: opacity .2s; }
 .react-flow.viewing .react-flow__edge { cursor: default; }
 /* Faded, but where a plugin's theme gives its colour, which was checked as it is. */
-.react-flow__edge-path { fill: none; stroke: var(--graph-edge); stroke-opacity: var(--graph-edge-opacity, .55); stroke-width: 1.6; }
-.react-flow__edge.hl .react-flow__edge-path { stroke: var(--primary); stroke-opacity: 1; stroke-width: 2.2; }
+.react-flow__edge-path { fill: none; stroke: var(--graph-edge); stroke-opacity: var(--graph-edge-opacity, .55); stroke-width: var(--edge-w, 1.6); }
+/* React Flow's wide line to click by, unseen: WebKit takes no clicks on it without a stroke of its own. */
+.react-flow__edge-interaction { stroke: transparent; }
+.react-flow__edge.hl .react-flow__edge-path { stroke: var(--primary); stroke-opacity: 1; stroke-width: calc(var(--edge-w, 1.6) + .6); }
 .react-flow__edge.dim { opacity: .2; }
-.node { border-radius: 14px; padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left;
+.node { border-radius: var(--node-r, 14px); padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left;
   background: var(--graph-waiting); border: 1px solid var(--outline-variant); color: var(--on-surface); transition: opacity .2s, box-shadow .2s; }
 .node.ready { background: var(--graph-ready); color: var(--on-primary-container); border-color: transparent; }
 .node.done, .node.dropped { background: var(--graph-done); border-color: transparent; color: var(--outline); }

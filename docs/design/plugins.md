@@ -246,7 +246,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 
 - 主题变量：一组公开的 CSS 变量，`--nt-` 开头。颜色：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色 `--nt-color-red` 这样的 14 个（接口 1.2 起，同文件夹图标的颜色，跟着深浅色），选中的底和字 `--nt-selection`、`--nt-on-selection`，提示条的底、字和按钮 `--nt-inverse-surface`、`--nt-on-inverse-surface`、`--nt-inverse-primary`，轨道 `--nt-rail`，关系图的节点和连线 `--nt-graph-ready`、`--nt-graph-waiting`、`--nt-graph-done`、`--nt-graph-edge`（这几组接口 1.3 起）；字体、字号、字重（`--nt-font-weight`，接口 1.3 起）、行高、间距。样子（接口 1.2 起；以前只有一律 16 的 `--nt-radius` 和 10 的 `--nt-radius-small`）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（通栏的是 0；面板里页面的根元素带着面板四周的留白（`padding`，`100vw` 含左右两边；面板跟着内容长高，`100vh` 这类跟着页面高度的写法会让它越长越高），卡片同留白对齐是 0，通栏的是负的留白，贴到面板两边），卡片里分隔线的起点 `--nt-separator-inset`（从文字下面开始的是 16，贯穿的是 0），输入框和卡片里小块的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的字体、粗细和字距 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值，不磨砂时是 `none`）。值都随当前的主题（自带的和插件的）、明暗、主题色和[系统字号](../ui.md#字体和字号)变，变了 iframe 里跟着变。
 - 样子的值不另记一份，从主体自己的元素量出来：主体的页面里藏着一组样品（一组卡片和它的小标题、小字，按钮，输入框，分段选择，开关，勾选框，大标题，图标），由当前的主题照常画，量它们的计算样式。主题怎么改、插件的主题怎么选，插件拿到的都是主体此刻画出来的样子。主体内部的变量和类名怎么改名、怎么重组都行，只改样品和这一处对应。
-- 主题名（接口 1.2 起）：iframe 的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件和动效是哪一套，插件的主题可以借别的，见下面 `style` 的 `controls`）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, dark}`。组件和变量做不到的才按它写样式，不按主题名写死。
+- 主题名（接口 1.2 起）：iframe 的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件是哪一套，插件的主题可以借别的，见下面 `style` 的 `controls`）、`data-nt-motion`（弹窗和菜单的动效是哪一套，接口 1.3 起，见 `style` 的 `motion`）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, motion, dark}`。组件和变量做不到的才按它写样式，不按主题名写死。
 - 页面不涂底色：iframe 是透明的，主体的底色、玻璃和插件主题的背景透进来；要一块底的用 `<nt-card>` 或 `--nt-group`。主体的卡片是磨砂的时候（基于玻璃，透出的不是桌面，系统没要求降低透明度），铺满一块地方、自己滚动的页面（插件的页面和文件夹视图）里，NextTodo 在页面最底下画上主体此刻的背景（量主体窗口画出来的，图片连同图片本身传进来），按 iframe 在窗口里的位置对齐，窗口大小和 iframe 的位置变了跟着挪（手机上页面滑进滑出时按停下的位置）；用户自己选的照片不传给插件，这时同下面不画；`<nt-card>` 和不在卡片里的 `<nt-row>` 同主体的卡片一样磨砂，插件自己的卡片写 `-webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop)`（Safari 18 以前要前缀）。跟着内容长高、随主体一起滚动的（面板、设置页、菜单）不画，卡片半透明、不模糊：主体一滚动就要跟着挪，iframe 里跟不上，会错位。
 - 组件：一组卡片 `<nt-card>`（接口 1.2 起）、`<nt-button>`、`<nt-row>`、`<nt-segmented>`、`<nt-switch>`、`<nt-badge>`、`<nt-icon>`、`<nt-empty>`，同文件夹图标的 `<nt-glyph>`，还有和列表里一样的事项行 `<nt-task>`，和事项描述一样显示 Markdown 的 `<nt-markdown>`，和主体一样的下拉框 `<nt-select>`、数字 `<nt-stepper>`、时间 `<nt-time>` 和滚轮 `<nt-wheel>`（这两个接口 1.2 起）。都按当前的主题画，同主体同一套主题里的同类东西：圆角、边和投影、勾选框和开关的形状、分段选择选中的样子，跟着主题和插件主题的样子变，按下、悬停、切换时的动效（按钮和行按下的颜色、玻璃的回弹、分段选择滑过去的标记、开关的滑块）也同主体；组件用的值也从样品量出来，只给组件，不公开。公开的只有名字和属性，里面怎么画是主体的事，插件改不了它们内部的样式。普通的 `button`、`input`、`textarea` 也是主体当前主题的样子；普通的 `select` 只有框是，点开是系统的列表。
 - `<nt-card label="…">`（接口 1.2 起）同主体的一组：上面一行小标题（`label`，可以不写），一张卡片，插槽 `note` 是卡片下面的小字。卡片的圆角、边、投影和离页边的距离同主体当前的卡片，简洁主题和通栏的贴着两边；里面放 `<nt-row>`，行之间的分隔线同主体，贯穿或从文字下面开始，只画在前面还有 `<nt-row>` 的行上。几个挨着的 `<nt-row>` 不放进卡片时，照旧画成一张卡片，离页边的距离由插件定。
@@ -313,12 +313,12 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   | `buttons` | `filled`、`tonal`、`outlined` | 主要的按钮（确认框的确定、添加） |
   | `inputs` | `filled`、`outlined`、`underlined` | 输入框、下拉框和搜索框 |
   | `shadow` | `{x, y, blur, opacity}`：`x` −8–8、`y` 0–16、`blur` 0–32，`opacity` 0–40（百分比） | 卡片的投影，要同时把 `edge` 设为 `shadow`；`blur` 为 0 是像素风那样的硬投影，颜色用 `text`；事项一项一张小卡片时，每张下面一道同样浓淡、软硬的小投影，不超过 3 |
-  | `today` | `circle`、`square`、`underline`、`outline` | 日历、月历和时间轴里今天的日期 |
-  | `graph` | `{radius, edges, width}`：节点圆角 0–20；连线 `curved` 曲线、`straight` 直线或 `elbow` 折线；线宽 1–3 | 关系图 |
+  | `today` | `circle`、`square`、`underline`、`outline` | 日历、月历和时间轴里今天的日期；没给的是圆，时间轴里本来没有圆，只有 `underline` 多一条线 |
+  | `graph` | `{radius, edges, width}`：节点圆角 0–20；连线 `curved` 曲线、`straight` 直线或 `elbow` 折线；线宽 1–3 | 关系图；没给的同现在：圆角 14、曲线、线宽 1.6 |
   | `badges` | `tonal`、`outlined` | 事项上的小标签和状态 |
   | `text` | `{weight, leading}`：正文字重 400 或 500；行距 `standard` 或 `relaxed` | 正文；字号照旧跟着系统 |
-  | `motion` | `{look, speed}`：动效借 `default`、`plain`、`paper`、`glass` 哪一套；快慢 50–150（百分比） | 弹窗、菜单、选中标记、开关这些的动效；没给的跟着 `controls` |
-  | `done` | `none`、`pop` 弹一下、`burst` 迸开一圈小点、`ink` 一笔画出来 | 勾上时的效果 |
+  | `motion` | `{look, speed}`：动效借 `default`、`plain`、`paper`、`glass` 哪一套；快慢 50–150（百分比） | `look` 管弹窗、对话框、底部面板和菜单的出入和缓动，没给的跟着 `controls`；选中标记和开关照 `controls` 的样子动；`speed` 管这些和勾上的效果的快慢 |
+  | `done` | `none`、`pop` 弹一下、`burst` 迸开一圈小点、`ink` 一笔画出来 | 勾上时的效果，`burst` 同时也弹一下；没给的跟着 `controls`：默认和玻璃弹一下，简洁没有，纸张一笔画出来；勾上是实心点的勾选框，`ink` 只划掉标题 |
 
   素材，都是包里的文件：
 

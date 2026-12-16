@@ -443,6 +443,16 @@
         "file"
       ]
     },
+    "DoneEffect": {
+      "description": "What ticking a task does: nothing, the box bouncing, dots bursting round it, or its tick drawn in one stroke.",
+      "type": "string",
+      "enum": [
+        "none",
+        "pop",
+        "burst",
+        "ink"
+      ]
+    },
     "DoneLook": {
       "description": "A task done or given up: its title struck through, faded, or both.",
       "type": "string",
@@ -467,6 +477,49 @@
         "normal",
         "italic"
       ]
+    },
+    "GraphEdges": {
+      "type": "string",
+      "enum": [
+        "curved",
+        "straight",
+        "elbow"
+      ]
+    },
+    "GraphStyle": {
+      "description": "The dependency graph: its tasks' corners up to 20, its lines curved, straight or at right angles, 1 to 3 wide.",
+      "type": "object",
+      "properties": {
+        "edges": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphEdges"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "radius": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "width": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "Icons": {
       "description": "How heavy the icons' lines are.",
@@ -537,6 +590,32 @@
         "task",
         "folder"
       ]
+    },
+    "MotionStyle": {
+      "description": "How things move: as which of NextTodo's own themes moves them, and how fast, 50 to 150 percent.",
+      "type": "object",
+      "properties": {
+        "look": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Theme"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "speed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "PackagePath": {
       "type": "string",
@@ -1044,10 +1123,32 @@
             }
           ]
         },
+        "done": {
+          "description": "What ticking a task does, over that of `controls`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DoneEffect"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "edge": {
           "anyOf": [
             {
               "$ref": "#/$defs/Edge"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "graph": {
+          "description": "The dependency graph.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphStyle"
             },
             {
               "type": "null"
@@ -1069,6 +1170,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Inputs"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "motion": {
+          "description": "How dialogs, menus, markers and switches move, over those of `controls`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotionStyle"
             },
             {
               "type": "null"
@@ -1148,6 +1260,17 @@
               "type": "null"
             }
           ]
+        },
+        "today": {
+          "description": "Today in the calendars, the month and the timeline.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Today"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false
@@ -1176,6 +1299,16 @@
         }
       },
       "additionalProperties": false
+    },
+    "Today": {
+      "description": "Today: a disc, a square, a line under it or a ring round it.",
+      "type": "string",
+      "enum": [
+        "circle",
+        "square",
+        "underline",
+        "outline"
+      ]
     }
   }
 }

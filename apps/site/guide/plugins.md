@@ -429,7 +429,7 @@ nt.actions.handle("books", async () =>
 - 同 NextTodo 一样，拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，给它写 `user-select: text`。
 - 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-low`、`--nt-surface-container`、`--nt-surface-high`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），选中的底和字 `--nt-selection`、`--nt-on-selection`，提示条的底、字和按钮 `--nt-inverse-surface`、`--nt-on-inverse-surface`、`--nt-inverse-primary`，轨道 `--nt-rail`，关系图的节点和连线 `--nt-graph-ready`、`--nt-graph-waiting`、`--nt-graph-done`、`--nt-graph-edge`（1.3 起），还有 `--nt-font`、`--nt-font-size`、`--nt-font-weight`（接口 1.3 起）、`--nt-line-height`、`--nt-space`；形状同当前的主题（1.2 起）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（面板里页面的根元素带着面板四周的留白，别改它的 `padding`；`100vw` 含左右的留白，铺满内容用 `100%`；面板跟着内容长高，别用 `100vh` 这类跟着页面高度的写法，不然越长越高），卡片里分隔线的起点 `--nt-separator-inset`，输入框的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值）。换主题、深浅色和字号时，页面跟着变。
 - 页面不涂底色：NextTodo 的底色、玻璃和主题的背景会透进来；要一块底的用 `<nt-card>` 或 `--nt-group`。玻璃主题下，插件的页面和文件夹视图里由 NextTodo 在页面底下画上同一块背景，`<nt-card>` 同 NextTodo 的卡片一样磨砂，自己画的卡片写 `-webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop)`（Safari 18 以前要前缀）；面板、设置页和菜单里，还有背景是用户自己选的照片时，卡片半透明、不模糊。
-- 组件和变量做不到的，才按主题写样式（1.2 起）：页面的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件是哪一套，插件的主题可以借别的）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, dark}`。
+- 组件和变量做不到的，才按主题写样式（1.2 起）：页面的根元素带 `data-nt-theme`（`default`、`plain`、`paper`、`glass`，用着插件的主题时是它的 `base`）、`data-nt-controls`（控件是哪一套，插件的主题可以借别的）、`data-nt-motion`（弹窗和菜单的动效是哪一套，1.3 起）和 `data-nt-scheme`（`light`、`dark`），`nt.context.theme` 同样是 `{base, controls, motion, dark}`。
 
 ## 主题
 
@@ -506,6 +506,10 @@ nt.actions.handle("books", async () =>
 | `buttons` | 主要的按钮（确定、添加）：`filled` 主色填满、`tonal` 浅底色、`outlined` 一圈细线 |
 | `inputs` | 输入框、下拉框和搜索框：`filled` 浅底色、`outlined` 一圈细线、`underlined` 下面一条线 |
 | `shadow` | 卡片的投影 `{x, y, blur, opacity}`，要同时把 `edge` 设为 `shadow`：`x` −8–8、`y` 0–16、`blur` 0–32（0 是像素风那样的硬投影）、`opacity` 0–40（百分比），颜色同 `text`；事项一项一张小卡片时，每张下面一道同样浓淡、软硬的小投影，不超过 3 |
+| `today` | 日历、月历和时间轴里今天的日期：`circle` 圆（默认）、`square` 方块、`underline` 下面一条线、`outline` 一圈细线；时间轴里本来没有圆，只有 `underline` 多一条线 |
+| `graph` | 关系图 `{radius, edges, width}`：节点圆角 0–20；连线 `curved` 曲线（默认）、`straight` 直线或 `elbow` 折线；线宽 1–3 |
+| `motion` | 动效 `{look, speed}`：`look` 是弹窗、对话框、底部面板和菜单借 `default`、`plain`、`paper`、`glass` 哪一套的出入方式和缓动，没给的跟着 `controls`，选中标记和开关照旧按 `controls` 的样子动；`speed` 是这些、选中标记、开关和勾上的效果的快慢，50–150（百分比，150 最快）；系统打开了“减少动态效果”时照旧不播放 |
+| `done` | 勾上时的效果：`none` 没有、`pop` 弹一下、`burst` 弹一下并迸开一圈小点、`ink` 勾一笔画出来，标题被一笔划掉；没给的跟着 `controls`；勾选框勾上是实心点（`checkbox.mark` 为 `dot`）时，`ink` 只划掉标题 |
 
 `fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色。
 

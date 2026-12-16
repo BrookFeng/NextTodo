@@ -30,7 +30,11 @@
         "buttons": "tonal",
         "inputs": "underlined",
         "edge": "shadow",
-        "shadow": { "x": 2, "y": 2, "blur": 0, "opacity": 30 }
+        "shadow": { "x": 2, "y": 2, "blur": 0, "opacity": 30 },
+        "today": "square",
+        "graph": { "radius": 6, "edges": "elbow", "width": 2 },
+        "motion": { "look": "paper", "speed": 120 },
+        "done": "burst"
       } }
   ],
   "agent": {

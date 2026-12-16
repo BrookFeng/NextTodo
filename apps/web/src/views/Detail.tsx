@@ -166,7 +166,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         )}
       </div>
       <div className="d-head" data-drag>
-        <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={viewing ? undefined : () => actions.toggle(t)} />
+        <Check status={status} color={color(t)} large pop={pop.has(t.id)} onToggle={viewing ? undefined : () => actions.toggle(t)} />
         <div className="d-title-wrap">
           {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
           <div className="d-status">

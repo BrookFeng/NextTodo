@@ -1966,6 +1966,16 @@
         "file"
       ]
     },
+    "DoneEffect": {
+      "description": "What ticking a task does: nothing, the box bouncing, dots bursting round it, or its tick drawn in one stroke.",
+      "type": "string",
+      "enum": [
+        "none",
+        "pop",
+        "burst",
+        "ink"
+      ]
+    },
     "DoneLook": {
       "description": "A task done or given up: its title struck through, faded, or both.",
       "type": "string",
@@ -2182,6 +2192,36 @@
         "normal",
         "italic"
       ]
+    },
+    "GraphEdges": {
+      "type": "string",
+      "enum": [
+        "curved",
+        "straight",
+        "elbow"
+      ]
+    },
+    "GraphStyle": {
+      "description": "The dependency graph: its tasks' corners up to 20, its lines curved, straight or at right angles, 1 to 3 wide.",
+      "type": "object",
+      "properties": {
+        "edges": {
+          "$ref": "#/$defs/GraphEdges"
+        },
+        "radius": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "Icons": {
       "description": "How heavy the icons' lines are.",
@@ -2442,6 +2482,22 @@
         "task",
         "folder"
       ]
+    },
+    "MotionStyle": {
+      "description": "How things move: as which of NextTodo's own themes moves them, and how fast, 50 to 150 percent.",
+      "type": "object",
+      "properties": {
+        "look": {
+          "$ref": "#/$defs/Theme"
+        },
+        "speed": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
     },
     "MutationId": {
       "type": "string",
@@ -3249,8 +3305,16 @@
           "description": "Whose checkboxes, switches, markers of what is picked and motion, of NextTodo's own themes.",
           "$ref": "#/$defs/Theme"
         },
+        "done": {
+          "description": "What ticking a task does, over that of `controls`.",
+          "$ref": "#/$defs/DoneEffect"
+        },
         "edge": {
           "$ref": "#/$defs/Edge"
+        },
+        "graph": {
+          "description": "The dependency graph.",
+          "$ref": "#/$defs/GraphStyle"
         },
         "icons": {
           "$ref": "#/$defs/Icons"
@@ -3258,6 +3322,10 @@
         "inputs": {
           "description": "The fields.",
           "$ref": "#/$defs/Inputs"
+        },
+        "motion": {
+          "description": "How dialogs, menus, markers and switches move, over those of `controls`.",
+          "$ref": "#/$defs/MotionStyle"
         },
         "panels": {
           "description": "The sidebar and the details on a computer.",
@@ -3283,6 +3351,10 @@
         },
         "title": {
           "$ref": "#/$defs/TitleStyle"
+        },
+        "today": {
+          "description": "Today in the calendars, the month and the timeline.",
+          "$ref": "#/$defs/Today"
         }
       },
       "additionalProperties": false
@@ -3341,6 +3413,16 @@
         }
       },
       "additionalProperties": false
+    },
+    "Today": {
+      "description": "Today: a disc, a square, a line under it or a ring round it.",
+      "type": "string",
+      "enum": [
+        "circle",
+        "square",
+        "underline",
+        "outline"
+      ]
     },
     "WeekStart": {
       "description": "The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is\nin repeats and dates written out, which start on Monday everywhere.",

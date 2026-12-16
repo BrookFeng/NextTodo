@@ -55,9 +55,9 @@ export interface Context {
   /** The user signed in. */
   user: string;
   language: "zh" | "en";
-  /** The theme NextTodo is in, the base of a plugin's; whose controls (and how they move), which a plugin's theme
-   * can take from another. */
-  theme: { base: Theme; controls: Theme; dark: boolean };
+  /** The theme NextTodo is in, the base of a plugin's; whose controls, and as whose dialogs and menus move (since
+   * 1.3), which a plugin's theme can take from another. */
+  theme: { base: Theme; controls: Theme; motion: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
   /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2, `location` since 1.3.

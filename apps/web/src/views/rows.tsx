@@ -280,7 +280,7 @@ export function TaskRow({
             <Check
               status={status}
               color={color(t)}
-              pop={marks.pop === t.id}
+              pop={marks.pop.has(t.id)}
               left={railX === undefined ? undefined : railX - 12}
               onToggle={viewing ? undefined : () => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
             />

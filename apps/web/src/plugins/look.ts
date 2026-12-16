@@ -6,7 +6,7 @@ import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utiliti
 import type { Status } from "../domain/board";
 import { hexOfArgb, roles } from "../domain/color";
 import { FOLDER_COLORS, folderColors } from "../domain/folder-color";
-import { controls, folderPalette, isDark, pluginLook, theme, themePicture } from "../theme";
+import { controls, folderPalette, isDark, motion, pluginLook, theme, themePicture } from "../theme";
 import type { Place } from "./api";
 import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
@@ -181,7 +181,7 @@ export function look(place: Place, panel?: Element): Look {
     room = `${own.getPropertyValue("--panel-y").trim()} ${x}`;
     variables["--nt-card-margin"] = parseFloat(variables["--nt-card-margin"]) ? "0px" : `-${x}`;
   }
-  return { dark, theme: theme(), controls: controls(), variables, parts: parts.join("\n"), plain: plain.join("\n"), room };
+  return { dark, theme: theme(), controls: controls(), motion: motion(), variables, parts: parts.join("\n"), plain: plain.join("\n"), room };
 }
 
 /** What of the window's background a frame can paint under its page, and the pictures in it by their address: none

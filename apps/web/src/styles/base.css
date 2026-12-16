@@ -39,6 +39,11 @@
   --ease-exit: cubic-bezier(.3, 0, .8, .15);
   /* Moving within the page: off gently, then settling. */
   --ease-move: cubic-bezier(.2, 0, 0, 1);
+  /* Slowing to a stop, never past it: the glass's. */
+  --glide: cubic-bezier(.22, 1, .36, 1);
+  /* How much longer than NextTodo's own the motion of dialogs, menus, markers and switches takes: a plugin's
+     theme's (theme.ts). */
+  --pace: 1;
   color-scheme: light;
 }
 :root[data-scheme="dark"] {

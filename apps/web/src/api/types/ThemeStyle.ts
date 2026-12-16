@@ -4,9 +4,12 @@ import type { BarStyle } from "./BarStyle.js";
 import type { Buttons } from "./Buttons.js";
 import type { Cards } from "./Cards.js";
 import type { CheckboxStyle } from "./CheckboxStyle.js";
+import type { DoneEffect } from "./DoneEffect.js";
 import type { Edge } from "./Edge.js";
+import type { GraphStyle } from "./GraphStyle.js";
 import type { Icons } from "./Icons.js";
 import type { Inputs } from "./Inputs.js";
+import type { MotionStyle } from "./MotionStyle.js";
 import type { Panels } from "./Panels.js";
 import type { Radius } from "./Radius.js";
 import type { RowsStyle } from "./RowsStyle.js";
@@ -15,6 +18,7 @@ import type { Shadow } from "./Shadow.js";
 import type { TextStyle } from "./TextStyle.js";
 import type { Theme } from "./Theme.js";
 import type { TitleStyle } from "./TitleStyle.js";
+import type { Today } from "./Today.js";
 
 /**
  * A theme's choices of the look, each the base's where not given.
@@ -59,4 +63,20 @@ inputs?: Inputs,
 /**
  * The cards' shadow, with `edge` a shadow.
  */
-shadow?: Shadow, };
+shadow?: Shadow, 
+/**
+ * Today in the calendars, the month and the timeline.
+ */
+today?: Today, 
+/**
+ * The dependency graph.
+ */
+graph?: GraphStyle, 
+/**
+ * How dialogs, menus, markers and switches move, over those of `controls`.
+ */
+motion?: MotionStyle, 
+/**
+ * What ticking a task does, over that of `controls`.
+ */
+done?: DoneEffect, };
