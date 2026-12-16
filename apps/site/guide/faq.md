@@ -100,9 +100,14 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 只记待办够用。免费版限制了请求次数和每月的流量，几台设备一起用也在限额以内；附件和图片最占流量。
 
-### 能用百度网盘、OneDrive 吗？ {#other-drives}
+### 能用百度网盘、OneDrive、Google Drive、Dropbox 吗？ {#other-drives}
 
-不能。网盘要支持 WebDAV 或 S3 才能用来同步，比如坚果云（WebDAV）、七牛云这类对象存储（S3），或者 NAS 上开的 WebDAV。填法见[借网盘同步](./local#drive)。
+不能直接用。网盘要支持 WebDAV 或 S3 才能用来同步，比如坚果云（WebDAV）、七牛云这类对象存储（S3），或者 NAS 上开的 WebDAV；国外的有 AWS S3、Cloudflare R2 这类对象存储（S3）。开启时会先检查能不能用，填法见[借网盘同步](./local#drive)。
+
+数据想放在这几个网盘里的：
+
+- 只要一份备份：在“设置 → 本机模式”里点“备份”，把文件存进网盘在电脑上的同步文件夹。连服务器的，点设置最上面的账号，再点“导出备份”；管理员还可以让服务器每天把快照传到 WebDAV 或 S3 网盘，见[备份](./server#backup)。
+- 要几台设备同步：[OpenList](https://github.com/OpenListTeam/OpenList) 能把这些网盘挂成 WebDAV，再填它的地址，但要有一台一直开着的电脑或 NAS 运行它。
 
 
 ### NAS 的 WebDAV 经内网穿透或反向代理，提示“网盘拒绝了请求（HTTP 415）” {#webdav-proxy}

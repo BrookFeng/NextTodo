@@ -100,9 +100,14 @@ Yes. Changes reach other devices within tens of seconds, and the app syncs once 
 
 For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic.
 
-### Can I use Baidu Netdisk or OneDrive? {#other-drives}
+### Can I use Baidu Netdisk, OneDrive, Google Drive or Dropbox? {#other-drives}
 
-No. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS. See [Sync through a cloud drive](./local#drive) for what to fill in.
+Not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there is object storage like AWS S3 and Cloudflare R2 (S3). Turning sync on checks first whether the drive works; see [Sync through a cloud drive](./local#drive) for what to fill in.
+
+If you want your data in one of those drives:
+
+- Just a backup: in "Settings → Local mode", tap "Backup" and save the file in the drive's synced folder on your computer. With a server, tap your account at the top of Settings, then "Export backup"; an admin can also have the server upload its daily snapshot to a WebDAV or S3 drive, see [Backup](./server#backup).
+- Sync between devices: [OpenList](https://github.com/OpenListTeam/OpenList) can serve these drives over WebDAV for you to fill in, but it needs a computer or NAS that stays on to run it.
 
 
 ### WebDAV on a NAS behind a tunnel or reverse proxy says "The drive refused the request (HTTP 415)" {#webdav-proxy}
