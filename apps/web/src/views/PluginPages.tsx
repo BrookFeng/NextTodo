@@ -3,7 +3,6 @@
 // (PluginGrid.tsx). Which are shown, in what order and which was opened last are kept on this device
 // (docs/ui/settings.md#页面).
 
-import { Puzzle, Settings } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
@@ -12,7 +11,7 @@ import { type PluginPageOf, usePluginPages, useRunning } from "../plugins/here";
 import { type Levels, PluginBlock, usePackageImage } from "../plugins/host";
 import { Modal, Tip } from "../ui/feedback";
 import { tr } from "../i18n";
-import { Icon } from "../ui/icons";
+import { Icon, Puzzle, Settings } from "../ui/icons";
 import { Switch } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
 import { keep, useKept } from "../kept";

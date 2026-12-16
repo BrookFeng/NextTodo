@@ -1,6 +1,6 @@
 // 改期: tasks due on another day, picked from a few or on a month (docs/ui.md#事项菜单).
 
-import { CalendarDays, CalendarRange, type LucideIcon, Sunrise } from "lucide-react";
+import { CalendarRange, type LucideIcon, Sunrise } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Due } from "../api/types/Due";
 import type { Op } from "../api/types/Op";
@@ -12,7 +12,7 @@ import { weekday } from "../domain/when";
 import { dueDefaults } from "../remind-settings";
 import { useWeekStart } from "../session";
 import { Modal } from "../ui/feedback";
-import { Today } from "../ui/icons";
+import { CalendarDays, Today } from "../ui/icons";
 import type { MenuItem } from "../ui/menu";
 import { Calendar } from "./due";
 import { tr } from "../i18n";

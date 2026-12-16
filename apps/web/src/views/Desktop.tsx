@@ -1,7 +1,7 @@
 // The desktop layout: folders on the left, which can be folded away, the list in the middle, and the
 // open task's details on the right.
 
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, PanelLeft, RefreshCw } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
@@ -14,7 +14,7 @@ import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow, useThreeColumns } from "../ui/hooks";
 import { AddedBody } from "./added";
-import { Icon } from "../ui/icons";
+import { Back, CalendarDays, CircleCheck, Done, Icon, Search } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchButton, BatchTools, batchTitle, useBatch } from "./batch";
 import { useColumns } from "./columns";
@@ -349,7 +349,7 @@ function SettingsMain({ at, onSignOut }: { at: SettingsAt; onSignOut(): void }) 
       crumbs={
         up && (
           <Link className="crumb-back" to={up[0]}>
-            <Icon of={ChevronLeft} size={16} />
+            <Icon of={Back} size={16} />
             {up[1]}
           </Link>
         )
@@ -484,7 +484,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
           </button>
           <button className={`sb-item${at === "done" ? " on" : ""}`} onClick={() => go("/done")}>
             <span className="tw" />
-            <Icon of={History} size={18} />
+            <Icon of={Done} size={18} />
             <span>{tr("已完成")}</span>
           </button>
           {calendar && (

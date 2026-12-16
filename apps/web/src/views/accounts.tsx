@@ -1,6 +1,6 @@
 // Switching between the accounts kept in the app (docs/design/accounts.md).
 
-import { Check, LogOut, Pencil, Plus } from "lucide-react";
+import { Check, LogOut, Pencil } from "lucide-react";
 import { useState } from "react";
 import { type Account, latestAccount, renameAccount, useAccounts } from "../accounts";
 import { connectTo, phoneApp } from "../api/http";
@@ -10,7 +10,7 @@ import * as local from "../local";
 import { NextTodo } from "../native";
 import { Session } from "../session";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, Plus } from "../ui/icons";
 import { type MenuItem, MenuButton } from "../ui/menu";
 
 /** What a kept account is called on this device, and the line under the name. */

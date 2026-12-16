@@ -1,7 +1,6 @@
 // Tags as the views show them (docs/design/tags.md#显示), each in the colour the user chose for it, and
 // which tags the user has.
 
-import { Plus, Search } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginMark } from "../api/types/PluginMark";
@@ -19,7 +18,7 @@ import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { tr } from "../i18n";
 

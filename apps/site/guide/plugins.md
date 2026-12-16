@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## 主题
 
-`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图，`folders` 和 `style` 里标了的几项是 1.3 起的。
+`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图，`folders`、`sounds`、`icons`、`empty`、`header` 和 `style` 里标了的几项是 1.3 起的。
 
 只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
 
@@ -516,6 +516,44 @@ nt.actions.handle("books", async () =>
 文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1；给了主色的，查的是给的这几个，`on-primary` 在 `primary` 上、`on-primary-container` 在 `primary-container` 上也要至少 4.5:1，`primary`、`error`、`warn` 在 `primary-container` 上至少 3:1（月历里那些日子上的圆点）；月历里完成最多的日子（`primary-container` 上透出 24% 的 `primary`，深色 14%）上也要这样，`text` 至少 4.5:1，`text-variant` 和 `on-primary-container`（那几天的节日、节气）至少 3:1。`selection` 同另外三层底色一样查（选中的行上照常写着标题、小字和日期），`outline`（做完的事项）在它上面也要至少 3:1，`on-selection` 至少 4.5:1；`on-inverse-surface` 和 `inverse-primary` 在 `inverse-surface` 上至少 4.5:1；`chart-1` 到 `chart-5` 在五层底色上至少 3:1；关系图里 `on-primary-container`（没给主色的是主题色生成的）在 `graph-ready` 上、`text` 在 `graph-waiting` 上至少 4.5:1，`error`、`warn` 在这两种节点上、`outline` 在 `graph-done` 上、`graph-edge` 在 `surface` 上至少 3:1。渐变的四个颜色同 `surface` 一样算；基于玻璃又给了颜色、没给背景的，`text`、`text-variant` 在主题色生成的渐变上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
 主题还可以带一个完成音效（接口 1.2 起）：`sound` 写包里的 MP3 或 WAV 文件，最大 200 KB，只播前 3 秒。用户用着这个主题时，设置“完成音效”里多一项“主题音效”，选了才响。只给音效、不给颜色和字体的主题也行，`light`、`dark` 写 `{}`。
+
+接口 1.3 起，音效可以写成 `sounds: {done, unlock, clear}`，规格同 `sound`：`done` 就是 `sound`，两个只能给一个；`unlock` 在勾上后解锁了自己的事项时响（同提示条里的“解锁”），`clear` 在“接下来”列出的事项全部做完时响，代替用户选的完成音效。这两种要用户在“完成音效”下面打开“主题的其他音效”才响，默认关。
+
+接口 1.3 起，主题还可以带图标和装饰图：
+
+- `icons`：`{"add": "icons/add.svg"}` 这样，按下表的名字换掉 NextTodo 的图标，没换的照旧。同插件页面的图标，只取 SVG 的形状，用文字的颜色画，线宽照你画的（`style.icons` 只管没换的）。文件夹自己的图标不换。
+- `empty`：“接下来”没有可做的事项、文件夹或“已完成”里没有事项、搜索没有结果时，那句话上面的图，最大 160×160。
+- `header`：手机上各页大标题上面的一条图，宽同页面，高不超过 120，跟着页面滚走；大标题固定在顶上的（时间轴、带标题的月历）和铺满的页面（关系图、插件的页面）没有，电脑的宽窗口没有大标题，也不显示。
+
+`empty`、`header` 各是 `{light, dark}`，规格同背景图。图标的名字和用在哪里：
+
+| 名字 | 用在 |
+|---|---|
+| `next` | “接下来”：底部栏、左栏 |
+| `calendar` | 日历：底部栏、左栏，选日期 |
+| `folder` | 文件夹：底部栏，选文件夹 |
+| `done` | “已完成”：左栏，“接下来”右上角 |
+| `plugins` | 插件 |
+| `search` | 搜索 |
+| `settings` | 插件的设置 |
+| `add` | 添加 |
+| `more` | 更多 |
+| `filter` | 筛选 |
+| `list` | 列表视图、日程 |
+| `graph` | 关系图视图 |
+| `back` | 返回上一页 |
+| `close` | 关闭、移除 |
+| `delete` | 删除 |
+| `undo` | 撤销 |
+| `reminder` | 提醒 |
+| `repeat` | 重复 |
+| `due` | 截止时间 |
+| `start` | 开始时间 |
+| `tag` | 标签 |
+| `attachment` | 附件 |
+| `people` | 负责人、共享 |
+
+名字以后只加不改。
 
 ## 各端的差别
 

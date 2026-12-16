@@ -1,7 +1,7 @@
 // The top of a task's details and of the new task page (docs/ui.md#详情): the folder it is in, and what is
 // set for it as chips, each opening where it is set, a last one adding what is not.
 
-import { ArrowUpRight, Bell, CalendarCheck, CirclePlay, Clock, type LucideIcon, Plus, Repeat, Tag as TagIcon, Users } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
@@ -13,7 +13,7 @@ import { dueAfterLabel, formatDue, formatEnded, remindersLabel, startBeforeLabel
 import { reminderLabels, snoozed } from "../domain/reminders";
 import { daysBefore, repeatText, usual } from "../domain/repeat";
 import { Tip } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Bell, CirclePlay, Clock, Icon, Plus, Repeat, Tag as TagIcon, Users } from "../ui/icons";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { FolderGlyph } from "./folder-look";
 import { Reminders } from "./remind";

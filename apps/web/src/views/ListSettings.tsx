@@ -9,7 +9,7 @@ import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
-import { DONE_SOUND, type DoneSound, isDoneSound, play, useThemeSound } from "../ui/sounds";
+import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
@@ -27,7 +27,8 @@ export function Lists() {
   const keepDone = prefs.keep_done ?? 0;
   const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
   const [sound] = useKept(DONE_SOUND);
-  const themeSound = useThemeSound();
+  const [others, keepOthers] = useKept(THEME_SOUNDS);
+  const themeSounds = useThemeSounds();
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   const ai = useBuiltIn("ai");
@@ -51,7 +52,7 @@ export function Lists() {
           items={[
             ["off", tr("关")],
             // Chosen, it stays while the theme has none, playing none, for it to be changed.
-            themeSound || sound === "theme" ? ["theme", tr("主题音效")] : null,
+            themeSounds.done || sound === "theme" ? ["theme", tr("主题音效")] : null,
             ["ding", tr("叮")],
             ["crisp", tr("清脆")],
             ["drop", tr("水滴")],
@@ -65,6 +66,9 @@ export function Lists() {
             if (s !== "off") play(s);
           }}
         />
+        {isDoneSound(sound) && (themeSounds.unlock || themeSounds.clear) && (
+          <Switch label={tr("主题的其他音效")} sub={tr("解锁事项或完成“接下来”的全部事项时，改为播放主题的音效")} on={others === "on"} onChange={(on) => keepOthers(on ? "on" : "off")} />
+        )}
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />

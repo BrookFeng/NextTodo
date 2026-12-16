@@ -41,7 +41,69 @@ pub struct PluginTheme {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub folders: Option<BTreeMap<ColorPreset, String>>,
+    /// What ticking a task, what it unlocks and the next list emptied sound like, in the package, as `sound`, which
+    /// `done` is in place of. Since 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sounds: Option<ThemeSounds>,
+    /// The pictures over what is said where a list has nothing in it, light and dark, as `images`. Since 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub empty: Option<ThemeImages>,
+    /// The pictures above the pages' titles, light and dark, as `images`. Since 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub header: Option<ThemeImages>,
+    /// NextTodo's icons by their public names, each an SVG in the package, drawn in the text's colour. Since 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icons: Option<BTreeMap<IconName, PackagePath>>,
 }
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ThemeSounds {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub done: Option<PackagePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unlock: Option<PackagePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub clear: Option<PackagePath>,
+}
+
+text_enum!(
+    /// The icons a theme can draw its own of, by what they are in NextTodo (docs/design/plugins.md#主题变量和组件):
+    /// only added to, never renamed.
+    IconName {
+        Next = "next",
+        Calendar = "calendar",
+        Folder = "folder",
+        Done = "done",
+        Plugins = "plugins",
+        Search = "search",
+        Settings = "settings",
+        Add = "add",
+        More = "more",
+        Filter = "filter",
+        List = "list",
+        Graph = "graph",
+        Back = "back",
+        Close = "close",
+        Delete = "delete",
+        Undo = "undo",
+        Reminder = "reminder",
+        Repeat = "repeat",
+        Due = "due",
+        Start = "start",
+        Tag = "tag",
+        Attachment = "attachment",
+        People = "people",
+    }
+);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -537,17 +599,36 @@ impl PluginTheme {
     /// Whether it uses what came in API 1.3.
     pub(super) fn since_1_3(&self) -> bool {
         self.folders.is_some()
+            || self.sounds.is_some()
+            || self.empty.is_some()
+            || self.header.is_some()
+            || self.icons.is_some()
             || self.style.as_ref().is_some_and(ThemeStyle::since_1_3)
             || self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
     }
 
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
-        self.images.iter().flat_map(|i| [&i.light, &i.dark]).chain(self.fonts.iter().flatten().map(|f| &f.file)).chain(&self.sound)
+        [&self.images, &self.empty, &self.header]
+            .into_iter()
+            .flatten()
+            .flat_map(|i| [&i.light, &i.dark])
+            .chain(self.fonts.iter().flatten().map(|f| &f.file))
+            .chain(self.sound_files())
+            .chain(self.icons.iter().flat_map(BTreeMap::values))
+    }
+
+    /// The sounds it gives, ticking's first.
+    pub fn sound_files(&self) -> impl Iterator<Item = &PackagePath> {
+        let given = self.sounds.as_ref();
+        self.sound.iter().chain(given.into_iter().flat_map(|s| [&s.done, &s.unlock, &s.clear]).flatten())
     }
 
     pub(super) fn check(&self) -> Result<(), String> {
         let theme = self.id.as_str();
+        if self.sound.is_some() && self.sounds.as_ref().is_some_and(|s| s.done.is_some()) {
+            return Err(tr!("主题 {{theme}} 的 sound 和 sounds.done 只能给一个", theme = theme));
+        }
         if !self.light.keys().eq(self.dark.keys()) {
             return Err(tr!("主题 {{theme}} 的浅色和深色须设置相同的变量", theme = theme));
         }
@@ -800,6 +881,8 @@ fn luminance(rgb: [u8; 3]) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use serde_json::{Value, json};
 
     use super::*;
@@ -946,6 +1029,27 @@ mod tests {
         assert!(since(json!({ "today": "underline" })));
         assert!(since(json!({ "graph": { "radius": 20, "edges": "elbow", "width": 3 } })));
         assert!(since(json!({ "motion": { "look": "paper", "speed": 50 }, "done": "burst" })));
+    }
+
+    #[test]
+    fn takes_icons_pictures_and_sounds_since_1_3_each_file_once() {
+        let mut t = forest();
+        t["sound"] = json!("tick.mp3");
+        t["sounds"] = json!({ "unlock": "up.mp3", "clear": "tick.mp3" });
+        t["empty"] = json!({ "light": "e.png", "dark": "e.png" });
+        t["header"] = json!({ "light": "h.webp", "dark": "h-dark.webp" });
+        t["icons"] = json!({ "add": "plus.svg", "back": "back.svg" });
+        assert_eq!(checked(t.clone()), Ok(()));
+        let theme = serde_json::from_value::<PluginTheme>(t.clone()).unwrap();
+        assert!(theme.since_1_3());
+        let sounds: Vec<_> = theme.sound_files().map(PackagePath::as_str).collect();
+        assert_eq!(sounds, ["tick.mp3", "up.mp3", "tick.mp3"]);
+        let files: BTreeSet<_> = theme.files().map(PackagePath::as_str).collect();
+        assert_eq!(files, BTreeSet::from(["back.svg", "e.png", "h-dark.webp", "h.webp", "plus.svg", "tick.mp3", "up.mp3"]));
+        t["sounds"]["done"] = json!("done.mp3");
+        assert_eq!(checked(t.clone()), Err("主题 forest 的 sound 和 sounds.done 只能给一个".into()));
+        t["icons"] = json!({ "home": "home.svg" });
+        assert!(serde_json::from_value::<PluginTheme>(t).is_err());
     }
 
     #[test]

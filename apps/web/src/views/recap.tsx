@@ -1,6 +1,6 @@
 // The recap view of “已完成” (docs/ui/recap.md): what was done over some days, and what of them is overdue.
 
-import { ChevronLeft, ChevronRight, Copy, List, ScrollText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, ScrollText } from "lucide-react";
 import { useState } from "react";
 import type { Task } from "../api/types/Task";
 import { type Board, nowOf } from "../domain/board";
@@ -13,7 +13,7 @@ import { useBuiltIn, useView, useWeekStart } from "../session";
 import { copyText } from "../ui/clipboard";
 import { Seg } from "../ui/controls";
 import { Tip, useFeedback } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, List } from "../ui/icons";
 import { useTaskActions } from "./actions";
 import { FilterButton } from "./filter";
 import { DatePicker } from "./pickers";

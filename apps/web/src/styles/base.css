@@ -83,6 +83,8 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: i
 [data-action] { cursor: pointer; }
 .scrim, .modal-scrim, .dialog-scrim { cursor: default; }
 svg { display: block; flex: none; }
+/* A plugin's theme's own icon, its shape in the text's colour (ui/icons.tsx). */
+.theme-icon { background: currentColor; mask: var(--icon) center / contain no-repeat; }
 /* Rings only once a key was pressed (ui/focus.ts), here and wherever else focus shows. */
 :focus-visible { outline: none; }
 :where([data-keys]) :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }

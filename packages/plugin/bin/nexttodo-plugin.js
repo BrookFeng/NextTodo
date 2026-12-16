@@ -68,14 +68,21 @@ function pages(m) {
   ];
 }
 
-/** The other files plugin.json `m` names: its icons, its screenshots, and its themes' pictures, fonts and sounds.
+/** The other files plugin.json `m` names: its icons, its screenshots, and its themes' pictures, fonts, sounds and
+ * icons.
  * @param {Manifest} m */
 function named(m) {
   return [
     m.icon,
     ...(m.screenshots ?? []),
     ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.icon),
-    ...(m.themes ?? []).flatMap((t) => [...(t.images ? [t.images.light, t.images.dark] : []), ...(t.fonts ?? []).map((f) => f.file), ...(t.sound ? [t.sound] : [])]),
+    ...(m.themes ?? []).flatMap((t) => [
+      ...[t.images, t.empty, t.header].flatMap((i) => (i ? [i.light, i.dark] : [])),
+      ...(t.fonts ?? []).map((f) => f.file),
+      ...(t.sound ? [t.sound] : []),
+      ...Object.values(t.sounds ?? {}),
+      ...Object.values(t.icons ?? {}),
+    ]),
   ];
 }
 

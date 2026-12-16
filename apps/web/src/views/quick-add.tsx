@@ -1,7 +1,7 @@
 // The quick-add bar: adds tasks to a folder or hands content to AI organizing, with attachments if
 // any. In the calendar, new tasks are due on the day picked, at its time if it has one.
 
-import { ArrowUp, ChevronDown, ChevronUp, Clock, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -31,7 +31,7 @@ import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Clock, Folder as FolderIcon, Icon, Paperclip } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { addedTo, pickAddTo, useAddTo } from "./add-to";

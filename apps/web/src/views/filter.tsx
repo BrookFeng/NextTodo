@@ -2,7 +2,7 @@
 // docs/design/tags.md#筛选, docs/design/plugins.md#运行): the button in their title rows, its panel, and the
 // filters kept to switch to.
 
-import { ChevronRight, ListFilter, Pencil, Plus, Search } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import type { Filter } from "../api/types/Filter";
 import type { FolderId } from "../api/types/FolderId";
@@ -20,7 +20,7 @@ import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
-import { Icon } from "../ui/icons";
+import { Icon, ListFilter, Plus, Search } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { BadgeTag } from "./badges";
 import { FolderCheckRows, folderGroups } from "./pickers";

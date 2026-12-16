@@ -1,6 +1,6 @@
 // The privacy lock's screen, and its page of the settings (docs/ui/lock.md).
 
-import { ChevronRight, Globe, Monitor, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, Globe, Monitor, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api, app, phoneApp } from "../api/http";
 import type { Device } from "../api/types/Device";
@@ -31,7 +31,7 @@ import {
 import { Copyable, Password, Select, Switch } from "../ui/controls";
 import { focusAtOnce } from "../ui/focus";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { edits, underName, useEditDevice } from "./device-edit";
 import { tr } from "../i18n";

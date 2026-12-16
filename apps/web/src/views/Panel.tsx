@@ -1,6 +1,6 @@
 // The menu bar panel and the desktop widgets share their contents (docs/desktop.md).
 
-import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, Pin, Plus, RefreshCw, X } from "lucide-react";
+import { AppWindow, CalendarClock, CalendarRange, Check, ChevronDown, Pin, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -12,7 +12,7 @@ import type { PrivacyLock } from "../lock";
 import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { CalendarDays, CircleCheck, Icon, List, Plus, X } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useTapOpens } from "../ui/menu";
 import { back } from "../ui/back";

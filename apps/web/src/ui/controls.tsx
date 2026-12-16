@@ -1,4 +1,4 @@
-import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause, Plus, X } from "lucide-react";
+import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
 import { type ComponentProps, type ReactNode, useContext, useState } from "react";
 import type { Status } from "../domain/board";
@@ -6,7 +6,7 @@ import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
-import { Icon } from "./icons";
+import { Dropped, Icon, Increment } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
@@ -42,7 +42,7 @@ export function Check({
         onToggle?.();
       }}
     >
-      {status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? X : CheckIcon} size={large ? 18 : 15} width={2.6} />}
+      {status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? Dropped : CheckIcon} size={large ? 18 : 15} width={2.6} />}
     </button>
   );
 }
@@ -343,7 +343,7 @@ export function Stepper({ label, value, min, max, step = 1, onChange }: { label:
       />
       <Tip label={tr("增加")}>
         <button disabled={value + step > max} onClick={() => onChange(value + step)}>
-          <Icon of={Plus} size={16} />
+          <Icon of={Increment} size={16} />
         </button>
       </Tip>
     </span>

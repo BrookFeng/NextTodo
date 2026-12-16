@@ -1,6 +1,6 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronRight, ChevronsDownUp, FolderPlus, Folders, List, Workflow } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
@@ -19,7 +19,7 @@ import { Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, List, Workflow } from "../ui/icons";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
@@ -38,6 +38,7 @@ import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
+import { EmptyArt } from "../ui/theme-art";
 
 const GROUPS: [DueGroup, string, string][] = [
   ["overdue", tr("已逾期"), "overdue"],
@@ -128,10 +129,14 @@ export function NextBody({ now }: { now: Date }) {
         </section>
       )}
       {!groups.length && !jobs.length && !narrows(filter) && (
-        <p className="empty">{none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>
+        <p className="empty">
+          <EmptyArt />
+          {none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}
+        </p>
       )}
       {!groups.length && narrows(filter) && (
         <div className="empty">
+          <EmptyArt />
           <p>{none ?? (filter.tags.length || filter.badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [], badges: undefined })}>
             {tr("查看全部")}
@@ -334,7 +339,12 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
           </div>
         </>
       ) : (
-        subs.length === 0 && <p className="empty">{board.editable(folder) ? tr("暂无事项。可在下方输入，或让 agent 拆分计划。") : tr("暂无事项")}</p>
+        subs.length === 0 && (
+          <p className="empty">
+            <EmptyArt />
+            {board.editable(folder) ? tr("暂无事项。可在下方输入，或让 agent 拆分计划。") : tr("暂无事项")}
+          </p>
+        )
       )}
     </>
   );
@@ -476,7 +486,13 @@ export function DoneBody({ now }: { now: Date }) {
     const day = upperFirst(formatDay(t.done_at!, now));
     days.set(day, [...(days.get(day) ?? []), t]);
   }
-  if (!days.size) return <p className="empty">{tr("暂无已完成的事项。")}</p>;
+  if (!days.size)
+    return (
+      <p className="empty">
+        <EmptyArt />
+        {tr("暂无已完成的事项。")}
+      </p>
+    );
   return [...days].map(([day, tasks]) => (
     <section key={day}>
       <h2 className="group-title">{day}</h2>
@@ -498,7 +514,13 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const hits = board
     .sort(board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree") && finds(q, t, board.attachments(t.id))))
     .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
-  if (!hits.length) return <p className="empty">{tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}</p>;
+  if (!hits.length)
+    return (
+      <p className="empty">
+        <EmptyArt />
+        {tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}
+      </p>
+    );
   return (
     <>
       <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>

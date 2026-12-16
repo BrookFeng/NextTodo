@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## Themes
 
-Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours, `folders` and the entries of `style` so marked 1.3 or later.
+Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours, `folders`, `sounds`, `icons`, `empty`, `header` and the entries of `style` so marked 1.3 or later.
 
 A plugin with only themes needs no pages. Here is a whole one, ready to install, with warm colours in light and dark. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package), run `npm run build`, install it from the file, then pick it in Settings → Appearance:
 
@@ -515,7 +515,45 @@ Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in th
 
 A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1; where a theme gives the primary colours, those it gives are checked, and `on-primary` on `primary` and `on-primary-container` on `primary-container` need 4.5:1 too, and `primary`, `error` and `warn` 3:1 on `primary-container` (the dots on those days in the month view), as well as on the month's busiest days (`primary-container` with 24% of `primary` showing through, 14% in dark), where `text` needs 4.5:1, and `text-variant` and `on-primary-container` (festivals and solar terms on those days) 3:1. `selection` is checked as the other three surfaces are (selected rows still show titles, small text and dates), with 3:1 for `outline` (what is done) on it too and 4.5:1 for `on-selection`; `on-inverse-surface` and `inverse-primary` need 4.5:1 on `inverse-surface`; `chart-1` to `chart-5` need 3:1 on the five surfaces; in the graph, `on-primary-container` (the accent's, where the theme gives no primary colours) on `graph-ready` and `text` on `graph-waiting` need 4.5:1, and `error` and `warn` on both of those nodes, `outline` on `graph-done` and `graph-edge` on `surface` 3:1. The gradient's four colours count as `surface` does; over glass, with colours and no background, `text` and `text-variant` need 4.5:1 on the gradient made from the accent too. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
 
-A theme can also bring a completion sound (API 1.2 and later): `sound` names an MP3 or WAV file in the package, 200 KB at most, of which the first 3 seconds play. While the user has the theme on, the Completion sound setting gets a Theme sound choice, which plays it once picked. A theme of a sound alone, without colours or a font, is fine too, with `{}` for `light` and `dark`.
+A theme can also bring a completion sound (API 1.2 and later): `sound` names an MP3 or WAV file in the package, 200 KB at most, of which the first 3 seconds play. While the user has the theme on, the "Sound when done" setting gets a "Theme sound" choice, which plays it once picked. A theme of a sound alone, without colours or a font, is fine too, with `{}` for `light` and `dark`.
+
+From API 1.3, the sounds can be written `sounds: {done, unlock, clear}`, each as `sound` is: `done` is `sound`, and a theme gives one of the two; `unlock` plays when ticking a task unlocks tasks of the user's (as the snackbar then says), `clear` when everything Next lists is done, in place of the sound the user picked. Those two play only once the user turns on "Theme's other sounds" under "Sound when done", off by default.
+
+From API 1.3, a theme can also bring icons and decorative pictures:
+
+- `icons`: such as `{"add": "icons/add.svg"}`, replacing NextTodo's icons by the names below; those not given stay. As a plugin page's icon, only the SVG's shape is taken, drawn in the text's colour, in the line width you drew (`style.icons` only changes those not replaced). Folders' own icons stay.
+- `empty`: the picture over what is said when Next has nothing to do, a folder or Done has no tasks, or a search found nothing, 160×160 at most.
+- `header`: a strip above each page's large title on phones, as wide as the page and 120 high at most, scrolling away with it; not on pages whose title stays at the top (the timeline, the month with titles) or that fill the screen (the graph, plugins' pages), nor in computers' wide windows, which have no large titles.
+
+`empty` and `header` are each `{light, dark}`, as background pictures are. The icons' names, and where they are used:
+
+| Name | Used for |
+|---|---|
+| `next` | Next: tab bar, sidebar |
+| `calendar` | Calendar: tab bar, sidebar; picking a date |
+| `folder` | Folders: tab bar; picking a folder |
+| `done` | Done: sidebar, top right of Next |
+| `plugins` | Plugins |
+| `search` | Search |
+| `settings` | A plugin's settings |
+| `add` | Adding |
+| `more` | More |
+| `filter` | Filtering |
+| `list` | List view, Agenda |
+| `graph` | Graph view |
+| `back` | Back to the page above |
+| `close` | Closing, removing |
+| `delete` | Deleting |
+| `undo` | Undoing |
+| `reminder` | Reminders |
+| `repeat` | Repeating |
+| `due` | Due times |
+| `start` | Start times |
+| `tag` | Tags |
+| `attachment` | Attachments |
+| `people` | Assignees, sharing |
+
+Names are only ever added, never renamed.
 
 ## Platforms
 

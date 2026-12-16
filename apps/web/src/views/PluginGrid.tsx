@@ -1,7 +1,6 @@
 // On a phone, the tab bar's item for the plugins' pages, and the grid of them it opens to go to another, as a phone's
 // home screen has (docs/ui/plugins.md#插件网格).
 
-import { Puzzle } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -9,7 +8,7 @@ import type { PluginPageOf } from "../plugins/here";
 import { tr } from "../i18n";
 import { useBack } from "../ui/back";
 import { RootContext } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Icon, Puzzle } from "../ui/icons";
 import { lensDragged } from "../ui/lens";
 import { SLOP, edgeStep, hearDrags, moved } from "./drag";
 import { pluginPageUrl, settingsUrl } from "./nav";

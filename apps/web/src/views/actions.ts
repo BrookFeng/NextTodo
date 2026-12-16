@@ -27,6 +27,7 @@ import { dayLabel, pastUntil, rescheduled, sameDue } from "./reschedule";
 import { lost } from "./share";
 import { tr } from "../i18n";
 import { playDone } from "../ui/sounds";
+import { listedIn, nextFilter } from "../next-filter";
 
 /** “解锁“写周报””, “解锁 3 项”, or nothing. */
 const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁 {{count}} 项", { count: unlocked.length, context: "snack" }) : "");
@@ -67,7 +68,9 @@ export function useTaskActions(): RowActions & {
       // Paused elsewhere meanwhile, it can only end (docs/design/repeat.md#暂停).
       if (!endRepeat && board().task(t.id)?.paused) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
     }
-    const readyBefore = new Set(board().next().map((x) => x.id));
+    const before = board().next();
+    const readyBefore = new Set(before.map((x) => x.id));
+    const listedBefore = before.some(listedIn(board(), nextFilter(board())));
     const by = board().dueBy().get(t.id);
     // Ending the repeat keeps the rest of the due date.
     let ended: Due | null = null;
@@ -95,11 +98,10 @@ export function useTaskActions(): RowActions & {
       snack({ text: tr("已重新打开“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
+    const after = board().next();
+    const unlocked = after.filter((x) => !readyBefore.has(x.id));
     // Done meanwhile elsewhere, or that time of it, it changed nothing.
-    if (r.effects.length) playDone();
-    const unlocked = board()
-      .next()
-      .filter((x) => !readyBefore.has(x.id));
+    if (r.effects.length) playDone({ clear: listedBefore && !after.some(listedIn(board(), nextFilter(board()))), unlock: unlocked.length > 0 });
     // Done the last time, a repeating task is done for good (docs/design/repeat.md#重复).
     const last = repeating && board().task(t.id)?.done_at !== null;
     if (repeating && !last) {

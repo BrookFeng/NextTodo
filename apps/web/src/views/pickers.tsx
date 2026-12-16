@@ -1,6 +1,6 @@
 // Panels for choosing: a folder or several, a task to link.
 
-import { Check, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
@@ -10,7 +10,7 @@ import { checkTitle } from "../domain/text";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
 import { Calendar } from "./due";
@@ -251,7 +251,7 @@ export function TaskPicker({
             <button className="row" onClick={() => go(board.parent(at), "back")}>
               <div className="row-inner">
                 <span className="chev">
-                  <Icon of={ChevronLeft} size={18} />
+                  <Icon of={Back} size={18} />
                 </span>
                 <span className="folder-main">{tr("上一级")}</span>
               </div>

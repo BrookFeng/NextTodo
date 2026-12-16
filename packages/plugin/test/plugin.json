@@ -35,7 +35,11 @@
         "graph": { "radius": 6, "edges": "elbow", "width": 2 },
         "motion": { "look": "paper", "speed": 120 },
         "done": "burst"
-      } }
+      },
+      "icons": { "add": "icon.svg", "back": "icon.svg" },
+      "empty": { "light": "paper.png", "dark": "paper.png" },
+      "header": { "light": "paper.png", "dark": "paper.png" },
+      "sounds": { "done": "done.wav", "unlock": "done.wav", "clear": "done.wav" } }
   ],
   "agent": {
     "about": { "zh": "测试动作", "en": "Tries actions" },

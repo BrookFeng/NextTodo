@@ -1,7 +1,6 @@
 // The phone layout: one page at a time with a tab bar, details in a bottom sheet.
 
-import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, Search } from "lucide-react";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
@@ -10,8 +9,9 @@ import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Back as BackIcon, CalendarDays, CircleCheck, Done, Folder as FolderIcon, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
+import { HeaderArt } from "../ui/theme-art";
 import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { NextTodo } from "../native";
@@ -191,6 +191,25 @@ function Screen(p: {
 }) {
   const { title, nav, anim = "", fill, pinned, choosing, children, after } = p;
   const [scrolled, setScrolled] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const art = useRef<HTMLImageElement | null>(null);
+  // The large title is under the bar 36 down, past the theme's picture over it: one whose height changes as it
+  // loads or the scheme turns moves it, scrolling or not.
+  const measure = useCallback(() => setScrolled((scroller.current?.scrollTop ?? 0) > 36 + (art.current?.offsetHeight ?? 0)), []);
+  const watchArt = useCallback(
+    (img: HTMLImageElement | null) => {
+      art.current = img;
+      if (!img) return;
+      const sized = new ResizeObserver(measure);
+      sized.observe(img);
+      return () => {
+        sized.disconnect();
+        art.current = null;
+        measure();
+      };
+    },
+    [measure],
+  );
   return (
     <section className={`screen${nav ? "" : " top"}${scrolled && !pinned ? " scrolled" : ""}${pinned ? " pinned" : ""}${choosing ? " choosing" : ""}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
@@ -204,7 +223,8 @@ function Screen(p: {
           </>
         )}
       </header>
-      <div className={`scroll${fill ? " fill" : ""}`} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 36)}>
+      <div ref={scroller} className={`scroll${fill ? " fill" : ""}`} onScroll={measure}>
+        {!fill && !pinned && <HeaderArt ref={watchArt} />}
         {children}
       </div>
       {after}
@@ -224,7 +244,7 @@ function Back({ to, label }: { to: string; label: string }) {
 function BackButton({ label, onClick }: { label: string; onClick(): void }) {
   return (
     <button className="back-btn" onClick={onClick}>
-      <Icon of={ChevronLeft} size={22} />
+      <Icon of={BackIcon} size={22} />
       <span>{label}</span>
     </button>
   );
@@ -251,7 +271,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
           <NextBatchButton />
           <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
-              <Icon of={History} />
+              <Icon of={Done} />
             </button>
           </Tip>
         </span>}

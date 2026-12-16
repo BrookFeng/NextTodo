@@ -3,7 +3,7 @@
 // time, the others behind them, as on Android's card. The page has no copy of the data: what is on the card
 // comes from the app, and what is done with each goes back to it, a task done by the main window's page.
 
-import { AlarmClock, ArrowLeft, X } from "lucide-react";
+import { AlarmClock, ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeviceReminder } from "../api/types/DeviceReminder";
 import { type OnCard, type Reminder, isNotice, ready, reminderCard, starts } from "../desktop";
@@ -12,7 +12,7 @@ import { tr } from "../i18n";
 import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
-import { Icon } from "../ui/icons";
+import { Icon, X } from "../ui/icons";
 import { LINGER_MS } from "./marks";
 
 /** Which it is, for what is on the card to tell them apart: which of a task's reminders, or which plugin's

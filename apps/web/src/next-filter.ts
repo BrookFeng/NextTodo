@@ -209,10 +209,15 @@ export function shownHere(user: string, part: Shown) {
 /** Kept only when not as by default. */
 export const setShown = (user: string, part: Shown, on: boolean) => keep(key(part, "calendar", user, null), on === SHOWN[part] ? null : on ? "on" : "off");
 
-/** The ready tasks `filter` lets through to “接下来”: none from within a folder hidden from it, unless
+/** Whether `filter` lets ready task `t` through to “接下来”: not from within a folder hidden from it, unless
  * picked there. */
-export const readyIn = (board: Board, { folders, tags, badges }: NextFilter): Task[] =>
-  board.next().filter((t) => folders.some((f) => board.inNext(t, f)) && tagged(tags, t) && badged(board, badges, t));
+export const listedIn =
+  (board: Board, { folders, tags, badges }: NextFilter) =>
+  (t: Task) =>
+    folders.some((f) => board.inNext(t, f)) && tagged(tags, t) && badged(board, badges, t);
+
+/** The ready tasks `filter` lets through to “接下来”. */
+export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter(listedIn(board, filter));
 
 /** A filter saved, or a way's (views/Channels.tsx), as one to go by, its folders deleted or no longer
  * shared left out. */

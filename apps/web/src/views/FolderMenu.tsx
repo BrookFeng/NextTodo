@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { ArrowDownUp, CirclePlay, Clock, Copy, Ellipsis, EyeOff, FileText, Folder as FolderIcon, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Paperclip, Pencil, Plus, Puzzle, Trash2, Users, WandSparkles } from "lucide-react";
+import { ArrowDownUp, Copy, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -21,7 +21,7 @@ import { checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { CirclePlay, Clock, Ellipsis, Folder as FolderIcon, Icon, Paperclip, Plus, Puzzle, Trash2, Users } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
 import { isSendKey, useEnterSends } from "../ui/keys";
 import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";

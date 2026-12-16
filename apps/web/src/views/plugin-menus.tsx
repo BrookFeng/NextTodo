@@ -1,7 +1,7 @@
 // What plugins add to the menus of tasks and folders (docs/ui/plugins.md#菜单项): after NextTodo's own, set off
 // by a line, an item each, opening a dialog the plugin fills.
 
-import { Puzzle } from "lucide-react";
+import { Puzzle } from "../ui/icons";
 import { type ReactNode, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";

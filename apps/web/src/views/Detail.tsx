@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, Plus, User, X } from "lucide-react";
+import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -21,7 +21,7 @@ import { useBuiltIn, useCommit, useSession, useUndo, useView } from "../session"
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, Plus, X } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";

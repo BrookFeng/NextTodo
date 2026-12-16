@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { Bell, CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Search, Star, Timer, Wrench, X } from "lucide-react";
+import { CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Star, Timer, Wrench } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -40,7 +40,7 @@ import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Bell, Icon, Search, X } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
 import { language, tr } from "../i18n";

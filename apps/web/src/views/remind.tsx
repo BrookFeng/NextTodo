@@ -2,7 +2,7 @@
 // what they go by, and the dialog adding one not on it; and the rows choosing a reminder, which the
 // settings of default reminders use too.
 
-import { Bell } from "lucide-react";
+import { Bell } from "../ui/icons";
 import { type ReactNode, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";

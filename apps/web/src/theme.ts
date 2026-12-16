@@ -493,7 +493,7 @@ export const useGlass = () => useSyncExternalStore(onThemeChange, glass);
 export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLook);
 export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folderPalette);
 
-/** How close the task rows are, as the plugin's theme has them. */
 /** How the graph's lines go: a plugin's theme's, curved if it says nothing. */
 export const useGraphLines = (): GraphEdges => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.graph?.edges ?? "curved");
+/** How close the task rows are, as the plugin's theme has them. */
 export const useDensity = (): Density => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.rows?.density ?? "standard");

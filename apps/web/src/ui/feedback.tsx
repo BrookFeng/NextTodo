@@ -2,12 +2,11 @@
 // so that the phone and desktop styles apply to them.
 
 import { Dialog, Tooltip } from "radix-ui";
-import { X } from "lucide-react";
 import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
 import type { Checked } from "../domain/text";
 import { useBack } from "./back";
-import { Icon } from "./icons";
+import { Icon, X } from "./icons";
 import { ringed } from "./focus";
 import { composing } from "./keys";
 import { useLeave } from "./leave";

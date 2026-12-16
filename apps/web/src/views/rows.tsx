@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, CirclePlay, Clock, Copy, Ellipsis, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Paperclip, Pause, Play, Repeat, RotateCcw, SkipForward, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -21,7 +21,7 @@ import { useBuiltIn, useCommit, useCountdown, useUndo, useView } from "../sessio
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
-import { Icon, Inbound, Outbound } from "../ui/icons";
+import { CirclePlay, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
 import { useKept } from "../kept";

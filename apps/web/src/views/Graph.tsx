@@ -19,7 +19,7 @@ import {
   useReactFlow,
 } from "@xyflow/react";
 import "./graph.css";
-import { Check as CheckIcon, CirclePlay, Clock, Folder as FolderIcon, Link } from "lucide-react";
+import { Check as CheckIcon, Link } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
@@ -29,7 +29,7 @@ import { type Edge, lineage, scene } from "../domain/graph";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
-import { Icon, Inbound } from "../ui/icons";
+import { CirclePlay, Clock, Folder as FolderIcon, Icon, Inbound } from "../ui/icons";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";

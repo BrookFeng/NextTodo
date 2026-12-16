@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 
-use nexttodo_core::model::{API_VERSION, ApiVersion, Asks, Language, Localized, MAX_FILE_SIZE, Manifest, PackagePath, Permission};
+use nexttodo_core::model::{
+    API_VERSION, ApiVersion, Asks, Language, Localized, MAX_FILE_SIZE, Manifest, PackagePath, Permission, PluginTheme,
+};
 use nexttodo_core::tr;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -215,7 +217,8 @@ const THEME_FILE_SIZE: usize = 4 * 1024 * 1024;
 fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
-    let icons: BTreeSet<_> = std::iter::once(&m.icon).chain(m.pages.iter().chain(&m.views).map(|p| &p.icon)).collect();
+    let themes = m.themes.iter().flat_map(|t| t.icons.iter().flat_map(BTreeMap::values));
+    let icons: BTreeSet<_> = std::iter::once(&m.icon).chain(m.pages.iter().chain(&m.views).map(|p| &p.icon)).chain(themes).collect();
     let svg = |b: &[u8]| {
         let text = String::from_utf8_lossy(b);
         let mut rest = text.trim_start_matches('\u{feff}').trim_start();
@@ -239,11 +242,11 @@ fn media(u: &Unpacked) -> Vec<String> {
     let audio = |b: &[u8]| {
         b.starts_with(b"ID3") || matches!(b, [0xFF, s, ..] if s & 0xE0 == 0xE0) || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"))
     };
-    for p in m.themes.iter().filter_map(|t| t.sound.as_ref()) {
+    for p in m.themes.iter().flat_map(PluginTheme::sound_files).collect::<BTreeSet<_>>() {
         if !audio(bytes(p)) {
-            said.push(tr!("完成音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
+            said.push(tr!("音效 {{file}} 应为 MP3 或 WAV 文件", file = p.as_str()));
         } else if bytes(p).len() > SOUND_SIZE {
-            said.push(tr!("完成音效 {{file}} 不应超过 200 KB", file = p.as_str()));
+            said.push(tr!("音效 {{file}} 不应超过 200 KB", file = p.as_str()));
         }
     }
     let webp = |b: &[u8]| b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP");
@@ -252,6 +255,14 @@ fn media(u: &Unpacked) -> Vec<String> {
             said.push(tr!("背景图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));
         } else if bytes(p).len() > THEME_FILE_SIZE {
             said.push(tr!("背景图 {{file}} 不应超过 4 MB", file = p.as_str()));
+        }
+    }
+    let decorations = m.themes.iter().flat_map(|t| [&t.empty, &t.header].into_iter().flatten().flat_map(|i| [&i.light, &i.dark]));
+    for p in decorations.collect::<BTreeSet<_>>() {
+        if !picture(bytes(p)) && !webp(bytes(p)) {
+            said.push(tr!("装饰图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));
+        } else if bytes(p).len() > THEME_FILE_SIZE {
+            said.push(tr!("装饰图 {{file}} 不应超过 4 MB", file = p.as_str()));
         }
     }
     for p in m.themes.iter().flat_map(|t| t.fonts.iter().flatten().map(|f| &f.file)).collect::<BTreeSet<_>>() {

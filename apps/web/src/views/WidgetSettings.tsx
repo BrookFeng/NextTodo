@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { ChevronRight, MousePointer2Off, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronRight, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
@@ -20,7 +20,7 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useThrough } from "../widget";
 import { setZoom, useZoom } from "../zoom";

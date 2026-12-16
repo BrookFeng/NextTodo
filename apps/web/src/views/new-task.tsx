@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { Bell, CirclePlay, Clock, FileText, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
+import { FileText, GitMerge, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -19,7 +19,7 @@ import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
 import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Bell, CirclePlay, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { ListButtons } from "../ui/md-lists";
 import { AddFiles, StagedFiles } from "./attachments";

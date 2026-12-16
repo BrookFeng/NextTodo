@@ -244,11 +244,8 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
     assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"ID3\x04"))).unwrap().1.is_empty());
     assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"\xFF\xFB\x90"))).unwrap().1.is_empty());
     assert!(check(&with(&sounding("1.2", "ding.wav"), ("ding.wav", &wav(200 * 1024)))).unwrap().1.is_empty());
-    assert_eq!(
-        check(&with(&sounding("1.2", "big.wav"), ("big.wav", &wav(200 * 1024 + 1)))).unwrap().1,
-        ["完成音效 big.wav 不应超过 200 KB"]
-    );
-    assert_eq!(check(&with(&sounding("1.2", "ding.ogg"), ("ding.ogg", b"OggS"))).unwrap().1, ["完成音效 ding.ogg 应为 MP3 或 WAV 文件"]);
+    assert_eq!(check(&with(&sounding("1.2", "big.wav"), ("big.wav", &wav(200 * 1024 + 1)))).unwrap().1, ["音效 big.wav 不应超过 200 KB"]);
+    assert_eq!(check(&with(&sounding("1.2", "ding.ogg"), ("ding.ogg", b"OggS"))).unwrap().1, ["音效 ding.ogg 应为 MP3 或 WAV 文件"]);
     assert!(refused(&with(&sounding("1.2", "ding.mp3"), ("other.mp3", b"ID3"))).contains("ding.mp3"));
     assert!(refused(&with(&sounding("1.1", "ding.mp3"), ("ding.mp3", b"ID3"))).contains("1.2"));
 }
@@ -281,6 +278,43 @@ fn a_themes_pictures_and_fonts_are_in_the_package_of_4_mb_at_most() {
     );
     assert!(refused(&with(&themed("1.2"), [fine[0], fine[1], ("other.woff2", b"wOF2")])).contains("wood.woff2"));
     assert!(refused(&with(&themed("1.1"), fine)).contains("1.2"));
+}
+
+#[test]
+fn a_themes_icons_decorations_and_sounds_since_1_3_are_checked_as_its_other_files() {
+    let themed = |api: &str| {
+        POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
+            r#""screenshots":["shot.png"],"#,
+            r#""screenshots":["shot.png"],"themes":[{"id":"wood","name":{"zh":"木纹","en":"Wood"},"base":"paper","light":{},"dark":{},"icons":{"add":"add.svg"},"empty":{"light":"empty.png","dark":"empty.png"},"header":{"light":"day.webp","dark":"night.jpg"},"sounds":{"unlock":"up.mp3","clear":"all.wav"}}],"#,
+        )
+    };
+    let with = |manifest: &str, files: [(&str, &[u8]); 6]| {
+        let mut all =
+            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        all.extend(files);
+        zipped(&all)
+    };
+    let fine: [(&str, &[u8]); 6] = [
+        ("add.svg", ICON.as_bytes()),
+        ("empty.png", b"\x89PNG"),
+        ("day.webp", b"RIFF\0\0\0\0WEBP"),
+        ("night.jpg", b"\xFF\xD8\xFF"),
+        ("up.mp3", b"ID3"),
+        ("all.wav", b"RIFF\0\0\0\0WAVE"),
+    ];
+    assert!(check(&with(&themed("1.3"), fine)).unwrap().1.is_empty());
+    let big = [&b"\xFF\xD8\xFF"[..], &vec![0; 4 * 1024 * 1024]].concat();
+    let wrong = [("add.svg", &b"\x89PNG"[..]), ("empty.png", b"GIF89a"), fine[2], ("night.jpg", &big), ("up.mp3", b"OggS"), fine[5]];
+    assert_eq!(
+        check(&with(&themed("1.3"), wrong)).unwrap().1,
+        [
+            "图标 add.svg 应为 SVG 文件",
+            "音效 up.mp3 应为 MP3 或 WAV 文件",
+            "装饰图 empty.png 应为 PNG、JPEG 或 WebP 文件",
+            "装饰图 night.jpg 不应超过 4 MB",
+        ]
+    );
+    assert!(refused(&with(&themed("1.2"), fine)).contains("1.3"));
 }
 
 #[test]

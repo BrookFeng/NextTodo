@@ -2,7 +2,6 @@
 // when it starts that day if it does, and what is due on a day alone above them; a tap on an empty cell
 // picks it to add to.
 
-import { Plus } from "lucide-react";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { completionKey } from "../domain/apply";
@@ -14,7 +13,7 @@ import { useMarked } from "./tags";
 import { useView } from "../session";
 import { Modal } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, Plus } from "../ui/icons";
 import { ContextMenu } from "../ui/menu";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";

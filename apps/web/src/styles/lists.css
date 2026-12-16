@@ -302,6 +302,9 @@
 @keyframes unfold { from { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes fold-away { to { grid-template-rows: 0fr; opacity: 0; } }
 .empty { margin: 8px 16px; color: var(--on-surface-variant); font-size: 15px; line-height: 1.6; }
+/* A plugin's theme's pictures (ui/theme-art.tsx): over the words, and above the phone's large titles. */
+.empty-art { display: block; max-width: min(160px, 100%); max-height: 160px; margin-bottom: 8px; }
+.header-art { display: block; width: 100%; max-height: 120px; object-fit: contain; }
 
 /* segmented control */
 /* On or off: on in the primary color, the dot on the right. */

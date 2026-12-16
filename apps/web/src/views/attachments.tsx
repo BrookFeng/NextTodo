@@ -2,27 +2,7 @@
 // rows, which open, save, are renamed and deleted there; the picture viewer; and the files staged in an
 // add box to go with what is added there.
 
-import {
-  Camera,
-  CircleAlert,
-  CloudOff,
-  Copy,
-  Download,
-  ExternalLink,
-  FileText,
-  File as FileIcon,
-  Folder as FolderIcon,
-  FolderOpen,
-  Image as ImageIcon,
-  Images,
-  LoaderCircle,
-  type LucideIcon,
-  Pencil,
-  Plus,
-  Quote,
-  Trash2,
-  X,
-} from "lucide-react";
+import { Camera, CircleAlert, CloudOff, Copy, Download, ExternalLink, FileText, File as FileIcon, FolderOpen, Image as ImageIcon, Images, LoaderCircle, type LucideIcon, Pencil, Quote } from "lucide-react";
 import { App } from "../capacitor";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { writeAttachment } from "../mobile";
@@ -42,7 +22,7 @@ import { dropFiles } from "../sync/files";
 import { download } from "../ui/files";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Folder as FolderIcon, Icon, Plus, Trash2, X } from "../ui/icons";
 import { ContextMenu, MenuButton, type MenuItem } from "../ui/menu";
 import { tr } from "../i18n";
 import { PictureViewer } from "./picture-viewer";
