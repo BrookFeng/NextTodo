@@ -12,6 +12,7 @@ import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
+import { useFolderPalette } from "../theme";
 import { type TagUse, grouped, markedTags, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
@@ -25,7 +26,8 @@ import { tr } from "../i18n";
 /** The colour the user shows each tag in. */
 export function useTagColor(): (name: Tag) => Hex | null {
   const styles = usePrefs().tag_styles;
-  const colors = useMemo(() => new Map((styles ?? []).map((s) => [s.name, s.color ? hexOfColor(s.color) : null])), [styles]);
+  const palette = useFolderPalette();
+  const colors = useMemo(() => new Map((styles ?? []).map((s) => [s.name, s.color ? hexOfColor(s.color, palette) : null])), [styles, palette]);
   return (name) => colors.get(name) ?? null;
 }
 

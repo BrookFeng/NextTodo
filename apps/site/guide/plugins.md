@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## 主题
 
-`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表和关系图是 1.3 起的。
+`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图和 `folders` 是 1.3 起的。
 
 只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
 
@@ -481,6 +481,8 @@ nt.actions.handle("books", async () =>
 - 关系图：`graph-ready`、`graph-waiting`、`graph-done`、`graph-edge`，可做、等待中、已完成的节点的底色和连线
 
 主色、选中、提示条、图表和关系图同渐变背景，要连颜色一起给；轨道上不写字，可以单独给。没给的照旧由主题色和颜色算出来。
+
+文件夹的 14 种预设颜色浅深共用，写在 `folders`：`{"red": "#C0392B", "blue": "#2E6DB4"}` 这样，名字是 `red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，可以只给几种。选了这种颜色的文件夹、事项和标签，选颜色的面板和插件的 `--nt-color-*` 都换成主题的；画法同用户自己调的颜色，看不清的地方自动调深或调浅，所以不查对比度。
 
 背景图写 `images: {light, dark}`：包里的 PNG、JPEG 或 WebP，最大 4 MB，铺满页面，上面蒙一层浅色 30% 的白、深色 35% 的黑；和渐变只能给一样。基于玻璃的，背景就是玻璃的背景。
 

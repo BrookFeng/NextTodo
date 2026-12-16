@@ -56,9 +56,10 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { type Hex, parseHex, roles } from "../domain/color";
-import { BLUE, FOLDER_COLORS, folderColor, hexOfColor } from "../domain/folder-color";
+import { BLUE, FOLDER_COLORS, OWN_PALETTE, type FolderPalette, folderColor, folderColors, hexOfColor } from "../domain/folder-color";
 import { useTaskColorsOn } from "../prefs";
 import { useCommit, useUndo, useView } from "../session";
+import { useFolderPalette } from "../theme";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
@@ -126,13 +127,14 @@ const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
 export function useTaskColor(): (t: Task) => Hex | null {
   const { board } = useView();
   const on = useTaskColorsOn();
-  return (t) => (on ? folderColor(board, t.folder_id) : null);
+  const palette = useFolderPalette();
+  return (t) => (on ? folderColor(board, t.folder_id, palette) : null);
 }
 
-/** What gives an element of `className` folder `f`'s colour. */
-const folderTint = (board: Board, f: FolderId | null, className: string) => {
+/** What gives an element of `className` folder `f`'s colour, as `palette` has the presets. */
+const folderTint = (board: Board, f: FolderId | null, className: string, palette: FolderPalette) => {
   const color = f ? board.folder(f)?.color : null;
-  return tint(className, color ? hexOfColor(color) : null);
+  return tint(className, color ? hexOfColor(color, palette) : null);
 };
 
 /** The icon folder `f` shows: the one chosen, else a folder, with two people when it is shared; the
@@ -146,13 +148,14 @@ const folderIcon = (board: Board, f: FolderId | null): LucideIcon => {
 /** Whether folder `f` has a colour or icon chosen. */
 export const styled = (board: Board, f: FolderId | null): boolean => {
   const folder = f ? board.folder(f) : undefined;
-  return !!((folder?.color && hexOfColor(folder.color)) || folder?.icon);
+  return !!((folder?.color && hexOfColor(folder.color, OWN_PALETTE)) || folder?.icon);
 };
 
 /** Folder `f`'s icon in its colour, or the root's. */
 export function FolderGlyph({ board, id, size = 18, className = "" }: { board: Board; id: FolderId | null; size?: number; className?: string }) {
+  const palette = useFolderPalette();
   return (
-    <span {...folderTint(board, id, `folder-glyph${className && ` ${className}`}`)}>
+    <span {...folderTint(board, id, `folder-glyph${className && ` ${className}`}`, palette)}>
       <Icon of={folderIcon(board, id)} size={size} />
     </span>
   );
@@ -162,8 +165,9 @@ export function FolderGlyph({ board, id, size = 18, className = "" }: { board: B
  * the user's own colours by its `#rrggbb`. A newer server's that this version doesn't know shows by its
  * code. */
 export function LookValue({ field, code }: { field: "color" | "icon"; code: string }) {
+  const palette = useFolderPalette();
   if (field === "color") {
-    const hex = hexOfColor(code);
+    const hex = hexOfColor(code, palette);
     return (
       <span className="look-value">
         {hex && <span {...tint("look-dot", hex)} />}
@@ -205,8 +209,9 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
   const [picked, setPicked] = useState<Partial<Look>>({});
   const color = picked.color === undefined ? look.color : picked.color;
   const icon = picked.icon === undefined ? look.icon : picked.icon;
+  const palette = useFolderPalette();
   // One of a newer version than this shows as the default, as it does elsewhere.
-  const hex = color && hexOfColor(color);
+  const hex = color && hexOfColor(color, palette);
   const own = ownColor(color);
   const [picking, setPicking] = useState(false);
   const setColor = (c: FolderColor | null) => setPicked((p) => ({ ...p, color: c }));
@@ -240,7 +245,7 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
       <h2 className="look-title">{tr("颜色")}</h2>
       <div className="color-choices">
         <Swatch label={tr("默认")} chosen={!hex} onChoose={() => (setColor(null), setPicking(false))} />
-        {FOLDER_COLORS.map(([key, name, hex]) => (
+        {folderColors(palette).map(([key, name, hex]) => (
           <Swatch key={key} label={name} color={hex} on={roles(hex).on} chosen={color === key} onChoose={() => (setColor(key), setPicking(false))} />
         ))}
         <Swatch

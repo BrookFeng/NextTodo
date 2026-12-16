@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Localized, PackagePath, PlaceId, Theme};
+use super::{ColorPreset, Localized, PackagePath, PlaceId, Theme};
 use crate::tr;
 
 /// A theme: the values of the theme variables, in light and dark, and its look, over one of NextTodo's own.
@@ -36,6 +36,11 @@ pub struct PluginTheme {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sound: Option<PackagePath>,
+    /// The presets' colours, light and dark alike, in place of NextTodo's own: drawn as the user's own colours are,
+    /// made readable where they are used. Since 1.3: asking for it written empty too, which older versions refuse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folders: Option<BTreeMap<ColorPreset, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -309,7 +314,7 @@ impl PluginTheme {
 
     /// Whether it uses what came in API 1.3.
     pub(super) fn since_1_3(&self) -> bool {
-        self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
+        self.folders.is_some() || self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
     }
 
     /// Every file it names, for the package to have.
@@ -348,6 +353,9 @@ impl PluginTheme {
         }
         if gradient && self.images.is_some() {
             return Err(tr!("主题 {{theme}} 的渐变背景和背景图只能设置一种", theme = theme));
+        }
+        if let Some((preset, _)) = self.folders.iter().flatten().find(|(_, value)| color(value).is_none()) {
+            return Err(tr!("主题 {{theme}} 的 folders.{{name}} 应为 #RRGGBB 这样的颜色", theme = theme, name = preset.as_str()));
         }
         if let Some(style) = &self.style {
             style.check(theme, self.base)?;
@@ -639,6 +647,18 @@ mod tests {
             }
         }
         t
+    }
+
+    #[test]
+    fn takes_presets_colours_since_1_3() {
+        let mut t = forest();
+        t["folders"] = json!({ "red": "#C0392B", "gray": "#999" });
+        assert_eq!(checked(t.clone()), Ok(()));
+        assert!(serde_json::from_value::<PluginTheme>(t.clone()).unwrap().since_1_3());
+        t["folders"]["blue"] = json!("blue");
+        assert_eq!(checked(t.clone()), Err("主题 forest 的 folders.blue 应为 #RRGGBB 这样的颜色".into()));
+        t["folders"] = json!({ "magenta": "#FF00FF" });
+        assert!(serde_json::from_value::<PluginTheme>(t).is_err());
     }
 
     #[test]

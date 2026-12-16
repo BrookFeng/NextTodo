@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## Themes
 
-Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours 1.3 or later.
+Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours and `folders` 1.3 or later.
 
 A plugin with only themes needs no pages. Here is a whole one, ready to install, with warm colours in light and dark. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package), run `npm run build`, install it from the file, then pick it in Settings → Appearance:
 
@@ -481,6 +481,8 @@ A plugin with only themes needs no pages. Here is a whole one, ready to install,
 - Graph: `graph-ready`, `graph-waiting`, `graph-done`, `graph-edge`, the backgrounds of the nodes that can be done, are waiting and are done, and the edges
 
 Primary, selection, toasts, charts and graph come with the colours, as the gradient does; the rail, which nothing is written on, can come alone. Those not given are still worked out from the accent and the colours.
+
+The 14 preset colours of folders go in `folders`, the same in light and dark, such as `{"red": "#C0392B", "blue": "#2E6DB4"}`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown`, `gray`, any of them. Folders, tasks and tags in such a colour, the colour picker and plugins' `--nt-color-*` take the theme's; they are drawn as the user's own colours are, darker or lighter wherever they would be hard to see, so no contrast is checked.
 
 Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark; a theme gives either these or a gradient. Over glass, the background is the glass's.
 

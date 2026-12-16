@@ -36,7 +36,7 @@ import { pausedNow } from "./plugins/safety";
 import type { NativeLook, WidgetLook } from "./domain/widget-look";
 import type { Preset } from "./domain/accent";
 import { roles } from "./domain/color";
-import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
+import { type FolderPalette, blockTones, folderColor, hexOfColor } from "./domain/folder-color";
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
@@ -513,15 +513,15 @@ const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, star
 /** The colours the widgets and the reminder card take (docs/android/widgets.md): `look`, light and
  * dark; unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
  * their circles and dots (`roles`) and their blocks in the calendar; and by its name each tag's marked on
- * the month that has a colour. */
-function nativeColors(board: Board, look: NativeLook) {
+ * the month that has a colour; the presets as `palette` has them. */
+function nativeColors(board: Board, look: NativeLook, palette: FolderPalette) {
   const prefs = prefsOf(board);
   const folders = !taskColorsOn() ? [] : board.everyFolder().flatMap((f) => {
-    const hex = folderColor(board, f);
+    const hex = folderColor(board, f, palette);
     return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
   });
   const tags = (prefs.tag_styles ?? []).flatMap((s) => {
-    const hex = s.mark && s.color && hexOfColor(s.color);
+    const hex = s.mark && s.color && hexOfColor(s.color, palette);
     if (!hex) return [];
     const { light, dark } = roles(hex);
     return [[s.name, { light, dark }]];
@@ -573,12 +573,16 @@ let updateNow: (() => void) | undefined;
 /** Has the session's update run, the widgets' filters having changed. */
 let updateWidgets: (() => void) | undefined;
 
-/** The look here, light and dark, the widgets take their colours from: given as the app starts. */
+/** The look here, light and dark, and the presets' colours, the widgets take their colours from: given as the app
+ * starts. */
 let look: () => NativeLook;
+let palette: () => FolderPalette;
 
-/** The widgets take their colours from `read`, anew each time the look `changes`, as it is being picked too. */
-export function paintWith(read: () => NativeLook, changes: (l: () => void) => void) {
+/** The widgets take their colours from `read` and `presets`, anew each time the look `changes`, as it is being picked
+ * too. */
+export function paintWith(read: () => NativeLook, presets: () => FolderPalette, changes: (l: () => void) => void) {
   look = read;
+  palette = presets;
   changes(() => updateWidgets?.());
 }
 
@@ -664,7 +668,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
         await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks, spans }) });
         labelled = days;
       }
-      const colors = !inCard && JSON.stringify(nativeColors(board, look()));
+      const colors = !inCard && JSON.stringify(nativeColors(board, look(), palette()));
       if (colors && colors !== painted) {
         await NextTodo.updateColors({ colors });
         painted = colors;

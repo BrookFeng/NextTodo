@@ -7,11 +7,13 @@ import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
+import type { PluginTheme } from "./api/types/PluginTheme";
 import type { Theme } from "./api/types/Theme";
 import type { ThemeImages } from "./api/types/ThemeImages";
 import type { ThemeStyle } from "./api/types/ThemeStyle";
 import { type Accent, backdrop, colors, corners, hueOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
+import type { FolderPalette } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
@@ -41,6 +43,7 @@ export type PluginLook = {
   dark: Record<string, string>;
   style?: ThemeStyle;
   images?: ThemeImages;
+  folders?: PluginTheme["folders"];
 };
 let lookKept: [string | null, PluginLook | null] = [null, null];
 /** The plugin's theme picked as a dev server has it (plugins/theme.ts), as `look` writes it: for this page
@@ -61,6 +64,14 @@ const keptTheme = (): Theme => {
   return THEMES.find((t) => t === kept) ?? "default";
 };
 export const theme = (): Theme => pluginLook()?.base ?? keptTheme();
+
+let palette: [PluginLook | null, FolderPalette] = [null, new Map()];
+/** The colours the plugin's theme this page is in gives the folders' presets, in place of NextTodo's own. */
+export const folderPalette = (): FolderPalette => {
+  const look = pluginLook();
+  if (look !== palette[0]) palette = [look, new Map(Object.entries(look?.folders ?? {}).map(([preset, value]) => [preset, hexOfValue(value)]))];
+  return palette[1];
+};
 /** Whose controls, and how they move: the theme's own, or another's a plugin's theme takes. */
 export const controls = (): Theme => pluginLook()?.style?.controls ?? theme();
 export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
@@ -439,3 +450,4 @@ export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLoo
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
 export const useGlass = () => useSyncExternalStore(onThemeChange, glass);
 export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLook);
+export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folderPalette);

@@ -36,7 +36,7 @@ export function themesHere(board: Board, paused: Paused, dev?: Dev): ThemeHere[]
     const served = build ? build.themes.map((t) => [t, build] as const) : [];
     const added = served.filter(([t]) => !installed.some(([i]) => i.id === t.id));
     return [...installed.map((i) => served.find(([t]) => t.id === i[0].id) ?? i), ...added].map(([t, from]) => ({
-      look: { plugin: p.id, theme: t.id, base: t.base, light: t.light, dark: t.dark, style: t.style, images: t.images },
+      look: { plugin: p.id, theme: t.id, base: t.base, light: t.light, dark: t.dark, style: t.style, images: t.images, folders: t.folders },
       name: t.name,
       from,
       sound: t.sound,

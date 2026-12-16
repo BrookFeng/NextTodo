@@ -5,8 +5,8 @@
 import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
 import type { Status } from "../domain/board";
 import { hexOfArgb, roles } from "../domain/color";
-import { FOLDER_COLORS } from "../domain/folder-color";
-import { controls, isDark, pluginLook, theme, themePicture } from "../theme";
+import { FOLDER_COLORS, folderColors } from "../domain/folder-color";
+import { controls, folderPalette, isDark, pluginLook, theme, themePicture } from "../theme";
 import type { Place } from "./api";
 import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
@@ -86,8 +86,8 @@ export function look(place: Place, panel?: Element): Look {
   // Of the plugin's theme where it gives them.
   const given = pluginLook()?.[dark ? "dark" : "light"];
   CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = given?.[`chart-${i + 1}`] ?? chartTone(hex, dark)));
-  // As folders' icons have them, `nt-glyph` too.
-  for (const [key, , hex] of FOLDER_COLORS) variables[`--nt-color-${key}`] = roles(hex)[dark ? "dark" : "light"];
+  // As folders' icons have them, `nt-glyph` too, the plugin's theme's where it gives them.
+  for (const [key, , hex] of folderColors(folderPalette())) variables[`--nt-color-${key}`] = roles(hex)[dark ? "dark" : "light"];
 
   const samples = document.createElement("div");
   samples.inert = true;

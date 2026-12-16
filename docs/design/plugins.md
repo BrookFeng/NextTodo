@@ -96,7 +96,7 @@
 | `network_reason` | 写给用户看的一句话：连这些网站做什么、发出去哪些内容，写法同 `name`；要了 `network` 权限时必填 |
 | `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的 HTML 文件：页面 `{id, title, icon, file}`，文件夹视图 `{id, title, icon, file}`，面板 `{id, at: "detail" \| "next" \| "tray", file}`（`tray` 接口 1.2 起），菜单项 `{id, on: "task" \| "folder", title, file}`，对话框 `{id, file}`（`dialogs`，接口 1.2 起），设置页和后台各是一个文件 |
 | `badges` | 小标签用来筛选、排序：`{filter, sort}`，`filter: true` 时筛选里多一组，`sort` 是文件夹页排序菜单里这一项的名字（写法同 `name`），见[运行](#运行)；接口 1.2 起 |
-| `themes` | 主题 `{id, name, base, light, dark, images, style, fonts, sound}`：`base` 是自带的 `default`、`plain`、`paper`、`glass` 之一，没给的都跟着它；`light`、`dark` 是浅色和深色下[主题变量](#主题变量和组件)的值，`images` 是背景图，`style` 是浅深共用的样子，`fonts` 是包里的字体文件，能给哪些、怎么写见那一节；`sound` 是包里的完成音效（MP3 或 WAV，最大 200 KB，只播前 3 秒），可以不写，用着这个主题时设置的“完成音效”里多一项“主题音效”，见[设置](../ui/settings.md)。基于玻璃，`images`、`style`、`fonts`，变量里的 `title-font`、`accent` 和渐变都是接口 1.2 起 |
+| `themes` | 主题 `{id, name, base, light, dark, images, style, fonts, sound, folders}`：`base` 是自带的 `default`、`plain`、`paper`、`glass` 之一，没给的都跟着它；`light`、`dark` 是浅色和深色下[主题变量](#主题变量和组件)的值，`images` 是背景图，`style` 是浅深共用的样子，`fonts` 是包里的字体文件，`folders` 是文件夹的预设颜色，能给哪些、怎么写见那一节；`sound` 是包里的完成音效（MP3 或 WAV，最大 200 KB，只播前 3 秒），可以不写，用着这个主题时设置的“完成音效”里多一项“主题音效”，见[设置](../ui/settings.md)。基于玻璃，`images`、`style`、`fonts`，变量里的 `title-font`、`accent` 和渐变都是接口 1.2 起 |
 
 每个 HTML 文件自成一体：脚本、样式和图片都写在文件里（模板打包时内联），不引用别的文件。要了联网的，可以从写明的网站取数据和图片，但不能从网上加载脚本：装的是哪个版本，跑的就是哪个版本的代码，更新时才能照实列出它要的权限。
 
@@ -300,7 +300,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   | 图表 | `chart-1` 到 `chart-5` | 插件用的数据色；在五层底色上至少 3:1 |
   | 关系图 | `graph-ready`、`graph-waiting`、`graph-done`、`graph-edge` | 可做、等待中、已完成的节点底色和连线；可做的节点上写 `on-primary-container`、等待中的写 `text`，至少 4.5:1，已完成的写 `outline`，至少 3:1；前两种节点上逾期、今天截止的日期 `error`、`warn` 至少 3:1；连线在 `surface` 和渐变的四个颜色上至少 3:1，给了的照这个颜色画，不再调淡 |
 
-  文件夹的 14 种预设颜色浅深共用，写在 `folders`：`{red, orange, amber, yellow, lime, green, teal, cyan, blue, indigo, purple, pink, brown, gray}`，可以只给几种。选了这种颜色的文件夹、事项和标签都换成主题的；画法同自己调的颜色，看不清的往黑或往白混到刚好够，所以不另要求对比度。
+  文件夹的 14 种预设颜色浅深共用（接口 1.3 起），写在 `folders`：`{red, orange, amber, yellow, lime, green, teal, cyan, blue, indigo, purple, pink, brown, gray}`，可以只给几种。选了这种颜色的文件夹、事项和标签都换成主题的；画法同自己调的颜色，看不清的往黑或往白混到刚好够，所以不另要求对比度。
 
   `style` 另外可以给：
 
