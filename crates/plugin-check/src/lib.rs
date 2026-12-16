@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
 
-use nexttodo_core::model::{Language, Localized, MAX_FILE_SIZE, Manifest, PackagePath, Permission};
+use nexttodo_core::model::{API_VERSION, ApiVersion, Asks, Language, Localized, MAX_FILE_SIZE, Manifest, PackagePath, Permission};
 use nexttodo_core::tr;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -22,15 +22,31 @@ pub struct Unpacked {
     pub files: BTreeMap<PackagePath, Vec<u8>>,
 }
 
+/// Why a package cannot be installed.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// It asks for a version of the API newer than this NextTodo has, whose `plugin.json` this NextTodo may well not
+    /// read.
+    Newer,
+    /// What is wrong with it.
+    Invalid(String),
+}
+
+impl From<String> for Refused {
+    fn from(m: String) -> Self {
+        Self::Invalid(m)
+    }
+}
+
 fn unreadable(e: zip::result::ZipError) -> String {
     tr!("插件包不是有效的 zip 文件：{{e}}", e = e.to_string())
 }
 
 /// Reads package `zip`, or says why it cannot be installed.
-pub fn unpack(zip: &[u8]) -> Result<Unpacked, String> {
+pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
     let mut archive = ZipArchive::new(Cursor::new(zip)).map_err(unreadable)?;
     if archive.len() > MAX_FILES {
-        return Err(tr!("插件包最多 {{count}} 个文件", count = MAX_FILES));
+        return Err(tr!("插件包最多 {{count}} 个文件", count = MAX_FILES).into());
     }
     let (mut files, mut total) = (BTreeMap::new(), 0_u64);
     for i in 0..archive.len() {
@@ -43,24 +59,40 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, String> {
         let size = entry.size();
         total += size;
         if total > u64::from(MAX_FILE_SIZE) {
-            return Err(tr!("插件包解压后不可超过 20 MB"));
+            return Err(tr!("插件包解压后不可超过 20 MB").into());
         }
         let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
         // Its size as said, which a broken or crafted package may not keep to.
         entry.by_ref().take(size + 1).read_to_end(&mut bytes).map_err(|e| tr!("插件包读取失败：{{e}}", e = e.to_string()))?;
         if bytes.len() as u64 != size {
-            return Err(tr!("插件包读取失败：{{e}}", e = name.as_str()));
+            return Err(tr!("插件包读取失败：{{e}}", e = name.as_str()).into());
         }
         if files.insert(name, bytes).is_some() {
-            return Err(tr!("插件包中有两个 {{file}}", file = raw));
+            return Err(tr!("插件包中有两个 {{file}}", file = raw).into());
         }
     }
     let json = files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录中缺少 plugin.json"))?;
+    // Its API first, for one newer than this NextTodo's not to be turned down for fields this NextTodo doesn't know.
+    if let Ok(Asks { api }) = serde_json::from_slice::<Asks>(json) {
+        asking(&api)?;
+    }
     let manifest = serde_json::from_slice::<Manifest>(json).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?;
     if let Some(missing) = manifest.files().find(|f| !files.contains_key(*f)) {
-        return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()));
+        return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()).into());
     }
     Ok(Unpacked { manifest, files })
+}
+
+/// Whether a plugin asking for API `api` can be installed, as far as that goes: not one newer than this NextTodo's,
+/// nor one of an older major version, none being left to convert (docs/design/plugins.md#接口和版本).
+pub fn asking(api: &ApiVersion) -> Result<(), Refused> {
+    if api.parts() > API_VERSION {
+        return Err(Refused::Newer);
+    }
+    if api.parts().0 < API_VERSION.0 {
+        return Err(tr!("plugin.json 的 api 须为 {{least}} 或更高", least = format!("{}.0", API_VERSION.0)).into());
+    }
+    Ok(())
 }
 
 fn path(s: &str) -> PackagePath {
@@ -69,7 +101,7 @@ fn path(s: &str) -> PackagePath {
 
 /// Package `zip` as it is kept installed: its files stored as they are, for devices to read without
 /// unpacking anything (docs/design/plugins.md#安装和更新); with what it is. Or why it cannot be installed.
-pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
+pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), Refused> {
     let Unpacked { manifest, files } = unpack(zip)?;
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -82,7 +114,7 @@ pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
 
 /// Package `zip` as its author checks it: what of it goes against the rules for plugins, none when it keeps
 /// to them; or why it cannot be installed.
-pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), String> {
+pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), Refused> {
     let u = unpack(zip)?;
     let m = &u.manifest;
     let mut said = untranslated(m);

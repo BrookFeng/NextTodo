@@ -35,6 +35,7 @@ import { Fold, FoldTitle } from "../ui/fold";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
 import { Action, Info, Select, Switch } from "../ui/controls";
+import { useUpdateNextTodo } from "./About";
 import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
@@ -301,6 +302,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const { store } = useSession();
   const { confirm, choose, snack } = useFeedback();
   const update = useInstall(id);
+  const updateNextTodo = useUpdateNextTodo();
   const running = useRunning().find((p) => p.id === id);
   const errors = useErrors(id);
   const repository = useRepository(id);
@@ -348,6 +350,11 @@ export function InstalledPage({ id }: { id: PluginId }) {
         <br />
         {dotted([m.author.name, m.version, !github && tr("本地"), counted && downloadsOf(counted.downloads), repository && starsOf(repository.stars)])}
       </p>
+      {!supports(m.api) && (
+        <div className="group settings">
+          <Action label={tr("更新 NextTodo")} sub={tr("这台设备上的 NextTodo 较旧，更新后才能使用这个插件")} onClick={updateNextTodo} />
+        </div>
+      )}
       <EnableGroup id={id} />
       {k.blocked && (
         <p className="group-note error-text">
@@ -788,6 +795,48 @@ const CHECK_TIMEOUT_MS = 2 * 60_000;
 
 type Where = "here" | "all" | "phones" | "computers" | "none";
 
+/** What `checked` is: its name, version and author, what it does, the repository it is from. */
+function PackageNote({ checked }: { checked: CheckedPackage }) {
+  const m = checked.manifest;
+  return (
+    <p className="group-note">
+      {tr("{{name}} {{version}} · {{author}}", { name: installedName(m), version: m.version, author: m.author.name })}
+      <br />
+      {said(m.description)}
+      {checked.release && (
+        <>
+          <br />
+          <a href={`https://github.com/${checked.plugin}`} target="_blank" rel="noreferrer">
+            {tr("来自 GitHub：{{repo}}", { repo: checked.plugin })}
+          </a>
+        </>
+      )}
+    </p>
+  );
+}
+
+/** `checked` asking for a version of the API this NextTodo hasn't: not installed, NextTodo updated first
+ * (docs/design/plugins.md#接口和版本). */
+function TooOld({ checked, onClose }: { checked: CheckedPackage; onClose(): void }) {
+  const updateNextTodo = useUpdateNextTodo();
+  const footer = (
+    <>
+      <button className="text-btn" onClick={onClose}>
+        {tr("取消")}
+      </button>
+      <button className="filled-btn" onClick={() => (onClose(), updateNextTodo())}>
+        {tr("更新 NextTodo")}
+      </button>
+    </>
+  );
+  return (
+    <Modal title={tr("须先更新 NextTodo")} onClose={onClose} footer={footer}>
+      <PackageNote checked={checked} />
+      <p className="group-note">{tr("这台设备上的 NextTodo 较旧，更新后才能使用这个插件")}</p>
+    </Modal>
+  );
+}
+
 /** What installing `checked` gives: what the plugin is, adds, may do and runs on, where to turn it on unless it
  * is `installed` already, which an update keeps, marking what it asks for more than that. */
 function InstallDialog({
@@ -808,6 +857,7 @@ function InstallDialog({
   const [where, setWhere] = useState<Where>(() => (m.one_device ? "here" : defaultOn(m)));
   const [scope, setScope] = useState<FolderId[] | null>(null);
   const name = installedName(m);
+  if (!supports(m.api)) return <TooOld checked={checked} onClose={onClose} />;
   const footer = (
     <>
       <button className="text-btn" onClick={onClose}>
@@ -820,19 +870,7 @@ function InstallDialog({
   );
   return (
     <Modal title={installed ? tr("更新到 {{version}}？", { version: m.version }) : tr("安装“{{name}}”？", { name })} onClose={onClose} footer={footer}>
-      <p className="group-note">
-        {tr("{{name}} {{version}} · {{author}}", { name, version: m.version, author: m.author.name })}
-        <br />
-        {said(m.description)}
-        {checked.release && (
-          <>
-            <br />
-            <a href={`https://github.com/${checked.plugin}`} target="_blank" rel="noreferrer">
-              {tr("来自 GitHub：{{repo}}", { repo: checked.plugin })}
-            </a>
-          </>
-        )}
-      </p>
+      <PackageNote checked={checked} />
       {!installed && <Introduction file={checked.file} m={m} repo={checked.release && `https://github.com/${checked.plugin}`} />}
       {installed && checked.release?.notes && (
         <>

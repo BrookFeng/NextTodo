@@ -14,6 +14,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use nexttodo_core::model::API_VERSION;
 use nexttodo_server::attachments;
 use nexttodo_server::push::send_due;
 use nexttodo_server::ws;
@@ -253,6 +254,13 @@ async fn a_plugin_json_is_read_as_at_installing_keeping_nothing() {
     let r = t.call("POST", "/plugins/manifest", Some(&s), Some(warm(&faint))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert!(r.body["message"].as_str().unwrap().contains("对比度"), "{}", r.body);
+    // Asking for a newer API, with what this server doesn't know: said to be so.
+    let mut newer = warm(&light);
+    newer["api"] = json!(format!("{}.{}", API_VERSION.0, API_VERSION.1 + 1));
+    newer["something_new"] = json!(true);
+    let r = t.call("POST", "/plugins/manifest", Some(&s), Some(newer)).await;
+    let said = json!("这个插件要求更新版本的 NextTodo，请联系管理员升级服务器");
+    assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_REQUEST, &said), "{}", r.body);
     assert_eq!(t.call("POST", "/plugins/manifest", None, Some(warm(&light))).await.status, StatusCode::UNAUTHORIZED);
 }
 

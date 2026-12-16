@@ -62,7 +62,7 @@ async fn newer(st: &AppState, id: &PluginId, users: &[(String, Package)], blockl
         return Ok(None);
     }
     let (zip, fetched, tag) = super::download(st, id.clone(), release).await?;
-    Ok(Some(super::repacked(zip, Some((fetched, tag)), "repo").await?))
+    Ok(Some(super::repacked(st, zip, Some((fetched, tag)), "repo").await?))
 }
 
 /// Whether `version` is one to put in place of `k`, or to offer: newer than the version installed and than

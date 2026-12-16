@@ -29,10 +29,6 @@ import type { TaskId } from "../api/types/TaskId.js";
 import type { Theme } from "../api/types/Theme.js";
 import type { User } from "../api/types/User.js";
 
-/** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
- * to it. */
-export const API_VERSION = "1.3";
-
 /** Where a site a plugin signs in on sends the user back to, which the plugin registers with it: the website's page that
  * hands the result to NextTodo (docs/design/plugins.md#登录别的网站). */
 export const AUTH_REDIRECT = "https://juniexd.github.io/NextTodo/oauth/";

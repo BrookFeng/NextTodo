@@ -2,13 +2,13 @@
 // here, asking for a version of the API this NextTodo has. Apart from what runs them, for the lists to go
 // by what they keep.
 
+import { API_VERSION } from "../api/types/API_VERSION";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginMark } from "../api/types/PluginMark";
 import type { PluginId } from "../api/types/PluginId";
 import { thisDevice, thisKind } from "../devices";
 import type { Board } from "../domain/board";
 import { covers, enabling } from "../domain/plugins";
-import { API_VERSION } from "./api";
 import type { Paused } from "./safety";
 
 /** Whether this NextTodo has API `api`, `1.3` asking for 1.3 or a later 1.x (docs/design/plugins.md#接口和版本). */

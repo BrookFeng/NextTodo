@@ -36,7 +36,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows in the install dialog and on the plugin's page. Only its first 4 lines show at first, so start with what the plugin does; the title it starts with and the links to the README in other languages don't show |
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
-| `api` | The API version it needs, as `"1.2"`: 1.2 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1, what says "since 1.2" below since 1.2 |
+| `api` | The API version it needs, as `"1.2"`: 1.2 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1, what says "since 1.2" or "since 1.3" below since that version. Write the latest version of what it uses: devices with an older NextTodo can't install or run the plugin, and an older server won't install it |
 | `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |

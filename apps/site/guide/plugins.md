@@ -36,7 +36,7 @@
 | `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在安装的确认框和插件的详情页。一开始只显示前 4 行，开头先写清插件做什么；开头的一级标题和其他语言 README 的链接不显示 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 语义化版本，和 Release 的标签一致 |
-| `api` | 要的接口版本，如 `"1.2"`：要 1.2 及以后的 1.x。插件的文件夹、给 agent 的动作和 `nt.context.plugin` 从 1.1 起，下面写着“1.2 起”的从 1.2 起 |
+| `api` | 要的接口版本，如 `"1.2"`：要 1.2 及以后的 1.x。插件的文件夹、给 agent 的动作和 `nt.context.plugin` 从 1.1 起，下面写着“1.2 起”“1.3 起”的从那一版起。写用到的最新的那一版：NextTodo 比它旧的设备装不了、也不运行这个插件，服务器比它旧的不让装 |
 | `categories` | 1 到 3 个分类：`view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
 | `icon`、`screenshots` | 图标（SVG 线条图标，只取形状，按界面的文字颜色显示）和最多 5 张截图（PNG 或 JPEG） |
 | `screens` | 适配了哪种设备：`phone` 是手机和平板，`computer` 是电脑，只写试过的 |

@@ -1,3 +1,5 @@
+use nexttodo_core::model::API_VERSION;
+
 use super::*;
 
 /// A zip of `files`, compressed.
@@ -8,6 +10,14 @@ fn zipped<T: AsRef<[u8]>>(files: &[(&str, T)]) -> Vec<u8> {
         z.write_all(bytes.as_ref()).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// What is wrong with package `zip`, as it is turned down.
+fn refused(zip: &[u8]) -> String {
+    match repack(zip) {
+        Err(Refused::Invalid(m)) => m,
+        other => panic!("not turned down for what is wrong with it: {:?}", other.err()),
+    }
 }
 
 const MANIFEST: &str = r#"{"name":{"en":"Habit Tracker!"},"description":{"en":"Weekly habits"},"author":{"name":"A"},
@@ -29,20 +39,31 @@ fn keeps_a_package_with_its_files_stored_as_they_are() {
 #[test]
 fn turns_down_a_package_it_cannot_install() {
     assert!(repack(b"not a zip").is_err());
-    assert!(repack(&zipped(&[("icon.svg", ICON)])).unwrap_err().contains("plugin.json"));
-    assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("icon.svg", ICON)])).unwrap_err().contains("pages/week.html"));
+    assert!(refused(&zipped(&[("icon.svg", ICON)])).contains("plugin.json"));
+    assert!(refused(&zipped(&[("plugin.json", MANIFEST), ("icon.svg", ICON)])).contains("pages/week.html"));
     assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("../icon.svg", ICON)])).is_err());
-    assert!(repack(&zipped(&[("plugin.json", "{}")])).unwrap_err().contains("plugin.json"));
+    assert!(refused(&zipped(&[("plugin.json", "{}")])).contains("plugin.json"));
     let undoing = POMODORO.replace(r#""screens":["phone"],"#, r#""screens":["phone"],"permissions":["undo"],"#);
     let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
-    assert!(repack(&zipped(&page)).unwrap_err().contains("1.2"));
+    assert!(refused(&zipped(&page)).contains("1.2"));
     let organizing = undoing.replace(r#""api":"1.0""#, r#""api":"1.2""#).replace(r#"["undo"]"#, r#"["read","ai"]"#);
     let undoing = organizing.replace(r#"["read","ai"]"#, r#"["read","undo"]"#);
     let page = [("plugin.json", undoing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
-    assert!(repack(&zipped(&page)).unwrap_err().contains("write"));
+    assert!(refused(&zipped(&page)).contains("write"));
     let sharing = organizing.replace(r#"["read","ai"]"#, r#"["share"]"#);
     let page = [("plugin.json", sharing.as_bytes()), ("icon.svg", ICON.as_bytes()), ("timer.html", b"<p></p>")];
-    assert!(repack(&zipped(&page)).unwrap_err().contains("read"));
+    assert!(refused(&zipped(&page)).contains("read"));
+}
+
+#[test]
+fn turns_down_one_asking_for_a_newer_api_as_such() {
+    let (major, minor) = API_VERSION;
+    let newer = format!(r#""api":"{major}.{}","something_new":true"#, minor + 1);
+    let asking = |api: &str| zipped(&[("plugin.json", MANIFEST.replace(r#""api":"1.0""#, api)), ("icon.svg", ICON.into())]);
+    assert_eq!(repack(&asking(&newer)).err(), Some(Refused::Newer));
+    assert_eq!(check(&asking(&format!(r#""api":"{}.0""#, major + 1))).err(), Some(Refused::Newer));
+    assert!(refused(&asking(&format!(r#""api":"{major}.{minor}","something_new":true"#))).contains("something_new"));
+    assert!(refused(&asking(&format!(r#""api":"{}.9""#, major - 1))).contains(&format!("{major}.0")));
 }
 
 /// Pomodoro's plugin.json, its timer page in `timer.html`, with a screenshot.
@@ -228,8 +249,8 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
         ["完成音效 big.wav 不应超过 200 KB"]
     );
     assert_eq!(check(&with(&sounding("1.2", "ding.ogg"), ("ding.ogg", b"OggS"))).unwrap().1, ["完成音效 ding.ogg 应为 MP3 或 WAV 文件"]);
-    assert!(repack(&with(&sounding("1.2", "ding.mp3"), ("other.mp3", b"ID3"))).unwrap_err().contains("ding.mp3"));
-    assert!(repack(&with(&sounding("1.1", "ding.mp3"), ("ding.mp3", b"ID3"))).unwrap_err().contains("1.2"));
+    assert!(refused(&with(&sounding("1.2", "ding.mp3"), ("other.mp3", b"ID3"))).contains("ding.mp3"));
+    assert!(refused(&with(&sounding("1.1", "ding.mp3"), ("ding.mp3", b"ID3"))).contains("1.2"));
 }
 
 #[test]
@@ -258,8 +279,8 @@ fn a_themes_pictures_and_fonts_are_in_the_package_of_4_mb_at_most() {
         check(&with(&themed("1.2"), [fine[0], ("night.jpg", &night), ("wood.woff2", &wood)])).unwrap().1,
         ["背景图 night.jpg 不应超过 4 MB", "字体 wood.woff2 不应超过 4 MB"]
     );
-    assert!(repack(&with(&themed("1.2"), [fine[0], fine[1], ("other.woff2", b"wOF2")])).unwrap_err().contains("wood.woff2"));
-    assert!(repack(&with(&themed("1.1"), fine)).unwrap_err().contains("1.2"));
+    assert!(refused(&with(&themed("1.2"), [fine[0], fine[1], ("other.woff2", b"wOF2")])).contains("wood.woff2"));
+    assert!(refused(&with(&themed("1.1"), fine)).contains("1.2"));
 }
 
 #[test]
@@ -272,7 +293,7 @@ fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_language
     };
     assert!(check(&badged("1.2", r#"{"filter":true,"sort":{"zh":"按象限","en":"By quadrant"}}"#)).unwrap().1.is_empty());
     assert_eq!(check(&badged("1.2", r#"{"sort":{"zh":"按象限"}}"#)).unwrap().1, ["plugin.json 的 badges.sort 须包含中文和英文（zh、en）"]);
-    assert!(repack(&badged("1.1", r#"{"filter":true}"#)).unwrap_err().contains("1.2"));
+    assert!(refused(&badged("1.1", r#"{"filter":true}"#)).contains("1.2"));
 }
 
 #[test]
@@ -285,7 +306,7 @@ fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
         zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")])
     };
     assert!(check(&tray("1.2")).unwrap().1.is_empty());
-    assert!(repack(&tray("1.1")).unwrap_err().contains("1.2"));
+    assert!(refused(&tray("1.1")).contains("1.2"));
 }
 
 #[test]
@@ -300,6 +321,6 @@ fn dialogs_need_api_1_2_and_their_files() {
         zipped(&all)
     };
     assert!(check(&with("1.2", &[("edit.html", b"")])).unwrap().1.is_empty());
-    assert!(repack(&with("1.1", &[("edit.html", b"")])).unwrap_err().contains("1.2"));
-    assert!(repack(&with("1.2", &[])).unwrap_err().contains("edit.html"));
+    assert!(refused(&with("1.1", &[("edit.html", b"")])).contains("1.2"));
+    assert!(refused(&with("1.2", &[])).contains("edit.html"));
 }

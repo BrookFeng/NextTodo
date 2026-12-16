@@ -9,11 +9,13 @@ use axum::extract::Query;
 use axum::extract::State;
 #[cfg(not(target_family = "wasm"))]
 use nexttodo_core::i18n;
+use nexttodo_core::model::{Asks, FileId, FileSize, Manifest, Package, PluginId, Release};
 #[cfg(not(target_family = "wasm"))]
 use nexttodo_core::model::{Author, Category, Date, DeviceKind, Localized, web_link};
-use nexttodo_core::model::{FileId, FileSize, Manifest, Package, PluginId, Release};
 use nexttodo_core::tr;
+use nexttodo_plugin_check::Refused;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 use uuid::Uuid;
 
@@ -85,8 +87,21 @@ pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Che
 
 /// A plugin.json read as a package's is as it is installed, its files aside, keeping nothing: for the developer
 /// mode to take the themes a dev server has (docs/design/plugins.md#开发).
-pub async fn manifest(_auth: Auth, Json(m): Json<Manifest>) -> Json<Manifest> {
-    Json(m)
+pub async fn manifest(State(st): State<AppState>, _auth: Auth, Json(m): Json<Value>) -> Result<Json<Manifest>, ApiError> {
+    if let Ok(Asks { api }) = Asks::deserialize(&m) {
+        nexttodo_plugin_check::asking(&api).map_err(|r| refused(&st, r, None))?;
+    }
+    Ok(Json(crate::error::from_value(m)?))
+}
+
+/// What is said of a package or plugin.json turned down, about `field`.
+fn refused(st: &AppState, r: Refused, field: Option<String>) -> ApiError {
+    let m = match r {
+        Refused::Newer if st.local.is_some() => tr!("这个插件要求更新版本的 NextTodo，请先更新 App"),
+        Refused::Newer => tr!("这个插件要求更新版本的 NextTodo，请联系管理员升级服务器"),
+        Refused::Invalid(m) => m,
+    };
+    ApiError::invalid(m, field)
 }
 
 /// The package from `from` checked and kept for `user`.
@@ -110,7 +125,7 @@ pub async fn checked(st: &AppState, user: &str, from: Source) -> Result<CheckedP
             (zip, Some((fetched, tag)))
         }
     };
-    keep(st, user, &repacked(zip, fetched, field).await?).await
+    keep(st, user, &repacked(st, zip, fetched, field).await?).await
 }
 
 /// A package checked, its files stored as they are, to keep.
@@ -123,10 +138,17 @@ pub(crate) struct Repacked {
 
 /// `zip` checked, a package from a release with the tag `fetched` has when downloaded from GitHub; what is
 /// wrong with it is about `field`.
-pub(crate) async fn repacked(zip: Vec<u8>, fetched: Option<(Fetched, String)>, field: &'static str) -> Result<Repacked, ApiError> {
+pub(crate) async fn repacked(
+    st: &AppState,
+    zip: Vec<u8>,
+    fetched: Option<(Fetched, String)>,
+    field: &'static str,
+) -> Result<Repacked, ApiError> {
     let invalid = |m| ApiError::invalid(m, Some(field.into()));
-    let (manifest, zip) =
-        crate::spawn_blocking(move || nexttodo_plugin_check::repack(&zip)).await.expect("checking a package panicked").map_err(invalid)?;
+    let (manifest, zip) = crate::spawn_blocking(move || nexttodo_plugin_check::repack(&zip))
+        .await
+        .expect("checking a package panicked")
+        .map_err(|r| refused(st, r, Some(field.into())))?;
     if let Some((_, tag)) = &fetched
         && version_of(tag) != manifest.version.as_str()
     {
