@@ -132,6 +132,8 @@
   "{{count}} 天_other": "{{count}} days",
   "{{count}} 天前_one": "{{count}} day ago",
   "{{count}} 天前_other": "{{count}} days ago",
+  "{{count}} 天后_one": "in {{count}} day",
+  "{{count}} 天后_other": "in {{count}} days",
   "{{count}} 小时_one": "{{count}} hour",
   "{{count}} 小时_other": "{{count}} hours",
   "{{count}} 小时前_one": "{{count}} hour ago",

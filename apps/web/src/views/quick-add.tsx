@@ -16,7 +16,7 @@ import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
 import { type TaskFields, newTaskKeys } from "../domain/apply";
 import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
-import { day, formatDay, localTime } from "../domain/dates";
+import { day, daysAway, formatDay, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
 import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, oneLine, tooLongTitle, without } from "../domain/text";
@@ -288,7 +288,8 @@ export function QuickAdd({
     folder !== undefined ? folder : target !== undefined ? target : (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null);
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
-  const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
+  const away = on && daysAway(on, new Date());
+  const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}${away ? ` · ${away}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
   // Not for taps before it was shown, as when the panel comes back to the calendar.

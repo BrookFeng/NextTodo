@@ -225,6 +225,15 @@ export function formatDay(ms: number, now: Date): string {
   return tr("{{date}} {{weekday}}", { date: dateOf(d, now), weekday: weekdayName(d) });
 }
 
+/** `明天`, `4 天后`, `3 天前`: how far a day is from today, written after its date (docs/ui/calendar.md);
+ * none for today and yesterday, which `formatDay` names. */
+export function daysAway(date: string, now: Date): string | null {
+  const days = daysFrom(now, date);
+  if (days === 0 || days === -1) return null;
+  if (days === 1) return formatDue({ date }, now);
+  return days > 0 ? tr("{{count}} 天后", { count: days }) : tr("{{count}} 天前", { count: -days });
+}
+
 /** `11月2日 10:29`, with the year when it is not this year. */
 export function formatMoment(ms: number, now: Date): string {
   const d = new Date(ms);
