@@ -7,6 +7,7 @@ import type { PlaceId } from "./PlaceId.js";
 import type { Theme } from "./Theme.js";
 import type { ThemeFont } from "./ThemeFont.js";
 import type { ThemeImages } from "./ThemeImages.js";
+import type { ThemeOption } from "./ThemeOption.js";
 import type { ThemeSounds } from "./ThemeSounds.js";
 import type { ThemeStyle } from "./ThemeStyle.js";
 
@@ -52,4 +53,8 @@ header?: ThemeImages,
 /**
  * NextTodo's icons by their public names, each an SVG in the package, drawn in the text's colour. Since 1.3.
  */
-icons?: { [key in IconName]?: PackagePath }, };
+icons?: { [key in IconName]?: PackagePath }, 
+/**
+ * Choices it leaves to the user, each going over its values once picked (`picked`). Since 1.3.
+ */
+options?: Array<ThemeOption>, };

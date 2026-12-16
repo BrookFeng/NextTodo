@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## Themes
 
-Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours, `folders`, `sounds`, `icons`, `empty`, `header` and the entries of `style` so marked 1.3 or later.
+Each theme in `themes` is `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header, options}`. A theme writes no CSS: it gives values for what NextTodo lets it change, over the built-in theme `base` (`default`, `plain`, `paper` or `glass`), which it keeps for everything it doesn't give. Glass as the base, `images`, `style`, `fonts`, and the title font, accent and gradient below need API 1.2 or later, the primary, selection, toast, rail, chart and graph colours, `folders`, `sounds`, `icons`, `empty`, `header`, `options` and the entries of `style` so marked 1.3 or later.
 
 A plugin with only themes needs no pages. Here is a whole one, ready to install, with warm colours in light and dark. Starting from the template, replace its `plugin.json` with this (the template's `index.html` and `src/` aren't in `plugin.json`, so they don't go into the package), run `npm run build`, install it from the file, then pick it in Settings → Appearance:
 
@@ -554,6 +554,20 @@ From API 1.3, a theme can also bring icons and decorative pictures:
 | `people` | Assignees, sharing |
 
 Names are only ever added, never renamed.
+
+From API 1.3, a theme can also leave a few choices to the user in `options`, which they make under "Theme options" in the Appearance settings, kept on the device:
+
+```json
+"options": [
+  { "id": "compact", "name": { "zh": "紧凑", "en": "Compact" }, "on": { "style": { "rows": { "density": "compact" } } } },
+  { "id": "paper", "name": { "zh": "纸色", "en": "Paper" }, "choices": [
+    { "id": "white", "name": { "zh": "白", "en": "White" } },
+    { "id": "cream", "name": { "zh": "米黄", "en": "Cream" }, "light": { "surface": "#FBF6EA", "surface-low": "#F6F0E2" } }
+  ] }
+]
+```
+
+There are 8 at most, each a switch or one of a few: a switch gives `on`, what it changes when turned on, off at first; one of a few gives `choices`, 2 to 8 of them, the first picked at first. What they change is written in `light`, `dark`, `style`, `images` and `folders` as the theme writes them, and goes over the theme's values once picked: objects key by key (Compact above changes `density` alone, keeping the theme's `look`), anything else in place of the theme's; where several change the same value, they go on in the order `options` lists them, the later one winning. All the options together make 256 combinations at most; the theme and each combination must be readable with whole groups given, which `npm run check` checks for each, naming the options of one that isn't.
 
 ## Platforms
 

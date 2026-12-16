@@ -7,10 +7,14 @@ import { useEffect } from "react";
 import type { FileId } from "../api/types/FileId";
 import type { IconName } from "../api/types/IconName";
 import type { Localized } from "../api/types/Localized";
+import type { PlaceId } from "../api/types/PlaceId";
+import type { PluginId } from "../api/types/PluginId";
 import type { ThemeFont } from "../api/types/ThemeFont";
 import type { ThemeImages } from "../api/types/ThemeImages";
+import type { ThemeOption } from "../api/types/ThemeOption";
 import type { Board } from "../domain/board";
-import { keep } from "../kept";
+import { type Picks, picked } from "../domain/theme-options";
+import { keep, useKept } from "../kept";
 import { PLUGIN_THEME, usePluginThemePicked } from "../prefs";
 import { type Session, useSession, useView } from "../session";
 import { type PluginLook, setDevLook, setThemePictures } from "../theme";
@@ -37,11 +41,19 @@ export type ThemeHere = {
   icons?: Partial<Record<IconName, string>>;
   empty?: ThemeImages;
   header?: ThemeImages;
+  options: ThemeOption[];
 };
 
-/** Those that can be used here; in developer mode (`dev`), of the plugin the dev server serves, its themes as the
- * dev server has them in place of those of the same IDs installed, and those it adds. */
-export function themesHere(board: Board, paused: Paused, dev?: Dev): ThemeHere[] {
+/** The choices picked on this device of the options plugins' themes leave to the user, each theme's by
+ * `optionsOf` (docs/ui/settings.md). */
+export const THEME_OPTIONS = "nexttodo.themeOptions";
+export const optionsOf = (plugin: PluginId, theme: PlaceId) => `${plugin} ${theme}`;
+export const useThemeOptions = () => JSON.parse(useKept(THEME_OPTIONS)[0] ?? "{}") as Record<string, Picks>;
+
+/** Those that can be used here, with the choices `picks` has of their options; in developer mode (`dev`), of the
+ * plugin the dev server serves, its themes as the dev server has them in place of those of the same IDs installed,
+ * and those it adds. */
+export function themesHere(board: Board, paused: Paused, picks: Record<string, Picks>, dev?: Dev): ThemeHere[] {
   if (paused) return [];
   return board.snapshot.plugins.flatMap((p) => {
     if (!onDevice(board, p)) return [];
@@ -50,7 +62,7 @@ export function themesHere(board: Board, paused: Paused, dev?: Dev): ThemeHere[]
     const served = build ? build.themes.map((t) => [t, build] as const) : [];
     const added = served.filter(([t]) => !installed.some(([i]) => i.id === t.id));
     return [...installed.map((i) => served.find(([t]) => t.id === i[0].id) ?? i), ...added].map(([t, from]) => ({
-      look: { plugin: p.id, theme: t.id, base: t.base, light: t.light, dark: t.dark, style: t.style, images: t.images, folders: t.folders },
+      look: { plugin: p.id, theme: t.id, base: t.base, ...picked(t, picks[optionsOf(p.id, t.id)] ?? {}) },
       name: t.name,
       from,
       // `sound` is how `sounds.done` was written before, never with it.
@@ -59,6 +71,7 @@ export function themesHere(board: Board, paused: Paused, dev?: Dev): ThemeHere[]
       icons: t.icons,
       empty: t.empty,
       header: t.header,
+      options: t.options ?? [],
     }));
   });
 }
@@ -125,12 +138,13 @@ function readAddresses<K extends string>(session: Session, from: From, paths: [K
 export function KeptPluginTheme({ dev }: { dev?: Dev }) {
   const { board } = useView();
   const session = useSession();
-  const picked = usePluginThemePicked();
-  const pick = (themes: ThemeHere[]) => picked && themes.find(({ look: l }) => l.plugin === picked.plugin && l.theme === picked.theme);
-  const here = pick(themesHere(board, null));
+  const chosen = usePluginThemePicked();
+  const picks = useThemeOptions();
+  const pick = (themes: ThemeHere[]) => chosen && themes.find(({ look: l }) => l.plugin === chosen.plugin && l.theme === chosen.theme);
+  const here = pick(themesHere(board, null, picks));
   const kept = here ? JSON.stringify(here.look) : null;
   useEffect(() => keep(PLUGIN_THEME, kept), [kept]);
-  const tried = pick(themesHere(board, null, dev));
+  const tried = pick(themesHere(board, null, picks, dev));
   const shown = tried && typeof tried.from !== "string" ? JSON.stringify(tried.look) : null;
   useEffect(() => setDevLook(shown), [shown]);
   useEffect(() => () => setDevLook(null), []);

@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use ts_rs::TS;
 
 use super::{ColorPreset, Localized, PackagePath, PlaceId, Theme};
@@ -58,6 +59,10 @@ pub struct PluginTheme {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub icons: Option<BTreeMap<IconName, PackagePath>>,
+    /// Choices it leaves to the user, each going over its values once picked (`picked`). Since 1.3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub options: Option<Vec<ThemeOption>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -104,6 +109,97 @@ text_enum!(
         People = "people",
     }
 );
+
+/// A choice a theme leaves to the user (docs/design/plugins.md#主题变量和组件): a switch, off at first, with what
+/// turning it on changes; or one of its `choices`, the first at first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ThemeOption {
+    pub id: PlaceId,
+    pub name: Localized,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub on: Option<ThemeValues>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub choices: Option<Vec<ThemeChoice>>,
+}
+
+/// One of an option's choices, and what picking it changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ThemeChoice {
+    pub id: PlaceId,
+    pub name: Localized,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub light: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dark: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub style: Option<ThemeStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub images: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folders: Option<BTreeMap<ColorPreset, String>>,
+}
+
+/// What an option changes of a theme's values, written as the theme writes them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ThemeValues {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub light: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dark: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub style: Option<ThemeStyle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub images: Option<ThemeImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folders: Option<BTreeMap<ColorPreset, String>>,
+}
+
+impl ThemeOption {
+    /// The ways it can be, a switch's off and on: what each changes, and what `PluginTheme::picked` calls it.
+    fn ways(&self) -> Vec<(Option<ThemeValues>, &str)> {
+        match &self.choices {
+            Some(choices) => choices.iter().map(|c| (Some(c.values()), c.id.as_str())).collect(),
+            None => vec![(None, "off"), (self.on.clone(), "on")],
+        }
+    }
+}
+
+impl ThemeChoice {
+    fn values(&self) -> ThemeValues {
+        let ThemeChoice { light, dark, style, images, folders, .. } = self.clone();
+        ThemeValues { light, dark, style, images, folders }
+    }
+}
+
+/// `given` over `values`: objects key by key, anything else in its place.
+fn over(values: &mut Value, given: Value) {
+    match (values, given) {
+        (Value::Object(values), Value::Object(given)) => {
+            for (key, value) in given {
+                over(values.entry(key).or_insert(Value::Null), value);
+            }
+        }
+        (values, given) => *values = given,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -436,6 +532,10 @@ text_enum!(
 
 /// The most fonts a theme brings.
 const MOST_FONTS: usize = 4;
+const MOST_OPTIONS: usize = 8;
+const MOST_CHOICES: usize = 8;
+/// As many as checking each stays quick, and the user can still look through.
+const MOST_COMBINATIONS: usize = 256;
 
 /// The variables a theme gives values for, in groups it gives all or none of: the colours, for what is
 /// written on each background to be told readable; the fonts; its own accent; the four corners of a
@@ -599,6 +699,7 @@ impl PluginTheme {
     /// Whether it uses what came in API 1.3.
     pub(super) fn since_1_3(&self) -> bool {
         self.folders.is_some()
+            || self.options.is_some()
             || self.sounds.is_some()
             || self.empty.is_some()
             || self.header.is_some()
@@ -609,13 +710,35 @@ impl PluginTheme {
 
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
-        [&self.images, &self.empty, &self.header]
-            .into_iter()
-            .flatten()
+        self.backgrounds()
+            .chain([&self.empty, &self.header].into_iter().flatten())
             .flat_map(|i| [&i.light, &i.dark])
             .chain(self.fonts.iter().flatten().map(|f| &f.file))
             .chain(self.sound_files())
             .chain(self.icons.iter().flat_map(BTreeMap::values))
+    }
+
+    /// The pictures behind the page it gives, its own and its options'.
+    pub fn backgrounds(&self) -> impl Iterator<Item = &ThemeImages> {
+        let options = self.options.iter().flatten();
+        let given = options.flat_map(|o| o.on.iter().flat_map(|v| &v.images).chain(o.choices.iter().flatten().flat_map(|c| &c.images)));
+        self.images.iter().chain(given)
+    }
+
+    /// As the user sees it with its options picked as `picks` has them: an option's ID to the ID of the choice
+    /// picked, or to `on` for a switch on; the first choice, or off, for those not in it. What is picked goes over
+    /// its values, objects key by key (docs/design/plugins.md#主题变量和组件).
+    pub fn picked(&self, picks: &BTreeMap<String, String>) -> PluginTheme {
+        let mut theme = serde_json::to_value(self).expect("a theme is JSON");
+        for o in self.options.iter().flatten() {
+            let ways = o.ways();
+            let pick = picks.get(o.id.as_str());
+            let (given, _) = ways.iter().find(|(_, id)| Some(*id) == pick.map(String::as_str)).unwrap_or(&ways[0]);
+            if let Some(given) = given {
+                over(&mut theme, serde_json::to_value(given).expect("values are JSON"));
+            }
+        }
+        serde_json::from_value(theme).expect("values over a theme's of the same kinds make a theme")
     }
 
     /// The sounds it gives, ticking's first.
@@ -624,7 +747,82 @@ impl PluginTheme {
         self.sound.iter().chain(given.into_iter().flat_map(|s| [&s.done, &s.unlock, &s.clear]).flatten())
     }
 
+    /// Checks it, and that its options make at most `MOST_COMBINATIONS`: `check_combinations` checks each.
     pub(super) fn check(&self) -> Result<(), String> {
+        self.check_values()?;
+        let Some(options) = &self.options else { return Ok(()) };
+        let theme = self.id.as_str();
+        if options.len() > MOST_OPTIONS {
+            return Err(tr!("主题 {{theme}} 最多给 {{count}} 个选项", count = MOST_OPTIONS, theme = theme));
+        }
+        for (n, o) in options.iter().enumerate() {
+            let option = o.id.as_str();
+            if options[..n].iter().any(|before| before.id == o.id) {
+                return Err(tr!("主题 {{theme}} 的选项 {{option}} 重复了", theme = theme, option = option));
+            }
+            match (&o.on, &o.choices) {
+                (Some(_), None) => {}
+                (None, Some(choices)) if (2..=MOST_CHOICES).contains(&choices.len()) => {
+                    if let Some((_, c)) = choices.iter().enumerate().find(|(k, c)| choices[..*k].iter().any(|before| before.id == c.id)) {
+                        return Err(tr!(
+                            "主题 {{theme}} 的选项 {{option}} 的 {{choice}} 重复了",
+                            theme = theme,
+                            option = option,
+                            choice = c.id.as_str()
+                        ));
+                    }
+                }
+                (None, Some(_)) => {
+                    return Err(tr!(
+                        "主题 {{theme}} 的选项 {{option}} 应有 2 到 {{most}} 个 choices",
+                        theme = theme,
+                        option = option,
+                        most = MOST_CHOICES
+                    ));
+                }
+                _ => return Err(tr!("主题 {{theme}} 的选项 {{option}} 须给 on 和 choices 中的一个", theme = theme, option = option)),
+            }
+        }
+        // A switch off or on; counted without what each way changes, as this runs each time a theme is read.
+        let count: usize = options.iter().map(|o| o.choices.as_ref().map_or(2, Vec::len)).product();
+        if count > MOST_COMBINATIONS {
+            return Err(tr!(
+                "主题 {{theme}} 的选项合起来有 {{count}} 种组合，最多 {{most}} 种",
+                count = count,
+                theme = theme,
+                most = MOST_COMBINATIONS
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks it with each combination of its options' choices as `check` checks it. Where packages are checked,
+    /// not each time a theme is read: 256 of them take milliseconds.
+    pub fn check_combinations(&self) -> Result<(), String> {
+        let Some(options) = &self.options else { return Ok(()) };
+        let theme = self.id.as_str();
+        let ways: Vec<_> = options.iter().map(ThemeOption::ways).collect();
+        for n in 0..ways.iter().map(Vec::len).product() {
+            let mut rest = n;
+            let picked: Vec<(&str, &str)> = options
+                .iter()
+                .zip(&ways)
+                .map(|(o, ways)| {
+                    let way = ways[rest % ways.len()].1;
+                    rest /= ways.len();
+                    (o.id.as_str(), way)
+                })
+                .collect();
+            let picks = picked.iter().map(|(o, way)| ((*o).to_owned(), (*way).to_owned())).collect();
+            self.picked(&picks).check_values().map_err(|why| {
+                let picked: Vec<_> = picked.iter().map(|(o, way)| format!("{o}: {way}")).collect();
+                tr!("主题 {{theme}} 的选项为 {{picked}} 时：{{why}}", theme = theme, picked = picked.join(", "), why = why)
+            })?;
+        }
+        Ok(())
+    }
+
+    fn check_values(&self) -> Result<(), String> {
         let theme = self.id.as_str();
         if self.sound.is_some() && self.sounds.as_ref().is_some_and(|s| s.done.is_some()) {
             return Err(tr!("主题 {{theme}} 的 sound 和 sounds.done 只能给一个", theme = theme));
@@ -1050,6 +1248,42 @@ mod tests {
         assert_eq!(checked(t.clone()), Err("主题 forest 的 sound 和 sounds.done 只能给一个".into()));
         t["icons"] = json!({ "home": "home.svg" });
         assert!(serde_json::from_value::<PluginTheme>(t).is_err());
+    }
+
+    #[test]
+    fn checks_it_with_each_combination_of_its_options_since_1_3() {
+        let mut t = forest();
+        t["options"] = json!([
+            { "id": "compact", "name": { "zh": "紧凑" }, "on": { "style": { "rows": { "density": "compact" } } } },
+            { "id": "paper", "name": { "zh": "纸色" }, "choices": [
+                { "id": "white", "name": { "zh": "白" } },
+                { "id": "cream", "name": { "zh": "米黄" }, "light": { "surface": "#FBF6EA" } }
+            ] }
+        ]);
+        let combinations = |t: &Value| serde_json::from_value::<PluginTheme>(t.clone()).unwrap().check_combinations();
+        assert_eq!(checked(t.clone()), Ok(()));
+        assert_eq!(combinations(&t), Ok(()));
+        assert!(serde_json::from_value::<PluginTheme>(t.clone()).unwrap().since_1_3());
+        t["options"][1]["choices"][1]["light"]["surface"] = json!("#000000");
+        assert_eq!(checked(t.clone()), Ok(()));
+        assert!(combinations(&t).unwrap_err().starts_with("主题 forest 的选项为 compact: off, paper: cream 时："));
+        let mut t = forest();
+        let switch = |n: usize| json!({ "id": format!("s{n}"), "name": { "zh": "开关" }, "on": {} });
+        let choices = |n: usize| json!({ "id": format!("c{n}"), "name": { "zh": "几选一" }, "choices": (0..8).map(|k| json!({ "id": format!("k{k}"), "name": { "zh": "项" } })).collect::<Vec<_>>() });
+        t["options"] = json!((0..8).map(switch).collect::<Vec<_>>());
+        assert_eq!(checked(t.clone()), Ok(()));
+        t["options"] = json!((0..9).map(switch).collect::<Vec<_>>());
+        assert_eq!(checked(t.clone()), Err("主题 forest 最多给 8 个选项".into()));
+        t["options"] = json!([choices(0), choices(1), switch(2), switch(3)]);
+        assert_eq!(checked(t.clone()), Ok(()));
+        t["options"] = json!([choices(0), choices(1), choices(2)]);
+        assert_eq!(checked(t.clone()), Err("主题 forest 的选项合起来有 512 种组合，最多 256 种".into()));
+        t["options"] = json!([{ "id": "both", "name": { "zh": "都给" }, "on": {}, "choices": [] }]);
+        assert_eq!(checked(t.clone()), Err("主题 forest 的选项 both 须给 on 和 choices 中的一个".into()));
+        t["options"] = json!([{ "id": "one", "name": { "zh": "一项" }, "choices": [{ "id": "a", "name": { "zh": "甲" } }] }]);
+        assert_eq!(checked(t.clone()), Err("主题 forest 的选项 one 应有 2 到 8 个 choices".into()));
+        t["options"] = json!([switch(0), switch(0)]);
+        assert_eq!(checked(t), Err("主题 forest 的选项 s0 重复了".into()));
     }
 
     #[test]

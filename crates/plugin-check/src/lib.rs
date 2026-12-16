@@ -79,6 +79,7 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
         asking(&api)?;
     }
     let manifest = serde_json::from_slice::<Manifest>(json).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?;
+    manifest.check_combinations().map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e))?;
     if let Some(missing) = manifest.files().find(|f| !files.contains_key(*f)) {
         return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()).into());
     }
@@ -183,6 +184,13 @@ fn untranslated(m: &Manifest) -> Vec<String> {
     said.extend(m.views.iter().map(|p| (format!("views.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.menus.iter().map(|p| (format!("menus.{}.title", p.id.as_str()), &p.title)));
     said.extend(m.themes.iter().map(|t| (format!("themes.{}.name", t.id.as_str()), &t.name)));
+    for t in &m.themes {
+        for o in t.options.iter().flatten() {
+            let option = format!("themes.{}.options.{}", t.id.as_str(), o.id.as_str());
+            said.push((format!("{option}.name"), &o.name));
+            said.extend(o.choices.iter().flatten().map(|c| (format!("{option}.choices.{}.name", c.id.as_str()), &c.name)));
+        }
+    }
     said.extend(m.badges.iter().flat_map(|b| &b.sort).map(|s| ("badges.sort".to_owned(), s)));
     said.into_iter()
         .filter(|(_, l)| !(l.has(Language::Zh) && l.has(Language::En)))
@@ -250,7 +258,7 @@ fn media(u: &Unpacked) -> Vec<String> {
         }
     }
     let webp = |b: &[u8]| b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP");
-    for p in m.themes.iter().flat_map(|t| t.images.iter().flat_map(|i| [&i.light, &i.dark])).collect::<BTreeSet<_>>() {
+    for p in m.themes.iter().flat_map(PluginTheme::backgrounds).flat_map(|i| [&i.light, &i.dark]).collect::<BTreeSet<_>>() {
         if !picture(bytes(p)) && !webp(bytes(p)) {
             said.push(tr!("背景图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));
         } else if bytes(p).len() > THEME_FILE_SIZE {

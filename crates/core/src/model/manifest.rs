@@ -371,6 +371,11 @@ pub fn web_link(u: &str) -> bool {
 }
 
 impl Manifest {
+    /// Its themes each with every combination of their options' choices (`PluginTheme::check_combinations`).
+    pub fn check_combinations(&self) -> Result<(), String> {
+        self.themes.iter().try_for_each(PluginTheme::check_combinations)
+    }
+
     fn check(&self) -> Result<(), String> {
         if !(1..=3).contains(&self.categories.len()) {
             return Err(tr!("分类须为 1 到 3 个"));

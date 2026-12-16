@@ -91,7 +91,9 @@ pub async fn manifest(State(st): State<AppState>, _auth: Auth, Json(m): Json<Val
     if let Ok(Asks { api }) = Asks::deserialize(&m) {
         nexttodo_plugin_check::asking(&api).map_err(|r| refused(&st, r, None))?;
     }
-    Ok(Json(crate::error::from_value(m)?))
+    let manifest: Manifest = crate::error::from_value(m)?;
+    manifest.check_combinations().map_err(|m| ApiError::invalid(m, None))?;
+    Ok(Json(manifest))
 }
 
 /// What is said of a package or plugin.json turned down, about `field`.

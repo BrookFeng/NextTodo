@@ -13,6 +13,8 @@ import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from 
 import { keepPicture } from "../backdrop";
 import { desktopShows } from "../desktop";
 import { type Hex } from "../domain/color";
+import type { Picks } from "../domain/theme-options";
+import { keep } from "../kept";
 import { type Accent, type Preset, backdrop, corners, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
 import type { AppIcon, IconBase, IconColour } from "../mobile";
 import {
@@ -35,7 +37,7 @@ import {
 import { usePaused } from "../plugins/safety";
 import { useDev } from "../plugins/dev";
 import { hexOfValue } from "../plugins/variables";
-import { type From, type ThemeHere, readFrom, themesHere } from "../plugins/theme";
+import { type From, THEME_OPTIONS, type ThemeHere, optionsOf, readFrom, themesHere, useThemeOptions } from "../plugins/theme";
 import { said } from "./plugin-switches";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
@@ -88,7 +90,9 @@ export function Appearance() {
   const theme = useTheme();
   const look = usePluginLook();
   const [board, paused] = [useView().board, usePaused()];
-  const pluginThemes = themesHere(board, paused, useDev());
+  const picks = useThemeOptions();
+  const pluginThemes = themesHere(board, paused, picks, useDev());
+  const current = look && pluginThemes.find((t) => pickedKey(t.look) === pickedKey(look));
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
@@ -136,7 +140,7 @@ export function Appearance() {
           const picked = pluginThemes.find((t) => pickedKey(t.look) === v)?.look;
           if (!picked) return setLook({ theme: v as Theme, plugin_theme: null });
           // With the base installed, for where it can't be used: a dev server's is never kept.
-          const { base } = themesHere(board, paused).find((t) => pickedKey(t.look) === v)?.look ?? picked;
+          const { base } = themesHere(board, paused, picks).find((t) => pickedKey(t.look) === v)?.look ?? picked;
           setLook({ theme: base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } });
         }}
       >
@@ -150,6 +154,7 @@ export function Appearance() {
           <PluginTile key={pickedKey(t.look)} theme={t} accent={accent} dark={dark} />
         ))}
       </RadioGroup.Root>
+      {current && current.options.length > 0 && <ThemeOptions theme={current} picks={picks} />}
       <h2 className="group-title">{tr("明暗")}</h2>
       <div style={{ margin: "0 16px" }}>
         <Seg<Scheme> label={tr("明暗")} items={SCHEMES} value={scheme} onChange={setScheme} />
@@ -266,6 +271,34 @@ function PluginTile({ theme: { look: l, name, from }, accent, dark }: { theme: T
       <Shot style={shot} font={values.font} />
       {said(name)}
     </RadioGroup.Item>
+  );
+}
+
+/** The choices the plugin's theme in use leaves to the user, `picks` those picked on this device. */
+function ThemeOptions({ theme: { look, options }, picks }: { theme: ThemeHere; picks: Record<string, Picks> }) {
+  const key = optionsOf(look.plugin, look.theme);
+  const mine = picks[key] ?? {};
+  const pick = (option: string, choice: string) => keep(THEME_OPTIONS, JSON.stringify({ ...picks, [key]: { ...mine, [option]: choice } }));
+  return (
+    <>
+      <h2 className="group-title">{tr("主题选项")}</h2>
+      <div className="group settings">
+        {options.map((o) =>
+          o.choices ? (
+            <Select<string>
+              key={o.id}
+              look="row"
+              label={said(o.name)}
+              items={o.choices.map((c) => [c.id, said(c.name)])}
+              value={(o.choices.find((c) => c.id === mine[o.id]) ?? o.choices[0])?.id ?? ""}
+              onChange={(c) => pick(o.id, c)}
+            />
+          ) : (
+            <Switch key={o.id} label={said(o.name)} on={mine[o.id] === "on"} onChange={(on) => pick(o.id, on ? "on" : "off")} />
+          ),
+        )}
+      </div>
+    </>
   );
 }
 

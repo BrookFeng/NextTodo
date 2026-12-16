@@ -254,6 +254,13 @@ async fn a_plugin_json_is_read_as_at_installing_keeping_nothing() {
     let r = t.call("POST", "/plugins/manifest", Some(&s), Some(warm(&faint))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
     assert!(r.body["message"].as_str().unwrap().contains("对比度"), "{}", r.body);
+    // Each way its options can be, as at installing.
+    let mut optioned = warm(&light);
+    optioned["api"] = json!("1.3");
+    optioned["themes"][0]["options"] = json!([{ "id": "faint", "name": { "zh": "淡" }, "on": { "light": { "text": "#D0C5B4" } } }]);
+    let r = t.call("POST", "/plugins/manifest", Some(&s), Some(optioned)).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body["message"].as_str().unwrap().starts_with("主题 warm 的选项为 faint: on 时："), "{}", r.body);
     // Asking for a newer API, with what this server doesn't know: said to be so.
     let mut newer = warm(&light);
     newer["api"] = json!(format!("{}.{}", API_VERSION.0, API_VERSION.1 + 1));

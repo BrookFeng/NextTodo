@@ -78,6 +78,7 @@ function named(m) {
     ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.icon),
     ...(m.themes ?? []).flatMap((t) => [
       ...[t.images, t.empty, t.header].flatMap((i) => (i ? [i.light, i.dark] : [])),
+      ...(t.options ?? []).flatMap((o) => [o.on, ...(o.choices ?? [])]).flatMap((v) => (v?.images ? [v.images.light, v.images.dark] : [])),
       ...(t.fonts ?? []).map((f) => f.file),
       ...(t.sound ? [t.sound] : []),
       ...Object.values(t.sounds ?? {}),

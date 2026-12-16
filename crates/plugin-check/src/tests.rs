@@ -318,6 +318,33 @@ fn a_themes_icons_decorations_and_sounds_since_1_3_are_checked_as_its_other_file
 }
 
 #[test]
+fn a_themes_options_are_named_in_both_languages_and_their_pictures_checked() {
+    let themed = POMODORO.replace(r#""api":"1.0""#, r#""api":"1.3""#).replace(
+        r#""screenshots":["shot.png"],"#,
+        r#""screenshots":["shot.png"],"themes":[{"id":"wood","name":{"zh":"木纹","en":"Wood"},"base":"paper","light":{},"dark":{},"options":[{"id":"night","name":{"zh":"夜"},"choices":[{"id":"no","name":{"zh":"不","en":"No"}},{"id":"yes","name":{"zh":"是"},"images":{"light":"day.webp","dark":"night.gif"}}]}]}],"#,
+    );
+    let zip = zipped(&[
+        ("plugin.json", themed.as_bytes()),
+        ("icon.svg", ICON.as_bytes()),
+        ("shot.png", b"\x89PNG"),
+        ("timer.html", b""),
+        ("day.webp", b"RIFF\0\0\0\0WEBP"),
+        ("night.gif", b"GIF89a"),
+    ]);
+    assert_eq!(
+        check(&zip).unwrap().1,
+        [
+            "plugin.json 的 themes.wood.options.night.name 须包含中文和英文（zh、en）",
+            "plugin.json 的 themes.wood.options.night.choices.yes.name 须包含中文和英文（zh、en）",
+            "背景图 night.gif 应为 PNG、JPEG 或 WebP 文件",
+        ]
+    );
+    let unlike = themed.replace(r#""images":{"light":"day.webp","dark":"night.gif"}"#, r##""dark":{"surface":"#000000"}"##);
+    let zip = zipped(&[("plugin.json", unlike.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")]);
+    assert_eq!(refused(&zip), "plugin.json 不符合要求：主题 wood 的选项为 night: yes 时：主题 wood 的浅色和深色须设置相同的变量");
+}
+
+#[test]
 fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_languages() {
     let badged = |api: &str, badges: &str| {
         let manifest = POMODORO

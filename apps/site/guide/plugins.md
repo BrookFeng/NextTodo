@@ -433,7 +433,7 @@ nt.actions.handle("books", async () =>
 
 ## 主题
 
-`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图，`folders`、`sounds`、`icons`、`empty`、`header` 和 `style` 里标了的几项是 1.3 起的。
+`plugin.json` 的 `themes` 里每个主题是 `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header, options}`。主题不写 CSS，只给 NextTodo 定好的几样东西的值，在 `base` 那套自带的主题（`default`、`plain`、`paper`、`glass`）上改，没给的都跟着它。基于玻璃，`images`、`style`、`fonts` 和下面的标题字体、主题色、渐变背景是接口 1.2 起的，主色、选中、提示条、轨道、图表、关系图，`folders`、`sounds`、`icons`、`empty`、`header`、`options` 和 `style` 里标了的几项是 1.3 起的。
 
 只有主题的插件不用写页面。下面是一个完整、能直接装上的例子，浅色、深色各一套暖色。从模板开始的，把 `plugin.json` 换成它（模板的 `index.html` 和 `src/` 没写进 `plugin.json`，不会打进包里），`npm run build` 后从文件安装，再到“设置 → 外观”里选它：
 
@@ -554,6 +554,20 @@ nt.actions.handle("books", async () =>
 | `people` | 负责人、共享 |
 
 名字以后只加不改。
+
+接口 1.3 起，主题还可以给用户留几个选项 `options`，用户在设置“外观”的“主题选项”里选，存在这台设备上：
+
+```json
+"options": [
+  { "id": "compact", "name": { "zh": "紧凑", "en": "Compact" }, "on": { "style": { "rows": { "density": "compact" } } } },
+  { "id": "paper", "name": { "zh": "纸色", "en": "Paper" }, "choices": [
+    { "id": "white", "name": { "zh": "白", "en": "White" } },
+    { "id": "cream", "name": { "zh": "米黄", "en": "Cream" }, "light": { "surface": "#FBF6EA", "surface-low": "#F6F0E2" } }
+  ] }
+]
+```
+
+最多 8 个，每个是开关或几选一：开关写 `on`，是打开时改的值，默认关；几选一写 `choices`，2 到 8 项，第一项是默认。改的值可以写 `light`、`dark`、`style`、`images`、`folders`，写法同主题本身，选了就盖在主题的值上：对象逐项合并（上面的“紧凑”只改 `density`，`look` 照主题的），别的整个换掉；几个选项改了同一项的，按 `options` 里写的顺序盖，后面的为准。各项合起来最多 256 种组合，主题本身和每种组合都要看得清、成组给全，`npm run check` 每种都查，不合的写明是哪几个选项。
 
 ## 各端的差别
 

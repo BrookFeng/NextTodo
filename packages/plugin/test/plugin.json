@@ -39,7 +39,14 @@
       "icons": { "add": "icon.svg", "back": "icon.svg" },
       "empty": { "light": "paper.png", "dark": "paper.png" },
       "header": { "light": "paper.png", "dark": "paper.png" },
-      "sounds": { "done": "done.wav", "unlock": "done.wav", "clear": "done.wav" } }
+      "sounds": { "done": "done.wav", "unlock": "done.wav", "clear": "done.wav" },
+      "options": [
+        { "id": "roomy", "name": { "zh": "宽松", "en": "Roomy" }, "on": { "style": { "rows": { "density": "relaxed" } } } },
+        { "id": "paper", "name": { "zh": "纸色", "en": "Paper" }, "choices": [
+          { "id": "green", "name": { "zh": "浅绿", "en": "Green" } },
+          { "id": "white", "name": { "zh": "白", "en": "White" }, "light": { "surface": "#FFFFFF" }, "images": { "light": "paper.png", "dark": "paper.png" } }
+        ] }
+      ] }
   ],
   "agent": {
     "about": { "zh": "测试动作", "en": "Tries actions" },
