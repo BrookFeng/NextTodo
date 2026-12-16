@@ -22,6 +22,8 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 - 系统栏的图标按页面的深浅取浅色或深色，App 选的主题和系统的不同时也看得清；
 - 转屏等配置变化时 SystemBars 会把这两样改回系统的，原生随即再设一次。
 
+整个页面不跟着双指放大，同 iOS 和[鸿蒙](harmonyos.md#和网页端的桥)的 App。Capacitor 关掉了 WebView 的缩放，可有的手机上 WebView 仍会放大页面（澎湃 OS 4 上见过），所以页面在 App 里一启动就给根元素加上 `android`，写明 `touch-action: pan-x pan-y`，不让浏览器缩放页面（`styles/base.css`）。要早于插件的 frame：frame 只认它创建时的。关系图、图片查看自己处理捏合，照样能缩放；捏合不算滑动，见[交互细节](ui.md#交互细节)。
+
 ## 连接服务器
 
 也可以不连服务器，在本机使用，见[本机模式](local.md)。

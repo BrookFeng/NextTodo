@@ -61,6 +61,10 @@
 *::-webkit-scrollbar { display: none; }
 html, body { margin: 0; height: 100%; background: var(--surface); color: var(--on-surface); }
 body { font: 16px/1.4 var(--font); -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+/* Android's WebView is told not to zoom the page with a pinch, yet on some phones it still does: the page
+   refuses it too. The graph and the picture viewer zoom by their own code, as before; a pinch swipes nothing
+   (ui/swipe.ts). */
+.android { touch-action: pan-x pan-y; }
 /* Screens of an app, not a page to read: a drag, a double click or a right click picks out no words, and
    the pointer stays an arrow over them; only what is typed, and what is there to be copied, is text. */
 body { -webkit-user-select: none; user-select: none; cursor: default; }
