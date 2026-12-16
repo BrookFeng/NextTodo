@@ -4,4 +4,5 @@
 /plugin.schema.json
 # What the test plugins' builds make.
 /test/dist/
+/theme-only/dist/
 /compat/*/dist/

@@ -48,7 +48,7 @@ async function build() {
   for (const file of [...named(manifest), ...["README.md", "README.en.md"].filter((f) => existsSync(f))]) {
     if (!files.has(file)) files.set(file, readFileSync(file));
   }
-  rmSync(join("dist", ".pages"), { recursive: true });
+  rmSync(join("dist", ".pages"), { recursive: true, force: true });
   for (const [file, data] of files) {
     mkdirSync(dirname(join("dist", "plugin", file)), { recursive: true });
     writeFileSync(join("dist", "plugin", file), data);
