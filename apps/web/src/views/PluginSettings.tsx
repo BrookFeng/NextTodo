@@ -145,7 +145,9 @@ function DevGroup() {
         : dev === "nameless"
           ? tr("开发服务器上的 plugin.json 缺少 name")
           : served
-            ? tr("正在预览“{{name}}”，修改文件后将自动重新加载", { name: installedName(served.package!.manifest) })
+            ? dev.themes && "refused" in dev.themes
+              ? tr("主题未通过检查，仍使用已安装的版本：{{reason}}", { reason: dev.themes.refused })
+              : tr("正在预览“{{name}}”，修改文件后将自动重新加载", { name: installedName(served.package!.manifest) })
             : tr("尚未安装“{{name}}”：请先用 npm run build 打包，再从文件安装", { name: said(dev.name) });
   return (
     <>

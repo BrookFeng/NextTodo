@@ -23,6 +23,7 @@ import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { keepTap, noticeTap } from "../plugins/here";
+import { useDev } from "../plugins/dev";
 import { KeptPluginTheme } from "../plugins/theme";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
@@ -85,7 +86,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             {webLocal && <WebBanners />}
             <PluginsPaused />
           </Banners>
-          <KeptPluginTheme />
+          {inPanel || inCard ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
           {!inPanel && !inCard && <PluginBackgrounds />}
           <Events onSignedOut={onSignedOut} />
           {/* The main window's, done once; the card hands AI jobs over itself. */}
@@ -105,6 +106,11 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
       </MarksProvider>
     </SessionContext>
   );
+}
+
+/** The main window's: in developer mode, the theme picked as the dev server has it (docs/design/plugins.md#开发). */
+function PreviewedPluginTheme() {
+  return <KeptPluginTheme dev={useDev()} />;
 }
 
 /** How long ago an agent's change may be to still be announced when it arrives. */

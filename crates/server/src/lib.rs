@@ -294,6 +294,7 @@ pub fn app(state: AppState) -> Router {
         .route("/mutations", post(sync::mutate))
         .route("/reminders", post(reminders::device))
         .route("/plugins/check", post(plugins::check))
+        .route("/plugins/manifest", post(plugins::manifest))
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))

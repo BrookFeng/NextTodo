@@ -3,7 +3,6 @@
 
 import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
-import type { FileId } from "../api/types/FileId";
 import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
@@ -34,9 +33,9 @@ import {
   veiled,
 } from "../theme";
 import { usePaused } from "../plugins/safety";
-import { readPackage } from "../plugins/package";
+import { useDev } from "../plugins/dev";
 import { hexOfValue } from "../plugins/variables";
-import { type ThemeHere, themesHere } from "../plugins/theme";
+import { type From, type ThemeHere, readFrom, themesHere } from "../plugins/theme";
 import { said } from "./plugin-switches";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
@@ -88,7 +87,8 @@ export function Appearance() {
   const scheme = useScheme();
   const theme = useTheme();
   const look = usePluginLook();
-  const pluginThemes = themesHere(useView().board, usePaused());
+  const [board, paused] = [useView().board, usePaused()];
+  const pluginThemes = themesHere(board, paused, useDev());
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
@@ -134,7 +134,10 @@ export function Appearance() {
         value={look ? pickedKey(look) : theme}
         onValueChange={(v) => {
           const picked = pluginThemes.find((t) => pickedKey(t.look) === v)?.look;
-          setLook(picked ? { theme: picked.base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } } : { theme: v as Theme, plugin_theme: null });
+          if (!picked) return setLook({ theme: v as Theme, plugin_theme: null });
+          // With the base installed, for where it can't be used: a dev server's is never kept.
+          const { base } = themesHere(board, paused).find((t) => pickedKey(t.look) === v)?.look ?? picked;
+          setLook({ theme: base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } });
         }}
       >
         {THEMES.map(([t, name]) => (
@@ -241,9 +244,9 @@ const glassShot = (a: Accent, dark: boolean) => {
 };
 
 /** A plugin's theme's tile: its base's, in its colours, background, cards, checkboxes and font. */
-function PluginTile({ theme: { look: l, name, file }, accent, dark }: { theme: ThemeHere; accent: Accent; dark: boolean }) {
+function PluginTile({ theme: { look: l, name, from }, accent, dark }: { theme: ThemeHere; accent: Accent; dark: boolean }) {
   const values = l[dark ? "dark" : "light"];
-  const picture = usePicture(file, l.images?.[dark ? "dark" : "light"]);
+  const picture = usePicture(from, l.images?.[dark ? "dark" : "light"]);
   const style = l.style;
   const line = values["outline-variant"] ?? "var(--outline-variant)";
   const gradient = values["background-1"] && `${corners([1, 2, 3, 4].map((n) => values[`background-${n}`]!))}, ${values.surface}`;
@@ -266,13 +269,13 @@ function PluginTile({ theme: { look: l, name, file }, accent, dark }: { theme: T
 }
 
 /** The picture at `path` in package `file`, once read, for as long as it is shown. */
-function usePicture(file: FileId, path: string | undefined) {
+function usePicture(from: From, path: string | undefined) {
   const session = useSession();
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!path) return;
     let made: string | undefined;
-    const stop = readPackage(session, file, path, (bytes) => {
+    const stop = readFrom(session, from, path, (bytes) => {
       if (bytes) setUrl((made = URL.createObjectURL(new Blob([bytes]))));
     });
     return () => {
@@ -280,7 +283,7 @@ function usePicture(file: FileId, path: string | undefined) {
       if (made) URL.revokeObjectURL(made);
       setUrl(undefined);
     };
-  }, [session, file, path]);
+  }, [session, from, path]);
   return url;
 }
 

@@ -224,6 +224,38 @@ async fn agents_see_the_themes_a_plugin_adds() {
     assert!(r["text"].as_str().unwrap().contains("主题：深林（forest）"), "{}", r["text"]);
 }
 
+#[tokio::test]
+async fn a_plugin_json_is_read_as_at_installing_keeping_nothing() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let light = json!({
+        "surface": "#FBF8F2", "surface-low": "#F5F1EA", "surface-container": "#EFEAE2", "surface-high": "#E9E4DC", "group": "#FFFFFF",
+        "text": "#1F1B16", "text-variant": "#4D463C", "outline": "#7F7667", "outline-variant": "#D0C5B4",
+        "warn": "#8A5100", "on-warn": "#FFFFFF", "error": "#BA1A1A", "error-container": "#FFDAD6"
+    });
+    let dark = json!({
+        "surface": "#16130F", "surface-low": "#1E1A16", "surface-container": "#25211C", "surface-high": "#2D2924", "group": "#221E1A",
+        "text": "#ECE1D4", "text-variant": "#D0C5B4", "outline": "#99907F", "outline-variant": "#4D463C",
+        "warn": "#FFB870", "on-warn": "#4A2800", "error": "#FFB4AB", "error-container": "#93000A"
+    });
+    let warm = |light: &Value| {
+        json!({
+            "name": { "zh": "暖纸", "en": "Warm paper" }, "description": { "zh": "米色的底" }, "author": { "name": "A" }, "version": "1.0.0",
+            "api": "1.0", "categories": ["theme"], "icon": "icon.svg", "screens": ["phone", "computer"],
+            "themes": [{ "id": "warm", "name": { "zh": "暖纸" }, "base": "default", "light": light, "dark": dark }]
+        })
+    };
+    let r = t.call("POST", "/plugins/manifest", Some(&s), Some(warm(&light))).await;
+    assert_eq!((r.status, &r.body["themes"][0]["light"]["text"]), (StatusCode::OK, &json!("#1F1B16")), "{}", r.body);
+
+    let mut faint = light.clone();
+    faint["text"] = json!("#D0C5B4");
+    let r = t.call("POST", "/plugins/manifest", Some(&s), Some(warm(&faint))).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert!(r.body["message"].as_str().unwrap().contains("对比度"), "{}", r.body);
+    assert_eq!(t.call("POST", "/plugins/manifest", None, Some(warm(&light))).await.status, StatusCode::UNAUTHORIZED);
+}
+
 /// Pomodoro installed for `s`: its generation.
 async fn installed(t: &TestApp, s: &str) -> Value {
     let (_, checked) = check(t, s, &package("1.0.0")).await;

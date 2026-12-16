@@ -23,7 +23,7 @@
 3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏（手机上是底部栏的“插件”）多了“今天截止”。
 4. `npm run dev`，再在网页版或桌面 App 的“设置 → 插件”最下面打开“开发者模式”：改了代码几秒内就重新加载，不用再打包安装。
 
-开发者模式按 `plugin.json` 的英文名找装着的插件，只换它的页面；改了 `plugin.json`（名字、权限、页面）要重新 `npm run build`、从文件安装。手机上没有开发者模式，每次改完重新打包、从文件安装。
+开发者模式按 `plugin.json` 的英文名找装着的插件，换它的页面和主题：主题改了几秒内就换上，不合规定的在“插件”页写明原因、照旧用装着的；改了 `plugin.json` 里别的（名字、权限、页面）要重新 `npm run build`、从文件安装。手机上没有开发者模式，每次改完重新打包、从文件安装。
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板、插件的 `hidden` 文件夹、完成记录和给 agent 的动作。
 

@@ -43,21 +43,24 @@ export type PluginLook = {
   images?: ThemeImages;
 };
 let lookKept: [string | null, PluginLook | null] = [null, null];
+/** The plugin's theme picked as a dev server has it (plugins/theme.ts), as `look` writes it: for this page
+ * alone and as long as it runs, never kept for the next (docs/design/plugins.md#开发). */
+let devLook: [string | null, PluginLook | null] = [null, null];
 const keptLook = (): PluginLook | null => {
   const kept = localStorage.getItem(PLUGIN_THEME);
   if (kept !== lookKept[0]) lookKept = [kept, kept === null ? null : (JSON.parse(kept) as PluginLook)];
   return lookKept[1];
 };
-/** The plugin's theme this page is in: none where loading plugins is paused. */
-export const pluginLook = (): PluginLook | null => (pausedHere() ? null : keptLook());
+/** The plugin's theme this page is in: none where loading plugins is paused. The one a dev server has, in
+ * developer mode, before the one kept. */
+export const pluginLook = (): PluginLook | null => (pausedHere() ? null : (devLook[1] ?? keptLook()));
 
 const scheme = (): Scheme => (localStorage.getItem(SCHEME) as Scheme | null) ?? "system";
-export const theme = (): Theme => {
-  const look = pluginLook();
-  if (look) return look.base;
+const keptTheme = (): Theme => {
   const kept = localStorage.getItem(THEME);
   return THEMES.find((t) => t === kept) ?? "default";
 };
+export const theme = (): Theme => pluginLook()?.base ?? keptTheme();
 /** Whose controls, and how they move: the theme's own, or another's a plugin's theme takes. */
 export const controls = (): Theme => pluginLook()?.style?.controls ?? theme();
 export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
@@ -149,8 +152,9 @@ const accentOf = (chosen: Accent, look: PluginLook | null, night: boolean): Acce
   return own ? hexOfValue(own) : chosen;
 };
 
-/** The accent the pages are in, in light: what the app icon follows (docs/ui.md#换图标). */
-export const accentShown = () => accentOf(accent(), pluginLook(), false);
+/** The accent the pages are in, in light: what the app icon follows (docs/ui.md#换图标). Not a dev server's
+ * theme's, which is never kept. */
+export const accentShown = () => accentOf(accent(), pausedHere() ? null : keptLook(), false);
 
 /** How round plugin's theme `style` has the corners, the others' worked out from the three it can give. */
 function corneredBy(style: ThemeStyle | undefined): Record<string, string> {
@@ -230,9 +234,10 @@ function glassLook(g: Glass) {
 
 /** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
  * the accent makes it, and the glass's background, but for a picture, which is read later. */
-function firstPaint(chosen: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
-  // The other pages', where this one has paused plugins.
+function firstPaint(chosen: Accent, night: boolean): { surface?: string; backdrop?: string } {
+  // The other pages', where this one has paused plugins or shows a dev server's theme.
   const look = keptLook();
+  const t = look?.base ?? keptTheme();
   const a = accentOf(chosen, look, night);
   const surface = look?.[night ? "dark" : "light"].surface;
   // Not the picture, read anew by each page.
@@ -305,7 +310,7 @@ export function applyTheme() {
   const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
   for (const night of [false, true]) {
-    const paint = firstPaint(a, t, night);
+    const paint = firstPaint(a, night);
     for (const what of ["surface", "backdrop"] as const) {
       const key = `nexttodo.${what}.${night ? "dark" : "light"}`;
       const value = paint[what];
@@ -373,6 +378,12 @@ const changed = () => {
   applyTheme();
   for (const l of listeners) l();
 };
+
+export function setDevLook(look: string | null) {
+  if (look === devLook[0]) return;
+  devLook = [look, look === null ? null : (JSON.parse(look) as PluginLook)];
+  crossFade(changed);
+}
 
 // Kept at once, in the order chosen; the cross-fade only shows it, as it is by then.
 export function setScheme(s: Scheme) {

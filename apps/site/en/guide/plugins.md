@@ -23,7 +23,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, under Plugins in the bottom bar).
 4. `npm run dev`, then turn on Developer mode at the bottom of Settings → Plugins on the web or in the desktop app: a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
-Developer mode finds the installed plugin by the English name in `plugin.json` and only swaps its pages: after changing `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
+Developer mode finds the installed plugin by the English name in `plugin.json` and swaps its pages and themes: a changed theme shows within seconds, and one that breaks the rules keeps the installed version, with the reason on the Plugins page. After changing anything else in `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
 

@@ -174,11 +174,13 @@ function zip(files) {
 const TYPES = { ".html": "text/html", ".json": "application/json", ".md": "text/markdown", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
 
 /** Builds the plugin, and again as its files change, serving dist/plugin/ to NextTodo's developer mode at
- * 127.0.0.1 on `--port`, 5174 unless said; `/version` is how many times it has been built.
+ * 127.0.0.1 on `--port`, 5174 unless said; `/version` is when it started and how many times it has built since:
+ * restarted, another plugin built as often is still told apart.
  * @param {string[]} args */
 async function dev(args) {
   const at = args.indexOf("--port");
   const port = at < 0 ? 5174 : Number(args[at + 1]);
+  const started = Date.now();
   let version = 0;
   /** Whether files changed while building: it builds once more after. */
   let changed = false;
@@ -204,7 +206,7 @@ async function dev(args) {
     res.setHeader("Access-Control-Allow-Private-Network", "true");
     res.setHeader("Cache-Control", "no-store");
     const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
-    if (path === "/version") return res.end(String(version));
+    if (path === "/version") return res.end(`${started}.${version}`);
     const file = normalize(join("dist", "plugin", path));
     if (req.method !== "GET" || !file.startsWith(join("dist", "plugin") + sep) || !existsSync(file) || !statSync(file).isFile()) {
       res.statusCode = req.method === "OPTIONS" ? 204 : 404;

@@ -4,7 +4,6 @@
 #[cfg(not(target_family = "wasm"))]
 use std::collections::BTreeSet;
 
-use axum::Json;
 #[cfg(not(target_family = "wasm"))]
 use axum::extract::Query;
 use axum::extract::State;
@@ -21,7 +20,7 @@ use uuid::Uuid;
 use crate::AppState;
 use crate::auth::Auth;
 use crate::drive::Route;
-use crate::error::ApiError;
+use crate::error::{ApiError, Json};
 #[cfg(not(target_family = "wasm"))]
 use crate::github;
 use crate::store::{self, Fetched, StoredFile};
@@ -82,6 +81,12 @@ pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Che
         _ => return Err(ApiError::invalid(tr!("file 和 repo 须指定且仅指定一个"), None)),
     };
     Ok(Json(checked(&st, &auth.user_id, from).await?))
+}
+
+/// A plugin.json read as a package's is as it is installed, its files aside, keeping nothing: for the developer
+/// mode to take the themes a dev server has (docs/design/plugins.md#开发).
+pub async fn manifest(_auth: Auth, Json(m): Json<Manifest>) -> Json<Manifest> {
+    Json(m)
 }
 
 /// The package from `from` checked and kept for `user`.
