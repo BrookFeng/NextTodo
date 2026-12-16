@@ -35,6 +35,7 @@ import { FolderPicker } from "./pickers";
 import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
+import { pinching } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
@@ -444,6 +445,8 @@ function SwipeLabel({ action }: { action: SwipeAction }) {
 }
 
 /** A swipe past 90px to the left or the right does what is given for that side; none on a side without.
+ * One finger, or pen, at a time: once sideways, that one; a second finger down, none, a pinch, which takes
+ * it back as if the browser had taken the touch.
  * Returns whether a swipe just ended, which is then not also a tap. Taken, a swipe goes no further: not
  * also the calendar's page turning under it (`useSwipeTurn`), which goes by the same moves and so finds
  * it sideways at the same one, after the row. */
@@ -458,12 +461,14 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
     const row = el.parentElement!;
     let s: { id: number; x: number; y: number; dx: number; active: boolean } | null = null;
     const start = (e: PointerEvent) => {
+      if (s?.active) return;
       if (e.pointerType !== "mouse" && e.isPrimary) s = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, active: false };
     };
     const move = (e: PointerEvent) => {
       // A row picked up to be dragged elsewhere doesn't swipe.
       const sides = latest.current;
       if (s?.id !== e.pointerId || !sides || "lifted" in row.dataset) return;
+      if (pinching(e)) return end(e);
       let dx = e.clientX - s.x;
       if (!s.active) {
         const dy = e.clientY - s.y;
@@ -497,7 +502,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       setTimeout(() => (swiped.current = false), 50);
       row.classList.remove("swiping");
       el.style.transform = "";
-      if (e.type === "pointerup" && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
+      if (e.type === "pointerup" && !pinching(e) && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
     };
     row.addEventListener("pointerdown", start);
     row.addEventListener("pointermove", move);
