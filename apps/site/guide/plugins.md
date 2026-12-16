@@ -435,8 +435,8 @@ nt.actions.handle("books", async () =>
 
 仓库须公开，其他人才能从 GitHub 安装；不公开的插件，请让用户从文件安装。
 
-1. `npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍，没有数据、数据很多时也看一遍。
+1. 先 `npm i -D @nexttodo/plugin@latest` 升到最新的检查工具（社区列表用最新的查，规则会增加）；`npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍，没有数据、数据很多时也看一遍。
 2. 改 `plugin.json` 的 `version`，提交（含 `package-lock.json`，发布时按它安装依赖）；打带说明的标签并推送：`git tag -a v1.0.1 -m "更新说明"`，`git push origin v1.0.1`。模板的 GitHub Actions 检查后发 Release，标签的说明就是更新说明。
-3. 想进“添加插件”里的社区插件列表，给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，在 `plugins.json` 里加一项。列表只查格式和规范，不审核。
+3. 想进“添加插件”里的社区插件列表，给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，在 `plugins.json` 里加一项。PR 上的检查几分钟内自动跑完，没过的按提示改。列表只查格式和规范，不审核。
 
 用户遇到插件出问题时如何处理，见[使用插件](./using-plugins#出问题时)。

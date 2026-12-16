@@ -435,8 +435,8 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 
 The repository needs to be public for others to install from GitHub; a plugin kept private can be installed from a file.
 
-1. `npm run build` has no errors and `npm run check -- --strict` nothing to say; look at it on a phone and a computer, light and dark, in Chinese and English, with no data and with a lot.
+1. First update to the newest check tool with `npm i -D @nexttodo/plugin@latest` (the community list checks with the newest, and its rules grow); `npm run build` has no errors and `npm run check -- --strict` nothing to say; look at it on a phone and a computer, light and dark, in Chinese and English, with no data and with a lot.
 2. Change `version` in `plugin.json` and commit, `package-lock.json` included, as publishing installs from it; tag with a message and push: `git tag -a v1.0.1 -m "What changed"`, `git push origin v1.0.1`. The template's GitHub Actions check it and publish the release, the tag's message being the release notes.
-3. To be in the community list under Add plugin, open a pull request to [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) adding it to `plugins.json`. The list checks the format and the rules; it doesn't review plugins.
+3. To be in the community list under Add plugin, open a pull request to [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) adding it to `plugins.json`. The pull request is checked on its own within minutes; if it fails, fix what it says. The list checks the format and the rules; it doesn't review plugins.
 
 For what people can do when a plugin goes wrong, see [Use plugins](./using-plugins#when-something-goes-wrong).
