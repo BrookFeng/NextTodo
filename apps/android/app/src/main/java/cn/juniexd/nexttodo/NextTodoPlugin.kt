@@ -238,10 +238,12 @@ class NextTodoPlugin : Plugin() {
         activity.window.decorView.post(::paintBars)
     }
 
-    /** Turns the reminder card on or off. */
+    /** Turns the reminder card on or off: off, the one up goes, what is on it left in the notification shade. */
     @PluginMethod
     fun setCard(call: PluginCall) {
-        Reminders.setCard(context, call.getBoolean("on")!!)
+        val on = call.getBoolean("on")!!
+        Reminders.setCard(context, on)
+        if (!on) Handler(Looper.getMainLooper()).post { Card.close() }
         call.resolve()
     }
 
