@@ -325,9 +325,10 @@ define(
    .sub { margin-top: 4px; font-size: 14px; }`,
 );
 
-/** A switch, on with `checked`; tells of changes with `change`, its `checked` changed. */
+/** A switch, on with `checked`; tells of changes with `change`, its `checked` changed. Its label is what it holds, or
+ * `aria-label` where the label is beside it, as in a row. */
 class NtSwitch extends HTMLElement {
-  static observedAttributes = ["checked", "disabled"];
+  static observedAttributes = ["checked", "disabled", "aria-label"];
   #button: HTMLButtonElement | undefined;
   get checked() {
     return this.hasAttribute("checked");
@@ -362,6 +363,7 @@ class NtSwitch extends HTMLElement {
     this.#button.setAttribute("aria-checked", String(this.checked));
     this.#button.classList.toggle("on", this.checked);
     this.#button.disabled = this.hasAttribute("disabled");
+    this.#button.ariaLabel = this.getAttribute("aria-label");
   }
 }
 customElements.define("nt-switch", NtSwitch);
