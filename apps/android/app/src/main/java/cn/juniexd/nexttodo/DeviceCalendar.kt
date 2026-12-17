@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.TimeZone
@@ -120,7 +121,7 @@ object DeviceCalendar {
         prefs(context).edit().remove(WRITTEN).commit()
     }
 
-    /** Makes the calendar show `events`, `[{task, title, description, due}]`: what differs from what
+    /** Makes the calendar show `events`, `[{task, title, description, due, start?}]`: what differs from what
      * was written, or is no longer there, as when the user deleted or changed it, is written again. */
     @Synchronized
     fun update(context: Context, events: String) {
@@ -204,7 +205,8 @@ object DeviceCalendar {
         return o.keys().asSequence().associateWith { o.getLong(it) }
     }
 
-    /** A date alone is that day's all-day event; one with a time, an event at that moment, here. */
+    /** A date alone is that day's all-day event; one with a time, an event at that moment, here, or from `start`
+     * (`HH:MM`), a time earlier that day. */
     private fun parse(events: String): Map<String, Event> {
         val list = JSONArray(events)
         return (0 until list.length()).associate { i ->
@@ -212,7 +214,13 @@ object DeviceCalendar {
             val due = Due.from(o.getJSONObject("due"))
             val (start, end) = when (val time = due.time) {
                 null -> due.date.atStartOfDay(ZoneOffset.UTC).let { it to it.plusDays(1) }
-                else -> due.date.atTime(time).atZone(ZoneId.systemDefault()).let { it to it }
+                else -> {
+                    val at = { t: LocalTime -> due.date.atTime(t).atZone(ZoneId.systemDefault()) }
+                    val end = at(time)
+                    // A start in the hour the clocks skip comes out an hour later, maybe past the end: the moment alone then.
+                    val from = if (o.has("start")) at(LocalTime.parse(o.getString("start"))).takeIf { it.isBefore(end) } else null
+                    (from ?: end) to end
+                }
             }
             o.getString("task") to Event(o.getString("title"), o.getString("description"), start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli(), due.time == null)
         }

@@ -19,6 +19,8 @@ interface Deadline {
   title: string;
   description: string;
   due: Due;
+  /** `HH:MM` it starts at, a time earlier on the day it is due. */
+  start?: string;
 }
 
 /** `2026-12-10`, with `09:00` or not. */
@@ -27,19 +29,23 @@ interface Due {
   time?: string;
 }
 
-/** A date alone is the day's, all day; with a time, the moment, as on Android. No alarm: the reminders are
- * the app's. */
+/** A date alone is the day's, all day; with a time, the moment, or from its start that day, as on Android. No
+ * alarm: the reminders are the app's. */
 function event(d: Deadline): calendarManager.Event {
   const day = d.due.date.split('-').map(Number);
-  const at = (d.due.time ?? '00:00').split(':').map(Number);
-  const start = new Date(day[0], day[1] - 1, day[2], at[0], at[1]).getTime();
+  const at = (time: string): number => {
+    const hm = time.split(':').map(Number);
+    return new Date(day[0], day[1] - 1, day[2], hm[0], hm[1]).getTime();
+  };
+  const due = at(d.due.time ?? '00:00');
   return {
     type: calendarManager.EventType.NORMAL,
     identifier: d.task,
     title: d.title,
     description: d.description,
-    startTime: start,
-    endTime: d.due.time === undefined ? new Date(day[0], day[1] - 1, day[2] + 1).getTime() : start,
+    // A start in the hour the clocks skip comes out an hour later, maybe past the end: the moment alone then.
+    startTime: d.start === undefined ? due : Math.min(at(d.start), due),
+    endTime: d.due.time === undefined ? new Date(day[0], day[1] - 1, day[2] + 1).getTime() : due,
     isAllDay: d.due.time === undefined,
   };
 }

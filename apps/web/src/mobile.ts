@@ -548,6 +548,10 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   return { from, week_start, days };
 }
 
+/** `HH:MM` task `t` starts at, at a time earlier on the day it is due: its event runs from then, as the calendar's
+ * timeline draws it. */
+const startsAt = (t: Task) => (t.start === t.due?.date && t.start_time && t.due.time && t.start_time < t.due.time ? t.start_time : undefined);
+
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
  * (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
  * calendars (docs/design/plugins.md#插件的文件夹), and where each is. */
@@ -559,7 +563,7 @@ const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
     (board.mine(t) || board.viewed(t.folder_id)) &&
     board.shows(t.folder_id, "calendar") &&
     folders.some((f) => board.inTree(f) && board.inSubtree(t.folder_id, f))
-      ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
+      ? [{ task: t.id, title: t.title, due: t.due, start: startsAt(t), description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );
 

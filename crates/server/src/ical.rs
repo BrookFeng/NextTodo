@@ -6,7 +6,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::calendar::{due_between, ended_between, ending_record};
-use nexttodo_core::model::{BuiltIn, Completion, Date, Enabled, Task};
+use nexttodo_core::model::{BuiltIn, Completion, Date, Enabled, Task, Time};
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
@@ -53,22 +53,36 @@ fn calendar(b: &Board, now: i64) -> String {
     }
     for (date, list) in due_between(b, &from, &to) {
         for d in list {
-            event(&mut out, b, d.task, &date, false, None, &stamp);
+            event(&mut out, b, d.task, &date, if d.later { When::Later } else { When::Now }, &stamp);
         }
     }
     for (date, list) in ended_between(b, &from, &to) {
         for d in list.into_iter().filter(|d| d.record.is_some() || !d.task.dropped) {
-            event(&mut out, b, d.task, &date, true, d.record.or_else(|| ending_record(b, d.task)), &stamp);
+            event(&mut out, b, d.task, &date, When::Ended(d.record), &stamp);
         }
     }
     put(&mut out, "END:VCALENDAR");
     out
 }
 
-/// `task` due on `date`, `done` then, as its `record` has it for a time a repeating one was done.
-/// The same event whatever becomes of it, done, moved: a task's, but for a repeating one's time, its
-/// date's, and should it be due that day again, which time it is, as `again` counts them.
-fn event(out: &mut String, b: &Board, task: &Task, date: &Date, done: bool, record: Option<&Completion>, stamp: &str) {
+/// Which time of a task an event is.
+#[derive(Clone, Copy)]
+enum When<'a> {
+    /// As it is due now.
+    Now,
+    /// A time a repeating one will be due after that.
+    Later,
+    /// Ended, done or given up; or, with its record, a time a repeating one was done.
+    Ended(Option<&'a Completion>),
+}
+
+/// `task` due on `date`, `when` it is. The same event whatever becomes of it, done, moved: a task's, but for a
+/// repeating one's time, its date's, and should it be due that day again, which time it is, as `again` counts them.
+fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stamp: &str) {
+    let (done, record) = match when {
+        When::Ended(record) => (true, record.or_else(|| ending_record(b, task))),
+        When::Now | When::Later => (false, None),
+    };
     let day = date.as_str().replace('-', "");
     // A time not done yet is as its record will be: after those of the times due that day done before.
     let next = || b.completions().iter().filter(|r| r.task_id == task.id && r.due == *date).map(|r| r.again + 1).max().unwrap_or(0);
@@ -90,8 +104,18 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, done: bool, reco
         // Floating, as the app has it: the same time of day wherever the calendar is.
         // Said as no time taken, and the whole day, as some calendars add an hour to what says nothing.
         Some(at) => {
-            put(out, &format!("DTSTART:{day}T{}00", at.time.as_str().replace(':', "")));
-            put(out, "DURATION:PT0S");
+            let time = |t: &Time| format!("{day}T{}00", t.as_str().replace(':', ""));
+            // From its start, at a time earlier on the day it is due, as the calendar's timeline draws it.
+            match start_on(task, date, matches!(when, When::Later | When::Ended(Some(_)))).filter(|start| **start < at.time) {
+                Some(start) => {
+                    put(out, &format!("DTSTART:{}", time(start)));
+                    put(out, &format!("DTEND:{}", time(&at.time)));
+                }
+                None => {
+                    put(out, &format!("DTSTART:{}", time(&at.time)));
+                    put(out, "DURATION:PT0S");
+                }
+            }
         }
         None => {
             put(out, &format!("DTSTART;VALUE=DATE:{day}"));
@@ -105,6 +129,15 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, done: bool, reco
     // A deadline, not time taken.
     put(out, "TRANSP:TRANSPARENT");
     put(out, "END:VEVENT");
+}
+
+/// The time `task` starts at, should it start on `date`: another time it repeats (`again`), its start moved there as
+/// its due date is, as apps/web/src/domain/timegrid.ts has it.
+fn start_on<'a>(task: &'a Task, date: &Date, again: bool) -> Option<&'a Time> {
+    let (due, start) = (task.due.as_ref()?, task.start.as_ref()?);
+    let time = task.start_time.as_ref();
+    let day = if again { due.next_start(start, time, date) } else { start.clone() };
+    time.filter(|_| day == *date)
 }
 
 /// `ms` milliseconds since 1970-01-01, in UTC: `20261203T101500Z`.

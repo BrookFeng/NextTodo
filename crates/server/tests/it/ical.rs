@@ -81,6 +81,19 @@ async fn a_link_reads_what_is_due_and_done_and_others_in_shared_folders_and_noth
     assert_eq!(again.matches(open).count(), 1, "{again}");
     assert_ne!(uid(&again, "浇花", ":20251102"), open, "{again}");
 
+    // Starting at a time earlier on the day it is due, from then till due, as the calendar's timeline draws it; starting
+    // the day before, at the time due.
+    t.ok(&alice, "add", json!({ "title": "评审", "start": "2025-11-06 14:00", "due": "2025-11-06 15:30" })).await;
+    t.ok(&alice, "add", json!({ "title": "交稿", "start": "2025-11-05 14:00", "due": "2025-11-06 15:30" })).await;
+    // And each time it repeats, its start moved as its due date is.
+    t.ok(&alice, "add", json!({ "title": "周会", "start": "2025-11-06 09:00", "due": "2025-11-06 10:00", "repeat": "1w" })).await;
+    let (_, spans) = read(&t, secret).await;
+    assert!(spans.contains("DTSTART:20251106T140000\r\nDTEND:20251106T153000\r\nSUMMARY:评审\r\n"), "{spans}");
+    assert!(spans.contains("DTSTART:20251106T153000\r\nDURATION:PT0S\r\nSUMMARY:交稿\r\n"), "{spans}");
+    for day in ["20251106", "20251113"] {
+        assert!(spans.contains(&format!("DTSTART:{day}T090000\r\nDTEND:{day}T100000\r\nSUMMARY:周会\r\n")), "{spans}");
+    }
+
     // Bob's own calendar has the light as his, without his name.
     let bobs = t.call("POST", "/tokens/calendar", Some(&bob), Some(json!({ "name": "Mac" }))).await;
     let (_, ics) = read(&t, bobs.body["secret"].as_str().unwrap()).await;
