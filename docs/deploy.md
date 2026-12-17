@@ -235,8 +235,8 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `<deploy/version>.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
-| `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包先传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)），再传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`；发版前在干净的工作区里跑过 `./check.sh release` 的，它把通过的提交记在 `target/checked`，这个提交就不再跑），再构建全部，版本 `<deploy/version>.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)）和 GitHub Releases：GitHub 上先传成草稿，同时推镜像，镜像推完再传 AtomGit，都传完才公开 GitHub 的版本（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。

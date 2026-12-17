@@ -6,6 +6,27 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+# `./check.sh release`, before asking to release: on a clean tree, with the packages deploy/build.sh installs,
+# and the commit they pass on goes to target/checked, which deploy/build.sh doesn't check again. Not on every
+# run: installing rewrites node_modules under what other sessions are running.
+commit=
+case "$*" in
+  "") ;;
+  release)
+    # Untracked files count whatever git is set to show; git failing stops this.
+    changes=$(git status --porcelain --untracked-files=normal)
+    if [[ -n $changes ]]; then
+      echo "工作区有未提交的改动，先提交再检查" >&2
+      exit 1
+    fi
+    commit=$(git rev-parse HEAD)
+    pnpm install --frozen-lockfile
+    ;;
+  *)
+    echo "用法：./check.sh [release]" >&2
+    exit 2
+    ;;
+esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -136,4 +157,13 @@ for i in "${!checks[@]}"; do
     failed=1
   fi
 done
+if (( !failed )) && [[ -n $commit ]]; then
+  changes=$(git status --porcelain --untracked-files=normal)
+  if [[ -n $changes || $(git rev-parse HEAD) != "$commit" ]]; then
+    echo "检查时有了新的提交或改动，检查的不一定是 ${commit}，在最终的提交上重跑 ./check.sh release" >&2
+    exit 1
+  fi
+  mkdir -p target
+  echo "$commit" > target/checked
+fi
 exit $failed
