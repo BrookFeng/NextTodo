@@ -619,6 +619,6 @@ nt.actions.handle("books", async () =>
 
 1. 先 `npm i -D @nexttodo/plugin@latest` 升到最新的检查工具（社区列表用最新的查，规则会增加）；`npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍，没有数据、数据很多时也看一遍。
 2. 改 `plugin.json` 的 `version`，提交（含 `package-lock.json`，发布时按它安装依赖）；打带说明的标签并推送：`git tag -a v1.0.1 -m "更新说明"`，`git push origin v1.0.1`。模板的 GitHub Actions 检查后发 Release，标签的说明就是更新说明。
-3. 想进“添加插件”里的社区插件列表，给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，在 `plugins.json` 里加一项。PR 上的检查几分钟内自动跑完，没过的按提示改。列表只查格式和规范，不审核。
+3. 想进“添加插件”里的社区插件列表，先自查：`npx --yes --allow-git=root github:JunieXD/nexttodo-plugins check 你的用户名/仓库名`，它给出要加的那一项，告诉你能不能通过、会不会自动合并，不能的写着改法。再给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，把这一项加进 `plugins.json`。之后全程自动：几分钟内机器人在 PR 下回复结果，没过的写着原因和改法，改好再推一次会重新检查；满足条件的自动合并，条件见列表的 README。列表只查格式和规范，不审核。
 
 用户遇到插件出问题时如何处理，见[使用插件](./using-plugins#出问题时)。
