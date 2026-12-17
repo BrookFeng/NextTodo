@@ -2,6 +2,203 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.1.1010 · 2026-12-17
+
+### New features
+
+#### Tasks
+
+- "Reschedule" moves a task's due date to today, tomorrow, next Monday or a day you pick in one step, from the task menu, a swipe or batch actions.
+- Repeating tasks still to do can be paused: while paused they stay out of Next and the calendar and don't remind, and once restored they go on repeating, the next time from today if the due date has passed.
+- With "Show description" on in "Settings → Appearance", tasks in lists show the first line of their description under the title.
+- A new built-in plugin, "Recap", adds a view to the "Done" page listing, by day, week, month, quarter, year or a custom date range, what was done in it and the tasks due in it that are still overdue.
+- The desktop app can link files and folders on the computer into a description; on Mac and Windows, folders can also be dragged in from Finder or File Explorer.
+- On computers, tasks in Next, "Done" and search results can be dragged onto folders in the left column.
+
+#### Next
+
+- Batch actions work in Next too.
+
+#### Folders and tags
+
+- Tasks in a folder can be sorted by due date, start or date created.
+
+#### Reminders
+
+- Android adds "Keep ringing", "Persistent notifications" and "Alarm mode": a reminder can ring until dealt with, survive clearing all notifications, and be set as a system alarm to come on time.
+- The app icon can show the number of tasks to do, chosen in "Number on the app icon" in "Settings → Reminders" (on Android, only on Huawei's and Honor's home screens).
+
+#### Widgets and quick windows
+
+- The quick window on computers can stay on top, and opening details, rescheduling and the like happen in the quick window instead of the main window.
+- Clicking a task in a desktop widget opens its details in the widget (in the main window when the widget is too small).
+- Desktop widgets can turn off the quick add bar, and turn on click-through to be just for looking.
+
+#### Plugins
+
+- The plugin API is now 1.3.
+- Plugins can have folders of their own, deciding whether users can see and change them and where their tasks appear.
+- Plugins can read more data, undo changes, manage attachments, settings and sharing, and be limited to some folders.
+- Plugins can open their own dialogs, keep data on this device, use the AI models the user set up, and pick files, use the clipboard, share, vibrate and keep the screen on.
+- Plugin notifications can pop up as reminder cards on Android, Mac and Windows, have buttons in Android and iOS notifications and on Mac and Windows cards, and on Mac and Windows bring up the main window on time; plugins can also put panels in the quick window on computers.
+- Plugin badges can sit after the title and be used to filter tasks and sort the tasks in folders; plugins can also add marks to the calendar.
+- Plugins can sign in to accounts on other sites, read backups and get an approximate location.
+- Theme plugins can change the accent color, background, fonts, task rows, buttons, icons, sounds and motion, and leave a few options to the user.
+- Plugin pages can be hidden and reordered, and on phones the plugin item in the bottom bar opens a grid of pages.
+- The community plugin list shows categories, authors, downloads and stars, can be filtered by category, and its screenshots can be paged through.
+- Automatic updates can be turned off for a single plugin.
+- In developer mode, changes to a plugin's theme show within seconds.
+
+#### AI and agents
+
+- "Re-add with AI" hands a passage added as a plain task, when ✦ was forgotten, to the AI to tidy again.
+- Agents can call actions that plugins provide, and get a recap of a period with the recap tool.
+- Agents and plugins can delete and restore a single completion, and undo the last completion.
+
+#### Accounts and sync
+
+- Usernames can be changed.
+- Signed-in devices can have a note; sign-ins unused for 90 days expire, and all other devices can be signed out at once.
+
+#### Apps
+
+- The Mac and Windows apps notice text with a time in the clipboard when you switch back and offer to add it; on Android, selected text can be sent with "Add to NextTodo".
+
+### Improvements
+
+#### Tasks
+
+- Due date, start and reminders are set together in one "Dates and reminders" dialog.
+- The task menu has a row of icons for common actions at the top.
+- Quick add picks up relative times like "in half an hour" and "in 3 days", and the end of the month or year (in Chinese also the start of the next month or year).
+- A long piece of text added as it is takes its first 200 characters as the title, with the whole text in the description.
+- Ticking a task off draws the check and strikes the title through, and it stays a moment before going away.
+- Repeating tasks done today have a faded title.
+- In a repeat's days of the month, the 31st now reads "Last day".
+- On computers, a task dragged to a folder in the left column carries its row along.
+- When a private window can't keep attachments, you're told to use a normal window.
+
+#### Calendar
+
+- Done and dropped tasks have a pale background in their folder's color.
+- Days in the month view list unfinished tasks first, and on computers "+N" shows all of that day's tasks.
+- The calendar's add bar says how many days away the picked day is.
+- The "Overdue" group in the calendar can be folded.
+- In calendar subscriptions and the system calendar on Android and HarmonyOS, tasks starting and due on the same day, the start at an earlier time than the due, run from start to due.
+
+#### Folders and tags
+
+- The folder menu has a row of icons for common actions at the top, with the rest under "More".
+
+#### Reminders
+
+- "Got it" and snoozing on one device take care of the reminder on your other devices too.
+- Snooze adds "Tomorrow 09:00".
+- Android 13 and later no longer need exact alarms allowed by hand.
+- Reminders on HarmonyOS can remind again when not dealt with.
+- On computers, reminder cards due at the same time stack up, which "Stack cards" in the settings can turn off.
+
+#### Widgets and quick windows
+
+- Widgets, notifications and reminder cards follow the theme's colors; with the Paper theme, Android's widgets and reminder cards use a serif font too.
+- Month widgets draw bars for tasks spanning several days.
+- Widgets show plugin badges and calendar marks too.
+- Android widgets count down to due dates by tags with countdown on too.
+- Opening the main window from the quick window or a reminder clears its search.
+- Refreshing widgets on Android no longer slows the app's start.
+
+#### Plugins
+
+- Components in plugin pages follow the theme, cards are frosted in the Glass theme, and buttons and rows respond to presses.
+- The "Add plugin" page shows plugins' icons, lists them in batches, and picks categories from a dropdown with counts.
+- Plugin descriptions show on one line in the community list.
+- A plugin needing a newer NextTodo than this device has says so.
+- Turning on a plugin with settings points you to them.
+- Plugin packages zipped with their outer folder install too.
+
+#### Appearance
+
+- More distinct icons, with the same icon for the same meaning everywhere.
+- The theme, accent color, tasks in folder colors and timeline view are set on each device, so a phone and a computer can have different themes.
+- The "Ding" completion sound is now two clear notes.
+- Lists in the Glass theme scroll more smoothly on Android and HarmonyOS.
+- Narrower computer windows use the computer layout too, with details over the middle column.
+
+#### AI and agents
+
+- When an agent adds several tasks at once, "View" on the notice opens the new ones.
+- An AI API that times out says "The API timed out. Please try again later".
+- Without an encryption key set on the server, the AI setup's storage options say why.
+- Double-clicking the command-line tool on Windows explains what it is instead of flashing by.
+
+#### Accounts and sync
+
+- When the app can't reach the server, it says whether the certificate is the problem.
+- When the computer can't be reached, you're told to check the firewall.
+- When an older server can't save a new setting, you're told to upgrade the server instead of seeing the raw English error.
+
+#### Apps
+
+- Updating inside the app shows the download progress.
+- The apps stay upright on phones (on HarmonyOS, as the home screen is set); tablets still turn.
+- The changelog is grouped by area, and "About" shows one version at a time.
+- The Windows app uses less memory.
+- On phones, the quick add bar, cards and floating bottom bar line up left and right.
+
+#### Server
+
+- The QQ bot's share link is now optional.
+
+### Fixes
+
+#### Tasks
+
+- Fixed tasks repeating on set weekdays, days of the month or legal workdays, counted from the day done, keeping their due date and looking unticked when done early.
+- Fixed a task picked up with a long press on phones moving or scrolling away when the finger shook slightly.
+- Fixed the background scrolling first when a dialog slid in on phones.
+
+#### Calendar
+
+- Fixed the number in today's circle in the calendar not being centered.
+
+#### Reminders
+
+- Fixed scheduled reminders still going off on Android after the sign-in expired.
+- Fixed an error when picking "Custom" to snooze in a reminder card on computers.
+- Fixed open cards staying up on Android after turning off "Pop-up reminders".
+
+#### Widgets and quick windows
+
+- Fixed a desktop widget docked below the menu bar on Mac folding and popping out again and again.
+- Fixed the content of a docked desktop widget appearing seconds late when it slid out.
+- Fixed the quick window closing when it opened a file picker.
+- Fixed Android widgets still showing the old list after the sign-in expired or signing out.
+
+#### Plugins
+
+- Fixed a false notice that plugins didn't run properly, after swiping the app away from recent apps on Android, or quitting the desktop app or HarmonyOS app normally.
+- Fixed members of a shared folder still learning that a plugin badge was removed from a task deleted after it left the share.
+
+#### Appearance
+
+- Fixed pale tags showing as solid blocks of color on older WebViews.
+- Fixed the lens on the Glass theme's bottom bar showing as a solid block on older WebViews.
+- Fixed notes such as the one under "Autostart and battery" in the settings being cut to one line.
+
+#### Accounts and sync
+
+- Fixed Android and iOS possibly sending the sign-in token to another server while switching to an account on that server.
+- Fixed syncing through a drive failing when its endpoint already held the bucket name, as with Tencent Cloud COS.
+
+#### Apps
+
+- Fixed the web version erroring when opened over HTTP.
+- Fixed a pinch being taken for a swipe on phones, and pinching zooming the whole page on Android and HarmonyOS.
+
+#### Server
+
+- Fixed the web version saying "Signed out; please sign in again" right after signing in, behind a reverse proxy that changed the Host.
+
 ## 1.0.822 · 2026-12-11
 
 ### New features
