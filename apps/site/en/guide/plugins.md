@@ -9,8 +9,9 @@ A plugin is a public GitHub repository, and each version is a release whose `plu
 You can make a plugin without writing code, with an AI tool that edits files on your computer, such as Claude Code or Codex:
 
 1. Give it the address of this page and say what you want, such as "a panel to keep track of the water I drink each day". All it needs to know is here, and the full types are in `@nexttodo/plugin`.
-2. Have it build the plugin (`npm run build`), then choose the `dist/plugin.zip` it makes in Settings → Plugins → Add plugin → Install from file to try it. Tell it what to change if you want something different, then build and install again.
-3. To share it, have it publish the plugin on GitHub as in [Publishing](#publishing), then open a pull request to the community list: a request for the list's repository to take the entry you added. Once it is merged, others find your plugin under Add plugin.
+2. Have it build the plugin (`npm run build`), then choose the `dist/plugin.zip` it makes in Settings → Plugins → Add plugin → Install from file to try it.
+3. Have it run `npm run dev` and leave it running, then turn on [developer mode](#dev-mode). From then on, tell it what to change if you want something different: a few seconds after it changes the code, NextTodo shows the change, with nothing to build or install each time. Phones have no developer mode: build and install after every change.
+4. To share it, have it publish the plugin on GitHub as in [Publishing](#publishing), then open a pull request to the community list: a request for the list's repository to take the entry you added. Once it is merged, others find your plugin under Add plugin.
 
 The template's `AGENTS.md` has it read this page first; `nexttodo skill install` gives it the skill for writing plugins, and [Connect agents](./agent) installs the command line.
 
@@ -21,11 +22,26 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
 3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, in the bottom bar before Settings).
-4. `npm run dev`, then turn on Developer mode at the bottom of Settings → Plugins on the web or in the desktop app: a few seconds after you change the code, the plugin reloads, with nothing to build or install.
-
-Developer mode finds the installed plugin by the English name in `plugin.json` and swaps its pages and themes: a changed theme shows within seconds, and one that breaks the rules keeps the installed version, with the reason on the Plugins page. After changing anything else in `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
+4. Turn on [developer mode](#dev-mode): a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
+
+## Developer mode {#dev-mode}
+
+No need to build and install after every change: in developer mode NextTodo takes the pages straight from the plugin's folder on your computer, and reloads them a few seconds after you change a file. It is on the web and in the desktop app.
+
+1. Build the plugin and install it from the file once, as above. Developer mode only swaps a plugin installed from a file, found by the English name in `plugin.json`; one of the same name installed from GitHub stays as it is.
+2. Run `npm run dev` in the plugin's folder and leave it running. It keeps going and builds again whenever a file changes; close the terminal and the preview stops. When an AI tool runs it, ask it to keep it running in the background.
+3. Turn on Developer mode at the bottom of Settings → Plugins in NextTodo, and read the status under the switch:
+
+| Status | What to do |
+|---|---|
+| Previewing “Due today”; it reloads when you change its files | You're set: go and change the code |
+| Can't reach the dev server | `npm run dev` isn't running, or the address is wrong: the address it prints when it starts must match the Dev server row, `http://127.0.0.1:5174` unless changed. If the port is taken, use `npm run dev -- --port 5175` and change the address to that port |
+| “Due today” isn't installed from a file | It isn't installed yet, or came from GitHub: `npm run build`, then install it from the file |
+| The theme didn't pass the check, so the installed version is used | Fix the theme for the reason given |
+
+The preview covers pages, views, panels, dialogs, the background and themes, on this device only; turn developer mode off or stop `npm run dev` and the installed version is back. After changing anything else in `plugin.json` (the name, permissions, sites, or adding a page or another extension point), run `npm run build` and install from the file again. `npm run dev` only lets programs on this computer connect, so NextTodo must run on the same computer: the desktop app, or the web version opened in this computer's browser. Phones have no developer mode: build and install from the file after every change.
 
 ## plugin.json
 

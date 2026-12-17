@@ -12,10 +12,11 @@ import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugi
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
+import { Help } from "../ui/help";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { Action, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
@@ -141,21 +142,29 @@ function DevGroup() {
     address === null || dev === undefined
       ? undefined
       : dev === "unreachable"
-        ? tr("无法连接开发服务器")
+        ? tr("无法连接开发服务器：请在插件的文件夹中运行 npm run dev。")
         : dev === "nameless"
-          ? tr("开发服务器上的 plugin.json 缺少 name")
+          ? tr("开发服务器上的 plugin.json 缺少 name。")
           : served
             ? dev.themes && "refused" in dev.themes
-              ? tr("主题未通过检查，仍使用已安装的版本：{{reason}}", { reason: dev.themes.refused })
-              : tr("正在预览“{{name}}”，修改文件后将自动重新加载", { name: installedName(served.package!.manifest) })
-            : tr("尚未安装“{{name}}”：请先用 npm run build 打包，再从文件安装", { name: said(dev.name) });
+              ? tr("主题未通过检查，仍使用已安装的版本：{{reason}}。", { reason: dev.themes.refused })
+              : tr("正在预览“{{name}}”，修改文件后将自动重新加载。", { name: installedName(served.package!.manifest) })
+            : tr("未从文件安装“{{name}}”：请先用 npm run build 打包，再从文件安装。", { name: said(dev.name) });
   return (
     <>
       <div className="group settings">
         <Switch label={tr("开发者模式")} sub={tr("使用 npm run dev 实时预览自己编写的插件")} on={address !== null} onChange={(on) => setDevServer(on ? DEV_SERVER : null)} />
         {address !== null && <Action label={tr("开发服务器")} value={address} onClick={() => void change()} />}
       </div>
-      {status && <p className="group-note">{status}</p>}
+      <p className="group-note">
+        {status && (
+          <>
+            {status}
+            {BETWEEN}
+          </>
+        )}
+        <Help to="plugins#dev-mode">{tr("如何使用")}</Help>
+      </p>
     </>
   );
 }
