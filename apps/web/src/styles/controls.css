@@ -148,9 +148,10 @@
 .menu-hint { margin-left: auto; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); }
 .menu-hint + .tick { margin-left: 8px; }
 .menu .tick.more { color: var(--outline); }
-/* The row of icons at the top (docs/ui.md#其他): each its share of the width, its label under it. */
-.menu-row { display: flex; gap: 2px; }
-.menu-tile { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 60px; padding: 0 4px; border-radius: 10px; font-size: 12px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
+/* The row of icons at the top (docs/ui.md#其他): each its share of the width, its label under it, the menu as wide
+   as the longest label needs. */
+.menu-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; }
+.menu-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 60px; padding: 0 4px; border-radius: 10px; font-size: 12px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
 .menu-tile[data-highlighted] { background: var(--press); }
 .menu-tile.danger-text { color: var(--error); }
 .menu-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
