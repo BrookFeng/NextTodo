@@ -233,7 +233,7 @@ class Changes {
 }
 
 /** How long a task ticked off stays in the list, as in the app (`apps/web/src/views/marks.tsx`). */
-const LINGER_MS = 900;
+const LINGER_MS = 1200;
 
 /** Completes the task a card's circle was tapped for (docs/android.md#原生发出的改动), the system having
  * started the app's process in the background should it not be running: in local mode, the server first.

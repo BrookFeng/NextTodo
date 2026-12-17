@@ -361,7 +361,7 @@ class SnoozeActivity : ComponentActivity() {
 }
 
 /** How long a task done stays on the card, as in the app (`apps/web/src/views/marks.tsx`). */
-private const val LINGER_MS = 900L
+private const val LINGER_MS = 1200L
 
 /** Swaps what the card shows, its size changed at once: the card's window is as big as the card, and
  * resized a frame at a time it jumped up and down on HyperOS (reported 2026-12-03). */

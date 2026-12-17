@@ -65,14 +65,14 @@
 .task-found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 13px; color: var(--on-surface-variant); }
 .task-found .ref-chip { vertical-align: 0; }
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color calc(.3s * var(--pace)); }
 /* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
 .title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
 .task.theirs > .row-inner > :not(.people) { opacity: .55; }
-.task.done .task-title, .task.dropped .task-title { color: var(--outline); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--outline), transparent 40%); }
+.task.done .task-title, .task.dropped .task-title { --strike: color-mix(in srgb, var(--outline), transparent 40%); color: var(--outline); text-decoration: line-through; text-decoration-color: var(--strike); }
 .task-note { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
@@ -132,9 +132,9 @@
 .rail-list .row-inner { height: calc(var(--row-h) * var(--text-scale)); min-height: 0; padding-left: var(--gutter); }
 .rail-list .check { position: absolute; z-index: 2; top: calc(var(--row-h) / 2 * var(--text-scale) - 12px); }
 .rail { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; overflow: visible; transition: opacity .2s; }
-/* A completed task folds away, the rows below moving up; the rail waits for them to settle. */
-.task.leaving { overflow: hidden; animation: fold .3s var(--ease-move) forwards; }
-@keyframes fold { from { height: var(--h); } to { height: 0; opacity: 0; } }
+/* A completed task fades, then folds away, the rows below moving up; the rail waits for them to settle. */
+.task.leaving { overflow: hidden; animation: fold .4s var(--ease-move) forwards; }
+@keyframes fold { from { height: var(--h); } 40% { height: var(--h); opacity: 0; } to { height: 0; opacity: 0; } }
 .rail-list:has(.leaving) .rail { opacity: 0; }
 .rail path { fill: none; stroke: var(--rail); stroke-width: 2; stroke-linecap: round; }
 .rail path.live { stroke: color-mix(in srgb, var(--primary), transparent 35%); }

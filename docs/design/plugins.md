@@ -318,7 +318,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   | `badges` | `tonal`、`outlined` | 事项上的小标签和状态 |
   | `text` | `{weight, leading}`：正文字重 400 或 500；行距 `standard` 或 `relaxed` | 正文；字号照旧跟着系统 |
   | `motion` | `{look, speed}`：动效借 `default`、`plain`、`paper`、`glass` 哪一套；快慢 50–150（百分比） | `look` 管弹窗、对话框、底部面板和菜单的出入和缓动，没给的跟着 `controls`；选中标记和开关照 `controls` 的样子动；`speed` 管这些和勾上的效果的快慢 |
-  | `done` | `none`、`pop` 弹一下、`burst` 迸开一圈小点、`ink` 一笔画出来 | 勾上时的效果，`burst` 同时也弹一下；没给的跟着 `controls`：默认和玻璃弹一下，简洁没有，纸张一笔画出来；勾上是实心点的勾选框，`ink` 只划掉标题 |
+  | `done` | `none`、`pop` 弹一下、`burst` 迸开一圈小点、`ink` 不弹 | 勾上时的效果：除了 `none`，对勾都一笔画出来、标题从左到右划掉，见[完成一项](../ui.md#交互细节)；`burst` 同时也弹一下；没给的跟着 `controls`：默认和玻璃弹一下，简洁没有，纸张不弹；勾上是实心点的勾选框，只划掉标题 |
 
   素材，都是包里的文件：
 

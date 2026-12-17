@@ -390,7 +390,7 @@ class CompleteAction : ActionCallback {
 }
 
 /** How long a task ticked off stays in the list, as in the app (`apps/web/src/views/marks.tsx`). */
-private const val LINGER_MS = 900L
+private const val LINGER_MS = 1200L
 
 /** Runs `fetch`, telling the user should it fail. */
 internal suspend fun refreshing(context: Context, fetch: suspend () -> Unit) {

@@ -289,7 +289,7 @@
 
 /* ---------- Ticking a task ---------- */
 /* What ticking it does (`data-done-effect`, theme.ts): the box bouncing (lists.css), dots bursting round it as it
-   does, nothing, or the tick written in a stroke and the title struck through. */
+   does, nothing, or no bounce; but for nothing, the tick drawn in and the title struck through as the sound plays. */
 :root:is([data-done-effect="none"], [data-done-effect="ink"]) .check.pop { animation: none; }
 :root[data-done-effect="burst"] .check.done.pop::after {
   --dot: radial-gradient(circle, var(--primary) 0 2px, transparent 2.5px);
@@ -299,12 +299,12 @@
   background-position: 50% 0, 85% 15%, 100% 50%, 85% 85%, 50% 100%, 15% 85%, 0 50%, 15% 15%;
   animation: burst calc(.5s * var(--pace)) ease-out both; }
 @keyframes burst { from { scale: .5; } 50% { opacity: 1; } to { scale: 1.15; opacity: 0; } }
-:root[data-done-effect="ink"] .check.done.pop svg path { stroke-dasharray: 24; animation: ink calc(.3s * var(--pace)) ease-out both; }
+:root:not([data-done-effect="none"]) .check.done.pop svg path { stroke-dasharray: 24; animation: ink calc(.3s * var(--pace)) ease-out both; }
 @keyframes ink { from { stroke-dashoffset: 24; } }
-:root[data-done-effect="ink"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
-  background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 1px; animation: strike calc(.3s * var(--pace)) ease-out calc(.12s * var(--pace)) both; }
+:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
+  background: linear-gradient(var(--strike), var(--strike)) no-repeat 0 55% / 100% 1px; animation: strike calc(.3s * var(--pace)) ease-out calc(.12s * var(--pace)) both; }
 /* Struck through at once where the system asks for less motion: the lengths are cut (base.css), this wait isn't. */
-@media (prefers-reduced-motion: reduce) { :root[data-done-effect="ink"]:not([data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
 @keyframes strike { from { background-size: 0 1px; } }
 
 /* ---------- A plugin's theme's choices of the look (docs/design/plugins.md#主题变量和组件) ----------
@@ -379,7 +379,7 @@
 :root[data-density="relaxed"] .rail-list .row { --row-h: 72px; }
 :root[data-density="relaxed"] .rail-list .row.noted { --row-h: 92px; }
 /* A task done or given up, its title struck through, faded, or both as in the themes of NextTodo's own. */
-:root[data-done-look="strike"] .task:is(.done, .dropped) .task-title { color: inherit; text-decoration-color: currentColor; }
+:root[data-done-look="strike"] .task:is(.done, .dropped) .task-title { --strike: currentColor; color: inherit; }
 :root[data-done-look="fade"] .task:is(.done, .dropped) .task-title { text-decoration: none; }
 /* The check boxes: their shape and line, and what marks one done, over those of the controls. Given up, ringed
    with a cross in it unless filled. */
