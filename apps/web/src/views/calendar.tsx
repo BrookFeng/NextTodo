@@ -2,7 +2,7 @@
 // and the day picked listed under it.
 
 import { ChevronLeft, ChevronRight, LetterText } from "lucide-react";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
@@ -17,6 +17,7 @@ import { useMarked } from "./tags";
 import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
+import { Fold, FoldTitle } from "../ui/fold";
 import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon, Today } from "../ui/icons";
@@ -28,6 +29,7 @@ import { movable, useCalendarDrag } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
+import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./due";
 import { opensHere, useSelection } from "./nav";
@@ -405,8 +407,7 @@ export function AgendaBody({ now }: { now: Date }) {
     <>
       {late.length > 0 && (
         <section>
-          <h2 className="group-title overdue">{tr("已逾期")}</h2>
-          <div className="group tasks">{board.byDue(late).map(row)}</div>
+          <Overdue count={late.length}>{board.byDue(late).map(row)}</Overdue>
         </section>
       )}
       {shown.map(([date, due]) => {
@@ -477,6 +478,21 @@ function Year(p: {
   );
 }
 
+/** The `count` overdue ones before the rest, folded away and back as “接下来”'s groups are: in the day's list
+ * and the agenda alike, as on this device. */
+function Overdue({ count, as, children }: { count: number; as?: "h3"; children: ReactNode }) {
+  const { board } = useView();
+  const open = !useClosedGroups(board.me).has("calendar-overdue");
+  return (
+    <>
+      <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} folded={tr("{{count}} 项", { count })} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
+      <Fold open={open}>
+        <div className="group tasks">{children}</div>
+      </Fold>
+    </>
+  );
+}
+
 /** What is due and done on `date`, and for today, what is `overdue`; given up, what was `dropped`
  * though due then. */
 function DayList({ date, now, overdue, due, ended, done }: { date: string; now: Date; overdue: Task[]; due: DueOn[]; ended: DoneOn[]; done: DoneOn[] }) {
@@ -502,14 +518,11 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       </h2>
       {!overdue.length && !due.length && !ended.length && !doneThen.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
-        <>
-          <h3 className="group-title overdue">{tr("已逾期")}</h3>
-          <div className="group tasks">
-            {overdue.map((task) => (
-              <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
-            ))}
-          </div>
-        </>
+        <Overdue count={overdue.length} as="h3">
+          {overdue.map((task) => (
+            <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
+          ))}
+        </Overdue>
       )}
       {due.length + ended.length > 0 && (
         <>

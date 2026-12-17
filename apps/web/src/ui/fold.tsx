@@ -22,8 +22,9 @@ export function Fold({ open, instant = false, children }: { open: boolean; insta
 }
 
 /** A group's title that folds it away and back, as “接下来”'s groups: when folded, `folded` after it, what
- * it holds; a `menu` before the arrow. */
+ * it holds; a `menu` before the arrow. An `h2`, or `as` a heading a level down. */
 export function FoldTitle({
+  as: Heading = "h2",
   label,
   open,
   folded,
@@ -31,9 +32,9 @@ export function FoldTitle({
   menu,
   onToggle,
   ...rest
-}: { label: string; open: boolean; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
+}: { as?: "h2" | "h3"; label: string; open: boolean; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h2 className={`group-title ${className}`} {...rest}>
+    <Heading className={`group-title ${className}`} {...rest}>
       <button className="fold-title" aria-expanded={open} onClick={onToggle}>
         {label}
         {!open && folded && <span className="fold-count">{folded}</span>}
@@ -42,6 +43,6 @@ export function FoldTitle({
         </span>
       </button>
       {menu}
-    </h2>
+    </Heading>
   );
 }
