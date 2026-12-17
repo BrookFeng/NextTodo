@@ -145,7 +145,9 @@ export function look(place: Place, panel?: Element): Look {
   };
   const parts = PARTS.map((part) => rule(...part));
   // The page's plain buttons and fields as NextTodo's main buttons and fields, of no weight: the plugin's own styles win.
-  const plain = [rule(":where(button)", ".filled-btn", ["background-color", "color", "box-shadow"]), rule(":where(input, select, textarea)", ".field input", FIELD)];
+  // Buttons without the edges and shadows: plugins draw their own cells and circles with them, giving their own
+  // background and nothing else.
+  const plain = [rule(":where(button)", ".filled-btn", ["background-color", "color"]), rule(":where(input, select, textarea)", ".field input", FIELD)];
   // A field typed in with its line as much thicker as the theme's fields have it (themes.css).
   const ring = read(".field input").getPropertyValue("--field-ring").trim();
   if (ring) {

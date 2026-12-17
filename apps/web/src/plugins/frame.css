@@ -16,7 +16,7 @@ body { -webkit-user-select: none; user-select: none; cursor: default; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
 a { color: var(--nt-primary); }
-/* Their colours and edges, the fields' too, NextTodo's main buttons' and fields' (look.ts). */
+/* Their colours, the fields' edges too, as NextTodo's main buttons and fields have them (look.ts). */
 button {
   min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); white-space: nowrap;
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;

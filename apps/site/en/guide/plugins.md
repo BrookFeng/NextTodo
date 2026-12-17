@@ -423,7 +423,7 @@ nt.actions.handle("books", async () =>
 
 - Scripts, styles and pictures go into the page (`npm run build` does it); don't load scripts from the internet.
 - Forms in a page can't be submitted: use a button's click and the Enter key in an input (check `e.isComposing`, so as not to cut an input method short).
-- Build the interface with the components NextTodo puts in the page, which look and work as NextTodo's and are drawn in the user's theme of the moment (corners, edges and shadows, how checkboxes and switches look), and moving as NextTodo's do when pressed, hovered or switched, with nothing to write for each theme. Plain `button`, `input` and `textarea` already look like NextTodo's; for a dropdown use `<nt-select>`, as a plain `select` opens the system's list.
+- Build the interface with the components NextTodo puts in the page, which look and work as NextTodo's and are drawn in the user's theme of the moment (corners, edges and shadows, how checkboxes and switches look), and moving as NextTodo's do when pressed, hovered or switched, with nothing to write for each theme. Plain `input` and `textarea` already look like NextTodo's, and a plain `button` has the colours and corners of NextTodo's main buttons, without their edges and shadows, so cells and circles you draw with it need only a background of their own; for a button like NextTodo's use `<nt-button>`; for a dropdown use `<nt-select>`, as a plain `select` opens the system's list.
 
   | Component | For | Attributes, slots and events |
   |---|---|---|
