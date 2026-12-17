@@ -40,7 +40,7 @@ import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { Bell, Icon, Search, X } from "../ui/icons";
+import { Bell, Icon, Puzzle, Search, X } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
 import { language, tr } from "../i18n";
@@ -49,6 +49,7 @@ import { FolderGlyph } from "./folder-look";
 import { PictureViewer } from "./picture-viewer";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
+import { PluginIcon } from "./PluginPages";
 import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
 
 const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机") : tr("电脑"))).join(tr("、"));
@@ -75,7 +76,7 @@ export function InstalledGroup() {
       <Fold open={shown}>
         <div className="group settings">
           {installed.map(({ id, k }) => (
-            <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} blocked={!!k.blocked} />
+            <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} icon={<PluginIcon k={k} path={k.manifest.icon} size={24} />} blocked={!!k.blocked} />
           ))}
         </div>
       </Fold>
@@ -193,6 +194,9 @@ const byOrder = (order: Order) => (a: ListedPlugin, b: ListedPlugin) =>
  * opened again on that server, while it is read anew. */
 let lastListed: { server: string; plugins: ListedPlugin[] } | null = null;
 
+/** How many of the community list show at first, and more each time. */
+const AT_ONCE = 20;
+
 /** The community list: searched, of a category, sorted as picked. */
 function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(id: PluginId): void }) {
   const [, navigate] = useLocation();
@@ -204,6 +208,8 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const [order, setOrder] = useState<Order>("downloads");
+  // How many show: from the first again as what is searched and picked changes.
+  const [count, setCount] = useState(AT_ONCE);
   useEffect(() => {
     let live = true;
     // A list that comes within this shows without a spinner flashing before it.
@@ -229,24 +235,39 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
     setRound((r) => r + 1);
   };
   const typed = query.trim().toLowerCase();
-  const shown = (list ?? [])
-    .filter((p) => !category || p.categories.includes(category))
-    .filter((p) => !typed || [said(p.name), said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)))
-    .sort(byOrder(order));
+  const found = (list ?? []).filter((p) => !typed || [said(p.name), said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)));
+  const shown = found.filter((p) => !category || p.categories.includes(category)).sort(byOrder(order));
+  // Each with how many of those searched for it has.
+  const categories: [Category | "all", string, string][] = [
+    ["all", tr("全部"), String(found.length)],
+    ...CATEGORIES.map(([c, label]): [Category, string, string] => [c, label, String(found.filter((p) => p.categories.includes(c)).length)]),
+  ];
   const installed = (id: PluginId) => board.snapshot.plugins.some((p) => p.id === id && p.package);
   return (
     <>
       <h2 className="group-title">{tr("社区插件")}</h2>
-      <label className="search">
-        <Icon of={Search} size={18} />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索插件")} autoComplete="off" />
-      </label>
-      <div className="filter-chips">
-        {[[null, tr("全部")] as const, ...CATEGORIES].map(([c, label]) => (
-          <button key={label} className={category === c ? "chip on" : "chip"} onClick={() => setCategory(c)}>
-            {label}
-          </button>
-        ))}
+      <div className="search-row plugin-search">
+        <label className="search">
+          <Icon of={Search} size={18} />
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setCount(AT_ONCE);
+            }}
+            placeholder={tr("搜索插件")}
+            autoComplete="off"
+          />
+        </label>
+        <Select<Category | "all">
+          label={tr("分类")}
+          items={categories}
+          value={category ?? "all"}
+          onChange={(c) => {
+            setCategory(c === "all" ? null : c);
+            setCount(AT_ONCE);
+          }}
+        />
       </div>
       {/* One read before stays shown when reading it anew fails: an older list does better than none. */}
       {list === null ? (
@@ -269,10 +290,25 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
         <p className="empty">{tr("未找到插件")}</p>
       ) : (
         <div className="group settings">
-          <Select<Order> look="row" label={tr("排序方式")} items={ORDERS} value={order} onChange={setOrder} />
-          {shown.map((p) => (
+          <Select<Order>
+            look="row"
+            label={tr("排序方式")}
+            items={ORDERS}
+            value={order}
+            onChange={(o) => {
+              setOrder(o);
+              setCount(AT_ONCE);
+            }}
+          />
+          {shown.slice(0, count).map((p) => (
             <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p.id))}>
               <div className="row-inner">
+                {/* Drawn as installed ones' are: the shape alone, in the text's colour. */}
+                {p.icon ? (
+                  <span className="plugin-icon" style={{ "--size": "24px", "--icon": `url("data:image/svg+xml,${encodeURIComponent(p.icon)}")` }} />
+                ) : (
+                  <Icon of={Puzzle} size={24} />
+                )}
                 <span className="folder-main">
                   <span className="plugin-title">
                     <span>{said(p.name)}</span>
@@ -291,6 +327,11 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
             </button>
           ))}
         </div>
+      )}
+      {shown.length > count && (
+        <button className="text-btn log-more" onClick={() => setCount(count + AT_ONCE)}>
+          {tr("加载更多")}
+        </button>
       )}
     </>
   );
@@ -722,6 +763,12 @@ function limits(m: Manifest): string[] {
   ];
 }
 
+/** Packages checked from GitHub to install while the app runs, by server, account and repository: one opened again
+ * soon after shows at once, not downloaded and checked once more. Not for a plugin installed, whose check wants a
+ * release just published. */
+const recentlyChecked = new Map<string, { at: number; checked: CheckedPackage }>();
+const RECENTLY_MS = 10 * 60_000;
+
 /** Installing from a package the user picks or from GitHub: `pick` opens the picker, `fromRepo` downloads a
  * repository's latest release, `offer` asks to install one checked already; `element`, the picker and the
  * dialog to confirm; `busy`, the key of what is being checked meanwhile. With `id`, an update of that plugin
@@ -755,9 +802,22 @@ function useInstall(id?: PluginId) {
       await fileRequest("PUT", uploaded, new AbortController().signal, { blob: zip, type: "application/zip" });
       return api<CheckedPackage>("POST", "/plugins/check", { file: uploaded }, CHECK_TIMEOUT_MS);
     });
-  const fromRepo = (repo: string, key: string) => void (busy === null && check(key, () => api<CheckedPackage>("POST", "/plugins/check", { repo }, CHECK_TIMEOUT_MS)));
+  const fromRepo = (repo: string, key: string) =>
+    void (
+      busy === null &&
+      check(key, async () => {
+        const at = `${serverUrl()} ${board.me} ${repo}`;
+        const kept = recentlyChecked.get(at);
+        if (!id && kept && !installed(kept.checked.plugin) && Date.now() - kept.at < RECENTLY_MS) return kept.checked;
+        const c = await api<CheckedPackage>("POST", "/plugins/check", { repo }, CHECK_TIMEOUT_MS);
+        if (!id && !installed(c.plugin)) recentlyChecked.set(at, { at: Date.now(), checked: c });
+        return c;
+      })
+    );
   const install = (c: CheckedPackage, on: Enabled | undefined, scope: FolderId[] | null) => {
     setChecked(null);
+    // Installed, its package is the plugin's: those checked under another address too.
+    for (const [at, kept] of recentlyChecked) if (kept.checked.plugin === c.plugin) recentlyChecked.delete(at);
     const updating = !!installed(c.plugin);
     try {
       store.commit([

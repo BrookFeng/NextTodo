@@ -14,4 +14,8 @@ export type ListedPlugin = { id: PluginId, name: Localized, description: Localiz
 /**
  * None till this server has counted it, or for one without a release.
  */
-stats?: Counted, };
+stats?: Counted, 
+/**
+ * The SVG of the icon in its latest release: none till this server has read it, or when it can't.
+ */
+icon?: string, };

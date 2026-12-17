@@ -805,9 +805,10 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
         )
         .route(
             "/repos/juniexd/pomodoro/releases",
-            get(|| async {
-                let zip =
-                    |downloads: u64| json!({ "name": "plugin.zip", "browser_download_url": "", "size": 1, "download_count": downloads });
+            get(|State(s): State<Stub>| async move {
+                let zip = |downloads: u64| {
+                    json!({ "name": "plugin.zip", "browser_download_url": format!("{}/download/plugin.zip", s.base), "size": 1, "download_count": downloads })
+                };
                 let other = json!({ "name": "other.zip", "browser_download_url": "", "size": 1, "download_count": 999 });
                 axum::Json(json!([
                     { "prerelease": true, "published_at": "2026-12-08T08:00:00Z", "assets": [zip(5)] },
@@ -924,24 +925,25 @@ async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() 
 
 #[tokio::test]
 async fn the_community_list_and_a_repository_are_read_from_github() {
-    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), None))), nothing_blocked()).await);
+    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0"))))), nothing_blocked()).await);
     let s = t.admin().await;
     let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
     // The one written as a later list has it is left out.
     let ids: Vec<&Value> = r.body["plugins"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&json!("juniexd/pomodoro")], "{}", r.body);
     // Counted in the background from then on: of plugin.zip in every release, released when the latest that is not
-    // a pre-release came out.
+    // a pre-release came out, and the icon in that one's package.
     assert_eq!(r.body["plugins"][0]["stats"], Value::Null);
-    let mut stats = Value::Null;
+    let mut listed = Value::Null;
     for _ in 0..300 {
-        stats = t.call("GET", "/plugins/listed", Some(&s), None).await.body["plugins"][0]["stats"].clone();
-        if !stats.is_null() {
+        listed = t.call("GET", "/plugins/listed", Some(&s), None).await.body["plugins"][0].clone();
+        if !listed["stats"].is_null() {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
-    assert_eq!(stats, json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
+    assert_eq!(listed["stats"], json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
+    assert_eq!(listed["icon"], json!("<svg/>"));
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     // Not a web address, the homepage is left out.
     assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));

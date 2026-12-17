@@ -192,9 +192,10 @@ impl GitHub {
     }
 
     /// What plugin `repo` counts now (docs/design/plugins.md#安装和更新): its stars, the downloads of `plugin.zip`
-    /// in its latest 100 releases, and when the latest of them that is not a pre-release came out. None without such
-    /// a release, or without the repository. Turned away rather than leave fewer than `keep` calls this hour.
-    pub fn count(&self, repo: &PluginId, keep: u32) -> Result<Option<Counted>, ApiError> {
+    /// in its latest 100 releases, and when the latest of them that is not a pre-release came out; and where that one's
+    /// `plugin.zip` is downloaded, if it has one. None without such a release, or without the repository. Turned away
+    /// rather than leave fewer than `keep` calls this hour.
+    pub fn count(&self, repo: &PluginId, keep: u32) -> Result<Option<(Counted, Option<String>)>, ApiError> {
         let releases: Vec<Listed> = match self.api(&format!("/repos/{}/releases?per_page=100", repo.as_str()), JSON) {
             Ok(body) => json(&body)?,
             Err(Refused::Failed(e)) if e.code() == "not_found" => return Ok(None),
@@ -206,7 +207,8 @@ impl GitHub {
         if let Some(wait) = self.spare(keep + 1) {
             return Err(limited(wait).into());
         }
-        Ok(Some(Counted { stars: self.repository(repo)?.stargazers_count, downloads, released: latest.published_at }))
+        let package = latest.assets.iter().find(|a| a.name == "plugin.zip").map(|a| a.browser_download_url.clone());
+        Ok(Some((Counted { stars: self.repository(repo)?.stargazers_count, downloads, released: latest.published_at }, package)))
     }
 
     /// How long to wait for `calls` calls to be left this hour: none when they are.

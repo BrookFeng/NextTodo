@@ -1,13 +1,15 @@
 //! What the community list shows of each plugin on it and sorts it by (docs/design/plugins.md#安装和更新): its
-//! stars, downloads and when it last came out, counted by this server for itself from GitHub's API. Kept a day, and in
-//! a file beside the database for a restart to go on from; counted in the background while the list is wanted, a
-//! plugin at a time, of what the API allows an hour beyond what installing and updating need.
+//! stars, downloads and when it last came out, counted by this server for itself from GitHub's API, and the icon in its
+//! latest release. Kept a day, and in a file beside the database for a restart to go on from; counted in the background
+//! while the list is wanted, a plugin at a time, of what the API allows an hour beyond what installing and updating
+//! need.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use nexttodo_core::model::PluginId;
+use nexttodo_plugin_check::Refused;
 use serde::{Deserialize, Serialize};
 
 use super::Counted;
@@ -19,6 +21,8 @@ const KEEP: u32 = 20;
 const EACH: u32 = 2;
 /// How long what was counted stands, in milliseconds.
 const A_DAY: i64 = 24 * 3600 * 1000;
+/// The biggest icon shown in the list, which carries them.
+const ICON_SIZE: usize = 32 * 1024;
 
 #[derive(Default)]
 pub struct Counts {
@@ -43,6 +47,9 @@ struct Kept {
     at: i64,
     /// None for one without a release, or a repository.
     counted: Option<Counted>,
+    /// The SVG of the icon in the package of the release `counted` came out with; none when it can't be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
 }
 
 impl Counts {
@@ -65,6 +72,11 @@ impl Counts {
     /// What was counted of plugin `id`, however long ago.
     pub fn of(&self, id: &PluginId) -> Option<Counted> {
         self.kept().get(id).and_then(|k| k.counted.clone())
+    }
+
+    /// The SVG of plugin `id`'s icon, as last read.
+    pub fn icon(&self, id: &PluginId) -> Option<String> {
+        self.kept().get(id).and_then(|k| k.icon.clone())
     }
 
     fn kept(&self) -> MutexGuard<'_, BTreeMap<PluginId, Kept>> {
@@ -125,14 +137,23 @@ async fn count(st: &AppState) {
         .await
         .expect("counting a plugin panicked");
         match read {
-            Ok(counted) => drop(st.counts.kept().insert(id, Kept { at: st.clock.now(), counted })),
+            Ok(read) => {
+                let (counted, icon) = match read {
+                    Some((counted, package)) => {
+                        let icon = icon(st, &id, &counted, package).await;
+                        (Some(counted), icon)
+                    }
+                    None => (None, None),
+                };
+                st.counts.kept().insert(id, Kept { at: st.clock.now(), counted, icon });
+            }
             // Turned away for the hour: it waits above.
             Err(_) if st.github.spare(KEEP + EACH).is_some() => continue,
             Err(e) => {
                 tracing::warn!(plugin = id.as_str(), error = %e.describe(), "counting a plugin failed");
                 let mut kept = st.counts.kept();
-                let counted = kept.get(&id).and_then(|k| k.counted.clone());
-                kept.insert(id, Kept { at: st.clock.now(), counted });
+                let (counted, icon) = kept.get(&id).map_or((None, None), |k| (k.counted.clone(), k.icon.clone()));
+                kept.insert(id, Kept { at: st.clock.now(), counted, icon });
                 drop(kept);
                 st.counts.save();
                 st.counts.wanted().counting = false;
@@ -140,6 +161,36 @@ async fn count(st: &AppState) {
             }
         }
         st.counts.save();
+    }
+}
+
+/// The SVG of the icon in `package`, plugin `id`'s release `counted` came out with: the one kept when it is of that
+/// release, else read from the package. None when it can't be: no package, one this server can't read, or no SVG
+/// small enough.
+async fn icon(st: &AppState, id: &PluginId, counted: &Counted, package: Option<String>) -> Option<String> {
+    if let Some(Kept { counted: Some(c), icon: Some(icon), .. }) = st.counts.kept().get(id)
+        && c.released == counted.released
+    {
+        return Some(icon.clone());
+    }
+    let (github, url) = (st.github.clone(), package?);
+    let read = crate::spawn_blocking(move || {
+        let zip = github.download(&url).map_err(|e| e.describe())?.ok_or_else(|| "no package".to_owned())?;
+        let u = nexttodo_plugin_check::unpack(&zip).map_err(|r| match r {
+            Refused::Newer => "for a newer NextTodo".to_owned(),
+            Refused::Invalid(why) => why,
+        })?;
+        let icon = u.files.get(&u.manifest.icon).filter(|b| b.len() <= ICON_SIZE && nexttodo_plugin_check::is_svg(b));
+        Ok::<_, String>(icon.and_then(|b| String::from_utf8(b.clone()).ok()))
+    })
+    .await
+    .expect("reading a plugin's icon panicked");
+    match read {
+        Ok(svg) => svg,
+        Err(why) => {
+            tracing::warn!(plugin = id.as_str(), error = %why, "plugin icon not read");
+            None
+        }
     }
 }
 
@@ -161,7 +212,7 @@ mod tests {
     }
 
     fn kept(at: &[(&str, i64)]) -> BTreeMap<PluginId, Kept> {
-        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None })).collect()
+        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None, icon: None })).collect()
     }
 
     #[test]
@@ -169,10 +220,10 @@ mod tests {
         let listed = ids(&["a/old", "b/new", "c/older", "d/fresh"]);
         let mut kept = kept(&[("a/old", NOW - 2 * A_DAY), ("c/older", NOW - 3 * A_DAY), ("d/fresh", NOW - A_DAY + 1)]);
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["b/new"])[0].clone()));
-        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None });
+        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None, icon: None });
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["c/older"])[0].clone()));
         for id in ["a/old", "c/older"] {
-            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None });
+            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None, icon: None });
         }
         assert_eq!(next(&listed, &kept, NOW), None);
     }

@@ -73,7 +73,7 @@ local/
   address              给 agent 的地址和这次运行的 CA 证书（桌面）
   db/nexttodo.db       连同 -wal、-shm
   db/files/            附件的文件
-  db/plugin-stats.json 社区插件的下载量和星标（统计的缓存）
+  db/plugin-stats.json 社区插件的下载量、星标和图标（统计的缓存）
   snapshots/           每日快照
   before-restore-<秒>/ 恢复前的旧数据
 ```

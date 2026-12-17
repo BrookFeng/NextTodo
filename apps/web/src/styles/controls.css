@@ -147,6 +147,10 @@
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }
 .menu-hint { margin-left: auto; padding-left: 12px; font-size: 13px; color: var(--on-surface-variant); }
 .menu-hint + .tick { margin-left: 8px; }
+/* What a select's items say on the right in a column, the tick's room kept beside those without it: the gap
+   before it, its margin and its icon. */
+.menu.choose .menu-hint { font-variant-numeric: tabular-nums; }
+.menu.choose .menu-item[data-state="unchecked"] .menu-hint { margin-right: 38px; }
 .menu .tick.more { color: var(--outline); }
 /* The row of icons at the top (docs/ui.md#其他): each its share of the width, its label under it, the menu as wide
    as the longest label needs. */
@@ -170,6 +174,7 @@
   .menu-tile { height: 48px; gap: 3px; border-radius: 8px; }
   .menu-tile svg { width: 18px; height: 18px; }
   .menu-hint { font-size: 12px; }
+  .menu.choose .menu-item[data-state="unchecked"] .menu-hint { margin-right: 34px; }
   .menu.suggest .menu-item { padding-block: 6px; }
   .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }
@@ -229,4 +234,3 @@ label.row.off > .row-inner { opacity: .5; }
 .stepper button:not(:disabled):active { background: var(--press); }
 .stepper input { height: 30px; border: 0; outline: none; background: none; padding: 0; text-align: center; font: 600 15px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); }
 /* Choices a list is narrowed to, as the community plugins are by category, on as many lines as they take. */
-.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 12px; }

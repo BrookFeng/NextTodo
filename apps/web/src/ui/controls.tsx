@@ -1,6 +1,6 @@
 import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
-import { type ComponentProps, type ReactNode, useContext, useState } from "react";
+import { type ComponentProps, type ReactNode, useContext, useId, useState } from "react";
 import type { Status } from "../domain/board";
 import type { Hex } from "../domain/color";
 import { useBack } from "./back";
@@ -139,8 +139,9 @@ export function Seg<T extends string>({
   );
 }
 
-/** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked; a
- * line between those `null` parts. A `row` of settings, `label` on the left and the value on the right;
+/** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked, each with what
+ * a third part says of it on its right, such as a count; a line between those `null` parts. A `row` of settings,
+ * `label` on the left and the value on the right;
  * `text`, the value and ▾ among the buttons of a title row; or a box like a text field's, labelled above
  * by the field. */
 export function Select<T extends string>({
@@ -153,7 +154,7 @@ export function Select<T extends string>({
 }: {
   label: string;
   look?: "row" | "text";
-  items: ([T, string] | null)[];
+  items: ([T, string, string?] | null)[];
   value: T;
   onChange(v: T): void;
   disabled?: boolean;
@@ -190,17 +191,24 @@ export function Select<T extends string>({
 }
 
 /** The menu a `Select` opens under what opened it: `items`, the chosen one ticked. */
-export function SelectMenu({ items, align, onCloseAutoFocus }: { items: ([string, string] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
+export function SelectMenu({ items, align, onCloseAutoFocus }: { items: ([string, string, string?] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
+  const hint = useId();
   return (
     <Choice.Portal container={root}>
       <Choice.Content className="menu choose" position="popper" align={align} sideOffset={4} collisionBoundary={safe} onCloseAutoFocus={onCloseAutoFocus}>
         <Choice.Viewport>
           {items.map((i, n) =>
             i ? (
-              <Choice.Item key={i[0]} value={i[0]} className="menu-item">
+              // What is on its right read out after its name.
+              <Choice.Item key={i[0]} value={i[0]} className="menu-item" aria-describedby={i[2] === undefined ? undefined : `${hint}-${n}`}>
                 <Choice.ItemText>{i[1]}</Choice.ItemText>
+                {i[2] !== undefined && (
+                  <span id={`${hint}-${n}`} className="menu-hint">
+                    {i[2]}
+                  </span>
+                )}
                 <Choice.ItemIndicator className="tick">
                   <Icon of={CheckIcon} size={18} />
                 </Choice.ItemIndicator>

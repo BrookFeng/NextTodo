@@ -137,13 +137,14 @@ export function useTurn(id: PluginId) {
 
 /** A plugin's row: its switch on the right, its page from anywhere else; `sub`, what it is for; `extra`, a line
  * under it; `children`, what turning it opens. */
-export function Row(r: { id: string; name: string; sub: string; on: boolean; disabled?: boolean; extra?: string; onChange(on: boolean): void; children?: ReactNode }) {
+export function Row(r: { id: string; name: string; sub: string; icon?: ReactNode; on: boolean; disabled?: boolean; extra?: string; onChange(on: boolean): void; children?: ReactNode }) {
   const [, navigate] = useLocation();
   return (
     <>
       <div className="row opens">
         <button className="row-open" aria-label={r.name} onClick={() => navigate(pluginUrl(r.id))} />
         <div className="row-inner">
+          {r.icon}
           <span className="folder-main">
             <span>{r.name}</span>
             <span className="folder-sub two-lines">{r.sub}</span>
@@ -160,9 +161,9 @@ export function Row(r: { id: string; name: string; sub: string; on: boolean; dis
 }
 
 
-/** The row of a plugin on the account, built in or installed; `blocked`, not to be turned on; `settings`, where
- * its settings are, offered on turning it on. */
-export function PluginRow({ id, name, about, blocked, settings }: { id: PluginId; name: string; about: string; blocked?: boolean; settings?: SettingsSection }) {
+/** The row of a plugin on the account, built in or installed, with its `icon`; `blocked`, not to be turned on;
+ * `settings`, where its settings are, offered on turning it on. */
+export function PluginRow({ id, name, about, icon, blocked, settings }: { id: PluginId; name: string; about: string; icon?: ReactNode; blocked?: boolean; settings?: SettingsSection }) {
   const [, navigate] = useLocation();
   const { board } = useView();
   const { snack } = useFeedback();
@@ -175,7 +176,7 @@ export function PluginRow({ id, name, about, blocked, settings }: { id: PluginId
   const { on } = enabling(board.snapshot.plugins, id);
   const others = here ? [] : (board.snapshot.devices ?? []).filter((d) => d.id !== me && covers(on, d.id, d.kind));
   const extra = others.length === 1 ? tr("已在 {{device}} 上启用", { device: shownName(others[0]) }) : others.length > 1 ? tr("已在 {{count}} 台设备上启用", { count: others.length }) : undefined;
-  return <Row id={id} name={name} sub={about} on={here} disabled={blocked} extra={extra} onChange={change} />;
+  return <Row id={id} name={name} sub={about} icon={icon} on={here} disabled={blocked} extra={extra} onChange={change} />;
 }
 
 type Which = "all" | "phones" | "computers" | "devices" | "none";

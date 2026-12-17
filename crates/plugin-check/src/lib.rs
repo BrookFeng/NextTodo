@@ -253,6 +253,24 @@ const SOUND_SIZE: usize = 200 * 1024;
 /// The biggest a theme's font or picture is to be (docs/design/plugins.md#主题变量和组件).
 const THEME_FILE_SIZE: usize = 4 * 1024 * 1024;
 
+/// Whether `b` is an SVG file, as icons are to be: its root `<svg`.
+pub fn is_svg(b: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(b);
+    let mut rest = text.trim_start_matches('\u{feff}').trim_start();
+    // Before the root, an XML declaration, comments and a doctype.
+    loop {
+        let close = match rest.get(..4) {
+            Some("<!--") => "-->",
+            Some(start) if start.starts_with("<?") => "?>",
+            Some(start) if start.starts_with("<!") => ">",
+            _ => break,
+        };
+        let Some(end) = rest.find(close) else { return false };
+        rest = rest[end + close.len()..].trim_start();
+    }
+    rest.starts_with("<svg")
+}
+
 /// The icons of package `u` that are not SVG, its screenshots not PNG or JPEG, as they are shown; and its themes'
 /// sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
 fn media(u: &Unpacked) -> Vec<String> {
@@ -260,24 +278,8 @@ fn media(u: &Unpacked) -> Vec<String> {
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
     let themes = m.themes.iter().flat_map(|t| t.icons.iter().flat_map(BTreeMap::values));
     let icons: BTreeSet<_> = std::iter::once(&m.icon).chain(m.pages.iter().chain(&m.views).map(|p| &p.icon)).chain(themes).collect();
-    let svg = |b: &[u8]| {
-        let text = String::from_utf8_lossy(b);
-        let mut rest = text.trim_start_matches('\u{feff}').trim_start();
-        // Before the root, an XML declaration, comments and a doctype.
-        loop {
-            let close = match rest.get(..4) {
-                Some("<!--") => "-->",
-                Some(start) if start.starts_with("<?") => "?>",
-                Some(start) if start.starts_with("<!") => ">",
-                _ => break,
-            };
-            let Some(end) = rest.find(close) else { return false };
-            rest = rest[end + close.len()..].trim_start();
-        }
-        rest.starts_with("<svg")
-    };
     let mut said: Vec<String> =
-        icons.into_iter().filter(|p| !svg(bytes(p))).map(|p| tr!("图标 {{file}} 应为 SVG 文件", file = p.as_str())).collect();
+        icons.into_iter().filter(|p| !is_svg(bytes(p))).map(|p| tr!("图标 {{file}} 应为 SVG 文件", file = p.as_str())).collect();
     let picture = |b: &[u8]| b.starts_with(b"\x89PNG") || b.starts_with(&[0xFF, 0xD8, 0xFF]);
     said.extend(m.screenshots.iter().filter(|p| !picture(bytes(p))).map(|p| tr!("截图 {{file}} 应为 PNG 或 JPEG 文件", file = p.as_str())));
     let audio = |b: &[u8]| {

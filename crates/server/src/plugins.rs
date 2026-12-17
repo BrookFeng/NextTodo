@@ -262,6 +262,10 @@ pub struct ListedPlugin {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     stats: Option<Counted>,
+    /// The SVG of the icon in its latest release: none till this server has read it, or when it can't.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    icon: Option<String>,
 }
 
 /// What this server counted of a plugin on the list (docs/design/plugins.md#安装和更新).
@@ -302,7 +306,7 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
         .into_iter()
         .filter_map(|p| serde_json::from_value::<ListedPlugin>(p).ok())
         .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
-        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), ..p })
+        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), icon: st.counts.icon(&p.id), ..p })
         .collect();
     counts::refresh(&st, plugins.iter().map(|p| p.id.clone()).collect());
     Ok(Json(CommunityList { plugins }))
