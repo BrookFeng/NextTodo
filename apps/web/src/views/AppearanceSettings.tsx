@@ -196,7 +196,7 @@ export function Appearance() {
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setLook({ task_colors: on })} />
         <Switch label={tr("显示描述")} sub={tr("在列表中的事项标题下显示描述的第一行")} on={rowNotes} onChange={setRowNotes} />
         {countdown && (
-          <Switch label={tr("所有事项显示倒数日")} sub={tr("关闭时仅开启倒数日的标签生效")} on={prefs.countdown_all === true} onChange={(on) => setPrefs({ countdown_all: on })} />
+          <Switch label={tr("所有事项显示倒数日")} sub={tr("关闭时，可在“设置 → 标签”中按标签开启")} on={prefs.countdown_all === true} onChange={(on) => setPrefs({ countdown_all: on })} />
         )}
       </div>
       {iconChanges && <AppIcons />}
