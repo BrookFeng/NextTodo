@@ -253,16 +253,20 @@
 }
 :root[data-controls="glass"] .seg, :root[data-bar-marker="lens"] .tabbar { touch-action: pan-y; }
 :root[data-controls="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform calc(.4s * var(--pace)) var(--glide); }
-:root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
-  border-radius: 28px; background: var(--lens-tint); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
-  transition: transform calc(.4s * var(--pace)) var(--glide); pointer-events: none; }
-@supports (color: color-mix(in srgb, red, red)) { :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); } }
-:root[data-bar-marker="lens"][data-floating] .tabbar::before { bottom: 4px; }
+/* The lens over the tabs, and under them its tint of the primary colour, gliding together. The tint an opacity: some
+   WebViews that have color-mix() make a faint one of it solid. */
+:root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before, :root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::after {
+  content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
+  border-radius: 28px; transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.4s * var(--pace)) var(--glide); pointer-events: none; }
+:root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::before { background: var(--lens-tint); box-shadow: var(--bar-rim); }
+:root[data-bar-marker="lens"] .tabbar:not(.batch-bar)::after { z-index: -1; background: var(--primary); opacity: .13; }
+:root[data-bar-marker="lens"][data-floating] .tabbar::before, :root[data-bar-marker="lens"][data-floating] .tabbar::after { bottom: 4px; }
 :root[data-bar-marker="underline"][data-floating] .tabbar:not(.batch-bar)::before { bottom: 5px; }
 /* None picked, as on a hidden plugin page opened by a link, with no tab for the plugins' pages: no mark but while
    dragged. */
-.tabbar.unpicked:not(.dragging)::before { opacity: 0; }
-:root[data-controls="glass"] .seg.dragging::before, :root[data-bar-marker="lens"] .tabbar.dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear; }
+.tabbar.unpicked:not(.dragging)::before, :root[data-bar-marker="lens"] .tabbar.unpicked:not(.dragging)::after { opacity: 0; }
+:root[data-controls="glass"] .seg.dragging::before, :root[data-bar-marker="lens"] .tabbar.dragging::before, :root[data-bar-marker="lens"] .tabbar.dragging::after {
+  transform: translateX(var(--drag)); transition: transform .06s linear; }
 :root[data-controls="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .3s var(--glide); }
 :root[data-controls="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .3s var(--glide); }
