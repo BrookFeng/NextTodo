@@ -26,10 +26,13 @@
         const dark = scheme === "dark" || (scheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
         root.dataset.scheme = dark ? "dark" : "light";
-        const theme = localStorage.getItem("nexttodo.theme");
-        if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = theme;
+        const theme = localStorage.getItem("nexttodo.lookTheme");
+        if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = root.dataset.controls = theme;
         const backdrop = localStorage.getItem(`nexttodo.backdrop.${root.dataset.scheme}`);
-        if (backdrop) root.style.setProperty("--backdrop", backdrop);
+        if (backdrop) {
+          root.style.setProperty("--backdrop", backdrop);
+          root.toggleAttribute("data-backdrop", true);
+        }
         const surface = localStorage.getItem(`nexttodo.surface.${root.dataset.scheme}`);
         if (!surface) return;
         root.style.setProperty("--surface", surface);
@@ -57,12 +60,12 @@
       // then on, the app shows what fails to load.
       addEventListener("vite:preloadError", () => "running" in document.documentElement.dataset || unloaded());
     </script>
-    <script type="module" crossorigin src="/NextTodo/app/assets/index-BR-EQtBM.js"></script>
+    <script type="module" crossorigin src="/NextTodo/app/assets/index-DeChiHdA.js"></script>
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/rolldown-runtime-COiEfhsA.js">
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/dist-CPrVJynL.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/md-caret-BqJZ2s-m.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/quick-add-FxWef4HH.js">
-    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-AShhX0wl.css">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/md-caret-CvyM_57o.js">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/quick-add-CNDuXzjR.js">
+    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-BxKTazNV.css">
   <link rel="manifest" href="/NextTodo/app/manifest.webmanifest"></head>
   <body>
     <div id="app"></div>
