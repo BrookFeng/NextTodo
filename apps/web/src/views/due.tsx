@@ -424,7 +424,7 @@ export function DatesEditor(props: {
             ) : (
               on === "month" && (
                 <Controls name={tr("几号")}>
-                  <Days label={tr("几号")} texts={MONTHDAYS} name={(t) => tr("{{t}} 号", { t })} value={shownDays} onChange={(d) => pick(d, false)} />
+                  <Days label={tr("几号")} texts={[...MONTHDAYS, tr("最后一天")]} name={(t, i) => (i < 30 ? tr("{{t}} 号", { t }) : t)} value={shownDays} onChange={(d) => pick(d, false)} />
                 </Controls>
               )
             )}
@@ -916,7 +916,8 @@ function TimeInput({ onChange, onDone }: { onChange(time: string): void; onDone(
   );
 }
 
-const MONTHDAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
+/** The 1st to the 30th; the 31st is the last day of every month. */
+const MONTHDAYS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 const LUNAR_DAYS = Array.from({ length: 30 }, (_, i) => dayName(i + 1));
 
 /** A row named on the left with controls for its value on the right, or under the name, to the right,
@@ -932,7 +933,7 @@ export function Controls({ name, children }: { name: string; children: ReactNode
   );
 }
 
-/** The days a repeat falls on, seven a line: Monday 1 to Sunday 7, the 1st to the 31st, or 初一 to 三十
+/** The days a repeat falls on, seven a line: Monday 1 to Sunday 7, the 1st to the 30th and the last, or 初一 to 三十
  * of a `lunar` month. `texts` are on the buttons, `name` says them in full. The last one picked stays. */
 function Days(p: { label: string; lunar?: boolean; texts: string[]; name(text: string, i: number): string; value: number[]; onChange(days: number[]): void }) {
   return (

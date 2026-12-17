@@ -311,6 +311,8 @@
 .days button { width: 30px; min-height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-variant-numeric: proportional-nums; background: var(--surface-container); color: var(--on-surface); }
 .days [aria-pressed="true"] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .days.lunar button { font-size: 11px; }
+/* The month's last day, after the 29th and the 30th: a pill over the rest of the line. */
+.days button:nth-child(31) { grid-column: span 5; width: auto; border-radius: 15px; }
 .days button:disabled { cursor: default; }
 .days button:not(:disabled):active { filter: brightness(.92); }
 :where([data-keys]) .days :focus-visible { box-shadow: 0 0 0 2px var(--group-bg), 0 0 0 4px var(--primary); outline: none; }

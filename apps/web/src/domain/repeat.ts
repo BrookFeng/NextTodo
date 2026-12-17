@@ -193,7 +193,7 @@ export function firstPicked(date: string, weekly: boolean, days: number[]): stri
 /** 每个法定工作日 by `region`'s days off, which it names when not mainland China's. */
 export const legalLabel = (region: Region) => (region === "CN" ? tr("每个法定工作日") : tr("每个法定工作日（{{region}}）", { region: regionName(region) }));
 
-/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每个法定工作日（香港）`, `每 2 周的周二、四`, `每月 1、15 号`, `每年`; by the lunar
+/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每个法定工作日（香港）`, `每 2 周的周二、四`, `每月 1、15 号`, `每月 15 号、最后一天`, `每年`; by the lunar
  * calendar `农历每月初一、十五`, `每年农历八月十五`, its month that of the task `due`. As the command
  * line has them too. */
 export function repeatLabel(r: Repeat, due: string): string {
@@ -213,8 +213,15 @@ export function repeatLabel(r: Repeat, due: string): string {
     return r.every > 1 ? tr("每 {{count}} 周的周{{names}}", { count: r.every, names }) : tr("每周{{names}}", { names });
   }
   if (r.days) {
-    const days = r.days.join(tr("、"));
-    return r.every > 1 ? tr("每 {{count}} 个月的 {{days}} 号", { count: r.every, days }) : tr("每月 {{days}} 号", { days });
+    // The 31st is the last day of every month.
+    const [days, last] = [r.days.filter((d) => d !== 31).join(tr("、")), r.days.includes(31)];
+    const count = r.every;
+    if (count > 1) {
+      if (!days) return tr("每 {{count}} 个月的最后一天", { count });
+      return last ? tr("每 {{count}} 个月的 {{days}} 号、最后一天", { count, days }) : tr("每 {{count}} 个月的 {{days}} 号", { count, days });
+    }
+    if (!days) return tr("每月最后一天");
+    return last ? tr("每月 {{days}} 号、最后一天", { days }) : tr("每月 {{days}} 号", { days });
   }
   if (r.unit === "month" && r.every % 12 === 0) return r.every === 12 ? tr("每年") : tr("每 {{count}} 年", { count: r.every / 12 });
   const count = r.every;
