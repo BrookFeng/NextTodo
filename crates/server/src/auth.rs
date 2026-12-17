@@ -415,6 +415,7 @@ pub(crate) fn page_origin(headers: &HeaderMap) -> Option<String> {
 }
 
 /// Whether the session with this secret was signed in from the page at `origin`.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) async fn signed_in_from(state: &AppState, secret: String, origin: Option<String>) -> Result<bool, ApiError> {
     state
         .db
