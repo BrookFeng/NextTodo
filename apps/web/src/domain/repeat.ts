@@ -36,12 +36,15 @@ export const WORKDAYS = [1, 2, 3, 4, 5];
 /** The due date after `due`, the task done `today` (both `YYYY-MM-DD`): a step on from the start,
  * or as many as it takes to reach today, so that the times missed are made up for at once and today's
  * is still to do. On some days of the week or month, a step is to the next
- * of them: later that week or month, or in the first one `every` on. Moved this time only, it steps
+ * of them: later that week or month, or in the first one `every` on; counted from the day done, from
+ * `due` if done before it. Moved this time only, it steps
  * on from the day it was moved from, past `due`. Null when that was the last
  * time: the next is after `until`, past the year 9999, which dates don't go beyond, or past the lunar
  * calendar's table for a repeat by it. As `Repeat::next` in Rust. */
 export function nextDue(r: Repeat, due: string, today: string): string | null {
-  const [y, m, d] = (r.from === "due" ? (r.moved_from ?? due) : today).split("-").map(Number);
+  // Done early, the first of the days from today on may be this very time again.
+  const from = r.from === "due" ? (r.moved_from ?? due) : (r.days || r.legal) && due > today ? due : today;
+  const [y, m, d] = from.split("-").map(Number);
   // The day `day` of the month `k` months on, or its last day if it has none.
   const inMonth = (k: number, day: number) => {
     const months = y * 12 + m - 1 + k;

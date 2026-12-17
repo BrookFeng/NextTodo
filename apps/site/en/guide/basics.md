@@ -259,7 +259,7 @@ Things done regularly, like the weekly meeting or the monthly rent, need setting
 Tapping a repeating task's circle doesn't complete it: it moves the due time on to the next time (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" at the bottom of the details. "Next time from" counts the next time in one of two ways:
 
 - **Due date** (the default): keeps to the schedule. Tick off Monday's weekly meeting on Wednesday, and the next is still next Monday. Tick off a missed time later, and the next is today at the earliest: learning words every day, ticking off yesterday's today leaves today's to do.
-- **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later.
+- **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later. With days of the week or month chosen, ticked before it's due, the next is the first of them after the due date.
 
 For a time you missed and won't make up, tap "Skip this time" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
 
