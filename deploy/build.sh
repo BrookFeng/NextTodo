@@ -38,10 +38,14 @@ if ! docker info > /dev/null 2>&1; then
   echo "Docker 没有运行：Linux 版要在 Docker 里编译（docs/desktop.md#构建）" >&2
   exit 1
 fi
+# Each step's start, so that the log shows where the time goes.
+step() { echo "[$(date +%H:%M:%S)] $*"; }
+step 依赖
 pnpm install --frozen-lockfile
 # Before the flags below, which would have the checks build everything again. Not again on a commit they
 # passed on before asking to release (`./check.sh release`).
 if [[ ! -f target/checked || $(<target/checked) != "$commit" ]]; then
+  step 检查
   ./check.sh
 fi
 version=$(<deploy/version).$(git rev-list --count "$commit")
@@ -57,6 +61,7 @@ export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap
 # The command line, which says this version (`nexttodo --version`).
 export NEXTTODO_VERSION=$version
 
+step 网页
 (cd apps/web && pnpm exec tsc && pnpm exec vite build)
 # The Linux app builds in Docker meanwhile, on the web app built here: linux.sh building it again would
 # rewrite it under the builds below.
@@ -67,8 +72,11 @@ set -m
 # x86_64 first, then ARM: both at once would not fit in Docker's 2 GB.
 (
   export NEXTTODO_WEB_BUILT=1
+  step "Linux x86_64"
   apps/desktop/linux.sh --config "$tauri"
+  step "Linux ARM"
   ARCH=arm64 apps/desktop/linux.sh --config "$tauri"
+  step "Linux 完成"
 ) > target/linux.log 2>&1 &
 linux=$!
 set +m
@@ -87,14 +95,21 @@ if [[ -n $synced ]]; then
   exit 1
 fi
 # A release build keeps no Gradle daemon alive after it: left idling, one holds gigabytes for hours.
+step Android
 (cd apps/android && ./gradlew --no-daemon --quiet assembleRelease)
+step iOS
 (cd apps/web && pnpm exec cap sync ios)
 apps/ios/build.sh
+step 鸿蒙
 apps/harmony/build.sh
+step "macOS（Apple 芯片）"
 # CI keeps the dmg script from laying out the window in Finder, which needs a desktop session.
 (cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
+step "macOS（Intel）"
 (cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
+step Windows
 (cd apps/desktop && pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$tauri")
+step "等 Linux 版"
 # Compressing adds files to the web app, which the Linux app must have taken as it is.
 if ! wait "$linux"; then
   tail -20 target/linux.log >&2
@@ -102,6 +117,7 @@ if ! wait "$linux"; then
   exit 1
 fi
 trap - EXIT INT TERM
+step 服务端和命令行
 (cd apps/web && node scripts/compress.js)
 for arch in x86_64 aarch64; do
   cargo zigbuild --release --locked -p nexttodo-server --target "$arch-unknown-linux-musl"
@@ -111,6 +127,7 @@ for arch in x86_64 aarch64; do
   cargo zigbuild --release --locked -p nexttodo-cli --target "$arch-unknown-linux-musl"
 done
 
+step 打包
 stage=target/deploy
 assets=target/release-assets
 rm -rf "$stage" "$assets"
@@ -235,4 +252,4 @@ if [[ $(git rev-parse HEAD) != "$commit" || -n $changes ]]; then
   exit 1
 fi
 echo "$commit" > "$stage/commit"
-echo "已构建 NextTodo ${version}：${stage}、$assets"
+step "已构建 NextTodo ${version}：${stage}、$assets"

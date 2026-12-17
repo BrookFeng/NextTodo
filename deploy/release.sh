@@ -56,6 +56,8 @@ fi
 # (a step failing, Ctrl+C), even when Ctrl+C comes again meanwhile.
 trap 'exit 130' INT
 trap 'exit 143' TERM
+step() { echo "[$(date +%H:%M:%S)] $*"; }
+step "上传：GitHub 的草稿和镜像"
 trap 'trap "" INT TERM; kill $(jobs -pr) 2> /dev/null || true; wait' EXIT
 docker buildx build --platform linux/amd64,linux/arm64 --provenance=false -t "$GHCR:$version" -t "$GHCR:latest" -t "$HUB:$version" -t "$HUB:latest" --push target/deploy > target/images.log 2>&1 &
 images=$!
@@ -68,6 +70,7 @@ if ! wait "$images"; then
   echo "镜像没能推送，完整输出在 target/images.log" >&2
   exit 1
 fi
+step "镜像推完，传 AtomGit"
 
 # The token by a file descriptor, not in the arguments others see.
 atomgit() { curl -fsS --retry 3 -H @<(printf 'Authorization: Bearer %s\n' "$token") "$@"; }
@@ -95,13 +98,15 @@ curl -fsS "$ATOMGIT_API/releases?per_page=100" | jq -r 'sort_by(.created_at) | r
     git push --quiet "$ATOMGIT.git" "$at:refs/tags/$tag"
   done
 
+step "AtomGit 传完，等 GitHub 的草稿"
 if ! wait "$github"; then
   tail -20 target/github.log >&2
   echo "安装包没能传到 GitHub 的草稿，完整输出在 target/github.log；重跑时会先删掉这个草稿" >&2
   exit 1
 fi
 trap - EXIT INT TERM
+step "公开 GitHub 的版本"
 gh release edit "v$version" --repo "$REPO" --draft=false --latest
-echo "已发布 NextTodo $version"
 # The tag GitHub made, here too: .githooks/pre-commit counts from it.
 git fetch origin tag "v$version"
+step "已发布 NextTodo $version"

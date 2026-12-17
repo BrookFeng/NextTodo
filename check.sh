@@ -2,7 +2,7 @@
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
-# pages. They don't depend on one another and run at once; the output of those that fail is shown.
+# pages, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -137,7 +137,12 @@ EOF
 
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
-checks=(rust web plugin desktop android links)
+# What the release must keep however its steps end, which only a release would show otherwise.
+release() {
+  deploy/release.test.sh
+}
+
+checks=(rust web plugin desktop android links release)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true
