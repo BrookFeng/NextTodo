@@ -224,7 +224,7 @@ export const reminderCard = {
   close: () => invoke<void>("close_card"),
   dismiss: (c: OnCard) => (isNotice(c) ? invoke<void>("dismiss_notice", { key: c.key, made: c.made }) : invoke<void>("dismiss_card", { task: c.task, at: c.at })),
   complete: (r: DeviceReminder) => invoke<void>("complete_card", { task: r.task, at: r.at }),
-  snooze: (r: DeviceReminder, minutes: number) => invoke<void>("snooze_card", { task: r.task, at: r.at, minutes }),
+  snooze: (r: DeviceReminder, until: number) => invoke<void>("snooze_card", { task: r.task, at: r.at, until }),
   open: (c: OnCard) => (isNotice(c) ? invoke<void>("open_notice", { key: c.key, made: c.made }) : invoke<void>("open_card", { task: c.task, at: c.at })),
   tap: (n: DeviceNotice, action: number) => invoke<void>("tap_notice", { key: n.key, made: n.made, action }),
 };

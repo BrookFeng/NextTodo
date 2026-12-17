@@ -1578,6 +1578,8 @@
   "时间轴": "Timeline",
   "时间轴视图": "Timeline view",
   "明天": "Tomorrow",
+  "明天 09:00": "Tomorrow 09:00",
+  "明天 09:00 再提醒": "Snoozed until tomorrow 09:00",
   "明天{{time}}": "tomorrow{{time}}",
   "明暗": "Light or dark",
   "星": "Star",

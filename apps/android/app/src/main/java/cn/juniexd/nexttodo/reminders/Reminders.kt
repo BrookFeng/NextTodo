@@ -587,15 +587,13 @@ object Reminders {
 
     private fun locked(context: Context) = JSONObject(prefs(context).getString(LOCKED, "{}"))
 
-    /** Puts reminder `r` off for `minutes`: its notification goes, and comes again then, which it returns. */
+    /** Puts reminder `r` off `until` (ms): its notification goes, and comes again then. */
     @Synchronized
-    fun snooze(context: Context, r: Reminder, minutes: Int): Long {
-        val until = System.currentTimeMillis() + minutes * 60_000L
+    fun snooze(context: Context, r: Reminder, until: Long) {
         val snoozed = snoozed(context).put(r.task, JSONObject().put("at", r.at).put("until", until))
         prefs(context).edit().putString(SNOOZED, snoozed.toString()).putString(AGAIN, again(context).apply { remove(r.task) }.toString()).commit()
         withdraw(context, r.task)
         schedule(context)
-        return until
     }
 
     private fun again(context: Context) = JSONObject(prefs(context).getString(AGAIN, "{}"))

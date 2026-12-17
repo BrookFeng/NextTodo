@@ -93,6 +93,7 @@
     <string name="open">打开</string>
     <string name="back">返回</string>
     <string name="close">关闭</string>
+    <string name="snooze_tomorrow">明天 09:00</string>
     <string name="custom">自定义</string>
     <string name="minutes_unit">分钟</string>
     <string name="hours_unit">小时</string>

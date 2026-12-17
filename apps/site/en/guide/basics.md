@@ -185,7 +185,7 @@ The phone and computer apps pop up reminders on time (the computer app must be r
 On Android, reminders pop up at the top of the screen:
 
 - Tap "Done" right there, without opening the app.
-- Or tap "Snooze" to put it off 15 minutes to 24 hours, only this time on this phone, without changing the due time.
+- Or tap "Snooze" to put it off 5 minutes to 24 hours, or to 09:00 tomorrow: only this time, without changing the due time, and on your other devices too.
 
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
@@ -193,7 +193,7 @@ The Mac and Windows apps use such cards by default too: one pops up in the botto
 
 On HarmonyOS, reminders are written into the system calendar, which shows them on time, see [HarmonyOS reminders](./install#harmonyos-reminders).
 
-On iPhone, the system pops up reminders too, without the app open. Long-press a notification to mark it "Done", or snooze it 15 minutes, 1 hour or 3 hours.
+On iPhone, the system pops up reminders too, without the app open. Long-press a notification to mark it "Done", or snooze it 15 minutes, 1 hour, 3 hours or to 09:00 tomorrow.
 
 Notifications for tasks still waiting for prerequisites or their start time, and for set-time reminders on repeating tasks, have no "Done": tap to open the app and deal with them there.
 

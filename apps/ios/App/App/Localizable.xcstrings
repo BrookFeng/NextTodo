@@ -649,6 +649,23 @@
         }
       }
     },
+    "snooze_tomorrow": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remind tomorrow at 09:00"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天 09:00 提醒"
+          }
+        }
+      }
+    },
     "starting_local": {
       "extractionState": "manual",
       "localizations": {

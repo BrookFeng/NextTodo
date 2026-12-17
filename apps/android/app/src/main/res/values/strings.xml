@@ -114,6 +114,7 @@
     <string name="open">Open</string>
     <string name="back">Back</string>
     <string name="close">Close</string>
+    <string name="snooze_tomorrow">Tomorrow 09:00</string>
     <string name="custom">Custom</string>
     <string name="minutes_unit">Minutes</string>
     <string name="hours_unit">Hours</string>

@@ -695,11 +695,10 @@ pub fn complete_card(app: AppHandle, task: String, at: i64) {
     });
 }
 
-/// Puts the reminder off `minutes`, in place of the task's put off before.
+/// Puts the reminder off `until` (ms), in place of the task's put off before.
 #[tauri::command]
-pub fn snooze_card(app: AppHandle, task: String, at: i64, minutes: u32) {
+pub fn snooze_card(app: AppHandle, task: String, at: i64, until: i64) {
     handle(&app, Some(&task), at, |queue, reminder| {
-        let until = now_ms() + i64::from(minutes) * 60_000;
         handled(&app, &reminder, Some(until));
         queue.cards.snoozed.retain(|s| s.reminder.task.as_deref() != Some(&task));
         queue.cards.snoozed.push(Snoozed { reminder, until, listed: false });

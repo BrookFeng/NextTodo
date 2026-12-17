@@ -26,8 +26,15 @@ function meta(r: Reminder, now: Date) {
   return [r.body, waits].filter(Boolean).join(" · ");
 }
 
-/** How a reminder handled here goes: done, or put off so many minutes; `told`, once the app has been told. */
-type Leaving = { r: DeviceReminder; minutes: number | null; told: boolean };
+/** How long a reminder is put off: so many minutes, or until 09:00 tomorrow. */
+type Later = number | "tomorrow";
+
+/** When a reminder put off `later` at `now` comes again. */
+const until = (later: Later, now: Date) =>
+  later === "tomorrow" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).getTime() : now.getTime() + later * 60_000;
+
+/** How a reminder handled here goes: done, or put off; `told`, once the app has been told. */
+type Leaving = { r: DeviceReminder; later: Later | null; told: boolean };
 
 export function ReminderCard() {
   const atOnce = useCardsAtOnce();
@@ -61,15 +68,17 @@ export function ReminderCard() {
   }, []);
   const listed = (r: OnCard) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
   // Told the app once its moment is over, whether its card is shown then or not.
-  const leave = useCallback((r: DeviceReminder, minutes: number | null) => {
-    const l: Leaving = { r, minutes, told: false };
+  const leave = useCallback((r: DeviceReminder, later: Later | null) => {
+    const l: Leaving = { r, later, told: false };
+    // As chosen, not as the moment ends: tomorrow may be another day by then.
+    const at = later === null ? null : until(later, new Date());
     setLeaving((ls) => [...ls.filter((o) => keyOf(o.r) !== keyOf(r)), l]);
     setTimeout(() => {
       // Taken off meanwhile, as when put off elsewhere too, it is gone at once: the app tells of no change for
       // what it no longer has, and it may come again, put off.
       const there = latest.current?.some((o) => keyOf(o) === keyOf(r)) ?? false;
       setLeaving((ls) => (there ? ls.map((o) => (o === l ? { ...l, told: true } : o)) : ls.filter((o) => o !== l)));
-      void (minutes === null ? reminderCard.complete(r) : reminderCard.snooze(r, minutes));
+      void (at === null ? reminderCard.complete(r) : reminderCard.snooze(r, at));
     }, LINGER_MS);
   }, []);
   const staying = leaving.filter((l) => !l.told || listed(l.r));
@@ -122,12 +131,12 @@ export function ReminderCard() {
 /** The card for `r`, `more` behind the stack, sliding in if it is `next` after the first; `leaving` while it
  * stays its moment, done or put off. Its × closes the whole stack: not `closable` while one on it stays,
  * which would not be told the app. */
-function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: DeviceReminder, minutes: number | null): void }) {
+function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: DeviceReminder, later: Later | null): void }) {
   // Whether the choices to put it off are shown, and whether that has changed since it came.
   const [snoozing, setSnoozing] = useState<boolean | null>(null);
   const now = new Date();
   const task = r.task === null ? null : r;
-  const done = leaving?.minutes === null;
+  const done = leaving?.later === null;
   const can = task !== null && ready(task, now) && !leaving;
   const complete = () => task && onLeave(task, null);
   const said = meta(r, now);
@@ -156,13 +165,15 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
           <Icon of={X} />
         </button>
       </div>
-      {leaving && leaving.minutes !== null ? (
+      {leaving && leaving.later !== null ? (
         <p className="rc-later rc-swap">
           <Icon of={AlarmClock} size={18} />
-          {tr("{{time}}后再提醒", { time: leaving.minutes < 60 ? minutesText(leaving.minutes) : hoursText(leaving.minutes / 60) })}
+          {leaving.later === "tomorrow"
+            ? tr("明天 09:00 再提醒")
+            : tr("{{time}}后再提醒", { time: leaving.later < 60 ? minutesText(leaving.later) : hoursText(leaving.later / 60) })}
         </p>
       ) : snoozing && task ? (
-        <Snooze onSnooze={(minutes) => onLeave(task, minutes)} />
+        <Snooze onSnooze={(later) => onLeave(task, later)} />
       ) : (
         <div className={`rc-actions${swap}`}>
           <button className="text-btn" disabled={leaving !== null} onClick={() => void reminderCard.dismiss(r)}>
@@ -229,7 +240,7 @@ function NoticeCard({ n, more, next, closable }: { n: DeviceNotice; more: number
 
 /** How long to put it off: the usual choices, or a number of minutes or hours, up to a day, as on Android
  * (docs/android/reminders.md#稍后提醒); the steppers' buttons only, as the card takes no typing. */
-function Snooze({ onSnooze }: { onSnooze(minutes: number): void }) {
+function Snooze({ onSnooze }: { onSnooze(later: Later): void }) {
   const [custom, setCustom] = useState(false);
   const [unit, setUnit] = useState<"minute" | "hour">("minute");
   const [minutes, setMinutes] = useState(10);
@@ -242,6 +253,9 @@ function Snooze({ onSnooze }: { onSnooze(minutes: number): void }) {
             {m < 60 ? minutesText(m) : hoursText(m / 60)}
           </button>
         ))}
+        <button className="tonal-btn" onClick={() => onSnooze("tomorrow")}>
+          {tr("明天 09:00")}
+        </button>
         <button className="tonal-btn" onClick={() => setCustom(true)}>
           {tr("自定义")}
         </button>

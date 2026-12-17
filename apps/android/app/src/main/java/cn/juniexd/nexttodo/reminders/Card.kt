@@ -82,7 +82,9 @@ import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.ui.LocalPalette
 import cn.juniexd.nexttodo.ui.NextTodoTheme
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -241,9 +243,9 @@ object Card {
         completing = null
     }
 
-    /** Puts `r` off `minutes`, on the user's other devices too. */
-    fun snooze(context: Context, r: Reminder, minutes: Int) {
-        val until = Reminders.snooze(context, r, minutes)
+    /** Puts `r` off `until` (ms), on the user's other devices too. */
+    fun snooze(context: Context, r: Reminder, until: Long) {
+        Reminders.snooze(context, r, until)
         background.launch { Changes.handle(context, r, until) }
     }
 
@@ -378,7 +380,7 @@ private fun ReminderCard(
     close: () -> Unit,
     open: () -> Unit,
     complete: () -> Unit,
-    snooze: (minutes: Int) -> Unit,
+    snooze: (until: Long) -> Unit,
     dismiss: () -> Unit,
     next: () -> Unit,
 ) {
@@ -504,20 +506,24 @@ private fun Check(ready: Boolean, done: Boolean, modifier: Modifier) {
     }
 }
 
-/** How long to put a reminder off: the usual choices, or a number of minutes or hours, up to a day. */
+/** How long to put a reminder off: the usual choices, 09:00 tomorrow, or a number of minutes or hours, up to a day. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
+private fun SnoozeOptions(snooze: (until: Long) -> Unit) {
     var custom by remember { mutableStateOf(false) }
     var hours by remember { mutableStateOf(false) }
     var minutes by remember { mutableIntStateOf(10) }
     var hourCount by remember { mutableIntStateOf(2) }
+    val later = { m: Int -> snooze(System.currentTimeMillis() + m * 60_000L) }
     AnimatedContent(custom, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "snooze") { c ->
         if (!c) {
             FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
                 for (minutes in listOf(15, 30, 60, 180)) {
                     val label = if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, minutes / 60, minutes / 60)
-                    FilledTonalButton({ snooze(minutes) }) { Text(label) }
+                    FilledTonalButton({ later(minutes) }) { Text(label) }
+                }
+                FilledTonalButton({ snooze(LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }) {
+                    Text(stringResource(R.string.snooze_tomorrow))
                 }
                 FilledTonalButton({ custom = true }) { Text(stringResource(R.string.custom)) }
             }
@@ -531,7 +537,7 @@ private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
-                Button({ snooze(if (hours) hourCount * 60 else minutes) }) { Text(stringResource(R.string.ok)) }
+                Button({ later(if (hours) hourCount * 60 else minutes) }) { Text(stringResource(R.string.ok)) }
             }
         }
     }

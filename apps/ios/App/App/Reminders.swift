@@ -227,6 +227,7 @@ enum Reminders {
     static func register() {
         dispatchPrecondition(condition: .onQueue(queue))
         let later = SNOOZES.map { UNNotificationAction(identifier: "snooze-\($0)", title: $0 < 60 ? tr("snooze_minutes", $0) : tr("snooze_hours", $0 / 60), options: []) }
+            + [UNNotificationAction(identifier: "snooze-tomorrow", title: tr("snooze_tomorrow"), options: [])]
         let notices = storedNotices.compactMap { n in
             n.actions.map { UNNotificationCategory(identifier: category(n), actions: $0.map { UNNotificationAction(identifier: $0.open, title: $0.title, options: [.foreground]) }, intentIdentifiers: []) }
         }
@@ -463,15 +464,22 @@ enum Reminders {
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
-    /// Shows the reminder of `content` again `minutes` from now, as it is now: its content hidden since, say.
-    /// Returns when.
-    static func snooze(content: UNNotificationContent, minutes: Int) -> Int64 {
+    /// When a reminder put off by the action `snooze-<later>` comes again, in ms: so many minutes from now,
+    /// or 09:00 tomorrow.
+    static func until(_ later: Substring) -> Int64 {
+        let now = Date()
+        let calendar = Calendar.current
+        let then = later == "tomorrow"
+            ? calendar.date(bySettingHour: 9, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: 1, to: now)!)!
+            : now.addingTimeInterval(Double(Int(later)!) * 60)
+        return Int64(then.timeIntervalSince1970 * 1000)
+    }
+
+    /// Shows the reminder of `content` again at `until` (ms), as it is then: its content hidden since, say.
+    static func snooze(content: UNNotificationContent, until: Int64) {
         dispatchPrecondition(condition: .onQueue(queue))
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        let until = now + Int64(minutes) * 60_000
         snoozed[task(of: content)] = Snooze(at: at(of: content), until: until)
-        seen(content, now: now)
-        return until
+        seen(content, now: Int64(Date().timeIntervalSince1970 * 1000))
     }
 
     /// The reminder of `content` opened: it no longer comes again.
@@ -673,7 +681,8 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
             }
         case let action where action.hasPrefix("snooze-"):
             Reminders.queue.async {
-                let until = Reminders.snooze(content: request.content, minutes: Int(action.dropFirst("snooze-".count))!)
+                let until = Reminders.until(action.dropFirst("snooze-".count))
+                Reminders.snooze(content: request.content, until: until)
                 change { Changes.snooze(task: task, title: request.content.title, at: Reminders.at(of: request.content), until: until) }
             }
         case UNNotificationDefaultActionIdentifier:

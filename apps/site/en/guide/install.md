@@ -94,7 +94,7 @@ A free Apple ID can have only 3 apps signed this way at a time, SideStore itself
 
 ### Reminders {#ios-reminders}
 
-The first time you set a reminder, the app asks to send notifications; tap "Allow". Notifications show on time even with the app closed; long-press one to mark the task done, or snooze it 15 minutes, 1 hour or 3 hours.
+The first time you set a reminder, the app asks to send notifications; tap "Allow". Notifications show on time even with the app closed; long-press one to mark the task done, or snooze it 15 minutes, 1 hour, 3 hours or to 09:00 tomorrow.
 
 If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" and turn on "Allow Notifications" in the system settings that open.
 
