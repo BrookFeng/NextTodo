@@ -163,7 +163,6 @@ sudo rm -rf /opt/nexttodo && sudo tar -xzf /tmp/nexttodo.tar.gz -C /opt && sudo 
 | 用 HTTPS 提供，证书受信任 | 浏览器打开 `https://你的域名`（或 IP）时，地址栏没有证书警告；证书要用完整的证书链（fullchain），只有网站自己的证书时，浏览器通常也能打开，有些 App 却连不上，见[检查](#check) |
 | 整个网站转发到 `http://127.0.0.1:8080` | 要单独占一个域名、子域名或 IP，不能放在某个路径下（如 `example.com/todo`） |
 | 支持 WebSocket | 各设备靠 `/api/v1/sync` 上的 WebSocket 实时同步。NextTodo 每 30 秒发一次心跳，反向代理的空闲超时不能短于 30 秒（Nginx 默认的 60 秒就够） |
-| 把原来的 `Host` 传过去 | 或者设置 `X-Forwarded-Host`。网页版的同步连接靠它确认是同一个网站 |
 | 请求体允许 30 MB | 附件最大 20 MB，agent 用 base64 上传时约 27 MB。Nginx 默认只收 1 MB，要像下面那样设 `client_max_body_size`；Caddy 默认不限制 |
 
 下面是常见的几种写法，域名都换成自己的。
@@ -461,7 +460,7 @@ docker compose pull && docker compose up -d
 | 浏览器提示证书不安全，App 连接失败 | 证书不受信任或过期 | 换成受信任的证书，比如 Let's Encrypt；只能用 IP 访问的见[只用 IP 地址](#ip) |
 | 浏览器能打开，App 提示“服务器的 HTTPS 证书无效” | 证书链不完整，服务器只发了网站自己的证书 | 换成完整的证书链，见[检查](#check) |
 | 只用 IP，证书申请下来了，但浏览器和 App 都连不上 | 没设 `default_sni` | 见[只用 IP 地址](#ip) |
-| 能登录，但一直显示“离线”，别的设备的改动要刷新才出现 | WebSocket 没打通 | 反向代理是否开了 WebSocket；网页版还要检查是否传了原来的 `Host` |
+| 能登录，但一直显示“离线”，别的设备的改动要刷新才出现 | WebSocket 没打通 | 反向代理是否开了 WebSocket |
 | 网页直接用 HTTP 登录后，马上又回到登录页 | 这个地址以前用 HTTPS 登录过，浏览器留着只走 HTTPS 的旧登录信息，HTTP 的页面换不掉它 | 先用 `https://` 打开并退出登录；HTTPS 已经停用的，在浏览器的网站设置里删掉这个网站的 Cookie |
 | App 里填服务器地址后连接失败，浏览器能打开 | 地址写错 | 只填域名（如 `todo.example.com`）或 IP，不写路径；IPv6 地址要加方括号，如 `[fd00::1]:8080`。不写协议时，局域网的地址按 `http://`，其余按 `https://`；[直接用 HTTP](#http) 的公网地址要写上 `http://` |
 | App 登录时说“服务器版本过旧”，或打开后整页写这句 | 服务器比 App 旧太多，App 读不了它的数据 | 升级服务器，见[升级](#升级)；升级后再登录，或点“重试” |

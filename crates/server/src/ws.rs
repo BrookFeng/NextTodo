@@ -228,12 +228,27 @@ pub async fn sync(
     headers: HeaderMap,
     Query(opening): Query<Opening>,
     closing: Option<Extension<Closing>>,
-) -> Response {
-    let presented = same_origin(&headers).then(|| auth::presented_secret(&headers)).flatten();
+) -> Result<Response, ApiError> {
+    // Browsers send the session cookie with a WebSocket opened by any page of the same site, so it
+    // only counts from this server's own page: the one it signed in from, which a reverse proxy can't
+    // hide, or one at the host the browser asked for. Apps sign in with a token.
+    let mut presented = auth::presented_secret(&headers);
+    if let Some(secret) = presented.clone()
+        && !same_origin(&headers)
+        && !auth::signed_in_from(&st, secret, auth::page_origin(&headers)).await?
+    {
+        tracing::warn!(
+            origin = ?headers.get(header::ORIGIN),
+            host = ?headers.get(header::HOST),
+            forwarded_host = ?headers.get("x-forwarded-host"),
+            "sync: session cookie ignored, from a page neither signed in from nor at the host"
+        );
+        presented = None;
+    }
     let mut closing = closing.map(|Extension(Closing(closing))| closing);
     let asked = opening.language.map(|code| i18n::language(&code).unwrap_or(Language::En)).or_else(|| auth::asked(&headers));
     let language = auth::language_of(None, asked, None);
-    ws.max_message_size(MAX_MESSAGE).on_upgrade(move |mut socket| async move {
+    Ok(ws.max_message_size(MAX_MESSAGE).on_upgrade(move |mut socket| async move {
         // Whatever it waits for: a change made meanwhile goes in or not as a whole, and the client
         // sends again what it heard no answer to.
         let ended = tokio::select! {
@@ -244,12 +259,11 @@ pub async fn sync(
         if let Err(e) = ended {
             tracing::debug!(error = %e, "sync connection ended");
         }
-    })
+    }))
 }
 
-/// Browsers send the session cookie with a WebSocket opened by any page of the same site, so the
-/// cookie only counts when the page is this one, which browsers always say in `Origin`. Apps sign in
-/// with a token.
+/// Whether the page is at the host the browser asked for, which a reverse proxy may pass on as
+/// `X-Forwarded-Host`.
 #[cfg(not(target_family = "wasm"))]
 fn same_origin(headers: &HeaderMap) -> bool {
     let Some(origin) =
@@ -257,7 +271,6 @@ fn same_origin(headers: &HeaderMap) -> bool {
     else {
         return false;
     };
-    // Behind a reverse proxy the page's host may arrive as `X-Forwarded-Host`.
     ["x-forwarded-host", "host"]
         .iter()
         .any(|name| headers.get(*name).and_then(|h| h.to_str().ok()).is_some_and(|h| h.eq_ignore_ascii_case(origin)))

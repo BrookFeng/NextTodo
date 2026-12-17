@@ -49,6 +49,7 @@
 | renamed | TEXT，可空 | 会话：用户在[已登录的设备](ui/settings.md)里改的名字，有就用它代替 `name` |
 | scope | TEXT | `read` 或 `write`；会话总是 `write`，日历订阅总是 `read` |
 | secret_hash | BLOB UNIQUE | 令牌明文的 SHA-256 |
+| origin | TEXT，可空 | 会话：登录时页面的 `Origin`，网页的同步连接据此认 Cookie，见 [API](api.md#同步协议)；不是从网页登录的、加这一列以前登录的为空 |
 | created_at / last_used_at | INTEGER | |
 
 ### folders

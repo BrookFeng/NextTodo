@@ -163,7 +163,6 @@ Whatever the reverse proxy, NextTodo needs only these:
 | Served over HTTPS with a trusted certificate | Opening `https://your-domain` (or IP) in a browser shows no certificate warning in the address bar. The certificate must come with its full chain (fullchain): with the site's own certificate alone, browsers usually open it anyway but some apps can't connect, see [Check](#check) |
 | The whole site forwarded to `http://127.0.0.1:8080` | It needs a domain, subdomain or IP of its own, not a path (like `example.com/todo`) |
 | WebSocket support | Devices sync in real time through the WebSocket at `/api/v1/sync`. NextTodo sends a heartbeat every 30 seconds, so the reverse proxy's idle timeout can't be shorter than 30 seconds (Nginx's default 60 seconds is enough) |
-| The original `Host` passed on | Or `X-Forwarded-Host` set. The web version's sync connection uses it to confirm it's the same site |
 | Request bodies up to 30 MB | Attachments are up to 20 MB, about 27 MB when agents upload them as base64. Nginx accepts only 1 MB by default, so set `client_max_body_size` as below; Caddy has no limit by default |
 
 Here are the usual setups; put in your own domain.
@@ -461,7 +460,7 @@ First look at NextTodo's log: in the `nexttodo` folder, run `docker compose logs
 | The browser says the certificate isn't safe; the app can't connect | The certificate isn't trusted or has expired | Switch to a trusted certificate, like Let's Encrypt; for IP only, see [IP address only](#ip) |
 | The browser opens it, but the app says the server's HTTPS certificate is invalid | The chain is incomplete: the server sends only the site's own certificate | Switch to the full chain, see [Check](#check) |
 | IP only: the certificate was issued, but neither browsers nor apps can connect | `default_sni` isn't set | See [IP address only](#ip) |
-| Signing in works, but it keeps showing "Offline", and other devices' changes appear only after reloading | WebSocket isn't getting through | Whether the reverse proxy has WebSocket on; for the web version, also whether it passes on the original `Host` |
+| Signing in works, but it keeps showing "Offline", and other devices' changes appear only after reloading | WebSocket isn't getting through | Whether the reverse proxy has WebSocket on |
 | After signing in to the web version over plain HTTP, it goes straight back to the sign-in page | This address was signed in to over HTTPS before, and the browser keeps that HTTPS-only sign-in, which the HTTP page can't replace | Open it with `https://` first and sign out; if HTTPS is gone, delete this site's cookies in the browser's site settings |
 | The app can't connect with the server address, though the browser can open it | The address is written wrong | Write only the domain (like `todo.example.com`) or IP, without a path; IPv6 addresses need brackets, like `[fd00::1]:8080`. Without a scheme, local addresses connect over `http://` and others over `https://`; for [plain HTTP](#http) over the internet, write `http://` |
 | Signing in to the app says the server is too old, or the app shows only "The server is too old" | The server is too far behind the app, which can't read its data | Upgrade the server, see [Upgrades](#升级), then sign in again or tap "Retry" |

@@ -336,5 +336,5 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 服务端 → 客户端 | `{type: "error", code, message}` | 认证失败、消息无法识别或服务端出错（`internal`），随后服务端关闭连接。提交改动时会话已失效或服务端出错，也是这样而不是 `reject`：错不在改动，客户端留着它，重新登录或重连后再发 |
 
 - 每次 `mutate` 和每次推送前都重新检查令牌：令牌删除、会话退出或改密码登出其他设备后，已有的连接马上收到 `unauthenticated` 错误并关闭，不再收到数据；只读令牌的提交被拒绝。
-- Cookie 只在页面与服务端同源时有效（请求的 `Origin` 与 `Host` 或 `X-Forwarded-Host` 一致，不区分大小写），以免同一站点下的其他页面借用 Cookie 建立连接。浏览器总会带 `Origin`；没有 `Origin` 的连接不认 Cookie，App 用 `hello` 里的 `token`。
+- Cookie 只在页面是这个服务端的时候有效，以免同一站点下的其他页面借用 Cookie 建立连接：请求的 `Origin` 和这个会话登录时页面的 `Origin`（[tokens](data-model.md#tokens) 的 `origin`）完全一样，或 `Origin` 里的主机和端口与 `Host`、`X-Forwarded-Host` 之一一致（不区分大小写）。前一条不看反向代理传过来的 `Host`，代理换掉或丢了端口也认得出；`origin` 为空的会话（升级前登录的）只能靠后一条，代理要把用户访问的地址作为 `Host` 或 `X-Forwarded-Host` 传过来。浏览器总会带 `Origin`；没有 `Origin` 的连接不认 Cookie，App 用 `hello` 里的 `token`。不认时服务端记一条警告日志，写着 `Origin`、`Host` 和 `X-Forwarded-Host`。
 - 服务端每 30 秒发一次 ping，反向代理不会因为空闲断开连接；75 秒内没有收到客户端的任何消息（包括 pong）就关闭连接。

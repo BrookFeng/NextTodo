@@ -2,7 +2,7 @@ use std::net::SocketAddr;
 use std::time::Duration;
 
 use crate::common::{TestApp, id};
-use axum::http::StatusCode;
+use axum::http::{Request, StatusCode};
 use futures_util::{SinkExt, StreamExt};
 use nexttodo_server::{MUTATION_RETENTION_MS, db, ws};
 use serde_json::{Value, json};
@@ -310,6 +310,34 @@ async fn the_cookie_only_counts_from_this_site() {
     assert_eq!(no_page.hello(&me, None, 0).await["code"], "unauthenticated", "browsers always say where the page is");
     let mut own = Client::from_page(addr, Some(&s), Some(&format!("http://{addr}"))).await;
     assert_eq!(own.hello(&me, None, 0).await["type"], "changes");
+}
+
+#[tokio::test]
+async fn the_cookie_counts_from_the_page_it_signed_in_from_behind_a_proxy() {
+    let t = TestApp::new();
+    let elsewhere = t.admin().await;
+    let me = t.me(&elsewhere).await;
+    // NextTodo is at https://todo.example.com:8443; the proxy passes on its own address as the host.
+    let page = "https://todo.example.com:8443";
+    let login =
+        Request::builder().method("POST").uri("/api/v1/auth/login").header("Origin", page).header("Content-Type", "application/json");
+    let (_, _, body) =
+        t.raw(login, json!({ "username": "alice", "password": "correct horse", "device": "Chrome" }).to_string().into()).await;
+    let signed_in = serde_json::from_slice::<Value>(&body).unwrap()["secret"].as_str().unwrap().to_owned();
+    let addr = serve(&t).await;
+    let from = |origin: &str, secret: &str| {
+        let mut req = format!("ws://{addr}/api/v1/sync").into_client_request().unwrap();
+        req.headers_mut().insert("Host", "127.0.0.1:8080".parse().unwrap());
+        req.headers_mut().insert("Origin", origin.parse().unwrap());
+        req.headers_mut().insert("Cookie", format!("nt_session={secret}").parse().unwrap());
+        req
+    };
+    let mut own = Client(tokio_tungstenite::connect_async(from(page, &signed_in)).await.unwrap().0);
+    assert_eq!(own.hello(&me, None, 0).await["type"], "changes");
+    let mut sibling = Client(tokio_tungstenite::connect_async(from("https://notes.example.com:8443", &signed_in)).await.unwrap().0);
+    assert_eq!(sibling.hello(&me, None, 0).await["code"], "unauthenticated");
+    let mut other_session = Client(tokio_tungstenite::connect_async(from(page, &elsewhere)).await.unwrap().0);
+    assert_eq!(other_session.hello(&me, None, 0).await["code"], "unauthenticated");
 }
 
 #[tokio::test]
