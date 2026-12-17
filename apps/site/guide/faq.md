@@ -45,7 +45,7 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 ### Linux 上能用吗？ {#linux}
 
-能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，ARM64 的电脑有 deb 和 rpm，见 [Linux](./install#linux)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
+能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，ARM64 的电脑有 deb 和 rpm，见 [Linux](./install#linux)。deb 和 rpm 用系统的 WebKitGTK 4.1：Ubuntu 22.04、Debian 12、Fedora 38、统信 UOS V25、deepin 23 及更新的版本有；统信 UOS 20 这类更早的系统没有，装不上，可以用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
 
 ## 两种用法和同步
 
@@ -109,6 +109,10 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 - 只要一份备份：在“设置 → 本机模式”里点“备份”，把文件存进网盘在电脑上的同步文件夹。连服务器的，点设置最上面的账号，再点“导出备份”；管理员还可以让服务器每天把快照传到 WebDAV 或 S3 网盘，见[备份](./server#backup)。
 - 要几台设备同步：[OpenList](https://github.com/OpenListTeam/OpenList) 能把这些网盘挂成 WebDAV，再填它的地址，但要有一台一直开着的电脑或 NAS 运行它。
 
+
+### 借网盘同步能用腾讯云 COS 吗？ {#cos}
+
+能，选 S3，填法见[腾讯云 COS](./local#cos)。
 
 ### NAS 的 WebDAV 经内网穿透或反向代理，提示“网盘拒绝了请求（HTTP 415）” {#webdav-proxy}
 
@@ -180,6 +184,14 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 只想关注最近几天的，也可以点“以后”这一组的标题，把这一组收起来。收起哪些组记在这台设备上。
 
+### 开会这类有开始和结束时间的事项怎么设？ {#meetings}
+
+开始时间设成开会的时刻，截止时间设成同一天结束的时刻，日历的时间轴上就是从开始到结束的一块，写入系统日历和日历订阅的也是这一段；开始和截止不在同一天的，只画在截止的时刻。没到开始时间时它不在“接下来”里，看之后的安排用日历的“周”或“时间轴”。提醒选“开始时”“开始前 15 分钟”这类，按开始时间提醒。
+
+### 做完的项目怎么归档？ {#archive}
+
+建一个“归档”文件夹，在它的菜单里选“不在“接下来”中显示”，把做完的项目的文件夹拖进去，再把“归档”折起来。里面留下没做的事项不会出现在“接下来”里，需要时照样能打开、搜索。
+
 ### 想一眼看到接下来几天要做的事 {#upcoming}
 
 “接下来”只列现在就能做的。接下来几天的安排看[日历](./basics#日历)：事项按截止日期排在每一天，没到开始时间、还在等前置的也在，显示为灰色。
@@ -214,6 +226,10 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 ### 电脑上没收到提醒 {#desktop-reminders}
 
 电脑上的 App 要在运行。关掉窗口没关系，它还在菜单栏或托盘里；右键图标选“退出”后就不提醒了。要开机自动运行，在“设置 → 系统”里开启“登录时启动”。网页版不弹提醒，可以用[邮件提醒](./basics#email)。
+
+### 手表上能收到提醒吗？ {#watch}
+
+能。手表上显示的是手机转过去的通知：在手表配套的 App（如华为运动健康、小米运动健康、Wear OS）的通知设置里允许 NextTodo；iPhone 配 Apple Watch 的，在 iPhone 的“Watch”App 里打开 NextTodo 的通知。
 
 ### 鸿蒙版能用邮件、QQ、钉钉提醒吗？ {#harmonyos-push}
 

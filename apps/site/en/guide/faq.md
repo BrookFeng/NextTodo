@@ -45,7 +45,7 @@ NextTodo's pages are shown by the phone's Android System WebView, which must be 
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
 ## The two ways to use it, and syncing
 
@@ -109,6 +109,10 @@ If you want your data in one of those drives:
 - Just a backup: in "Settings → Local mode", tap "Backup" and save the file in the drive's synced folder on your computer. With a server, tap your account at the top of Settings, then "Export backup"; an admin can also have the server upload its daily snapshot to a WebDAV or S3 drive, see [Backup](./server#backup).
 - Sync between devices: [OpenList](https://github.com/OpenListTeam/OpenList) can serve these drives over WebDAV for you to fill in, but it needs a computer or NAS that stays on to run it.
 
+
+### Can I sync through Tencent Cloud COS? {#cos}
+
+Yes, as S3; see [Tencent Cloud COS](./local#cos) for what to fill in.
 
 ### WebDAV on a NAS behind a tunnel or reverse proxy says "The drive refused the request (HTTP 415)" {#webdav-proxy}
 
@@ -180,6 +184,14 @@ A repeating task stays in Next with its next due date. To keep it out until it's
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
 
+### How do I set up a meeting, with a start and an end? {#meetings}
+
+Set the start time to when it begins and the due time to when it ends, on the same day: on the calendar's timeline it's a block from start to end, and so it is in the system calendar and calendar subscriptions; with the start on another day, it's drawn at the due time alone. Before its start it isn't in Next; for what's coming, use the calendar's Week or Timeline. For reminders, pick "At start", "15 min before start" and the like, which go by the start time.
+
+### How do I archive finished projects? {#archive}
+
+Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished projects' folders into it, and fold it up. Tasks left undone in them stay out of Next, and you can still open and search them.
+
 ### I want to see what's coming up in the next few days {#upcoming}
 
 Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those whose start time hasn't come and those waiting for prerequisites, in gray.
@@ -214,6 +226,10 @@ When the server you're connected to can send email, you can also turn on [email 
 ### No reminders on the computer {#desktop-reminders}
 
 The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
+
+### Can I get reminders on my watch? {#watch}
+
+Yes. A watch shows the notifications your phone passes on: allow NextTodo in the notification settings of the watch's companion app (Huawei Health, Mi Fitness, Wear OS and the like); with an iPhone and an Apple Watch, turn NextTodo's notifications on in the iPhone's Watch app.
 
 ### Can the HarmonyOS app send reminders by email, QQ or DingTalk? {#harmonyos-push}
 
