@@ -56,6 +56,42 @@ fn turns_down_a_package_it_cannot_install() {
 }
 
 #[test]
+fn takes_a_package_zipped_with_its_folder_as_in_that_folder() {
+    let wrapped = zipped(&[
+        ("habits/plugin.json", MANIFEST),
+        ("habits/icon.svg", ICON),
+        ("habits/pages/week.html", "<p>hi</p>"),
+        ("__MACOSX/habits/._plugin.json", ""),
+    ]);
+    let kept = ZipArchive::new(Cursor::new(repack(&wrapped).unwrap().1)).unwrap();
+    let names: BTreeSet<String> = kept.file_names().map(|n| n.unwrap().into_owned()).collect();
+    assert_eq!(names, ["plugin.json", "icon.svg", "pages/week.html"].map(String::from).into());
+    let beside = zipped(&[("habits/plugin.json", MANIFEST), ("habits/icon.svg", ICON), ("notes.txt", "")]);
+    assert!(refused(&beside).contains("plugin.json"));
+    // The Mac's own files aren't counted among the most a package may have.
+    let mut most =
+        vec![("habits/plugin.json".to_owned(), MANIFEST), ("habits/icon.svg".into(), ICON), ("habits/pages/week.html".into(), "")];
+    most.extend((3..MAX_FILES).map(|i| (format!("habits/{i}.txt"), "")));
+    most.push(("__MACOSX/habits/._icon.svg".into(), ""));
+    let most: Vec<_> = most.iter().map(|(name, bytes)| (name.as_str(), *bytes)).collect();
+    assert!(repack(&zipped(&most)).is_ok());
+}
+
+#[test]
+fn turns_down_a_package_over_20_mb_with_what_the_mac_adds() {
+    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let big = vec![0; MAX_FILE_SIZE as usize];
+    for (name, bytes) in
+        [("plugin.json", MANIFEST.as_bytes()), ("icon.svg", ICON.as_bytes()), ("pages/week.html", b""), ("__MACOSX/._icon.svg", &big)]
+    {
+        z.start_file(name, stored).unwrap();
+        z.write_all(bytes).unwrap();
+    }
+    assert_eq!(refused(&z.finish().unwrap().into_inner()), tr!("插件包不可超过 20 MB"));
+}
+
+#[test]
 fn turns_down_one_asking_for_a_newer_api_as_such() {
     let (major, minor) = API_VERSION;
     let newer = format!(r#""api":"{major}.{}","something_new":true"#, minor + 1);

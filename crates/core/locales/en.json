@@ -848,6 +848,7 @@
   "插件上一次调用 AI 还没有回答": "The plugin's last call to AI hasn't been answered yet",
   "插件出错：{{message}}": "The plugin failed: {{message}}",
   "插件包 plugin.zip，或 GitHub 仓库“所有者/仓库名”或它的地址": "A plugin.zip package, or a GitHub repository: “owner/repo” or its address",
+  "插件包不可超过 20 MB": "A plugin package can't exceed 20 MB",
   "插件包不存在，请重新上传": "The plugin package isn't there; upload it again",
   "插件包不是有效的 zip 文件：{{e}}": "The plugin package isn't a valid zip file: {{e}}",
   "插件包中有两个 {{file}}": "The plugin package has {{file}} twice",

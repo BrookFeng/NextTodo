@@ -46,17 +46,22 @@ fn unreadable(e: zip::result::ZipError) -> String {
 
 /// Reads package `zip`, or says why it cannot be installed.
 pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
-    let mut archive = ZipArchive::new(Cursor::new(zip)).map_err(unreadable)?;
-    if archive.len() > MAX_FILES {
-        return Err(tr!("插件包最多 {{count}} 个文件", count = MAX_FILES).into());
+    // No larger than a file uploaded or downloaded may be, what the Mac adds included.
+    if zip.len() > MAX_FILE_SIZE as usize {
+        return Err(tr!("插件包不可超过 20 MB").into());
     }
+    let mut archive = ZipArchive::new(Cursor::new(zip)).map_err(unreadable)?;
     let (mut files, mut total) = (BTreeMap::new(), 0_u64);
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(unreadable)?;
-        if entry.is_dir() {
+        let raw = entry.name().map_err(unreadable)?.into_owned();
+        // What the Mac's Archive Utility adds of its own.
+        if entry.is_dir() || raw.starts_with("__MACOSX/") {
             continue;
         }
-        let raw = entry.name().map_err(unreadable)?.into_owned();
+        if files.len() == MAX_FILES {
+            return Err(tr!("插件包最多 {{count}} 个文件", count = MAX_FILES).into());
+        }
         let name = PackagePath::try_from(raw.clone()).map_err(|m| format!("{raw}：{m}"))?;
         let size = entry.size();
         total += size;
@@ -73,6 +78,7 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
             return Err(tr!("插件包中有两个 {{file}}", file = raw).into());
         }
     }
+    let files = unwrapped(files);
     let json = files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录中缺少 plugin.json"))?;
     // Its API first, for one newer than this NextTodo's not to be turned down for fields this NextTodo doesn't know.
     if let Ok(Asks { api }) = serde_json::from_slice::<Asks>(json) {
@@ -96,6 +102,17 @@ pub fn asking(api: &ApiVersion) -> Result<(), Refused> {
         return Err(tr!("plugin.json 的 api 须为 {{least}} 或更高", least = format!("{}.0", API_VERSION.0)).into());
     }
     Ok(())
+}
+
+/// `files` zipped with the folder they are in, with none beside it nor `plugin.json` outside it: in that
+/// folder as their root.
+fn unwrapped(files: BTreeMap<PackagePath, Vec<u8>>) -> BTreeMap<PackagePath, Vec<u8>> {
+    let folder = |p: &PackagePath| p.as_str().split_once('/').map(|(folder, _)| folder.to_owned());
+    let Some(Some(only)) = files.keys().next().map(folder) else { return files };
+    if !files.keys().all(|p| folder(p).as_ref() == Some(&only)) {
+        return files;
+    }
+    files.into_iter().map(|(p, bytes)| (path(&p.as_str()[only.len() + 1..]), bytes)).collect()
 }
 
 fn path(s: &str) -> PackagePath {
