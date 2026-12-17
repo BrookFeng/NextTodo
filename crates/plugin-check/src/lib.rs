@@ -51,6 +51,10 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
         return Err(tr!("插件包不可超过 20 MB").into());
     }
     let mut archive = ZipArchive::new(Cursor::new(zip)).map_err(unreadable)?;
+    // Of a name twice, the archive reads only one.
+    if archive.has_duplicate_names() {
+        return Err(tr!("插件包中有同名的文件").into());
+    }
     let (mut files, mut total) = (BTreeMap::new(), 0_u64);
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(unreadable)?;
@@ -74,8 +78,9 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
         if bytes.len() as u64 != size {
             return Err(tr!("插件包读取失败：{{e}}", e = name.as_str()).into());
         }
+        // A name written in two encodings.
         if files.insert(name, bytes).is_some() {
-            return Err(tr!("插件包中有两个 {{file}}", file = raw).into());
+            return Err(tr!("插件包中有同名的文件").into());
         }
     }
     let files = unwrapped(files);
@@ -123,19 +128,30 @@ fn path(s: &str) -> PackagePath {
 /// unpacking anything (docs/design/plugins.md#安装和更新); with what it is. Or why it cannot be installed.
 pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), Refused> {
     let Unpacked { manifest, files } = unpack(zip)?;
+    Ok((manifest, stored(&files)?))
+}
+
+/// `files` in a zip as they are, no larger than a file kept may be: the headers of many files can take
+/// files a little short of it over.
+fn stored(files: &BTreeMap<PackagePath, Vec<u8>>) -> Result<Vec<u8>, Refused> {
     let mut out = ZipWriter::new(Cursor::new(Vec::new()));
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    for (name, bytes) in &files {
+    for (name, bytes) in files {
         out.start_file(name.as_str(), stored).map_err(unreadable)?;
         out.write_all(bytes).map_err(|e| e.to_string())?;
     }
-    Ok((manifest, out.finish().map_err(unreadable)?.into_inner()))
+    let kept = out.finish().map_err(unreadable)?.into_inner();
+    if kept.len() > MAX_FILE_SIZE as usize {
+        return Err(tr!("插件包解压后不可超过 20 MB").into());
+    }
+    Ok(kept)
 }
 
 /// Package `zip` as its author checks it: what of it goes against the rules for plugins, none when it keeps
 /// to them; or why it cannot be installed.
 pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), Refused> {
     let u = unpack(zip)?;
+    stored(&u.files)?;
     let m = &u.manifest;
     let mut said = untranslated(m);
     said.extend(wordy(m));

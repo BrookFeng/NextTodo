@@ -851,7 +851,7 @@
   "插件包不可超过 20 MB": "A plugin package can't exceed 20 MB",
   "插件包不存在，请重新上传": "The plugin package isn't there; upload it again",
   "插件包不是有效的 zip 文件：{{e}}": "The plugin package isn't a valid zip file: {{e}}",
-  "插件包中有两个 {{file}}": "The plugin package has {{file}} twice",
+  "插件包中有同名的文件": "A plugin package can't have two files of the same name",
   "插件包最多 {{count}} 个文件_one": "A plugin package has at most {{count}} file",
   "插件包最多 {{count}} 个文件_other": "A plugin package has at most {{count}} files",
   "插件包的根目录中缺少 plugin.json": "There's no plugin.json at the root of the package",

@@ -92,6 +92,35 @@ fn turns_down_a_package_over_20_mb_with_what_the_mac_adds() {
 }
 
 #[test]
+fn turns_down_a_package_over_20_mb_kept_as_installed() {
+    // A little short of it unpacked, but not with the headers of so many files stored.
+    let mut files = vec![
+        ("plugin.json".to_owned(), MANIFEST.as_bytes().to_vec()),
+        ("icon.svg".into(), ICON.into()),
+        ("pages/week.html".into(), vec![]),
+    ];
+    let each = (MAX_FILE_SIZE as usize - 30_000) / 990;
+    files.extend((0..990).map(|i| (format!("data/{i}.bin"), vec![b'a'; each])));
+    let zip = zipped(&files.iter().map(|(name, bytes)| (name.as_str(), bytes.as_slice())).collect::<Vec<_>>());
+    assert!(unpack(&zip).is_ok());
+    assert_eq!(check(&zip).err(), Some(Refused::Invalid(tr!("插件包解压后不可超过 20 MB"))));
+    assert_eq!(refused(&zip), tr!("插件包解压后不可超过 20 MB"));
+}
+
+#[test]
+fn turns_down_a_package_with_a_name_twice() {
+    let mut twice = zipped(&[("plugin.json", MANIFEST), ("icon.svg", ICON), ("pages/week.html", "first"), ("pages/weeK.html", "last")]);
+    // Both written as one name, which the zip writer won't do.
+    let (from, to) = (b"pages/weeK.html", b"pages/week.html");
+    for i in 0..=twice.len() - from.len() {
+        if &twice[i..i + from.len()] == from {
+            twice[i..i + from.len()].copy_from_slice(to);
+        }
+    }
+    assert_eq!(refused(&twice), tr!("插件包中有同名的文件"));
+}
+
+#[test]
 fn turns_down_one_asking_for_a_newer_api_as_such() {
     let (major, minor) = API_VERSION;
     let newer = format!(r#""api":"{major}.{}","something_new":true"#, minor + 1);
