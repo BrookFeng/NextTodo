@@ -75,7 +75,12 @@ export default defineConfig([
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {
       "@typescript-eslint/no-floating-promises": "error",
-      "no-restricted-syntax": ["error", ...swallowing.map((selector) => ({ selector, message: "Handle the failure, or let it go on up (docs/web.md#出错)." }))],
+      "no-restricted-syntax": [
+        "error",
+        ...swallowing.map((selector) => ({ selector, message: "Handle the failure, or let it go on up (docs/web.md#出错)." })),
+        // Here, not in a block of its own: a later block's no-restricted-syntax replaces these instead of adding to them.
+        { selector: "MemberExpression:matches([computed=false][property.name=/^aria[A-Z]/], [property.value=/^aria[A-Z]/])", message: "Firefox before 119 makes no attribute of it: setAttribute(\"aria-…\") (docs/web.md#浏览器)." },
+      ],
     },
   },
 ]);

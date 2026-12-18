@@ -154,7 +154,7 @@ function Tiles({ onOpen }: { onOpen(of: PluginPageOf, here: boolean): void }) {
         // Over the panel, which would cut it off at its edges.
         const ghost = tile.cloneNode(true) as HTMLElement;
         ghost.classList.add("tile-ghost");
-        ghost.ariaHidden = "true";
+        ghost.setAttribute("aria-hidden", "true");
         Object.assign(ghost.style, { left: `${boxes[from].left}px`, top: `${boxes[from].top}px`, width: `${boxes[from].width}px` });
         el.closest(".app")!.append(ghost);
         tile.dataset.lifted = "";

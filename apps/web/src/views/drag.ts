@@ -321,7 +321,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         // The row in a copy of the list, which its look depends on, over the app.
         const ghost = el.cloneNode() as HTMLElement;
         ghost.classList.add("drag-ghost");
-        ghost.ariaHidden = "true";
+        ghost.setAttribute("aria-hidden", "true");
         ghost.append(row.cloneNode(true));
         const box = row.getBoundingClientRect();
         // What the folders there have unfolded folds away (drag.css), scrolling to keep the row in place.

@@ -195,6 +195,10 @@ function define(name: string, watched: string[], draw: (host: HTMLElement) => st
   );
 }
 
+/** `el`'s attribute `aria-<name>`, none for null: written as one, as Firefox before 119 doesn't make one of
+ * `el.ariaLabel` and the like (docs/web.md#浏览器). */
+const aria = (el: Element, name: string, value: string | null) => (value === null ? el.removeAttribute(`aria-${name}`) : el.setAttribute(`aria-${name}`, value));
+
 const text = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 
 define(
@@ -373,7 +377,7 @@ class NtSwitch extends HTMLElement {
     this.#button.setAttribute("aria-checked", String(this.checked));
     this.#button.classList.toggle("on", this.checked);
     this.#button.disabled = this.hasAttribute("disabled");
-    this.#button.ariaLabel = this.getAttribute("aria-label");
+    aria(this.#button, "label", this.getAttribute("aria-label"));
   }
 }
 customElements.define("nt-switch", NtSwitch);
@@ -427,7 +431,7 @@ class NtSegmented extends HTMLElement {
     for (const b of buttons) {
       const on = b.dataset.value === this.value;
       b.classList.toggle("on", on);
-      b.ariaPressed = String(on);
+      b.setAttribute("aria-pressed", String(on));
     }
     this.#seg?.style.setProperty("--i", String(Math.max(0, buttons.findIndex((b) => b.dataset.value === this.value))));
   }
@@ -468,8 +472,8 @@ class NtSelect extends HTMLElement {
     });
     button.addEventListener("click", async () => {
       const options = [...this.querySelectorAll("option")].map((o) => ({ value: o.value, label: o.label }));
-      button.ariaExpanded = "true";
-      const chosen = await nt.ui.choose(options, { at: this, value: this.value }).finally(() => (button.ariaExpanded = "false"));
+      button.setAttribute("aria-expanded", "true");
+      const chosen = await nt.ui.choose(options, { at: this, value: this.value }).finally(() => button.setAttribute("aria-expanded", "false"));
       // Not once the plugin has taken it away meanwhile, drawing anew: what it would change may be gone.
       if (!this.isConnected) return;
       // Back from NextTodo's menu, where the keyboard was.
@@ -490,7 +494,7 @@ class NtSelect extends HTMLElement {
     const button = this.#root.querySelector("button")!;
     button.disabled = this.hasAttribute("disabled");
     // Its name, as the plugin gave the element, on what is focused.
-    button.ariaLabel = this.getAttribute("aria-label");
+    aria(button, "label", this.getAttribute("aria-label"));
   }
 }
 customElements.define("nt-select", NtSelect);
@@ -557,7 +561,7 @@ class NtStepper extends HTMLElement {
     down.disabled = this.value - step < min;
     up.disabled = this.value + step > max;
     input.style.width = `${String(Number.isFinite(max) ? max : this.value).length + 1}ch`;
-    input.ariaLabel = this.getAttribute("aria-label");
+    aria(input, "label", this.getAttribute("aria-label"));
     if (this.#root.activeElement !== input) input.value = String(this.value);
   }
 }
@@ -590,8 +594,8 @@ class NtTime extends HTMLElement {
     </style><button aria-haspopup="dialog" aria-expanded="false"><span></span>${svg("chevrons-up-down", 16)}</button>`;
     const button = this.#root.querySelector("button")!;
     button.addEventListener("click", async () => {
-      button.ariaExpanded = "true";
-      const picked = await nt.ui.pickTime({ at: this, value: this.value, optional: this.hasAttribute("optional") }).finally(() => (button.ariaExpanded = "false"));
+      button.setAttribute("aria-expanded", "true");
+      const picked = await nt.ui.pickTime({ at: this, value: this.value, optional: this.hasAttribute("optional") }).finally(() => button.setAttribute("aria-expanded", "false"));
       // As `nt-select`: not once it is taken away meanwhile; back from the menu, where the keyboard was.
       if (!this.isConnected) return;
       button.focus();
@@ -609,7 +613,7 @@ class NtTime extends HTMLElement {
     this.#root.querySelector("span")!.textContent = this.value || (nt.context.language === "en" ? "No time" : "不设时间");
     const button = this.#root.querySelector("button")!;
     button.disabled = this.hasAttribute("disabled");
-    button.ariaLabel = this.getAttribute("aria-label");
+    aria(button, "label", this.getAttribute("aria-label"));
   }
 }
 customElements.define("nt-time", NtTime);
@@ -687,7 +691,7 @@ class NtWheel extends HTMLElement {
     const col = this.#col;
     if (!col) return;
     const focused = this.#focused();
-    col.ariaLabel = this.getAttribute("aria-label");
+    aria(col, "label", this.getAttribute("aria-label"));
     col.innerHTML = [...this.querySelectorAll("option")].map((o) => `<button data-value="${text(o.value)}">${text(o.label)}</button>`).join("");
     this.#mark(false, focused);
   }
@@ -701,7 +705,7 @@ class NtWheel extends HTMLElement {
     for (const b of col.querySelectorAll("button")) {
       const on = b.dataset.value === this.value;
       b.classList.toggle("on", on);
-      b.ariaPressed = String(on);
+      b.setAttribute("aria-pressed", String(on));
       b.tabIndex = on ? 0 : -1;
       if (on && focused) b.focus({ preventScroll: true });
     }
