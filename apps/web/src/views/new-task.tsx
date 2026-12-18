@@ -17,11 +17,11 @@ import { useView } from "../session";
 import type { Setting, Staged } from "../sync/drafts";
 import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
+import { DescriptionBox } from "../ui/description-box";
 import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
-import { ListButtons } from "../ui/md-lists";
 import { AddFiles, StagedFiles } from "./attachments";
 import { Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
@@ -168,19 +168,15 @@ export function NewTaskPage(p: {
               </div>
             </div>
             <div className="group writing">
-              <textarea
-                ref={description}
-                className="md-edit"
-                value={set.description ?? ""}
-                placeholder={tr("添加描述，支持 Markdown")}
-                aria-label={tr("描述")}
-                onChange={(e) => {
-                  const c = checkDescription(e.target.value);
+              <DescriptionBox
+                area={description}
+                text={set.description ?? ""}
+                onText={(text) => {
+                  const c = checkDescription(text);
                   if (!c.ok) return snack(c.error);
-                  onSet({ ...set, description: e.target.value });
+                  onSet({ ...set, description: text });
                 }}
               />
-              <ListButtons area={description} />
             </div>
             <div className="d-sec">
               <h3>{tr("附件")}</h3>

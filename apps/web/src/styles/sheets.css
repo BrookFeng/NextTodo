@@ -81,13 +81,16 @@
 /* An empty description: the line that starts writing one. */
 .md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--outline); }
 .md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
+/* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
+   for that to be scrolled into sight (ui/description-box.tsx). */
+.writing > .md-edit.md-copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; }
 /* The list buttons below a description being written, in sight at the bottom when the box runs past it,
    as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.
-   They stick above the padding of what the details scroll in, which keeps the caret above them as it is
-   typed: its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner).
-   Their group clips without scrolling, which would keep them inside it. */
+   They stick above the padding of what it scrolls in, which keeps the cursor above them as it is typed:
+   its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner, .scroll, the
+   new task's, a folder's own). Their group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
-.group.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+.writing:focus-within .md-tools { position: sticky; bottom: 0; }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
 .md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }

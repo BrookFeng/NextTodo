@@ -17,7 +17,7 @@ import { reveal } from "../desktop";
 import { composing } from "../ui/keys";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
-import { ListButtons } from "../ui/md-lists";
+import { DescriptionBox } from "../ui/description-box";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
 import { tr } from "../i18n";
@@ -259,31 +259,14 @@ export function DescriptionEdit({
     setTaken(taken + 1);
   }
   const area = useRef<HTMLTextAreaElement>(null);
-  /** Where the cursor goes as the box opens, until it has. */
-  const caret = useRef<number | null>(start ?? null);
-  /** How tall the box's group was last, kept while the box is measured (below). */
-  const held = useRef(0);
+  const preview = useRef<HTMLDivElement>(null);
+  /** Where the cursor goes as the box opens, and how tall the preview it takes the place of was: the text
+   * stays where it was clicked. */
+  const [opened, setOpened] = useState<{ at: number; height?: number }>({ at: start ?? 0 });
   const edit = (at: number) => {
-    caret.current = at;
-    held.current = group.current!.offsetHeight;
+    setOpened({ at, height: preview.current?.offsetHeight });
     setDraft({ text, base: text });
   };
-  // As tall as what is written, as the preview: the text stays where it was clicked. The group keeps
-  // its height while the box is measured, or the page, cut short, would scroll.
-  useLayoutEffect(() => {
-    const box = area.current;
-    if (!box) return;
-    const around = group.current!;
-    around.style.minHeight = `${held.current}px`;
-    box.style.height = "auto";
-    box.style.height = `${box.scrollHeight}px`;
-    around.style.minHeight = "";
-    held.current = around.offsetHeight;
-    if (caret.current === null) return;
-    box.focus({ preventScroll: true });
-    box.setSelectionRange(caret.current, caret.current);
-    caret.current = null;
-  });
   const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
   const keep = useKeepEdit(tr("描述"));
@@ -403,6 +386,7 @@ export function DescriptionEdit({
         ) : (
           <>
             <div
+              ref={preview}
               className="md"
               // From the keyboard, Enter writes at the end.
               tabIndex={0}
@@ -430,13 +414,14 @@ export function DescriptionEdit({
           </>
         )
       ) : (
-        <textarea
-          ref={area}
-          className="md-edit"
-          value={draft.text}
-          placeholder={tr("添加描述，支持 Markdown")}
-          aria-label={tr("描述")}
-          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+        <DescriptionBox
+          area={area}
+          text={draft.text}
+          onText={(text) => setDraft({ ...draft, text })}
+          initial={opened.height}
+          start={opened.at}
+          version={taken}
+          onDone={() => leave(draft)}
           onFocus={openFully}
           onBlur={() => void blur()}
           // Files are added to a task's only: a folder's refers to none.
@@ -461,7 +446,6 @@ export function DescriptionEdit({
           }
         />
       )}
-      {draft !== null && <ListButtons key={taken} area={area} onDone={() => leave(draft)} />}
     </div>
   );
 }

@@ -334,11 +334,10 @@ label.row { cursor: pointer; }
 .desc-fold { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; color: var(--primary); }
 .folder-desc > .desc-fold { margin-top: 2px; }
 .folder-desc .md { padding: 0; font-size: 15px; line-height: 1.6; }
-.folder-desc.writing { border: 1.5px solid var(--primary); border-radius: 10px; overflow: clip; }
+.folder-desc.writing { position: relative; border: 1.5px solid var(--primary); border-radius: 10px; overflow: clip; }
 /* Where the page doesn't scroll, on a computer and with a graph or a plugin's view on a phone, a long one
-   scrolls within a part of its own, the list buttons in sight at its bottom as it is written. */
-:is(.desk, .scroll.fill) .folder-desc { max-height: 40vh; overflow-y: auto; }
-:is(.desk, .scroll.fill) .folder-desc.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+   scrolls within a part of its own. */
+:is(.desk, .scroll.fill) .folder-desc { max-height: 40vh; overflow-y: auto; scroll-padding-bottom: 45px; }
 .folder-desc .md-edit { min-height: 96px; padding: 10px 12px; font-size: 15px; line-height: 1.6; }
 
 /* quick add: a field with its own fill and the buttons beside it, at the bottom as the field grows; in line
@@ -410,7 +409,7 @@ label.row { cursor: pointer; }
 .editor-foot > :first-child { margin-right: auto; }
 /* The new task page: the details' rows on a scroller of their own, the button to add at the foot; the
    circle to tick as yet faded. */
-.new-task .detail { flex: 1; min-height: 0; overflow-y: auto; }
+.new-task .detail { flex: 1; min-height: 0; overflow-y: auto; scroll-padding-bottom: calc(8px + 45px); }
 .desk .editor.new-task { height: min(720px, 86vh - var(--safe-top) - var(--safe-bottom)); }
 .new-check { opacity: .4; }
 .new-task .editor-foot > :first-child { margin-right: 0; }
