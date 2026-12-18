@@ -2,6 +2,7 @@
 // version of the web app (docs/design/updates.md).
 
 import type { Store } from "./sync/store";
+import { typing } from "./ui/typing";
 
 /** Whether all the changes made so far are written on this device, those made while waiting too. */
 async function allSaved(store: Store): Promise<boolean> {
@@ -12,11 +13,9 @@ async function allSaved(store: Store): Promise<boolean> {
   }
 }
 
-/** Whether something is being typed or asked on the page, which loading it again or leaving it would lose: in a
- * plugin's frame too, which can't be looked into; not an overlay playing its way out (`ui/leave.ts`). */
-export const busy = () =>
-  !!document.activeElement?.matches("input, textarea, [contenteditable=true], iframe") ||
-  !!document.querySelector(":is([role=dialog], [role=alertdialog]):not([inert], [inert] *)");
+/** Whether something is being typed or asked on the page, which loading it again or leaving it would lose; not an
+ * overlay playing its way out (`ui/leave.ts`). */
+export const busy = () => typing() || !!document.querySelector(":is([role=dialog], [role=alertdialog]):not([inert], [inert] *)");
 
 /** Once nothing is being typed or asked: looked at again as the page changes, and once focus has left
  * what is typed in, which keeps it as it is left, or come back from a plugin's frame, which tells of no

@@ -64,7 +64,7 @@ export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }
   /** Loaded, and listening. */
   | { nt: "ready" }
-  /** A key pressed or the pointer down in it: the user is not idle. */
+  /** A key pressed, the pointer down or the focus moved in it: the user is not idle. */
   | { nt: "active" }
   /** How tall what it shows is, for a panel to fit it. */
   | { nt: "height"; px: number }

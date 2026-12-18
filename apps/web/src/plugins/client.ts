@@ -216,18 +216,15 @@ const nt: Nt = {
 };
 Object.defineProperty(globalThis, "nt", { value: nt });
 
-// Using it is not being idle, for the privacy lock: said at most once a second.
+// Using it is not being idle, for the privacy lock: said at most once a second. Its focus moving is said each
+// time, as the page can't see it: a field here may have taken the keyboard (ui/Sheet.tsx).
 let active = 0;
-for (const type of ["keydown", "pointerdown"])
-  addEventListener(
-    type,
-    () => {
-      if (Date.now() - active < 1000) return;
-      active = Date.now();
-      send({ nt: "active" });
-    },
-    { capture: true, passive: true },
-  );
+const said = () => {
+  active = Date.now();
+  send({ nt: "active" });
+};
+for (const type of ["keydown", "pointerdown"]) addEventListener(type, () => Date.now() - active >= 1000 && said(), { capture: true, passive: true });
+addEventListener("focus", said, { capture: true });
 
 // After the page's own listeners, whichever element or `window` they are on: one may take it.
 addEventListener("keydown", (e) => {

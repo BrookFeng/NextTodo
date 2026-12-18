@@ -21,6 +21,7 @@ import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-sett
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 import { busy } from "./reload";
+import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
 
@@ -413,12 +414,9 @@ export function reportUse() {
   // Not taken for out of use: the page may have loaded again while in use.
   let was: boolean | undefined;
   const check = () => {
-    const a = document.activeElement;
-    const typing =
-      a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
     const now =
       document.querySelector(".sheet[aria-modal]") !== null ||
-      (document.hasFocus() && (typing || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]") !== null));
+      (document.hasFocus() && (typing() || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]") !== null));
     if (now === was) return;
     was = now;
     void invoke("widget_in_use", { inUse: now });
