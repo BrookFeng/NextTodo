@@ -1,4 +1,4 @@
-// What a plugin keeps on this device alone (docs/design/plugins.md#插件的数据): by user, plugin and its data's
+// What a plugin keeps on this device alone (docs/design/plugins/data.md): by user, plugin and its data's
 // generation, keys apart, counted as its data is.
 
 import { afterEach, expect, test } from "vitest";

@@ -5,7 +5,7 @@ import type { ThemeChoice } from "./ThemeChoice.js";
 import type { ThemeValues } from "./ThemeValues.js";
 
 /**
- * A choice a theme leaves to the user (docs/design/plugins.md#主题变量和组件): a switch, off at first, with what
+ * A choice a theme leaves to the user (docs/design/plugins/theme.md): a switch, off at first, with what
  * turning it on changes; or one of its `choices`, the first at first.
  */
 export type ThemeOption = { id: PlaceId, name: Localized, on?: ThemeValues, choices?: Array<ThemeChoice>, };

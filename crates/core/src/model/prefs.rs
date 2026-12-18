@@ -31,7 +31,7 @@ pub struct Prefs {
     #[ts(optional)]
     pub theme: Option<Theme>,
     /// A plugin's theme, used where it can be; where it can't, `theme`, its base when it was picked
-    /// (docs/design/plugins.md#主题变量和组件).
+    /// (docs/design/plugins/theme.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub plugin_theme: Option<PluginThemeId>,
@@ -533,7 +533,7 @@ text_type!(
 /// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
 /// when none is given; and of those, the ones with any of some tags, when any is given
 /// (docs/design/tags.md#筛选), and with any of the badges given of each plugin
-/// (docs/design/plugins.md#运行).
+/// (docs/design/plugins/runtime.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]

@@ -49,7 +49,7 @@ export type PluginLook = {
 };
 let lookKept: [string | null, PluginLook | null] = [null, null];
 /** The plugin's theme picked as a dev server has it (plugins/theme.ts), as `look` writes it: for this page
- * alone and as long as it runs, never kept for the next (docs/design/plugins.md#开发). */
+ * alone and as long as it runs, never kept for the next (docs/design/plugins/develop.md#文档模板和工具). */
 let devLook: [string | null, PluginLook | null] = [null, null];
 const keptLook = (): PluginLook | null => {
   const kept = localStorage.getItem(PLUGIN_THEME);

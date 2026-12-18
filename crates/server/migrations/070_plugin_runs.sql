@@ -1,4 +1,4 @@
--- Runs of plugins' actions agents asked for (docs/design/plugins.md#agent-和插件): queued ones, with no
+-- Runs of plugins' actions agents asked for (docs/design/plugins/agent.md): queued ones, with no
 -- sent_at, and those handed to a device and not over yet.
 CREATE TABLE plugin_runs (
     id TEXT PRIMARY KEY,

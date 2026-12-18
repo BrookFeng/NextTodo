@@ -42,7 +42,7 @@ import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderSha
  * done again on the same due date keeps a record each time, of which an earlier version kept one. 3: the
  * settings that go with the account (docs/ui/settings.md#跟着账号的设置), which an earlier version let by. 4: who
  * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. 5: how a
- * reminder was handled (docs/design/dates.md) and plugins' marks on days (docs/design/plugins.md#运行),
+ * reminder was handled (docs/design/dates.md) and plugins' marks on days (docs/design/plugins/runtime.md),
  * changes of kinds an earlier version let by. 6: a folder shared from within a plugin's view-only one is
  * as that one (docs/api.md#共享), which the server sent as an ordinary one before. */
 export const COPY_FORMAT = 6;
@@ -199,7 +199,7 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * file it was added with, in the log too; and before every app and browser was on the list of devices,
  * those on it said only whether they were the desktop app, in the log too; and before plugins, there were
  * none, those the server's upgrade set coming as it is connected to. Before the log kept which plugin made a
- * change, each in it is taken as the user's own, as the server tells undoing one apart (docs/design/plugins.md#插件的文件夹). */
+ * change, each in it is taken as the user's own, as the server tells undoing one apart (docs/design/plugins/folders.md). */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => folder({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });

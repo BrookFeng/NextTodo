@@ -33,7 +33,7 @@
             ]
           },
           {
-            // A plugin's sign-in on another site coming back from the browser (docs/design/plugins.md#登录别的网站).
+            // A plugin's sign-in on another site coming back from the browser (docs/design/plugins/runtime.md#登录别的网站).
             "actions": ["ohos.want.action.viewData"],
             "entities": ["entity.system.browsable"],
             "uris": [{ "scheme": "nexttodo", "host": "oauth" }]

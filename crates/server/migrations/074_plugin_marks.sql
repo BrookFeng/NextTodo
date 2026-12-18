@@ -1,4 +1,4 @@
--- Plugins' marks on days in the calendar (docs/design/plugins.md#插件的数据), the user's: one for each plugin and day.
+-- Plugins' marks on days in the calendar (docs/design/plugins/data.md), the user's: one for each plugin and day.
 CREATE TABLE plugin_marks (
     owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     plugin_id TEXT NOT NULL,

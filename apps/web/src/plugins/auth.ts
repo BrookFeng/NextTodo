@@ -1,4 +1,4 @@
-// A plugin signing in on another site (docs/design/plugins.md#登录别的网站): the site's sign-in page opened by way of
+// A plugin signing in on another site (docs/design/plugins/runtime.md#登录别的网站): the site's sign-in page opened by way of
 // the website's callback page, which takes what the site sends back to the page that asked, by its `state`.
 
 import { app } from "../api/http";

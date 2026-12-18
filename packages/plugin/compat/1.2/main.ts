@@ -1,4 +1,4 @@
-// Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
+// Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
 import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";

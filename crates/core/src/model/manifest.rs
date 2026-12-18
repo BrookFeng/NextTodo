@@ -1,4 +1,4 @@
-//! A plugin's `plugin.json` (docs/design/plugins.md#插件包): what it is, what it adds and what it asks for.
+//! A plugin's `plugin.json` (docs/design/plugins/package.md#插件包): what it is, what it adds and what it asks for.
 //! The server installs none whose `plugin.json` is not so; whether it is written well, the check tool says.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -70,7 +70,7 @@ text_type!(
 );
 
 text_type!(
-    /// The version of the API a plugin asks for: `1.3` is 1.3 or a later 1.x (docs/design/plugins.md#接口和版本).
+    /// The version of the API a plugin asks for: `1.3` is 1.3 or a later 1.x (docs/design/plugins/package.md#接口和版本).
     ApiVersion,
     |s| {
         let ok = s.split_once('.').is_some_and(|(major, minor)| {
@@ -160,7 +160,7 @@ text_enum!(
 );
 
 text_enum!(
-    /// What a plugin may do beyond its own place (docs/design/plugins.md#权限).
+    /// What a plugin may do beyond its own place (docs/design/plugins/permissions.md).
     Permission {
         Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
         Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard", Backup = "backup", Location = "location",
@@ -231,7 +231,7 @@ pub struct Dialog {
     pub file: PackagePath,
 }
 
-/// What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).
+/// What a plugin tells agents and lets them do, through its background (docs/design/plugins/agent.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -269,7 +269,7 @@ pub(crate) fn is_yes(b: &bool) -> bool {
     *b
 }
 
-/// What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in
+/// What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in
 /// the filters, and list a folder by their ranks, under the name `sort` in its sort menu.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -511,7 +511,7 @@ impl Manifest {
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site
-    /// other than `old`'s unless that is any, or running in the background (docs/design/plugins.md#权限).
+    /// other than `old`'s unless that is any, or running in the background (docs/design/plugins/permissions.md).
     pub fn asks_more_than(&self, old: &Manifest) -> bool {
         let any = old.network.iter().any(|s| s.as_str() == "*");
         !self.permissions.is_subset(&old.permissions)

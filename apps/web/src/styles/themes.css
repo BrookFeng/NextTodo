@@ -1,7 +1,7 @@
 /* The themes besides the default (docs/ui/themes.md), each over the default's look: its colours, light and
    dark, then its shapes. The accent's colours come in from theme.ts, the primary as `--accent`. The controls,
    how they move with them, are a theme's own as `data-controls`, which a plugin's theme can take from another
-   (docs/design/plugins.md#主题变量和组件). */
+   (docs/design/plugins/theme.md). */
 
 /* ---------- 简洁 ---------- */
 :root[data-theme="plain"] {
@@ -312,7 +312,7 @@
 @media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
 @keyframes strike { from { background-size: 0 1px; } }
 
-/* ---------- A plugin's theme's choices of the look (docs/design/plugins.md#主题变量和组件) ----------
+/* ---------- A plugin's theme's choices of the look (docs/design/plugins/theme.md) ----------
    Over its base's, each only where it makes one (theme.ts), the variables theme.ts works out. */
 :root[data-r-card] .group { border-radius: var(--r-card); }
 :root[data-r-card] .quick-add { border-radius: var(--r-bar); }

@@ -1,4 +1,4 @@
-//! GitHub, as plugins are installed from it and shown (docs/design/plugins.md#安装和更新): read through its
+//! GitHub, as plugins are installed from it and shown (docs/design/plugins/install.md): read through its
 //! API without an account, which allows 60 calls an hour, so what does not change often is kept a while, and what is
 //! only counted waits for what the hour has to spare. Packages
 //! are downloaded from the website, which is not a call of the API; when the API turns the server away for the
@@ -204,7 +204,7 @@ impl GitHub {
         self.kept("plugins.json", LIST_KEPT, || self.listed_file("plugins.json"))
     }
 
-    /// What plugin `repo` counts now (docs/design/plugins.md#安装和更新): its stars, the downloads of `plugin.zip`
+    /// What plugin `repo` counts now (docs/design/plugins/install.md): its stars, the downloads of `plugin.zip`
     /// in its latest 100 releases, and when the latest of them that is not a pre-release came out; where that one's
     /// `plugin.zip` is downloaded, if it has one; and the repository's name as GitHub writes it. None without such a
     /// release, or without the repository. Turned away rather than leave fewer than `keep` calls this hour.

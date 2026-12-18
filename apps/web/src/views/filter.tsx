@@ -1,5 +1,5 @@
 // What “接下来” and the calendar list, by folder, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
-// docs/design/tags.md#筛选, docs/design/plugins.md#运行): the button in their title rows, its panel, and the
+// docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
 // filters kept to switch to.
 
 import { ChevronRight, Pencil } from "lucide-react";

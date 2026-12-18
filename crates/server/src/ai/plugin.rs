@@ -1,4 +1,4 @@
-//! Plugins asking the user's model (docs/design/plugins.md#调用-ai): through the server, as AI
+//! Plugins asking the user's model (docs/design/plugins/runtime.md#调用-ai): through the server, as AI
 //! organizing does, with the config the user has in use, which the plugin never sees.
 
 use std::sync::{Arc, PoisonError};

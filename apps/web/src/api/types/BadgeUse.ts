@@ -2,7 +2,7 @@
 import type { Localized } from "./Localized.js";
 
 /**
- * What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in
+ * What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in
  * the filters, and list a folder by their ranks, under the name `sort` in its sort menu.
  */
 export type BadgeUse = { filter?: boolean, sort?: Localized, };

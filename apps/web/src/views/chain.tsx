@@ -20,7 +20,7 @@ import { textScale } from "../text-scale";
 const MOST = 8;
 
 /** Whether a chain in “接下来” goes on through `a`: not a paused one, which waits for nothing, nor one in a plugin's
- * folder that leaves it out of “接下来” (docs/design/plugins.md#插件的文件夹). */
+ * folder that leaves it out of “接下来” (docs/design/plugins/folders.md). */
 export const goesOn = (board: Board) => (a: Task) => !a.paused && board.shows(a.folder_id, "next");
 const ITEM = 40;
 

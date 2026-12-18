@@ -144,7 +144,7 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   const marks = written?.marks ?? [];
   const markOf = (date: string): string | undefined =>
     marks.find((m) => (tagged.get(date) ?? []).some((e) => (e.tags ?? []).includes(m)));
-  // Unless a tag is, a plugin's mark (docs/design/plugins.md#运行).
+  // Unless a tag is, a plugin's mark (docs/design/plugins/runtime.md).
   const pluginMarkOf = (date: string): PluginMark | undefined => (list?.agenda?.plugin_marks ?? []).find((m) => m.date === date);
   // Those due, then those ended, each by the time they are due, those with one first, as the app's.
   const listedOn = (date: string): OnDay[] => [

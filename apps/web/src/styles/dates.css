@@ -127,7 +127,7 @@
 /* A tag marked on the day (docs/design/tags.md#颜色和日历标记), in its colour, cut short where it doesn't
    fit. */
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
-/* A plugin's mark on the day (docs/design/plugins.md#运行), in the colour it gave. */
+/* A plugin's mark on the day (docs/design/plugins/runtime.md), in the colour it gave. */
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note:is(.badge-error, .badge-warn) { color: var(--badge); }
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note.badge-neutral { color: var(--on-surface-variant); }
 /* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a

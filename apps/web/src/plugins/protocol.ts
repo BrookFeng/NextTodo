@@ -1,4 +1,4 @@
-// The messages between a plugin's frame and NextTodo, over `postMessage` (docs/design/plugins.md#运行).
+// The messages between a plugin's frame and NextTodo, over `postMessage` (docs/design/plugins/runtime.md).
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
 import type { Theme } from "../api/types/Theme";
@@ -90,7 +90,7 @@ export type ToFrame =
   | { nt: "fonts"; fonts: ThemeFontFile[] }
   /** Go back from the latest level. */
   | { nt: "back" }
-  /** Run an action for an agent, in the background (docs/design/plugins.md#agent-和插件): checked against its
+  /** Run an action for an agent, in the background (docs/design/plugins/agent.md): checked against its
    * `params` already. */
   | { nt: "run"; id: number; action: string; args: unknown }
   | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E] } }[keyof Events];
@@ -126,7 +126,7 @@ export interface Backdrop {
   pictures: Record<string, Blob>;
 }
 
-/** A font of the plugin's theme NextTodo is in (docs/design/plugins.md#主题变量和组件), for the frame to have the
+/** A font of the plugin's theme NextTodo is in (docs/design/plugins/theme.md), for the frame to have the
  * families `--nt-font` names: sent once read, not in what the frame starts with. */
 export interface ThemeFontFile {
   family: string;

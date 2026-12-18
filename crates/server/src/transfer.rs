@@ -276,7 +276,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
     if !acyclic(&dependencies.iter().map(|d| (d.before, d.after)).collect::<Vec<_>>()) {
         return Err(not_ours());
     }
-    // A plugin keeps them as they are (docs/design/plugins.md#插件的数据): its data's keys, its objects' keys
+    // A plugin keeps them as they are (docs/design/plugins/data.md): its data's keys, its objects' keys
     // and its strings that are one of them are the new one.
     let renewed: HashMap<String, String> = (folder_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
         .chain(task_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))

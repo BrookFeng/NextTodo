@@ -99,7 +99,7 @@ export function firstWords(description: string): string | undefined {
 }
 
 /** Whether `t` is reminded of: the user's (docs/design/sharing.md), or in a plugin's view-only folder, and not
- * in a plugin's folder that leaves it out of reminders (docs/design/plugins.md#插件的文件夹). */
+ * in a plugin's folder that leaves it out of reminders (docs/design/plugins/folders.md). */
 const reminded = (board: Board, t: Task) => (board.mine(t) || !!board.viewed(t.folder_id)) && board.shows(t.folder_id, "reminders");
 
 /** The reminders of an unfinished task reminded of, one at each moment,

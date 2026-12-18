@@ -65,7 +65,7 @@ pub enum ClientMessage {
         mutation: Value,
     },
     /// The plugins whose actions for agents this device runs now: enabled here, and it unlocked
-    /// (docs/design/plugins.md#agent-和插件). Each says all of them, replacing the one before.
+    /// (docs/design/plugins/agent.md). Each says all of them, replacing the one before.
     Runs { plugins: Vec<PluginId> },
     /// What run `id` came to: its result, or why there is none.
     Ran {

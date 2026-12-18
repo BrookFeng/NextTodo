@@ -24,7 +24,7 @@ const secureOnly = [
 ];
 
 /** The icons a plugin's theme can draw its own of that keep Lucide's name, as ui/icons.tsx gives them
- * (docs/design/plugins.md#主题变量和组件), under every name Lucide has for them, and its object of all. */
+ * (docs/design/plugins/theme.md), under every name Lucide has for them, and its object of all. */
 const themedIcons = new Set(
   [...readFileSync(new URL("src/ui/icons.tsx", import.meta.url), "utf8").matchAll(/export const (\w+) = themed\("[\w-]+", lucide\.\1\)/g)].map(([, name]) => lucide[name]),
 );
@@ -65,7 +65,7 @@ export default defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/ui/icons.tsx", "src/views/folder-look.tsx"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [{ name: "lucide-react", importNames: themed, message: "A plugin's theme can draw its own: take it from ui/icons.tsx (docs/design/plugins.md#主题变量和组件)." }] }],
+      "no-restricted-imports": ["error", { paths: [{ name: "lucide-react", importNames: themed, message: "A plugin's theme can draw its own: take it from ui/icons.tsx (docs/design/plugins/theme.md)." }] }],
     },
   },
   {

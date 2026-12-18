@@ -146,7 +146,7 @@ fn open_main(app: AppHandle, path: String) {
 }
 
 /// The main window at `path` in front of the other windows, the focus left with the app in use, for a plugin's
-/// notification asking to (docs/design/plugins.md#运行). On the main thread, where the windows are.
+/// notification asking to (docs/design/plugins/runtime.md). On the main thread, where the windows are.
 #[cfg(not(target_os = "linux"))]
 fn bring_main(app: &AppHandle, path: String) {
     let handle = app.clone();
@@ -520,7 +520,7 @@ pub fn run() {
                 })?;
             }
             // A plugin's sign-in on another site coming back to the main window, where plugins sign in
-            // (docs/design/plugins.md#登录别的网站); on Windows a reminder by its link too, which the app
+            // (docs/design/plugins/runtime.md#登录别的网站); on Windows a reminder by its link too, which the app
             // started anew hands over. Not before both windows `open_main` uses are made: making one
             // pumps messages, which may bring a link.
             let handle = app.handle().clone();

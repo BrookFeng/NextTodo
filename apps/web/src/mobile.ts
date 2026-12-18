@@ -239,7 +239,7 @@ export interface NextTodoPlugin {
   /** Asks where to save the file written and copies it there; `saved` is what the file is called,
    * nothing when the user cancelled. */
   saveAttachment(o: { id: string; name: string; type: string }): Promise<{ saved?: string }>;
-  /** For a plugin (docs/design/plugins.md#这台设备), Android and HarmonyOS: offers `text` under `title` and the files
+  /** For a plugin (docs/design/plugins/runtime.md#这台设备), Android and HarmonyOS: offers `text` under `title` and the files
    * written (`files`, as `writeAttachment` had them) to other apps in the system's sheet; some text or a file. */
   share(o: { title?: string; text?: string; files: { id: string; name: string; type: string }[] }): Promise<void>;
   /** For a plugin, Android: the text on the clipboard. */
@@ -425,7 +425,7 @@ async function placedWidgets(board: Board): Promise<PlacedWidget[]> {
   return widgets.map((w) => (w.inherits ? { id: w.id, kind: w.kind, filter: chosenFilter(next) } : w));
 }
 
-/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins.md#运行). */
+/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins/runtime.md). */
 function titleBadges(board: Board, plugins: Plugin[], t: Task) {
   const badges = plugins.flatMap((p) => board.badges(t.id).filter((b) => b.plugin === p.id && b.place === "title").map(({ plugin, text, color }) => ({ plugin, text, color })));
   return badges.length > 0 && { badges };
@@ -561,7 +561,7 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
 
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
  * (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
- * calendars (docs/design/plugins.md#插件的文件夹), and where each is. */
+ * calendars (docs/design/plugins/folders.md), and where each is. */
 const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
   board.snapshot.tasks.flatMap((t) =>
     t.done_at === null &&
@@ -802,7 +802,7 @@ export const forget = () => NextTodo.forgetChanges();
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
  * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
  * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
- * back, `nexttodo://oauth?…` (docs/design/plugins.md#登录别的网站). */
+ * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站). */
 function open(url: string) {
   const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);

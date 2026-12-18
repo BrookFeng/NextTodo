@@ -248,7 +248,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
 }
 
 /// What `plugins` put right after each task's title, in their order, for the widgets to draw
-/// (docs/design/plugins.md#运行).
+/// (docs/design/plugins/runtime.md).
 fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Value>> {
     let mut by: HashMap<TaskId, Vec<Value>> = HashMap::new();
     for p in plugins {
@@ -1083,7 +1083,7 @@ pub fn prefs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 }
 
 /// Whether effect `e`, of what change `m` delivered as `d` did, is of what went on in plugins' hidden folders,
-/// which the history leaves out (docs/design/plugins.md#插件的文件夹): at a place `m.hidden` gives, or, delivered
+/// which the history leaves out (docs/design/plugins/folders.md): at a place `m.hidden` gives, or, delivered
 /// as only some of it, as one there in `m.effects` is.
 const HIDDEN: &str = "CASE WHEN d.effects IS NULL THEN e.key IN (SELECT value FROM json_each(m.hidden))
     ELSE EXISTS (SELECT 1 FROM json_each(m.hidden) h WHERE json_extract(m.effects, '$[' || h.value || ']') = e.value) END";
@@ -1143,7 +1143,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     })? {
         let (seq, user, actor, device, ops, effects, created_at, id, plugin, all, hidden) = r?;
         let effects: Vec<Effect> = serde_json::from_str(&effects)?;
-        // What went on in plugins' hidden folders is not told (docs/design/plugins.md#插件的文件夹).
+        // What went on in plugins' hidden folders is not told (docs/design/plugins/folders.md).
         let hidden = mutate::hidden_seen(&effects, all, hidden)?;
         let effects = effects.into_iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e).collect();
         rows.push(Row { id, seq, user, actor, plugin, device, ops: serde_json::from_str(&ops)?, effects, created_at });

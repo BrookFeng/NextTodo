@@ -1,4 +1,4 @@
-// Loading plugins paused on this device (docs/design/plugins.md#出错和安全模式): by the address, `?plugins=off`,
+// Loading plugins paused on this device (docs/design/plugins/fallback.md#出错和安全模式): by the address, `?plugins=off`,
 // or because some did not run as they should last time. Each page notes which plugins it runs while on
 // show, and takes the note away as it goes away or out of sight, which a stuck or crashed page can't; and
 // holds a lock while it lives, so that a note whose page is gone tells of one that did not, while a page

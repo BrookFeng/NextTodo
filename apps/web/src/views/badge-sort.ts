@@ -1,4 +1,4 @@
-// Folders listed on this device by a plugin's badges, for the user alone (docs/design/plugins.md#运行): the
+// Folders listed on this device by a plugin's badges, for the user alone (docs/design/plugins/runtime.md): the
 // folder's own way, shared with all its members, stays; each folder's choice kept here, for each user.
 
 import { useSyncExternalStore } from "react";

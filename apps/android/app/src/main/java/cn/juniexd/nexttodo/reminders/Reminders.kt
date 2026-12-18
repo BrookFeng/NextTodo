@@ -198,7 +198,7 @@ object Reminders {
     private const val LANGUAGE = "nexttodo.language"
 
     /** The plugins' notifications handed over, as JSON `[{key, at, made, title, body, from, open, actions}]`
-     * (docs/design/plugins.md#运行). */
+     * (docs/design/plugins/runtime.md). */
     private const val NOTICES = "notices"
 
     /** The latest `made` on the device as the list was last handed over: one later and due already was scheduled

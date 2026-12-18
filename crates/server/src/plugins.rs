@@ -1,4 +1,4 @@
-//! Plugins' packages (docs/design/plugins.md#安装和更新): checked as they are installed, and kept with their
+//! Plugins' packages (docs/design/plugins/install.md): checked as they are installed, and kept with their
 //! files stored as they are, for devices to read without unpacking anything.
 
 #[cfg(not(target_family = "wasm"))]
@@ -86,7 +86,7 @@ pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Che
 }
 
 /// A plugin.json read as a package's is as it is installed, its files aside, keeping nothing: for the developer
-/// mode to take the themes a dev server has (docs/design/plugins.md#开发).
+/// mode to take the themes a dev server has (docs/design/plugins/develop.md#文档模板和工具).
 pub async fn manifest(State(st): State<AppState>, _auth: Auth, Json(m): Json<Value>) -> Result<Json<Manifest>, ApiError> {
     if let Ok(Asks { api }) = Asks::deserialize(&m) {
         nexttodo_plugin_check::asking(&api).map_err(|r| refused(&st, r, None))?;
@@ -246,7 +246,7 @@ async fn from_github(_: &AppState, _: &str) -> Result<(Vec<u8>, Fetched, String)
     Err(ApiError::invalid(tr!("网页的本机模式仅可从文件安装插件"), Some("repo".into())))
 }
 
-/// A plugin on the community list (docs/design/plugins.md#安装和更新).
+/// A plugin on the community list (docs/design/plugins/install.md).
 #[cfg(not(target_family = "wasm"))]
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -273,7 +273,7 @@ pub struct ListedPlugin {
     repository: Option<String>,
 }
 
-/// What this server counted of a plugin on the list (docs/design/plugins.md#安装和更新).
+/// What this server counted of a plugin on the list (docs/design/plugins/install.md).
 #[cfg(not(target_family = "wasm"))]
 #[derive(Clone, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -317,7 +317,7 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
     Ok(Json(CommunityList { plugins }))
 }
 
-/// The versions of plugins turned off for good, as the blocklist has them (docs/design/plugins.md#安装和更新).
+/// The versions of plugins turned off for good, as the blocklist has them (docs/design/plugins/install.md).
 #[cfg(not(target_family = "wasm"))]
 pub struct Blocklist(Vec<Blocked>);
 

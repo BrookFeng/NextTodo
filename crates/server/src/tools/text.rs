@@ -132,7 +132,7 @@ pub fn plugin(p: &Plugin, devices: &[Device]) -> String {
     tr!("{{name}}（{{id}}）：{{on}}", name = plugin_name(p), id = p.id.as_str(), on = said)
 }
 
-/// What plugin `m` may do, as installing it says (docs/design/plugins.md#权限).
+/// What plugin `m` may do, as installing it says (docs/design/plugins/permissions.md).
 pub fn permissions(m: &Manifest) -> String {
     let said: Vec<String> = m
         .permissions

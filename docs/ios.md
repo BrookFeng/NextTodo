@@ -51,7 +51,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - [再次提醒](design/dates.md#提醒)：间隔随列表交来（`again`）。到点时 App 不运行，所以排定时就给每个提醒（包括推迟的）在它之后再排 5 个通知，隔这个间隔，标识是提醒的标识加第几次，和它归在同一组；它们和别的提醒一起按时间先后算在 64 个里，排不下的等下次交接。点开、完成或推迟其中任何一条（通知的代理收得到，App 不运行时也是），这条提醒排着的和已经弹出的全部收回，记在 `UserDefaults` 里，之后交接时不再排；交来的列表里没有了的不再记着。在本机完成时不等服务端回应，这一次的提醒就从列表里去掉，排着的（推迟的、再次提醒的）和已经弹出的一起收回。改了间隔时，已经弹出的提醒都记作此刻处理过，之后弹出的按新间隔排。iOS 不能让后弹的换掉先弹的，所以没处理时通知栏里这一组会有好几条。
 - 退出登录时清空排着的、推迟着的和通知栏里已经弹出的。
 - [每日汇总](design/dates.md#提醒)随同一次交接交来（`setReminders` 的 `digest`，同 [Android](android/reminders.md)），每天的排一个通知，和提醒一起算在 64 个里，按时间先后排得下的才排。在通知上完成一项时，排着的汇总里去掉它，重新排定。没有操作，点开打开“接下来”。已经弹出的交接时不收回，打开了隐藏通知内容时列着标题的收回；退出登录时清空。
-- [插件的通知](design/plugins.md#运行)也随同一次交接交来（`setReminders` 的 `notices`），每条排一个通知，同样算在 64 个里；交来时已经到点、在上一次交接以后才排的（刚排在现在的）当场发出，停用后再启用、暂停后恢复、换账号再换回时交回来的旧通知不发，判断同 [Android](android/reminders.md)。副标题是插件的名字，点开打开 App 里插件的页面。插件给了[按钮](design/plugins.md#运行)的，每条注册自己的通知类别（`notice <made>`），随交接重新注册；按钮的标识就是它打开的地址，同样是插件的页面，带着点了哪个。列表里没有了的（取消了、插件停用了）已经弹出的也收回，内容、点开的地址或按钮变了的不响铃地更新；退出登录时清空。
+- [插件的通知](design/plugins/runtime.md)也随同一次交接交来（`setReminders` 的 `notices`），每条排一个通知，同样算在 64 个里；交来时已经到点、在上一次交接以后才排的（刚排在现在的）当场发出，停用后再启用、暂停后恢复、换账号再换回时交回来的旧通知不发，判断同 [Android](android/reminders.md)。副标题是插件的名字，点开打开 App 里插件的页面。插件给了[按钮](design/plugins/runtime.md)的，每条注册自己的通知类别（`notice <made>`），随交接重新注册；按钮的标识就是它打开的地址，同样是插件的页面，带着点了哪个。列表里没有了的（取消了、插件停用了）已经弹出的也收回，内容、点开的地址或按钮变了的不响铃地更新；退出登录时清空。
 
 ### 通知
 
@@ -95,7 +95,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
   - `openAttachment`：用系统的“快速查看”（`QLPreviewController`）打开，在那里可以分享给别的 App；看不了的文件也能分享出去。
   - `saveAttachment`：用系统的文件选择器（`UIDocumentPickerViewController`，导出副本）让用户选位置，存进“文件”App 里。
   - 这些文件在 App 下次启动时删掉。
-- 社区插件的[震动](design/plugins.md#这台设备)（`vibrate`）由原生用 Core Haptics 放一段连续的触感反馈：WebKit 没有 `navigator.vibrate`；没有触感引擎的设备（iPad）什么也不做。分享和读剪贴板用 WKWebView 自己的。插件取位置（`location`）也由原生做：Core Location 的 `requestLocation`，精度要到公里；定位服务关着、App 已在后台时直接报错（在后台问不出来，会一直等着）；第一次用时请求“使用 App 期间”的定位权限，用途写“供插件使用大致位置，比如天气插件查当地的天气”，默认只给大致位置（`NSLocationDefaultAccuracyReduced`）。WKWebView 自己的 `navigator.geolocation` 每次启动 App 都要再按网页的来源问一遍，所以不用。
+- 社区插件的[震动](design/plugins/runtime.md#这台设备)（`vibrate`）由原生用 Core Haptics 放一段连续的触感反馈：WebKit 没有 `navigator.vibrate`；没有触感引擎的设备（iPad）什么也不做。分享和读剪贴板用 WKWebView 自己的。插件取位置（`location`）也由原生做：Core Location 的 `requestLocation`，精度要到公里；定位服务关着、App 已在后台时直接报错（在后台问不出来，会一直等着）；第一次用时请求“使用 App 期间”的定位权限，用途写“供插件使用大致位置，比如天气插件查当地的天气”，默认只给大致位置（`NSLocationDefaultAccuracyReduced`）。WKWebView 自己的 `navigator.geolocation` 每次启动 App 都要再按网页的来源问一遍，所以不用。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，WKWebView 自己打开相机；`Info.plist` 写明用途（`NSCameraUsageDescription`）。
 
 ## 备份和恢复

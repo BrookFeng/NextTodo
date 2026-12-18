@@ -16,11 +16,11 @@ export type Mutation = { id: MutationId, ops: Array<Op>,
  */
 today?: Date, time?: Time, 
 /**
- * The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins.md#插件的数据).
+ * The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins/data.md).
  */
 plugin?: PluginId, 
 /**
  * The run of an action of the plugin's an agent asked for that it was made in
- * (docs/design/plugins.md#agent-和插件).
+ * (docs/design/plugins/agent.md).
  */
 run?: RunId, };

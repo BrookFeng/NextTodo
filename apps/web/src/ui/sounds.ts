@@ -1,6 +1,6 @@
 // The sounds a task makes as it is marked done (docs/ui/settings.md), made as they play: the app carries
 // no audio files. Struck notes of sine partials, each dying faster the higher it is. Or the sounds of the plugin's
-// theme in use (docs/design/plugins.md#主题变量和组件).
+// theme in use (docs/design/plugins/theme.md).
 
 import { useSyncExternalStore } from "react";
 import { inWidget } from "../desktop";

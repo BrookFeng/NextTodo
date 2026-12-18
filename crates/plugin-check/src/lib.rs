@@ -1,6 +1,6 @@
-//! Plugins' packages (docs/design/plugins.md#插件包): read as the server installs them, and checked as the
+//! Plugins' packages (docs/design/plugins/package.md#插件包): read as the server installs them, and checked as the
 //! check tool of @nexttodo/plugin tells their authors what goes against the rules for plugins
-//! (docs/design/plugins.md#开发规范), one and the same code.
+//! (docs/design/plugins/develop.md#开发规范), one and the same code.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read, Write};
@@ -98,7 +98,7 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
 }
 
 /// Whether a plugin asking for API `api` can be installed, as far as that goes: not one newer than this NextTodo's,
-/// nor one of an older major version, none being left to convert (docs/design/plugins.md#接口和版本).
+/// nor one of an older major version, none being left to convert (docs/design/plugins/package.md#接口和版本).
 pub fn asking(api: &ApiVersion) -> Result<(), Refused> {
     if api.parts() > API_VERSION {
         return Err(Refused::Newer);
@@ -125,7 +125,7 @@ fn path(s: &str) -> PackagePath {
 }
 
 /// Package `zip` as it is kept installed: its files stored as they are, for devices to read without
-/// unpacking anything (docs/design/plugins.md#安装和更新); with what it is. Or why it cannot be installed.
+/// unpacking anything (docs/design/plugins/install.md); with what it is. Or why it cannot be installed.
 pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), Refused> {
     let Unpacked { manifest, files } = unpack(zip)?;
     Ok((manifest, stored(&files)?))
@@ -244,13 +244,13 @@ fn wordy(m: &Manifest) -> Vec<String> {
     said
 }
 
-/// The longest a plugin's description is to be, in characters (docs/design/plugins.md#开发规范).
+/// The longest a plugin's description is to be, in characters (docs/design/plugins/develop.md#开发规范).
 const DESCRIPTION_ZH: usize = 40;
 const DESCRIPTION_EN: usize = 120;
 
-/// The biggest a theme's sound is to be (docs/design/plugins.md#插件包).
+/// The biggest a theme's sound is to be (docs/design/plugins/package.md#插件包).
 const SOUND_SIZE: usize = 200 * 1024;
-/// The biggest a theme's font or picture is to be (docs/design/plugins.md#主题变量和组件).
+/// The biggest a theme's font or picture is to be (docs/design/plugins/theme.md).
 const THEME_FILE_SIZE: usize = 4 * 1024 * 1024;
 
 /// Whether `b` is an SVG file, as icons are to be: its root `<svg`.
@@ -457,7 +457,7 @@ fn value<'a>(tag: &'a str, lower: &str, name: &str) -> Option<&'a str> {
 }
 
 /// How many colours page `html` writes in its styles, which then don't follow the theme
-/// (docs/design/plugins.md#主题变量和组件): in its stylesheets and `style` attributes.
+/// (docs/design/plugins/theme.md): in its stylesheets and `style` attributes.
 fn colours(html: &str) -> usize {
     let lower = html.to_ascii_lowercase();
     let sheets: usize = lower

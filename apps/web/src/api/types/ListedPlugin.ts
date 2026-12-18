@@ -8,7 +8,7 @@ import type { Localized } from "./Localized.js";
 import type { PluginId } from "./PluginId.js";
 
 /**
- * A plugin on the community list (docs/design/plugins.md#安装和更新).
+ * A plugin on the community list (docs/design/plugins/install.md).
  */
 export type ListedPlugin = { id: PluginId, name: Localized, description: Localized, author: Author, categories: Array<Category>, screens: Array<DeviceKind>, added: Date, 
 /**

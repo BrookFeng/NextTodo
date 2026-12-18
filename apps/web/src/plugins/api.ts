@@ -1,4 +1,4 @@
-// What a plugin sees of NextTodo: the global `nt` in its frames (docs/design/plugins.md#运行). Promised to
+// What a plugin sees of NextTodo: the global `nt` in its frames (docs/design/plugins/runtime.md). Promised to
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
@@ -30,7 +30,7 @@ import type { Theme } from "../api/types/Theme.js";
 import type { User } from "../api/types/User.js";
 
 /** Where a site a plugin signs in on sends the user back to, which the plugin registers with it: the website's page that
- * hands the result to NextTodo (docs/design/plugins.md#登录别的网站). */
+ * hands the result to NextTodo (docs/design/plugins/runtime.md#登录别的网站). */
 export const AUTH_REDIRECT = "https://juniexd.github.io/NextTodo/oauth/";
 
 /** Where a frame of a plugin shows (docs/design/plugins.md#扩展点); `dialog` since 1.2. */
@@ -41,7 +41,7 @@ export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
 
 export interface Context {
   /** This plugin's id: `owner/repo` installed from GitHub; from a file, `file/` and its English name in lowercase
-   * letters, digits and hyphens. Its own folders have it (docs/design/plugins.md#插件的文件夹). Since 1.1. */
+   * letters, digits and hyphens. Its own folders have it (docs/design/plugins/folders.md). Since 1.1. */
   plugin: PluginId;
   place: Place;
   /** The page's, view's, panel's, menu item's or dialog's id in plugin.json; none for the settings and background. */
@@ -60,7 +60,7 @@ export interface Context {
   theme: { base: Theme; controls: Theme; motion: Theme; dark: boolean };
   /** As the app's own: narrow on phones and narrow windows. */
   layout: "narrow" | "wide";
-  /** What this device can do (docs/design/plugins.md#这台设备); all but `notify` since 1.2, `location` since 1.3.
+  /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
   can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
@@ -114,7 +114,7 @@ export interface CalendarDay {
   holidayName?: string;
 }
 
-/** What plugins may hand `nt.apply`, each with the permission it needs (docs/design/plugins.md#权限): with `write` the
+/** What plugins may hand `nt.apply`, each with the permission it needs (docs/design/plugins/permissions.md): with `write` the
  * tasks, folders, dependencies, tags and times done, which in its own folders need none; since 1.2, with `attach` the
  * attachments, with `settings` the account's settings, with `share` the sharing, sent to the server at once, and with `ai`,
  * which needs `write` too, AI organizing. */
@@ -251,7 +251,7 @@ export interface Nt {
     /** Those it has on the tasks the user sees. */
     list(): Promise<{ task: TaskId; badge: Badge }[]>;
   };
-  /** Marks on days in the calendar, `YYYY-MM-DD`, whatever the time zone (docs/design/plugins.md#运行): 2000 days at
+  /** Marks on days in the calendar, `YYYY-MM-DD`, whatever the time zone (docs/design/plugins/runtime.md): 2000 days at
    * most. Since 1.2. */
   marks: {
     /** One per day and plugin; null takes it off. */
@@ -299,12 +299,12 @@ export interface Nt {
      * `optional`. `null` when it is closed on the `value` it started from. Since 1.2. */
     pickTime(how: { at: Element; value?: string; optional?: boolean }): Promise<string | null>;
     /** Registers a level to go back from, a sub-page or a detail opened, in a page, a folder view, a menu item's dialog
-     * or one of the plugin's own (docs/design/plugins.md#运行): going back calls `back` of the latest level and drops it; `title` is shown while
+     * or one of the plugin's own (docs/design/plugins/runtime.md): going back calls `back` of the latest level and drops it; `title` is shown while
      * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;
   };
-  /** The actions in plugin.json's `agent` that agents run, handled in the background (docs/design/plugins.md#agent-和插件);
+  /** The actions in plugin.json's `agent` that agents run, handled in the background (docs/design/plugins/agent.md);
    * since 1.1. */
   actions: {
     /** `handler` runs action `id` with `args`, checked against its `params`: what it gives, JSON up to 100 KB, goes
@@ -328,7 +328,7 @@ export interface Nt {
      * user is in the plugin, as `nt.device.paste`. Since 1.2. */
     save(file: Blob, name: string): Promise<void>;
   };
-  /** This device (docs/design/plugins.md#这台设备): what it can't do, where `context.can` says so, throws `unsupported`.
+  /** This device (docs/design/plugins/runtime.md#这台设备): what it can't do, where `context.can` says so, throws `unsupported`.
    * Since 1.2. */
   device: {
     copy(text: string): Promise<void>;
@@ -361,7 +361,7 @@ export interface Nt {
     times(due: Due, from: string, to: string): Promise<string[]>;
     day(date: string): Promise<CalendarDay>;
   };
-  /** The user's model, the one in use for AI organizing (docs/design/plugins.md#调用-ai); with `ai`, where AI organizing
+  /** The user's model, the one in use for AI organizing (docs/design/plugins/runtime.md#调用-ai); with `ai`, where AI organizing
    * is on on this device, or it throws `forbidden`. Since 1.2. */
   ai: {
     /** The model's answer. Throws `unsupported` with images when the model in use sees none; `too_fast` while the
@@ -371,7 +371,7 @@ export interface Nt {
     /** The model in use, and whether it sees images; `null` with none set up. */
     available(): Promise<{ model: string; images: boolean } | null>;
   };
-  /** Signing in on another site, OAuth 2.0's authorization code with PKCE (docs/design/plugins.md#登录别的网站): the
+  /** Signing in on another site, OAuth 2.0's authorization code with PKCE (docs/design/plugins/runtime.md#登录别的网站): the
    * plugin exchanges the code for its tokens itself, over `network`. Since 1.3. */
   auth: {
     /** The redirect URI to register with the site, and to send with the token request. */

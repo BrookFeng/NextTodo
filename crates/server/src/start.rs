@@ -56,7 +56,7 @@ pub async fn start<T: Send + 'static>(
         counts: Arc::new(Counts::open(dir.join("plugin-stats.json"))),
         ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai)
     };
-    // A stand-in for GitHub, to try plugins without it (docs/design/plugins.md#安装和更新).
+    // A stand-in for GitHub, to try plugins without it (docs/design/plugins/install.md).
     let state = match std::env::var("NEXTTODO_GITHUB") {
         Ok(base) if !base.is_empty() => state.with_github(&base),
         _ => state,

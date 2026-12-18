@@ -46,7 +46,7 @@ impl Cx<'_> {
 
     /// Where something of `owner`'s in `folder` is, to be changed: not where the user can only view it,
     /// which every change of anything finds out by (docs/design/sharing.md), nor in a plugin's view-only
-    /// folder but by that plugin (docs/design/plugins.md#插件的文件夹).
+    /// folder but by that plugin (docs/design/plugins/folders.md).
     pub(super) fn space(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
         let space = self.place(owner, folder)?;
         if space.viewers.iter().any(|v| v == self.user) {
@@ -204,7 +204,7 @@ impl Cx<'_> {
     }
 
     /// What is in a plugin's fenced folder stays in it, and nothing comes in from outside: where something is
-    /// tells for good whom it is for and where it shows (docs/design/plugins.md#插件的文件夹).
+    /// tells for good whom it is for and where it shows (docs/design/plugins/folders.md).
     fn stays(was: Option<PluginFolder>, is: Option<PluginFolder>, field: &str) -> Result<(), ApiError> {
         if was != is {
             return Err(ApiError::invalid(tr!("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"), Some(field.into())));
@@ -213,7 +213,7 @@ impl Cx<'_> {
     }
 
     /// Checks that folder `f`, a plugin's, is where it may be: a fenced one at the root, and none in one
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     fn placed(&self, f: &Folder) -> Result<(), ApiError> {
         let (Some(p), Some(parent)) = (&f.plugin, f.parent_id) else { return Ok(()) };
         if p.fenced() {
@@ -580,7 +580,7 @@ impl Cx<'_> {
     }
 
     /// Where a job's results go: not in a plugin's hidden folder, whose request the change log and other plugins would
-    /// see (docs/design/plugins.md#插件的文件夹). Checked as jobs are made or moved, however: an op, an undo, an import.
+    /// see (docs/design/plugins/folders.md). Checked as jobs are made or moved, however: an op, an undo, an import.
     fn job_target(&self, folder: Option<FolderId>) -> Result<(), ApiError> {
         if let Some(f) = folder
             && self.area(f)?.is_some_and(|a| a.access == Access::Hidden)
@@ -782,7 +782,7 @@ impl Cx<'_> {
     /// dependencies on those outside it, as only what is in it is shared.
     pub(super) fn add_member(&mut self, f: &Folder, owner: &str, person: Person) -> Result<(), ApiError> {
         let space = self.space(owner, Some(f.id))?;
-        // Members would find it nowhere either (docs/design/plugins.md#插件的文件夹).
+        // Members would find it nowhere either (docs/design/plugins/folders.md).
         if self.area(f.id)?.is_some_and(|a| !a.shows(Show::Tree)) {
             return Err(ApiError::invalid(tr!("插件隐藏或不在文件夹树里显示的文件夹不能共享"), None));
         }

@@ -122,7 +122,7 @@ export function PluginsPage() {
   );
 }
 
-/** Developer mode: a plugin's pages from `npm run dev` (docs/design/plugins.md#开发). */
+/** Developer mode: a plugin's pages from `npm run dev` (docs/design/plugins/develop.md#文档模板和工具). */
 function DevGroup() {
   const { board } = useView();
   const { prompt } = useFeedback();

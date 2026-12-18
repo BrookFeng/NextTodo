@@ -24,7 +24,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
   - 插件 `NextTodo` 的接口（`mobile.ts`）照旧，鸿蒙上由桥实现，方法名、参数和返回值不变；用不上的不实现，网页端在鸿蒙上不调用，同 [iOS](ios.md#结构)。
   - 请求：CapacitorHttp 换成桥的 `request`，由原生 HTTP 发出，不受跨域限制；GET 也走它（Android 上是 CapacitorHttp 接管了全局的 `fetch`）。附件的文件和导出的备份照旧用 ArkWeb 自己的 `fetch`。
   - 会话和页面存的其他设置：Capacitor Preferences 换成系统的首选项（`@ohos.data.preferences`，App 私有）；会话同 [Android](android.md#连接服务器) 存成一项，旧版本分开存的在 `EntryAbility` 启动时合成。
-  - App 的事件：打开链接（`nexttodo://…`，从小组件点进来，插件[登录别的网站](design/plugins.md#登录别的网站)后从浏览器回来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
+  - App 的事件：打开链接（`nexttodo://…`，从小组件点进来，插件[登录别的网站](design/plugins/runtime.md#登录别的网站)后从浏览器回来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
   - 键盘：ArkWeb 的 `keyboardAvoidMode` 设为让页面变矮（`RESIZE_CONTENT`），同 Android 的 WebView。
   - 缩放：关掉 ArkWeb 默认开着的双指缩放（`zoomAccess(false)`），整个页面不跟着放大，同 Android 和 iOS 的 App；关系图、图片查看照样能捏合缩放。
   - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 Android 的 SystemBars；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
@@ -38,7 +38,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 网页算出提醒交给原生，同一份列表（`setReminders`），规则同 [Android](android/reminders.md)。鸿蒙在手机和平板上管控第三方 App 的代理提醒（`reminderAgentManager`）：须在 AppGallery Connect 单独申请，且只对申请者自己签名的包有效，用户侧载时用自己的账号重签就没有了。所以提醒由系统日历弹出（Calendar Kit，`calendarManager`），App 不用运行，也不能[弹出前先看最新的](design/dates.md#提醒)：
 
-- **写入哪里**：App 新建的“NextTodo 提醒”日历（本机账号，不上传），和[写入系统日历](#写入系统日历)的“NextTodo”日历分开。每个提醒、每次[每日汇总](design/dates.md#提醒)、每条[插件的通知](design/plugins.md#运行)一个日程（插件的通知说明的第一行是插件的名字；交来时已经到点的不写，日历发不出来），开始和结束都是提醒的时间，带一个准时的日历提醒，事项的提醒开着[再次提醒](#提醒)时再带几个到点后的；标题和说明就是通知的标题和内容，[隐藏通知内容](design/dates.md#提醒)时日程里同样不写。
+- **写入哪里**：App 新建的“NextTodo 提醒”日历（本机账号，不上传），和[写入系统日历](#写入系统日历)的“NextTodo”日历分开。每个提醒、每次[每日汇总](design/dates.md#提醒)、每条[插件的通知](design/plugins/runtime.md)一个日程（插件的通知说明的第一行是插件的名字；交来时已经到点的不写，日历发不出来），开始和结束都是提醒的时间，带一个准时的日历提醒，事项的提醒开着[再次提醒](#提醒)时再带几个到点后的；标题和说明就是通知的标题和内容，[隐藏通知内容](design/dates.md#提醒)时日程里同样不写。
 - **何时更新**：每次交来列表时和已写的比较，按日程的 `identifier`（事项 ID、重复事项的哪一次和时间）认出，只增删改差异：列表里没有了的删掉（事项完成、删除或改了提醒）；新的写入，过了时间才交来的不写，同 Android；已写的内容或日历提醒变了就改写，过了时间的也改（比如之后隐藏了通知内容），过了时间还在列表里的留着。
 - **点通知**：打开的是日历里的这个日程，不是 NextTodo：Calendar Kit 跳转 App 的“一键服务”尚不支持。
 - **稍后提醒**：由日历自己的通知管；在别的设备上稍后提醒了的，下次交来列表时日程改到推迟到的时刻，再次提醒从那时算起。通知上不能直接完成。
@@ -99,7 +99,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 - 上传、下载用 ArkWeb 自己的 `fetch`，同 [Android](android.md#附件)；页面的来源同 Android，服务端不用改。
 - 打开：分段写进缓存目录后交给系统打开（`startAbility`，`ohos.want.action.viewData`），没有能打开的 App 时提示。保存：系统的文件选择器（`DocumentViewPicker`）。文件名按服务端的规则（`crates/harmony` 的 `fileName`）。
 - 选文件、拍照：页面的 `<input type="file">` 由 ArkWeb 自己弹出系统的选择（图库、拍照或录像、文件），不用原生代码。
-- 社区插件的[系统分享](design/plugins.md#这台设备)（`share`）：文件同样先写好，文字和文件交给系统分享（`systemShare.ShareController`，批量模式）。插件的震动（`vibrate`）用 `vibrator.startVibration`，声明 `ohos.permission.VIBRATE`。读剪贴板要受限的权限或系统的粘贴按钮，鸿蒙上不提供。插件取位置（`location`）用定位服务的 `getCurrentLocation`（优先快），声明并在第一次用时请求 `ohos.permission.APPROXIMATELY_LOCATION`（大致位置），位置信息关着时报错让用户打开；ArkWeb 的 `navigator.geolocation` 要 App 自己回答每个网页的询问（`onGeolocationShow`），所以不用。
+- 社区插件的[系统分享](design/plugins/runtime.md#这台设备)（`share`）：文件同样先写好，文字和文件交给系统分享（`systemShare.ShareController`，批量模式）。插件的震动（`vibrate`）用 `vibrator.startVibration`，声明 `ohos.permission.VIBRATE`。读剪贴板要受限的权限或系统的粘贴按钮，鸿蒙上不提供。插件取位置（`location`）用定位服务的 `getCurrentLocation`（优先快），声明并在第一次用时请求 `ohos.permission.APPROXIMATELY_LOCATION`（大致位置），位置信息关着时报错让用户打开；ArkWeb 的 `navigator.geolocation` 要 App 自己回答每个网页的询问（`onGeolocationShow`），所以不用。
 
 ## 分享到 NextTodo
 

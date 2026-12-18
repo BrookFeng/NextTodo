@@ -405,7 +405,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
 }
 
 /** How the folder shown, or the root, lists its tasks (docs/design.md#排序), which those who can edit it
- * choose; or, for the user alone, here, by a plugin's badges (docs/design/plugins.md#运行). Pressed while
+ * choose; or, for the user alone, here, by a plugin's badges (docs/design/plugins/runtime.md). Pressed while
  * not by hand. */
 function SortButton({ folder, editable }: { folder: FolderId | null; editable: boolean }) {
   const { board } = useView();

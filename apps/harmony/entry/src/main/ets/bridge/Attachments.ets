@@ -84,7 +84,7 @@ export async function openAttachment(args: Args): Promise<void> {
   }
 }
 
-/** Offers what a plugin shares (docs/design/plugins.md#这台设备), its `text` under its `title` or the files written
+/** Offers what a plugin shares (docs/design/plugins/runtime.md#这台设备), its `text` under its `title` or the files written
  * (`files`, each as `writeAttachment` had it), to the apps that take them, in the system's sheet: ArkWeb has no Web
  * Share. The page sends some text or files, not both: several go in batch mode, which takes files alone. Answers as the
  * sheet goes, shared or not. */

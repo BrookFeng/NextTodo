@@ -1,4 +1,4 @@
-// The actions plugins give agents, run on this device as the server asks (docs/design/plugins.md#agent-和插件):
+// The actions plugins give agents, run on this device as the server asks (docs/design/plugins/agent.md):
 // in the backgrounds running in this page, which serve them while they run.
 
 import type { Action } from "../api/types/Action";

@@ -155,7 +155,7 @@ fn was(j: AiJob, now: i64) -> AiJob {
 impl Cx<'_> {
     /// Folder `f` as it comes back into `owner`'s data: a plugin's, the plugin removed there since, as theirs,
     /// as the removal left the plugin's others; but a hidden one, which no one else sees
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     pub(super) fn unclaimed(&self, f: Folder, owner: &str) -> Result<Folder, ApiError> {
         let gone = match &f.plugin {
             Some(p) if p.access != Access::Hidden => store::load_plugin(self.c, owner, &p.id)?.is_none_or(|p| p.package.is_none()),
@@ -264,14 +264,14 @@ impl Cx<'_> {
         };
         // A change not by a plugin went into plugins' view-only and hidden folders only as the rules have it:
         // the deadlines prerequisites give, an import; so does the user undoing it, not a plugin
-        // (docs/design/plugins.md#插件的文件夹).
+        // (docs/design/plugins/folders.md).
         let unbarred = std::mem::replace(&mut self.unbarred, plugin.is_none() && self.plugin.is_none());
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
         // deleting a tag changed in them is, and so is that undone again.
         let settings_only = serde_json::from_str::<Vec<serde_json::Value>>(&ops)?.iter().all(|o| o["op"] == "prefs.set");
         let seen: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(&all))?;
         // Undone by others than the plugin that made it, what went on in hidden folders stays, as they see none
-        // of it (docs/design/plugins.md#插件的文件夹); so it does when a plugin undoes the user's change.
+        // of it (docs/design/plugins/folders.md); so it does when a plugin undoes the user's change.
         let unseen = if plugin != self.plugin { super::hidden_seen(&seen, own.map(|_| all.clone()), hidden)? } else { Vec::new() };
         let all: Vec<Effect> = serde_json::from_str(&all)?;
         let owner = |c: &Change<Share>| match c {

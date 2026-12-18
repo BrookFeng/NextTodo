@@ -39,7 +39,7 @@ export interface Task {
   badges?: TitleBadge[];
 }
 
-/** What a plugin puts right after a task's title (docs/design/plugins.md#运行), as the tools give it: its text, in its
+/** What a plugin puts right after a task's title (docs/design/plugins/runtime.md), as the tools give it: its text, in its
  * `color`, `primary`, `error`, `warn` or `neutral`. */
 export interface TitleBadge {
   plugin: string;

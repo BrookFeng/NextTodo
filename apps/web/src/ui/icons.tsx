@@ -1,5 +1,5 @@
 // Lucide icons drawn the way the design asks (24 grid, 1.8 stroke), plus the few Lucide lacks. Those a plugin's
-// theme can draw its own of (docs/design/plugins.md#主题变量和组件) are taken from here, as eslint.config.js has it.
+// theme can draw its own of (docs/design/plugins/theme.md) are taken from here, as eslint.config.js has it.
 
 import * as lucide from "lucide-react";
 import { Calendar, type LucideIcon, type LucideProps, createLucideIcon } from "lucide-react";

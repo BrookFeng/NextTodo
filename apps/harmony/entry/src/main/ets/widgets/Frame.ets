@@ -52,7 +52,7 @@ export function toneOf(colors: Colors): Tone {
 /** A folder's path as a line says it, `学习 / 英语`. */
 export const folderName = (path: string): string => path.slice(1).split('/').join(' / ');
 
-/** The badges plugins put after a task's title (docs/design/plugins.md#运行), in the colours of `look` and `palettes`,
+/** The badges plugins put after a task's title (docs/design/plugins/runtime.md), in the colours of `look` and `palettes`,
  * by day and by night. */
 export function badgeViews(badges: TitleBadge[] | undefined, look: Look, palettes: Object | undefined): BadgeView[] {
   const light = new Colors(look, palettes, false);

@@ -1,6 +1,6 @@
 // Plugins' badges on a task (docs/ui/plugins.md#小标签): after its own tags, those of the plugins on this device, in
 // every window, the menu bar panel and the desktop widgets too, which run none. And their marks on days in the calendar
-// (docs/design/plugins.md#运行).
+// (docs/design/plugins/runtime.md).
 
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginMark } from "../api/types/PluginMark";

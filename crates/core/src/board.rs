@@ -60,7 +60,7 @@ pub struct Snapshot {
 
 impl Snapshot {
     /// What the user and their agents see of it: without plugins' hidden folders and all in them
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     pub fn shown(mut self) -> Self {
         let mut hidden: HashSet<FolderId> = HashSet::new();
         let mut found: Vec<FolderId> =
@@ -414,13 +414,13 @@ impl<'a> Board<'a> {
     }
 
     /// The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     pub fn viewed(&self, f: Option<FolderId>) -> Option<&'a PluginId> {
         self.viewed.get(&f?).copied()
     }
 
     /// Whether what is in folder `f` shows in `place`: anywhere but in a plugin's folder that leaves it out
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     pub fn shows(&self, f: Option<FolderId>, place: Show) -> bool {
         f.and_then(|f| self.places.get(&f)).is_none_or(|s| s.contains(&place))
     }

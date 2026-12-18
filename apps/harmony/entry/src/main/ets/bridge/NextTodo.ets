@@ -152,7 +152,7 @@ export const nextTodoPlugin: Plugin = {
     await share(args);
     return undefined;
   }),
-  // For a plugin (docs/design/plugins.md#这台设备), as ArkWeb's navigator.vibrate is not known to work.
+  // For a plugin (docs/design/plugins/runtime.md#这台设备), as ArkWeb's navigator.vibrate is not known to work.
   'vibrate': work($r('app.string.vibrating'), async (args: Args) => {
     await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });
     return undefined;

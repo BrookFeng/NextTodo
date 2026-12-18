@@ -33,12 +33,12 @@ pub struct Mutation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time: Option<Time>,
-    /// The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins.md#插件的数据).
+    /// The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins/data.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub plugin: Option<PluginId>,
     /// The run of an action of the plugin's an agent asked for that it was made in
-    /// (docs/design/plugins.md#agent-和插件).
+    /// (docs/design/plugins/agent.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub run: Option<RunId>,
@@ -99,7 +99,7 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "is_empty")]
         #[ts(as = "Option<Description>", optional)]
         description: Description,
-        /// Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.
+        /// Makes it the plugin's own folder for good (docs/design/plugins/folders.md): from a plugin only.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         access: Option<Access>,
@@ -595,16 +595,16 @@ pub enum Op {
     #[serde(rename = "plugin.enable")]
     PluginEnable { plugin: PluginId, on: Enabled },
     /// Lets an installed plugin read and change folders `folders` and all in them alone, beyond its own; all with
-    /// `null` (docs/design/plugins.md#权限).
+    /// `null` (docs/design/plugins/permissions.md).
     #[serde(rename = "plugin.scope")]
     PluginScope { plugin: PluginId, folders: Option<Vec<FolderId>> },
     /// Whether the daily check puts newer versions of plugin `plugin`, installed from GitHub, in place by itself
-    /// (docs/design/plugins.md#安装和更新).
+    /// (docs/design/plugins/install.md).
     #[serde(rename = "plugin.auto_update")]
     PluginAutoUpdate { plugin: PluginId, on: bool },
     /// Installs a plugin, or puts another version in place of the one installed: `file`, a package as
     /// `POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its
-    /// screens say; an update stays where it was (docs/design/plugins.md#安装和更新).
+    /// screens say; an update stays where it was (docs/design/plugins/install.md).
     #[serde(rename = "plugin.install")]
     PluginInstall {
         plugin: PluginId,
@@ -616,7 +616,7 @@ pub enum Op {
         on: Option<Enabled>,
     },
     /// Puts plugin `plugin`'s version before the last update back, with its data and badges then; its data,
-    /// started anew, is of `generation` (docs/design/plugins.md#安装和更新).
+    /// started anew, is of `generation` (docs/design/plugins/install.md).
     #[serde(rename = "plugin.rollback")]
     PluginRollback { plugin: PluginId, generation: FileId },
     /// Removes a plugin installed, with its badges; its data too unless `keep_data`.
@@ -628,7 +628,7 @@ pub enum Op {
         keep_data: bool,
     },
     /// Keeps `value` under `key` in plugin `plugin`'s data, `null` taking the key away; written for its data
-    /// as of `generation` (docs/design/plugins.md#插件的数据).
+    /// as of `generation` (docs/design/plugins/data.md).
     #[serde(rename = "plugin.set")]
     PluginSet {
         plugin: PluginId,

@@ -1,5 +1,5 @@
 //! Once a day: newer versions of the plugins installed from GitHub, and the blocklist for those installed
-//! (docs/design/plugins.md#安装和更新).
+//! (docs/design/plugins/install.md).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

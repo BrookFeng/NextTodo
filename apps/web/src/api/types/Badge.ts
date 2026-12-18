@@ -9,6 +9,6 @@ import type { BadgeText } from "./BadgeText.js";
 export type Badge = { text: BadgeText, color: BadgeColor, place?: BadgePlace, 
 /**
  * What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges
- * (docs/design/plugins.md#运行).
+ * (docs/design/plugins/runtime.md).
  */
 rank?: number, };

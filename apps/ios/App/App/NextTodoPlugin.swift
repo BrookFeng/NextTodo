@@ -327,7 +327,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// Vibrates for `ms` milliseconds, for a plugin (docs/design/plugins.md#这台设备): WebKit has no `navigator.vibrate`.
+    /// Vibrates for `ms` milliseconds, for a plugin (docs/design/plugins/runtime.md#这台设备): WebKit has no `navigator.vibrate`.
     /// Does nothing on a device without haptics, an iPad, as the web API does.
     @objc func vibrate(_ call: CAPPluginCall) {
         guard CHHapticEngine.capabilitiesForHardware().supportsHaptics else { return call.resolve() }
@@ -346,7 +346,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// Where the device is, roughly, for a plugin (docs/design/plugins.md#这台设备): `at`, its latitude and longitude,
+    /// Where the device is, roughly, for a plugin (docs/design/plugins/runtime.md#这台设备): `at`, its latitude and longitude,
     /// null when the user doesn't allow it. Asks the user the first time. Not WebKit's own, which asks again for the
     /// page's origin each time the app starts.
     @objc func location(_ call: CAPPluginCall) {

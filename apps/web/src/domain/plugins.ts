@@ -117,8 +117,8 @@ function below(folders: readonly { id: FolderId; parent_id: FolderId | null }[],
 export const reads = (p: Plugin) => !!p.package?.manifest.permissions?.some((x) => x === "read" || x === "write");
 
 /** What plugin `plugin` sees of `s`: its own folders and all in them, and with `read` all the rest but
- * other plugins' hidden folders (docs/design/plugins.md#插件的文件夹), or only folders `scope` and all in them
- * (docs/design/plugins.md#权限). */
+ * other plugins' hidden folders (docs/design/plugins/folders.md), or only folders `scope` and all in them
+ * (docs/design/plugins/permissions.md). */
 export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, scope?: readonly FolderId[]): S {
   const theirs = below(s.folders, s.folders.filter((f) => f.plugin?.access === "hidden" && f.plugin.id !== plugin).map((f) => f.id));
   const own = below(s.folders, s.folders.filter((f) => f.plugin?.id === plugin).map((f) => f.id));
@@ -143,7 +143,7 @@ export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, sc
 }
 
 /** Whether plugin `p` reads a folder and what is in it as far as its scope goes: anywhere without one, else in the
- * folders chosen and its own, not at the top (docs/design/plugins.md#权限). */
+ * folders chosen and its own, not at the top (docs/design/plugins/permissions.md). */
 export function reach(s: Base, p: Plugin): (f: FolderId | null) => boolean {
   if (!p.scope) return () => true;
   const folders = below(s.folders, [...p.scope, ...s.folders.filter((x) => x.plugin?.id === p.id).map((x) => x.id)]);
@@ -178,7 +178,7 @@ export function touched(changes: readonly (readonly Effect[])[], before: Base, a
 }
 
 /** Whether `ops` change nothing but plugin `plugin`'s own folders, which it may without `write`
- * (docs/design/plugins.md#插件的文件夹), and folders `also`, which its scope gives it; and what is in them and the
+ * (docs/design/plugins/folders.md), and folders `also`, which its scope gives it; and what is in them and the
  * attachments of their tasks; and the settings, which are in none. Not sharing, which a plugin with a scope can't
  * manage. Folders it makes its own on the way count. */
 export function within(ops: readonly Op[], s: Base, plugin: PluginId, also: readonly FolderId[] = []): boolean {

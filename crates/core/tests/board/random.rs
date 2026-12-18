@@ -142,7 +142,7 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
             f["sort"] = sort(rng).into();
         }
         // A plugin's folder, at the top, which says what the user may do in it and where what is in it shows
-        // (docs/design/plugins.md#插件的文件夹).
+        // (docs/design/plugins/folders.md).
         if parent.is_none() && rng.random_bool(0.2) {
             let access = *["edit", "view", "hidden"].choose(rng).unwrap();
             let mut plugin = json!({ "id": "a/p", "access": access });
@@ -177,7 +177,7 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         people = std::iter::once(owner).chain(members).filter(|p| !viewers.contains(p)).collect();
     }
     let shared = c.get("shares").is_some();
-    // Where tasks can be linked (docs/design/sharing.md, docs/design/plugins.md#插件的文件夹): privately, in the
+    // Where tasks can be linked (docs/design/sharing.md, docs/design/plugins/folders.md): privately, in the
     // shared folder, or in a plugin's hidden one.
     let place = |f: Option<usize>| f.map(root).filter(|&r| (r == 0 && shared) || hidden_at[r]);
     if rng.random_bool(0.25) {
@@ -470,7 +470,7 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
     // docs/design.md#接下来: all that is ready and the user's to do, where what is in its folder may show;
     // those with a deadline to make first, the earliest first. The user's: not in a plugin's view-only folder,
     // nor in a shared one they may only view or where it is assigned to others only (docs/design/sharing.md);
-    // shown, unless a plugin's folder it is in leaves “接下来” out (docs/design/plugins.md#插件的文件夹).
+    // shown, unless a plugin's folder it is in leaves “接下来” out (docs/design/plugins/folders.md).
     let folder: HashMap<FolderId, &Folder> = snap.folders.iter().map(|f| (f.id, f)).collect();
     let around = |f: Option<FolderId>| std::iter::successors(f.map(|id| folder[&id]), |f| f.parent_id.map(|p| folder[&p]));
     let to_do = |t: &Task| {

@@ -1,4 +1,4 @@
-//! What the community list shows of each plugin on it and sorts it by (docs/design/plugins.md#安装和更新): its
+//! What the community list shows of each plugin on it and sorts it by (docs/design/plugins/install.md): its
 //! stars, downloads and when it last came out, counted by this server for itself from GitHub's API, and the icon in its
 //! latest release. Kept a day, and in a file beside the database for a restart to go on from; counted in the background
 //! while the list is wanted, a plugin at a time, of what the API allows an hour beyond what installing, updating and

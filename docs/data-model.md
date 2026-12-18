@@ -65,7 +65,7 @@
 | color | TEXT，可空 | [颜色](ui.md#文件夹的颜色和图标)：预设的 `red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，或自己调的 `#rrggbb`（写的时候大小写都行，存成小写）；空表示默认 |
 | icon | TEXT，可空 | [图标](ui.md#文件夹的颜色和图标)：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`，依次是界面上那 40 个图标；空表示默认 |
 | description | TEXT | [描述](design.md#文件夹)，Markdown，最长 20000 字；除换行和制表符外不含控制字符；空字符串表示没有 |
-| plugin | TEXT，可空 | [插件的文件夹](design/plugins.md#插件的文件夹)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
+| plugin | TEXT，可空 | [插件的文件夹](design/plugins/folders.md)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
 | access | TEXT，可空 | 插件以外的人能做什么：`edit`、`view`、`hidden`；有 `plugin` 时才有 |
 | show | TEXT，可空 | `edit`、`view` 的里面的事项出现在哪里：JSON 数组，`tree`、`next`、`calendar`、`reminders` 里的几个；空是全部 |
 | created_at / updated_at | INTEGER | |
@@ -357,13 +357,13 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | owner_id | TEXT → users | |
 | id | TEXT | 插件 ID，和 `owner_id` 一起是主键。内置插件是 `calendar`、`lunar`、`holidays`、`countdown`、`ai`、`daily_summary`、`attachments`、`ical`、`push` |
 | on | TEXT（JSON） | `"all"`、`"phones"`、`"computers"`、`"none"`，或[设备](#devices) ID 的列表（排好序、不重复、至少一台）。迁移 059 把原来设置里关掉的农历、节假日记为 `"none"`，原来所有事项或某个标签开着倒数日的，倒数日记为 `"all"` |
-| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, release?, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`release` 是从 GitHub 装的这个版本的 Release `{published_at?, notes}`，取自包的 `files.release`；`generation` 是插件的数据的[代](design/plugins.md#插件的数据)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。另有几项，没有时不写：`previous` 是[退回](design/plugins.md#安装和更新)用的上一个版本 `{manifest, file, size, release?, data, badges, marks}`，`data` 是更新前插件的数据 `{键: 值}`，`badges` 是更新前的小标签 `{事项 ID: {text, color, place?}}`，同 [`plugin_badges`](#plugin_badges)，`marks` 是更新前日历上的标记 `{日子: {text, color}}`，同 [`plugin_marks`](#plugin_marks)，较早记下的没有这一项；`pending` 是等用户同意的新版本（要了更多权限的，或关掉了自动更新时的） `{manifest, file, size, release}`；`declined` 是退掉的版本，不再自动更新到它；`blocked` 是在[停用名单](design/plugins.md#安装和更新)上的原因，写法同 `name`。`previous`、`pending` 的包同 `file` 算有插件用着。内置插件为空 |
-| auto_update | INTEGER | 从 GitHub 装的插件是否每天自动换上新版本（[安装和更新](design/plugins.md#安装和更新)），1 是，默认 1；关掉的新版本都等用户同意 |
-| scope | TEXT（JSON），可空 | 装上的插件能读写的文件夹（[范围](design/plugins.md#权限)）：文件夹 ID 的列表，连同子文件夹；为空是所有事项。内置插件为空 |
+| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, release?, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`release` 是从 GitHub 装的这个版本的 Release `{published_at?, notes}`，取自包的 `files.release`；`generation` 是插件的数据的[代](design/plugins/data.md)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。另有几项，没有时不写：`previous` 是[退回](design/plugins/install.md)用的上一个版本 `{manifest, file, size, release?, data, badges, marks}`，`data` 是更新前插件的数据 `{键: 值}`，`badges` 是更新前的小标签 `{事项 ID: {text, color, place?}}`，同 [`plugin_badges`](#plugin_badges)，`marks` 是更新前日历上的标记 `{日子: {text, color}}`，同 [`plugin_marks`](#plugin_marks)，较早记下的没有这一项；`pending` 是等用户同意的新版本（要了更多权限的，或关掉了自动更新时的） `{manifest, file, size, release}`；`declined` 是退掉的版本，不再自动更新到它；`blocked` 是在[停用名单](design/plugins/install.md)上的原因，写法同 `name`。`previous`、`pending` 的包同 `file` 算有插件用着。内置插件为空 |
+| auto_update | INTEGER | 从 GitHub 装的插件是否每天自动换上新版本（[安装和更新](design/plugins/install.md)），1 是，默认 1；关掉的新版本都等用户同意 |
+| scope | TEXT（JSON），可空 | 装上的插件能读写的文件夹（[范围](design/plugins/permissions.md)）：文件夹 ID 的列表，连同子文件夹；为空是所有事项。内置插件为空 |
 
 ### plugin_data
 
-插件自己的[数据](design/plugins.md#插件的数据)，每个键一行，属于装它的用户。删除插件时留着数据的，插件没了这里还在。
+插件自己的[数据](design/plugins/data.md)，每个键一行，属于装它的用户。删除插件时留着数据的，插件没了这里还在。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -374,7 +374,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 
 ### plugin_badges
 
-插件在事项上的[小标签](design/plugins.md#插件的数据)，属于加它的用户；事项删掉时一起删。
+插件在事项上的[小标签](design/plugins/data.md)，属于加它的用户；事项删掉时一起删。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -384,11 +384,11 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | text | TEXT | 文字，1 到 8 个字，一行 |
 | color | TEXT | `primary`、`error`、`warn`、`neutral` |
 | place | TEXT，可空 | 在事项行上的位置：`title` 紧跟标题；空是同标签一起，在标题下面 |
-| rank | INTEGER，可空 | 用户按这个插件的小标签给文件夹排序时用的数，小的在前，空的排在后面，见[筛选和排序](design/plugins.md#运行) |
+| rank | INTEGER，可空 | 用户按这个插件的小标签给文件夹排序时用的数，小的在前，空的排在后面，见[筛选和排序](design/plugins/runtime.md) |
 
 ### plugin_marks
 
-插件在日历上一天的[标记](design/plugins.md#插件的数据)，属于加它的用户。
+插件在日历上一天的[标记](design/plugins/data.md)，属于加它的用户。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -400,7 +400,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 
 ### plugin_runs
 
-agent 让插件运行的[动作](design/plugins.md#agent-和插件)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。
+agent 让插件运行的[动作](design/plugins/agent.md)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
@@ -424,12 +424,12 @@ agent 让插件运行的[动作](design/plugins.md#agent-和插件)：排着等�
 | owner_id | TEXT → users | 提交改动的用户 |
 | token_id | TEXT | 提交改动的令牌；服务端自己做的改动（AI 整理）为空字符串 |
 | actor | TEXT | 来源显示名的快照：会话为空，API 令牌为令牌名，AI 整理为“AI 整理”，插件为 agent 运行动作时做的为让它运行的令牌名 |
-| plugin | TEXT，可空 | 插件用 `nt.apply` 做的改动：[插件](design/plugins.md#插件的数据) ID，由主体填 |
+| plugin | TEXT，可空 | 插件用 `nt.apply` 做的改动：[插件](design/plugins/data.md) ID，由主体填 |
 | ops | TEXT（JSON），可空 | 提交的操作 |
 | effects | TEXT（JSON），可空 | 实际产生的全部实体变化，见 [API](api.md#变化) |
 | reply | TEXT（JSON），可空 | 通过工具做的改动：工具的回复，同一个幂等键重发时原样返回 |
 | created_at | INTEGER | |
-| hidden | TEXT（JSON），可空 | `effects` 里哪几条（从 0 起的序号）发生在插件 `hidden` 的[文件夹](design/plugins.md#插件的文件夹)里，[改动记录](design/history.md)里不写；没有的为空，全是的整批不列 |
+| hidden | TEXT（JSON），可空 | `effects` 里哪几条（从 0 起的序号）发生在插件 `hidden` 的[文件夹](design/plugins/folders.md)里，[改动记录](design/history.md)里不写；没有的为空，全是的整批不列 |
 
 操作、变化和回复保留 90 天：服务端每天把更早的行的 `ops`、`effects`、`reply` 清空，删掉对应的 `deliveries`，行本身留下，这样很久以前的改动被重新提交时仍然认得出来，不会再生效一次。按序号整段清理，所有用户的 `pruned_seq` 一起推进，只增不减。
 

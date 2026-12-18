@@ -9,7 +9,7 @@ import type { Tag } from "./Tag.js";
  * A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
  * when none is given; and of those, the ones with any of some tags, when any is given
  * (docs/design/tags.md#筛选), and with any of the badges given of each plugin
- * (docs/design/plugins.md#运行).
+ * (docs/design/plugins/runtime.md).
  */
 export type Filter = { name: FilterName, folders?: Array<FolderId>, tags?: Array<Tag>, 
 /**

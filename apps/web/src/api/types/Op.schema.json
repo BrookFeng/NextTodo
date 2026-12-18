@@ -6,7 +6,7 @@
       "type": "object",
       "properties": {
         "access": {
-          "description": "Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.",
+          "description": "Makes it the plugin's own folder for good (docs/design/plugins/folders.md): from a plugin only.",
           "$ref": "#/$defs/Access"
         },
         "color": {
@@ -1313,7 +1313,7 @@
       ]
     },
     {
-      "description": "Lets an installed plugin read and change folders `folders` and all in them alone, beyond its own; all with\n`null` (docs/design/plugins.md#权限).",
+      "description": "Lets an installed plugin read and change folders `folders` and all in them alone, beyond its own; all with\n`null` (docs/design/plugins/permissions.md).",
       "type": "object",
       "properties": {
         "folders": {
@@ -1337,7 +1337,7 @@
       ]
     },
     {
-      "description": "Whether the daily check puts newer versions of plugin `plugin`, installed from GitHub, in place by itself\n(docs/design/plugins.md#安装和更新).",
+      "description": "Whether the daily check puts newer versions of plugin `plugin`, installed from GitHub, in place by itself\n(docs/design/plugins/install.md).",
       "type": "object",
       "properties": {
         "on": {
@@ -1359,7 +1359,7 @@
       ]
     },
     {
-      "description": "Installs a plugin, or puts another version in place of the one installed: `file`, a package as\n`POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its\nscreens say; an update stays where it was (docs/design/plugins.md#安装和更新).",
+      "description": "Installs a plugin, or puts another version in place of the one installed: `file`, a package as\n`POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its\nscreens say; an update stays where it was (docs/design/plugins/install.md).",
       "type": "object",
       "properties": {
         "file": {
@@ -1392,7 +1392,7 @@
       ]
     },
     {
-      "description": "Puts plugin `plugin`'s version before the last update back, with its data and badges then; its data,\nstarted anew, is of `generation` (docs/design/plugins.md#安装和更新).",
+      "description": "Puts plugin `plugin`'s version before the last update back, with its data and badges then; its data,\nstarted anew, is of `generation` (docs/design/plugins/install.md).",
       "type": "object",
       "properties": {
         "generation": {
@@ -1435,7 +1435,7 @@
       ]
     },
     {
-      "description": "Keeps `value` under `key` in plugin `plugin`'s data, `null` taking the key away; written for its data\nas of `generation` (docs/design/plugins.md#插件的数据).",
+      "description": "Keeps `value` under `key` in plugin `plugin`'s data, `null` taking the key away; written for its data\nas of `generation` (docs/design/plugins/data.md).",
       "type": "object",
       "properties": {
         "generation": {
@@ -1645,7 +1645,7 @@
       "additionalProperties": false
     },
     "Agent": {
-      "description": "What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).",
+      "description": "What a plugin tells agents and lets them do, through its background (docs/design/plugins/agent.md).",
       "type": "object",
       "properties": {
         "about": {
@@ -1710,7 +1710,7 @@
           "$ref": "#/$defs/BadgePlace"
         },
         "rank": {
-          "description": "What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges\n(docs/design/plugins.md#运行).",
+          "description": "What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges\n(docs/design/plugins/runtime.md).",
           "type": "integer",
           "format": "int32"
         },
@@ -1745,7 +1745,7 @@
       "format": "BadgeText"
     },
     "BadgeUse": {
-      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins.md#运行): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu.",
+      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu.",
       "type": "object",
       "properties": {
         "filter": {
@@ -2128,7 +2128,7 @@
       "minimum": 0
     },
     "Filter": {
-      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins.md#运行).",
+      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
       "type": "object",
       "properties": {
         "badges": {
@@ -2469,7 +2469,7 @@
       ]
     },
     "Mark": {
-      "description": "What a plugin puts on a day in the calendar (docs/design/plugins.md#运行).",
+      "description": "What a plugin puts on a day in the calendar (docs/design/plugins/runtime.md).",
       "type": "object",
       "properties": {
         "color": {
@@ -2642,7 +2642,7 @@
       ]
     },
     "Permission": {
-      "description": "What a plugin may do beyond its own place (docs/design/plugins.md#权限).",
+      "description": "What a plugin may do beyond its own place (docs/design/plugins/permissions.md).",
       "type": "string",
       "enum": [
         "read",
@@ -3280,7 +3280,7 @@
       ]
     },
     "Show": {
-      "description": "Where in the app the tasks of a plugin's folder may show (docs/design/plugins.md#插件的文件夹): the folder\ntree, search and filters; 接下来; the calendar; reminders.",
+      "description": "Where in the app the tasks of a plugin's folder may show (docs/design/plugins/folders.md): the folder\ntree, search and filters; 接下来; the calendar; reminders.",
       "type": "string",
       "enum": [
         "tree",
@@ -3501,7 +3501,7 @@
       ]
     },
     "ThemeOption": {
-      "description": "A choice a theme leaves to the user (docs/design/plugins.md#主题变量和组件): a switch, off at first, with what\nturning it on changes; or one of its `choices`, the first at first.",
+      "description": "A choice a theme leaves to the user (docs/design/plugins/theme.md): a switch, off at first, with what\nturning it on changes; or one of its `choices`, the first at first.",
       "type": "object",
       "properties": {
         "choices": {

@@ -1,4 +1,4 @@
-// How plugins' frames look like NextTodo (docs/design/plugins.md#主题变量和组件): the public theme variables,
+// How plugins' frames look like NextTodo (docs/design/plugins/theme.md): the public theme variables,
 // `--nt-` and the name, their values those of NextTodo's own as its theme, scheme and accent make them now; and
 // the components' parts, drawn as NextTodo's own elements are.
 
@@ -206,7 +206,7 @@ function paintable(): { css: CSSStyleDeclaration; pictures: Record<string, Blob>
 }
 
 /** What is behind `frame` in the window, painted under its page for its cards to frost as NextTodo's do
- * (docs/design/plugins.md#主题变量和组件): the window's background as drawn, and where the frame is in it. */
+ * (docs/design/plugins/theme.md): the window's background as drawn, and where the frame is in it. */
 export function backdrop(frame: Element): Backdrop | null {
   const painted = paintable();
   if (!painted) return null;

@@ -1,4 +1,4 @@
-/* What a plugin's frame starts with (docs/design/plugins.md#主题变量和组件): NextTodo's type and colours,
+/* What a plugin's frame starts with (docs/design/plugins/theme.md): NextTodo's type and colours,
    through the public variables alone, and plain controls looking like NextTodo's. Before the plugin's own
    styles, which come later and win. */
 :root {

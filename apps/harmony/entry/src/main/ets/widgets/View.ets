@@ -72,7 +72,7 @@ export interface TaskRow {
   dark: RowTone;
 }
 
-/** A plugin's badge after a task's title (docs/design/plugins.md#运行): its text, in its colours by day and by night. */
+/** A plugin's badge after a task's title (docs/design/plugins/runtime.md): its text, in its colours by day and by night. */
 export interface BadgeView {
   text: string;
   light: BadgeTone;

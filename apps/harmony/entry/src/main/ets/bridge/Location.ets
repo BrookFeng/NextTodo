@@ -4,7 +4,7 @@ import { Shell } from '../shell/Shell';
 import { Said } from './Server';
 import { words } from './Words';
 
-/** Where the device is, roughly, for a plugin (docs/design/plugins.md#这台设备): the system's location service, not
+/** Where the device is, roughly, for a plugin (docs/design/plugins/runtime.md#这台设备): the system's location service, not
  * ArkWeb's geolocation, which would have the app answer each page's prompt itself. */
 
 const PERMISSIONS: Permissions[] = ['ohos.permission.APPROXIMATELY_LOCATION'];

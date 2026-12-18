@@ -75,7 +75,7 @@ impl Cx<'_> {
                     p.show = show.clone();
                     check_show(f.plugin.as_ref())?;
                     // In the folder tree or out of it as it was made, as its access is: never out of it once
-                    // the user could pick it somewhere (docs/design/plugins.md#插件的文件夹).
+                    // the user could pick it somewhere (docs/design/plugins/folders.md).
                     let listed = |f: &Folder| f.plugin.as_ref().is_some_and(|p| p.shows(Show::Tree));
                     if listed(&f) != listed(&before) {
                         return Err(ApiError::invalid(tr!("插件的文件夹在不在文件夹树里显示，建好就不能改"), Some("show".into())));
@@ -922,7 +922,7 @@ impl Cx<'_> {
                     }
                 }
                 // Its hidden folders go with its data, the others stay as the user's own: as the rules have
-                // it, which plugins' folders bar nothing to (docs/design/plugins.md#插件的文件夹).
+                // it, which plugins' folders bar nothing to (docs/design/plugins/folders.md).
                 let unbarred = std::mem::replace(&mut self.unbarred, true);
                 for id in store::plugin_folders(self.c, self.user, plugin)? {
                     let Some((before, owner)) = store::load_folder(self.c, id)? else { continue };

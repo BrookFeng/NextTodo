@@ -56,7 +56,7 @@ impl BuiltIn {
 
 text_type!(
     /// A plugin's id: a built-in's name, a GitHub repository `owner/name` in lowercase, or `file/<name>` for
-    /// one installed from a file (docs/design/plugins.md#插件包).
+    /// one installed from a file (docs/design/plugins/package.md#插件包).
     PluginId,
     |s| {
         let ok = BuiltIn::ALL.iter().any(|b| b.as_str() == s)
@@ -200,12 +200,12 @@ pub struct Plugin {
     #[ts(optional)]
     pub package: Option<Package>,
     /// The folders, and all in them, an installed one may read and change beyond its own, as the user chose; all
-    /// without (docs/design/plugins.md#权限).
+    /// without (docs/design/plugins/permissions.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub scope: Option<Vec<FolderId>>,
     /// Whether the daily check puts a newer version from GitHub in place by itself; off, each waits for the user
-    /// (docs/design/plugins.md#安装和更新).
+    /// (docs/design/plugins/install.md).
     #[serde(default = "super::manifest::yes", skip_serializing_if = "super::manifest::is_yes")]
     #[ts(optional, as = "Option<bool>")]
     pub auto_update: bool,
@@ -219,7 +219,7 @@ impl Plugin {
 }
 
 /// The version of a plugin installed: its `plugin.json`, and its package, kept as a file whose entries are
-/// stored as they are (docs/design/plugins.md#安装和更新).
+/// stored as they are (docs/design/plugins/install.md).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Package {
@@ -228,7 +228,7 @@ pub struct Package {
     pub size: FileSize,
     pub installed_at: i64,
     pub updated_at: i64,
-    /// Which data its data is, a write made for other data being refused (docs/design/plugins.md#插件的数据):
+    /// Which data its data is, a write made for other data being refused (docs/design/plugins/data.md):
     /// a file new as the data starts anew, its package's as it is installed or imported.
     pub generation: FileId,
     /// Downloaded from GitHub, the release it is.
@@ -287,11 +287,11 @@ pub struct Pending {
     pub release: Release,
 }
 
-/// The GitHub release a plugin's package was downloaded from, as it was then (docs/design/plugins.md#插件包).
+/// The GitHub release a plugin's package was downloaded from, as it was then (docs/design/plugins/package.md#插件包).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Release {
-    /// Not known when GitHub's API turned the server away for the hour (docs/design/plugins.md#安装和更新).
+    /// Not known when GitHub's API turned the server away for the hour (docs/design/plugins/install.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub published_at: Option<i64>,
@@ -321,7 +321,7 @@ text_type!(
 /// The most of its data a plugin keeps, keys and values written as JSON, in bytes.
 pub const PLUGIN_DATA_MAX: usize = 1 << 20;
 
-/// A value a plugin keeps under a key, the user's (docs/design/plugins.md#插件的数据).
+/// A value a plugin keeps under a key, the user's (docs/design/plugins/data.md).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginData {
@@ -428,7 +428,7 @@ pub struct Badge {
     #[ts(optional)]
     pub place: Option<BadgePlace>,
     /// What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges
-    /// (docs/design/plugins.md#运行).
+    /// (docs/design/plugins/runtime.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rank: Option<i32>,
@@ -463,7 +463,7 @@ text_type!(
     }
 );
 
-/// What a plugin puts on a day in the calendar (docs/design/plugins.md#运行).
+/// What a plugin puts on a day in the calendar (docs/design/plugins/runtime.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 pub struct Mark {

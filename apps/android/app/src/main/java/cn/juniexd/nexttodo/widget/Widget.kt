@@ -100,7 +100,7 @@ data class Filter(val folders: String?, val tags: String?, val within: Int? = nu
  * are the tags of the task whose deadline it writes, its own or that after it. */
 data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?, val dueTags: List<String>, val badges: List<Badge> = emptyList())
 
-/** What a plugin puts right after a task's title, or on a day of the month (docs/design/plugins.md#运行): its text, in
+/** What a plugin puts right after a task's title, or on a day of the month (docs/design/plugins/runtime.md): its text, in
  * its `color`, `primary`, `error`, `warn` or `neutral`. */
 data class Badge(val text: String, val color: String) {
     companion object {

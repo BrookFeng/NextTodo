@@ -49,7 +49,7 @@ class AppActivity : BridgeActivity() {
         opened(intent)
     }
 
-    /** Plugins' frames reach nothing of the app (docs/design/plugins.md#运行). Capacitor's message channel takes the
+    /** Plugins' frames reach nothing of the app (docs/design/plugins/runtime.md). Capacitor's message channel takes the
      * main frame's alone, but its cookie interface is put in every frame, the page not using it; it hands
      * an address a frame goes to that isn't a web page, which Android asks about for frames too, to the app
      * for it; and its proxy, by which the page reaches servers without HTTPS, takes a request on any site's

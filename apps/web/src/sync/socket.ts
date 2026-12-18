@@ -96,7 +96,7 @@ export class Socket {
     if (this.synced) this.write({ type: "mutate", mutation: m });
   }
 
-  /** Tells the server, connected, which plugins' actions for agents run here now (docs/design/plugins.md#agent-和插件):
+  /** Tells the server, connected, which plugins' actions for agents run here now (docs/design/plugins/agent.md):
    * as they change, none at first, which a server from before plugins' actions would take for a wrong message. */
   private serve() {
     const plugins = this.away ? [] : serving().sort();

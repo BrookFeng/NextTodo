@@ -151,7 +151,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         <FolderPath
           board={board}
           folder={t.folder_id}
-          // Out of the folder tree, it can't be moved, nor shown in its folder (docs/design/plugins.md#插件的文件夹).
+          // Out of the folder tree, it can't be moved, nor shown in its folder (docs/design/plugins/folders.md).
           onClick={viewing || !listed ? undefined : () => setPanel("folder")}
           // On a phone, not while the folder is the page under the details.
           onReveal={listed && (wide || location !== folderUrl(t.folder_id)) ? () => actions.reveal(t) : undefined}

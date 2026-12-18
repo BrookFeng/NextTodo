@@ -1176,7 +1176,7 @@ fn folder_values(f: &Folder, n: &Names) -> Vec<(ChangedField, Option<String>)> {
     ]
 }
 
-/// Where what is in a plugin's folder shows, as its `show` has it (docs/design/plugins.md#插件的文件夹).
+/// Where what is in a plugin's folder shows, as its `show` has it (docs/design/plugins/folders.md).
 fn places(show: Option<&BTreeSet<Show>>) -> String {
     let Some(show) = show else { return tr!("各处", context = "log") };
     if show.is_empty() {

@@ -4,7 +4,7 @@ import type { PluginId } from "./PluginId.js";
 import type { Show } from "./Show.js";
 
 /**
- * A plugin's own folder (docs/design/plugins.md#插件的文件夹).
+ * A plugin's own folder (docs/design/plugins/folders.md).
  */
 export type PluginFolder = { id: PluginId, access: Access, 
 /**

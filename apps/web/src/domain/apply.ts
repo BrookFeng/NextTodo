@@ -281,7 +281,7 @@ export class Rejected extends UserError {
 export interface Context {
   /** The user making the change. */
   me: string;
-  /** The plugin making it, which may change its own folders (docs/design/plugins.md#插件的文件夹). */
+  /** The plugin making it, which may change its own folders (docs/design/plugins/folders.md). */
   plugin?: PluginId;
   now: number;
   /** The day and time on the device that made it. */
@@ -328,7 +328,7 @@ interface Space {
   members: string[];
   /** Those of the members who can only view it. */
   viewers: string[];
-  /** The plugin whose hidden folder it is in (docs/design/plugins.md#插件的文件夹). */
+  /** The plugin whose hidden folder it is in (docs/design/plugins/folders.md). */
   hidden: PluginId | null;
 }
 
@@ -343,7 +343,7 @@ function checkAssignees(space: Space, users: string[]) {
 }
 
 class Applier {
-  /** Writing what the rules give, which plugins' folders bar to no one (docs/design/plugins.md#插件的文件夹). */
+  /** Writing what the rules give, which plugins' folders bar to no one (docs/design/plugins/folders.md). */
   private unbarred = false;
   readonly effects: Effect[] = [];
   /** How many tasks the change makes in each folder with no place given. */
@@ -2089,7 +2089,7 @@ function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | 
 }
 
 /** The plugin's fenced folder `f` is, or is in, as in store::plugin_area: one at the root
- * (docs/design/plugins.md#插件的文件夹). */
+ * (docs/design/plugins/folders.md). */
 function areaIn(d: Data, f: FolderId | null): PluginFolder | undefined {
   if (f === null) return undefined;
   let root = d.folders.get(f)!;

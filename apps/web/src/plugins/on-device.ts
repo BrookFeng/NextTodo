@@ -11,7 +11,7 @@ import type { Board } from "../domain/board";
 import { covers, enabling } from "../domain/plugins";
 import type { Paused } from "./safety";
 
-/** Whether this NextTodo has API `api`, `1.3` asking for 1.3 or a later 1.x (docs/design/plugins.md#接口和版本). */
+/** Whether this NextTodo has API `api`, `1.3` asking for 1.3 or a later 1.x (docs/design/plugins/package.md#接口和版本). */
 export function supports(api: string): boolean {
   const [major, minor] = api.split(".").map(Number);
   const [has, upTo] = API_VERSION.split(".").map(Number);

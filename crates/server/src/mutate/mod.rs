@@ -41,7 +41,7 @@ pub struct Actor<'a> {
     /// API token name, recorded as the source; `None` for the user's own devices.
     pub via: Option<&'a str>,
     /// The plugin making it on the user's device, which may change its own folders
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     pub plugin: Option<&'a PluginId>,
 }
 
@@ -60,7 +60,7 @@ pub struct Recorded {
 }
 
 /// The agent, if any, whose run of an action of the plugin's mutation `m` was made in: a run not over yet
-/// (docs/design/plugins.md#agent-和插件).
+/// (docs/design/plugins/agent.md).
 pub(crate) fn run_agent(c: &Connection, user: &str, m: &Mutation) -> Result<Option<String>, ApiError> {
     match (&m.plugin, m.run) {
         (Some(plugin), Some(run)) => crate::runs::agent_of(c, user, plugin, run),
@@ -181,7 +181,7 @@ pub(crate) fn hidden_seen(seen: &[Effect], all: Option<String>, hidden: Option<S
 }
 
 /// Where in `effects`, made in `user`'s data, what went on in plugins' hidden folders is, which the history
-/// leaves out (docs/design/plugins.md#插件的文件夹): before and after, in one. What was deleted is known by
+/// leaves out (docs/design/plugins/folders.md): before and after, in one. What was deleted is known by
 /// what the effects say of it, the rest as it is now.
 pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<Vec<usize>, ApiError> {
     let gone: HashMap<FolderId, &Folder> = effects
@@ -386,7 +386,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     // The user's own data back, in plugins' folders too.
     cx.unbarred = true;
     // Those the account has already, or keeps the data of, stay as they are; the others come off, to be agreed
-    // to as they are turned on (docs/design/plugins.md#插件的数据). Not undone with the rest, as plugins never
+    // to as they are turned on (docs/design/plugins/data.md). Not undone with the rest, as plugins never
     // are.
     let mut fresh = Vec::new();
     for p in import.plugins {
@@ -649,7 +649,7 @@ struct Space {
     members: Vec<String>,
     /// Those of the members who can only view it.
     viewers: Vec<String>,
-    /// The plugin whose hidden folder it is in (docs/design/plugins.md#插件的文件夹).
+    /// The plugin whose hidden folder it is in (docs/design/plugins/folders.md).
     hidden: Option<PluginId>,
     /// What the one making the change can't do there, being another than the plugin whose folder it is:
     /// change it, in a view-only one, or see it, in a hidden one.
@@ -694,7 +694,7 @@ struct Cx<'a> {
     /// The plugin making the change, which may change its own folders.
     plugin: Option<PluginId>,
     /// Writing what the rules give, or what an import brings back, which plugins' folders bar to no one
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     unbarred: bool,
     /// The shared folder each folder looked at is in, known so far in this change.
     roots: RefCell<HashMap<FolderId, Option<FolderId>>>,

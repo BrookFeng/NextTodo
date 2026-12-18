@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The command line of @nexttodo/plugin (docs/design/plugins.md#开发): `build` makes a plugin's package from its
+// The command line of @nexttodo/plugin (docs/design/plugins/develop.md#文档模板和工具): `build` makes a plugin's package from its
 // plugin.json and pages, `dev` builds it again as its files change for NextTodo's developer mode, `check` says
 // what keeps a package from being installed or goes against the rules for plugins, with the server's own checks
 // (crates/plugin-check).
@@ -87,7 +87,7 @@ function named(m) {
   ];
 }
 
-/** Puts a page's scripts and styles in it, as each page of a plugin is one file (docs/design/plugins.md#插件包).
+/** Puts a page's scripts and styles in it, as each page of a plugin is one file (docs/design/plugins/package.md#插件包).
  * @returns {import("vite").Plugin} */
 function inline() {
   /** The `name` tag whose `attribute` is `file`, its value quoted either way or not, as HTML has it.
@@ -236,7 +236,7 @@ async function dev(args) {
 }
 
 /** Checks a package, dist/plugin.zip unless said; with `--strict`, against the rules too, as the community list
- * does (docs/design/plugins.md#安装和更新).
+ * does (docs/design/plugins/install.md).
  * @param {string[]} args */
 async function check(args) {
   const file = args.find((a) => !a.startsWith("--")) ?? join("dist", "plugin.zip");

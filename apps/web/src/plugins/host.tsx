@@ -1,4 +1,4 @@
-// A plugin's frame (docs/design/plugins.md#运行): the file of its package for where it shows, run apart from
+// A plugin's frame (docs/design/plugins/runtime.md): the file of its package for where it shows, run apart from
 // NextTodo in a sandbox, its calls answered as its permissions allow. Which plugin and place a message is
 // from is the frame it came from, never what it says.
 
@@ -180,7 +180,7 @@ async function device<T>(what: string, done: Promise<T>): Promise<T> {
 /** Where this device was found last for `nt.device.location`, and when. */
 let found: { at: { latitude: number; longitude: number }; when: number } | undefined;
 
-/** Where this device is for `nt.device.location` (docs/design/plugins.md#这台设备), to about a kilometre: two decimals
+/** Where this device is for `nt.device.location` (docs/design/plugins/runtime.md#这台设备), to about a kilometre: two decimals
  * of a degree; one found in the last ten minutes will do. Null when the user doesn't allow it. */
 async function located(): Promise<{ latitude: number; longitude: number } | null> {
   if (found && Date.now() - found.when < 10 * 60_000) return found.at;
@@ -440,7 +440,7 @@ function json(v: unknown, within = new Set<object>()): v is Json {
 }
 
 /** When each plugin wrote on this device in the last minute, at most `WRITES` times, in all its frames in all
- * pages (docs/design/plugins.md#运行). */
+ * pages (docs/design/plugins/runtime.md). */
 const WRITES_KEY = "nexttodo.pluginWrites";
 const WRITES = 60;
 
@@ -478,7 +478,7 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can };
 }
 
-/** A plugin's levels to go back from (docs/design/plugins.md#运行): their titles, the latest last, and going back `n` of
+/** A plugin's levels to go back from (docs/design/plugins/runtime.md): their titles, the latest last, and going back `n` of
  * them. */
 export interface Levels {
   titles: (string | null)[];
@@ -553,7 +553,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
     if (!may("ai")) throw denied("ai");
     if (!onHere(store.getView().board, "ai")) throw new Refused("forbidden", tr("这台设备未启用 AI 整理"));
   };
-  // As the user taps in it, on show (docs/design/plugins.md#这台设备): the frame has the focus, and the page the browser's
+  // As the user taps in it, on show (docs/design/plugins/runtime.md#这台设备): the frame has the focus, and the page the browser's
   // activation the tap gives it too, which the frame can't make up.
   const tapped = () => {
     if (at.place === "background" || document.activeElement !== frame.current || !("userActivation" in navigator && navigator.userActivation.isActive))
@@ -631,7 +631,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   }, [k.file, at.place, at.id]);
 
   // The run of an action for an agent going on in the background: what the plugin asks for meanwhile is in it, its
-  // changes made in it, and one that changes nothing changes nothing (docs/design/plugins.md#agent-和插件).
+  // changes made in it, and one that changes nothing changes nothing (docs/design/plugins/agent.md).
   const inRun = useRef<Run | null>(null);
   const writing = (run: Run | null) => {
     if (run && !run.changes) throw new Refused("forbidden", tr("只读的动作运行时不能修改数据"));
@@ -1316,7 +1316,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   useEffect(() => onThemeFonts(() => send({ nt: "fonts", fonts: themeFonts() })), []);
   const reading = may("read");
   // What changed, told of: not with a scope, as what was then within it can't be told apart from what is now; it reads
-  // what it may now on `data` instead (docs/design/plugins.md#权限).
+  // what it may now on `data` instead (docs/design/plugins/permissions.md).
   const hears = reading && !plugin.scope;
   const tell = useEffectEvent((events: TaskEvent[]) => {
     if (!live()) return;

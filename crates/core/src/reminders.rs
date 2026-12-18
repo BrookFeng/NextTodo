@@ -38,7 +38,7 @@ pub struct Reminder<'a> {
 }
 
 /// Whether task `t` is reminded of: the user's, or in a plugin's view-only folder, and not in a plugin's
-/// folder that leaves it out of reminders (docs/design/plugins.md#插件的文件夹).
+/// folder that leaves it out of reminders (docs/design/plugins/folders.md).
 fn reminded(b: &Board, t: &Task) -> bool {
     (b.mine(t) || b.viewed(t.folder_id).is_some()) && b.shows(t.folder_id, Show::Reminders)
 }

@@ -1,4 +1,4 @@
--- A plugin's own folders (docs/design/plugins.md#插件的文件夹): on the one it made, which plugin, and
+-- A plugin's own folders (docs/design/plugins/folders.md): on the one it made, which plugin, and
 -- what others can do in it. A hidden one at the root takes no name from the user's.
 ALTER TABLE folders ADD COLUMN plugin TEXT;
 ALTER TABLE folders ADD COLUMN access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL);

@@ -72,7 +72,7 @@ pub struct Ai {
     /// Users with a job being organized: one at a time each, as some providers take one request at
     /// a time.
     busy: Mutex<HashSet<String>>,
-    /// The plugins of users with a call under way: one at a time each (docs/design/plugins.md#调用-ai).
+    /// The plugins of users with a call under way: one at a time each (docs/design/plugins/runtime.md#调用-ai).
     asking: Mutex<BTreeSet<(String, PluginId)>>,
     slots: Semaphore,
     /// A job has ended, and its user may have another waiting.

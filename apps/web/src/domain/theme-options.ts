@@ -1,4 +1,4 @@
-// A plugin's theme with the choices it leaves to the user picked (docs/design/plugins.md#主题变量和组件), as
+// A plugin's theme with the choices it leaves to the user picked (docs/design/plugins/theme.md), as
 // PluginTheme::picked has it: both are tested on the same cases (fixtures/theme-options.json).
 
 import type { PluginTheme } from "../api/types/PluginTheme";

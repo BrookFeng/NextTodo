@@ -25,7 +25,7 @@ export interface NextFilter {
   /** None for any. */
   tags: Tag[];
   /** The texts of badges picked, by plugin, none of one picked by not in it; only of the plugins here
-   * that filter by them, none in a widget (docs/design/plugins.md#运行). */
+   * that filter by them, none in a widget (docs/design/plugins/runtime.md). */
   badges?: BadgePicks;
 }
 

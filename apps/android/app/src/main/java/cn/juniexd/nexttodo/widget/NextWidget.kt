@@ -267,7 +267,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
     }
 }
 
-/** The badges plugins put right after a task's title (docs/design/plugins.md#运行), as the app's: each its text in its
+/** The badges plugins put right after a task's title (docs/design/plugins/runtime.md), as the app's: each its text in its
  * colour on a faint ground of it, rounded from Android 12; after a title taking the rest of the line, at its end. Those
  * that fit in their order in half of what the title has with them, the widget's width but what the rest of the line
  * takes, `beside`, as the app cuts them off; in a row of their own, the title's drawing ten at most. */

@@ -47,7 +47,7 @@ export const said = (l: Localized) => l[language] ?? Object.values(l)[0]!;
 
 export const installedName = (m: Manifest) => said(m.name);
 
-/** What plugin `m` may do, as installing it says (docs/design/plugins.md#权限); as the agents' tools say it
+/** What plugin `m` may do, as installing it says (docs/design/plugins/permissions.md); as the agents' tools say it
  * (`permissions` in crates/server/src/tools/text.rs). Updating from `before`, what that didn't ask for is marked
  * new. */
 export function allows(m: Manifest, before?: Manifest): string[] {
@@ -101,7 +101,7 @@ export function caution(m: Manifest): string {
 }
 
 /** Turns plugin `id` on where `on` says; one imported, what it may do agreed to first, as installing does
- * (docs/design/plugins.md#插件的数据). Not in the history, and not undone. */
+ * (docs/design/plugins/data.md). Not in the history, and not undone. */
 export function useEnable() {
   const { store } = useSession();
   const { board } = useView();

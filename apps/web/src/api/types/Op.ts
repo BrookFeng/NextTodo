@@ -58,7 +58,7 @@ import type { WeekStart } from "./WeekStart.js";
 
 export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, sort_by?: SortBy, color?: FolderColor, icon?: FolderIcon, description?: Description, 
 /**
- * Makes it the plugin's own folder for good (docs/design/plugins.md#插件的文件夹): from a plugin only.
+ * Makes it the plugin's own folder for good (docs/design/plugins/folders.md): from a plugin only.
  */
 access?: Access, 
 /**

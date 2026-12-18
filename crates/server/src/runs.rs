@@ -1,5 +1,5 @@
 //! Agents running the actions plugins give them, on a device of the user's with NextTodo open
-//! (docs/design/plugins.md#agent-和插件). A device says over its sync connection which plugins' actions it
+//! (docs/design/plugins/agent.md). A device says over its sync connection which plugins' actions it
 //! runs; a run goes to one of those, which runs them one at a time and answers each the same way. A run is
 //! in `plugin_runs` while it waits for a device and from when it is handed over until it is answered, so the
 //! changes made in it are told apart.

@@ -286,7 +286,7 @@ function choose(input: HTMLInputElement, open = () => input.click()) {
   }
 }
 
-/** For a plugin (docs/design/plugins.md#这台设备): asks for files as an `<input type=file>` with `accept` and `multiple`
+/** For a plugin (docs/design/plugins/runtime.md#这台设备): asks for files as an `<input type=file>` with `accept` and `multiple`
  * does; none once the user cancelled, which WebViews before Chromium 113 don't tell, never answering. */
 export function pickFiles(accept: string, multiple: boolean): Promise<File[]> {
   const input = Object.assign(document.createElement("input"), { type: "file", accept, multiple, hidden: true });

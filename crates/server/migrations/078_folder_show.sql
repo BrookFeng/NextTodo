@@ -1,5 +1,5 @@
 -- Where in the app what is in a plugin's `edit` or `view` folder shows, as a JSON array of places, as the
--- plugin chose (docs/design/plugins.md#插件的文件夹): everywhere when null.
+-- plugin chose (docs/design/plugins/folders.md): everywhere when null.
 ALTER TABLE folders ADD COLUMN show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show)));
 
 -- One kept out of the folder tree names apart from the user's, as a hidden one does.

@@ -300,13 +300,13 @@ pub fn root_folder_names(c: &Connection, owner: &str) -> rusqlite::Result<HashSe
         .collect()
 }
 
-/// Whether `owner` has a plugin's hidden folder (docs/design/plugins.md#插件的文件夹).
+/// Whether `owner` has a plugin's hidden folder (docs/design/plugins/folders.md).
 pub fn has_hidden_folders(c: &Connection, owner: &str) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND access = 'hidden')", [owner], |r| r.get(0))
 }
 
 /// The plugin's fenced folder `id` is, or is in: view-only, hidden, or not in the folder tree, at the root
-/// (docs/design/plugins.md#插件的文件夹).
+/// (docs/design/plugins/folders.md).
 pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<PluginFolder>> {
     c.query_row(
         "WITH RECURSIVE up(id, parent_id, plugin, access, show) AS (
@@ -997,7 +997,7 @@ pub fn data_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Resu
 }
 
 /// Whether plugin `plugin` keeps anything, installed or removed with its data kept: data, or hidden
-/// folders (docs/design/plugins.md#插件的文件夹).
+/// folders (docs/design/plugins/folders.md).
 pub fn has_plugin_data(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<bool> {
     c.query_row(
         "SELECT EXISTS (SELECT 1 FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2)
@@ -1496,7 +1496,7 @@ pub fn known_by(c: &Connection, user: &str) -> rusqlite::Result<Vec<String>> {
 /// All a user can see, in id order: their own data, and the folders shared with them, which there
 /// have no parent.
 /// What the user and their agents see: the snapshot without plugins' hidden folders
-/// (docs/design/plugins.md#插件的文件夹). The devices get all of it, for the plugins.
+/// (docs/design/plugins/folders.md). The devices get all of it, for the plugins.
 pub fn shown(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
     Ok(snapshot(c, user)?.shown())
 }

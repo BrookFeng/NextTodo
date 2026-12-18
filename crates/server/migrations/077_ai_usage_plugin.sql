@@ -1,4 +1,4 @@
--- Calls plugins make to the user's model, each with the plugin's id (docs/design/plugins.md#调用-ai).
+-- Calls plugins make to the user's model, each with the plugin's id (docs/design/plugins/runtime.md#调用-ai).
 -- SQLite can't change a check, so the table is made again.
 CREATE TABLE ai_usage_new (
     id INTEGER PRIMARY KEY,

@@ -385,7 +385,7 @@ struct Card {
       .onClick(() => this.open(v.opens))
   }
 
-  /** The badges plugins put after a task's title (docs/design/plugins.md#运行), as the app's: each its text in its colour
+  /** The badges plugins put after a task's title (docs/design/plugins/runtime.md), as the app's: each its text in its colour
    * on a faint ground of it; after a title taking the rest of its row, at its end, at most half of that, the rest cut
    * off. */
   @Builder

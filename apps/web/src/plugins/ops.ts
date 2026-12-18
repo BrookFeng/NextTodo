@@ -1,4 +1,4 @@
-// What a plugin hands `nt.apply` (docs/design/plugins.md#权限), read as the server reads it: by the schema
+// What a plugin hands `nt.apply` (docs/design/plugins/permissions.md), read as the server reads it: by the schema
 // made from the Rust types, its text checked as the app checks what is typed. Loaded as a plugin first
 // writes.
 
@@ -12,7 +12,7 @@ import type { PluginOp } from "./api";
 /** What the ops a plugin may hand in need. */
 export type Needed = Extract<Permission, "write" | "attach" | "settings" | "share" | "ai">;
 
-/** The permission each op a plugin may hand in needs: `write` but in its own folders (docs/design/plugins.md#权限). */
+/** The permission each op a plugin may hand in needs: `write` but in its own folders (docs/design/plugins/permissions.md). */
 export const NEEDS: Record<PluginOp["op"], Needed> = {
   "folder.create": "write",
   "folder.update": "write",

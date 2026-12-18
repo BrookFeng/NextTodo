@@ -3,6 +3,6 @@ import type { Action } from "./Action.js";
 import type { Localized } from "./Localized.js";
 
 /**
- * What a plugin tells agents and lets them do, through its background (docs/design/plugins.md#agent-和插件).
+ * What a plugin tells agents and lets them do, through its background (docs/design/plugins/agent.md).
  */
 export type Agent = { about?: Localized, actions: Array<Action>, };

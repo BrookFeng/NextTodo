@@ -39,13 +39,13 @@ pub struct Folder {
 
 impl Folder {
     /// The plugin among whose folders its name is to be unique, "" for the user's: a plugin's folder the user
-    /// can't find in the folder tree takes none of their names (docs/design/plugins.md#插件的文件夹).
+    /// can't find in the folder tree takes none of their names (docs/design/plugins/folders.md).
     pub fn named_among(&self) -> &str {
         self.plugin.as_ref().filter(|p| !p.shows(Show::Tree)).map_or("", |p| p.id.as_str())
     }
 }
 
-/// A plugin's own folder (docs/design/plugins.md#插件的文件夹).
+/// A plugin's own folder (docs/design/plugins/folders.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginFolder {
@@ -77,7 +77,7 @@ text_enum!(
 );
 
 text_enum!(
-    /// Where in the app the tasks of a plugin's folder may show (docs/design/plugins.md#插件的文件夹): the folder
+    /// Where in the app the tasks of a plugin's folder may show (docs/design/plugins/folders.md): the folder
     /// tree, search and filters; 接下来; the calendar; reminders.
     Show { Tree = "tree", Next = "next", Calendar = "calendar", Reminders = "reminders" }
 );

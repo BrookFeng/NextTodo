@@ -3,6 +3,6 @@ import type { BadgeColor } from "./BadgeColor.js";
 import type { MarkText } from "./MarkText.js";
 
 /**
- * What a plugin puts on a day in the calendar (docs/design/plugins.md#运行).
+ * What a plugin puts on a day in the calendar (docs/design/plugins/runtime.md).
  */
 export type Mark = { text: MarkText, color: BadgeColor, };

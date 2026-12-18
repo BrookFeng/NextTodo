@@ -1,4 +1,4 @@
-// What goes into a plugin's frame (docs/design/plugins.md#运行): its HTML file, with NextTodo's content
+// What goes into a plugin's frame (docs/design/plugins/runtime.md): its HTML file, with NextTodo's content
 // security policy, look, `nt` and components put in before anything of its own.
 
 import { AUTH_REDIRECT, type Context } from "./api";

@@ -3,7 +3,7 @@
 //! app catch up and hand them over anew, and shows it: on the reminder card (`card.rs`), or as a
 //! notification. Those not shown yet are kept on disk, for the ones that come due while the app is not
 //! running; and those on the card not handled yet, and those put off from it. The plugins' notifications
-//! come with them, and show as the reminders do (docs/design/plugins.md#运行).
+//! come with them, and show as the reminders do (docs/design/plugins/runtime.md).
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ const LOOK_HELD: Duration = Duration::from_secs(5);
 const CATCH_UP_MS: i64 = 72 * 3600 * 1000;
 
 /// How late a plugin's notification may come for the main window to open with it: later, the computer slept or the
-/// app was closed meanwhile, and the user is at something else by then (docs/design/plugins.md#运行).
+/// app was closed meanwhile, and the user is at something else by then (docs/design/plugins/runtime.md).
 #[cfg(not(target_os = "linux"))]
 const WINDOW_LATE_MS: i64 = 60 * 1000;
 
@@ -722,7 +722,7 @@ fn handle_notice(app: &AppHandle, key: &str, made: i64, then: impl FnOnce(Notice
     queue.update(app);
 }
 
-/// “知道了” on a plugin's notification: off the card, its plugin not told (docs/design/plugins.md#运行).
+/// “知道了” on a plugin's notification: off the card, its plugin not told (docs/design/plugins/runtime.md).
 #[tauri::command]
 pub fn dismiss_notice(app: AppHandle, key: String, made: i64) {
     handle_notice(&app, &key, made, |_| {});

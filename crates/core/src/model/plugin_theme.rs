@@ -1,4 +1,4 @@
-//! A plugin's theme (docs/design/plugins.md#主题变量和组件): colours, fonts, a background and a few choices of
+//! A plugin's theme (docs/design/plugins/theme.md): colours, fonts, a background and a few choices of
 //! its look over one of NextTodo's own themes, what is written on its backgrounds readable.
 
 use std::collections::BTreeMap;
@@ -81,7 +81,7 @@ pub struct ThemeSounds {
 }
 
 text_enum!(
-    /// The icons a theme can draw its own of, by what they are in NextTodo (docs/design/plugins.md#主题变量和组件):
+    /// The icons a theme can draw its own of, by what they are in NextTodo (docs/design/plugins/theme.md):
     /// only added to, never renamed.
     IconName {
         Next = "next",
@@ -111,7 +111,7 @@ text_enum!(
     }
 );
 
-/// A choice a theme leaves to the user (docs/design/plugins.md#主题变量和组件): a switch, off at first, with what
+/// A choice a theme leaves to the user (docs/design/plugins/theme.md): a switch, off at first, with what
 /// turning it on changes; or one of its `choices`, the first at first.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -733,7 +733,7 @@ impl PluginTheme {
 
     /// As the user sees it with its options picked as `picks` has them: an option's ID to the ID of the choice
     /// picked, or to `on` for a switch on; the first choice, or off, for those not in it. What is picked goes over
-    /// its values, objects key by key (docs/design/plugins.md#主题变量和组件).
+    /// its values, objects key by key (docs/design/plugins/theme.md).
     pub fn picked(&self, picks: &BTreeMap<String, String>) -> PluginTheme {
         let mut theme = serde_json::to_value(self).expect("a theme is JSON");
         for o in self.options.iter().flatten() {

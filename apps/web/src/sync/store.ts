@@ -42,7 +42,7 @@ export interface Saved {
 export type Copy = Omit<Saved, "outbox">;
 
 export interface View {
-  /** What the user sees: without plugins' hidden folders (docs/design/plugins.md#插件的文件夹). */
+  /** What the user sees: without plugins' hidden folders (docs/design/plugins/folders.md). */
   board: Board;
   /** All of it, those folders too: for the plugins. */
   all: Base;

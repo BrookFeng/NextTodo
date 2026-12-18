@@ -1,4 +1,4 @@
-// The public theme variables (docs/design/plugins.md#主题变量和组件), `--nt-` and the name: which of
+// The public theme variables (docs/design/plugins/theme.md), `--nt-` and the name: which of
 // NextTodo's own each is, for plugins' frames to get and plugins' themes to give. What NextTodo's own are
 // called is its business; only the public names are promised.
 
@@ -41,7 +41,7 @@ export const OWN: Record<string, string> = {
 };
 
 /** NextTodo's own variables as values `values` of a plugin's theme make them, in light or `dark`
- * (docs/design/plugins.md#主题变量和组件): its fonts before `font`, the base theme's, its titles' too; and those it
+ * (docs/design/plugins/theme.md): its fonts before `font`, the base theme's, its titles' too; and those it
  * can't give, from those it gives, each background one whose text was checked readable on it. The base's own
  * ink, which the accent is mixed with on paper, stays: the accent was checked readable as it is on any base. Its
  * accent and background are theme.ts's. Over `glass`, the layers let what is behind them through as glass's own

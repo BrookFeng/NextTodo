@@ -840,7 +840,7 @@ class NextTodoPlugin : Plugin() {
             it.getString(0)
         }
 
-    /** Offers what a plugin shares (docs/design/plugins.md#这台设备), its `title`, `text` and the files written (`files`,
+    /** Offers what a plugin shares (docs/design/plugins/runtime.md#这台设备), its `title`, `text` and the files written (`files`,
      * each `{id, name, type}`), to the apps that take them, in the system's sheet: WebView has no Web Share. Answers as
      * the sheet goes, shared or not. */
     @PluginMethod
@@ -882,7 +882,7 @@ class NextTodoPlugin : Plugin() {
         JSObject()
     }
 
-    /** The text on the clipboard, for a plugin the user asked to read it (docs/design/plugins.md#这台设备): WebView
+    /** The text on the clipboard, for a plugin the user asked to read it (docs/design/plugins/runtime.md#这台设备): WebView
      * never lets a page read it. */
     @PluginMethod
     fun paste(call: PluginCall) {

@@ -1,5 +1,5 @@
 // A plugin's package as NextTodo keeps it: a zip whose files are stored as they are, the server having
-// checked and packed it again so (docs/design/plugins.md#安装和更新). Read without unpacking anything.
+// checked and packed it again so (docs/design/plugins/install.md). Read without unpacking anything.
 
 import { ApiError } from "../api/http";
 import type { FileId } from "../api/types/FileId";

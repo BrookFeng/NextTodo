@@ -1,4 +1,4 @@
-// What a plugin keeps on this device alone, `nt.device.storage` (docs/design/plugins.md#插件的数据): an entry of
+// What a plugin keeps on this device alone, `nt.device.storage` (docs/design/plugins/data.md): an entry of
 // localStorage a key, for windows writing different keys at once not to undo each other; under the generation of the
 // plugin's data it was written in, for a window still showing another not to touch it. Another's stays till sign-out.
 

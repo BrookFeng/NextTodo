@@ -59,7 +59,7 @@ export function usePluginPages(): PluginPageOf[] {
   return useRunning().flatMap((plugin) => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page })));
 }
 
-/** What plugins can do on this device, `nt.context.can` (docs/design/plugins.md#这台设备). */
+/** What plugins can do on this device, `nt.context.can` (docs/design/plugins/runtime.md#这台设备). */
 export const can = {
   notify: phoneApp || app === "desktop",
   // On computers, the reminder card has them, notifications their 打开 alone (docs/desktop.md#弹窗提醒), and Linux
@@ -85,7 +85,7 @@ export const can = {
  * is hidden, it being the title then; `open`, the address tapping it opens; `actions`, its buttons, each opening its
  * own, none where the content is hidden or the device shows none; `card`, false where the plugin has it a
  * notification only, not on the reminder card; `window`, the address the main window opens on as it comes, where the
- * plugin asks and the device can (docs/design/plugins.md#运行). */
+ * plugin asks and the device can (docs/design/plugins/runtime.md). */
 export interface DeviceNotice {
   key: string;
   at: number;
@@ -106,13 +106,13 @@ export function noticeTap(params: URLSearchParams): Tap | null {
 }
 
 /** Takes off the notification tap `t` is on, keeping the tap for its plugin's background where it has one; the plugin
- * on this device (docs/design/plugins.md#运行). */
+ * on this device (docs/design/plugins/runtime.md). */
 export function keepTap(board: Board, user: string, t: Tap) {
   const p = board.snapshot.plugins.find((p) => p.id === t.plugin);
   if (p && onDevice(board, p)) tap(user, t, p.package!.manifest.background !== undefined);
 }
 
-/** The plugins' notifications for the app to show (docs/design/plugins.md#运行): of plugins for this device, as
+/** The plugins' notifications for the app to show (docs/design/plugins/runtime.md): of plugins for this device, as
  * their data still is, while loading them isn't paused; `hidden`, saying only whose they are. */
 export function deviceNotices(board: Board, user: string, hidden: boolean): DeviceNotice[] {
   if (pausedHere()) return [];

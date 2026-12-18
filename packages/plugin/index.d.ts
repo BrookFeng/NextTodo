@@ -1,4 +1,4 @@
-// What NextTodo promises plugins (docs/design/plugins.md#接口和版本): the API of the global `nt` in their pages
+// What NextTodo promises plugins (docs/design/plugins/package.md#接口和版本): the API of the global `nt` in their pages
 // and the data it gives, the very types of the app (apps/web/src/plugins/api.ts), emitted into types/.
 
 import type { Nt } from "./types/plugins/api.js";

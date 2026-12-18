@@ -339,7 +339,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
         .await
 }
 
-/// Runs a plugin's action for an agent on a device of the user's (docs/design/plugins.md#agent-和插件).
+/// Runs a plugin's action for an agent on a device of the user's (docs/design/plugins/agent.md).
 async fn run_action(st: &AppState, auth: &Auth, a: RunArgs) -> Result<Output, ApiError> {
     let RunArgs { plugin: named, action: wanted, args } = a;
     let user = auth.user_id.clone();

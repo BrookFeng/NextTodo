@@ -73,7 +73,7 @@ data class Week(
     /** The tag written with each day: of the tags marked on the month, in the order the settings list them,
      * the first a task due then has (docs/design/tags.md#颜色和日历标记). */
     val marked: Map<LocalDate, String>,
-    /** A plugin's mark on each day it marks, written there unless a tag is (docs/design/plugins.md#运行). */
+    /** A plugin's mark on each day it marks, written there unless a tag is (docs/design/plugins/runtime.md). */
     val pluginMarks: Map<LocalDate, Badge>,
     /** The day the calendars' weeks start on, as the app's settings have it. */
     val weekStart: DayOfWeek,

@@ -38,7 +38,7 @@ const lastNone = <T extends number | string>(a: T | null, b: T | null) => (a ===
 const compareLead = (a: Lead, b: Lead) => lastNone(a[0], b[0]) || lastNone(a[1], b[1]) || a[2] - b[2];
 
 /** What the user and their agents see of `s`: without plugins' hidden folders and all in them
- * (docs/design/plugins.md#插件的文件夹). As `Snapshot::shown`. */
+ * (docs/design/plugins/folders.md). As `Snapshot::shown`. */
 export function shown<S extends Base>(s: S): S {
   const hidden = new Set(s.folders.filter((f) => f.plugin?.access === "hidden").map((f) => f.id));
   for (const id of hidden) for (const f of s.folders) if (f.parent_id === id) hidden.add(f.id);
@@ -308,13 +308,13 @@ export class Board {
   }
 
   /** The plugin whose view-only folder `f` is, or is in: the user can't change what is in it
-   * (docs/design/plugins.md#插件的文件夹). */
+   * (docs/design/plugins/folders.md). */
   viewed(f: FolderId | null): PluginId | undefined {
     return f ? this.viewedBy.get(f) : undefined;
   }
 
   /** As `Board::shows`: whether what is in folder `f` shows in `place`, anywhere but in a plugin's folder that
-   * leaves it out (docs/design/plugins.md#插件的文件夹). */
+   * leaves it out (docs/design/plugins/folders.md). */
   shows(f: FolderId | null, place: Show): boolean {
     const p = f ? this.places.get(f) : undefined;
     return !p || p.includes(place);
@@ -543,7 +543,7 @@ export class Board {
     return undefined;
   }
 
-  /** Those in the folder tree: not the plugins' folders kept out of it (docs/design/plugins.md#插件的文件夹). */
+  /** Those in the folder tree: not the plugins' folders kept out of it (docs/design/plugins/folders.md). */
   subfolders(f: FolderId | null): Folder[] {
     return (this.children.get(f) ?? []).filter((c) => this.shows(c.id, "tree"));
   }

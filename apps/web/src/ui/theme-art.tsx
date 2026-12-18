@@ -1,5 +1,5 @@
 // The pictures a plugin's theme puts where a list has nothing in it and above the pages' titles
-// (docs/design/plugins.md#主题变量和组件), as plugins/theme.ts read them: what they show is in the words beside
+// (docs/design/plugins/theme.md), as plugins/theme.ts read them: what they show is in the words beside
 // them, so they say nothing.
 
 import { type Ref, useSyncExternalStore } from "react";

@@ -63,7 +63,7 @@ pub struct LogEntry {
     plugin: Option<PluginId>,
     effects: Vec<Effect>,
     /// Where in `effects` what went on in plugins' hidden folders is, which only the plugins are told of
-    /// (docs/design/plugins.md#插件的文件夹).
+    /// (docs/design/plugins/folders.md).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<usize>>", optional)]
     hidden: Vec<usize>,

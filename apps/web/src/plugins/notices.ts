@@ -1,4 +1,4 @@
-// The plugins' notifications (docs/design/plugins.md#运行), kept on this device for each account: plugins/here.ts
+// The plugins' notifications (docs/design/plugins/runtime.md), kept on this device for each account: plugins/here.ts
 // hands them to the app with the reminders, which shows them when they are due.
 
 import type { FileId } from "../api/types/FileId";
@@ -24,7 +24,7 @@ export interface Notice {
 }
 
 /** Notification `id` of plugin `plugin`, scheduled as `made`, tapped on this device: on its button `action`, or
- * itself with none. Its background is told of it once loaded (docs/design/plugins.md#运行). */
+ * itself with none. Its background is told of it once loaded (docs/design/plugins/runtime.md). */
 export interface Tap {
   plugin: PluginId;
   id: string;

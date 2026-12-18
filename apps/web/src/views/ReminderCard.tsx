@@ -201,7 +201,7 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
 }
 
 /** Plugin notification `n`'s card: whose it is, and what; its buttons go to the plugin's background, a click on
- * it opens its page, as on the notification (docs/design/plugins.md#运行). As `Card` but for those. */
+ * it opens its page, as on the notification (docs/design/plugins/runtime.md). As `Card` but for those. */
 function NoticeCard({ n, more, next, closable }: { n: DeviceNotice; more: number; next: boolean; closable: boolean }) {
   const actions = n.actions ?? [];
   return (

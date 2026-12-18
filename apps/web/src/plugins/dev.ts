@@ -1,4 +1,4 @@
-// Developer mode (docs/design/plugins.md#开发), on the web and in the desktop app: the pages of a plugin installed
+// Developer mode (docs/design/plugins/develop.md#文档模板和工具), on the web and in the desktop app: the pages of a plugin installed
 // from a file taken from its dev server, `npm run dev`, loaded anew each time it is built.
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";

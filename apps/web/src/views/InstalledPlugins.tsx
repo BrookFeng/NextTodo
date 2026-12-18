@@ -86,7 +86,7 @@ export function InstalledGroup() {
 }
 
 /** Whether plugins can come from GitHub here: not in the browser's local mode, whose server can't download
- * them (docs/design/plugins.md#安装和更新). */
+ * them (docs/design/plugins/install.md). */
 const fromGitHub = () => !(webLocal && local.inLocalMode());
 
 const CATEGORIES: [Category, string, LucideIcon][] = [
@@ -890,7 +890,7 @@ function PackageNote({ checked }: { checked: CheckedPackage }) {
 }
 
 /** `checked` asking for a version of the API this NextTodo hasn't: not installed, NextTodo updated first
- * (docs/design/plugins.md#接口和版本). */
+ * (docs/design/plugins/package.md#接口和版本). */
 function TooOld({ checked, onClose }: { checked: CheckedPackage; onClose(): void }) {
   const updateNextTodo = useUpdateNextTodo();
   const footer = (

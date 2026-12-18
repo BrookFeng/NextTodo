@@ -1,4 +1,4 @@
-// The plugins' notifications kept on this device (docs/design/plugins.md#运行): one in place of the same plugin's
+// The plugins' notifications kept on this device (docs/design/plugins/runtime.md): one in place of the same plugin's
 // of the same id, at most `MOST` to come for each plugin, kept till 72 hours after their time.
 
 import { afterEach, expect, test, vi } from "vitest";

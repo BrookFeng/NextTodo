@@ -110,7 +110,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   );
 }
 
-/** The main window's: in developer mode, the theme picked as the dev server has it (docs/design/plugins.md#开发). */
+/** The main window's: in developer mode, the theme picked as the dev server has it (docs/design/plugins/develop.md#文档模板和工具). */
 function PreviewedPluginTheme() {
   return <KeptPluginTheme dev={useDev()} />;
 }

@@ -1,4 +1,4 @@
-// The components NextTodo puts in plugins' frames (docs/design/plugins.md#主题变量和组件): custom elements
+// The components NextTodo puts in plugins' frames (docs/design/plugins/theme.md): custom elements
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 

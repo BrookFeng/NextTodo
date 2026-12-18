@@ -1,4 +1,4 @@
-// Plugins' themes on this device (docs/design/plugins.md#主题变量和组件): those of plugins installed, turned on here and
+// Plugins' themes on this device (docs/design/plugins/theme.md): those of plugins installed, turned on here and
 // of an API this NextTodo has, while loading plugins isn't paused. The one picked on this device is kept for
 // every page to load in, but those that find loading plugins paused (theme.ts). In developer mode, the plugin a
 // dev server serves has its themes as the server read them from there, shown on this page alone.

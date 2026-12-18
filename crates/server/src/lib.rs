@@ -134,7 +134,7 @@ pub struct AppState {
     #[cfg(not(target_family = "wasm"))]
     pub upgrade: Option<Arc<upgrade::Upgrade>>,
     pub files: Arc<Files>,
-    /// Where plugins are installed from; none in the browser, which can't download them (docs/design/plugins.md#安装和更新).
+    /// Where plugins are installed from; none in the browser, which can't download them (docs/design/plugins/install.md).
     #[cfg(not(target_family = "wasm"))]
     pub github: Arc<github::GitHub>,
     /// What the community list shows of each plugin on it.
@@ -155,7 +155,7 @@ pub struct AppState {
     pub pairing: Arc<pairing::Pairing>,
     /// The codes agents get their tokens with (docs/design/agent-setup.md#接入码).
     pub agent_codes: Arc<agent_setup::AgentCodes>,
-    /// The devices running plugins' actions for agents, and the runs they were handed (docs/design/plugins.md#agent-和插件).
+    /// The devices running plugins' actions for agents, and the runs they were handed (docs/design/plugins/agent.md).
     pub runners: Arc<runs::Runners>,
     /// Where email reminders come from, should the server send them (docs/design/push.md).
     #[cfg(feature = "mail")]

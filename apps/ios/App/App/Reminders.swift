@@ -28,7 +28,7 @@ enum Reminders {
     private static let SNOOZED = "reminders.snoozed"
     /// The daily digests last handed over, less the tasks done here since, as JSON.
     private static let DIGESTS = "reminders.digests"
-    /// The plugins' notifications last handed over, as JSON (docs/design/plugins.md#运行).
+    /// The plugins' notifications last handed over, as JSON (docs/design/plugins/runtime.md).
     private static let NOTICES = "reminders.notices"
     /// The latest `made` on the device as the list was last handed over: one later and due already was scheduled
     /// for now since. Kept on signing out, lest those handed back on signing in again come again.

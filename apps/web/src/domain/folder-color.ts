@@ -31,7 +31,7 @@ export const FOLDER_COLORS: [ColorPreset, string, Hex][] = [
 
 const PRESET_HEX = new Map<string, Hex>(FOLDER_COLORS.map(([key, , hex]) => [key, hex]));
 
-/** The presets' colours a plugin's theme gives, in place of NextTodo's own (docs/design/plugins.md#主题变量和组件). */
+/** The presets' colours a plugin's theme gives, in place of NextTodo's own (docs/design/plugins/theme.md). */
 export type FolderPalette = ReadonlyMap<string, Hex>;
 /** NextTodo's own presets alone. */
 export const OWN_PALETTE: FolderPalette = new Map();
