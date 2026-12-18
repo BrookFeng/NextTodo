@@ -20,7 +20,7 @@ import { BETWEEN, tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
-import { InstalledSettings, PageSettings } from "./PluginPages";
+import { InstalledSettings, PageSettings, PanelSettings } from "./PluginPages";
 import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { onHere } from "../plugins/on-device";
 import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, said } from "./plugin-switches";
@@ -116,6 +116,7 @@ export function PluginsPage() {
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
       </div>
       <PageSettings />
+      <PanelSettings />
       {!phoneApp && <DevGroup />}
     </>
   );

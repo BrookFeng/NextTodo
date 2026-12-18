@@ -17,9 +17,9 @@ import { Fold, FoldTitle } from "../ui/fold";
 import { keep, useKept } from "../kept";
 import { useView } from "../session";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
-import { moved, useRowDrag } from "./drag";
+import { moved, rearranged, useRowDrag } from "./drag";
 import { pluginPageUrl } from "./nav";
-import { PanelSwitches, panelsHere } from "./PluginPanels";
+import { type PanelOf, PanelSwitches, panelsAt, panelsHere, placeName, useKeptPanels } from "./PluginPanels";
 import { installedName, said } from "./plugin-switches";
 
 /** The plugin page `location` asks for: none where it asks for none; `null` where that page isn't here. */
@@ -74,13 +74,7 @@ export function useShownPages(): PluginPageOf[] {
 export function useArrange(): (now: string[]) => void {
   const [{ order }, change] = useKeptPages();
   const here = useOrdered().map(keyOf);
-  return (now) => {
-    // Those here never put in order yet too, in the places they are shown in, as those hidden from the grid.
-    const all = [...order, ...here.filter((k) => !order.includes(k))];
-    const moving = new Set(now);
-    let next = 0;
-    change({ order: all.map((k) => (moving.has(k) ? now[next++] : k)) });
-  };
+  return (now) => change({ order: rearranged(order, here, now) });
 }
 
 /** The phone's tab bar item for the plugins' pages: `page`, the one opened last here, else the one shown, else none
@@ -183,6 +177,61 @@ export function PageSettings() {
         <p className="group-note">{tr("长按拖动可调整顺序。仅对这台设备生效")}</p>
       </Fold>
     </>
+  );
+}
+
+/** “面板” in the plugins' settings: whether each panel shows and in what order, for each place they go in. */
+export function PanelSettings() {
+  const { board } = useView();
+  const running = useRunning();
+  const [{ order }] = useKeptPanels();
+  const places = (["next", "detail", "tray"] as const).map((at) => ({ at, panels: panelsAt(running, at, order) })).filter((p) => p.panels.length);
+  const open = !useClosedGroups(board.me).has("plugins-panels");
+  if (!places.length) return null;
+  const count = places.reduce((n, p) => n + p.panels.length, 0);
+  return (
+    <>
+      <FoldTitle label={tr("面板", { context: "group" })} open={open} count={tr("{{count}} 个", { count, context: "panels" })} onToggle={() => setGroupClosed(board.me, "plugins-panels", open)} />
+      <Fold open={open}>
+        {places.map(({ at, panels }) => (
+          <Fragment key={at}>
+            <h3 className="group-title">{placeName(at)}</h3>
+            <PanelRows panels={panels} />
+          </Fragment>
+        ))}
+        <p className="group-note">{tr("长按拖动可调整顺序。仅对这台设备生效")}</p>
+      </Fold>
+    </>
+  );
+}
+
+/** The panels of one place, to turn on and off and to drag into another order. */
+function PanelRows({ panels }: { panels: PanelOf[] }) {
+  const [{ order, hidden }, keep] = useKeptPanels();
+  const list = useRef<HTMLDivElement>(null);
+  useRowDrag(list, ".row", {
+    places: (from) => panels.map((_, at) => ({ at, rows: () => moved(panels.length, from, at) })),
+    drop: (from, to) => keep({ order: rearranged(order, panels.map((p) => p.key), moved(panels.length, from, to).map((i) => panels[i].key)) }),
+    canInto: () => false,
+    into() {},
+  });
+  return (
+    <div className="group settings reorderable" ref={list}>
+      {panels.map(({ plugin, panel, key }) => {
+        const k = plugin.package!;
+        const several = panels.filter((p) => p.plugin.id === plugin.id).length > 1;
+        return (
+          <Switch
+            key={key}
+            icon={<PluginIcon k={k} path={k.manifest.icon} />}
+            label={installedName(k.manifest)}
+            sub={several ? panel.id : undefined}
+            on={!hidden.includes(key)}
+            onChange={(on) => keep({ hidden: on ? hidden.filter((h) => h !== key) : [...hidden, key] })}
+          />
+        );
+      })}
+    </div>
   );
 }
 

@@ -210,6 +210,16 @@ export function moved(count: number, from: number, to: number): number[] {
   return rows;
 }
 
+/** The order kept, `order`, with those `now` shows put in its order, in the places they had: those not shown
+ * keep theirs, as those hidden or of a plugin off meanwhile. `shown` is all those shown in the order they were,
+ * those never put in it yet too, which take places after the others. */
+export function rearranged(order: string[], shown: string[], now: string[]): string[] {
+  const all = [...order, ...shown.filter((k) => !order.includes(k))];
+  const moving = new Set(now);
+  let next = 0;
+  return all.map((k) => (moving.has(k) ? now[next++] : k));
+}
+
 /** Drags the children of `list` that match `rows`. A drag stops without a drop when rows come, go, move
  * or change height meanwhile, as when a description comes in from another device. */
 export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Drag) {
