@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Random tests, as docs/random-tests.md has them: rounds of new random cases, each from a seed of its
-# own, until the minutes given (10 by default) are up or a round fails.
+# Random tests, as docs/random-tests.md has them: rounds of new random cases and sync runs, each from a seed
+# of its own, until the minutes given (10 by default) are up or a round fails.
 #   ./random.sh [minutes]      new seeds
 #   ./random.sh --seed <seed>  that round again
 #   ./random.sh compare <dir>  what the Rust and web tests wrote into <dir>, as check.sh compares them
@@ -67,7 +67,8 @@ failure() {
 }
 
 # A round: Rust makes the cases and checks its results against the rules, the web app works them out
-# too, and the two are compared. Its directory, of its own, is kept when it fails.
+# too, and the two are compared; then devices sync with the server built. Its directory, of its own, is kept
+# when it fails.
 round() {
   local seed=$1 dir
   if [[ ! $seed =~ ^[0-9]+$ ]]; then
@@ -77,7 +78,12 @@ round() {
   mkdir -p target/random
   dir=$(mktemp -d "$PWD/target/random/$seed.XXXXXX")
   export RANDOM_SEED=$seed RANDOM_INPUT_DIR=$dir RANDOM_OUTPUT_DIR=$dir RANDOM_COUNT=2000
-  if ! { cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random; } > "$dir/rust.log" 2>&1; then
+  # The server, for the sync's tests, taken as soon as it is built: target/ is shared with other sessions, which
+  # may build another into it while the tests run, cargo locking it only while building.
+  if ! {
+    cargo test -q --locked -p nexttodo-server --test it --no-run && cp target/debug/nexttodo-server "$dir/" &&
+      cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random
+  } > "$dir/rust.log" 2>&1; then
     failure "$dir/rust.log"
     echo "种子 $seed：Rust 的测试没通过，用例和日志在 $dir" >&2
     return 1
@@ -89,6 +95,11 @@ round() {
   fi
   if ! compare "$dir" >&2; then
     echo "种子 $seed：用例在 $dir" >&2
+    return 1
+  fi
+  if ! (cd apps/web && SYNC_SERVER=$dir/nexttodo-server SYNC_RUNS=100 pnpm exec vitest run src/sync/random.test.ts) > "$dir/sync.log" 2>&1; then
+    failure "$dir/sync.log"
+    echo "种子 $seed：同步的测试没通过，日志在 $dir" >&2
     return 1
   fi
   rm -rf "$dir"

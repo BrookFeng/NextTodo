@@ -3,7 +3,8 @@
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
 # pages, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
-# Then what the Rust and web tests worked out of the same random cases is compared (docs/random-tests.md).
+# Then what the Rust and web tests worked out of the same random cases is compared, and the sync's random tests run
+# against the server the Rust check built (docs/random-tests.md).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -51,6 +52,10 @@ rust() {
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
   # So do the random cases, which the web app's tests read too.
+  # The server, for the sync's random tests below, taken as soon as it is built: target/ is shared with other
+  # sessions, which may build another into it while the tests run, cargo locking it only while building.
+  TS_RS_EXPORT_DIR=$tmp/types RANDOM_INPUT_DIR=$tmp/random-input RANDOM_OUTPUT_DIR=$tmp/random cargo test --locked --all-features --no-run
+  cp target/debug/nexttodo-server "$tmp/nexttodo-server"
   TS_RS_EXPORT_DIR=$tmp/types RANDOM_INPUT_DIR=$tmp/random-input RANDOM_OUTPUT_DIR=$tmp/random cargo test --locked --all-features
   if ! diff -r "$tmp/types" apps/web/src/api/types; then
     echo "apps/web/src/api/types 和 Rust 的类型不一致，删掉它后在 apps/web 运行 pnpm gen，再提交" >&2
@@ -171,6 +176,11 @@ for i in "${!checks[@]}"; do
 done
 if (( !failed )) && ! ./random.sh compare "$tmp/random" >&2; then
   echo "用例在 fixtures/random" >&2
+  failed=1
+fi
+if (( !failed )) && ! (cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts) > "$tmp/sync.log" 2>&1; then
+  echo "==== 同步的随机测试没通过 ====" >&2
+  cat "$tmp/sync.log" >&2
   failed=1
 fi
 if (( !failed )) && [[ -n $commit ]]; then
