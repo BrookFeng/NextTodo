@@ -21,23 +21,26 @@ export function Fold({ open, instant = false, children }: { open: boolean; insta
   );
 }
 
-/** A group's title that folds it away and back, as “接下来”'s groups: when folded, `folded` after it, what
- * it holds; a `menu` before the arrow. An `h2`, or `as` a heading a level down. */
+/** A group's title that folds it away and back, as “接下来”'s groups: after it `count`, how many it holds,
+ * folded or not, or `folded`, what it holds, only when folded (what is ticked in a filter's group, seen
+ * when open); a `menu` before the arrow. An `h2`, or `as` a heading a level down. */
 export function FoldTitle({
   as: Heading = "h2",
   label,
   open,
+  count,
   folded,
   className = "",
   menu,
   onToggle,
   ...rest
-}: { as?: "h2" | "h3"; label: string; open: boolean; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
+}: { as?: "h2" | "h3"; label: string; open: boolean; count?: string; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
+  const after = count ?? (open ? undefined : folded);
   return (
     <Heading className={`group-title ${className}`} {...rest}>
       <button className="fold-title" aria-expanded={open} onClick={onToggle}>
         {label}
-        {!open && folded && <span className="fold-count">{folded}</span>}
+        {after && <span className="fold-count">{after}</span>}
         <span className="chev">
           <Icon of={ChevronDown} size={16} />
         </span>

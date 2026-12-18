@@ -177,7 +177,7 @@ export function PageSettings() {
   if (!pages.length) return null;
   return (
     <>
-      <FoldTitle label={tr("页面", { context: "group" })} open={open} folded={tr("{{count}} 个", { count: pages.length, context: "pages" })} onToggle={() => setGroupClosed(board.me, "plugins-pages", open)} />
+      <FoldTitle label={tr("页面", { context: "group" })} open={open} count={tr("{{count}} 个", { count: pages.length, context: "pages" })} onToggle={() => setGroupClosed(board.me, "plugins-pages", open)} />
       <Fold open={open}>
         <PageRows pages={pages} />
         <p className="group-note">{tr("长按拖动可调整顺序。仅对这台设备生效")}</p>

@@ -485,7 +485,7 @@ function Overdue({ count, as, children }: { count: number; as?: "h3"; children: 
   const open = !useClosedGroups(board.me).has("calendar-overdue");
   return (
     <>
-      <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} folded={tr("{{count}} 项", { count })} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
+      <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count })} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
       <Fold open={open}>
         <div className="group tasks">{children}</div>
       </Fold>

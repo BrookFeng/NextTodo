@@ -151,7 +151,7 @@ export function NextBody({ now }: { now: Date }) {
             {choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => setGroupClosed(board.me, g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} folded={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
               <IntoGroup tasks={tasks}>

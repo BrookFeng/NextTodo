@@ -101,7 +101,7 @@ export function PluginsPage() {
       <FoldTitle
         label={tr("内置")}
         open={shown}
-        folded={tr("{{count}} 个", { count: builtIns.length, context: "plugins" })}
+        count={tr("{{count}} 个", { count: builtIns.length, context: "plugins" })}
         onToggle={() => setGroupClosed(board.me, "plugins-built-in", shown)}
       />
       <Fold open={shown}>

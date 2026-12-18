@@ -160,7 +160,7 @@ export function TagSettings() {
               <FoldTitle
                 label={group ?? tr("未分组")}
                 open={shown}
-                folded={tr("{{count}} 个", { count: list.length })}
+                count={tr("{{count}} 个", { count: list.length })}
                 menu={menu}
                 onToggle={() => setGroupClosed(board.me, key, shown)}
                 data-into={key}

@@ -190,7 +190,7 @@ export function LogPage() {
         return (
           list.length > 0 && (
             <section key={group}>
-              <FoldTitle label={label} open={open} folded={tr("{{count}} 条", { count: list.length })} onToggle={() => setGroupClosed(board.me, group, open)} />
+              <FoldTitle label={label} open={open} count={tr("{{count}} 条", { count: list.length })} onToggle={() => setGroupClosed(board.me, group, open)} />
               <Fold open={open}>
                 <div className="group log-list">
                   {bursts(list).map((run) =>
