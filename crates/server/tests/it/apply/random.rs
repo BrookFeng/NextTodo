@@ -87,9 +87,9 @@ async fn random_changes() {
     assert!(broken.is_empty(), "{} broken:\n{}", broken.len(), broken.iter().take(20).cloned().collect::<Vec<_>>().join("\n"));
 
     // What the batch has to have, so that a generator gone wrong doesn't test less unseen: each kind of
-    // operation in a batch that went in, a repeating task done, and refusals.
+    // operation in a batch that went in, a repeating task done, a span, and refusals.
     let mut went = HashSet::new();
-    let (mut recorded, mut refused) = (false, false);
+    let (mut recorded, mut spanned, mut refused) = (false, false, false);
     for (case, result) in cases.iter().zip(&results) {
         for (batch, got) in case["batches"].as_array().unwrap().iter().zip(result["batches"].as_array().unwrap()) {
             match got.get("seen") {
@@ -97,6 +97,7 @@ async fn random_changes() {
                     went.extend(batch["ops"].as_array().unwrap().iter().map(|op| op["op"].as_str().unwrap().to_owned()));
                     // The cases start with none.
                     recorded |= seen["records"] != json!([]);
+                    spanned |= seen["dues"].as_object().unwrap().values().any(|d| !d["from"].is_null());
                 }
                 None => refused = true,
             }
@@ -106,6 +107,7 @@ async fn random_changes() {
         assert!(went.contains(op), "no random batch with a {op} went in");
     }
     assert!(recorded, "no random batch did a repeating task");
+    assert!(spanned, "no random batch gave a task a span");
     assert!(refused, "no random batch was refused");
 }
 
@@ -328,9 +330,26 @@ fn day(off: i64) -> String {
 }
 
 fn due(rng: &mut ChaCha8Rng) -> Value {
-    let mut d = json!({ "date": day(rng.random_range(-5..=10)) });
+    let off = rng.random_range(-5..=10);
+    let mut d = json!({ "date": day(off) });
+    let hour = rng.random_bool(0.3).then(|| rng.random_range(0..24u32));
+    if let Some(h) = hour {
+        d["time"] = format!("{h:02}:00").into();
+    }
+    // The start of its span (docs/design/dates.md#时段): earlier, at a time just when it has one.
     if rng.random_bool(0.3) {
-        d["time"] = format!("{:02}:00", rng.random_range(0..24u32)).into();
+        d["from"] = match hour {
+            Some(h) => {
+                let start = rng.random_range(0..24u32);
+                let back = rng.random_range(if start < h { 0..=2 } else { 1..=2 });
+                json!({ "date": day(off - back), "time": format!("{start:02}:00") })
+            }
+            None => json!({ "date": day(off - rng.random_range(1..=3)) }),
+        };
+        if rng.random_bool(0.3) {
+            d["from"]["reminders"] =
+                if hour.is_some() { json!([{ "before": 0 }]) } else { json!([{ "days": rng.random_range(0..=1), "time": "08:00" }]) };
+        }
     }
     if rng.random_bool(0.3) {
         let unit = *["day", "week", "month"].choose(rng).unwrap();

@@ -101,6 +101,11 @@ fn random_boards() {
     some("a reminder", &|r| !r["reminders"].as_array().unwrap().is_empty());
     some("an end on the calendar", &|r| !r["agenda"]["done"].as_object().unwrap().is_empty());
     some("three steps", &|r| r["steps"].as_object().unwrap().values().any(|s| s[1].as_u64().is_some_and(|n| n >= 3)));
+    let by_start = cases.iter().zip(&results).any(|(c, r)| {
+        let spans = |name: &Value| c["tasks"].as_array().unwrap().iter().any(|t| t["id"] == *name && !t["due"]["from"].is_null());
+        r["due_by"].as_object().unwrap().values().any(spans)
+    });
+    assert!(by_start, "no random case has a deadline to make by the start of a span");
 }
 
 fn lines(values: &[Value]) -> String {
@@ -168,6 +173,25 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
                 if rng.random_bool(0.5) {
                     t["completions"] = json!({ "count": rng.random_range(1..=4u32), "last": day(today - rng.random_range(0..=7)) });
                 }
+            }
+            // The start of its span (docs/design/dates.md#时段): earlier, at a time just when it has one.
+            if rng.random_bool(0.3) {
+                let mut from = match &time {
+                    Some(at) => {
+                        let start = hm(rng);
+                        let back = if start < *at { rng.random_range(0..=2) } else { rng.random_range(1..=2) };
+                        json!({ "date": day(off - back), "time": start })
+                    }
+                    None => json!({ "date": day(off - rng.random_range(1..=3)) }),
+                };
+                if rng.random_bool(0.3) {
+                    from["reminders"] = if time.is_some() {
+                        json!([{ "before": 0 }])
+                    } else {
+                        json!([{ "days": rng.random_range(0..=1), "time": hm(rng) }])
+                    };
+                }
+                d["from"] = from;
             }
             t["due"] = d;
             due = Some((off, time));
@@ -287,6 +311,15 @@ fn deadline(t: &Task) -> Option<(String, String)> {
     t.due.as_ref().map(|d| (d.date.as_str().to_owned(), d.at.as_ref().map_or("24:00".to_owned(), |at| at.time.as_str().to_owned())))
 }
 
+/// When what comes before `t` is to be done by: the start of its span, a date alone at the start of that
+/// day, or else when it is due (docs/design/dates.md#后续的截止).
+fn to_make(t: &Task) -> Option<(String, String)> {
+    match t.due.as_ref().and_then(|d| d.from.as_ref()) {
+        Some(f) => Some((f.date.as_str().to_owned(), f.at.as_ref().map_or("00:00".to_owned(), |at| at.time.as_str().to_owned()))),
+        None => deadline(t),
+    }
+}
+
 /// The rules docs/random-tests.md lists, each as the design says it rather than as the board works it out.
 fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(String, Option<FolderId>)], broken: &mut Vec<String>) {
     let now = board.now();
@@ -385,13 +418,15 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         broken.push(format!("{c}: next lists other tasks than the ready ones"));
     }
     let due_by = board.due_by();
-    let leads: Vec<_> = next.iter().map(|t| deadline(due_by.get(&t.id).map_or(t, |(s, _)| s))).map(|d| (d.is_none(), d)).collect();
+    let leads: Vec<_> =
+        next.iter().map(|t| due_by.get(&t.id).map_or_else(|| deadline(t), |(s, _)| to_make(s))).map(|d| (d.is_none(), d)).collect();
     if leads.windows(2).any(|w| w[0] > w[1]) {
         broken.push(format!("{c}: next lists tasks out of their deadlines' order"));
     }
 
     // docs/design/dates.md#后续的截止: along those holding up the open tasks after them, the soonest
-    // deadline of those not ended nor paused, when before its own; at once, the first by ID.
+    // deadline of those not ended nor paused, or the start of its span, when before its own; at once, the
+    // first by ID.
     for t in board.tasks() {
         let mut want = None;
         if board.holds_up(t) {
@@ -404,7 +439,7 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
                     if at.done_at.is_some() || at.paused || !seen.insert(*a) {
                         continue;
                     }
-                    if let Some(d) = deadline(at)
+                    if let Some(d) = to_make(at)
                         && soonest.as_ref().is_none_or(|s| (&d, *a) < (&s.0, s.1))
                     {
                         soonest = Some((d, *a));
