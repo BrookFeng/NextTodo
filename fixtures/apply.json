@@ -105,6 +105,57 @@
     "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
+    "name": "只读成员去掉没有的依赖，也是只能查看",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
+    "ops": [{ "op": "dep.remove", "before": "量尺寸", "after": "买瓷砖" }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
+    "name": "去掉依赖时前置事项不存在，说事项不存在",
+    "tasks": [["买瓷砖", null]],
+    "ops": [{ "op": "dep.remove", "before": "量尺寸", "after": "买瓷砖" }],
+    "error": { "code": "not_found", "message": "事项不存在" }
+  },
+  {
+    "name": "前置在插件 view 的文件夹里，事项照样能移进共享的文件夹，依赖去掉",
+    "folders": [["周报", null, "view"], ["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["买瓷砖", null]],
+    "prior": [
+      {
+        "id": "made",
+        "by_plugin": true,
+        "ops": [
+          { "op": "task.create", "id": "汇总", "title": "汇总", "folder_id": "周报" },
+          { "op": "dep.add", "before": "汇总", "after": "买瓷砖" }
+        ]
+      }
+    ],
+    "ops": [{ "op": "task.update", "id": "买瓷砖", "folder_id": "装修" }],
+    "expect": { "deps": [], "tasks": { "汇总": "周报", "买瓷砖": "装修" } }
+  },
+  {
+    "name": "前置在插件 view 的文件夹里，文件夹照样能移进共享的文件夹，依赖去掉",
+    "folders": [["周报", null, "view"], ["装修", null], ["厨房", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["买瓷砖", "厨房"]],
+    "prior": [
+      {
+        "id": "made",
+        "by_plugin": true,
+        "ops": [
+          { "op": "task.create", "id": "汇总", "title": "汇总", "folder_id": "周报" },
+          { "op": "dep.add", "before": "汇总", "after": "买瓷砖" }
+        ]
+      }
+    ],
+    "ops": [{ "op": "folder.update", "id": "厨房", "parent_id": "装修" }],
+    "expect": { "deps": [], "folders": { "周报": null, "装修": null, "厨房": "装修" } }
+  },
+  {
     "name": "只读成员不能给共享的文件夹里的附件改名",
     "me": "bob",
     "folders": [["装修", null]],
@@ -113,6 +164,32 @@
     "attachments": [["图", "量尺寸"]],
     "ops": [{ "op": "attachment.update", "id": "图", "name": "户型图" }],
     "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
+    "name": "只读成员给附件取原来的名字，也是只能查看",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.update", "id": "图", "name": "图.txt" }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
+    "name": "只读成员把附件改属一条没有的整理请求，也是只能查看",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.update", "id": "图", "job_id": "没有的请求" }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
+    "name": "改一个没有的附件，先说附件不存在",
+    "tasks": [["量尺寸", null]],
+    "ops": [{ "op": "attachment.update", "id": "没有的附件", "task_id": "量尺寸", "job_id": "没有的请求" }],
+    "error": { "code": "not_found", "message": "附件不存在" }
   },
   {
     "name": "只读成员不能删除共享的文件夹里的附件",

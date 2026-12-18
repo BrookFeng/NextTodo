@@ -630,6 +630,7 @@ class Applier {
         this.createDependency({ before: op.before, after: op.after, created_at: now });
         return;
       case "dep.remove": {
+        this.task(op.before);
         const dep = this.d.deps.get(depKey(op.before, op.after));
         if (!dep) throw new Rejected("not_found", tr("该依赖不存在"));
         this.deleteDependency(dep);
@@ -655,10 +656,10 @@ class Applier {
         return;
       }
       case "attachment.update": {
+        const before = this.attachment(op.id);
         if (op.task_id !== undefined && op.job_id !== undefined) {
           throw new Rejected("invalid", tr("附件只能改属一个事项或一条 AI 整理请求：task_id 和 job_id 只能指定一个"));
         }
-        const before = this.attachment(op.id);
         const a = { ...before };
         if (op.name !== undefined) a.name = op.name;
         if (op.task_id !== undefined) [a.task_id, a.job_id] = [op.task_id, null];
@@ -1177,7 +1178,7 @@ class Applier {
   }
 
   private attachment(id: AttachmentId): Attachment {
-    const a = this.d.attachments.get(id);
+    const a = this.seenAttachment(id);
     if (!a) throw new Rejected("not_found", tr("附件不存在"));
     return a;
   }
@@ -1456,7 +1457,6 @@ class Applier {
   }
 
   private deleteDependency(dep: Dependency) {
-    this.task(dep.before);
     this.push({ kind: "dependency", before: dep, after: null });
   }
 
@@ -1568,7 +1568,7 @@ class Applier {
   /** As `Cx::visible_attachment`: attachment `id`, as `seenTask` has its task. */
   private seenAttachment(id: AttachmentId): Attachment | undefined {
     const a = this.d.attachments.get(id);
-    return a && (a.task_id === null || this.seenTask(a.task_id)) ? a : undefined;
+    return a && (a.task_id === null ? this.d.jobs.has(a.job_id!) : this.seenTask(a.task_id)) ? a : undefined;
   }
 
   private undo(id: MutationId) {
@@ -2004,9 +2004,9 @@ const listed = <T>(l: T[]) => (l.length ? l : undefined);
 function checkTask(t: Task) {
   if (t.done_at !== null && t.due?.repeat) throw new Rejected("invalid", (t.dropped ? tr("“{{title}}”已放弃，无法设置重复，请先重新打开", { title: t.title }) : tr("“{{title}}”已完成，无法设置重复，请先重新打开", { title: t.title })));
   checkRepeat(t.title, t.due);
+  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }), "tags");
   const reminders = ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
   if (reminders > MAX_REMINDERS) throw new Rejected("invalid", tr("“{{title}}”的提醒最多 {{MAX_REMINDERS}} 个", { title: t.title, MAX_REMINDERS }));
-  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }), "tags");
   if (!t.start) {
     if (t.start_time) throw new Rejected("invalid", tr("设置开始时刻须先有开始日期"));
     if (t.start_reminders) throw new Rejected("invalid", tr("按开始时间算的提醒需要开始时间"));
