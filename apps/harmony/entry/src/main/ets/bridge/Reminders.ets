@@ -1,6 +1,6 @@
 import { calendarManager } from '@kit.CalendarKit';
 import { Occurrence } from '../widgets/Kept';
-import { allowed, ask, deleteCalendar, deleteEvents, makeCalendar, ownCalendar, writeEvents } from './Calendars';
+import { allowed, ask, deleteCalendar, deleteCalendars, deleteEvents, identifiers, makeCalendar, ownCalendars, writeEvents } from './Calendars';
 import { words } from './Words';
 
 /** A reminder as `deviceReminders` in `apps/web/src/mobile.ts` gives it, `at` in ms. The rest of it is
@@ -98,15 +98,30 @@ export async function setReminders(list: Reminder[], digests: Digests, notices: 
   if (!allowed()) {
     return;
   }
-  const found = await ownCalendar(ACCOUNT);
-  if (found === undefined && wanted.size === 0) {
+  const own = await ownCalendars(ACCOUNT);
+  if (own.length === 0 && wanted.size === 0) {
     return;
   }
-  const calendar = found ?? await makeCalendar(ACCOUNT, say.getStringSync($r('app.string.reminders_calendar').id), GREEN, true);
-  // One past its time comes too late; one written before stays, rewritten should it change: its content
-  // hidden since, say.
+  const calendars = own.length > 0 ? own : [await makeCalendar(ACCOUNT, say.getStringSync($r('app.string.reminders_calendar').id), GREEN, true)];
   const now = Date.now();
-  await writeEvents(calendar, Array.from(wanted.values()), (w) => w.startTime > now);
+  const written: Set<string>[] = [];
+  for (const c of calendars) {
+    written.push(await identifiers(c));
+  }
+  // A reminder past its time is too late to write, but one written stays where it is, rewritten should it change
+  // (its content hidden since, say), and so does what the calendar's notification made of it (put off till
+  // later, say), in a copy too. The others go in the first; a copy left holding none goes.
+  const home = (w: calendarManager.Event): number =>
+    w.startTime > now ? 0 : Math.max(0, written.findIndex((ids) => w.identifier !== undefined && ids.has(w.identifier)));
+  const all = Array.from(wanted.values());
+  for (let i = 0; i < calendars.length; i++) {
+    const here = all.filter((w) => home(w) === i);
+    if (i > 0 && here.length === 0) {
+      await deleteCalendars([calendars[i]]);
+    } else {
+      await writeEvents(calendars[i], here, (w) => i === 0 && w.startTime > now);
+    }
+  }
 }
 
 /** How the identifiers of the reminders of `task` start, of its time `at` should it repeat: those of its
@@ -116,8 +131,11 @@ const of = (task: string, at?: Occurrence): string => at === undefined ? `${task
 /** Takes away the reminders of `task` done from a card (docs/android.md#原生发出的改动), of its time `at`
  * should it repeat: not those of its next time, which the app may have written meanwhile. */
 export async function forgetReminders(task: string, at?: Occurrence): Promise<void> {
-  const calendar = allowed() ? await ownCalendar(ACCOUNT) : undefined;
-  if (calendar !== undefined) {
+  if (!allowed()) {
+    return;
+  }
+  // In copies of the calendar too, which only an update with all the reminders takes away.
+  for (const calendar of await ownCalendars(ACCOUNT)) {
     await deleteEvents(calendar, (e) => e.identifier?.startsWith(of(task, at)) === true);
   }
 }

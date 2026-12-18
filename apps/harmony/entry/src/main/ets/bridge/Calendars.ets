@@ -24,9 +24,17 @@ export async function ask(): Promise<boolean> {
   return allowed();
 }
 
-/** The app's calendar `account`, the name Calendar Kit finds it by, if made. */
-export async function ownCalendar(account: string): Promise<calendarManager.Calendar | undefined> {
-  return (await calendarManager.getCalendarManager(Shell.context).getAllCalendars()).find((c) => c.getAccount().name === account);
+/** The app's calendars `account`, the name Calendar Kit finds them by: one once made, but for copies, such as
+ * one made by a process started in the background, which reads no calendars. */
+export async function ownCalendars(account: string): Promise<calendarManager.Calendar[]> {
+  return (await calendarManager.getCalendarManager(Shell.context).getAllCalendars()).filter((c) => c.getAccount().name === account);
+}
+
+/** Deletes `calendars`, their events with them. */
+export async function deleteCalendars(calendars: calendarManager.Calendar[]): Promise<void> {
+  for (const c of calendars) {
+    await calendarManager.getCalendarManager(Shell.context).deleteCalendar(c);
+  }
 }
 
 /** Makes the app's calendar `account`, shown as `name` in `color`; it reminds of its events if `reminding`. */
@@ -37,12 +45,21 @@ export async function makeCalendar(account: string, name: string, color: string,
   return calendar;
 }
 
-/** Deletes the app's calendar `account`, its events with it, if made. */
+/** Deletes the app's calendar `account`, and any copies of it, their events with them. */
 export async function deleteCalendar(account: string): Promise<void> {
-  const calendar = await ownCalendar(account);
-  if (calendar !== undefined) {
-    await calendarManager.getCalendarManager(Shell.context).deleteCalendar(calendar);
+  await deleteCalendars(await ownCalendars(account));
+}
+
+/** The identifiers of the events in `calendar`. */
+export async function identifiers(calendar: calendarManager.Calendar): Promise<Set<string>> {
+  const ids = new Set<string>();
+  for (const e of await calendar.getEvents(ALL, ['identifier'])) {
+    // One the user added by hand has none.
+    if (e.identifier !== undefined) {
+      ids.add(e.identifier);
+    }
   }
+  return ids;
 }
 
 /** Deletes the events of `calendar` that `gone` picks by their identifiers. */

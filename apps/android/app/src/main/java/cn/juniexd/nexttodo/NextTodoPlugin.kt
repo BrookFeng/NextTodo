@@ -87,6 +87,12 @@ class NextTodoPlugin : Plugin() {
      * unanswered. Each `@ActivityCallback` clears it. */
     @Volatile private var waiting = false
 
+    /** Calendar access as the calendars can be read: granted, the system's app ops may still turn it down
+     * (`DeviceCalendar.allowed`), and then the user is to allow it in the system's settings. */
+    override fun getPermissionStates(): MutableMap<String, PermissionState> = super.getPermissionStates().also {
+        if (it["calendar"] == PermissionState.GRANTED && !DeviceCalendar.allowed(context)) it["calendar"] = PermissionState.DENIED
+    }
+
     override fun startActivityForResult(call: PluginCall, intent: Intent, callbackName: String) {
         if (waiting) return call.reject(Language.speaking(context).getString(R.string.sheet_open), "busy")
         waiting = true

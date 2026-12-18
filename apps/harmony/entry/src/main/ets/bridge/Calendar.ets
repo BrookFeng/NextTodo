@@ -1,5 +1,5 @@
 import { calendarManager } from '@kit.CalendarKit';
-import { allowed, deleteCalendar, makeCalendar, ownCalendar, writeEvents } from './Calendars';
+import { allowed, deleteCalendar, deleteCalendars, makeCalendar, ownCalendars, writeEvents } from './Calendars';
 import { Args } from './Plugin';
 import { prefs } from './Preferences';
 import { GREEN } from './Reminders';
@@ -12,6 +12,9 @@ const ACCOUNT = 'NextTodo';
 const ON = 'systemCalendar';
 
 const on = (): boolean => prefs().getSync(ON, false) as boolean;
+
+/** Set as writing was turned off while the calendar was not allowed: it goes once it is. */
+const OWED = 'systemCalendarOwed';
 
 /** A task with a deadline, as `calendarEvents` in `apps/web/src/mobile.ts` gives it. */
 interface Deadline {
@@ -76,6 +79,8 @@ export const deviceCalendars = async (): Promise<Listed> => new Listed();
 export async function setCalendar(args: Args): Promise<undefined> {
   if (allowed()) {
     await deleteCalendar(ACCOUNT);
+  } else {
+    prefs().putSync(OWED, true);
   }
   prefs().putSync(ON, args['target'] !== undefined);
   await prefs().flush();
@@ -84,10 +89,21 @@ export async function setCalendar(args: Args): Promise<undefined> {
 
 /** Makes the calendar show `events`, while writing it is on and allowed: what differs from what is there. */
 export async function updateCalendar(args: Args): Promise<undefined> {
-  if (on() && allowed()) {
+  if (!allowed()) {
+    return undefined;
+  }
+  if (prefs().getSync(OWED, false) as boolean) {
+    await deleteCalendar(ACCOUNT);
+    prefs().deleteSync(OWED);
+    await prefs().flush();
+  }
+  if (on()) {
     const wanted = (JSON.parse(args['events'] as string) as Deadline[]).map(event);
-    const calendar = await ownCalendar(ACCOUNT) ?? await makeCalendar(ACCOUNT, ACCOUNT, GREEN, false);
+    const calendars = await ownCalendars(ACCOUNT);
+    const calendar = calendars.length > 0 ? calendars[0] : await makeCalendar(ACCOUNT, ACCOUNT, GREEN, false);
     await writeEvents(calendar, wanted, () => true);
+    // Copies go once the one kept holds all of them.
+    await deleteCalendars(calendars.slice(1));
   }
   return undefined;
 }
