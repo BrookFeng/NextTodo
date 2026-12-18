@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { ChevronRight, MousePointer2Off, RefreshCw } from "lucide-react";
+import { ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
@@ -22,7 +22,7 @@ import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/f
 import { useMedia } from "../ui/hooks";
 import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
-import { setDesktopLook, useDesktopLook, useThrough } from "../widget";
+import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
@@ -130,7 +130,7 @@ function DesktopWidget() {
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
       </div>
-      <p className="group-note">{tr("开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。")}</p>
+      <p className="group-note">{tr("锁定位置后，小组件无法拖动或改变大小。开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。")}</p>
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
         <Switch label={tr("快速添加栏")} sub={tr("关闭后点按顶部的 + 添加事项")} on={look.quickAdd} onChange={(quickAdd) => setDesktopLook({ ...look, quickAdd })} />
@@ -157,6 +157,8 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
   const [through, setThrough] = useThrough(label);
+  const [locked, setLocked] = useLockedInPlace(label);
+  const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
   const name = (
     <span>
       <PanelPageName path={path} />
@@ -171,16 +173,21 @@ function DesktopWidgetRow({ label }: { label: string }) {
             {name}
             <span className="folder-sub">
               {widgetFilterName(board, { ...filter, within })}
-              {through && ` · ${tr("点击穿透")}`}
+              {marks && ` · ${marks}`}
             </span>
           </button>
         ) : (
           <span className="folder-main">
             {name}
-            {through && <span className="folder-sub">{tr("点击穿透")}</span>}
+            {marks && <span className="folder-sub">{marks}</span>}
           </span>
         )}
         <span className="row-value">
+          <Tip label={tr("锁定位置")}>
+            <button type="button" className="icon-btn sm" aria-pressed={locked} onClick={() => setLocked(!locked)}>
+              <Icon of={Lock} size={18} />
+            </button>
+          </Tip>
           <Tip label={tr("点击穿透")}>
             <button type="button" className="icon-btn sm" aria-pressed={through} onClick={() => setThrough(!through)}>
               <Icon of={MousePointer2Off} size={18} />

@@ -31,7 +31,7 @@ import { applyTheme, folderPalette, nativeLook, onThemeChange } from "./theme";
 import { keepShown } from "./prefs";
 import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
-import { followThrough } from "./widget";
+import { followLockedInPlace, followThrough } from "./widget";
 import { measureTextScale } from "./text-scale";
 import { followZoom } from "./zoom";
 import { startSafety } from "./plugins/safety";
@@ -65,6 +65,7 @@ if (desktop.inPanel) {
     paintWidget();
     desktop.reportUse();
     followThrough(desktop.widgetLabel);
+    followLockedInPlace(desktop.widgetLabel);
     void desktop.followDock();
   }
   restorePage();

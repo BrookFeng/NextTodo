@@ -9,6 +9,7 @@ import { useMedia } from "../ui/hooks";
 import { Icon, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import type { MenuItem } from "../ui/menu";
+import { useDragRegion } from "../widget";
 import { tr } from "../i18n";
 
 /** The picture shown: `key` tells it from the others; `url` once it is had, `failed` when it can't be, as its
@@ -66,6 +67,7 @@ export function PictureViewer({
   const stage = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
   const { key, name, url, failed, unreadable } = shown;
+  const drag = useDragRegion();
   useLeave([page]);
   useBack("dialog", onClose);
   const go = (by: number) => {
@@ -207,7 +209,7 @@ export function PictureViewer({
           // leaves the viewer open.
           onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
         >
-          <div className="viewer-bar" data-tauri-drag-region="deep">
+          <div className="viewer-bar" data-tauri-drag-region={drag}>
             <Tip label={tr("关闭")}>
               <Dialog.Close className="icon-btn">
                 <Icon of={X} />

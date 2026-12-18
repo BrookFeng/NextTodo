@@ -33,7 +33,7 @@ import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
 import { tr } from "../i18n";
-import { useDesktopLook, useThroughHere } from "../widget";
+import { useDesktopLook, useDragRegion, useThroughHere } from "../widget";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
@@ -118,6 +118,7 @@ export function Panel() {
   const folds = inWidget && !look.quickAdd;
   // Not to be clicked, a widget the pointer goes through has no quick add bar.
   const through = useThroughHere();
+  const drag = useDragRegion();
   const [adding, setAdding] = useState(false);
   const [asked, setAsked] = useState(0);
   const [boxed, setBoxed] = useState(pick.writing);
@@ -170,7 +171,7 @@ export function Panel() {
     <>
       {/* One element as the page changes under a sheet, which covers it (ui/Sheet.tsx). */}
       <div className={`panel-body${batch.on ? " choosing" : ""}`}>
-        <header className="panel-head" data-tauri-drag-region={inWidget ? "deep" : undefined}>
+        <header className="panel-head" data-tauri-drag-region={inWidget ? drag : undefined}>
           {batch.on ? (
             <BatchHead />
           ) : (

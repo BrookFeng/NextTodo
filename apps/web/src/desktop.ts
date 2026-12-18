@@ -162,6 +162,7 @@ export function watch(
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
       localStorage.removeItem(widgetThroughKey(removed));
+      localStorage.removeItem(widgetLockedKey(removed));
       widgetRemoved(removed);
     }
   });
@@ -391,6 +392,8 @@ declare global {
 export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
 /** Kept while the pointer goes through the widget `label` (widget.ts). */
 export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${label}`;
+/** Kept while the widget `label` is locked in place (widget.ts). */
+export const widgetLockedKey = (label: string) => `nexttodo.widgetLocked.${label}`;
 
 type Widgets = { labels: string[]; full: boolean; dock: boolean };
 

@@ -4,7 +4,8 @@
 // (zoom.ts).
 
 import { useSyncExternalStore } from "react";
-import { inWidget, widgetLabel, widgetThroughKey } from "./desktop";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { inWidget, widgetLabel, widgetLockedKey, widgetThroughKey } from "./desktop";
 import type { WidgetDue, WidgetFolders, WidgetLook } from "./domain/widget-look";
 import { keep, onKept } from "./kept";
 import { invoke } from "./native";
@@ -55,6 +56,34 @@ export function useThrough(label: string): [boolean, (on: boolean) => void] {
 
 /** Whether the pointer goes through this window, a widget set so. */
 export const useThroughHere = () => useSyncExternalStore(onKept, () => widgetLabel !== null && localStorage.getItem(widgetThroughKey(widgetLabel)) !== null);
+
+/** Whether the widget `label` stays where it is and as large, set in the main window's settings and kept on this
+ * computer (docs/desktop.md#桌面小组件). */
+export function useLockedInPlace(label: string): [boolean, (on: boolean) => void] {
+  const key = widgetLockedKey(label);
+  const on = useSyncExternalStore(onKept, () => localStorage.getItem(key) !== null);
+  return [on, (to) => keep(key, to ? "on" : null)];
+}
+
+/** Where a drag moves this window, as Tauri's `data-tauri-drag-region` has it: nowhere in a widget locked in place. */
+export function useDragRegion(): "deep" | undefined {
+  const locked = useSyncExternalStore(onKept, () => widgetLabel !== null && localStorage.getItem(widgetLockedKey(widgetLabel)) !== null);
+  return locked ? undefined : "deep";
+}
+
+/** Has the app keep this widget's size, locked in place, as it loads and as the setting changes. */
+export function followLockedInPlace(label: string) {
+  const key = widgetLockedKey(label);
+  let was: boolean | undefined;
+  const tell = () => {
+    const now = localStorage.getItem(key) !== null;
+    if (now === was) return;
+    was = now;
+    void getCurrentWindow().setResizable(!now);
+  };
+  onKept((k) => (k === null || k === key) && tell());
+  tell();
+}
 
 /** Has the app let the pointer through this widget as it loads and as the setting changes. */
 export function followThrough(label: string) {

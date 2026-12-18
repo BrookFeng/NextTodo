@@ -34,6 +34,7 @@ import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { edits, underName, useEditDevice } from "./device-edit";
+import { useDragRegion } from "../widget";
 import { tr } from "../i18n";
 
 /** Takes the place of the app, in every window, while it is locked; `password`, whether the user has
@@ -44,8 +45,9 @@ export function LockScreen({ lock, password }: { lock: PrivacyLock | null; passw
   // Too many wrong PINs, here or in another tab.
   const at = step === "pin" && tries >= MAX_TRIES ? "recover" : step;
   const by = lockedBy();
+  const drag = useDragRegion();
   return (
-    <div className="login" data-tauri-drag-region="deep">
+    <div className="login" data-tauri-drag-region={drag}>
       <div className="login-card">
         <div className="login-brand">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
