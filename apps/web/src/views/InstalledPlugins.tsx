@@ -150,7 +150,6 @@ export function AddPluginPage() {
   );
 }
 
-/** Who made a listed plugin: the GitHub user whose repository it is, as the list checks. */
 /** A line of small print: its parts, those there are, ` · ` between them. */
 const dotted = (parts: ReactNode[]) => parts.filter((p) => p != null && p !== false).flatMap((p, i) => (i ? [" · ", p] : [p]));
 
@@ -169,12 +168,13 @@ const starsOf = (n: number) => <Count key="stars" of={Star} n={n} said={tr("{{co
 /** `12月10日`, `added` a `YYYY-MM-DD` day. */
 const addedOn = (added: string) => dateOf(new Date(`${added}T12:00`), new Date());
 
-/** Who made `p`, the devices it is only for, what the server counted of it, and a day: when it joined the list, sorted by
+/** Who made `p`: the GitHub user whose repository it is, as the list checks, the name as GitHub writes it once
+ * counted; the devices it is only for, what the server counted of it, and a day: when it joined the list, sorted by
  * that or not counted yet; else when it came out last. */
 function about(p: ListedPlugin, order: Order) {
   const only = p.screens.length === 1 && (p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑"));
   const day = order === "added" || !p.stats ? tr("{{date}}加入", { date: addedOn(p.added) }) : tr("{{date}}更新", { date: dateOf(new Date(p.stats.released), new Date()) });
-  return dotted([p.id.slice(0, p.id.indexOf("/")), only, p.stats && downloadsOf(p.stats.downloads), p.stats && starsOf(p.stats.stars), day]);
+  return dotted([(p.repository ?? p.id).split("/")[0], only, p.stats && downloadsOf(p.stats.downloads), p.stats && starsOf(p.stats.stars), day]);
 }
 
 /** What the community list is sorted by: the most first, the newest of the same first; those not counted yet
@@ -429,7 +429,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
         {github ? (
-          <Link href={`https://github.com/${id}`} label={tr("来源")} value={tr("GitHub · {{repo}}", { repo: id })} />
+          <Link href={`https://github.com/${id}`} label={tr("来源")} value={tr("GitHub · {{repo}}", { repo: repository?.name ?? id })} />
         ) : (
           <Info label={tr("来源")} value={tr("本地文件")} />
         )}

@@ -789,7 +789,10 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
         .route(
             "/repos/juniexd/pomodoro",
             get(|| async {
-                axum::Json(json!({ "stargazers_count": 12, "homepage": "javascript:alert(1)", "license": { "spdx_id": "MIT" } }))
+                axum::Json(json!({
+                    "full_name": "JunieXD/Pomodoro", "stargazers_count": 12, "homepage": "javascript:alert(1)",
+                    "license": { "spdx_id": "MIT" }
+                }))
             }),
         )
         .route(
@@ -945,9 +948,11 @@ async fn the_community_list_and_a_repository_are_read_from_github() {
     }
     assert_eq!(listed["stats"], json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
     assert_eq!(listed["icon"], json!("<svg/>"));
+    // Its name as GitHub writes it, while the ID is lowercase.
+    assert_eq!(listed["repository"], json!("JunieXD/Pomodoro"));
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     // Not a web address, the homepage is left out.
-    assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));
+    assert_eq!(r.body, json!({ "name": "JunieXD/Pomodoro", "stars": 12, "license": "MIT" }));
 }
 
 /// The daily check of plugins from GitHub, run now.

@@ -94,9 +94,20 @@ struct Listed {
 
 #[derive(Deserialize)]
 pub struct Repository {
+    /// `Oahgnoh/nexttodo-pixel-blocks`, its capitals as GitHub writes them: plugin IDs are lowercase.
+    pub full_name: String,
     pub stargazers_count: u32,
     pub homepage: Option<String>,
     pub license: Option<License>,
+}
+
+/// What counting a plugin on the list finds.
+pub struct Found {
+    pub counted: Counted,
+    /// Where its latest release's `plugin.zip` is downloaded, if it has one.
+    pub package: Option<String>,
+    /// Its repository's name as GitHub writes it.
+    pub name: String,
 }
 
 #[derive(Deserialize)]
@@ -192,10 +203,10 @@ impl GitHub {
     }
 
     /// What plugin `repo` counts now (docs/design/plugins.md#安装和更新): its stars, the downloads of `plugin.zip`
-    /// in its latest 100 releases, and when the latest of them that is not a pre-release came out; and where that one's
-    /// `plugin.zip` is downloaded, if it has one. None without such a release, or without the repository. Turned away
-    /// rather than leave fewer than `keep` calls this hour.
-    pub fn count(&self, repo: &PluginId, keep: u32) -> Result<Option<(Counted, Option<String>)>, ApiError> {
+    /// in its latest 100 releases, and when the latest of them that is not a pre-release came out; where that one's
+    /// `plugin.zip` is downloaded, if it has one; and the repository's name as GitHub writes it. None without such a
+    /// release, or without the repository. Turned away rather than leave fewer than `keep` calls this hour.
+    pub fn count(&self, repo: &PluginId, keep: u32) -> Result<Option<Found>, ApiError> {
         let releases: Vec<Listed> = match self.api(&format!("/repos/{}/releases?per_page=100", repo.as_str()), JSON) {
             Ok(body) => json(&body)?,
             Err(Refused::Failed(e)) if e.code() == "not_found" => return Ok(None),
@@ -208,7 +219,12 @@ impl GitHub {
             return Err(limited(wait).into());
         }
         let package = latest.assets.iter().find(|a| a.name == "plugin.zip").map(|a| a.browser_download_url.clone());
-        Ok(Some((Counted { stars: self.repository(repo)?.stargazers_count, downloads, released: latest.published_at }, package)))
+        let r = self.repository(repo)?;
+        Ok(Some(Found {
+            counted: Counted { stars: r.stargazers_count, downloads, released: latest.published_at },
+            package,
+            name: r.full_name,
+        }))
     }
 
     /// How long to wait for `calls` calls to be left this hour: none when they are.

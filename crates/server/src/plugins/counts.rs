@@ -50,6 +50,9 @@ struct Kept {
     /// The SVG of the icon in the package of the release `counted` came out with; none when it can't be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     icon: Option<String>,
+    /// The repository's name as GitHub writes it, its capitals kept; none till counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
 }
 
 impl Counts {
@@ -77,6 +80,11 @@ impl Counts {
     /// The SVG of plugin `id`'s icon, as last read.
     pub fn icon(&self, id: &PluginId) -> Option<String> {
         self.kept().get(id).and_then(|k| k.icon.clone())
+    }
+
+    /// Plugin `id`'s repository's name as GitHub writes it, as last counted.
+    pub fn name(&self, id: &PluginId) -> Option<String> {
+        self.kept().get(id).and_then(|k| k.name.clone())
     }
 
     fn kept(&self) -> MutexGuard<'_, BTreeMap<PluginId, Kept>> {
@@ -138,22 +146,23 @@ async fn count(st: &AppState) {
         .expect("counting a plugin panicked");
         match read {
             Ok(read) => {
-                let (counted, icon) = match read {
-                    Some((counted, package)) => {
-                        let icon = icon(st, &id, &counted, package).await;
-                        (Some(counted), icon)
+                let (counted, icon, name) = match read {
+                    Some(found) => {
+                        let icon = icon(st, &id, &found.counted, found.package).await;
+                        (Some(found.counted), icon, Some(found.name))
                     }
-                    None => (None, None),
+                    None => (None, None, None),
                 };
-                st.counts.kept().insert(id, Kept { at: st.clock.now(), counted, icon });
+                st.counts.kept().insert(id, Kept { at: st.clock.now(), counted, icon, name });
             }
             // Turned away for the hour: it waits above.
             Err(_) if st.github.spare(KEEP + EACH).is_some() => continue,
             Err(e) => {
                 tracing::warn!(plugin = id.as_str(), error = %e.describe(), "counting a plugin failed");
                 let mut kept = st.counts.kept();
-                let (counted, icon) = kept.get(&id).map_or((None, None), |k| (k.counted.clone(), k.icon.clone()));
-                kept.insert(id, Kept { at: st.clock.now(), counted, icon });
+                let (counted, icon, name) =
+                    kept.get(&id).map_or((None, None, None), |k| (k.counted.clone(), k.icon.clone(), k.name.clone()));
+                kept.insert(id, Kept { at: st.clock.now(), counted, icon, name });
                 drop(kept);
                 st.counts.save();
                 st.counts.wanted().counting = false;
@@ -212,7 +221,7 @@ mod tests {
     }
 
     fn kept(at: &[(&str, i64)]) -> BTreeMap<PluginId, Kept> {
-        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None, icon: None })).collect()
+        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None, icon: None, name: None })).collect()
     }
 
     #[test]
@@ -220,10 +229,10 @@ mod tests {
         let listed = ids(&["a/old", "b/new", "c/older", "d/fresh"]);
         let mut kept = kept(&[("a/old", NOW - 2 * A_DAY), ("c/older", NOW - 3 * A_DAY), ("d/fresh", NOW - A_DAY + 1)]);
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["b/new"])[0].clone()));
-        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None, icon: None });
+        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None, icon: None, name: None });
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["c/older"])[0].clone()));
         for id in ["a/old", "c/older"] {
-            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None, icon: None });
+            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None, icon: None, name: None });
         }
         assert_eq!(next(&listed, &kept, NOW), None);
     }

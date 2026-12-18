@@ -18,4 +18,9 @@ stats?: Counted,
 /**
  * The SVG of the icon in its latest release: none till this server has read it, or when it can't.
  */
-icon?: string, };
+icon?: string, 
+/**
+ * Its repository's name as GitHub writes it, `Oahgnoh/nexttodo-pixel-blocks`: none till this server has counted
+ * it. The ID is the same in lowercase.
+ */
+repository?: string, };

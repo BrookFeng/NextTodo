@@ -266,6 +266,11 @@ pub struct ListedPlugin {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     icon: Option<String>,
+    /// Its repository's name as GitHub writes it, `Oahgnoh/nexttodo-pixel-blocks`: none till this server has counted
+    /// it. The ID is the same in lowercase.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    repository: Option<String>,
 }
 
 /// What this server counted of a plugin on the list (docs/design/plugins.md#安装和更新).
@@ -306,7 +311,7 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
         .into_iter()
         .filter_map(|p| serde_json::from_value::<ListedPlugin>(p).ok())
         .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
-        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), icon: st.counts.icon(&p.id), ..p })
+        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), icon: st.counts.icon(&p.id), repository: st.counts.name(&p.id), ..p })
         .collect();
     counts::refresh(&st, plugins.iter().map(|p| p.id.clone()).collect());
     Ok(Json(CommunityList { plugins }))
@@ -358,6 +363,8 @@ pub struct Asking {
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub struct PluginRepository {
+    /// Its name as GitHub writes it, its capitals kept.
+    name: String,
     stars: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -375,6 +382,7 @@ pub async fn repository(State(st): State<AppState>, _: Auth, Query(asked): Query
     let github = st.github.clone();
     let r = crate::spawn_blocking(move || github.repository(&asked.plugin)).await.expect("reading a repository panicked")?;
     Ok(Json(PluginRepository {
+        name: r.full_name,
         stars: r.stargazers_count,
         homepage: r.homepage.filter(|h| web_link(h)),
         license: r.license.and_then(|l| l.spdx_id).filter(|l| l != "NOASSERTION"),

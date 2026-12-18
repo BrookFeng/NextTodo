@@ -65,7 +65,7 @@
 | GET | `/attachments/{id}` | 下载附件现在的文件，按附件的 ID，见[附件](#附件) |
 | POST | `/plugins/check` | 检查上传的插件包 `{file}`，或下载 GitHub 仓库最新的插件包 `{repo}` → `{plugin, manifest, file, size, release?}`，见[插件](#插件) |
 | GET | `/plugins/listed` | [社区列表](design/plugins.md#安装和更新) → `{plugins}`，见[插件](#插件) |
-| GET | `/plugins/repository?plugin=所有者/仓库名` | 插件的 GitHub 仓库 → `{stars, homepage?, license?}`，见[插件](#插件) |
+| GET | `/plugins/repository?plugin=所有者/仓库名` | 插件的 GitHub 仓库 → `{name, stars, homepage?, license?}`，见[插件](#插件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
 | GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
@@ -155,8 +155,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 服务端访问 GitHub 一律匿名，社区列表和仓库信息缓存多久见[安装和更新](design/plugins.md#安装和更新)；检查从 GitHub 安装时总是重新取最新的 Release 和停用名单。另外两个接口给“添加插件”页和详情页，网页端的本机模式没有：
 
-- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序；`stats` 是这个服务端自己统计的 `{stars, downloads, released}`（`released` 是最近 100 个 Release 里最新一个不是预发布的发布时间，毫秒），一天内数过的不再数，插件多时隔得更久，还没统计到的不给。
-- `GET /plugins/repository?plugin=所有者/仓库名`：仓库的星标数、主页和许可证 `{stars, homepage?, license?}`，GitHub 上没写的不给。
+- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added, stats?, icon?, repository?}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序；`stats` 是这个服务端自己统计的 `{stars, downloads, released}`（`released` 是最近 100 个 Release 里最新一个不是预发布的发布时间，毫秒），一天内数过的不再数，插件多时隔得更久，还没统计到的不给；`icon` 是最新的 Release 里图标的 SVG，`repository` 是仓库名在 GitHub 上的写法（`Oahgnoh/nexttodo-pixel-blocks`，`id` 是它的小写），同样统计到以后才有。
+- `GET /plugins/repository?plugin=所有者/仓库名`：仓库在 GitHub 上的写法、星标数、主页和许可证 `{name, stars, homepage?, license?}`，GitHub 上没写的不给。
 
 都要登录，只读令牌也行；GitHub 的错误同检查。
 
