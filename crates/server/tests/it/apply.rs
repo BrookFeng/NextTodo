@@ -11,6 +11,8 @@ use nexttodo_server::mutate::{self, Actor};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+mod random;
+
 #[derive(Deserialize)]
 struct Case {
     name: String,
@@ -38,6 +40,8 @@ struct Case {
     prior: Vec<Batch>,
     #[serde(default)]
     no_effects: bool,
+    /// None in the random cases (random.rs), whose batches are all compared.
+    #[serde(default)]
     ops: Vec<Value>,
     /// The day on the device the change is made on.
     today: Option<String>,
@@ -166,7 +170,11 @@ impl World {
 
     /// What the case looks at of `user`'s data, in names.
     async fn seen(&self, user: &str) -> Map<String, Value> {
-        let snap = self.t.snapshot(&self.secrets[user]).await;
+        self.seen_in(&self.t.snapshot(&self.secrets[user]).await)
+    }
+
+    /// The same of snapshot `snap`.
+    fn seen_in(&self, snap: &Value) -> Map<String, Value> {
         let all = |key: &str| snap[key].as_array().unwrap().clone();
         let by = |key: &str, of: &dyn Fn(&Value) -> Value| -> Value {
             all(key).iter().map(|v| (self.names[v["id"].as_str().unwrap()].clone(), of(v))).collect::<Map<_, _>>().into()
@@ -184,6 +192,8 @@ impl World {
             .collect();
         let mut seen = Map::new();
         seen.insert("folders".into(), by("folders", &|f| self.name(&f["parent_id"])));
+        seen.insert("folder_names".into(), by("folders", &|f| f["name"].clone()));
+        seen.insert("sorts".into(), by("folders", &|f| f["sort_by"].clone()));
         let descriptions: Map<String, Value> = all("folders")
             .iter()
             .filter(|f| f["description"] != "")
@@ -191,6 +201,8 @@ impl World {
             .collect();
         seen.insert("descriptions".into(), descriptions.into());
         seen.insert("tasks".into(), by("tasks", &|t| self.name(&t["folder_id"])));
+        seen.insert("titles".into(), by("tasks", &|t| t["title"].clone()));
+        seen.insert("dues".into(), by("tasks", &|t| t["due"].clone()));
         seen.insert("deps".into(), deps.into());
         seen.insert("assignees".into(), assignees.into());
         let tags: Map<String, Value> = all("tasks")
@@ -229,6 +241,10 @@ impl World {
             .map(|t| (self.names[t["id"].as_str().unwrap()].clone(), json!(if t["dropped"] == true { "dropped" } else { "done" })))
             .collect();
         seen.insert("ended".into(), ended.into());
+        let mut dropped: Vec<String> =
+            all("tasks").iter().filter(|t| t["dropped"] == true).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
+        dropped.sort();
+        seen.insert("dropped".into(), dropped.into());
         seen.insert("done_at".into(), by("tasks", &|t| t["done_at"].clone()));
         seen.insert("start".into(), by("tasks", &|t| t["start"].clone()));
         seen.insert("completions".into(), by("tasks", &|t| t["completions"].clone()));
@@ -258,6 +274,7 @@ impl World {
             .collect();
         order.sort();
         seen.insert("order".into(), order.into_iter().map(|(_, name)| name).collect::<Vec<_>>().into());
+        seen.insert("sort_keys".into(), by("tasks", &|t| t["sort_key"].clone()));
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
@@ -282,6 +299,19 @@ impl World {
             })
             .collect();
         seen.insert("plugins".into(), plugins.into());
+        let people = |list: &Value| {
+            let mut names: Vec<Value> = list.as_array().into_iter().flatten().map(|u| self.name(u)).collect();
+            names.sort_by_key(Value::to_string);
+            names
+        };
+        let shares: Map<String, Value> = all("shares")
+            .iter()
+            .map(|sh| {
+                let folder = self.names[sh["folder_id"].as_str().unwrap()].clone();
+                (folder, json!({ "owner": self.name(&sh["owner"]), "members": people(&sh["members"]), "viewers": people(&sh["viewers"]) }))
+            })
+            .collect();
+        seen.insert("shares".into(), shares.into());
         seen
     }
 }

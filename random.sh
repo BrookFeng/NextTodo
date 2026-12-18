@@ -49,7 +49,7 @@ def first(a, b, at):
 dir = Path(sys.argv[1])
 show = lambda v: json.dumps(v, ensure_ascii=False)[:300]
 differ = []
-for what in ["board"]:
+for what in ["board", "apply"]:
     rust, web = load(dir / f"{what}-rust.jsonl"), load(dir / f"{what}-web.jsonl")
     for name in sorted(rust.keys() | web.keys()):
         if found := first(rust.get(name, MISSING), web.get(name, MISSING), ""):
@@ -77,12 +77,12 @@ round() {
   mkdir -p target/random
   dir=$(mktemp -d "$PWD/target/random/$seed.XXXXXX")
   export RANDOM_SEED=$seed RANDOM_INPUT_DIR=$dir RANDOM_OUTPUT_DIR=$dir RANDOM_COUNT=2000
-  if ! cargo test -q --locked -p nexttodo-core --test board random > "$dir/rust.log" 2>&1; then
+  if ! { cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random; } > "$dir/rust.log" 2>&1; then
     failure "$dir/rust.log"
     echo "种子 $seed：Rust 的测试没通过，用例和日志在 $dir" >&2
     return 1
   fi
-  if ! (cd apps/web && pnpm exec vitest run src/domain/board.test.ts -t random) > "$dir/web.log" 2>&1; then
+  if ! (cd apps/web && pnpm exec vitest run src/domain/board.test.ts src/domain/apply-fixtures.test.ts -t random) > "$dir/web.log" 2>&1; then
     failure "$dir/web.log"
     echo "种子 $seed：网页端的测试没通过，用例和日志在 $dir" >&2
     return 1
