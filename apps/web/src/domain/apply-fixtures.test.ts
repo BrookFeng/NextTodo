@@ -32,7 +32,7 @@ type Case = {
   ops: Op[];
   /** The day on the device the change is made on. */
   today?: string;
-} & ({ error: { code: string; message: string; field?: string } } | { expect: Partial<Seen> });
+} & ({ error: { code: string; message: string; /** The server's `details.field`: refusals here have none. */ field?: string } } | { expect: Partial<Seen> });
 
 /** The plugin the cases' own folders and changes are of, as the server's side installs it from a file. */
 const PLUGIN = "file/pomodoro";
@@ -173,7 +173,7 @@ test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
     }
     // A `Rejected` is what the outbox holds back as stuck, rather than breaking the view.
     expect(thrown).toBeInstanceOf(Rejected);
-    expect(thrown).toMatchObject(c.error);
+    expect(thrown).toMatchObject({ code: c.error.code, message: c.error.message });
     // Turned down, the batch leaves nothing behind, what came before the refused operation included.
     expect(d).toEqual(before);
     return;

@@ -273,7 +273,6 @@ export class Rejected extends UserError {
   constructor(
     readonly code: string,
     message: string,
-    readonly field?: string,
   ) {
     super(message);
   }
@@ -414,7 +413,7 @@ class Applier {
           const { show: _, ...plugin } = f.plugin;
           f.plugin = { ...plugin, ...(op.show && { show: placesIn(op.show) }) };
           // As in mutate/ops.rs: in the folder tree or out of it as it was made.
-          if (outOfTree(f) !== outOfTree(before)) throw new Rejected("invalid", tr("插件的文件夹在不在文件夹树里显示，建好就不能改"), "show");
+          if (outOfTree(f) !== outOfTree(before)) throw new Rejected("invalid", tr("插件的文件夹在不在文件夹树里显示，建好就不能改"));
         }
         this.updateFolder(before, f);
         return;
@@ -428,8 +427,8 @@ class Applier {
         if (op.due && op.due_after) throw bothDue();
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
-          if (!op.done) throw new Rejected("invalid", tr("新建事项时，仅标为完成的事项可指定完成时间"), "done_at");
-          if (op.due?.repeat) throw new Rejected("invalid", tr("重复的事项须修改完成记录中的日期"), "done_at");
+          if (!op.done) throw new Rejected("invalid", tr("新建事项时，仅标为完成的事项可指定完成时间"));
+          if (op.due?.repeat) throw new Rejected("invalid", tr("重复的事项须修改完成记录中的日期"));
         }
         const folder = op.folder_id ?? null;
         if (folder) this.folder(folder);
@@ -496,7 +495,7 @@ class Applier {
         // (docs/design/repeat.md#暂停).
         if (!t.due?.repeat) t.paused = undefined;
         if (op.paused !== undefined) {
-          if (op.paused && (!t.due?.repeat || t.done_at !== null)) throw new Rejected("invalid", tr("只有待办的重复事项能暂停"), "paused");
+          if (op.paused && (!t.due?.repeat || t.done_at !== null)) throw new Rejected("invalid", tr("只有待办的重复事项能暂停"));
           t.paused = op.paused || undefined;
         }
         if (op.sort_key !== undefined) t.sort_key = op.sort_key;
@@ -508,9 +507,9 @@ class Applier {
         if (op.tag?.length || op.untag?.length) t.tags = listed(retag(t.tags ?? [], op.tag ?? [], op.untag ?? []));
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
-          if (t.due?.repeat) throw new Rejected("invalid", tr("重复的事项须修改完成记录中的日期"), "done_at");
+          if (t.due?.repeat) throw new Rejected("invalid", tr("重复的事项须修改完成记录中的日期"));
           if (op.done === false || (op.done !== true && t.done_at === null)) {
-            throw new Rejected("invalid", tr("仅已结束或标为完成的事项可指定完成时间"), "done_at");
+            throw new Rejected("invalid", tr("仅已结束或标为完成的事项可指定完成时间"));
           }
         }
         let record: Completion | undefined;
@@ -518,7 +517,7 @@ class Applier {
         // (docs/api.md#改动).
         const time = occurrence(before);
         const behind = !!op.occurrence && (!!t.paused || (!!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions)));
-        if (op.done && t.paused && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }), "done");
+        if (op.done && t.paused && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
         // Done once given up, it was done after all, ending when it did; not a time of a repeating one
         // a list behind showed, which giving it up ended (docs/api.md#改动).
         if (op.done && t.dropped) {
@@ -569,8 +568,8 @@ class Applier {
         const before = this.task(op.task_id);
         const old = this.d.completions.get(completionKey(op));
         if (!old || old.deleted) throw new Rejected("not_found", tr("该完成记录不存在"));
-        if (op.done < "1970-01-01") throw new Rejected("invalid", tr("完成日期不能早于 1970-01-01"), "done");
-        if (op.done > this.cx.local.today) throw new Rejected("invalid", tr("完成日期不能晚于今天"), "done");
+        if (op.done < "1970-01-01") throw new Rejected("invalid", tr("完成日期不能早于 1970-01-01"));
+        if (op.done > this.cx.local.today) throw new Rejected("invalid", tr("完成日期不能晚于今天"));
         if (op.done === old.done) return;
         const others = [...this.d.completions.values()].filter((c) => c.task_id === op.task_id && c !== old);
         const latest = !others.some((c) => compareCompletion(c, old) > 0);
@@ -825,7 +824,7 @@ class Applier {
         return;
       }
       case "plugin.scope": {
-        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件没有可读写的范围"), "plugin");
+        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件没有可读写的范围"));
         const was = this.d.plugins.get(op.plugin);
         if (!was) throw new Rejected("not_found", tr("未安装该插件"));
         const { scope: _, ...rest } = was;
@@ -833,7 +832,7 @@ class Applier {
         return;
       }
       case "plugin.auto_update": {
-        if (builtIn(op.plugin) || op.plugin.startsWith("file/")) throw new Rejected("invalid", tr("只有从 GitHub 安装的插件会自动更新"), "plugin");
+        if (builtIn(op.plugin) || op.plugin.startsWith("file/")) throw new Rejected("invalid", tr("只有从 GitHub 安装的插件会自动更新"));
         const was = this.d.plugins.get(op.plugin);
         if (!was) throw new Rejected("not_found", tr("未安装该插件"));
         const { auto_update: _, ...rest } = was;
@@ -876,7 +875,7 @@ class Applier {
         if (!was || !had) throw new Rejected("not_found", tr("未安装该插件"));
         const previous = had.previous;
         if (!previous) throw new Rejected("conflict", tr("该插件无可退回的版本"));
-        if (op.generation === had.generation) throw new Rejected("invalid", tr("generation 须为新生成的 ID"), "generation");
+        if (op.generation === had.generation) throw new Rejected("invalid", tr("generation 须为新生成的 ID"));
         const data = new Map(Object.entries(previous.data));
         for (const d of [...this.d.pluginData.values()]) {
           if (d.plugin === op.plugin && !data.has(d.key)) this.push({ kind: "plugin_data", before: d, after: null });
@@ -956,7 +955,7 @@ class Applier {
         const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value };
         const others = [...this.d.pluginData.values()].filter((d) => d.plugin === op.plugin && d.key !== op.key);
         if (others.reduce((n, d) => n + dataSize(d), dataSize(after)) > PLUGIN_DATA_MAX) {
-          throw new Rejected("invalid", tr("插件的数据不可超过 1 MB"), "value");
+          throw new Rejected("invalid", tr("插件的数据不可超过 1 MB"));
         }
         if (!same(was, after)) this.push({ kind: "plugin_data", before: was ?? null, after });
         return;
@@ -971,7 +970,7 @@ class Applier {
           return;
         }
         const text = op.badge.text.trim();
-        if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"), "badge");
+        if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"));
         const { place, rank } = op.badge;
         const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(rank !== undefined && { rank }) };
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
@@ -985,16 +984,16 @@ class Applier {
           return;
         }
         const text = op.mark.text.trim();
-        if (!text || [...text].length > 4 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("日历上的标记应为 1 到 4 个字，仅一行"), "mark");
+        if (!text || [...text].length > 4 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("日历上的标记应为 1 到 4 个字，仅一行"));
         if (!was && [...this.d.marks.values()].filter((m) => m.plugin === op.plugin).length >= MARKS_MAX) {
-          throw new Rejected("invalid", tr("每个插件最多标记 2000 天"), "day");
+          throw new Rejected("invalid", tr("每个插件最多标记 2000 天"));
         }
         const after: PluginMark = { plugin: op.plugin, day: op.day, text, color: op.mark.color };
         if (!same(was, after)) this.push({ kind: "plugin_mark", before: was ?? null, after });
         return;
       }
       case "reminder.handle": {
-        if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"), "until");
+        if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"));
         const t = this.d.tasks.get(op.task);
         if (!t) throw new Rejected("not_found", tr("事项不存在"));
         // Ended, it has none to handle, nor once reopened.
@@ -1026,7 +1025,7 @@ class Applier {
 
   /** Checks that plugin `p` may be turned on: the blocklist has not its version. */
   private notBlocked(p: Plugin | undefined) {
-    if (p?.package?.blocked) throw new Rejected("invalid", tr("该插件在停用名单上，无法启用"), "on");
+    if (p?.package?.blocked) throw new Rejected("invalid", tr("该插件在停用名单上，无法启用"));
   }
 
   /** Checks that plugin `id` is installed, its data that of `generation`. */
@@ -1334,7 +1333,7 @@ class Applier {
         throw new Rejected("invalid", tr("共享的文件夹不能移入另一个共享的文件夹"));
       }
       this.placed(after);
-      stays(this.areaOf(before), this.areaOf(after), "parent_id");
+      stays(this.areaOf(before), this.areaOf(after));
       // A shared folder takes its space along.
       if (!shared) to = there;
     }
@@ -1420,7 +1419,7 @@ class Applier {
     checkTask(after);
     if (after.folder_id !== before.folder_id && after.folder_id !== null) this.folder(after.folder_id);
     const [from, to] = [this.space(before.folder_id), this.space(after.folder_id)];
-    if (after.folder_id !== before.folder_id) stays(this.area(before.folder_id), this.area(after.folder_id), "folder_id");
+    if (after.folder_id !== before.folder_id) stays(this.area(before.folder_id), this.area(after.folder_id));
     if (from.root !== to.root) {
       for (const dep of [...this.d.deps.values()]) if (dep.before === before.id || dep.after === before.id) this.deleteDependency(dep);
     }
@@ -1968,8 +1967,8 @@ function checkStyles(prefs: Prefs, code: "invalid" | "conflict") {
 }
 
 function checkDoneAt(at: number, now: number) {
-  if (at < 0) throw new Rejected("invalid", tr("完成时间不能早于 1970-01-01"), "done_at");
-  if (at > now) throw new Rejected("invalid", tr("完成时间不能晚于当前时间"), "done_at");
+  if (at < 0) throw new Rejected("invalid", tr("完成时间不能早于 1970-01-01"));
+  if (at > now) throw new Rejected("invalid", tr("完成时间不能晚于当前时间"));
 }
 
 const bothDue = () => new Rejected("invalid", tr("due 和 due_after 只能指定一个：截止日期，或前置完成后几天内"));
@@ -2004,7 +2003,7 @@ const listed = <T>(l: T[]) => (l.length ? l : undefined);
 function checkTask(t: Task) {
   if (t.done_at !== null && t.due?.repeat) throw new Rejected("invalid", (t.dropped ? tr("“{{title}}”已放弃，无法设置重复，请先重新打开", { title: t.title }) : tr("“{{title}}”已完成，无法设置重复，请先重新打开", { title: t.title })));
   checkRepeat(t.title, t.due);
-  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }), "tags");
+  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }));
   const reminders = ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
   if (reminders > MAX_REMINDERS) throw new Rejected("invalid", tr("“{{title}}”的提醒最多 {{MAX_REMINDERS}} 个", { title: t.title, MAX_REMINDERS }));
   if (!t.start) {
@@ -2066,15 +2065,15 @@ function lockedArea(f: Folder): PluginFolder | undefined {
 }
 
 /** As `Cx::stays`: what is in a plugin's fenced folder stays in it, and nothing comes in from outside. */
-function stays(was: PluginFolder | undefined, is: PluginFolder | undefined, field: string) {
-  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"), field);
+function stays(was: PluginFolder | undefined, is: PluginFolder | undefined) {
+  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"));
 }
 
-const atRoot = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹只能在根目录"), "parent_id");
-const nested = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"), "parent_id");
+const atRoot = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹只能在根目录"));
+const nested = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"));
 /** As `ops::unowned_show`. */
-const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 show，且只有这个插件能改"), "show");
-const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"), "show");
+const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 show，且只有这个插件能改"));
+const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"));
 
 /** As `mutate::hidden`: where in `effects`, made in `d` as it is now, what went on in plugins' hidden folders is,
  * what was deleted known by what they say of it. */

@@ -866,7 +866,7 @@ test("a plugin marks days, 2000 at most, which go with it", () => {
   const days = Array.from({ length: 2001 }, (_, n) => `${2000 + Math.floor(n / 336)}-${String(Math.floor((n % 336) / 28) + 1).padStart(2, "0")}-${String((n % 28) + 1).padStart(2, "0")}`);
   run(d, 13, days.slice(0, 1000).map((day) => mark(day)));
   run(d, 14, days.slice(1000, 2000).map((day) => mark(day)));
-  expect(() => run(d, 15, [mark(days[2000])])).toThrow(new Rejected("invalid", "每个插件最多标记 2000 天", "day"));
+  expect(() => run(d, 15, [mark(days[2000])])).toThrow(new Rejected("invalid", "每个插件最多标记 2000 天"));
   run(d, 15, [mark(days[0], "2")]);
   run(d, 16, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
   expect(d.marks.size).toBe(0);
@@ -928,7 +928,7 @@ test("a plugin whose version the blocklist has is not turned on", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
   const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
-  expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用", "on"));
+  expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用"));
   run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
 });
 
@@ -941,7 +941,7 @@ test("a plugin from GitHub keeps automatic updates turned off across versions; o
   expect(d.plugins.get("juniexd/pomodoro")!.auto_update).toBe(false);
   run(d, 3, [{ op: "plugin.auto_update", plugin: "juniexd/pomodoro", on: true }]);
   expect("auto_update" in d.plugins.get("juniexd/pomodoro")!).toBe(false);
-  expect(() => run(d, 4, [{ op: "plugin.auto_update", plugin: "file/pomodoro", on: false }])).toThrow(new Rejected("invalid", "只有从 GitHub 安装的插件会自动更新", "plugin"));
+  expect(() => run(d, 4, [{ op: "plugin.auto_update", plugin: "file/pomodoro", on: false }])).toThrow(new Rejected("invalid", "只有从 GitHub 安装的插件会自动更新"));
   expect(() => run(d, 4, [{ op: "plugin.auto_update", plugin: "juniexd/none", on: false }])).toThrow(new Rejected("not_found", "未安装该插件"));
 });
 
