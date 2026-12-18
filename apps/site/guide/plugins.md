@@ -13,7 +13,7 @@
 3. 让它运行 `npm run dev` 并一直开着，再打开[开发者模式](#dev-mode)。之后不满意就告诉它哪里要改，它改完几秒内 NextTodo 里就换上了，不用每次打包、安装。手机上没有开发者模式，每次改完都要打包、安装。
 4. 想分享给别人，让它按[发布](#发布)发到 GitHub，再给社区插件列表提 PR，即请列表的仓库收下你加的一项。收下后，别人在“添加插件”里就能找到。
 
-模板里的 `AGENTS.md` 会让它先读这一页；`nexttodo skill install` 为它装上写插件的 skill，命令行的安装见[接入 agent](./agent)。
+模板里的 `AGENTS.md` 会让它先读这一页；电脑上装着 NextTodo 命令行的，还会让它运行一次 `nexttodo skill install`，装上写插件的 skill，以后的会话也知道这些在哪。命令行的安装见[接入 agent](./agent)。
 
 ## 五分钟上手
 
@@ -137,7 +137,7 @@ await nt.badges.set(badges);
 | 事件 | 何时发出 | 谁收到 |
 |---|---|---|
 | `context` | `nt.context` 变化：位置、语言、主题、布局等 | 运行中的页面，含后台 |
-| `data` | 可读取的数据变化，含其他设备和 agent 的改动；没有 `read` 时仅插件自己的数据 | 显示中的界面，后台收不到 |
+| `data` | 可读取的数据变化，含其他设备和 agent 的改动，也含插件自己的 `nt.storage`（别的页面改的也算）；没有 `read` 时仅插件自己的数据 | 显示中的界面，后台收不到 |
 | `task.created`、`task.completed`、`task.updated`、`task.deleted` | 用户在这台设备的界面中添加、完成、修改、删除事项；要 `read`，选了范围的收不到 | 运行中的页面，含后台 |
 | `changed` | 读得到的数据被改了，不论在哪台设备上、由谁改的，服务端存下、这台设备同步到时发出，带着 `{tasks, folders, by}`：改了的事项和文件夹的 ID（删掉的也在），`by` 是 `user`（用户自己，AI 整理也算）、`agent`（用户的 agent 和命令行）或 `member`（共享文件夹里的别人）；插件做的不算；要 `read`，选了范围的收不到。1.2 起 | 运行中的页面，含后台 |
 | `notification` | 用户点了插件的通知或通知上的按钮，带着 `{id, action}`，见[通知](#通知)。1.2 起 | 后台 |
@@ -414,7 +414,8 @@ nt.actions.handle("books", async () =>
 
 - “今天”按这台设备的时区算，用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面换了一天时自己重画：数据没变，`data` 不会来。手机上 App 在后台时定时器可能停着，所以不定午夜的定时器，每分钟和回到前台（`visibilitychange`）时比一下日期。
 - `data` 只用来重画，不在里面写数据：插件自己写数据也会引来它，再写一遍就停不下来。`task.*` 只当提示，见[事件](#事件)。
-- 不轮询：重画等 `data`，后台的定时器不短于 1 分钟。
+- 不轮询：重画等 `data`；设置页改了 `nt.storage`，开着的别的页面也收到 `data`，在里面重读。后台的定时器不短于 1 分钟。
+- 圆角不写死：一块块的内容放进 `<nt-card>`，进度条和筛选那样的小块用 `<nt-progress>`、`<nt-chip>`（1.4 起），自己画的用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框）。写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上；圆点、圆圈这类不跟主题变的才写死。
 - 打开 App 时要做的（比如取天气）：后台加载时做一次，再听 `visibilitychange`，`document.visibilityState` 变成 `visible` 时就是回到了前台；手机上 App 从后台切回来时后台一般不重新加载。开着时断网又联网会收到 `online`，也再做一次。上次请求的时间记在 `nt.device.storage` 里，隔一段时间（比如 30 分钟）才再请求。
 - 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作。
 - 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。

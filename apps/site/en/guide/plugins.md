@@ -13,7 +13,7 @@ You can make a plugin without writing code, with an AI tool that edits files on 
 3. Have it run `npm run dev` and leave it running, then turn on [developer mode](#dev-mode). From then on, tell it what to change if you want something different: a few seconds after it changes the code, NextTodo shows the change, with nothing to build or install each time. Phones have no developer mode: build and install after every change.
 4. To share it, have it publish the plugin on GitHub as in [Publishing](#publishing), then open a pull request to the community list: a request for the list's repository to take the entry you added. Once it is merged, others find your plugin under Add plugin.
 
-The template's `AGENTS.md` has it read this page first; `nexttodo skill install` gives it the skill for writing plugins, and [Connect agents](./agent) installs the command line.
+The template's `AGENTS.md` has it read this page first and, where the NextTodo command line is installed, run `nexttodo skill install` once: that gives it the skill for writing plugins, so later sessions know where all this is. [Connect agents](./agent) installs the command line.
 
 ## Five minutes to your first plugin
 
@@ -137,7 +137,7 @@ For working out "today", see [Pitfalls](#pitfalls).
 | Event | Sent when | Heard by |
 |---|---|---|
 | `context` | `nt.context` changes: the place, language, theme, layout and so on | Pages running, the background too |
-| `data` | What it can read changes, from other devices and agents too; without `read`, its own data only | Interfaces on show, not the background |
+| `data` | What it can read changes, from other devices and agents too, and its own `nt.storage`, changed on another of its pages too; without `read`, its own data only | Interfaces on show, not the background |
 | `task.created`, `task.completed`, `task.updated`, `task.deleted` | The user adds, completes, changes or deletes a task in this device's interface; with `read`, not with a scope | Pages running, the background too |
 | `changed` | What it can read was changed, on whichever device and by whoever, once the server has it and this device has synced it, with `{tasks, folders, by}`: the IDs of the tasks and folders changed (deleted ones too), and `by` is `user` (the user, AI organizing too), `agent` (the user's agents and command line) or `member` (another member of a shared folder); not plugins' changes; with `read`, not with a scope. Since 1.2 | Pages running, the background too |
 | `notification` | The user tapped one of the plugin's notifications or a button on it, with `{id, action}`; see [Notifications](#notifications). Since 1.2 | The background |
@@ -414,7 +414,8 @@ nt.actions.handle("books", async () =>
 
 - "Today" is in this device's time zone: build `YYYY-MM-DD` from `getFullYear()`, `getMonth()` and `getDate()`; `toISOString()` gives the date in UTC, a day off in Beijing before 8 in the morning. A page showing "today" draws itself again when the day changes: the data hasn't changed, so no `data` comes. Timers may stop while the phone app is in the background, so rather than a timer for midnight, compare the date every minute and on coming back to the front (`visibilitychange`).
 - Use `data` to draw again only, not to write: the plugin's own writes bring it too, and writing again then never stops. Take `task.*` as a hint only: see [Events](#events).
-- Don't poll: draw again on `data`, and keep background timers to a minute or longer.
+- Don't poll: draw again on `data`. When the settings page changes `nt.storage`, the plugin's other pages on show get `data` too: read it again there. Keep background timers to a minute or longer.
+- Don't fix corners: blocks of content go in `<nt-card>`, progress bars and chips as in the filters are `<nt-progress>` and `<nt-chip>` (since 1.4), and what you draw yourself takes `--nt-radius` (cards), `--nt-radius-button` (buttons) or `--nt-radius-small` (fields). A fixed `border-radius` doesn't match NextTodo in the Plain and Paper themes; only dots and circles, which stay round in every theme, are fixed.
 - To do something as the app opens (fetch the weather, say): do it as the background loads, and again on `visibilitychange` when `document.visibilityState` turns `visible`, which is coming back to the front; on phones the background usually doesn't load again then. Back online while open, it gets `online`: do it again then too. Keep when you last asked in `nt.device.storage`, and ask again only after a while, half an hour say.
 - Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops.
 - A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
