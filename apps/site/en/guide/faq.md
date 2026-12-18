@@ -39,9 +39,17 @@ Yes, though it isn't on the App Store: install it with SideStore, signed with yo
 
 Yes. Phones and tablets on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
 
+### On HarmonyOS, installing says the app identity in pack.info doesn't match the HAP's manifest {#harmony-identity}
+
+The package is from before 1.1. Download `NextTodo-harmony.hap` of 1.1 or later and install it again as in [HarmonyOS](./install#harmonyos).
+
 ### The Android app opens blank, or says “The system WebView needs updating”? {#webview}
 
 NextTodo's pages are shown by the phone's Android System WebView, which must be version 99 or later; phones without Google's services often keep the version they shipped with. Search for “Android System WebView” in the app store and update it (if it isn't there, update the phone's system), then open NextTodo again.
+
+### On Android, installing says the package contains no certificates {#apk-certificates}
+
+The package didn't download completely. Delete it, download `NextTodo-android.apk` again and install it; if it keeps coming down incomplete, download it in another browser.
 
 ### Does it work on Linux? {#linux}
 
@@ -106,7 +114,7 @@ For tasks alone, yes. The free plan limits requests and monthly traffic, and sev
 
 ### Can I use Baidu Netdisk, OneDrive, Google Drive or Dropbox? {#other-drives}
 
-Not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there is object storage like AWS S3 and Cloudflare R2 (S3). Turning sync on checks first whether the drive works; see [Sync through a cloud drive](./local#drive) for what to fill in.
+Not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there are Koofr (WebDAV) and object storage like AWS S3 and Cloudflare R2 (S3). Turning sync on checks first whether the drive works; see [Sync through a cloud drive](./local#drive) for what to fill in.
 
 If you want your data in one of those drives:
 
@@ -217,6 +225,10 @@ Up to 100, more than you'll need. In the details, tap the reminders chip ("+" th
 ### Can a reminder come again if I don't deal with it? {#remind-again}
 
 Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).
+
+### When is the daily digest sent? {#digest}
+
+"Daily digest" is a built-in plugin, off by default: turn it on in "Settings → Plugins", and change its time in "Settings → Reminders" (21:00 by default). At that time, if any tasks due today or overdue are still open, one notification lists them; with all of them done, none comes.
 
 ### Can it remind me by location? {#location}
 
@@ -336,6 +348,10 @@ There are no separate subtasks; pick what fits:
 - A few small steps, ticked off as they're done: write them in the description as a checklist. Lines starting with `- [ ] ` can be ticked right there.
 - Steps that each need their own due date, reminders or assignee: make them tasks and link them in order, and Next shows only the step you can do now, see [Set dependencies](./basics#set-dependencies). Many steps can go in a folder of their own.
 
+### Can folders have folders inside? {#nested-folders}
+
+Yes, as many levels as you like. Right-click a folder, or tap its "…", and choose "New subfolder" to make one inside it.
+
 ### Can new tasks be due today or tomorrow by default? {#default-due}
 
 There's no such default: tasks added without a due date are mostly "when I get to it", and due today or tomorrow by default they'd all be overdue in a day or two. For one due today or tomorrow, put the day in the title, like "report tomorrow"; see [A time I typed in the add box wasn't picked up](#typed-time). Or pick the day in the calendar and add it there.
@@ -408,6 +424,10 @@ Next and Agenda can shrink to 1 cell. A widget is placed at its default size: on
 
 To keep a few countdowns in a small widget: give those tasks one tag, then place a Next widget, and in "Settings → Widgets" have it show only that tag with "Due date" set to "Days left". Then shrink it to 2×2.
 
+### Too many all-day tasks for a widget {#many-all-day}
+
+Use the "Agenda" or "Week" widget, which lists each day's tasks; the "Timeline" widget can be made taller to fit more.
+
 ### Where does the Agenda widget get its events? {#agenda-widget}
 
 They're the tasks with due dates, listed by day: overdue first, then the 7 days from today. There's nothing else to add: a task due in those days shows there.
@@ -475,9 +495,17 @@ Community plugins and installs from GitHub are downloaded by the server (in loca
 
 Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo from History instead; changes agents make still show it. See [Undo](./basics#undo).
 
+### Swiping a task does nothing {#swipe}
+
+By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, More or Delete.
+
 ### Can I keep notes and memos? {#notes}
 
 NextTodo itself has no separate notes. Make a "Memos" folder and tick "Hide from Next" under "More" in its "…" menu; keep one task per note there, with the text in its description, in Markdown; see [Concepts](./basics#concepts). For an interface made for notes, a [plugin](./plugins) can do it.
+
+### For a daily or weekly report, can I see what I got done? {#recap}
+
+Yes. Turn on the built-in plugin "Recap" in "Settings → Plugins", and the "Done" page gets a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text.
 
 ### How do I keep track of something done several times a day, like drinking water? {#times-a-day}
 
