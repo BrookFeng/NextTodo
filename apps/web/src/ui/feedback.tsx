@@ -7,7 +7,7 @@ import { ApiError } from "../api/http";
 import type { Checked } from "../domain/text";
 import { useBack } from "./back";
 import { Icon, X } from "./icons";
-import { ringed } from "./focus";
+import { ringed, useFocusBack } from "./focus";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
 import { UserError, tr } from "../i18n";
@@ -339,13 +339,14 @@ function useGoing(ref: RefObject<HTMLElement | null>, ms: number, close: () => v
 function DialogFrame({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
+  const { back } = useFocusBack();
   useLeave([scrim]);
   useBack("dialog", close);
   return (
     <Dialog.Root open onOpenChange={(o) => !o && close()}>
       <Dialog.Portal container={root}>
         <Dialog.Overlay ref={scrim} className="dialog-scrim enter">
-          <Dialog.Content className="dialog" role="alertdialog" aria-describedby={undefined}>
+          <Dialog.Content className="dialog" role="alertdialog" aria-describedby={undefined} onCloseAutoFocus={back}>
             <Dialog.Title asChild>
               <h3>{title}</h3>
             </Dialog.Title>
@@ -487,6 +488,7 @@ export function Modal({
   // content moves on, or back to the first page. Not over those it is in, as a plugin's dialog opens one of its own.
   const within = useContext(InModals);
   const [replacing] = useState(() => modals > within);
+  const { own, back } = useFocusBack(replacing);
   useLayoutEffect(() => {
     modals++;
     return () => void modals--;
@@ -498,11 +500,15 @@ export function Modal({
       <Dialog.Portal container={root}>
         <Dialog.Overlay ref={scrim} className={`modal-scrim${replacing ? "" : " enter"}`} />
         <Dialog.Content
-          ref={panel}
+          ref={(el) => {
+            panel.current = el;
+            own(el);
+          }}
           className={`modal${wide ? " wide" : ""} ${replacing ? (onBack ? "forth" : "back") : "enter"}`}
           aria-describedby={undefined}
           // Without scrolling: the panel is still sliding in, and the app would scroll to where it is now.
           onOpenAutoFocus={focus && ((e) => (e.preventDefault(), focus.current!.focus({ preventScroll: true })))}
+          onCloseAutoFocus={back}
           // The snackbar over it tells of what was done in it, such as adding someone in the share panel,
           // and its undo leaves the panel open.
           onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
