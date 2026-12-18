@@ -261,7 +261,7 @@ export function QuickAdd({
   const taken: Span[] = [...tagged, ...(named ? [named] : [])];
   // Not once the due is set or cleared in its panel, which it then goes by.
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
-  const due = written ? dueWithDefaults(board, written.date, written.time) : (set.due ?? undefined);
+  const due = written ? dueWithDefaults(board, written.date, written.time, written.starts) : (set.due ?? undefined);
   // As it is to be added, the calendar's day when not set: what the new task page and the dates dialog show.
   const dueAdded = set.due === null ? undefined : (due ?? (on !== undefined ? dueWithDefaults(board, on, at ?? undefined) : undefined));
   const marks: Span[] = [...(written ? [written] : []), ...taken];
@@ -487,7 +487,8 @@ export function QuickAdd({
     return true;
   };
 
-  /** The dates and reminders as their dialog set them: the due written in the text goes from it, should it set the due. */
+  /** The dates and reminders as their dialog, their chips' menus and the new task page's row of reminders set them:
+   * the due written in the text goes from it, should they set the due. */
   const fixDates = (f: TaskFields) => {
     if (written && (f.due !== undefined || f.due_after)) edit(without(title, written));
     keepSet({
@@ -496,18 +497,6 @@ export function QuickAdd({
       ...(f.due_after && { due: null, due_after: f.due_after }),
       ...(f.start !== undefined && { start: f.start ?? undefined, ...(f.start === null && { start_time: undefined, start_reminders: undefined }) }),
       ...(f.start_time !== undefined && { start_time: f.start_time ?? undefined }),
-      ...(f.start_reminders && { start_reminders: f.start_reminders }),
-      ...(f.remind_at && { remind_at: f.remind_at }),
-    });
-  };
-  /** The reminders as the new task page's row of them sets them: the due written in the text goes from
-   * it too, should they be the due's. */
-  const remind = (f: TaskFields) => {
-    if (f.due !== undefined && written) edit(without(title, written));
-    keepSet({
-      ...set,
-      ...(f.due !== undefined && { due: f.due }),
-      ...(f.due_after && { due_after: f.due_after }),
       ...(f.start_reminders && { start_reminders: f.start_reminders }),
       ...(f.remind_at && { remind_at: f.remind_at }),
     });
@@ -522,7 +511,8 @@ export function QuickAdd({
     }
     if (c === "reminders") {
       if (written) edit(without(title, written));
-      const bare = due && { date: due.date, ...(due.time && { time: due.time }), ...(due.repeat && { repeat: due.repeat }) };
+      const from = due?.from && { from: { date: due.from.date, ...(due.from.time && { time: due.from.time }) } };
+      const bare = due && { date: due.date, ...(due.time && { time: due.time }), ...(due.repeat && { repeat: due.repeat }), ...from };
       const after = set.due_after && { days: set.due_after.days, ...(set.due_after.time && { time: set.due_after.time }) };
       return keepSet({ ...set, due: bare ?? set.due, due_after: after, start_reminders: undefined, remind_at: undefined });
     }
@@ -780,10 +770,10 @@ export function QuickAdd({
           set={set}
           onSet={keepSet}
           due={dueAdded}
-          onReminders={remind}
+          onDates={fixDates}
           into={goes}
           onFolder={folder === undefined ? () => setPicking(true) : undefined}
-          onDates={setDating}
+          onDating={setDating}
           staged={staged}
           onStage={(list) => void addFiles(list)}
           onUnstage={unstage}

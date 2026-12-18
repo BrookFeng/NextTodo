@@ -40,12 +40,10 @@ export interface Shows {
   task: (t: Task) => boolean;
   later: boolean;
   ended: boolean;
-  /** Those starting days before they are due drawn across those days, in the month with titles. */
-  spans: boolean;
 }
 
 /** All of the tasks `task` lets through, by default those on the user's calendar (`Board.onCalendar`). */
-export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)): Shows => ({ task, later: true, ended: true, spans: false });
+export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)): Shows => ({ task, later: true, ended: true });
 
 /** The days from `from` to `to` (both in) that `due` is on: the day it is due and those its span is over. */
 function daysOf(due: Due, from: string, to: string): string[] {

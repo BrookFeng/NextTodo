@@ -13,8 +13,8 @@ import { copyTask } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { checkJobText } from "../domain/text";
 import { aiReady } from "../ai";
-import { follow, formatDue, inOrder, isoDate, startInOrder, took } from "../domain/dates";
-import { dueDefaults, startDefaults } from "../remind-settings";
+import { follow, formatSpan, inOrder, isoDate, startLabel, took } from "../domain/dates";
+import { dueDefaults, fromDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
 import { movedOn, nextStart, occurrence, resumeOp, skipTo } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
@@ -36,7 +36,7 @@ export function useTaskActions(): RowActions & {
   link(before: TaskId, after: TaskId): void;
   linkNew(task: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   unlink(before: TaskId, after: TaskId): void;
-  resize(t: Task, start: string, due: string): void;
+  resize(t: Task, start: string | undefined, due: string): void;
 } {
   const { store, user } = useSession();
   const commit = useCommit();
@@ -57,10 +57,10 @@ export function useTaskActions(): RowActions & {
     const completing = t.done_at === null;
     if (completing && board().status(t) === "waiting") {
       const on = board().waitingOn(t);
-      const waits = [on > 0 && tr("尚有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && (t.start_time ? tr("{{when}} 开始", { when: formatDue({ date: t.start!, time: t.start_time }, new Date()) }) : tr("{{when}}开始", { when: formatDue({ date: t.start! }, new Date()) })),
+      const waits = [on > 0 && tr("尚有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && startLabel(t.start!, t.start_time, new Date()),
       ];
       const ok = await confirm({
-        title: on > 0 ? tr("前置尚未完成") : tr("未到开始时间"),
+        title: on > 0 ? tr("前置尚未完成") : tr("未到可做时间"),
         body: tr("“{{title}}”{{v1}}，仍要标为完成吗？", { title: t.title, v1: waits.filter(Boolean).join(tr("，")) }),
         ok: tr("标为完成"),
       });
@@ -107,7 +107,7 @@ export function useTaskActions(): RowActions & {
     if (repeating && !last) {
       marking.pop(t.id);
       marking.flash(unlocked.map((x) => x.id));
-      const text = [tr("下一次：{{v1}}", { v1: formatDue(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      const text = [tr("下一次：{{v1}}", { v1: formatSpan(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
@@ -132,7 +132,7 @@ export function useTaskActions(): RowActions & {
     const op = resumeOp(t, isoDate(new Date()));
     const r = commit([op]);
     if (!r) return;
-    const text = op.due ? tr("已恢复，下一次：{{v1}}", { v1: formatDue(op.due, new Date()) }) : tr("已恢复");
+    const text = op.due ? tr("已恢复，下一次：{{v1}}", { v1: formatSpan(op.due, new Date()) }) : tr("已恢复");
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
@@ -219,25 +219,23 @@ export function useTaskActions(): RowActions & {
       snack({ text: tr("已移到 {{when}}", { when: [dayLabel(date), at].filter(Boolean).join(" ") }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
-    /** To start at `start` and be due at `due`, on the day it is due: its block on the time grid made
-     * longer or shorter (docs/ui/drag.md). */
-    resize(task: Task, start: string, due: string) {
+    /** Its span to start at `start` (as it does for none) and be due at `due`, on their days: its block on the
+     * time grid made longer or shorter (docs/ui/drag.md). One without a span gets one on the day it is due,
+     * with the reminders a new start gets. */
+    resize(task: Task, start: string | undefined, due: string) {
       const t = board().task(task.id);
       const was = t?.due;
       if (!t || !was) return;
-      const starts = t.start !== was.date || t.start_time !== start;
-      // Due some days after its prerequisites, it is due on that day from now on, as one dragged to another:
-      // the days would count from the start otherwise.
-      const ends = was.time !== due || !!t.due_after;
-      const reminders = inOrder(follow(was.reminders ?? [], !!was.time, true, dueDefaults(board()), (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0)), due);
-      const byStart = startInOrder(follow(t.start_reminders ?? [], t.start ? !!t.start_time : null, true, startDefaults(board()), reminders.length + (t.remind_at?.length ?? 0)));
+      const f = was.from;
+      const starts = start !== undefined && start !== f?.time;
+      const ends = was.time !== due;
+      const others = (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
+      const byFrom = f ? (f.reminders ?? []) : inOrder(follow([], null, true, fromDefaults(board()), others + (was.reminders?.length ?? 0)), start);
+      const reminders = inOrder(follow(was.reminders ?? [], !!was.time, true, dueDefaults(board()), others + byFrom.length), due);
+      const from = start === undefined ? f : { date: f?.date ?? was.date, time: start, ...(byFrom.length && { reminders: byFrom }) };
+      // Due some days after its prerequisites, it is due on that day from now on, as one dragged to another.
       const r = commit([
-        {
-          op: "task.update",
-          id: t.id,
-          ...(starts && { start: was.date, start_time: start, start_reminders: byStart }),
-          ...(ends && { due: { date: was.date, time: due, ...(reminders.length && { reminders }), ...(was.repeat && { repeat: was.repeat }) } }),
-        },
+        { op: "task.update", id: t.id, due: { date: was.date, time: due, ...(reminders.length && { reminders }), ...(was.repeat && { repeat: was.repeat }), ...(from && { from }) } },
       ]);
       if (!r) return;
       const text = starts && ends ? tr("开始改为 {{start}}，截止改为 {{due}}", { start, due }) : starts ? tr("开始改为 {{time}}", { time: start }) : tr("截止改为 {{time}}", { time: due });
@@ -258,7 +256,7 @@ export function useTaskActions(): RowActions & {
         .next()
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
-      const text = [tr("已跳过，下一次：{{v1}}", { v1: formatDue(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      const text = [tr("已跳过，下一次：{{v1}}", { v1: formatSpan(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 

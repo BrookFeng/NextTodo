@@ -1,5 +1,10 @@
 /* The month of the due date panel. */
 .cal { margin-bottom: 14px; padding: 6px 8px 8px; overflow: hidden; }
+/* A month that can't be picked in, with what to do instead over it. */
+.cal-off { position: relative; }
+.cal-off > [inert] { opacity: .4; }
+.cal-off > :not([inert]) { position: absolute; inset: 0 0 14px; margin: auto; width: fit-content; height: fit-content; }
+.cal-off > p { padding: 6px 12px; border-radius: 8px; background: var(--surface-container); color: var(--on-surface-variant); }
 .cal-head { display: flex; align-items: center; gap: 4px; padding: 0 2px 4px 4px; }
 /* The month, opening the year's months, or the year, back to the days. */
 .cal-title { display: flex; align-items: center; gap: 2px; margin-right: auto; padding: 4px 6px; border-radius: 8px; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -163,10 +168,10 @@
    today, the outline of the day picked over it. Where `clip` is unknown, the days keep it in, cut at
    the first. */
 .cal-titled { overflow: visible clip; }
-.cal-titled .tg-span { z-index: 1; border-radius: 0; }
-.cal-titled .tg-span.from { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
-.cal-titled .tg-span.to { border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
-.cal-titled .tg-lane { flex: none; height: calc(18px * var(--text-scale)); }
+:is(.cal-titled, .tg-cell) .tg-span { z-index: 1; border-radius: 0; text-align: start; }
+:is(.cal-titled, .tg-cell) .tg-span.from { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
+:is(.cal-titled, .tg-cell) .tg-span.to { border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+:is(.cal-titled, .tg-cell) .tg-lane { flex: none; height: calc(18px * var(--text-scale)); }
 /* Lifted, what is under it is where it goes. */
 .cal-page .tg-span[data-lifted] { pointer-events: none; }
 /* The panel's and the desktop widgets', as Android's month widget: the weeks share the window's height,

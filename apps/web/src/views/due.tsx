@@ -12,12 +12,12 @@ import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
-import { day, follow, formatDue, inOrder, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startInOrder, startLabel, upperFirst, weekdays, yearTitle } from "../domain/dates";
+import { day, follow, formatDue, inOrder, isoDate, minutesOf, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startInOrder, startLabel, timeAt, upperFirst, weekdays, yearTitle } from "../domain/dates";
 import { dueAfterOn, type TaskFields } from "../domain/apply";
 import type { Timing } from "../domain/reminders";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
 import { WORKDAYS, daysBefore, firstPicked, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
-import { dueDefaults, startDefaults } from "../remind-settings";
+import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
 import { useBuiltIn, useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
@@ -78,18 +78,27 @@ const MAX_AHEAD = 365;
 /** Whether a start on `start` is counted back from a due date on `due`: not after it, nor further back than that goes. */
 const countsBack = (start: string, due: string) => daysBefore(start, due) >= 0 && daysBefore(start, due) <= MAX_AHEAD;
 
-/** The sides of the dialog of dates and reminders: the due date, and the start. */
-export type DatesTab = "due" | "start";
+/** The sides of the dialog of dates and reminders: the due date, the start of the span, and when it can be done from. */
+export type DatesTab = "due" | "from" | "start";
 
 /** A task's reminders of each kind, as the dialog has them. */
-type Reminding = { due: Remind[]; start: Remind[]; at: RemindAt[] };
+type Reminding = { due: Remind[]; from: Remind[]; start: Remind[]; at: RemindAt[] };
 
-/** The dialog setting a task's due date and how it repeats, its start and its reminders together, open
- * on `tab` (docs/ui/dialogs.md). `task` is the task as it is, or as it is being `adding`, from an add box:
+/** Where a start set anew is, as days before the due date and the time: an hour before a due `time`, the day
+ * before a due date without one. */
+function freshFrom(time: string): [number, string] {
+  if (!time) return [1, ""];
+  const m = minutesOf(time) - 60;
+  return m < 0 ? [1, timeAt(m + 1440)] : [0, timeAt(m)];
+}
+
+/** The dialog setting a task's due date and how it repeats, the start of its span, when it can be done from
+ * and its reminders together, open on `tab` (docs/ui/dialogs.md). `task` is the task as it is, or as it is being `adding`, from an add box:
  * opened on a calendar's day and time, the due starts there. With `prereqs` the due date may count from
  * when they are done (docs/design/dates.md#前置完成后的截止); a task `endedAs` “已完成” or “已放弃”
- * doesn't repeat. The start is picked, or counted back from the due date, as a repeating task's opens
- * (docs/design/dates.md#可做时间). A side not set is set by picking a day; set, or timed, or cleared, the
+ * doesn't repeat. The start of the span is so many days before the due date, moving with it
+ * (docs/design/dates.md#时段); when it can be done from is picked, or counted back from the due date, as a
+ * repeating task's opens (docs/design/dates.md#可做时间). A side not set is set by picking a day; set, or timed, or cleared, the
  * reminders by it follow it (docs/design/dates.md#提醒). `onSave` is given what changed; adding, the due
  * always, for the draft to keep what the dialog showed. */
 export function DatesEditor(props: {
@@ -110,7 +119,7 @@ export function DatesEditor(props: {
   const { onSave, onClose } = props;
   const [tab, setTab] = useState(opened);
   const timing = t.due_after ?? t.due;
-  const given = { due: dueDefaults(board), start: startDefaults(board) };
+  const given = { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
 
   const [dueOn, setDueOn] = useState(timing !== null || opened === "due");
   const [date, setDate] = useState(() => {
@@ -182,34 +191,52 @@ export function DatesEditor(props: {
     return t.start ?? (t.due && !t.due_after && (back || t.due.date < today) ? t.due.date : today);
   });
   const [startTime, setStartTime] = useState(t.start_time ?? "");
-  // The due date set here, on a day: the start is not after it, and may count back from it.
+  // The due date set here, on a day: the start of the span is before it, when it can be done from is not
+  // after it, and may count back from it.
   const bound = dueOn && !after ? date : null;
   const backFrom = back && bound !== null && countsBack(startDate, bound) ? bound : null;
 
+  const [fromOn, setFromOn] = useState(!!t.due?.from || (opened === "from" && !!t.due && !t.due_after));
+  // Days before the due date, the due date moved, the start moves with it.
+  const [fromDays, setFromDays] = useState(() => (t.due?.from ? daysBefore(t.due.from.date, t.due.date) : freshFrom(time)[0]));
+  const [fromTime, setFromTime] = useState(() => t.due?.from?.time ?? (fromOn ? freshFrom(time)[1] : ""));
+  const fromDate = plus(date, -fromDays);
+
   const [reminding, setReminding] = useState((): Reminding => {
     const at = t.remind_at ?? [];
+    const had = t.due?.from?.reminders ?? [];
     // The side opened on, not set, is set as it opens, with the reminders by it.
     const due = timing ? (timing.reminders ?? []) : opened === "due" ? inOrder(follow([], null, !!time, given.due, (t.start_reminders?.length ?? 0) + at.length), time || undefined) : [];
-    const start = t.start || opened !== "start" ? (t.start_reminders ?? []) : startInOrder(follow([], null, false, given.start, due.length + at.length));
-    return { due, start, at };
+    const start = t.start || opened !== "start" ? (t.start_reminders ?? []) : startInOrder(follow([], null, false, given.start, due.length + had.length + at.length));
+    const from = t.due?.from || !fromOn ? had : inOrder(follow([], null, !!fromTime, given.from, due.length + start.length + at.length), fromTime || undefined);
+    return { due, from, start, at };
   });
-  /** Sets the due date on or off, at time `to` or none, the reminders by it following. */
+  /** Sets the start of the span on or off, at time `to` or none, the reminders by it following. */
+  const fromAt = (set: boolean, to: string) => {
+    setReminding((r) => ({ ...r, from: inOrder(follow(r.from, fromOn ? !!fromTime : null, set ? !!to : null, given.from, r.due.length + r.start.length + r.at.length), to || undefined) }));
+    setFromOn(set);
+    setFromTime(to);
+  };
+  /** Likewise the due date, the start of the span following as docs/design/dates.md#时段 says: a time only
+   * changed, it stays; one given, it starts at the same; taken away, one on the day goes, one before loses its own. */
   const dueAt = (set: boolean, to: string) => {
-    setReminding((r) => ({ ...r, due: inOrder(follow(r.due, dueOn ? !!time : null, set ? !!to : null, given.due, r.start.length + r.at.length), to || undefined) }));
+    setReminding((r) => ({ ...r, due: inOrder(follow(r.due, dueOn ? !!time : null, set ? !!to : null, given.due, r.from.length + r.start.length + r.at.length), to || undefined) }));
     setDueOn(set);
     setTime(to);
+    if (fromOn && !!to !== !!time) fromAt(!!to || fromDays > 0, to);
   };
-  /** Likewise the start. */
+  /** Likewise when it can be done from. */
   const startAt = (set: boolean, to: string) => {
-    setReminding((r) => ({ ...r, start: startInOrder(follow(r.start, startOn ? !!startTime : null, set ? !!to : null, given.start, r.due.length + r.at.length)) }));
+    setReminding((r) => ({ ...r, start: startInOrder(follow(r.start, startOn ? !!startTime : null, set ? !!to : null, given.start, r.due.length + r.from.length + r.at.length)) }));
     setStartOn(set);
     setStartTime(to);
   };
+  const span = fromOn && bound !== null ? { date: fromDate, ...(fromTime && { time: fromTime }), reminders: reminding.from } : null;
   const timed = { ...(time && { time }), reminders: reminding.due };
   // Counting from the prerequisites' being done, the day it falls on once they are.
   const settled = after && t.unlocked_on ? dueAfterOn(t.unlocked_on, startOn ? startDate : null, afterDays) : null;
   const draft: Timing = {
-    due: !dueOn ? null : !after ? { date, ...timed } : settled ? { date: settled, ...timed } : null,
+    due: !dueOn ? null : !after ? { date, ...timed, ...(span && { from: span }) } : settled ? { date: settled, ...timed } : null,
     ...(dueOn && after && { due_after: { days: afterDays, ...timed } }),
     start: startOn ? startDate : null,
     ...(startOn && startTime && { start_time: startTime }),
@@ -223,6 +250,7 @@ export function DatesEditor(props: {
       update={(f) =>
         setReminding((r) => ({
           due: f.due !== undefined ? (f.due?.reminders ?? []) : f.due_after !== undefined ? (f.due_after?.reminders ?? []) : r.due,
+          from: f.due !== undefined ? (f.due?.from?.reminders ?? []) : r.from,
           start: f.start_reminders ?? r.start,
           at: f.remind_at ?? r.at,
         }))
@@ -232,19 +260,20 @@ export function DatesEditor(props: {
 
   // Said once saving is tried, until it is put right.
   const [tried, setTried] = useState(false);
-  /** What keeps the dates from being saved with the due date, and the start, set or not, and the side
-   * to say it on. */
-  const problem = (due: boolean, start: boolean): [DatesTab, string] | null => {
+  /** What keeps the dates from being saved with the due date, the start of the span and when it can be done
+   * from, set or not, and the side to say it on. */
+  const problem = (due: boolean, from: boolean, start: boolean): [DatesTab, string] | null => {
     if (due && !after && repeat?.until && repeat.until < date) return ["due", tr("重复到不能早于截止")];
     if (due && !after && lunar && !lunarDay) return ["due", tr("按农历重复的截止日期应在 1900 年 1 月 31 日到 2101 年 1 月 28 日之间")];
-    // The start after the due date: on a later day, or the same at a later time.
+    if (due && from && fromDays === 0 && fromTime >= time) return tab === "due" ? ["due", tr("截止不能早于开始")] : ["from", tr("开始要早于截止")];
+    // When it can be done from after the due date: on a later day, or the same at a later time.
     const sameDay = after ? afterDays === 0 : date === startDate;
     if (due && start && ((bound !== null && startDate > bound) || (sameDay && time && startTime && startTime > time))) {
-      return [tab, tab === "due" ? tr("截止不能早于开始") : tr("开始不能晚于截止")];
+      return tab === "due" ? ["due", tr("截止不能早于可做时间")] : ["start", tr("可做时间不能晚于截止")];
     }
     return null;
   };
-  const wrong = problem(dueOn, startOn);
+  const wrong = problem(dueOn, span !== null, startOn);
   // The repeat as it is to be saved: the same as before, moved to another day this time only, should
   // that be asked for (docs/design/repeat.md#重复); null when not answered.
   const moving = async (r: Repeat): Promise<Repeat | null> => {
@@ -264,10 +293,11 @@ export function DatesEditor(props: {
     });
     return chosen === null ? null : chosen === 0 ? once : r;
   };
-  /** Saves what is set, but for the side `clear`, cleared. */
+  /** Saves what is set, but for the side `clear`, cleared: the due date with the start of its span. */
   const save = async (clear?: DatesTab) => {
     const [due, start] = [dueOn && clear !== "due", startOn && clear !== "start"];
-    const p = problem(due, start);
+    const from = due && span !== null && clear !== "from";
+    const p = problem(due, from, start);
     if (p) return (setTried(true), setTab(p[0]));
     const fields: TaskFields = {};
     if (!due) {
@@ -281,7 +311,9 @@ export function DatesEditor(props: {
       } else {
         const saved = repeat ? await moving(repeat) : undefined;
         if (saved === null) return;
-        const v = { date, ...timing, ...(saved && { repeat: saved }) };
+        const byFrom = inOrder(reminding.from, fromTime || undefined);
+        const withFrom = from && { from: { date: fromDate, ...(fromTime && { time: fromTime }), ...(byFrom.length && { reminders: byFrom }) } };
+        const v = { date, ...timing, ...(saved && { repeat: saved }), ...withFrom };
         if (adding || t.due_after || !same(v, listless(t.due))) fields.due = v;
       }
     }
@@ -310,7 +342,7 @@ export function DatesEditor(props: {
                 ["after", tr("前置完成后")],
               ]}
               value={after ? "after" : "date"}
-              disabled={dueOn && repeat ? ["after"] : undefined}
+              disabled={dueOn && (repeat || span) ? ["after"] : undefined}
               onChange={(m) => {
                 setAfter(m === "after");
                 if (m === "after") setBack(false);
@@ -448,15 +480,48 @@ export function DatesEditor(props: {
       </div>
     </>
   );
-  // A start on the day of the due date is not after its time.
+  const fromPane = (
+    <>
+      <p className="group-note">{tr("从开始到截止是它的时段，日历照这段画")}</p>
+      {bound === null ? (
+        <div className="cal-off">
+          <div inert>
+            <Calendar value="" onChange={() => {}} />
+          </div>
+          {dueOn ? (
+            <p>{tr("前置完成后截止的不能设开始")}</p>
+          ) : (
+            <button className="tonal-btn" onClick={() => setTab("due")}>
+              {tr("先设截止")}
+            </button>
+          )}
+        </div>
+      ) : (
+        // Before the due date, on its day only at a time before it.
+        <Calendar
+          value={fromOn ? fromDate : ""}
+          max={time ? date : plus(date, -1)}
+          onChange={(d) => {
+            setFromDays(daysBefore(d, date));
+            if (!fromOn) fromAt(true, freshFrom(time)[1]);
+          }}
+        />
+      )}
+      <div className="group settings">
+        {span && time && <TimeRow value={fromTime} extra={t.due?.from?.time} max={fromDays === 0 ? time : undefined} onChange={(to) => fromAt(true, to)} />}
+        {reminders}
+      </div>
+    </>
+  );
+  // When it can be done from, on the day of the due date, is not after its time.
   const latest = dueOn && (after ? afterDays === 0 : startDate === date) ? time || undefined : undefined;
   const startPane = (
     <>
-      <p className="group-note">{tr("开始之前不在“接下来”和小组件中显示")}</p>
+      <p className="group-note">{tr("可做时间之前不在“接下来”中显示")}</p>
       {bound !== null && (
         <div className="due-mode">
           <Seg<"date" | "before">
-            label={tr("开始方式")}
+            label={tr("可做方式")}
             items={[
               ["date", tr("按日期")],
               ["before", tr("截止前")],
@@ -489,7 +554,7 @@ export function DatesEditor(props: {
               <Stepper label={tr("提前几天")} min={0} max={MAX_AHEAD} value={daysBefore(startDate, backFrom)} onChange={(n) => setStartDate(plus(backFrom, -n))} />
             </Controls>
           </div>
-          <p className="group-note">{startDate === backFrom ? tr("截止当天开始") : upperFirst(startLabel(startDate, undefined, now))}</p>
+          <p className="group-note">{startDate === backFrom ? tr("截止当天起可做") : upperFirst(startLabel(startDate, undefined, now))}</p>
         </>
       )}
       <div className="group settings">
@@ -509,9 +574,9 @@ export function DatesEditor(props: {
               {wrong[1]}
             </p>
           )}
-          {(tab === "due" ? timing : t.start) && (
+          {(tab === "due" ? timing : tab === "from" ? t.due?.from : t.start) && (
             <button className="text-btn danger-text" onClick={() => void save(tab)}>
-              {tab === "due" ? tr("清除截止时间") : tr("清除开始时间")}
+              {tab === "due" ? tr("清除截止时间") : tab === "from" ? tr("清除开始") : tr("清除可做时间")}
             </button>
           )}
           <button className="filled-btn" onClick={() => void save()}>
@@ -525,13 +590,14 @@ export function DatesEditor(props: {
           label={tr("日期")}
           items={[
             ["due", tr("截止")],
-            ["start", tr("开始")],
+            ["from", tr("开始")],
+            ["start", tr("可做", { context: "tab" })],
           ]}
           value={tab}
           onChange={setTab}
         />
       </div>
-      {tab === "due" ? duePane : startPane}
+      {tab === "due" ? duePane : tab === "from" ? fromPane : startPane}
     </Modal>
   );
 }

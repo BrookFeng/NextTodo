@@ -183,22 +183,53 @@ export function formatSpan(due: Due, now: Date): string {
 }
 
 /** `还有 20 天`, `逾期 3 天`: a due date as lists write it with “倒数日” on (docs/ui.md#事项行), for a task
- * not ended; as `formatDue` writes it otherwise, and for yesterday, today and tomorrow. */
+ * not ended; as `formatSpan` writes it otherwise, and for yesterday, today and tomorrow. */
 export function dueLabel(due: Due, now: Date, countdown: boolean): string {
   const days = daysFrom(now, due.date);
-  if (!countdown || Math.abs(days) <= 1) return formatDue(due, now);
+  if (!countdown || Math.abs(days) <= 1) return formatSpan(due, now);
   return days > 0 ? tr("剩余 {{amount}}", { amount: daysText(days) }) : tr("逾期 {{amount}}", { amount: daysText(-days) });
 }
 
-/** `20:00 开始`, `明天开始`, `周五 09:30 开始`, `11月14日开始`: when a task starts, written as due dates
- * are; today's has a time, or it would have started. */
+/** `20:00 起可做`, `明天起可做`, `周五 09:30 起可做`, `11月14日起可做`: when a task can be done from, written as
+ * due dates are; today's has a time, or it could be done already (docs/design/dates.md#可做时间). */
 export function startLabel(date: string, time: string | undefined, now: Date): string {
-  if (time && date === isoDate(now)) return tr("{{when}} 开始", { when: time });
-  return time ? tr("{{when}} 开始", { when: formatDue({ date, time }, now) }) : tr("{{when}}开始", { when: formatDue({ date }, now) });
+  if (time && date === isoDate(now)) return tr("{{when}} 起可做", { when: time });
+  return time ? tr("{{when}} 起可做", { when: formatDue({ date, time }, now) }) : tr("{{when}}起可做", { when: formatDue({ date }, now) });
 }
 
-/** `截止当天`, `截止前 2 天 09:00`: a start counted back from the due date, as a repeating task's is
- * each time. */
+/** `3 天后开始`, `40 分钟后开始`, `进行中 · 剩余 40 分钟`: where `due`'s span is as of `now`, by the hour within a
+ * day of a start at a time or on its date, by the date otherwise, as `dueIn`; under way, `进行中` only for one
+ * that can be done (`ready`), others saying what they wait for. None without a span, or once due
+ * (docs/design/dates.md#时段). */
+export function spanIn(due: Due, now: Date, ready: boolean): string | null {
+  const f = due.from;
+  if (!f || deadline(due) <= now) return null;
+  const ms = (f.time ? deadline({ date: f.date, time: f.time }) : day(f.date)).getTime() - now.getTime();
+  if (ms <= 0) {
+    const left = dueIn(due, now);
+    return ready ? (left ? tr("进行中 · {{left}}", { left }) : tr("进行中")) : left;
+  }
+  const days = daysFrom(now, f.date);
+  if (!f.time || (ms >= 864e5 && days > 0)) return tr("{{amount}}后开始", { amount: daysText(days) });
+  const minutes = Math.floor(ms / 60_000);
+  return tr("{{amount}}后开始", { amount: minutes < 1 ? tr("不足 1 分钟") : minutes < 60 ? minutesText(minutes) : hoursText(Math.floor(minutes / 60)) });
+}
+
+/** `t`'s due date with its span starting at its 可做时间 (docs/design/dates.md#可做时间), where it has no span
+ * and that fits: due on a date, not some days after its prerequisites; at the due time when only that has a
+ * time, without one when only it has; strictly before it is due. Those reminders by it that still have
+ * something to go by go with it. */
+export function startAsFrom(t: Task): Due | null {
+  const d = t.due;
+  if (!t.start || !d || t.due_after || d.from) return null;
+  const time = d.time && (t.start_time ?? d.time);
+  if (t.start > d.date || (t.start === d.date && (!time || time >= d.time!))) return null;
+  const reminders = (t.start_reminders ?? []).filter((r) => time || "days" in r);
+  return { ...d, from: { date: t.start, ...(time && { time }), ...(reminders.length && { reminders }) } };
+}
+
+/** `截止当天`, `截止前 2 天 09:00`: when it can be done from, counted back from the due date, as a repeating
+ * task's is each time. */
 export function startBeforeLabel(days: number, time: string | undefined): string {
   const back = days === 0 ? tr("截止当天") : tr("截止前 {{count}} 天", { count: days });
   return time ? `${back} ${time}` : back;

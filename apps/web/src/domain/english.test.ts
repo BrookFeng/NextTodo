@@ -11,7 +11,7 @@ const { readBackup } = await import("../transfer");
 const now = new Date(2026, 11, 4, 10); // a Friday
 
 test("relative days are lowercase within a sentence and capitalized alone", () => {
-  expect(startLabel("2026-12-05", undefined, now)).toBe("starts tomorrow");
+  expect(startLabel("2026-12-05", undefined, now)).toBe("available from tomorrow");
   expect(formatDay(new Date(2026, 11, 3, 9).getTime(), now)).toBe("yesterday");
   expect(upperFirst(formatDue({ date: "2026-12-04", time: "18:00" }, now))).toBe("Today 18:00");
   expect(formatDue({ date: "2026-12-24" }, now)).toBe("Dec 24");

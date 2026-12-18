@@ -21,7 +21,7 @@ import { checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
-import { CirclePlay, Clock, Ellipsis, Folder as FolderIcon, Icon, Paperclip, Plus, Puzzle, Trash2, Users } from "../ui/icons";
+import { Hourglass, Clock, Ellipsis, Folder as FolderIcon, Icon, Paperclip, Plus, Puzzle, Trash2, Users } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
 import { isSendKey, useEnterSends } from "../ui/keys";
 import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
@@ -417,7 +417,7 @@ function SortButton({ folder, editable }: { folder: FolderId | null; editable: b
   const choices: [SortBy | null, LucideIcon, string][] = [
     [null, GripVertical, tr("自定义")],
     ["due", Clock, tr("截止")],
-    ["start", CirclePlay, tr("开始")],
+    ["start", Hourglass, tr("可做时间")],
     ["created", Plus, tr("创建时间")],
   ];
   const items: MenuItem[] = [

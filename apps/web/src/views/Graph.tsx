@@ -29,7 +29,7 @@ import { type Edge, lineage, scene } from "../domain/graph";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
-import { CirclePlay, Clock, Folder as FolderIcon, Icon, Inbound } from "../ui/icons";
+import { Hourglass, Clock, Folder as FolderIcon, Icon, Inbound } from "../ui/icons";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
@@ -203,7 +203,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
     if (!outside && status === "waiting" && board.notStarted(t)) {
       meta = (
         <span className="n-meta">
-          <Icon of={CirclePlay} size={12} />
+          <Icon of={Hourglass} size={12} />
           {upperFirst(startLabel(t.start!, t.start_time, now))}
         </span>
       );

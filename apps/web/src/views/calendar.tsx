@@ -526,8 +526,8 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       )}
       {due.length + ended.length > 0 && (
         <>
-          <h3 className="group-title">{tr("截止")}</h3>
-          <div className="group tasks">
+          <h3 className="group-title">{tr("日程")}</h3>
+          <div className="group tasks" data-on={date}>
             {due.map(({ task, later }) =>
               later ? (
                 <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />

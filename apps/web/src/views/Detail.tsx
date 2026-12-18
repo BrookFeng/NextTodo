@@ -9,9 +9,9 @@ import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
-import type { Board } from "../domain/board";
+import type { Board, Dated } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
-import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
+import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, spanIn, startLabel, took, upperFirst } from "../domain/dates";
 import { readdable } from "../domain/jobs";
 import { skippable } from "../domain/repeat";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
@@ -42,7 +42,15 @@ import { PluginTaskMenu } from "./plugin-menus";
 
 const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), done: tr("已完成"), dropped: tr("已放弃") };
 
-type Panel = "folder" | "tags" | "assignees" | "start" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
+type Panel = "folder" | "tags" | "assignees" | "start" | "from" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
+
+/** `后续“开会”11月30日 14:00 开始`: the task after one that it is to make, by the start of its span or its due date. */
+function byLabel(by: Dated, now: Date): string {
+  const f = by.due.from;
+  const v = { title: by.title, when: formatDue(f ?? by.due, now) };
+  if (f) return f.time ? tr("后续“{{title}}”{{when}} 开始", v) : tr("后续“{{title}}”{{when}}开始", v);
+  return by.due.time ? tr("后续“{{title}}”{{when}} 截止", v) : tr("后续“{{title}}”{{when}}截止", v);
+}
 
 /** Who made a change, followed by a space before the Chinese. */
 /** `创建于 11月2日 10:29`, `Bob 创建于 …`: when, and by whom when not the user themselves. */
@@ -113,8 +121,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   const shared = board.sharedRoot(t.folder_id);
-  // None while paused, nor overdue (docs/design/repeat.md#暂停).
-  const countdown = t.due && status !== "paused" && t.done_at === null ? dueIn(t.due, now) : null;
+  // None while paused, nor overdue (docs/design/repeat.md#暂停); till the start of a span, till then.
+  const countdown = t.due && status !== "paused" && t.done_at === null ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
@@ -179,13 +187,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
               (t.due ? (
-                <span className="m-warn">{tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}</span>
-              ) : (
-                <span>
-                  {by.due.time
-                    ? tr("后续“{{title}}”{{when}} 截止", { title: by.title, when: formatDue(by.due, now) })
-                    : tr("后续“{{title}}”{{when}}截止", { title: by.title, when: formatDue(by.due, now) })}
+                <span className="m-warn">
+                  {by.due.from
+                    ? tr("晚于后续“{{title}}”的开始（{{v1}}）", { title: by.title, v1: formatDue(by.due.from, now) })
+                    : tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
                 </span>
+              ) : (
+                <span>{byLabel(by, now)}</span>
               ))}
             {t.due?.repeat?.moved_from && <span>{tr("仅修改本次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}</span>}
           </div>
@@ -295,7 +303,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onClose={() => setPanel(null)}
         />
       )}
-      {(panel === "due" || panel === "start") && (
+      {(panel === "due" || panel === "from" || panel === "start") && (
         <DatesEditor
           task={t}
           tab={panel}

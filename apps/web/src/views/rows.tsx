@@ -9,7 +9,7 @@ import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import type { Board, Dated } from "../domain/board";
+import { type Board, type Dated, makes } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { readdable } from "../domain/jobs";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
@@ -21,7 +21,7 @@ import { useBuiltIn, useCommit, useCountdown, useUndo, useView } from "../sessio
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
-import { CirclePlay, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
+import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
 import { useKept } from "../kept";
@@ -166,9 +166,9 @@ export function TaskRow({
       );
   } else if (dated && dueBy) {
     meta.push(
-      <span key="due" className={dueClass(dueBy, now)}>
+      <span key="due" className={dueClass({ ...dueBy, due: makes(dueBy) }, now)}>
         <Icon of={Clock} size={14} />
-        {tr("后续 {{v1}}", { v1: dueLabel(dueBy.due, now, counts(dueBy)) })}
+        {tr("后续 {{v1}}", { v1: dueLabel(makes(dueBy), now, counts(dueBy)) })}
       </span>,
     );
   } else if (dated && t.due_after) {
@@ -189,7 +189,7 @@ export function TaskRow({
   if (status === "waiting" && board.notStarted(t)) {
     meta.push(
       <span key="start">
-        <Icon of={CirclePlay} size={14} />
+        <Icon of={Hourglass} size={14} />
         {upperFirst(startLabel(t.start!, t.start_time, now))}
       </span>,
     );

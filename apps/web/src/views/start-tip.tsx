@@ -35,7 +35,7 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
               {tr("知道了")}
             </button>
             <button className="text-btn" onClick={() => (startTipSeen(board.me), setEditing(t.id))}>
-              {tr("设开始时间")}
+              {tr("设可做时间")}
             </button>
           </div>
         </div>

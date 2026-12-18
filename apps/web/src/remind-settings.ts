@@ -44,7 +44,15 @@ export const dueDefaults =
     return timed ? d.timed : d.dated;
   };
 
-/** The defaults by a start at a time (`true`) or on a date alone, to `follow` it with. */
+/** The defaults by the start of a span at a time (`true`) or on a date alone, to `follow` it with. */
+export const fromDefaults =
+  (board: Board) =>
+  (timed: boolean): Remind[] => {
+    const d = defaultReminders(board);
+    return (timed ? d.timed_from : d.dated_from) ?? [];
+  };
+
+/** The defaults by when it can be done from at a time (`true`) or on a date alone, to `follow` it with. */
 export const startDefaults =
   (board: Board) =>
   (timed: boolean): Remind[] => {
@@ -52,10 +60,13 @@ export const startDefaults =
     return (timed ? d.timed_start : d.dated_start) ?? [];
   };
 
-/** A due date on the calendar with the defaults for a timed or untimed task. */
-export function dueWithDefaults(board: Board, date: string, time?: string): Due {
+/** A due date on the calendar with the defaults for a timed or untimed task; with a span that `starts` that
+ * day, those by its start too. */
+export function dueWithDefaults(board: Board, date: string, time?: string, starts?: string): Due {
   const reminders = inOrder(follow([], null, time !== undefined, dueDefaults(board), 0), time);
-  return { date, ...(time !== undefined && { time }), ...(reminders.length > 0 && { reminders }) };
+  const byFrom = starts === undefined ? [] : inOrder(follow([], null, true, fromDefaults(board), reminders.length), starts);
+  const from = starts !== undefined && { from: { date, time: starts, ...(byFrom.length > 0 && { reminders: byFrom }) } };
+  return { date, ...(time !== undefined && { time }), ...(reminders.length > 0 && { reminders }), ...from };
 }
 
 /** Those for AI organizing to give the tasks it makes with a due date or a start and no reminders

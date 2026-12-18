@@ -19,7 +19,7 @@ import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
 import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Bell, CirclePlay, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
+import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { ListButtons } from "../ui/md-lists";
 import { AddFiles, StagedFiles } from "./attachments";
@@ -41,7 +41,7 @@ export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setti
   const chips: [Chip, LucideIcon, string][] = [];
   if (due || set.due_after) chips.push(["due", Clock, dueText(due ?? null, set.due_after, now)]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
-  if (set.start) chips.push(["start", CirclePlay, upperFirst(startLabel(set.start, set.start_time, now))]);
+  if (set.start) chips.push(["start", Hourglass, upperFirst(startLabel(set.start, set.start_time, now))]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
   if (set.description) chips.push(["description", FileText, tr("描述")]);
   if (set.before?.length) chips.push(["before", GitMerge, tr("前置 {{count}} 项", { count: set.before.length })]);
@@ -101,13 +101,13 @@ export function NewTaskPage(p: {
   set: Setting;
   onSet(s: Setting): void;
   due?: Due;
-  /** The reminders of every kind, as the row of them sets them. */
-  onReminders(fields: TaskFields): void;
+  /** The dates and reminders as the row of reminders and the chips' menus set them: “改为时段的开始” among them. */
+  onDates(fields: TaskFields): void;
   into: FolderId | null;
   /** Picks the folder to add to, where the bar picks one. */
   onFolder?: () => void;
   /** Opens the dialog of dates and reminders, the bar's, on `tab`. */
-  onDates(tab: DatesTab): void;
+  onDating(tab: DatesTab): void;
   staged: Staged[];
   onStage(files: File[]): void;
   onUnstage(f: Staged): void;
@@ -124,7 +124,7 @@ export function NewTaskPage(p: {
   const description = useRef<HTMLTextAreaElement>(null);
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
-  const [panel, setPanel] = useState<Exclude<Setter, "due" | "start"> | "pred" | null>(null);
+  const [panel, setPanel] = useState<Exclude<Setter, DatesTab> | "pred" | null>(null);
   const { set, onSet, due } = p;
   const t = asTask(board, p.title, set, due, p.into);
   const shared = board.sharedRoot(p.into);
@@ -164,7 +164,7 @@ export function NewTaskPage(p: {
                     <span className="pill ready">{tr("新事项")}</span>
                   </Dialog.Title>
                 </div>
-                <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" || s === "start" ? p.onDates(s) : setPanel(s))} update={p.onReminders} />
+                <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" || s === "from" || s === "start" ? p.onDating(s) : setPanel(s))} update={p.onDates} />
               </div>
             </div>
             <div className="group writing">

@@ -363,7 +363,7 @@ function describe(entry: LogEntry, through: string, board: Board): string {
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
     if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
-    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
+    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到可做时间", { count: later.length }) : "" });
   }
   if (created.length && created.length === tasks.length) return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where: addedIn(board, folders), count: created.length });
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);

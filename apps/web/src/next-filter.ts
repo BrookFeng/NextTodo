@@ -45,9 +45,9 @@ export interface WidgetFilter extends Omit<NextFilter, "badges"> {
 export type FilterPage = "next" | "calendar" | "recap";
 
 /** What the calendar may leave out besides by its filter, the times repeating tasks will be due later and
- * what has ended; and whether its month with titles draws tasks across days (docs/ui/calendar.md). */
-export type Shown = "later" | "ended" | "spans";
-const SHOWN: Record<Shown, boolean> = { later: true, ended: true, spans: false };
+ * what has ended (docs/ui/calendar.md). */
+export type Shown = "later" | "ended";
+const SHOWN: Record<Shown, boolean> = { later: true, ended: true };
 
 const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile.ts`).
@@ -59,7 +59,7 @@ const key = (part: "folders" | "tags" | "badges" | "within" | Shown, page: Filte
   label ? `widget-${part}:${label}:${user}` : `${PREFIX[page]}-${part}:${user}`;
 
 /** Calls `l` whenever a filter changes, in this window or another. */
-export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-(folders|tags|badges|within|later|ended|spans):/.test(key)) && l());
+export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-(folders|tags|badges|within|later|ended):/.test(key)) && l());
 
 type Kept = [string | null, string | null, string | null];
 // A widget's by no badges.
@@ -192,17 +192,16 @@ export function useCalendarShows(board: Board): Shows {
   const filter = useFilter(board, "calendar");
   const later = useShown(board.me, "later");
   const ended = useShown(board.me, "ended");
-  const spans = useShown(board.me, "spans");
-  return { task: (t) => board.onCalendar(t) && passes(board, filter, t), later, ended, spans };
+  return { task: (t) => board.onCalendar(t) && passes(board, filter, t), later, ended };
 }
 
 /** Whether the calendar shows `part`, as `user` picked on this device; in a desktop widget, which has no
- * such choice, as it does by default, but for the bars across days, drawn as the calendar's are. */
+ * such choice, as it does by default. */
 export const useShown = (user: string, part: Shown) => useSyncExternalStore(onFilters, () => shownHere(user, part));
 
 /** `useShown`'s, read once. */
 export function shownHere(user: string, part: Shown) {
-  const kept = widgetLabel === null || part === "spans" ? localStorage.getItem(key(part, "calendar", user, null)) : null;
+  const kept = widgetLabel === null ? localStorage.getItem(key(part, "calendar", user, null)) : null;
   return kept === null ? SHOWN[part] : kept === "on";
 }
 

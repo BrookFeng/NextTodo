@@ -40,7 +40,7 @@ import { type FolderPalette, blockTones, folderColor, hexOfColor } from "./domai
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, shownHere, widgetFilter } from "./next-filter";
+import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
@@ -664,12 +664,10 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
       const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
       const marks = markedTags(prefs.tag_styles ?? []);
-      // Whether the month draws the tasks across days, as the calendar does here (docs/android/widgets.md#月历).
-      const spans = shownHere(board.me, "spans");
-      const days = JSON.stringify({ from, ...calendars, marks, spans });
+      const days = JSON.stringify({ from, ...calendars, marks });
       // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
       if (!inCard && days !== labelled) {
-        await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks, spans }) });
+        await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks }) });
         labelled = days;
       }
       const colors = !inCard && JSON.stringify(nativeColors(board, look(), palette()));
