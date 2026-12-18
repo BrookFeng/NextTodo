@@ -168,11 +168,14 @@ const SPOKEN: &[&str] = &[
     "比如说",
     "帮我记",
 ];
-/// Runs of this many Chinese characters shared with the text count as copied. Only these: names,
-/// terms and links in other scripts stay as they are anyway.
+/// Words of a description telling of a picture rather than of what it is about: those kept go with the
+/// task, those deleted had what they showed written into it (docs/ai.md#附件).
+const OF_PICTURES: &[&str] = &["图中", "图片中", "图片显示", "图里", "如图", "截图中", "截图里", "截图显示"];
 /// The user the cases' data is of: no folder in them is shared.
 const ME: &str = "me";
 
+/// Runs of this many Chinese characters shared with the text count as copied. Only these: names,
+/// terms and links in other scripts stay as they are anyway.
 const RUN: usize = 6;
 /// Particles that end spoken sentences, when they do: before a stop or at the end.
 const PARTICLES: &[&str] = &["吧", "呢", "啊", "嘛"];
@@ -352,12 +355,13 @@ fn main() -> anyhow::Result<()> {
     let count = |prefix: &str| outcomes.iter().filter(|o| o.problems.iter().any(|p| p.starts_with(prefix))).count();
     let seconds = outcomes.iter().map(|o| o.seconds).sum::<f64>() / outcomes.len().max(1) as f64;
     println!(
-        "\n{label}：{} 次，通过 {passed}；信息 {found}/{facts}；多写描述 {}；照抄 {}；重复标题 {}；口语 {}；出错 {}；平均 {seconds:.1} 秒\n回答在 {}",
+        "\n{label}：{} 次，通过 {passed}；信息 {found}/{facts}；多写描述 {}；照抄 {}；重复标题 {}；口语 {}；讲图片 {}；出错 {}；平均 {seconds:.1} 秒\n回答在 {}",
         outcomes.len(),
         count("不该有描述"),
         count("照抄"),
         count("描述重复"),
         count("口语"),
+        count("描述在讲图片"),
         count("出错"),
         dir.display()
     );
@@ -404,8 +408,8 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
         kept: case.kept,
     };
     let mut prompt = organize::chat(system.unwrap_or(organize::SYSTEM), &case.input);
-    if case.kept == AiPictures::Auto && !case.pictures.is_empty() {
-        prompt = organize::judging(prompt);
+    if !case.pictures.is_empty() {
+        prompt = organize::with_pictures(prompt, case.kept);
     }
     prompt.pictures = case.pictures.clone();
     let (answer, seconds) = chat(config, &prompt);
@@ -565,6 +569,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     }
 
     let text = input["text"].as_str().unwrap_or_default();
+    let pictured = input["attachments"].as_array().is_some_and(|a| a.iter().any(|a| a["image"] == true));
     for t in &tasks {
         let description = field(t, "description");
         if description.is_empty() {
@@ -573,6 +578,9 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         if e.description == Some(false) {
             problems.push(format!("不该有描述：{description}"));
             continue;
+        }
+        if pictured && let Some(w) = OF_PICTURES.iter().find(|w| description.contains(**w)) {
+            problems.push(format!("描述在讲图片（{w}）：{description}"));
         }
         let prose = prose(&description, &e.verbatim);
         if let Some(p) = spoken(&prose) {

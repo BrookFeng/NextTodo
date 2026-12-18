@@ -9,7 +9,7 @@ use crate::plugins::{check, install, zipped};
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiJobId, JobState};
 use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
-use nexttodo_server::ai::organize::{DESCRIPTIONS, JUDGE_PICTURES};
+use nexttodo_server::ai::organize::{DESCRIPTIONS, JUDGE_PICTURES, KEPT_PICTURES};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
 use nexttodo_server::mutate::{Actor, set_job_state};
@@ -437,7 +437,8 @@ async fn pictures_seen_are_kept_where_the_model_puts_them_or_all_as_the_user_has
     // with the undo.
     let (receipt, screenshot) = (id(), id());
     let (job, snap) = organized(&[&receipt, &screenshot], r#"{"tasks": [{"title": "报销", "attachments": ["1"]}]}"#).await;
-    assert!(fake.systems().pop().unwrap().contains(JUDGE_PICTURES));
+    let system = fake.systems().pop().unwrap();
+    assert!(system.contains(JUDGE_PICTURES) && system.contains(KEPT_PICTURES));
     assert_eq!(held(&snap), [(json!(receipt), snap["tasks"][0]["id"].clone(), Value::Null)]);
     let log = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
     let done = log["changes"].as_array().unwrap().last().unwrap()["id"].clone();
@@ -445,11 +446,12 @@ async fn pictures_seen_are_kept_where_the_model_puts_them_or_all_as_the_user_has
     assert_eq!(held(&t.snapshot(&s).await), [(json!(receipt), Value::Null, json!(job)), (json!(screenshot), Value::Null, json!(job))]);
     assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.delete", "id": job }])).await.status, StatusCode::OK);
 
-    // Kept, those listed nowhere under the first task, the model not asked to choose.
+    // Kept, those listed nowhere under the first task, the model not asked to choose but told they stay.
     t.mutate(&s, json!([{ "op": "prefs.set", "ai_pictures": "keep" }])).await;
     let picture = id();
     let (_, snap) = organized(&[&picture], r#"{"tasks": [{"title": "报销"}]}"#).await;
-    assert!(!fake.systems().pop().unwrap().contains(JUDGE_PICTURES));
+    let system = fake.systems().pop().unwrap();
+    assert!(!system.contains(JUDGE_PICTURES) && system.contains(KEPT_PICTURES));
     let task = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "报销").unwrap()["id"].clone();
     assert_eq!(held(&snap), [(json!(picture), task, Value::Null)]);
 }

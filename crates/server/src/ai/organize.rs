@@ -121,12 +121,22 @@ pub const FOLDERS: &str = r#"输入里还有 folders：用户能放事项的所�
 /// Added to the instructions when the job has attachments.
 pub const ATTACHMENTS: &str = r#"输入里还有 attachments：用户随原文附上的文件，ref 是附件的编号，name 是名称，type 是类型；image 为 true 的是图片，附在这条消息后面，每张前面写明了是第几个附件。看得到的图片里的信息和原文一样，要整理进事项；看不清的不要猜。每个事项可以写 attachments：放在这一项下的附件的 ref 列表，如 "attachments": ["1"]。每个附件只放在一项下，没写的放在第一项下。"#;
 
-/// Added to the instructions when the pictures the model sees are kept only where it puts them.
-pub const JUDGE_PICTURES: &str = "看得到的图片要逐张判断留不留：图片本身还有用的才写进 attachments，如照片、票据、证件、海报、二维码、地图，或内容没能整理完的；只是文字的截图（聊天记录、通知、网页等），内容整理进事项后就不要写进 attachments，它会被删掉，信息已经在事项里了。";
+/// Added to the instructions when the pictures the model sees are kept only where it puts them: those of text
+/// only written into the tasks and deleted, the others kept, then `KEPT_PICTURES`.
+pub const JUDGE_PICTURES: &str = "看得到的图片要逐张判断留不留。只是文字的截图（聊天记录、通知、网页等）不写进 attachments，整理后会被删掉：里面要用的信息照旧写进事项的标题、截止和描述。图片本身还有用的才写进 attachments，如照片、票据、证件、海报、二维码、地图，或内容没能整理完的；它们会留在事项上，";
 
-/// `p`, asking besides to put under tasks only the pictures worth keeping, as with `AiPictures::Auto`.
-pub fn judging(mut p: Prompt) -> Prompt {
-    p.system = format!("{}\n\n{JUDGE_PICTURES}", p.system);
+/// What becomes of the pictures that stay with the tasks, after what tells which they are: not written out again.
+pub const KEPT_PICTURES: &str = "用户打开事项就能看到，所以描述里不要抄写或复述它们的内容：单号、明细、金额、地点、须知这些图片上有的都不写，也不要写“图中可见”“图片显示”这类话。图片里的日期和时间照常写成截止、时段或提醒；描述只写图片上没有、又要知道的，通常不写描述。比如留着一张小票的照片要报销，事项写“报销文具店的小票”，截止写好，描述空着。";
+
+/// `p`, told besides what becomes of the pictures it sees as `kept` has it: when all are deleted, nothing, as
+/// they are to be written into tasks like the text.
+pub fn with_pictures(mut p: Prompt, kept: AiPictures) -> Prompt {
+    let which = match kept {
+        AiPictures::Auto => JUDGE_PICTURES,
+        AiPictures::Keep => "看得到的图片整理后都会留在事项上，",
+        AiPictures::Drop => return p,
+    };
+    p.system = format!("{}\n\n{which}{KEPT_PICTURES}", p.system);
     p
 }
 
@@ -302,7 +312,7 @@ pub fn prompt(
         input["people"] = people.into();
     }
     let chat = chat(SYSTEM, &input);
-    (if kept == AiPictures::Auto && !pictures.is_empty() { judging(chat) } else { chat }, shown, pictures)
+    (if pictures.is_empty() { chat } else { with_pictures(chat, kept) }, shown, pictures)
 }
 
 /// The chat that gives the model `input`, a job and its folder as `prompt` makes them, with the
