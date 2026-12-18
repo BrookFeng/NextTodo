@@ -37,6 +37,7 @@ const SAMPLES = `<div class="large-title">A</div>
 <button class="select">A</button>
 <div class="seg" style="--n: 2; --i: 0"><button data-state="checked">A</button><button>A</button></div>
 <button class="switch"><span></span></button><button class="switch" data-state="checked"><span data-state="checked"></span></button>
+<button class="chip">A</button><button class="chip on">A</button>
 ${STATUSES.map((s) => `<button class="check ${s}"><svg class="lucide" stroke-width="2.6"></svg></button>`).join("")}
 <div class="group"><div class="row task done"><div class="row-inner"><span class="task-title">A</span></div></div></div>
 <div class="group tasks"><div class="row task"><div class="row-inner">A</div></div><div class="row task pressed"><div class="row-inner">A</div></div></div>
@@ -79,6 +80,8 @@ const PARTS: Part[] = [
   [".switch.on", ".switch[data-state]", [...BOX, ...MOTION]],
   [".thumb", ".switch:not([data-state]) span", ["top", "left", ...BOX, "transform", ...MOTION]],
   [".on .thumb", ".switch[data-state] span", ["top", "left", ...BOX, "transform", ...MOTION]],
+  [".chip", ".chip:not(.on)", ["min-height", "padding-left", "padding-right", "border-radius", "border-width", "border-style", "border-color", "background-color", "color", "font-size", "font-weight", ...MOTION]],
+  [".chip.on", ".chip.on", ["border-color", "background-color", "color"]],
   ...STATUSES.flatMap((s): Part[] => [
     [`.check.${s}`, `.check.${s}`, [...BOX, "color"]],
     [`.check.${s} svg`, `.check.${s} svg`, ["transform", "stroke-width"]],

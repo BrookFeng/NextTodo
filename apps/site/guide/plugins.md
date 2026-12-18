@@ -437,6 +437,8 @@ nt.actions.handle("books", async () =>
   | `<nt-time>` | 时间，点开是 NextTodo 的时间选择（1.2 起） | `value`（`HH:MM`）、`optional`、`disabled`；`change` |
   | `<nt-wheel>` | 滚轮，其中放 `<option>`，几个并排就是一组，如“每 [周] [3] 天”（1.2 起） | `value`；`change` |
   | `<nt-badge>` | 小标签 | `color` |
+  | `<nt-chip>` | 同筛选里的小块（1.4 起），点了由插件改 `selected`，单选、多选都行 | `selected`、`disabled`；`click` |
+  | `<nt-progress>` | 进度条（1.4 起），高默认 6px，可以改 | `value`、`max`（默认 1）、`color`：同 `<nt-badge>` 或文件夹的颜色，默认主色 |
   | `<nt-icon>` | 图标 | `name` |
   | `<nt-glyph>` | 同文件夹的图标（1.2 起） | `icon`：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`；`color`：`red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray` 或 `#rrggbb`；`size` |
   | `<nt-empty>` | 空状态 | `icon`；插槽 `sub` |

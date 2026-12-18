@@ -233,7 +233,7 @@ define(
     return `<button class="press ${look}" ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`;
   },
   `:host { display: inline-flex; } .in { display: contents; }
-   button { position: relative; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+   button { position: relative; flex: auto; min-height: 40px; padding: 0 20px; border: 0; border-radius: var(--nt-radius-button); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
      display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
    /* Shaded under the pointer, as NextTodo's buttons; the plain ones as they are pressed too. */
    button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .15s; pointer-events: none; }
@@ -329,6 +329,49 @@ define(
    .badge::before { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }`,
 );
 
+/** The colours of `nt-progress` by name, as `nt-badge`'s. */
+const TONES: Record<string, string> = { primary: "var(--nt-primary)", error: "var(--nt-error)", warn: "var(--nt-warn)", neutral: "var(--nt-text-variant)" };
+
+/** How far along: `value` of `max`, 1 unless given, on a bar as rounded as NextTodo's buttons, as tall as the plugin
+ * makes it. Filled in one of `nt-badge`'s colours by `color`, or a folder's as `nt-glyph` takes them; in the primary
+ * colour for any other, a preset of a newer version say. */
+class NtProgress extends HTMLElement {
+  static observedAttributes = ["value", "max", "color", "aria-label"];
+  #bar: HTMLElement | undefined;
+  connectedCallback() {
+    if (this.#bar) return;
+    const root = shadow(this);
+    root.innerHTML = `<style>
+      :host { display: block; height: 6px; }
+      ${COMMON}
+      .bar { position: relative; height: 100%; border-radius: var(--nt-radius-button); overflow: hidden; }
+      /* The track: a layer of the text's colour, color-mix() being none in Chromium 99 (docs/web.md#浏览器). */
+      .bar::before { content: ""; position: absolute; inset: 0; background: var(--nt-text); opacity: .12; }
+      .fill { position: relative; height: 100%; border-radius: inherit; background: var(--fill, var(--nt-primary)); transition: width .3s; }
+      @media (prefers-reduced-motion: reduce) { .fill { transition: none; } }
+    </style><div class="bar" role="progressbar" aria-valuemin="0"><div class="fill"></div></div>`;
+    this.#bar = root.querySelector<HTMLElement>(".bar")!;
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    if (!this.#bar) return;
+    const max = Number(this.getAttribute("max")) > 0 ? Number(this.getAttribute("max")) : 1;
+    const value = Math.min(Math.max(Number(this.getAttribute("value")) || 0, 0), max);
+    const color = this.getAttribute("color") ?? "";
+    this.#bar.setAttribute("aria-valuemax", String(max));
+    this.#bar.setAttribute("aria-valuenow", String(value));
+    aria(this.#bar, "label", this.getAttribute("aria-label"));
+    const fill = this.#bar.querySelector<HTMLElement>(".fill")!;
+    fill.style.width = `${(value / max) * 100}%`;
+    // A preset this version doesn't have leaves it unset, the bar in the primary colour.
+    fill.style.setProperty("--fill", Object.hasOwn(TONES, color) ? TONES[color] : glyphColor(color));
+  }
+}
+customElements.define("nt-progress", NtProgress);
+
 define(
   "nt-empty",
   ["icon"],
@@ -381,6 +424,45 @@ class NtSwitch extends HTMLElement {
   }
 }
 customElements.define("nt-switch", NtSwitch);
+
+/** A chip, as those of NextTodo's filters: drawn chosen with `selected`, which the plugin sets as it is tapped, one of
+ * a row chosen or several. */
+class NtChip extends HTMLElement {
+  static observedAttributes = ["selected", "disabled"];
+  #button: HTMLButtonElement | undefined;
+  get selected() {
+    return this.hasAttribute("selected");
+  }
+  set selected(on: boolean) {
+    this.toggleAttribute("selected", on);
+  }
+  connectedCallback() {
+    if (this.#button) return;
+    const root = shadow(this);
+    root.innerHTML = `<style>
+      :host { display: inline-flex; max-width: 100%; vertical-align: middle; }
+      ${COMMON}
+      .chip { position: relative; flex: auto; max-width: 100%; padding-block: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; white-space: nowrap; cursor: pointer; }
+      /* Shaded under the pointer, as NextTodo's. */
+      .chip::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity .15s; pointer-events: none; }
+      @media (hover: hover) { .chip:not(:disabled):hover::after { opacity: .08; } }
+      .chip:disabled { opacity: .45; cursor: default; }
+      .chip:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: 2px; }
+    </style><button class="chip"><slot></slot></button>`;
+    this.#button = root.querySelector("button")!;
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    if (!this.#button) return;
+    this.#button.classList.toggle("on", this.selected);
+    this.#button.setAttribute("aria-pressed", String(this.selected));
+    this.#button.disabled = this.hasAttribute("disabled");
+  }
+}
+customElements.define("nt-chip", NtChip);
 
 /** One of its `option`s chosen, by `value`, a mark sliding to it as NextTodo's; tells of changes with `change`. */
 class NtSegmented extends HTMLElement {

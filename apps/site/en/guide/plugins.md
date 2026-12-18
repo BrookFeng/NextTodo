@@ -437,6 +437,8 @@ nt.actions.handle("books", async () =>
   | `<nt-time>` | A time, opening NextTodo's time picker (since 1.2) | `value` (`HH:MM`), `optional`, `disabled`; `change` |
   | `<nt-wheel>` | A wheel, `<option>`s inside; a few side by side make a set, as “every [week] [3] days” (since 1.2) | `value`; `change` |
   | `<nt-badge>` | A badge | `color` |
+  | `<nt-chip>` | A chip as in the filters (since 1.4); the plugin sets `selected` as it is tapped, one chosen or several | `selected`, `disabled`; `click` |
+  | `<nt-progress>` | A progress bar (since 1.4), 6px tall unless styled otherwise | `value`, `max` (default 1), `color`: as `<nt-badge>`'s or a folder colour, the primary colour by default |
   | `<nt-icon>` | An icon | `name` |
   | `<nt-glyph>` | A folder's icon (since 1.2) | `icon`: `briefcase`, `graduation-cap`, `book`, `pen`, `file`, `laptop`, `code`, `flask`, `calculator`, `lightbulb`, `target`, `house`, `cart`, `utensils`, `coffee`, `shirt`, `baby`, `paw`, `heart`, `gift`, `dumbbell`, `bike`, `heart-pulse`, `pill`, `wallet`, `piggy-bank`, `plane`, `car`, `map-pin`, `music`, `camera`, `palette`, `gamepad`, `star`, `flag`, `rocket`, `trophy`, `wrench`, `leaf`, `users`; `color`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown`, `gray` or `#rrggbb`; `size` |
   | `<nt-empty>` | An empty state | `icon`; slot `sub` |
