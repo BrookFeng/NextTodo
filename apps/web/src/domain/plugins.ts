@@ -26,7 +26,7 @@ const PLACES: Show[] = ["tree", "next", "calendar", "reminders"];
 export const placesIn = (show: Show[]): Show[] => PLACES.filter((p) => show.includes(p));
 
 /** As `PluginFolder::shows`: whether what is in plugin folder `p` shows in `place`; in a hidden one, nowhere. */
-const showsIn = (p: PluginFolder, place: Show) => p.access !== "hidden" && (p.show?.includes(place) ?? true);
+export const showsIn = (p: PluginFolder, place: Show) => p.access !== "hidden" && (p.show?.includes(place) ?? true);
 
 /** As `PluginFolder::fenced`: whether `p` stays at the root, nothing moved in or out and no plugin's folder in it. */
 export const fenced = (p: PluginFolder) => p.access !== "edit" || !showsIn(p, "tree");

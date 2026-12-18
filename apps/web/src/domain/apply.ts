@@ -47,7 +47,7 @@ import { copyName } from "./copy";
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn } from "./plugins";
+import { BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn, showsIn } from "./plugins";
 import { moveTo, movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
@@ -1096,14 +1096,14 @@ class Applier {
     return null;
   }
 
-  /** Where what is in folder `f` is, to be changed: not where the user can only view it, which every
-   * change of anything finds out by (docs/design/sharing.md). */
   /** Whose folder `f` is: the owner of the shared folder it is in, else the user's. */
   private ownerIn(f: FolderId | null): string {
     const root = this.root(f);
     return (root === null ? undefined : this.d.shares.get(root)?.owner) ?? this.cx.me;
   }
 
+  /** Where what is in folder `f` is, to be changed: not where the user can only view it, which every
+   * change of anything finds out by (docs/design/sharing.md). */
   private space(f: FolderId | null): Space {
     const root = this.root(f);
     const share = root ? this.d.shares.get(root)! : undefined;
@@ -1478,11 +1478,21 @@ class Applier {
     this.push({ kind: "completion", before: c, after: null });
   }
 
-  /** Shares the user's folder `root` with `user` too. The first time, its tasks lose their
-   * dependencies on those outside it. */
+  /** Shares the user's folder `root` with `user` too, if it can be, checked as `Cx::add_member` does.
+   * The first time, its tasks lose their dependencies on those outside it. */
   private addMember(root: FolderId, user: string) {
+    const space = this.space(root);
+    const area = this.area(root);
+    if (area && !showsIn(area, "tree")) throw new Rejected("invalid", tr("插件隐藏或不在文件夹树里显示的文件夹不能共享"));
+    if (space.root !== null && space.root !== root) throw new Rejected("invalid", tr("共享的文件夹中的文件夹不能再共享"));
     const share = this.d.shares.get(root);
-    if (!share) this.cutOff(root);
+    if (!share) {
+      const { name } = this.d.folders.get(root)!;
+      if (this.subtree(root).some((f) => this.d.shares.has(f.id))) throw new Rejected("invalid", tr("“{{name}}”中已有共享的文件夹，不能再共享", { name }));
+      const named = (s: Share) => s.owner === this.cx.me && this.d.folders.get(s.folder_id)!.name === name;
+      if ([...this.d.shares.values()].some(named)) throw new Rejected("conflict", tr("已共享过名为“{{name}}”的文件夹，请先改名", { name }));
+      this.cutOff(root);
+    }
     const members = [...(share?.members ?? []), user].sort();
     this.push({ kind: "share", before: share ?? null, after: { folder_id: root, owner: this.cx.me, members, viewers: share?.viewers ?? [] } });
   }
