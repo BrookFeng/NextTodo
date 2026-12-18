@@ -4,12 +4,12 @@ import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, us
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
-import { useBuiltIn, useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useConnection, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Back as BackIcon, CalendarDays, CircleCheck, Done, Folder as FolderIcon, Icon, Search } from "../ui/icons";
+import { Back as BackIcon, CalendarDays, CircleCheck, Done, Folder as FolderIcon, Icon, Search, Settings } from "../ui/icons";
 import { lens } from "../ui/lens";
 import { HeaderArt } from "../ui/theme-art";
 import { Sheet } from "../ui/Sheet";
@@ -47,7 +47,6 @@ const TABS = ["next", "calendar", "folders", "plugins", "settings"];
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
   const { board } = useView();
-  const { user } = useSession();
   const { selected, close } = useSelection();
   const batch = useBatch();
   const now = useNow();
@@ -158,12 +157,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
           {plugins && <PluginsTab of={plugins.page} on={tab === "plugins"} />}
-          <button className={`tab${tab === "settings" ? " on" : ""}`} onClick={() => navigate(settingsUrl())}>
-            <span className="tab-ic">
-              <span className="avatar">{[...user.display_name][0]}</span>
-            </span>
-            <span className="tab-label">{tr("设置")}</span>
-          </button>
+          {tabButton("settings", tr("设置"), Settings, settingsUrl())}
         </nav>
       )}
       {selected && board.task(selected) && (
