@@ -85,6 +85,39 @@ desktop() {
     echo "apps/desktop/src-tauri/windows/installer.nsi 不是 Tauri CLI $cli 的模板，按 docs/desktop.md#windows-上的安装 重新取一份" >&2
     return 1
   fi
+  # The server inside the app is built from this workspace's own Cargo.lock: a crate updated in one lockfile
+  # alone ships a fix to some platforms and not the others. Where cargo could pick the same version for
+  # the server's dependencies, both must have picked it.
+  python3 -I - Cargo.lock apps/desktop/src-tauri/Cargo.lock <<'EOF'
+import re, sys
+
+def server(path):
+    pkgs, versions = {}, {}
+    for block in open(path).read().split("[[package]]")[1:]:
+        name, version = (re.search(rf'^{k} = "(.+)"', block, re.M)[1] for k in ("name", "version"))
+        deps = re.search(r"^dependencies = \[(.*?)\]", block, re.M | re.S)
+        pkgs[name, version] = re.findall(r'"([^"]+)"', deps[1]) if deps else []
+        versions.setdefault(name, []).append(version)
+    seen, todo = set(), [("nexttodo-server", versions["nexttodo-server"][0])]
+    while todo:
+        p = todo.pop()
+        if p not in seen:
+            seen.add(p)
+            for n, *v in (d.split(" ") for d in pkgs[p]):
+                todo.append((n, v[0] if v else versions[n][0]))
+    return seen
+
+def compatible(a, b):
+    # As cargo's ranges go: 1.2.3 and 1.4.0 are, 0.2.3 and 0.4.0 aren't.
+    a, b = a.split("."), b.split(".")
+    i = next((i for i, x in enumerate(a) if x != "0"), len(a) - 1)
+    return a[: i + 1] == b[: i + 1]
+
+root, desktop = server(sys.argv[1]), server(sys.argv[2])
+apart = sorted(f"{n}：{a} 和 {b}" for n, a in root for m, b in desktop if n == m and a != b and compatible(a, b))
+if apart:
+    sys.exit("Cargo.lock 和 apps/desktop/src-tauri/Cargo.lock 给服务端用的版本不同，在旧的一边运行 cargo update -p <名字> --precise <新版本>：\n" + "\n".join(apart))
+EOF
   # The shell builds only with the web app, built below, and the command line it carries in place.
   [[ -e apps/desktop/src-tauri/binaries/nexttodo-$(rustc --print host-tuple) ]] || apps/desktop/cli.sh
   cd apps/desktop/src-tauri
