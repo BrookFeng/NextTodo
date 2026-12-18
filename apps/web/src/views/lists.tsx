@@ -13,7 +13,7 @@ import { finds, names, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
-import { useKept } from "../kept";
+import { useKeptOn } from "../kept";
 import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
@@ -53,8 +53,8 @@ const BY_FOLDER = "nexttodo.nextByFolder";
 /** Whether “接下来” is grouped by folder rather than by when due, as picked on this device; not in a
  * desktop widget, which has no such choice. */
 function useByFolder(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKept(BY_FOLDER);
-  return [on === "on" && widgetLabel === null, (v) => keep(v ? "on" : "off")];
+  const [on, keep] = useKeptOn(BY_FOLDER);
+  return [on && widgetLabel === null, keep];
 }
 
 /** The button in “接下来”'s title row grouping it by folder, pressed while it does. */

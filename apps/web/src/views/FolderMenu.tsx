@@ -14,7 +14,7 @@ import type { SortBy } from "../api/types/SortBy";
 import { aiReady } from "../ai";
 import { MAX_OPS, lastKey } from "../domain/apply";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
-import { useKept } from "../kept";
+import { useKeptOn } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey, sortOp } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
@@ -162,8 +162,7 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
 
 /** Whether tidyings are asked to be applied as they come, as last picked on this device. */
 function useTidyApply(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKept("nexttodo.tidyApply");
-  return [on === "on", (v) => keep(v ? "on" : "off")];
+  return useKeptOn("nexttodo.tidyApply");
 }
 
 /** The request for a tidying, in a box of many lines, sent by the keys set on the device; quick

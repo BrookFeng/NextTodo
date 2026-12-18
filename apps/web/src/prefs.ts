@@ -12,7 +12,7 @@ import { type Accent, accentOf } from "./domain/accent";
 import type { Board } from "./domain/board";
 import { type LanguageSetting, keepLanguage, language, languageOf, systemLanguage } from "./i18n";
 import { reloadWhenIdle } from "./reload";
-import { keep, onKept, useKept } from "./kept";
+import { keep, onKept, useKept, useKeptOn } from "./kept";
 import type { Session } from "./session";
 
 /** Where this device keeps how it looks, each once it has its own: not where pages of the versions in
@@ -83,8 +83,7 @@ export const taskColorsOn = () => localStorage.getItem(TASK_COLORS) !== "off";
  * (docs/ui.md#事项行). */
 const ROW_NOTES = "nexttodo.lookRowNotes";
 export function useRowNotes(): [boolean, (on: boolean) => void] {
-  const [kept, set] = useKept(ROW_NOTES);
-  return [kept === "on", (on) => set(on ? "on" : "off")];
+  return useKeptOn(ROW_NOTES);
 }
 export const useTaskColorsOn = () => useKept(TASK_COLORS)[0] !== "off";
 export const useTimeGridOn = () => useKept(TIME_GRID)[0] !== "off";

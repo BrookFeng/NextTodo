@@ -42,6 +42,7 @@ import { dueClass } from "./rows";
 import { Avatars } from "./share";
 import { textScale } from "../text-scale";
 import { useGraphLines } from "../theme";
+import { useKeptOn } from "../kept";
 import { tr } from "../i18n";
 
 const NODE_HEIGHT = 60;
@@ -62,6 +63,10 @@ export default function Graph(props: { folder: FolderId | null; across: boolean;
   );
 }
 
+/** The chips over the graph, as last set on this device. */
+const SHOW_DONE = "nexttodo.graphDone";
+const SHOW_SUB = "nexttodo.graphSub";
+
 function Canvas({ folder, across, now }: { folder: FolderId | null; across: boolean; now: Date }) {
   const { board } = useView();
   const { flash } = useMarks();
@@ -77,10 +82,11 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const viewing = !board.editable(folder);
   const wrap = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
-  const [done, setDone] = useState(false);
-  // A completed task to show is shown with the others.
+  const [doneKept, keepDone] = useKeptOn(SHOW_DONE);
+  const [done, setDone] = useState(doneKept);
+  // A completed task to show is shown with the others, this time only.
   if (showing && showing.done_at !== null && !done) setDone(true);
-  const [sub, setSub] = useState(false);
+  const [sub, setSub] = useKeptOn(SHOW_SUB);
   const [picked, setPicked] = useState<TaskId | null>(null);
   const [connect, setConnect] = useState<{ from: TaskId | null } | null>(null);
   // Linking stops if the folder is shared with the user only to view from now on.
@@ -272,7 +278,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       <div className="graph-area">
         {across && add}
         <div className="graph-tools">
-          {chip(done, setDone, tr("显示已完成"))}
+          {chip(done, (on) => (setDone(on), keepDone(on)), tr("显示已完成"))}
           {board.subfolders(folder).length > 0 && chip(sub, setSub, tr("包含子文件夹"))}
           {across && !viewing && (
             <>
