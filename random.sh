@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Random tests, as docs/random-tests.md has them: rounds of new random cases and sync runs, each from a seed
-# of its own, until the minutes given (10 by default) are up or a round fails.
+# Random tests, as docs/random-tests.md has them: rounds of new random cases, sync runs and runs clicking
+# about the web app, each from a seed of its own, until the minutes given (10 by default) are up or a round
+# fails.
 #   ./random.sh [minutes]      new seeds
 #   ./random.sh --seed <seed>  that round again
 #   ./random.sh compare <dir>  what the Rust and web tests wrote into <dir>, as check.sh compares them
@@ -67,8 +68,8 @@ failure() {
 }
 
 # A round: Rust makes the cases and checks its results against the rules, the web app works them out
-# too, and the two are compared; then devices sync with the server built. Its directory, of its own, is kept
-# when it fails.
+# too, and the two are compared; then devices sync with the server built, while browsers click about the
+# web app it serves. Its directory, of its own, is kept when it fails.
 round() {
   local seed=$1 dir
   if [[ ! $seed =~ ^[0-9]+$ ]]; then
@@ -97,12 +98,31 @@ round() {
     echo "种子 $seed：用例在 $dir" >&2
     return 1
   fi
-  if ! (cd apps/web && SYNC_SERVER=$dir/nexttodo-server SYNC_RUNS=100 pnpm exec vitest run src/sync/random.test.ts) > "$dir/sync.log" 2>&1; then
+  (cd apps/web && SYNC_SERVER=$dir/nexttodo-server SYNC_RUNS=100 pnpm exec vitest run src/sync/random.test.ts) > "$dir/sync.log" 2>&1 &
+  local sync=$! failed=0
+  if ! (cd apps/web && UI_SERVER=$ui/nexttodo-server UI_WEB=$ui/web pnpm exec vitest run src/views/random.test.ts) > "$dir/ui.log" 2>&1; then
+    failure "$dir/ui.log"
+    echo "种子 $seed：界面的测试没通过，日志和截图在 $dir" >&2
+    failed=1
+  fi
+  if ! wait "$sync"; then
     failure "$dir/sync.log"
     echo "种子 $seed：同步的测试没通过，日志在 $dir" >&2
-    return 1
+    failed=1
   fi
+  ((!failed)) || return 1
   rm -rf "$dir"
+}
+
+# The web app the clicking runs use and the server for it, built once from the working tree, together: the
+# rounds' own servers, built anew each round, may be newer than the web app by then.
+build() {
+  mkdir -p target/random
+  ui=$(mktemp -d "$PWD/target/random/ui.XXXXXX")
+  trap 'rm -rf "$ui"' EXIT
+  cargo test -q --locked -p nexttodo-server --test it --no-run
+  cp target/debug/nexttodo-server "$ui/"
+  (cd apps/web && pnpm exec vite build --outDir "$ui/web" --emptyOutDir --logLevel error)
 }
 
 case "${1:-}" in
@@ -110,6 +130,7 @@ case "${1:-}" in
     compare "$2"
     ;;
   --seed)
+    build
     round "${2:-}"
     echo "种子 $2 通过"
     ;;
@@ -119,6 +140,7 @@ case "${1:-}" in
       echo "用法：./random.sh [分钟] | --seed <种子> | compare <目录>" >&2
       exit 2
     fi
+    build
     end=$((SECONDS + 10#$minutes * 60))
     rounds=0
     while ((SECONDS < end)); do
