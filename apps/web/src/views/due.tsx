@@ -89,7 +89,7 @@ type Reminding = { due: Remind[]; start: Remind[]; at: RemindAt[] };
  * opened on a calendar's day and time, the due starts there. With `prereqs` the due date may count from
  * when they are done (docs/design/dates.md#前置完成后的截止); a task `endedAs` “已完成” or “已放弃”
  * doesn't repeat. The start is picked, or counted back from the due date, as a repeating task's opens
- * (docs/design/dates.md#开始时间). A side not set is set by picking a day; set, or timed, or cleared, the
+ * (docs/design/dates.md#可做时间). A side not set is set by picking a day; set, or timed, or cleared, the
  * reminders by it follow it (docs/design/dates.md#提醒). `onSave` is given what changed; adding, the due
  * always, for the draft to keep what the dialog showed. */
 export function DatesEditor(props: {

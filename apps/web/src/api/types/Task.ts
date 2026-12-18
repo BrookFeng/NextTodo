@@ -28,7 +28,7 @@ dropped: boolean,
  */
 paused?: boolean, 
 /**
- * The day it can start: it waits until then (docs/design/dates.md#开始时间). Not after the due date.
+ * The day it can start: it waits until then (docs/design/dates.md#可做时间). Not after the due date.
  */
 start: Date | null, 
 /**

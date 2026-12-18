@@ -83,7 +83,7 @@ export async function post(session: Session, path: string, body: Object): Promis
 }
 
 /** What the tools take of every card: what `filter` lets through, the day and the time here, which starts go
- * by (docs/design/dates.md#开始时间). */
+ * by (docs/design/dates.md#可做时间). */
 class ToolArgs {
   today: string;
   time: string;

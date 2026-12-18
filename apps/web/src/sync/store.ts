@@ -145,7 +145,7 @@ export class Store {
   }
 
   /** Moves the view on as a task's start comes, what starts then can be done, or back as the clock is
-   * turned back past one; and on a new day (docs/design/dates.md#开始时间). */
+   * turned back past one; and on a new day (docs/design/dates.md#可做时间). */
   tick = () => {
     const now = nowOf(new Date());
     const { board, all } = this.view;

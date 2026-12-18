@@ -61,7 +61,7 @@
 | parent_id | TEXT → folders，可空 | 空表示在根目录；删除父文件夹时级联删除 |
 | name | TEXT | 1–100 字，单行，不含 `/` 和控制字符 |
 | sort_key | TEXT | 同一层内的顺序 |
-| sort_by | TEXT，可空 | 里面事项的[排序方式](design.md#排序)：`due`（截止）、`start`（开始）、`created`（创建时间）；空是自定义，按手动顺序 |
+| sort_by | TEXT，可空 | 里面事项的[排序方式](design.md#排序)：`due`（截止）、`start`（可做时间）、`created`（创建时间）；空是自定义，按手动顺序 |
 | color | TEXT，可空 | [颜色](ui.md#文件夹的颜色和图标)：预设的 `red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，或自己调的 `#rrggbb`（写的时候大小写都行，存成小写）；空表示默认 |
 | icon | TEXT，可空 | [图标](ui.md#文件夹的颜色和图标)：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`，依次是界面上那 40 个图标；空表示默认 |
 | description | TEXT | [描述](design.md#文件夹)，Markdown，最长 20000 字；除换行和制表符外不含控制字符；空字符串表示没有 |
@@ -84,13 +84,16 @@
 | description | TEXT | Markdown，最长 20000 字；除换行和制表符外不含控制字符 |
 | done_at | INTEGER，可空 | 空表示待办，有值是结束的时间 |
 | dropped | INTEGER | [放弃](design.md#放弃)了为 1，否则为 0；为 1 时 `done_at` 有值，是放弃的时间 |
-| start_date | TEXT，可空 | [开始时间](design/dates.md#开始时间)的日期，没到时事项等着；有 `due_date` 时开始不能晚于截止 |
-| start_time | TEXT，可空 | 开始的几点几分，只能在有 `start_date` 时设置；没有时从那天 0 点开始 |
-| start_reminders | TEXT，可空 | 按开始时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `start_date` 时设置，提前多久的要有 `start_time`；没有时为空 |
+| start_date | TEXT，可空 | [可做时间](design/dates.md#可做时间)的日期，没到时事项等着；有 `due_date` 时不能晚于截止。它原来叫开始时间，列名和 API 的 `start` 沿用旧名：不是时段的开始（那是 `due_from_date`），改名会改掉已有字段的意思，见[可做时间](design/dates.md#可做时间) |
+| start_time | TEXT，可空 | 可做时间的几点几分，只能在有 `start_date` 时设置；没有时从那天 0 点起 |
+| start_reminders | TEXT，可空 | 按可做时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `start_date` 时设置，提前多久的要有 `start_time`；没有时为空 |
 | remind_at | TEXT，可空 | 指定时间的提醒，JSON 列表 `[{date, time}]`，按时刻先后排、不重复；没有时为空 |
 | tags | TEXT，可空 | [标签](design/tags.md)，JSON 列表，按加上的先后排、不重复，最多 10 个；没有时为空 |
 | due_date | TEXT，可空 | |
 | due_time | TEXT，可空 | 只能在有 `due_date` 时设置 |
+| due_from_date | TEXT，可空 | [时段](design/dates.md#时段)的开始那天，API 的 `due.from`；只能在有 `due_date`、没有 `due_after` 时设置，早于截止 |
+| due_from_time | TEXT，可空 | 时段开始的几点几分：没有 `due_from_date` 时为空；有时，有 `due_time` 就必须有、没有就不能有，同一天的早于 `due_time` |
+| due_from_reminders | TEXT，可空 | 按时段的开始算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `due_from_date` 时设置；没有时为空 |
 | reminders | TEXT，可空 | 按截止时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 [API](api.md) 的 `reminders`；提前多久的只能在有 `due_time` 时设置；没有提醒时为空 |
 | repeat_every | INTEGER，可空 | [重复](design/repeat.md#重复)的间隔数，1–365；只能在有 `due_date` 时设置 |
 | repeat_unit | TEXT，可空 | `day`、`week` 或 `month` |
@@ -104,7 +107,7 @@
 | paused | INTEGER | [暂停](design/repeat.md#暂停)了为 1，否则为 0；为 1 时要有重复、没结束 |
 | repeat_moved_from | TEXT，可空 | [仅修改本次](design/repeat.md#重复)时这一次原来的截止日期，下一次从它往后推；只能在 `repeat_from` 为 `due` 时设置 |
 | due_after | TEXT，可空 | [前置完成后几天内](design/dates.md#前置完成后的截止)截止，JSON，写法同 [API](api.md#前置完成后的截止) 的 `due_after`；有它时 `due_date` 等几列是它给的截止时间，前置没都完成时为空 |
-| unlocked_on | TEXT，可空 | 前置都完成的那天，截止日期从它（或更晚的 `start_date`）算起；只能在有 `due_after` 时设置 |
+| unlocked_on | TEXT，可空 | 前置都完成的那天，截止日期从它（或更晚的可做时间 `start_date`）算起；只能在有 `due_after` 时设置 |
 | completion_count | INTEGER，可空 | 重复的事项[完成过几次](design/repeat.md#重复)，至少 1；从没完成过时为空。结束重复并完成不算 |
 | last_completed | TEXT，可空 | 最近一次完成的日期（完成那台设备上的当天） |
 | sort_key | TEXT | 文件夹内的手动顺序 |
@@ -112,7 +115,7 @@
 | created_by / updated_by | TEXT | 添加和最后修改它的用户 ID，共享的文件夹里可能不是主人 |
 | created_via / updated_via | TEXT，可空 | 用 API 令牌改动时记令牌名，AI 整理添加的记“AI 整理”；本人在设备上改动时为空 |
 
-`(owner_id, number)` 唯一。重复的三列同时有值或同时为空，已完成的事项（`done_at` 有值）不能有。开始、截止、提醒和重复的约束同时用 `CHECK` 写在表上（三种提醒加起来最多 100 个），`completion_count` 和 `last_completed` 也一样同时有值或同时为空。
+`(owner_id, number)` 唯一。重复的三列同时有值或同时为空，已完成的事项（`done_at` 有值）不能有。开始、截止、提醒和重复的约束同时用 `CHECK` 写在表上（四种提醒加起来最多 100 个），`completion_count` 和 `last_completed` 也一样同时有值或同时为空。
 
 ### completions
 
@@ -271,7 +274,7 @@
 | day / time | TEXT，可空 | 提交时在日历里选中的日期、钟点，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
 | to_tidy | INTEGER | 整理请求的原文里有要修改已有事项的部分，[留给整理文件夹](ai.md#添加)：这时 `text` 换成摘出的那几句，`state` 是 `failed`，`error` 说明原因；只用于 `organize`，重试后为 0 |
-| reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_start?, dated_start?}`：`timed`、`timed_start` 是 `[{before}]`，`dated`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，每样最多 100 个；那台设备没设的为空 |
+| reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
 | state | TEXT | `waiting`（等待）、`running`（整理中）、`failed`（失败）或 `ready`（整理文件夹的建议待确认） |
 | error | TEXT，可空 | 失败的原因，只在 `failed` 时有 |
 | suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有 |

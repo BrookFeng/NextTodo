@@ -100,7 +100,7 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub paused: bool,
-    /// The day it can start: it waits until then (docs/design/dates.md#开始时间). Not after the due date.
+    /// The day it can start: it waits until then (docs/design/dates.md#可做时间). Not after the due date.
     #[serde(default)]
     pub start: Option<Date>,
     /// The time on the start day it starts; without one, the start of the day. Only with a start date,

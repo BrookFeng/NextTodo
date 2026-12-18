@@ -533,7 +533,7 @@ class Applier {
             record = { task_id: t.id, due: t.due.date, done: op.today, again: this.nextAgain(t.id, t.due.date) };
             const date = nextDue(repeat, t.due.date, op.today);
             if (date) {
-              // The start date keeps as far before it, at the same time (docs/design/dates.md#开始时间).
+              // The start date keeps as far before it, at the same time (docs/design/dates.md#可做时间).
               if (t.start) t.start = nextStart(t.due, t.start, t.start_time, date);
               t.due = movedOn(t.due, date);
             } else {

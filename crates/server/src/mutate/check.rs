@@ -37,7 +37,7 @@ pub(super) fn due_after(t: &Task) -> Option<Option<Due>> {
 
 /// A repeating task is never done: done, it moves on (docs/design/repeat.md#重复); nor due where it can't repeat
 /// from, which `Due` takes care of as given, and an undo may come to. It does not start after it is due,
-/// a due date without a time lasting all day (docs/design/dates.md#开始时间).
+/// a due date without a time lasting all day (docs/design/dates.md#可做时间).
 pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
     if t.done_at.is_some() && t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
         let title = t.title.as_str();

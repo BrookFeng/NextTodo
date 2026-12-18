@@ -102,7 +102,7 @@ pub enum Status {
 }
 
 /// When a board is as of: the user's today, and the time of day there when known. Without the time,
-/// all of today has come: start times that day count as come (docs/design/dates.md#开始时间).
+/// all of today has come: start times that day count as come (docs/design/dates.md#可做时间).
 #[derive(Clone, Debug)]
 pub struct Now {
     pub today: Date,

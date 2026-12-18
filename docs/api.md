@@ -99,7 +99,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 字段 | 值 | 默认 |
 |---|---|---|
 | `language` | 界面的[语言](design/languages.md#用哪种)：`zh`、`en` | 没有：各台设备跟随系统 |
-| `reminders` | `{timed, dated, timed_start?, dated_start?}`：截止有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`；`timed_start`、`dated_start` 是按开始算的，同样按开始有没有几点分，空的不写；写法同事项的[提醒](data-model.md#tasks)，怎么带上见[默认提醒](design/dates.md#提醒) | 都不带 |
+| `reminders` | `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`：截止有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`；`timed_from`、`dated_from` 是按时段的开始算的，`timed_start`、`dated_start` 是按可做时间算的（沿用旧名，同事项的 `start`），同样按它们有没有几点分，空的不写；写法同事项的[提醒](data-model.md#tasks)，怎么带上见[默认提醒](design/dates.md#提醒) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
 | `theme` | [主题](ui/themes.md)：`default`、`plain`（简洁）、`paper`（纸张）、`glass`（玻璃） | `default` |
 | `plugin_theme` | 选的[插件的主题](design/plugins.md#主题变量和组件) `{plugin, theme}`，插件 ID 和主题 ID；用不了它的设备上用 `theme`，选它时 `theme` 是它的 `base` | 不用 |
@@ -174,14 +174,15 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 { "id": "…", "number": 5, "folder_id": "…", "title": "设计问卷", "description": "…", "done_at": null, "dropped": false, "start": "2026-10-30", "start_time": "09:00",
   // done_at 是结束的时间，待办为 null；dropped 是[放弃](design.md#放弃)了，这时 done_at 是放弃的时间
   // 重复的事项[暂停](design/repeat.md#暂停)了时另有 "paused": true
-  // 开始时间的日期和几点几分：没设时 start 为 null，只有日期时没有 start_time，见 design/dates.md#开始时间
+  // 可做时间（原来叫开始时间，字段名沿用）的日期和几点几分：没设时 start 为 null，只有日期时没有 start_time，见 design/dates.md#可做时间。
+  // start 不是时段的开始，时段的开始是 due.from；沿用旧名是为了不改已有字段的意思，旧版本的 App、插件和脚本照旧读写它
   "start_reminders": [{ "before": 30 }], "remind_at": [{ "date": "2026-11-28", "time": "15:00" }],
-  // 按开始时间算的提醒，写法同 due 的 reminders（提前多久的要有 start_time），只能在有 start 时设；排法不同：按日子的在前、提前多久的在后，各自按到点的先后排，不随 start_time 变；remind_at 是指定时间的提醒，
-  // 按时刻先后排、不重复，只响一次，按设备上的钟点算（同 due），服务端不检查是否已过。都可省略，没有时不写出。它们和 due（或 due_after）的 reminders 加起来最多 100 个，见 design/dates.md#提醒
+  // 按可做时间算的提醒，写法同 due 的 reminders（提前多久的要有 start_time），只能在有 start 时设；排法不同：按日子的在前、提前多久的在后，各自按到点的先后排，不随 start_time 变；remind_at 是指定时间的提醒，
+  // 按时刻先后排、不重复，只响一次，按设备上的钟点算（同 due），服务端不检查是否已过。都可省略，没有时不写出。它们和 due（连同 due.from）或 due_after 的 reminders 加起来最多 100 个，见 design/dates.md#提醒
   "due": { "date": "2026-11-02", "time": "18:00", "reminders": [{ "days": 1, "time": "20:00" }, { "before": 60 }], "repeat": { "every": 1, "unit": "week", "from": "due" } },
-  // 没有截止时间时为 null；time、reminders、repeat 可省略；reminders 是按截止时间算的提醒：{"before": 分钟} 提前多久（0 是截止时，要有 time，最多 43200），{"days": 天数, "time": "20:00"} 截止那天（0）或提前几天（最多 30）的几点，按到点的先后排、不重复，最多 100 个；旧版本写的 remind_before（提前多少分钟）读入时换成一个提前多久的提醒，不再写出；按周的 repeat 可以带 "days": [1, 3, 5]，在周几（1 是周一，7 是周日）；每个法定工作日是 every 1、unit week、days [1, 2, 3, 4, 5]、不按农历，再带 "legal": true，别的组合带它报错；不是的不写 legal；按中国大陆以外的[地区](design/repeat.md#其他地区)的再带 "region": "HK"（地区代码同[跟着账号的设置](#跟着账号的设置)的 `holiday_region`），中国大陆的不写，没有 legal 时带它报错；按月的 days 是几号（1–31）。每年是 every 12、unit month。repeat 可以带 "until": "2026-12-19"，重复到哪天（含这天）。from 是 due 的 repeat 可以带 "moved_from": "2026-12-15"，这一次[仅修改本次](design/repeat.md#重复)以前的日子，下一次从它往后推；from 是 done 时带它报错。按农历的按月 repeat 带 "lunar": true，这时一定有 days，是农历的几号（1–30，初一到三十），见[重复](design/repeat.md#重复)
+  // 没有截止时间时为 null；time、reminders、repeat 可省略；reminders 是按截止时间算的提醒：{"before": 分钟} 提前多久（0 是截止时，要有 time，最多 43200），{"days": 天数, "time": "20:00"} 截止那天（0）或提前几天（最多 30）的几点，按到点的先后排、不重复，最多 100 个；旧版本写的 remind_before（提前多少分钟）读入时换成一个提前多久的提醒，不再写出；设了[时段](design/dates.md#时段)的另有 "from": { "date": "2026-11-02", "time": "17:00", "reminders": [{ "before": 15 }] }：时段的开始，早于截止，date 和 time 同截止的有没有几点（截止有 time 的它也要有，没有的它也没有），reminders 是按开始算的提醒，写法同截止的；前置完成后的截止（due_after）没有它；按周的 repeat 可以带 "days": [1, 3, 5]，在周几（1 是周一，7 是周日）；每个法定工作日是 every 1、unit week、days [1, 2, 3, 4, 5]、不按农历，再带 "legal": true，别的组合带它报错；不是的不写 legal；按中国大陆以外的[地区](design/repeat.md#其他地区)的再带 "region": "HK"（地区代码同[跟着账号的设置](#跟着账号的设置)的 `holiday_region`），中国大陆的不写，没有 legal 时带它报错；按月的 days 是几号（1–31）。每年是 every 12、unit month。repeat 可以带 "until": "2026-12-19"，重复到哪天（含这天）。from 是 due 的 repeat 可以带 "moved_from": "2026-12-15"，这一次[仅修改本次](design/repeat.md#重复)以前的日子，下一次从它往后推；from 是 done 时带它报错。按农历的按月 repeat 带 "lunar": true，这时一定有 days，是农历的几号（1–30，初一到三十），见[重复](design/repeat.md#重复)
   "due_after": { "days": 30, "time": "18:00", "reminders": [{ "before": 60 }] }, "unlocked_on": "2026-11-24",
-  // 前置完成后几天内截止的才有，见下面的[前置完成后的截止](#前置完成后的截止)：due_after 同 due 去掉 date 和 repeat，days 是 0–365；
+  // 前置完成后几天内截止的才有，见下面的[前置完成后的截止](#前置完成后的截止)：due_after 同 due 去掉 date、repeat 和 from，days 是 0–365；
   // unlocked_on 是前置都完成的那天，没完成时没有这一项，这时 due 为 null
   "completions": { "count": 12, "last": "2026-11-01" },
   // 重复的事项完成过几次、最近一次的日期；没完成过时没有这一项。只随完成改变，改动里不能直接写
@@ -226,9 +227,9 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`sort_by`、`color`、`icon`、`description`、`show` | `parent_id: null` 表示移到根目录；`sort_by`、`color`、`icon`、`show` 给 `null` 表示改回默认（`sort_by` 的默认是自定义，`show` 的是全部）；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` 和 `sort_by`。`show` 只有插件能改它自己的文件夹的，有没有 `tree` 建好就不能改。插件 `view`、`hidden` 和 `show` 里没有 `tree` 的文件夹不能移动，里面的事项和文件夹不能移出去，外面的也不能移进来（[插件的文件夹](design/plugins.md#插件的文件夹)） |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
 | `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
-| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`paused`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
+| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`paused`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除可做时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按它算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有可做时间的日期；`due: null` 清除截止时间（连同时段的开始、重复和 `due_after`），给了日期就不再是前置完成后的；`due` 是整个换掉的，没带 `from` 就没有时段；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
 | `task.drop` | `id` | [放弃](design.md#放弃)：结束并标为放弃，重复的事项去掉重复，不记完成；已完成的改成放弃、结束的时间不变，已经放弃的不变。连同后续一起放弃是一个改动里的几个 `task.drop` |
-| `completion.update` | `task_id`、`due`、`again`、`done` | 改一条[完成记录](design/repeat.md#重复)完成的那天；找不到记录返回 404；`done` 晚于“今天”（见下）返回 400。改的是修改前最晚做完的那次（按 `done`、`due`、`again` 依次比较）、事项还在重复、下一次从完成那天算的，截止和开始换成从新的日子算出的下一次；超过 `until` 则结束重复，截止改为这条记录的 `due`，开始随之平移，`done_at` 记为现在。修改后 `completions.last` 取所有记录中最大的 `done`。`done` 不能早于 `1970-01-01`，见[完成时间](design.md#完成时间)。已删除的记录返回 404 |
+| `completion.update` | `task_id`、`due`、`again`、`done` | 改一条[完成记录](design/repeat.md#重复)完成的那天；找不到记录返回 404；`done` 晚于“今天”（见下）返回 400。改的是修改前最晚做完的那次（按 `done`、`due`、`again` 依次比较）、事项还在重复、下一次从完成那天算的，截止（连同时段的开始）和可做时间换成从新的日子算出的下一次；超过 `until` 则结束重复，截止改为这条记录的 `due`，时段的开始和可做时间随之平移，`done_at` 记为现在。修改后 `completions.last` 取所有记录中最大的 `done`。`done` 不能早于 `1970-01-01`，见[完成时间](design.md#完成时间)。已删除的记录返回 404 |
 | `completion.delete` | `task_id`、`due`、`again` | 删除一条[完成记录](design/repeat.md#重复)：记录留着、标为 `deleted`，不再算数；事项不变，`completions` 照旧是做过几次，显示时减去删除了的（见链接）。找不到记录返回 404，已删除的不变 |
 | `completion.restore` | `task_id`、`due`、`again` | 恢复删除了的完成记录；找不到记录返回 404，没删除的不变 |
 | `completion.undo` | `task_id` | 撤销这个事项最近一次完成，同详情里的[“撤销上一次完成”](ui/dialogs.md)：撤销做那次完成的批次，同 `undo`。那个批次要只改了这个事项（连同它的完成记录和处理提醒的记录），按撤销的规则还是算数的最后一次，不是新建这个事项的；找不到这样的批次返回 409。改动记录里记作撤销那个批次的 `undo` |
@@ -265,7 +266,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 `task.update` 把有[重复](design/repeat.md#重复)的事项标为完成（`done: true`）时不记完成时间，而是按 `today`（发出改动的设备上的当天，`YYYY-MM-DD`）把截止日期顺延到下一次，`completions` 的次数加一、日期记为 `today`；这时缺了 `today` 返回 400。顺延出的下一次晚于重复的 `until` 时，这次就是最后一次：次数同样加一、日期记为 `today`，然后去掉重复、记完成时间。同一个改动里的 `due` 先生效，所以去掉重复的同时 `done: true` 就是结束重复并完成：记完成时间，不动 `completions`，也不看 `today`。别的事项只用 `today` 定下[前置完成后的截止](#前置完成后的截止)。带上 `occurrence`（要完成的那一次：`{due, completions}`，它的截止日期和那时完成过的次数）时，用操作前的事项判断是哪一次，匹配后按操作给的截止和重复完成。操作前的重复事项已经不是这一次的，这次完成不生效，改动照样成功：那一次已经在别处完成、跳过或改了日期，再完成就会把下一次也完成掉。只看日期不够：从完成那天算的提前完成了，下一次可能还是同一天截止。App 和网页上勾选完成（包括批量完成）、手机的通知、提醒卡片和小组件上的“完成”都给重复的事项带着它：列表可能过时，几台设备也可能离线时各自完成了同一次；结束重复并完成不带；不重复的事项不看 `occurrence`。[放弃](design.md#放弃)了的事项不再有下一次，带 `occurrence` 的完成对它不生效，不带的把它改成完成。已结束（完成或放弃）的事项不能有重复，截止日期不能晚于重复的 `until`，新建或修改出这样的事项返回 400。
 
-`paused: true/false` [暂停](design/repeat.md#暂停)或恢复重复的事项，只改这个标记；恢复时从今天接着算的截止和开始由客户端算好，在同一个操作里用 `due`、`start` 给出。同一个操作里先改截止，再看 `paused`，最后看 `done`：暂停没有重复或已结束的事项返回 400；改完以后没有重复了的（清除了截止、去掉了重复、做完了最后一次、放弃），暂停一起去掉。暂停中的事项，带 `occurrence` 的完成不生效，同那一次已经过时；不带的返回 400。
+`paused: true/false` [暂停](design/repeat.md#暂停)或恢复重复的事项，只改这个标记；恢复时从今天接着算的截止（连同时段的开始）和可做时间由客户端算好，在同一个操作里用 `due`、`start` 给出。同一个操作里先改截止，再看 `paused`，最后看 `done`：暂停没有重复或已结束的事项返回 400；改完以后没有重复了的（清除了截止、去掉了重复、做完了最后一次、放弃），暂停一起去掉。暂停中的事项，带 `occurrence` 的完成不生效，同那一次已经过时；不带的返回 400。
 
 `done_at` 是[完成时间](design.md#完成时间)（毫秒）：和 `done: true` 一起给时代替收到时的时间；单独给时改已结束的事项的完成（放弃）时间。不能与 `done: false` 一起给；新建时必须给 `done: true`。早于 `1970-01-01`（小于 0）、晚于服务端当前时间、不满足上述条件或给重复中的事项时返回 400（`field` 是 `done_at`）。重复的事项补记哪天的完成，`today` 给那天。
 
@@ -276,7 +277,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 - 每个改动的操作都生效以后，服务端看这个改动涉及的有 `due_after` 的事项：新建或改了 `due_after`、`start` 的，前置完成、重新打开或删除的，连上或去掉前置的。前置都不挡着它（同[状态](design.md#派生状态)，重复的前置这一次没开始也算）、又还没定下的，`unlocked_on` 记为这个改动的“今天”；定下了、而这个改动让某个前置变成挡着它的（重新打开、连上没完成的，包括撤销时恢复的连线），去掉 `unlocked_on`；做过的重复前置（有 `completions`）不算，它挡着只是又到了它的一次。别的时候不动，重复的前置到了下一次不去掉。
 - 定下以后 `due` 是 `unlocked_on` 和 `start` 里晚的那天加 `days`，几点和提醒照 `due_after`；没定下时 `due` 为 `null`。这些变化是同一个改动的效果，一起撤销。
 - “今天”依次看：改动的 `today`；改动里 `task.update` 带的 `today`（网页和 App 上勾选完成都带着它，离线时完成、联网后补发的也按完成那天算）；都没有时按 UTC。网页和 App 只在这台设备上有 `due_after` 的事项、或这个改动设了它时才带 `today`、`time`，免得不认它们的旧服务端拒收所有改动。
-- `days` 是 0 的，开始时间和 `due_after` 都有几点时，开始的几点不能晚于截止的，否则返回 400。不能设重复：要设重复就给 `due`。
+- `days` 是 0 的，可做时间和 `due_after` 都有几点时，可做时间的几点不能晚于截止的，否则返回 400。不能设重复和时段：要设就给 `due`。
 
 成功返回 `{seq, effects}`。同一个 `id` 再次提交时直接返回第一次的结果，不会重复生效；超过保留期的只返回 `seq`，`effects` 为空。
 
