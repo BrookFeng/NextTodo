@@ -53,7 +53,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
 | `api` | The API version it needs, as `"1.2"`: 1.2 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1, what says "since 1.2" or "since 1.3" below since that version. Write the latest version of what it uses: devices with an older NextTodo can't install or run the plugin, and an older server won't install it |
-| `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
+| `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool`, and from API 1.4 `entertainment` (games and the like) and `other` (none of these) |
 | `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |
 | `one_device` | `true` when it should be on one device only, as a background that syncs with another service |

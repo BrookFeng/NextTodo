@@ -1821,7 +1821,9 @@
         "reminder",
         "integration",
         "theme",
-        "tool"
+        "tool",
+        "entertainment",
+        "other"
       ]
     },
     "CheckMark": {

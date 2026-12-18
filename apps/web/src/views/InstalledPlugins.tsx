@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Star, Timer, Wrench } from "lucide-react";
+import { CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -98,6 +98,8 @@ const CATEGORIES: [Category, string, LucideIcon][] = [
   ["integration", tr("集成"), Plug],
   ["theme", tr("主题"), Palette],
   ["tool", tr("工具"), Wrench],
+  ["entertainment", tr("娱乐"), Gamepad2],
+  ["other", tr("其他"), Shapes],
 ];
 
 export function AddPluginPage() {

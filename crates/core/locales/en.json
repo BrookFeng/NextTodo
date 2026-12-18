@@ -441,6 +441,7 @@
   "冬至": "Winter Solstice",
   "出现在_log": "Shows in",
   "分享链接须为 https:// 开头的网址": "The share link must start with https://",
+  "分类有 entertainment、other 的插件，接口版本须为 1.4 或更高": "A plugin in the categories entertainment or other needs API 1.4 or later",
   "分类须为 1 到 3 个": "1 to 3 categories are needed",
   "分组": "group",
   "分组 {{group}}": "in {{group}}",

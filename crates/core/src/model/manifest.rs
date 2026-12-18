@@ -155,7 +155,7 @@ text_enum!(
     /// What a plugin is for, as the community list sorts them.
     Category {
         View = "view", Focus = "focus", Habit = "habit", Stats = "stats", Reminder = "reminder",
-        Integration = "integration", Theme = "theme", Tool = "tool",
+        Integration = "integration", Theme = "theme", Tool = "tool", Entertainment = "entertainment", Other = "other",
     }
 );
 
@@ -407,6 +407,9 @@ impl Manifest {
         if self.api.parts() < (1, 4) && self.themes.iter().any(PluginTheme::since_1_4) {
             return Err(tr!("主题换了时段开始的图标的插件，接口版本须为 1.4 或更高"));
         }
+        if self.api.parts() < (1, 4) && self.categories.iter().any(|c| matches!(c, Category::Entertainment | Category::Other)) {
+            return Err(tr!("分类有 entertainment、other 的插件，接口版本须为 1.4 或更高"));
+        }
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
         }
@@ -633,6 +636,9 @@ mod tests {
         assert!(with("1.1", &|m| m["themes"][0]["fonts"] = json!([])).is_err());
         assert!(with("1.1", &|m| m["dialogs"] = json!([])).is_err());
         assert!(with("1.2", &|m| m["dialogs"] = json!([])).is_ok());
+        // Nor a category they don't know.
+        assert!(with("1.3", &|m| m["categories"] = json!(["entertainment"])).is_err());
+        assert!(with("1.4", &|m| m["categories"] = json!(["other"])).is_ok());
     }
 
     #[test]
