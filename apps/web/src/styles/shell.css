@@ -13,7 +13,9 @@
 .screen.scrolled .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
 .nav-title { font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
 .screen.scrolled .nav-title { opacity: 1; }
-.back-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
+.back-btn { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
+/* One line in the bar's height: a long name of the folder above is cut short. */
+.back-btn span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--on-surface-variant); transition: background-color .15s, box-shadow .15s; }
 .icon-btn:active { background-color: var(--press); }
 .icon-btn.sm { width: 32px; height: 32px; }
