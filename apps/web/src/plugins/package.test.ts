@@ -60,6 +60,15 @@ test("a file read from a package holds that file alone, for a frame it is posted
   expect(font!.buffer.byteLength).toBe(9);
 });
 
+test("a file whose name starts with a byte order mark is a file of its own, not the one named without it", async () => {
+  const { session, requests } = offline();
+  let page: Uint8Array | undefined;
+  readPackage(session, "019a4b2c-0000-7000-8000-000000000094", "page.html", (bytes) => (page = bytes));
+  requests[0].resolve(zip({ "page.html": "the page checked", "\uFEFFpage.html": "another file" }));
+  await settled();
+  expect(new TextDecoder().decode(page)).toBe("the page checked");
+});
+
 test("a package read given up on is not tried again", async () => {
   const { session, requests, online } = offline();
   const stop = readPackage(session, "019a4b2c-0000-7000-8000-000000000092", "sound.wav", () => {});

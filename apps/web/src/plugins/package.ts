@@ -9,7 +9,8 @@ import type { Files } from "../sync/files";
 /** The files in `zip`, by their paths, each on its own: one handed to a frame takes nothing else along. */
 function unpack(zip: Uint8Array<ArrayBuffer>): Map<string, Uint8Array<ArrayBuffer>> {
   const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
-  const names = new TextDecoder();
+  // As the server wrote them: a name starting with a byte order mark is another name.
+  const names = new TextDecoder("utf-8", { ignoreBOM: true });
   const out = new Map<string, Uint8Array<ArrayBuffer>>();
   // Each file's local header, then the file: up to the central directory, which says nothing more.
   for (let at = 0; at + 30 <= zip.length && view.getUint32(at, true) === 0x04034b50; ) {
