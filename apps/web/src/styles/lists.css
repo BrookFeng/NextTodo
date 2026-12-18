@@ -505,7 +505,8 @@ label.row { cursor: pointer; }
 .node.ready .n-meta { opacity: .75; }
 /* Dates overdue and due today at their own colour, which a plugin's theme had readable on the nodes. */
 .node .n-meta:is(.overdue, .today) { opacity: 1; }
-.connect-banner { position: absolute; z-index: 5; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 20px;
+/* It says what to tap, and lets the tap through to the node under it. */
+.connect-banner { position: absolute; z-index: 5; top: 8px; pointer-events: none; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 20px;
   background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-3); }
 
 /* A plugin's place (docs/ui/plugins.md): its frame takes the room given it. */
