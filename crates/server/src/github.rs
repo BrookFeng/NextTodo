@@ -22,7 +22,9 @@ pub const LIST: &str = "JunieXD/nexttodo-plugins";
 
 const A_DAY: Duration = Duration::from_secs(24 * 3600);
 /// How long the list is kept: a plugin merged into it shows within this.
-const AN_HOUR: Duration = Duration::from_secs(3600);
+const LIST_KEPT: Duration = Duration::from_secs(5 * 60);
+/// The most calls an hour reading the list again takes, of the API's 60.
+pub const LIST_READS: u32 = (3600 / LIST_KEPT.as_secs()) as u32;
 const JSON: &str = "application/vnd.github+json";
 /// A file's content as it is.
 const RAW: &str = "application/vnd.github.raw";
@@ -199,7 +201,7 @@ impl GitHub {
 
     /// The community list.
     pub fn listed(&self) -> Result<Arc<[u8]>, ApiError> {
-        self.kept("plugins.json", AN_HOUR, || self.listed_file("plugins.json"))
+        self.kept("plugins.json", LIST_KEPT, || self.listed_file("plugins.json"))
     }
 
     /// What plugin `repo` counts now (docs/design/plugins.md#安装和更新): its stars, the downloads of `plugin.zip`
@@ -254,7 +256,8 @@ impl GitHub {
         Ok(Some(bytes))
     }
 
-    /// File `path` of the community list's repository as it is now.
+    /// File `path` of the community list's repository as it is now: from the API, which servers in mainland China
+    /// reach where raw.githubusercontent.com often isn't; from there while the API turns the server away.
     fn listed_file(&self, path: &str) -> Result<Vec<u8>, ApiError> {
         match self.api(&format!("/repos/{LIST}/contents/{path}"), RAW) {
             Ok(body) => Ok(body),
