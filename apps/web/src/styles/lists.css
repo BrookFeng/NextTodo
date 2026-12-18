@@ -1,6 +1,7 @@
 .group-title { margin: 22px 32px 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); display: flex; justify-content: space-between; }
 .group-title.overdue { color: var(--error); }
 .group-title.today { color: var(--warn); }
+.group-title.day { color: var(--primary); }
 /* “接下来”'s groups fold away by their titles (docs/design.md#接下来): taller than the text to take a tap. */
 /* A long folder's path, as “接下来” by folder has, breaks anywhere, leaving the count and the arrow. */
 .fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; overflow-wrap: anywhere; }

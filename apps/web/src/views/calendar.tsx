@@ -418,7 +418,7 @@ export function AgendaBody({ now }: { now: Date }) {
         due.sort((a, b) => time(a).localeCompare(time(b)) || order.get(a.task.id)! - order.get(b.task.id)!);
         return (
           <section key={date}>
-            <h2 className="group-title">{heading}</h2>
+            <h2 className="group-title day">{heading}</h2>
             <div className="group tasks">
               {due.map(({ task, later }) =>
                 later ? <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),

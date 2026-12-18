@@ -378,7 +378,7 @@ struct Card {
     Text(title)
       .fontSize(12 * v.scale)
       .fontWeight(FontWeight.Bold)
-      .fontColor(overdue ? t.overdue : t.secondary)
+      .fontColor(overdue ? t.overdue : t.primary)
       .maxLines(1)
       .width('100%')
       .padding({ left: EDGE, right: EDGE, top: 10 * v.scale, bottom: 2 })

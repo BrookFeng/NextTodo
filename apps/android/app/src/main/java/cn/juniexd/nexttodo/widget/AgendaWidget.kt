@@ -106,7 +106,7 @@ internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scal
         else -> context.getString(R.string.weekday_date, context.formatDate("EEE", date), context.dateOf(date, today))
     }
     val colors = LocalColors.current
-    val color = if (date == null) colors.overdue else colors.secondary
+    val color = if (date == null) colors.overdue else colors.primary
     Text(
         title,
         GlanceModifier.fillMaxWidth().padding(start = EDGE, end = EDGE, top = 10.dp * scale, bottom = 2.dp).clickable(open(context, "nexttodo://calendar")),
