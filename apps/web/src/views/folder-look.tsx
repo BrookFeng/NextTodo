@@ -63,6 +63,7 @@ import { useFolderPalette } from "../theme";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
+import { useReveal } from "../ui/reveal";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { tr } from "../i18n";
@@ -214,6 +215,7 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
   const hex = color && hexOfColor(color, palette);
   const own = ownColor(color);
   const [picking, setPicking] = useState(false);
+  const [custom, reveal] = useReveal<HTMLDivElement>();
   const setColor = (c: FolderColor | null) => setPicked((p) => ({ ...p, color: c }));
   const setIcon = (i: FolderIcon | null) => setPicked((p) => ({ ...p, icon: i }));
   const iconChoice = (value: FolderIcon | null, label: string, face: LucideIcon) => (
@@ -255,12 +257,17 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
           rainbow
           chosen={own !== null}
           // From the colour there was, to change a little.
-          onChoose={() => (own ? setPicking(!picking) : (setColor(hex || BLUE), setPicking(true)))}
+          onChoose={() => {
+            if (own && picking) return setPicking(false);
+            if (!own) setColor(hex || BLUE);
+            setPicking(true);
+            reveal();
+          }}
         />
       </div>
       {/* Folded away, it keeps where it was dragged to: black or grey has no hue of its own. */}
       {own && (
-        <div hidden={!picking}>
+        <div ref={custom} hidden={!picking}>
           <ColorPicker value={own} onChange={setColor} />
         </div>
       )}

@@ -32,6 +32,7 @@ import { useRunning } from "../plugins/here";
 import { supports } from "../plugins/on-device";
 import { useSession, useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
+import { useReveal } from "../ui/reveal";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
 import { Action, Info, Select, Switch } from "../ui/controls";
@@ -489,11 +490,12 @@ export function InstalledPage({ id }: { id: PluginId }) {
 function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[] | null; onChange(folders: FolderId[] | null): void }) {
   const { board } = useView();
   const [picking, setPicking] = useState(false);
+  const [group, reveal] = useReveal<HTMLDivElement>();
   // One that read before, now only backing up, keeps the range it had, which stops its backups: it can be lifted here.
   if (!m.permissions?.some((p) => p === "read" || p === "write") && folders === null) return null;
   return (
     <>
-      <div className="group settings">
+      <div ref={group} className="group settings">
         <Select<"all" | "folders">
           look="row"
           label={tr("可读写")}
@@ -524,7 +526,17 @@ function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[]
         {folders && <Action label={tr("添加文件夹")} onClick={() => setPicking(true)} />}
       </div>
       {folders && <p className="group-note">{tr("插件只能读取和修改这些文件夹（含子文件夹）和它自己的文件夹中的事项")}</p>}
-      {picking && <FolderPicker mode="plugin" onPick={(f) => f && onChange([...(folders ?? []).filter((x) => x !== f), f])} onClose={() => setPicking(false)} />}
+      {picking && (
+        <FolderPicker
+          mode="plugin"
+          onPick={(f) => {
+            if (!f) return;
+            onChange([...(folders ?? []).filter((x) => x !== f), f]);
+            reveal();
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </>
   );
 }

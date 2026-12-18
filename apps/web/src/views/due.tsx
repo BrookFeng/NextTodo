@@ -21,8 +21,10 @@ import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
 import { useBuiltIn, useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
+import { Fold } from "../ui/fold";
 import { Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
+import { useReveal } from "../ui/reveal";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
@@ -150,6 +152,9 @@ export function DatesEditor(props: {
   const [until, setUntil] = useState(was?.until ?? null);
   const on = kind === "custom" ? unit : kind;
   const monthly = on === "month" || on === "year";
+  // What a rule picked adds under the repeat, brought into sight.
+  // From the repeat's row, just above its settings.
+  const [settings, reveal] = useReveal<HTMLDivElement>((fold) => fold.previousElementSibling);
   const lunarDay = lunarDate(date);
   const dayOf = (d: string) => (lunar ? (lunarDate(d)?.day ?? 1) : on === "week" ? ((day(d).getDay() + 6) % 7) + 1 : day(d).getDate());
   const picked = lunar ? (days ?? [dayOf(date)]) : (on === "week" || on === "month") && days ? days : undefined;
@@ -408,11 +413,12 @@ export function DatesEditor(props: {
               else setDays(k === "legal" ? WORKDAYS : null);
               setLunar(false);
               setLegal(k === "legal" ? (legalRegion ?? null) : null);
+              reveal();
             }}
           />
         )}
         {dueOn && !after && (
-          <>
+          <Fold ref={settings} open={repeat !== null}>
             {kind === "custom" && (
               // “每 2 周”: “间隔 2 周” could be read as every third.
               <Controls name={tr("频率")}>
@@ -429,6 +435,7 @@ export function DatesEditor(props: {
                     setUnit(u);
                     setDays(null);
                     setLunar(false);
+                    reveal();
                   }}
                 />
               </Controls>
@@ -446,6 +453,7 @@ export function DatesEditor(props: {
                 onChange={(to) => {
                   setLunar(to);
                   setDays(null);
+                  reveal();
                 }}
               />
             )}
@@ -475,7 +483,7 @@ export function DatesEditor(props: {
               </Controls>
             )}
             {repeat && <UntilRow value={until} min={date} onChange={setUntil} />}
-          </>
+          </Fold>
         )}
       </div>
     </>

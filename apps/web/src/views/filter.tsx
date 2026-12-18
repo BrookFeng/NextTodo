@@ -20,6 +20,7 @@ import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
+import { useReveal } from "../ui/reveal";
 import { Icon, ListFilter, Plus, Search } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { BadgeTag } from "./badges";
@@ -314,9 +315,18 @@ function BadgeSection({ plugin, picked, set }: { plugin: Plugin; picked: string[
 function FilterSection({ group, label, ticked, children }: { group: FilterGroup; label: string; ticked: number; children: ReactNode }) {
   const { board } = useView();
   const open = !useClosedGroups(board.me).has(group);
+  const [section, reveal] = useReveal<HTMLElement>();
   return (
-    <section>
-      <FoldTitle label={label} open={open} folded={ticked ? tr("已选 {{count}} 项", { count: ticked }) : undefined} onToggle={() => setGroupClosed(board.me, group, open)} />
+    <section ref={section}>
+      <FoldTitle
+        label={label}
+        open={open}
+        folded={ticked ? tr("已选 {{count}} 项", { count: ticked }) : undefined}
+        onToggle={() => {
+          setGroupClosed(board.me, group, open);
+          if (!open) reveal();
+        }}
+      />
       <Fold open={open}>{children}</Fold>
     </section>
   );
