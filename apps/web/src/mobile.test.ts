@@ -35,16 +35,21 @@ test("the agenda widget lists what is due and what has ended in the folders pick
   expect(days.slice(2).every((d) => d.tasks.every((t) => "later" in t))).toBe(true);
 });
 
-test("the agenda widget gives a later time of a repeating task its own start, for the month to draw it across days, as the agenda tool does", () => {
+test("the agenda widget gives a later time of a repeating task its own due date, start and span on each day the span covers, as the agenda tool does", () => {
   const snapshot: Snapshot = {
     folders: [],
-    tasks: [task(1, "备课", { start: "2026-11-23", due: { date: "2026-11-25", repeat: { every: 1, unit: "week", from: "due" } } })],
+    tasks: [task(1, "出差", { start: "2026-11-20", due: { date: "2026-11-25", repeat: { every: 1, unit: "week", from: "due" }, from: { date: "2026-11-23" } } })],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, []);
-  expect(days.slice(0, 2).map((d) => [d.date, d.tasks[0].start, d.tasks[0].later_start])).toEqual([
-    ["2026-11-25", "2026-11-23", undefined],
-    ["2026-12-02", "2026-11-23", "2026-11-30"],
+  const later = ["2026-12-02", "2026-11-27", { date: "2026-11-30" }];
+  expect(days.slice(0, 6).map((d) => [d.date, d.tasks[0].later_due, d.tasks[0].later_start, d.tasks[0].later_from])).toEqual([
+    ["2026-11-23", undefined, undefined, undefined],
+    ["2026-11-24", undefined, undefined, undefined],
+    ["2026-11-25", undefined, undefined, undefined],
+    ["2026-11-30", ...later],
+    ["2026-12-01", ...later],
+    ["2026-12-02", ...later],
   ]);
 });
 

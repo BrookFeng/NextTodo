@@ -96,8 +96,8 @@
         <item quantity="other">%d hours</item>
     </plurals>
     <!-- When a task starts: with a time, `starts 09:30`; a day alone, `starts tomorrow`. -->
-    <string name="starts_at">starts %1$s</string>
-    <string name="starts_on">starts %1$s</string>
+    <string name="available_at">available from %1$s</string>
+    <string name="available_on">available from %1$s</string>
     <plurals name="waits_for">
         <item quantity="one">Waits for %d</item>
         <item quantity="other">Waits for %d</item>

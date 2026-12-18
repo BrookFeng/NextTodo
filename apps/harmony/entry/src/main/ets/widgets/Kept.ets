@@ -4,9 +4,17 @@ import { Files, named, read, remove, write } from './Files';
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` by
  * both, each its own. */
 
-/** A due date, as the web app's `Due`: `2026-11-20`, with `18:00` or not; with `repeat` should it repeat. */
+/** A due date, as the web app's `Due`: `2026-11-20`, with `18:00` or not; with `repeat` should it repeat, and the
+ * start of its span, `from`, should it have one (docs/design/dates.md#时段). */
 export interface Due extends DueBy {
   repeat?: Object;
+  from?: SpanStart;
+}
+
+/** Where a span starts: `2026-11-20`, with `14:00` or not, as its due date has one or not. */
+export interface SpanStart {
+  date: string;
+  time?: string;
 }
 
 /** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), and that task's tags. */
@@ -83,9 +91,14 @@ export interface Entry {
   later?: boolean;
   done_on?: string;
   badges?: TitleBadge[];
-  /** When it starts, and a later time of a repeating one, when that does. */
-  start?: string;
-  later_start?: string;
+  /** Of a later time of a repeating one, the day it is due and where its span starts, should it have one. */
+  later_due?: string;
+  later_from?: SpanStart;
+}
+
+/** The due date of this time of `e`, as it is listed: a later time's own, its span moved with it. */
+export function timeDue(e: Entry): Due {
+  return e.later === true ? { date: e.later_due ?? e.due.date, time: e.due.time, from: e.later_from } : e.due;
 }
 
 /** What is due on `date`, and what was and has ended (`done`). */
@@ -106,7 +119,6 @@ export interface EndedEntry {
   tags?: string[];
   mine?: boolean;
   done_on?: string;
-  start?: string;
 }
 
 /** What is overdue, and what is due each day that has some; the plugins' marks on the days. */
@@ -314,9 +326,6 @@ export interface Days {
   days: DayLabel[];
   /** The tags marked on the month, in order. */
   marks?: string[];
-  /** Whether the month draws the tasks starting days before they are due across those days, as the app's calendar
-   * does (docs/android/widgets.md#月历). */
-  spans?: boolean;
 }
 
 /** A day's holiday, festival, solar term or lunar day (docs/design/repeat.md#节日和放假): `note` in the colour

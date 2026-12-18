@@ -10,6 +10,7 @@ import android.net.Uri
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -121,7 +122,7 @@ object DeviceCalendar {
         prefs(context).edit().remove(WRITTEN).commit()
     }
 
-    /** Makes the calendar show `events`, `[{task, title, description, due, start?}]`: what differs from what
+    /** Makes the calendar show `events`, `[{task, title, description, due}]`: what differs from what
      * was written, or is no longer there, as when the user deleted or changed it, is written again. */
     @Synchronized
     fun update(context: Context, events: String) {
@@ -205,21 +206,22 @@ object DeviceCalendar {
         return o.keys().asSequence().associateWith { o.getLong(it) }
     }
 
-    /** A date alone is that day's all-day event; one with a time, an event at that moment, here, or from `start`
-     * (`HH:MM`), a time earlier that day. */
+    /** A date alone is that day's all-day event; one with a time, an event at that moment, here; one with a span
+     * (`due.from`), from its start, all-day from the day it starts for one of dates (docs/android.md#写入系统日历). */
     private fun parse(events: String): Map<String, Event> {
         val list = JSONArray(events)
         return (0 until list.length()).associate { i ->
             val o = list.getJSONObject(i)
             val due = Due.from(o.getJSONObject("due"))
+            val from = due.spanStart
             val (start, end) = when (val time = due.time) {
-                null -> due.date.atStartOfDay(ZoneOffset.UTC).let { it to it.plusDays(1) }
+                null -> (from ?: due).date.atStartOfDay(ZoneOffset.UTC) to due.date.plusDays(1).atStartOfDay(ZoneOffset.UTC)
                 else -> {
-                    val at = { t: LocalTime -> due.date.atTime(t).atZone(ZoneId.systemDefault()) }
-                    val end = at(time)
+                    val at = { d: LocalDate, t: LocalTime -> d.atTime(t).atZone(ZoneId.systemDefault()) }
+                    val end = at(due.date, time)
                     // A start in the hour the clocks skip comes out an hour later, maybe past the end: the moment alone then.
-                    val from = if (o.has("start")) at(LocalTime.parse(o.getString("start"))).takeIf { it.isBefore(end) } else null
-                    (from ?: end) to end
+                    val begin = from?.time?.let { at(from.date, it) }?.takeIf { it.isBefore(end) }
+                    (begin ?: end) to end
                 }
             }
             o.getString("task") to Event(o.getString("title"), o.getString("description"), start.toInstant().toEpochMilli(), end.toInstant().toEpochMilli(), due.time == null)

@@ -2,7 +2,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, isoDay, overdue } from './Due';
 import { scaleOf, signedIn, toneOf } from './Frame';
-import { AppKept, Card, DayLabel, Entry, listOf, PluginMark, writtenDays } from './Kept';
+import { AppKept, Card, DayLabel, Entry, listOf, PluginMark, SpanStart, timeDue, writtenDays } from './Kept';
 import { Ticked } from './NextList';
 import { languageOf } from './Say';
 import { AcrossBar, Bar, BlockTone, CardView, MonthDay, MonthPage, MonthTone, MonthWeek } from './View';
@@ -51,9 +51,21 @@ interface Span {
   to: string;
 }
 
-/** The day this time of what is listed starts on, if any: a later time's own, none for a time of a repeating one done. */
-const startOf = (x: OnDay): string | undefined =>
-  x.ended ? (x.entry.done_on === undefined ? x.entry.start : undefined) : x.entry.later === true ? x.entry.later_start : x.entry.start;
+/** Where the span of this time of what is listed starts, if it has one: a later time's own, none for a time of a
+ * repeating one done. */
+const fromOf = (x: OnDay): SpanStart | undefined => x.entry.done_on !== undefined ? undefined : timeDue(x.entry).from;
+
+/** The day this time of what is listed is due: a later time's own. */
+const dueDateOf = (x: OnDay): string => timeDue(x.entry).date;
+
+/** The last day this time's span covers: one due at midnight ends the day before. */
+function lastDayOf(x: OnDay): string {
+  const due = day(dueDateOf(x));
+  return x.entry.due.time === '00:00' ? isoDay(new Date(due.getFullYear(), due.getMonth(), due.getDate() - 1)) : dueDateOf(x);
+}
+
+/** When what is listed starts on `date`, if its span starts then, or else is due, as the app's month orders them. */
+const atOf = (x: OnDay, date: string): string => fromOf(x)?.date === date ? (fromOf(x)?.time ?? '99') : (x.entry.due.time ?? '99');
 
 /** A week's tasks across days, as `laneSpans` in apps/web/src/domain/timegrid.ts lays them out: by lane, each in the
  * first free on all its days, those starting first on top, of those the longest, `most` lanes at most; and by day,
@@ -111,20 +123,23 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   // due now, should it still be, as on Android.
   const ended = new Map<string, Entry[]>();
   (list?.agenda?.days ?? []).forEach((d) => ended.set(d.date, (d.done ?? []).map((e): Entry => ({
-    id: e.id, title: e.title, folder: e.folder, due: { date: d.date, time: e.due?.time }, status: e.status, tags: e.tags,
-    mine: e.mine, done_on: e.done_on, start: e.start,
+    // On each day its span covers, a task is due when it is; a time done on that day.
+    id: e.id, title: e.title, folder: e.folder, due: e.done_on === undefined && e.due ? e.due : { date: d.date, time: e.due?.time },
+    status: e.status, tags: e.tags, mine: e.mine, done_on: e.done_on,
   }))));
   // The tag written with each day: of the tags marked on the month, in the order the settings list them, the
-  // first a task due then has, done here or not, a later time on the day it is listed with; or one that has
-  // ended then, but for one given up (docs/design/tags.md#颜色和日历标记).
+  // first a task due then has, done here or not, a later time of a repeating one too; or one that has ended then,
+  // but for one given up (docs/design/tags.md#颜色和日历标记). On the day each time is due, not the others its
+  // span covers.
   const tagged = new Map<string, Entry[]>();
-  const tag = (date: string, e: Entry): void => {
+  const tag = (e: Entry): void => {
+    const date = timeDue(e).date;
     tagged.set(date, [...(tagged.get(date) ?? []), e]);
   };
-  (list?.agenda?.overdue ?? []).forEach((e) => tag(e.due.date, e));
+  (list?.agenda?.overdue ?? []).forEach(tag);
   for (const d of list?.agenda?.days ?? []) {
-    d.tasks.forEach((e) => tag(d.date, e));
-    (ended.get(d.date) ?? []).filter((e) => !(e.status === 'dropped' && e.done_on === undefined)).forEach((e) => tag(d.date, e));
+    d.tasks.forEach(tag);
+    (ended.get(d.date) ?? []).filter((e) => !(e.status === 'dropped' && e.done_on === undefined)).forEach(tag);
   }
   const marks = written?.marks ?? [];
   const markOf = (date: string): string | undefined =>
@@ -133,9 +148,10 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   const pluginMarkOf = (date: string): PluginMark | undefined => (list?.agenda?.plugin_marks ?? []).find((m) => m.date === date);
   // Those due, then those ended, each by the time they are due, those with one first, as the app's.
   const listedOn = (date: string): OnDay[] => [
-    ...dueOn(l, date, today).map((e): OnDay => ({ entry: e, ended: false })),
+    ...dueOn(l, date).map((e): OnDay => ({ entry: e, ended: false })),
     ...(ended.get(date) ?? []).map((e): OnDay => ({ entry: e, ended: true })),
-  ].sort((a, b) => a.ended !== b.ended ? (a.ended ? 1 : -1) : (a.entry.due.time ?? '99') < (b.entry.due.time ?? '99') ? -1 : (a.entry.due.time ?? '99') > (b.entry.due.time ?? '99') ? 1 : 0);
+  ].filter((x) => (fromOf(x)?.date ?? date) >= date || dueDateOf(x) !== date || x.entry.due.time !== '00:00')
+    .sort((a, b) => a.ended !== b.ended ? (a.ended ? 1 : -1) : atOf(a, date) < atOf(b, date) ? -1 : atOf(a, date) > atOf(b, date) ? 1 : 0);
   const labelOf = (date: string): DayLabel | undefined =>
     written?.days[Math.round((day(date).getTime() - day(written.from).getTime()) / 86_400_000)];
   const blockTone = (state: number, e: Entry | undefined, theirs: boolean, dark: boolean): BlockTone => {
@@ -172,22 +188,23 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     for (let i = 0; i < 7 * weeks; i++) {
       dates.push(isoDay(new Date(first.getFullYear(), first.getMonth(), 1 - into + i)));
     }
-    // Those starting days before they are due go across those days, as the app's month with titles draws them when
-    // the calendar on the phone does (docs/ui/calendar.md), a lane a line: none where a day has room for a line only,
-    // which would say “+1” on each day instead.
+    // Those whose span starts and ends on different days go across them, one due at midnight ending the day before, as
+    // the app's month with titles draws them (docs/ui/calendar.md), a lane a line: none where a day has room for a line
+    // only, which would say “+1” on each day instead. Listed on each day it covers, a span is one bar.
     const listedDays = new Set<string>(l.overdue.map((e) => e.due.date));
     l.due.forEach((_: Entry[], date: string) => listedDays.add(date));
     ended.forEach((_: Entry[], date: string) => listedDays.add(date));
     const spans: Span[] = [];
-    if (written?.spans === true && lines > 1) {
+    const barred = new Set<string>();
+    const keyOf = (x: OnDay): string => `${x.entry.id} ${dueDateOf(x)}`;
+    if (lines > 1) {
       listedDays.forEach((date: string) => {
-        if (date < dates[0]) {
-          return;
-        }
         for (const x of listedOn(date)) {
-          const from = startOf(x);
-          if (from !== undefined && from < date && from <= dates[dates.length - 1]) {
-            spans.push({ on: x, from: from, to: date });
+          const from = fromOf(x);
+          const to = lastDayOf(x);
+          if (from !== undefined && from.date < to && from.date <= dates[dates.length - 1] && to >= dates[0] && !barred.has(keyOf(x))) {
+            barred.add(keyOf(x));
+            spans.push({ on: x, from: from.date, to: to });
           }
         }
       });
@@ -196,14 +213,15 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     for (let w = 0; w < weeks; w++) {
       laid.push(across(spans, dates.slice(7 * w, 7 * w + 7), lines - 1));
     }
-    const drawn = (date: string, x: OnDay): boolean => spans.some((s) => s.to === date && s.on.entry === x.entry);
+    // Its title on none of the days it covers.
+    const drawn = (x: OnDay): boolean => fromOf(x) !== undefined && barred.has(keyOf(x));
     const cell = (i: number): MonthDay => {
       const at = new Date(first.getFullYear(), first.getMonth(), 1 - into + i);
       const date = isoDay(at);
       const inMonth = at.getMonth() === first.getMonth();
       const taken = laid[Math.floor(i / 7)].kept[i % 7];
       const hidden = laid[Math.floor(i / 7)].over[i % 7];
-      const entries = listedOn(date).filter((x) => !drawn(date, x));
+      const entries = listedOn(date).filter((x) => !drawn(x));
       const states = entries.map((x) => stateOf(x.entry, x.ended, now));
       // As the app's month, only what has not ended, at most three, those overdue first.
       const dotted = lines > 0 || !dots ? [] : states.map((_, k) => k).filter((k) => states[k] !== DONE).slice(0, 3)

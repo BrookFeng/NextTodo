@@ -78,8 +78,8 @@
     <plurals name="hours">
         <item quantity="other">%d 小时</item>
     </plurals>
-    <string name="starts_at">%1$s 开始</string>
-    <string name="starts_on">%1$s开始</string>
+    <string name="available_at">%1$s 起可做</string>
+    <string name="available_on">%1$s起可做</string>
     <plurals name="waits_for">
         <item quantity="other">等 %d 项</item>
     </plurals>

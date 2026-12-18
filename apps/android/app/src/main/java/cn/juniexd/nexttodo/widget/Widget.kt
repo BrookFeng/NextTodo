@@ -370,8 +370,8 @@ object Widget {
 
     /** A task ticked off and being completed, at its time `occurrence` should it repeat, in the session
      * `token`, with where it was in the list of each “接下来” widget it was in, by its id, and in each
-     * of the others' lists of its day (`Agenda.place`). */
-    private data class Ticked(val occurrence: Occurrence?, val rows: Map<Int, IndexedValue<Item>>, val entries: Map<Int, IndexedValue<Entry>>, val token: String)
+     * of the others' lists (`Agenda.place`). */
+    private data class Ticked(val occurrence: Occurrence?, val rows: Map<Int, IndexedValue<Item>>, val entries: Map<Int, Placed>, val token: String)
 
     /** The tasks being completed: each stays where it was, shown done, until it goes, whatever lists
      * come meanwhile; in its own session only. Kept in memory, as the completing is: should the app be
@@ -402,7 +402,7 @@ object Widget {
     }
 
     /** The tasks being completed in this session, as the “一周” widget `id` lists them. */
-    fun ticked(context: Context, id: Int): List<IndexedValue<Entry>> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entries[id] } }
+    fun ticked(context: Context, id: Int): List<Placed> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entries[id] } }
 
     /** What the widget `id` shows now. */
     fun shown(context: Context, id: Int): Shown {

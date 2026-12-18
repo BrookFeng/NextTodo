@@ -21,7 +21,7 @@ import type { User } from "./api/types/User";
 import type { WeekStart } from "./api/types/WeekStart";
 import type { Board } from "./domain/board";
 import { agenda, endedBetween, showsAll } from "./domain/calendar";
-import { nextStart } from "./domain/repeat";
+import { moveTo, nextStart } from "./domain/repeat";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { deviceDigests, deviceReminders } from "./domain/reminders";
@@ -448,11 +448,13 @@ const widgetTasks = (board: Board, filter: WidgetFilter, plugins: Plugin[]) =>
       ...titleBadges(board, plugins, t),
     }));
 
-/** The deadline of a task after `t` that it is to make, as the `next` tool gives it
- * (docs/design/dates.md#后续的截止). */
+/** The deadline of a task after `t` that it is to make, as the `next` tool gives it (docs/design/dates.md#后续的截止):
+ * the start of its span, `from`, should it have one. */
 function dueBy(board: Board, t: Task) {
   const by = board.dueBy().get(t.id);
-  return by && { due_by: { date: by.due.date, ...(by.due.time && { time: by.due.time }), number: by.number, title: by.title, ...(by.tags && { tags: by.tags }) } };
+  if (!by) return undefined;
+  const at = by.due.from ?? by.due;
+  return { due_by: { date: at.date, ...(at.time && { time: at.time }), ...(by.due.from && { from: true }), number: by.number, title: by.title, ...(by.tags && { tags: by.tags }) } };
 }
 
 /** The days the widgets' data has: from the first of last month's six weeks to the last of the month
@@ -472,7 +474,7 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
   const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
   const ended = endedBetween(board, from, to, shows);
-  const entry = (t: Task, more: { later?: true; later_start?: string; done_on?: string } = {}) => ({
+  const entry = (t: Task, more: { later?: true; later_due?: string; later_start?: string; later_from?: { date: string; time?: string }; done_on?: string } = {}) => ({
     id: t.id,
     title: t.title,
     folder: board.folderPath(t.folder_id),
@@ -492,9 +494,18 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
     days: [...new Set([...dueOn.keys(), ...ended.keys()])]
       .sort()
       .map((date) => {
-        // A later time's start, moved on with its due as completing would move it, as the tool has it.
-        const later = ({ due, start, start_time }: Task) => ({ later: true as const, ...(due && start && { later_start: nextStart(due, start, start_time, date) }) });
-        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task) : {}));
+        // A later time, due `on`: when it can be done from and its span's start, moved on with its due as completing
+        // would move them, as the tool has it.
+        const later = ({ due, start, start_time }: Task, on: string) => {
+          const from = due && moveTo(due, on).from;
+          return {
+            later: true as const,
+            later_due: on,
+            ...(due && start && { later_start: nextStart(due, start, start_time, on) }),
+            ...(from && { later_from: { date: from.date, ...(from.time && { time: from.time }) } }),
+          };
+        };
+        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task, d.due) : {}));
         const done = (ended.get(date) ?? []).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
         return { date, tasks, ...(done.length > 0 && { done }) };
       })
@@ -548,10 +559,6 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   return { from, week_start, days };
 }
 
-/** `HH:MM` task `t` starts at, at a time earlier on the day it is due: its event runs from then, as the calendar's
- * timeline draws it. */
-const startsAt = (t: Task) => (t.start === t.due?.date && t.start_time && t.due.time && t.start_time < t.due.time ? t.start_time : undefined);
-
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
  * (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
  * calendars (docs/design/plugins.md#插件的文件夹), and where each is. */
@@ -563,7 +570,7 @@ const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
     (board.mine(t) || board.viewed(t.folder_id)) &&
     board.shows(t.folder_id, "calendar") &&
     folders.some((f) => board.inTree(f) && board.inSubtree(t.folder_id, f))
-      ? [{ task: t.id, title: t.title, due: t.due, start: startsAt(t), description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
+      ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );
 

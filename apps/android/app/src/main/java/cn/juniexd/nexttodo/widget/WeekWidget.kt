@@ -228,7 +228,7 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
             )
             val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
-            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.time?.hhmm()
+            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.timeLabel(context, now)
             // A later time is due when the one now is done: it is late only by that one, which is not its own.
             val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             val space = (if (compact) 6.dp else 8.dp) * scale

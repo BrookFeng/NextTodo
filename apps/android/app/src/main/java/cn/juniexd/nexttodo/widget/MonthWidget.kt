@@ -161,10 +161,13 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val start = first.minusDays(intoWeek(first, week.weekStart))
         // Four to six, as the app's month.
         val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
-        // Those due, then those ended, each by the time they are due, those with one first, as the app's.
+        // Those due, then those ended, each by the time they start that day or are due, those with one first, as the app's;
+        // not a span on the day it ends at midnight.
+        val drawnAt = { e: Entry -> e.due.spanStart?.takeIf { it.date == e.due.date }?.time ?: e.due.time ?: LocalTime.MAX }
         val listed = List(weeks * 7) { i ->
             val day = start.plusDays(i.toLong())
-            week.due[day].orEmpty().sortedBy { it.due.time ?: LocalTime.MAX } + week.ended[day].orEmpty().sortedBy { it.due.time ?: LocalTime.MAX }
+            val on = { e: Entry -> e.due.spanStart == null || e.due.spanStart.date >= day || day != e.due.date || e.due.time != LocalTime.MIDNIGHT }
+            week.due[day].orEmpty().filter(on).sortedBy(drawnAt) + week.ended[day].orEmpty().filter(on).sortedBy(drawnAt)
         }
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
         // The paddings stay as they are as the text grows; the day's number does not.
@@ -178,21 +181,21 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) firstLine(context, "国", titles, 10f * scale, colors.face(colors.medium)) + 2.dp else LINE * grow
         // As many lines as there is room for under a day's number, a view each, all the days' together in what the
         // weeks leave of `WEEK_VIEWS`; none, a dot each, as the app's month, should there be room for them.
-        // Those starting days before they are due go across those days, as the app's month with titles draws them when
-        // its calendar does (docs/ui/calendar.md), a lane a line: from Android 12, before which a view sized takes one more.
+        // Those whose span starts and ends on different days go across them, one due at midnight ending the day before, as
+        // the app's month with titles draws them (docs/ui/calendar.md), a lane a line: from Android 12, before which a view
+        // sized takes one more. Listed on each day it covers, a span is one bar.
         val last = start.plusDays(7L * weeks - 1)
-        val across = if (!week.spans || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) emptyList() else (week.due.entries + week.ended.entries).flatMap { (day, entries) ->
-            entries.mapNotNull { e -> e.start?.takeIf { it < day && it <= last && day >= start }?.let { Span(e, stateOf(e, now), it, day) } }
-        }
+        val across = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) emptyList() else (week.due.values + week.ended.values).flatten().mapNotNull { e ->
+            val to = if (e.due.time == LocalTime.MIDNIGHT) e.due.date.minusDays(1) else e.due.date
+            e.due.spanStart?.date?.takeIf { it < to && it <= last && to >= start }?.let { Span(e, stateOf(e, now), it, to) }
+        }.distinct()
         val laid = { n: Int ->
             // None where a day has room for a line only, as the app's: that would say “+1” on each day instead.
             val drawn = if (n > 1) across else emptyList()
             val bars = List(weeks) { w -> Across.of(drawn, start.plusDays(7L * w), n - 1) }
-            val drawnOn = drawn.map { it.entry to it.to }.toSet()
-            bars to List(weeks * 7) { i ->
-                val day = start.plusDays(i.toLong())
-                Fill(bars[i / 7].kept[i % 7], listed[i].filter { (it to day) !in drawnOn }, bars[i / 7].over[i % 7])
-            }
+            // Its title on none of the days it covers.
+            val drawnOn = drawn.map { it.entry }.toSet()
+            bars to List(weeks * 7) { i -> Fill(bars[i / 7].kept[i % 7], listed[i].filter { it !in drawnOn }, bars[i / 7].over[i % 7]) }
         }
         val spare = WEEK_VIEWS - weeks * (ROW_VIEWS + 7 * DAY_VIEWS)
         val lines = ((room / label).toInt().coerceIn(0, MOST_LINES) downTo 0).first { n -> laid(n).let { (bars, days) -> bars.sumOf { it.views } + days.sumOf { it.views(n) } } <= spare }

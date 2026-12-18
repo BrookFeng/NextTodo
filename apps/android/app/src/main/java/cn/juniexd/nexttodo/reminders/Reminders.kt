@@ -70,14 +70,15 @@ data class Reminder(
         return listOfNotNull(body, waits).joinToString(" · ")
     }
 
-    /** Its start, if still to come `now`, as the app writes it: `20:00 开始`, `明天开始`, `周五 09:30 开始`. */
+    /** When it can be done from (`start`, docs/design/dates.md#可做时间), if still to come `now`, as the app writes it:
+     * `20:00 起可做`, `明天起可做`, `周五 09:30 起可做`. */
     private fun toStart(context: Context, now: LocalDateTime): String? {
         if (!starts(now)) return null
         val day = Due(start!!, startTime)
         return when {
-            startTime == null -> context.getString(R.string.starts_on, day.label(context, now))
-            day.today(now) -> context.getString(R.string.starts_at, startTime.hhmm())
-            else -> context.getString(R.string.starts_at, day.label(context, now))
+            startTime == null -> context.getString(R.string.available_on, day.label(context, now))
+            day.today(now) -> context.getString(R.string.available_at, startTime.hhmm())
+            else -> context.getString(R.string.available_at, day.label(context, now))
         }
     }
 

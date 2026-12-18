@@ -129,7 +129,7 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
         val time = when {
             tiny -> null
             overdue -> (if (narrow) entry.due.shortLabel(context, now, countdown) else entry.due.label(context, now, countdown)).upperFirst()
-            else -> entry.due.time?.hhmm()
+            else -> entry.due.timeLabel(context, now, narrow)
         }
         val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
