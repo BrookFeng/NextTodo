@@ -324,7 +324,7 @@
 :root[data-r-control] .menu:not(.plugin-grid) { border-radius: var(--r-menu); }
 :root[data-r-control] :is(.menu-item, .menu-tile) { border-radius: var(--r-menu-item); }
 :root[data-r-dialog] :is(.modal, .sheet) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
-:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid) { border-radius: var(--r-dialog); }
+:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid, .reminder-card) { border-radius: var(--r-dialog); }
 /* The groups edge to edge, their titles over their rows' text; or inside the page's edges. */
 :root[data-cards="flush"] .group { margin-inline: 0; border-radius: 0; }
 :root[data-cards="flush"] :is(.group-title, .group-note) { margin-inline: 16px; }

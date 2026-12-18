@@ -506,7 +506,7 @@ nt.actions.handle("books", async () =>
 
 | 项 | 值 |
 |---|---|
-| `radius` | `{card, control, dialog}`：卡片和快速添加栏 0–28，按钮、分段控件、输入框和菜单 0–20（20 是两头全圆），底部面板和对话框 0–32 |
+| `radius` | `{card, control, dialog}`：卡片和快速添加栏 0–28，按钮、分段控件、输入框和菜单 0–20（20 是两头全圆），底部面板、对话框和电脑的提醒卡片 0–32 |
 | `cards` | `inset` 浮在页边以内的卡片，`flush` 通栏 |
 | `edge` | 卡片四周：`none`、`line` 细线、`shadow` 细线加投影；基于玻璃的不能给 |
 | `separators` | 行间分隔线：`inset` 从文字下面开始，`full` 贯穿 |
@@ -527,7 +527,7 @@ nt.actions.handle("books", async () =>
 | `motion` | 动效 `{look, speed}`：`look` 是弹窗、对话框、底部面板和菜单借 `default`、`plain`、`paper`、`glass` 哪一套的出入方式和缓动，没给的跟着 `controls`，选中标记和开关照旧按 `controls` 的样子动；`speed` 是这些、选中标记、开关和勾上的效果的快慢，50–150（百分比，150 最快）；系统打开了“减少动态效果”时照旧不播放 |
 | `done` | 勾上时的效果：`none` 没有、`pop` 弹一下、`burst` 弹一下并迸开一圈小点、`ink` 勾一笔画出来，标题被一笔划掉；没给的跟着 `controls`；勾选框勾上是实心点（`checkbox.mark` 为 `dot`）时，`ink` 只划掉标题 |
 
-`fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色。
+`fonts` 是包里的字体文件 `[{family, file, weight, style}]`：WOFF2，最多 4 个，每个最大 4 MB，`weight` 100–900 的整百（默认 400），`style` 是 `normal` 或 `italic`；在 `font`、`title-font` 里按 `family` 用。插件的界面里也用得上；原生的小组件和通知只用颜色；电脑的提醒卡片用颜色、按钮和勾选框的样子、对话框的圆角和 `font` 里排在后面的字体，不用背景图、字体文件和图标。
 
 文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1；给了主色的，查的是给的这几个，`on-primary` 在 `primary` 上、`on-primary-container` 在 `primary-container` 上也要至少 4.5:1，`primary`、`error`、`warn` 在 `primary-container` 上至少 3:1（月历里那些日子上的圆点）；月历里完成最多的日子（`primary-container` 上透出 24% 的 `primary`，深色 14%）上也要这样，`text` 至少 4.5:1，`text-variant` 和 `on-primary-container`（那几天的节日、节气）至少 3:1。`selection` 同另外三层底色一样查（选中的行上照常写着标题、小字和日期），`outline`（做完的事项）在它上面也要至少 3:1，`on-selection` 至少 4.5:1；`on-inverse-surface` 和 `inverse-primary` 在 `inverse-surface` 上至少 4.5:1；`chart-1` 到 `chart-5` 在五层底色上至少 3:1；关系图里 `on-primary-container`（没给主色的是主题色生成的）在 `graph-ready` 上、`text` 在 `graph-waiting` 上至少 4.5:1，`error`、`warn` 在这两种节点上、`outline` 在 `graph-done` 上、`graph-edge` 在 `surface` 上至少 3:1。渐变的四个颜色同 `surface` 一样算；基于玻璃又给了颜色、没给背景的，`text`、`text-variant` 在主题色生成的渐变上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
