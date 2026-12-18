@@ -4,6 +4,9 @@
 # made public, once AtomGit has every file; AtomGit gets nothing before the image is out; a failure or Ctrl+C
 # stops the uploads still running before the script ends.
 set -euo pipefail
+# Started with SIGINT ignored (an `&` job of a script), bash can't take it back, and the Ctrl+C cases' release.sh
+# would ignore their Ctrl+C too.
+[[ -z $(trap -p INT) ]] || exec python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])' "$0" "$@"
 
 tmp=$(mktemp -d)
 # Each run is a process group of its own (job control below): a release.sh that doesn't stop the stand-ins it
