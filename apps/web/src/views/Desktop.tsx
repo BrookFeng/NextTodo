@@ -8,6 +8,7 @@ import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
 import { lockNow, usePrivacyLock } from "../lock";
+import { useBlankCloses } from "../prefs";
 import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
@@ -59,8 +60,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const pane = useRef<HTMLElement>(null);
   const columns = useColumns({ sidebar: sideOpen, pane: open }, !three);
   useBack("panel", open ? close : null);
+  const [blankCloses] = useBlankCloses();
+  /** Over the middle column, the details have it covered until closed, as the phone's sheet. */
+  const covering = open && !three;
   // In the column itself: not on what a dialog opened from it puts over the page.
-  const blank = (e: MouseEvent<HTMLElement>) => open && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
+  const blank = (e: MouseEvent<HTMLElement>) => open && blankCloses && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
   // Esc closes what is open over the page, the latest first, as back does on Android: the details, the
   // graph's linking, which then leaves Esc alone. Not what a field, a dialog or a menu takes.
   useEffect(() => {
@@ -273,6 +277,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} />
       <main
         className={`main${batch.on ? " choosing" : ""}`}
+        inert={covering}
         onClick={(e) => blank(e) && close()}
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
@@ -287,6 +292,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
+      {!three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
       <aside ref={pane} className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>

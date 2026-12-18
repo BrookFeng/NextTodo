@@ -7,12 +7,13 @@ import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
+import { useBlankCloses } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useEditTwice } from "../ui/edit-tap";
-import { useMedia } from "../ui/hooks";
+import { useMedia, useThreeColumns, useWide } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { CLIPBOARD_OFFERS, offersClipboard } from "./clipboard-offers";
@@ -27,6 +28,8 @@ export function Lists() {
   const prefs = usePrefs();
   const keepDone = prefs.keep_done ?? 0;
   const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
+  const [blankCloses, keepBlankCloses] = useBlankCloses();
+  const [three, wide] = [useThreeColumns(), useWide()];
   const [sound] = useKept(DONE_SOUND);
   const [others, keepOthers] = useKept(THEME_SOUNDS);
   const themeSounds = useThemeSounds();
@@ -99,6 +102,14 @@ export function Lists() {
         <Switch label={tr("提示条")} sub={tr("关闭后，可在“改动记录”中撤销")} on={undoSnacks !== "off"} onChange={(on) => keepUndoSnacks(on ? "on" : "off")} />
       </div>
       <EditTaps />
+      {three && wide && (
+        <>
+          <h2 className="group-title">{tr("详情")}</h2>
+          <div className="group">
+            <Switch label={tr("点空白处收起")} sub={tr("点中栏的空白处时收起右边的详情")} on={blankCloses} onChange={keepBlankCloses} />
+          </div>
+        </>
+      )}
       {touch && <Swipes />}
       {!phoneApp && ai && <SendKeys />}
     </>

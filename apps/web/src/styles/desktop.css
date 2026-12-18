@@ -74,6 +74,9 @@
 .over .main { z-index: 0; }
 .over .detail-pane { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: var(--pane-w); box-shadow: var(--shadow-3); transition: width .32s var(--ease), border-color .32s, box-shadow .32s; }
 .over.pane-closed .detail-pane { box-shadow: none; }
+/* Over what the details leave of the middle column: a click on it closes them, as on the phone's sheet. */
+.pane-scrim { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--side-w); right: 0; background: rgba(0, 0, 0, .36); opacity: 0; pointer-events: none; transition: opacity .32s var(--ease); }
+.pane-scrim.on { opacity: 1; pointer-events: auto; }
 .detail-empty { height: 100%; display: grid; place-items: center; color: var(--outline); font-size: 14px; text-align: center; padding: 32px; }
 .desk .modal { left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(12vh + var(--safe-top)); width: 440px; border-radius: 28px; max-height: calc(88vh - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
 .desk .modal.wide { width: clamp(440px, 56%, 640px); }

@@ -85,6 +85,9 @@ const ROW_NOTES = "nexttodo.lookRowNotes";
 export function useRowNotes(): [boolean, (on: boolean) => void] {
   return useKeptOn(ROW_NOTES);
 }
+/** Whether a click on the blank of the middle column closes the details in a column beside it, on this device
+ * (docs/ui.md#布局). */
+export const useBlankCloses = () => useKeptOn("nexttodo.blankClosesDetails");
 export const useTaskColorsOn = () => useKept(TASK_COLORS)[0] !== "off";
 export const useTimeGridOn = () => useKept(TIME_GRID)[0] !== "off";
 /** Calls `l` as the folder colours' switch here changes; returns how to stop. */
