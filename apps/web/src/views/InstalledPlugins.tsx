@@ -529,14 +529,13 @@ function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[]
   );
 }
 
-/** A row opening `href` in the system's browser. */
 /** A row opening `href` in the system's browser, as its arrow out says. */
 function Link({ href, label, value }: { href: string; label: string; value?: string }) {
   return (
     <a className="row" href={href} target="_blank" rel="noreferrer">
       <div className="row-inner">
-        <span>{label}</span>
-        <span className="row-value">{value}</span>
+        <span className="row-name">{label}</span>
+        <span className="row-value long">{value}</span>
         <span className="chev">
           <Icon of={ExternalLink} size={16} />
         </span>

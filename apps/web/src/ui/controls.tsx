@@ -402,8 +402,8 @@ export function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="row">
       <div className="row-inner">
-        <span>{label}</span>
-        <span className="row-value">{value}</span>
+        <span className="row-name">{label}</span>
+        <span className="row-value long">{value}</span>
       </div>
     </div>
   );
@@ -419,9 +419,9 @@ export function Action({ label, sub, value, onClick }: { label: string; sub?: st
             <span className="folder-sub full">{sub}</span>
           </span>
         ) : (
-          <span>{label}</span>
+          <span className="row-name">{label}</span>
         )}
-        <span className="row-value">{value}</span>
+        <span className="row-value long">{value}</span>
         <span className="chev">
           <Icon of={ChevronRight} size={18} />
         </span>
