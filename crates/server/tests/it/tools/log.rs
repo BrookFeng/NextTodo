@@ -364,3 +364,20 @@ async fn a_start_set_or_undone_reads_as_an_edit() {
     }
     assert_eq!(t.ok(&s, "undo", json!({ "batch": batch })).await["data"]["changes"], start);
 }
+
+#[tokio::test]
+async fn an_undo_heads_with_what_it_takes_back() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "apply", json!({ "plan": { "tasks": [{ "title": "甲" }, { "title": "乙" }, { "title": "丙" }] } })).await;
+    let done = t.ok(&s, "done", json!({ "tasks": [1, 2, 3] })).await["data"]["batch"].clone();
+    let head = async || t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"].clone();
+    let undo = t.ok(&s, "undo", json!({ "batch": done })).await["data"]["batch"].clone();
+    let h = head().await;
+    assert_eq!(
+        (h["kind"].as_str(), h["title"].as_str(), h["detail"].as_str()),
+        (Some("undo"), Some("撤销：完成 3 项"), Some("甲、乙、丙"))
+    );
+    t.ok(&s, "undo", json!({ "batch": undo })).await;
+    assert_eq!(head().await["title"], "撤销：重新打开 3 项");
+}

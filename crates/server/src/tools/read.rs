@@ -1184,11 +1184,15 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
                     Some(batch) => tr!("撤销批次 {{batch}}：{{summary}}", batch = batch, summary = summary),
                     None => tr!("撤销：{{summary}}", summary = summary),
                 };
+                // Headed by what it takes back, as that read (`撤销：完成 3 项`), not by what it did to take it
+                // back (reopening them). The names are as they were before it, after what it takes back.
+                let back: Vec<Effect> = r.effects.iter().rev().cloned().map(Effect::reversed).collect();
+                let back = log::head(&back, &mut names.clone());
                 head = log::LogHead {
                     kind: "undo".into(),
                     verb: tr!("撤销", context = "log"),
-                    title: tr!("撤销：{{title}}", title = head.title),
-                    ..head
+                    title: tr!("撤销：{{title}}", title = back.title),
+                    ..back
                 };
                 undoes
             }
