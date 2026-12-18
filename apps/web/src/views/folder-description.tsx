@@ -2,10 +2,11 @@
 // to the whole of it, and edited in place as a task's.
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Folder } from "../api/types/Folder";
 import { firstWords } from "../domain/reminders";
 import { useCommit, useSession, useView } from "../session";
+import { startsEdit, useEditTwice } from "../ui/edit-tap";
 import { Icon } from "../ui/icons";
 import { DescriptionEdit, DescriptionView, type Now } from "./detail-text";
 import { described, useDescribeRequest } from "./nav";
@@ -23,6 +24,7 @@ export function FolderDescription({ folder }: { folder: Folder }) {
   const commit = useCommit();
   const text = folder.description;
   const [open, setOpen] = useState(false);
+  const [twice] = useEditTwice();
   /** The edit last started: where the cursor goes, and how many, for each to start anew. */
   const [editing, setEditing] = useState<{ at: number; n: number } | null>(null);
   const edit = (at: number) => {
@@ -66,7 +68,8 @@ export function FolderDescription({ folder }: { folder: Folder }) {
             {...(editable && {
               role: "button",
               tabIndex: 0,
-              onClick: start,
+              onMouseDown: (e: MouseEvent) => twice && e.detail > 1 && e.preventDefault(),
+              onClick: (e: MouseEvent) => startsEdit(e, twice) && start(),
               // Not also into the box it opens.
               onKeyDown: (e: KeyboardEvent) => {
                 if (e.key !== "Enter") return;

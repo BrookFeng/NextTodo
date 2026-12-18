@@ -70,8 +70,9 @@
 /* Around its own words, not the items under it: they are as far from it as from one another. */
 .md li.ck > .ck-own { padding: 3px 0; }
 .md li.ck .box { position: absolute; left: 0; top: 7px; cursor: pointer; }
-/* With a finger, a 44 wide ring around the box ticks it too. */
-.md li.ck .box::before { content: ""; position: absolute; inset: -13px; }
+/* With a finger, a 44 wide ring around the box ticks it too, as high as its line: not the item's above or
+   below. The margin beside the item's words does as well (Markdown.tsx). */
+.md li.ck .box::before { content: ""; position: absolute; inset: -7px -13px -6px; }
 @media (pointer: fine) { .md li.ck .box::before { inset: 0; } }
 .md li.ck.on > .ck-own { color: var(--outline); text-decoration: line-through; }
 /* A list in an item, a level in: as close to it as its items are to one another. */

@@ -11,6 +11,7 @@ import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
+import { useEditTwice } from "../ui/edit-tap";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
@@ -97,8 +98,39 @@ export function Lists() {
       <div className="group">
         <Switch label={tr("提示条")} sub={tr("关闭后，可在“改动记录”中撤销")} on={undoSnacks !== "off"} onChange={(on) => keepUndoSnacks(on ? "on" : "off")} />
       </div>
+      <EditTaps />
       {touch && <Swipes />}
       {!phoneApp && ai && <SendKeys />}
+    </>
+  );
+}
+
+/** How what is edited in place starts editing, on this device (ui/edit-tap.ts). */
+function EditTaps() {
+  const [twice, setTwice] = useEditTwice();
+  return (
+    <>
+      <h2 className="group-title">{tr("编辑", { context: "group" })}</h2>
+      <div className="group">
+        <div className="row">
+          <div className="row-inner controls">
+            {tr("进入编辑")}
+            <span className="row-value">
+              <Seg<"once" | "twice">
+                small
+                label={tr("进入编辑的方式")}
+                items={[
+                  ["once", tr("单击")],
+                  ["twice", tr("双击")],
+                ]}
+                value={twice ? "twice" : "once"}
+                onChange={(to) => setTwice(to === "twice")}
+              />
+            </span>
+          </div>
+        </div>
+      </div>
+      <p className="group-note">{tr("用于事项的标题、描述和文件夹的描述。选“双击”可避免勾选清单时误入编辑。")}</p>
     </>
   );
 }

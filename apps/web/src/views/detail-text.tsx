@@ -18,6 +18,7 @@ import { composing } from "../ui/keys";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
 import { DescriptionBox } from "../ui/description-box";
+import { startsEdit, useEditTwice } from "../ui/edit-tap";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
 import { tr } from "../i18n";
@@ -101,6 +102,7 @@ function useTaskField(field: "title" | "description") {
 /** The title, edited in place. */
 export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [twice] = useEditTwice();
   const { snack } = useFeedback();
   const keep = useKeepEdit(tr("标题"));
   const title = useTaskField("title");
@@ -130,6 +132,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
         <button
           type="button"
           onClick={(e) => {
+            if (!startsEdit(e, twice)) return;
             // From the keyboard (no `detail`), at the end.
             const at = e.detail ? caretAt(e.clientX, e.clientY) : null;
             caret.current = at && at[0] === e.currentTarget.firstChild ? at[1] : task.title.length;
@@ -251,6 +254,7 @@ export function DescriptionEdit({
 }) {
   const [draft, setDraft] = useState<Draft | null>(start === undefined ? null : { text, base: text });
   const showPath = useShowPath();
+  const [twice] = useEditTwice();
   // How many times another's description was taken instead of the draft: undo starts again from it.
   const [taken, setTaken] = useState(0);
   // Untouched, it follows the description as written elsewhere meanwhile.
@@ -397,9 +401,11 @@ export function DescriptionEdit({
                 e.preventDefault();
                 edit(text.length);
               }}
+              // Two clicks to edit select no word.
+              onMouseDown={(e) => twice && e.detail > 1 && e.preventDefault()}
               onClick={(e) => {
                 // Links and references open, and text being selected stays so.
-                if ((e.target instanceof Element && e.target.closest("a, button")) || !getSelection()?.isCollapsed) return;
+                if ((e.target instanceof Element && e.target.closest("a, button")) || !getSelection()?.isCollapsed || !startsEdit(e, twice)) return;
                 // Between the blocks, at the end.
                 const at = e.target === e.currentTarget ? null : caretAt(e.clientX, e.clientY);
                 const inText = at && at[0].nodeType === Node.TEXT_NODE && e.currentTarget.contains(at[0]);
