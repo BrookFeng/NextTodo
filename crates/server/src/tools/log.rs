@@ -707,7 +707,9 @@ fn step<T>(
 /// What a batch changed: one line per kind of change, listing at most `limit` items per line, and
 /// each change as data, in order, with the names as `step` has them.
 pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<String>, Vec<Value>) {
+    let mut seen = 0;
     let described = step(effects, names, |e, n, edit| {
+        seen += 1;
         let found = match edit {
             Some((b, a)) if b.deleted != a.deleted => vec![(
                 Kind::TaskEdited,
@@ -723,13 +725,18 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
             )],
             None => describe(e, n),
         };
-        (number(e, n), found)
+        let found = found.into_iter().enumerate();
+        (number(e, n), found.map(|(i, (kind, item, d))| (subject(e, edit, &d, (seen, i)), kind, item, d)).collect::<Vec<_>>())
     });
-    let mut groups: BTreeMap<Kind, Vec<(Option<i64>, String)>> = BTreeMap::new();
+    // Each thing once in a line, however often it changed: a completion record and the task it is of, too.
+    let mut groups: BTreeMap<Kind, Vec<(Subject, Option<i64>, String)>> = BTreeMap::new();
     let mut data = Vec::with_capacity(described.len());
     for (number, found) in described {
-        for (kind, item, mut d) in found {
-            groups.entry(kind).or_default().push((number, item));
+        for (subject, kind, item, mut d) in found {
+            let group = groups.entry(kind).or_default();
+            if !group.iter().any(|(s, ..)| *s == subject) {
+                group.push((subject, number, item));
+            }
             d["kind"] = kind.code().into();
             data.push(d);
         }
@@ -737,8 +744,8 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
     let lines = groups
         .into_iter()
         .map(|(kind, mut items)| {
-            items.sort_by_key(|(number, _)| *number);
-            let items: Vec<String> = items.into_iter().map(|(_, item)| item).collect();
+            items.sort_by_key(|(_, number, _)| *number);
+            let items: Vec<String> = items.into_iter().map(|(.., item)| item).collect();
             match items.as_slice() {
                 [only] => upper_first(&format!("{} {only}", kind.one())),
                 _ => {
@@ -776,8 +783,31 @@ enum Subject {
     Task(TaskId),
     Folder(FolderId),
     Attachment(AttachmentId),
-    Member(Value, Value),
+    Member(FolderId, Value),
     Said(usize, usize),
+}
+
+/// The task a change is to, a change to one of its completion records included.
+fn task_of(e: &Effect, edit: Option<(&Completion, &Completion)>) -> Option<TaskId> {
+    match (e, edit) {
+        (_, Some((_, a))) => Some(a.task_id),
+        (Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)), None) => Some(t.id),
+        _ => None,
+    }
+}
+
+/// What the `said`th thing said of change `e`, its data `data`, is about.
+fn subject(e: &Effect, edit: Option<(&Completion, &Completion)>, data: &Value, said: (usize, usize)) -> Subject {
+    match (e, task_of(e, edit)) {
+        (_, Some(id)) => Subject::Task(id),
+        (Effect::Folder(Change::Created(f) | Change::Updated { after: f, .. } | Change::Deleted(f)), _) => Subject::Folder(f.id),
+        (Effect::Attachment(Change::Created(a) | Change::Updated { after: a, .. } | Change::Deleted(a)), _) => Subject::Attachment(a.id),
+        // By the folder itself: two left at once may read as one deleted folder.
+        (Effect::Share(Change::Created(sh) | Change::Updated { after: sh, .. } | Change::Deleted(sh)), _) => {
+            Subject::Member(sh.folder_id, data["user"].clone())
+        }
+        _ => Subject::Said(said.0, said.1),
+    }
 }
 
 /// A thing a batch changed, once however often: what it is, its name, and each kind of change to it with
@@ -794,20 +824,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
     let mut seen = 0;
     let found = step(effects, names, |e, n, edit| {
         seen += 1;
-        let task = match (e, edit) {
-            (_, Some((_, a))) => Some(a.task_id),
-            (Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)), None) => Some(t.id),
-            _ => None,
-        };
-        let subject = |i: usize, data: &Value| match (e, task) {
-            (_, Some(id)) => Subject::Task(id),
-            (Effect::Folder(Change::Created(f) | Change::Updated { after: f, .. } | Change::Deleted(f)), _) => Subject::Folder(f.id),
-            (Effect::Attachment(Change::Created(a) | Change::Updated { after: a, .. } | Change::Deleted(a)), _) => {
-                Subject::Attachment(a.id)
-            }
-            (Effect::Share(_), _) => Subject::Member(data["folder"].clone(), data["user"].clone()),
-            _ => Subject::Said(seen, i),
-        };
+        let task = task_of(e, edit);
         let found = match edit {
             Some((b, a)) if b.deleted != a.deleted => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completions"] }))],
             Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completion_date"] }))],
@@ -834,7 +851,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
             _ => kind.one(),
         };
         let found = found.into_iter().enumerate();
-        found.map(|(i, (kind, item, data))| (subject(i, &data), name(item), kind, said(kind, &data))).collect::<Vec<_>>()
+        found.map(|(i, (kind, item, data))| (subject(e, edit, &data, (seen, i)), name(item), kind, said(kind, &data))).collect::<Vec<_>>()
     });
     // Each thing once, however often it changed.
     let mut things: Vec<Thing> = Vec::new();
