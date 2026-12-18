@@ -3,6 +3,7 @@
 //! comes, and the snapshot is read back in names.
 
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
@@ -10,6 +11,7 @@ use nexttodo_core::model::{AiJobId, JobState, SortKey};
 use nexttodo_server::mutate::{self, Actor};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use tokio::sync::Semaphore;
 
 mod random;
 
@@ -417,51 +419,69 @@ async fn give(w: &mut World, c: &Case, me: &str) {
     }
 }
 
-#[tokio::test]
+// On threads of their own: each case has a server. As many at once as there are cores, as the random
+// ones (random.rs).
+#[tokio::test(flavor = "multi_thread")]
 async fn changes_go_as_the_fixtures_say() {
     let cases: Vec<Case> = serde_json::from_str(include_str!("../../../../fixtures/apply.json")).unwrap();
+    let at_once = Arc::new(Semaphore::new(std::thread::available_parallelism().unwrap().get()));
+    let mut runs = tokio::task::JoinSet::new();
     for c in cases {
-        let mut w = World::new().await;
-        let me = c.me.clone().unwrap_or_else(|| "alice".into());
-        give(&mut w, &c, &me).await;
-        for batch in c.prior {
-            w.plugin = c.by_plugin || batch.by_plugin;
-            let mutation = w.id(&batch.id);
-            let (status, body) = w.submit(&me, mutation, &batch.ops, batch.today.as_deref()).await;
-            assert_eq!(status, StatusCode::OK, "{name}, {id}: {body}", name = c.name, id = batch.id);
+        let at_once = at_once.clone();
+        runs.spawn(async move {
+            let _turn = at_once.acquire_owned().await.unwrap();
+            goes_as_it_says(c).await;
+        });
+    }
+    while let Some(run) = runs.join_next().await {
+        // Its own panic, which names the case.
+        if let Err(e) = run {
+            std::panic::resume_unwind(e.into_panic());
         }
-        w.plugin = c.by_plugin;
-        let before = w.t.snapshot(&w.secrets[&me]).await;
-        let (status, body) = w.mutate(&me, &c.ops, c.today.as_deref()).await;
-        let wanted = match (c.error, c.expect) {
-            (Some(error), None) => {
-                assert!(!status.is_success(), "{}: {body}", c.name);
-                assert_eq!(body["code"], error["code"], "{}", c.name);
-                if error["code"] == "invalid" {
-                    assert_eq!(status, StatusCode::BAD_REQUEST, "{}", c.name);
-                }
-                assert_eq!(body["message"], error["message"], "{}", c.name);
-                if let Some(field) = error.get("field") {
-                    assert_eq!(&body["details"]["field"], field, "{}", c.name);
-                }
-                // Turned down, the batch leaves nothing behind, what came before the refused operation included.
-                assert_eq!(w.t.snapshot(&w.secrets[&me]).await, before, "{}", c.name);
-                continue;
+    }
+}
+
+async fn goes_as_it_says(c: Case) {
+    let mut w = World::new().await;
+    let me = c.me.clone().unwrap_or_else(|| "alice".into());
+    give(&mut w, &c, &me).await;
+    for batch in c.prior {
+        w.plugin = c.by_plugin || batch.by_plugin;
+        let mutation = w.id(&batch.id);
+        let (status, body) = w.submit(&me, mutation, &batch.ops, batch.today.as_deref()).await;
+        assert_eq!(status, StatusCode::OK, "{name}, {id}: {body}", name = c.name, id = batch.id);
+    }
+    w.plugin = c.by_plugin;
+    let before = w.t.snapshot(&w.secrets[&me]).await;
+    let (status, body) = w.mutate(&me, &c.ops, c.today.as_deref()).await;
+    let wanted = match (c.error, c.expect) {
+        (Some(error), None) => {
+            assert!(!status.is_success(), "{}: {body}", c.name);
+            assert_eq!(body["code"], error["code"], "{}", c.name);
+            if error["code"] == "invalid" {
+                assert_eq!(status, StatusCode::BAD_REQUEST, "{}", c.name);
             }
-            (None, Some(expect)) if !expect.is_empty() => expect,
-            _ => panic!("{}: either an error, or what to expect", c.name),
-        };
-        assert_eq!(status, StatusCode::OK, "{}: {body}", c.name);
-        if c.no_effects {
-            assert_eq!(body["effects"], json!([]), "{}", c.name);
-        }
-        let seen = w.seen(&me).await;
-        let wanted: BTreeMap<_, _> = wanted.into_iter().collect();
-        for (what, mut value) in wanted {
-            if what == "deps" {
-                value.as_array_mut().unwrap().sort_by_key(Value::to_string);
+            assert_eq!(body["message"], error["message"], "{}", c.name);
+            if let Some(field) = error.get("field") {
+                assert_eq!(&body["details"]["field"], field, "{}", c.name);
             }
-            assert_eq!(seen[&what], value, "{}: {what}", c.name);
+            // Turned down, the batch leaves nothing behind, what came before the refused operation included.
+            assert_eq!(w.t.snapshot(&w.secrets[&me]).await, before, "{}", c.name);
+            return;
         }
+        (None, Some(expect)) if !expect.is_empty() => expect,
+        _ => panic!("{}: either an error, or what to expect", c.name),
+    };
+    assert_eq!(status, StatusCode::OK, "{}: {body}", c.name);
+    if c.no_effects {
+        assert_eq!(body["effects"], json!([]), "{}", c.name);
+    }
+    let seen = w.seen(&me).await;
+    let wanted: BTreeMap<_, _> = wanted.into_iter().collect();
+    for (what, mut value) in wanted {
+        if what == "deps" {
+            value.as_array_mut().unwrap().sort_by_key(Value::to_string);
+        }
+        assert_eq!(seen[&what], value, "{}: {what}", c.name);
     }
 }

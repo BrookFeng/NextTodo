@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use argon2::{Algorithm, Argon2, Params, Version};
 use axum::Extension;
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
@@ -68,7 +68,15 @@ pub(crate) fn secret_hash(secret: &str) -> Vec<u8> {
 }
 
 fn hash_password(password: &str) -> String {
-    Argon2::default().hash_password(password.as_bytes()).expect("argon2 hashing").to_string()
+    // The least in a development build: the tests make over a thousand accounts, a few at a time (HASHING).
+    // Checking one reads the cost from the hash, whichever build made it.
+    let argon2 = if cfg!(debug_assertions) {
+        let least = Params::new(Params::MIN_M_COST, Params::MIN_T_COST, Params::MIN_P_COST, None).expect("Argon2's least cost");
+        Argon2::new(Algorithm::Argon2id, Version::V0x13, least)
+    } else {
+        Argon2::default()
+    };
+    argon2.hash_password(password.as_bytes()).expect("argon2 hashing").to_string()
 }
 
 fn verify_password(password: &str, hash: &str) -> bool {
