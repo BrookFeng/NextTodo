@@ -102,7 +102,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (tab === "plugins") {
     // Its plugin turned off here or removed meanwhile, say: to “接下来”.
     screen = pluginPage ? (
-      <Screen key={location} title={names.at(-1)!} nav={levels && <BackButton label={names.at(-2)!} onClick={() => levels.back()} />} anim={anim} fill>
+      <Screen key={location} title={names.at(-1)!} nav={levels && <BackButton label={names.at(-2)!} onClick={() => levels.back()} />} top anim={anim} fill>
         <div className="hero">
           <h1 className="large-title">{names.at(-1)}</h1>
           <span className="hero-actions">
@@ -178,10 +178,12 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
 /** A page with a large title that gives way to a small one in a frosted bar once scrolled past.
  * With `fill`, the page doesn't scroll and its last child takes the height left, as the graph does.
  * With `pinned`, the large title stays at the top, and the bar stays empty. With `choosing`, its
- * tasks are being chosen, and the bar is for that. A page with no way back has a lower bar. */
+ * tasks are being chosen, and the bar is for that. A page with no way back has a lower bar; with `top` it
+ * keeps it when one comes, as a plugin's levels on its page, which mustn't move the page down and back up. */
 function Screen(p: {
   title: string;
   nav?: ReactNode;
+  top?: boolean;
   anim?: string;
   fill?: boolean;
   pinned?: boolean;
@@ -189,7 +191,7 @@ function Screen(p: {
   children: ReactNode;
   after?: ReactNode;
 }) {
-  const { title, nav, anim = "", fill, pinned, choosing, children, after } = p;
+  const { title, nav, top = !nav, anim = "", fill, pinned, choosing, children, after } = p;
   const [scrolled, setScrolled] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const art = useRef<HTMLImageElement | null>(null);
@@ -211,7 +213,7 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section className={`screen${nav ? "" : " top"}${scrolled && !pinned ? " scrolled" : ""}${pinned ? " pinned" : ""}${choosing ? " choosing" : ""}${anim}`}>
+    <section className={`screen${top ? " top" : ""}${scrolled && !pinned ? " scrolled" : ""}${pinned ? " pinned" : ""}${choosing ? " choosing" : ""}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />

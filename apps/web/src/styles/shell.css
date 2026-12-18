@@ -4,7 +4,8 @@
 @keyframes push-in { from { transform: translateX(100%); box-shadow: -20px 0 40px rgba(0,0,0,.12); } }
 @keyframes pop-in { from { transform: translateX(-28%); opacity: .6; } }
 
-/* The bar's height: lower on the pages with no way back, where nothing is in it until scrolled. */
+/* The bar's height: lower on a tab's own pages, where nothing is in it until scrolled, or only a plugin's
+   way back to its levels. */
 .screen { --nav-h: calc(44px * var(--text-scale)); }
 .screen.top { --nav-h: calc(32px * var(--text-scale)); }
 .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 8px 0;
