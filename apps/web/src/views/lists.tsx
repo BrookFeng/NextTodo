@@ -8,7 +8,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { type Board, keptEnded } from "../domain/board";
+import { type Board, keptEnded, makes } from "../domain/board";
 import { finds, names, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
@@ -105,7 +105,8 @@ export function NextBody({ now }: { now: Date }) {
   const chains = useChains(board);
   const listed = board.byDue([...ready, ...lingering], (t) => by(t) ?? t);
   const kind = (t: Task): DueGroup => {
-    const due = (by(t) ?? t).due;
+    const s = by(t);
+    const due = s ? makes(s) : t.due;
     return due ? dueKind(due, now) : "none";
   };
   const groups = byFolder

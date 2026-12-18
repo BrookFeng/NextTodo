@@ -87,9 +87,9 @@ impl Snapshot {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
-    /// Not done, every prerequisite done, and the start time come.
+    /// Not done, every prerequisite done, and the time it can be done from come.
     Ready,
-    /// Not done: the prerequisites not done yet, and whether the start time is still to come.
+    /// Not done: the prerequisites not done yet, and whether the time it can be done from is still to come.
     Waiting {
         on: usize,
         not_started: bool,
@@ -102,7 +102,7 @@ pub enum Status {
 }
 
 /// When a board is as of: the user's today, and the time of day there when known. Without the time,
-/// all of today has come: start times that day count as come (docs/design/dates.md#可做时间).
+/// all of today has come: times that day it can be done from count as come (docs/design/dates.md#可做时间).
 #[derive(Clone, Debug)]
 pub struct Now {
     pub today: Date,
@@ -118,7 +118,7 @@ impl Now {
         Now { today: Date::utc(ms), time: Some(time) }
     }
 
-    /// Whether a start on `date`, at `time` or else at the start of the day, is still to come.
+    /// Whether a moment on `date`, at `time` or else at the start of the day, is still to come.
     pub fn before(&self, date: &Date, time: Option<&Time>) -> bool {
         match date.cmp(&self.today) {
             Ordering::Greater => true,
@@ -130,17 +130,32 @@ impl Now {
 
 /// When `t` is due, to sort by: a date without a time counts as the end of that day.
 fn deadline(t: &Task) -> Option<(&str, &str)> {
-    t.due.as_ref().map(|d| (d.date.as_str(), d.at.as_ref().map_or("24:00", |at| at.time.as_str())))
+    t.due.as_ref().map(|d| (d.date.as_str(), d.time().map_or("24:00", Time::as_str)))
+}
+
+/// When the tasks before `t` are to be done by: as its span starts, a date without a time counting as the
+/// start of that day, or else as it is due (docs/design/dates.md#后续的截止).
+fn to_make(t: &Task) -> Option<(&str, &str)> {
+    match t.due.as_ref()?.from.as_ref() {
+        Some(f) => Some((f.date.as_str(), f.time().map_or("00:00", Time::as_str))),
+        None => deadline(t),
+    }
 }
 
 /// When a repeating task done before holds up the tasks after it again: as its current occurrence
-/// begins, at its start or else on its due date (docs/design/repeat.md#重复).
+/// begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复).
 fn again(t: &Task) -> Option<(&Date, Option<&Time>)> {
     let due = t.due.as_ref().filter(|d| d.repeat.is_some() && t.done_at.is_none() && t.completions.is_some())?;
-    Some(match &t.start {
-        Some(start) => (start, t.start_time.as_ref()),
-        None => (&due.date, None),
+    Some(match (&t.start, &due.from) {
+        (Some(start), _) => (start, t.start_time.as_ref()),
+        (None, Some(from)) => (&from.date, from.time()),
+        (None, None) => (&due.date, None),
     })
+}
+
+/// When `t` is to be done by, by `due_by`: as the task after it it is to make is, or else as it is due.
+pub fn making<'a>(due_by: &HashMap<TaskId, (&'a Task, &'a Due)>, t: &'a Task) -> Option<(&'a str, &'a str)> {
+    due_by.get(&t.id).map_or_else(|| deadline(t), |&(s, _)| to_make(s))
 }
 
 /// Whether `t` repeats and has been done before: when it holds up the tasks after it, it is that its
@@ -467,9 +482,10 @@ impl<'a> Board<'a> {
     fn held_again(&self, t: &Task) -> bool {
         let Some(due @ Due { date, repeat: Some(r), .. }) = &t.due else { return false };
         let Some(next) = r.next(date, &self.now.today) else { return false };
-        match &t.start {
-            Some(start) => !self.now.before(&due.next_start(start, t.start_time.as_ref(), &next), t.start_time.as_ref()),
-            None => !self.now.before(&next, None),
+        match (&t.start, &due.from) {
+            (Some(start), _) => !self.now.before(&due.next_start(start, t.start_time.as_ref(), &next), t.start_time.as_ref()),
+            (None, Some(from)) => !self.now.before(&from.date.shifted(date, &next), from.time()),
+            (None, None) => !self.now.before(&next, None),
         }
     }
 
@@ -644,27 +660,28 @@ impl<'a> Board<'a> {
         let mut list: Vec<&Task> =
             self.tasks().filter(|t| self.mine(t) && self.status(t) == Status::Ready && self.shows(t.folder_id, Show::Next)).collect();
         let by = self.due_by();
-        self.sort_by_deadline(&mut list, |t| by.get(&t.id).map_or(t, |&(s, _)| s));
+        self.sort_by_deadline(&mut list, |t| making(&by, t));
         list
     }
 
     /// Sorts tasks with a due date first, earliest first (a date without a time counts as the end of
     /// that day), then the rest in folder order and manual order.
     pub fn by_due(&self, list: &mut [&'a Task]) {
-        self.sort_by_deadline(list, |t| t);
+        self.sort_by_deadline(list, deadline);
     }
 
-    /// As `by_due`, each by the deadline of the task `of` gives for it.
-    fn sort_by_deadline(&self, list: &mut [&'a Task], of: impl Fn(&'a Task) -> &'a Task) {
+    /// As `by_due`, each by the deadline `of` gives for it.
+    fn sort_by_deadline(&self, list: &mut [&'a Task], of: impl Fn(&'a Task) -> Option<(&'a str, &'a str)>) {
         list.sort_by_key(|&t| {
-            let due = deadline(of(t));
+            let due = of(t);
             (due.is_none(), due, self.key(t))
         });
     }
 
     /// For each task holding up open tasks after it, directly or through others holding them up, the
-    /// one of them due first, where it is due before the task itself, or the task has no deadline; of
-    /// those due at once, the first by ID (docs/design/dates.md#后续的截止).
+    /// one of them it is to be done by first (`to_make`: as its span starts, if it has one), where that is
+    /// before the task itself is due, or the task has no deadline; of those at once, the first by ID
+    /// (docs/design/dates.md#后续的截止).
     pub fn due_by(&self) -> HashMap<TaskId, (&'a Task, &'a Due)> {
         let mut first: HashMap<TaskId, (&'a Task, &'a Due)> = HashMap::new();
         // Those after a task before it.
@@ -673,12 +690,12 @@ impl<'a> Board<'a> {
             let soonest = after
                 .flat_map(|a| [a.due.as_ref().map(|d| (a, d)), first.get(&a.id).copied()])
                 .flatten()
-                .min_by_key(|&(a, _)| (deadline(a), a.id));
+                .min_by_key(|&(a, _)| (to_make(a), a.id));
             if let Some(s) = soonest {
                 first.insert(*id, s);
             }
         }
-        first.retain(|id, (s, _)| deadline(self.tasks[id]).is_none_or(|own| deadline(s) < Some(own)));
+        first.retain(|id, (s, _)| deadline(self.tasks[id]).is_none_or(|own| to_make(s) < Some(own)));
         first
     }
 
@@ -750,7 +767,7 @@ impl<'a> Board<'a> {
         let lead = |t: &'a Task| match by {
             None => (false, None, Reverse(0)),
             Some(SortBy::Due) => {
-                let due = deadline(due_by.get(&t.id).map_or(t, |&(s, _)| s));
+                let due = making(&due_by, t);
                 (due.is_none(), due, Reverse(0))
             }
             Some(SortBy::Start) => {

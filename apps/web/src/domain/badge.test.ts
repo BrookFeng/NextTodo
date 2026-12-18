@@ -85,6 +85,31 @@ test("the icon counts the tasks of “接下来” by their deadline there, each
   expect(counts(countedFrom(board, "next", ready, at(3, 10)))).toEqual([5, 6, 6, 6, 6]);
 });
 
+test("one before a span counts by the span's start: overdue once it has started, a date alone from the start of the day", () => {
+  const board = new Board(
+    snapshot(
+      [
+        task(1, {}),
+        // A night shift, tonight at ten to two.
+        task(2, { due: { date: "2026-11-04", time: "02:00", from: { date: "2026-11-03", time: "22:00" } } }),
+        task(3, {}),
+        // A trip from tomorrow.
+        task(4, { due: { date: "2026-11-06", from: { date: "2026-11-04" } } }),
+      ],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+    ),
+    { today: "2026-11-03", time: "10:00" },
+    ME,
+  );
+  const ready = (b: Board) => b.next();
+  const counts = (from: Counted[]) => [at(3, 10), at(3, 22), at(4, 0), at(4, 1)].map((now) => countAt(from, now));
+  expect(counts(countedFrom(board, "overdue", ready, at(3, 10)))).toEqual([0, 1, 2, 2]);
+  expect(counts(countedFrom(board, "today", ready, at(3, 10)))).toEqual([1, 1, 2, 2]);
+});
+
 test("one counted stops being counted as a repeating task before it holds it up again, as “接下来” has it then", () => {
   const board = new Board(
     snapshot(

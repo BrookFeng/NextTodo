@@ -124,10 +124,15 @@ export function nextStart(due: Due, start: string, startTime: string | undefined
 
 /** `due` the `next` time, no longer moved. As `Due::moved_on` in Rust. */
 export function movedOn(due: Due, next: string): Due {
-  if (!due.repeat?.moved_from) return { ...due, date: next };
+  const moved = moveTo(due, next);
+  if (!due.repeat?.moved_from) return moved;
   const { moved_from: _, ...repeat } = due.repeat;
-  return { ...due, date: next, repeat };
+  return { ...moved, repeat };
 }
+
+/** `due` due on `date`, its span starting as long before it. As `Due::move_to` in Rust. */
+export const moveTo = (due: Due, date: string): Due =>
+  due.from ? { ...due, date, from: { ...due.from, date: shifted(due.from.date, due.date, date) } } : { ...due, date };
 
 
 /** Whether a task due `due`, done `today`, is done for good: it repeats, and this was the last time. */

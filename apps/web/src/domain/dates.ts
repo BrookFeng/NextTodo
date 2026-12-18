@@ -167,6 +167,21 @@ export function formatDue(due: Due, now: Date): string {
   return `${dateOf(d, now)}${time}`;
 }
 
+/** `周一 14:00–15:00`, `今天 22:00–明天 02:00`, `12月21日 22:00–22日 02:00`, `12月1日–15日`: a due date with the
+ * start of its span, as lists write it in place of the due date (docs/design/dates.md#时段): the end on the day it
+ * starts as its time alone, in the month of a start written by its date as its day; one without a span as
+ * `formatDue` writes it. */
+export function formatSpan(due: Due, now: Date): string {
+  const f = due.from;
+  if (!f) return formatDue(due, now);
+  const start = formatDue({ date: f.date, time: f.time }, now);
+  if (f.date === due.date) return `${start}–${due.time}`;
+  const [from, to] = [day(f.date), day(due.date)];
+  const dated = formatDue({ date: f.date }, now) === dateOf(from, now);
+  const short = dated && from.getFullYear() === to.getFullYear() && from.getMonth() === to.getMonth();
+  return `${start}–${short ? dayOfMonth(to) + (due.time ? ` ${due.time}` : "") : formatDue(due, now)}`;
+}
+
 /** `还有 20 天`, `逾期 3 天`: a due date as lists write it with “倒数日” on (docs/ui.md#事项行), for a task
  * not ended; as `formatDue` writes it otherwise, and for yesterday, today and tomorrow. */
 export function dueLabel(due: Due, now: Date, countdown: boolean): string {
@@ -368,12 +383,20 @@ export function remindLabel(r: Remind): string {
   return tr("提前 {{amount}}", { amount: REMIND_UNITS[unit].amount(n) });
 }
 
-/** A reminder by the start: `开始时`, `开始前 30 分钟`, `开始当天 09:00`, `开始前一天 20:00`. */
-export function startRemindLabel(r: Remind): string {
+/** A reminder by the start of the span: `开始时`, `开始前 30 分钟`, `开始当天 09:00`, `开始前一天 20:00`. */
+export function fromRemindLabel(r: Remind): string {
   if ("days" in r) return r.days === 0 ? tr("开始当天 {{time}}", { time: r.time }) : r.days === 1 ? tr("开始前一天 {{time}}", { time: r.time }) : tr("开始前 {{count}} 天 {{time}}", { count: r.days, time: r.time });
   if (r.before === 0) return tr("开始时");
   const [n, unit] = remindIn(r.before);
   return tr("开始前 {{amount}}", { amount: REMIND_UNITS[unit].amount(n) });
+}
+
+/** A reminder by when it can be done from, `start`: `可做时`, `可做前 30 分钟`, `可做当天 09:00`, `可做前一天 20:00`. */
+export function startRemindLabel(r: Remind): string {
+  if ("days" in r) return r.days === 0 ? tr("可做当天 {{time}}", { time: r.time }) : r.days === 1 ? tr("可做前一天 {{time}}", { time: r.time }) : tr("可做前 {{count}} 天 {{time}}", { count: r.days, time: r.time });
+  if (r.before === 0) return tr("可做时");
+  const [n, unit] = remindIn(r.before);
+  return tr("可做前 {{amount}}", { amount: REMIND_UNITS[unit].amount(n) });
 }
 
 /** When a reminder at a time of its own comes. */

@@ -100,10 +100,12 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub paused: bool,
-    /// The day it can start: it waits until then (docs/design/dates.md#可做时间). Not after the due date.
+    /// The day it can be done from, its 可做时间: it waits until then (docs/design/dates.md#可做时间). Not
+    /// after the due date. Not the start of its span, `due.from`: it keeps the name it had before there
+    /// were spans, as renaming it would change what a field old apps, plugins and scripts write means.
     #[serde(default)]
     pub start: Option<Date>,
-    /// The time on the start day it starts; without one, the start of the day. Only with a start date,
+    /// The time on that day it can be done from; without one, the start of the day. Only with a `start`,
     /// and not after the due time on the same day.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -120,7 +122,7 @@ pub struct Task {
     #[ts(optional)]
     pub unlocked_on: Option<Date>,
     pub due: Option<Due>,
-    /// Reminders by the start, in the order `start_reminders` gives: only with a start, those so long
+    /// Reminders by `start`, in the order `start_reminders` gives: only with a `start`, those so long
     /// before with its time.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Remind>>", optional)]
@@ -163,8 +165,8 @@ impl Task {
         Some(Occurrence { due: due.date.clone(), completions: self.completions.as_ref().map_or(0, |c| c.count.get()) })
     }
 
-    /// Keeps the reminders by the start that have something left to go by: none without a start, those
-    /// so long before only with its time (docs/design/dates.md#提醒).
+    /// Keeps the reminders by `start` that have something left to go by: none without it, those so long
+    /// before only with its time (docs/design/dates.md#提醒).
     pub fn fit_start_reminders(&mut self) {
         let (start, timed) = (self.start.is_some(), self.start_time.is_some());
         self.start_reminders.retain(|r| start && (timed || matches!(r, Remind::On(_))));
@@ -172,7 +174,8 @@ impl Task {
 
     /// How many reminders it has, of all kinds.
     pub fn reminder_count(&self) -> usize {
-        self.reminders().len() + self.start_reminders.len() + self.remind_at.len()
+        let from = self.due.as_ref().and_then(|d| d.from.as_ref()).map_or(0, |f| f.reminders().len());
+        self.reminders().len() + from + self.start_reminders.len() + self.remind_at.len()
     }
 
     /// The reminders of its due date, also while that is still to come after its prerequisites.

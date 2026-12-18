@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nexttodo_core::board::{Board, Snapshot, Status};
+use nexttodo_core::board::{Board, Snapshot, Status, making};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
@@ -199,7 +199,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     tasks.retain(|t| tagged(t, &a.tags));
     if let Some(days) = a.within {
         let last = b.now().today.plus(days);
-        tasks.retain(|t| by.get(&t.id).map_or(t.due.as_ref(), |&(_, d)| Some(d)).is_some_and(|d| d.date <= last));
+        tasks.retain(|t| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()));
     }
     let total = tasks.len();
     tasks.truncate(limit);
@@ -315,10 +315,17 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         list.retain(|d| listed(d.task));
     }
     ended.retain(|_, list| !list.is_empty());
-    // A later time is not one to do yet: what holds up the time now says nothing of it.
-    let line = |t: &Task, later: bool| {
-        let line = task_line(&b, t, t.folder_id.is_some(), !later, None);
-        if later { format!("  {line} · {}", tr!("之后的一次")) } else { format!("  {line}") }
+    // A later time, due `on`, is not one to do yet: what holds up the time now says nothing of it. It is
+    // said as it will be due, its span moved with it, apart from another time on the same day.
+    let line = |t: &Task, later: Option<&Date>| match later {
+        Some(on) => {
+            let mut moved = t.clone();
+            if let Some(d) = &mut moved.due {
+                d.moved_on(on.clone());
+            }
+            format!("  {} · {}", task_line(&b, &moved, t.folder_id.is_some(), false, None), tr!("之后的一次"))
+        }
+        None => format!("  {}", task_line(&b, t, t.folder_id.is_some(), true, None)),
     };
     let done_line = |d: &DoneOn| {
         let line = task_line(&b, d.task, d.task.folder_id.is_some(), d.record.is_none(), None);
@@ -359,7 +366,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     }
     if !agenda.overdue.is_empty() {
         lines.push(tr!("已逾期："));
-        lines.extend(agenda.overdue.iter().map(|t| line(t, false)));
+        lines.extend(agenda.overdue.iter().map(|t| line(t, None)));
     }
     for date in &dates {
         let (list, done) = (agenda.days.get(date), ended.get(date));
@@ -390,7 +397,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
             tr!("{{v1}}（{{v2}}）", v1 = date.as_str(), v2 = notes.join(&tr!("，")))
         };
         lines.push(if list.is_some() || done.is_some() { tr!("{{v1}}：", v1 = head) } else { head });
-        lines.extend(list.into_iter().flatten().map(|d| line(d.task, d.later)));
+        lines.extend(list.into_iter().flatten().map(|d| line(d.task, d.later.then_some(&d.due))));
         lines.extend(done.into_iter().flatten().map(done_line));
     }
     let text = lines.join("\n");
@@ -408,13 +415,21 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         }
         v
     };
-    // A later time, due `on`: its start, moved on with its due as completing would move it.
+    // A later time, due `on`: when it can be done from and its span's start, moved on with its due as
+    // completing would move them.
     let view = |t: &Task, on: Option<&Date>| {
         let mut v = task_view(&b, t);
-        if let Some(date) = on {
+        if let (Some(date), Some(due)) = (on, &t.due) {
             v["later"] = true.into();
-            if let (Some(start), Some(due)) = (&t.start, &t.due) {
+            v["later_due"] = json!(date);
+            if let Some(start) = &t.start {
                 v["later_start"] = json!(due.next_start(start, t.start_time.as_ref(), date));
+            }
+            if let Some(f) = &due.from {
+                v["later_from"] = json!({ "date": f.date.shifted(&due.date, date) });
+                if let Some(time) = f.time() {
+                    v["later_from"]["time"] = json!(time);
+                }
             }
         }
         v
@@ -431,7 +446,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         .iter()
         .filter(|date| agenda.days.contains_key(*date) || ended.contains_key(*date))
         .map(|date| {
-            let mut day = json!({ "date": date, "tasks": agenda.days.get(date).into_iter().flatten().map(|d| view(d.task, d.later.then_some(date))).collect::<Vec<_>>() });
+            let mut day = json!({ "date": date, "tasks": agenda.days.get(date).into_iter().flatten().map(|d| view(d.task, d.later.then_some(&d.due))).collect::<Vec<_>>() });
             if let Some(done) = ended.get(date) {
                 day["done"] = done.iter().map(done_view).collect();
             }
@@ -532,7 +547,7 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
         lines.push(tr!("标签：{{tags}}", tags = text::tag_names(&t.tags)));
     }
     if let Some(s) = text::start(t) {
-        lines.push(tr!("开始：{{when}}", when = s));
+        lines.push(tr!("可做时间：{{when}}", when = s));
     }
     if let Some(deadline) = text::deadline(t) {
         lines.push(tr!("截止：{{when}}", when = deadline));

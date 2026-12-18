@@ -194,6 +194,11 @@ async fn one_batch_in_full_says_what_each_field_was_and_became() {
     let long = "把十一月出差的机票、火车票、酒店水单和餐饮发票全部整理好再交给财务";
     let added = batch(t.ok(&s, "add", json!({ "title": long })).await);
     assert_eq!(t.ok(&s, "log", json!({ "batch": added })).await["data"][0]["items"][0]["text"], format!("添加 #3 {long}"));
+    // Of a span, its start alone.
+    t.ok(&s, "add", json!({ "title": "评审", "due": "2026-11-12 14:00-15:00" })).await;
+    let earlier = batch(t.ok(&s, "edit", json!({ "task": 4, "due": "2026-11-12 13:00-15:00" })).await);
+    let log = t.ok(&s, "log", json!({ "batch": earlier })).await;
+    assert!(text(&log).ends_with("\n  修改 #4 评审\n    截止：2026-11-12 14:00–15:00 → 2026-11-12 13:00–15:00"), "{}", text(&log));
     // What was deleted, which undoing brings back.
     let deleted = batch(t.ok(&s, "delete", json!({ "tasks": [1] })).await);
     let log = t.ok(&s, "log", json!({ "batch": deleted })).await;

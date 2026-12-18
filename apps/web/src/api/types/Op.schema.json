@@ -1869,11 +1869,18 @@
       "format": "Date"
     },
     "DefaultReminders": {
-      "description": "The reminders a task gets as it is given a due date or a start (docs/design/dates.md#提醒): by one at a\ntime those so many minutes before, by one on a date alone those by the day. Sorted, none twice.",
+      "description": "The reminders a task gets as it is given a due date, the start of a span, or a time it can be done\nfrom (docs/design/dates.md#提醒): by one at a time those so many minutes before, by one on a date alone\nthose by the day. Sorted, none twice. Those by when it can be done from keep the old name, `start`,\nas the task's field does.",
       "type": "object",
       "properties": {
         "dated": {
           "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemindOn"
+          }
+        },
+        "dated_from": {
+          "type": "array",
+          "default": [],
           "items": {
             "$ref": "#/$defs/RemindOn"
           }
@@ -1887,6 +1894,13 @@
         },
         "timed": {
           "type": "array",
+          "items": {
+            "$ref": "#/$defs/RemindBefore"
+          }
+        },
+        "timed_from": {
+          "type": "array",
+          "default": [],
           "items": {
             "$ref": "#/$defs/RemindBefore"
           }
@@ -1986,11 +2000,14 @@
       ]
     },
     "Due": {
-      "description": "When a task is due: a date, optionally with a time, its reminders, and how it repeats.",
+      "description": "When a task is due: a date, optionally with a time, its reminders, how it repeats, and where its span\nstarts.",
       "type": "object",
       "properties": {
         "date": {
           "$ref": "#/$defs/Date"
+        },
+        "from": {
+          "$ref": "#/$defs/DueFromFields"
         },
         "remind_before": {
           "description": "One reminder so many minutes before, as versions before several reminders wrote it: in older\nchanges, drive commits and apps. Read, never written.",
@@ -2040,6 +2057,28 @@
       "additionalProperties": false,
       "required": [
         "days"
+      ]
+    },
+    "DueFromFields": {
+      "description": "The start of a task's span and the reminders by it as JSON has them, `due.from` (docs/design/dates.md#时段).",
+      "type": "object",
+      "properties": {
+        "date": {
+          "$ref": "#/$defs/Date"
+        },
+        "reminders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Remind"
+          }
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "date"
       ]
     },
     "Edge": {

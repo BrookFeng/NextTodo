@@ -299,7 +299,8 @@ impl Cx<'_> {
                             record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again, deleted: false });
                             match r.next(&d.date, today) {
                                 Some(next) => {
-                                    // The start date keeps as far before it, at the same time (docs/design/dates.md#可做时间).
+                                    // When it can be done from keeps as far before it, at the same time
+                                    // (docs/design/dates.md#可做时间); the span moves with it.
                                     t.start = t.start.as_ref().map(|s| d.next_start(s, t.start_time.as_ref(), &next));
                                     d.moved_on(next);
                                 }
@@ -373,7 +374,7 @@ impl Cx<'_> {
                         due.clone()
                     };
                     t.start = t.start.as_ref().map(|s| s.shifted(&d.date, &date));
-                    d.date = date;
+                    d.move_to(date);
                 }
                 self.update_task(before, &owner, t, None)
             }

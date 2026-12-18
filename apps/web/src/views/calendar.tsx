@@ -398,7 +398,7 @@ export function AgendaBody({ now }: { now: Date }) {
     if (!task?.due || task.done_at === null || !shows.task(task)) continue;
     const { date } = task.due;
     if (date < board.now.today) late.push(task);
-    else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false }]);
+    else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false, due: date }]);
   }
   const shown = [...groups].filter(([, due]) => due.length > 0).sort(([a], [b]) => a.localeCompare(b));
   if (!late.length && !shown.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;

@@ -30,7 +30,7 @@ pub struct Reminder<'a> {
     /// Milliseconds since 1970-01-01.
     pub at: i64,
     pub body: String,
-    /// Of what the body says, when the task is due or starts, and its folder.
+    /// Of what the body says, when the task is due, starts or can be done from, and its folder.
     pub when: Option<String>,
     pub place: Option<String>,
     /// Whether one of the reminders at its moment is at a time of its own.
@@ -397,12 +397,18 @@ fn single(s: &[char]) -> Vec<char> {
     out
 }
 
-/// A due date or a start, which reminders go by.
+/// What reminders go by: the due date, the start of the span, or when the task can be done from.
 struct Until<'t> {
     date: &'t Date,
     time: Option<&'t Time>,
-    /// Whether it is the start, not the due date.
-    starts: bool,
+    by: By,
+}
+
+#[derive(Clone, Copy)]
+enum By {
+    Due,
+    From,
+    Start,
 }
 
 /// The reminders of `t`, one at each moment, but for those before the first date there is.
@@ -410,10 +416,11 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
     if t.done_at.is_some() || t.paused || !reminded(b, t) {
         return Vec::new();
     }
-    let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.at.as_ref().map(|a| &a.time), starts: false });
-    let start = t.start.as_ref().map(|date| Until { date, time: t.start_time.as_ref(), starts: true });
-    // What a moment says is what the first of its reminders, by the due date, the start or at a time
-    // of its own, goes by.
+    let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.time(), by: By::Due });
+    let from = t.due.as_ref().and_then(|d| d.from.as_ref()).map(|f| Until { date: &f.date, time: f.time(), by: By::From });
+    let start = t.start.as_ref().map(|date| Until { date, time: t.start_time.as_ref(), by: By::Start });
+    // What a moment says is what the first of its reminders, by the due date, the start of the span, when
+    // it can be done from or at a time of its own, goes by.
     let mut moments: Vec<(i64, Option<&Until>, bool)> = Vec::new();
     let mut add = |at: Option<i64>, says, own| {
         let Some(at) = at else { return };
@@ -424,6 +431,11 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
     };
     if let (Some(d), Some(u)) = (&t.due, &due) {
         for r in d.reminders() {
+            add(remind_at(zone, u, &r), Some(u), false);
+        }
+    }
+    if let (Some(d), Some(u)) = (&t.due, &from) {
+        for r in d.from_reminders() {
             add(remind_at(zone, u, &r), Some(u), false);
         }
     }
@@ -444,11 +456,13 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
             let today = zone.now(at)?.today;
             let when = says.map(|u| {
                 let when = format_due(u.date, u.time, &today);
-                i18n::upper_first(&match (u.starts, u.time.is_some()) {
-                    (false, true) => tr!("{{when}} 截止", when = when),
-                    (false, false) => tr!("{{when}}截止", when = when),
-                    (true, true) => tr!("{{when}} 开始", when = when),
-                    (true, false) => tr!("{{when}}开始", when = when),
+                i18n::upper_first(&match (u.by, u.time.is_some()) {
+                    (By::Due, true) => tr!("{{when}} 截止", when = when),
+                    (By::Due, false) => tr!("{{when}}截止", when = when),
+                    (By::From, true) => tr!("{{when}} 开始", when = when),
+                    (By::From, false) => tr!("{{when}}开始", when = when),
+                    (By::Start, true) => tr!("{{when}} 起可做", when = when),
+                    (By::Start, false) => tr!("{{when}}起可做", when = when),
                 })
             });
             let body = [when.clone(), place.clone(), times.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");

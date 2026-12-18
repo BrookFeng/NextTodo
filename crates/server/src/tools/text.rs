@@ -9,20 +9,21 @@ use nexttodo_core::model::{
 };
 use nexttodo_core::{i18n, lunar, tr};
 
-use super::args::{remind_text, start_remind_text};
+use super::args::{by_remind_text, remind_text};
 use serde_json::{Value, json};
 
 /// How much of a title is shown where a task is only mentioned, not listed.
 pub(super) const SHORT: usize = 30;
 
-/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 开始]`, both `[等 2 项，2026-11-14 开始]`, `[已暂停]`, `[已完成]` or `[已放弃]`.
+/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`, `[已完成]` or
+/// `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
-    let start = || start(t).expect("a start to wait for");
+    let start = || start(t).expect("a time to wait for");
     let tag = match b.status(t) {
         Status::Ready => tr!("可做"),
         Status::Waiting { on, not_started: false } => tr!("等 {{count}} 项", count = on),
-        Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 开始", when = start()),
-        Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 开始", count = on, when = start()),
+        Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 起可做", when = start()),
+        Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 起可做", count = on, when = start()),
         Status::Paused => tr!("已暂停"),
         Status::Done => tr!("已完成"),
         Status::Dropped => tr!("已放弃"),
@@ -30,7 +31,7 @@ pub fn status_tag(b: &Board, t: &Task) -> String {
     format!("[{}]", i18n::upper_first(&tag))
 }
 
-/// When it starts, `2026-11-14` or `2026-11-14 09:30`, if it has a start.
+/// When it can be done from, `2026-11-14` or `2026-11-14 09:30`, if it says.
 pub fn start(t: &Task) -> Option<String> {
     Some(moment(t.start.as_ref()?, t.start_time.as_ref()))
 }
@@ -52,14 +53,25 @@ pub fn remind(r: &Remind) -> String {
     }
 }
 
-/// One by the start: `开始时`, `开始前 90 分钟`, `开始当天 09:00`, `开始前一天 20:00`, `开始前 3 天 09:00`.
-pub fn start_remind(r: &Remind) -> String {
+/// One by the start of the span: `开始时`, `开始前 90 分钟`, `开始当天 09:00`, `开始前一天 20:00`, `开始前 3 天 09:00`.
+pub fn from_remind(r: &Remind) -> String {
     match r {
         Remind::Before(RemindBefore { before: 0 }) => tr!("开始时"),
         Remind::Before(RemindBefore { before }) => tr!("开始前 {{amount}}", amount = amount(*before)),
         Remind::On(RemindOn { days: 0, time }) => tr!("开始当天 {{time}}", time = time.as_str()),
         Remind::On(RemindOn { days: 1, time }) => tr!("开始前一天 {{time}}", time = time.as_str()),
         Remind::On(RemindOn { days, time }) => tr!("开始前 {{count}} 天 {{time}}", count = *days, time = time.as_str()),
+    }
+}
+
+/// One by when it can be done from: `可做时`, `可做前 90 分钟`, `可做当天 09:00`, `可做前一天 20:00`, `可做前 3 天 09:00`.
+pub fn start_remind(r: &Remind) -> String {
+    match r {
+        Remind::Before(RemindBefore { before: 0 }) => tr!("可做时"),
+        Remind::Before(RemindBefore { before }) => tr!("可做前 {{amount}}", amount = amount(*before)),
+        Remind::On(RemindOn { days: 0, time }) => tr!("可做当天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days: 1, time }) => tr!("可做前一天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days, time }) => tr!("可做前 {{count}} 天 {{time}}", count = *days, time = time.as_str()),
     }
 }
 
@@ -77,7 +89,7 @@ pub fn sort_by(by: Option<SortBy>) -> String {
     match by {
         None => tr!("自定义"),
         Some(SortBy::Due) => tr!("截止"),
-        Some(SortBy::Start) => tr!("开始"),
+        Some(SortBy::Start) => tr!("可做时间"),
         Some(SortBy::Created) => tr!("创建时间"),
     }
 }
@@ -156,14 +168,15 @@ pub fn plugin_name(p: &Plugin) -> String {
 
 pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let defaults = p.reminders.clone();
-    let of = |timed: bool| defaults.as_ref().map_or_else(|| (Vec::new(), Vec::new()), |d| (d.for_due(timed), d.for_start(timed)));
+    let of = |timed: bool| defaults.as_ref().map_or_else(Default::default, |d| (d.for_due(timed), d.for_from(timed), d.for_start(timed)));
     let (timed, dated) = (of(true), of(false));
-    let listed = |(due, start): &(Vec<Remind>, Vec<Remind>)| {
-        let all: Vec<String> = due.iter().map(remind).chain(start.iter().map(start_remind)).collect();
+    let listed = |(due, from, start): &(Vec<Remind>, Vec<Remind>, Vec<Remind>)| {
+        let all: Vec<String> = due.iter().map(remind).chain(from.iter().map(from_remind)).chain(start.iter().map(start_remind)).collect();
         if all.is_empty() { tr!("不提醒") } else { all.join(&tr!("、")) }
     };
-    let typed = |(due, start): &(Vec<Remind>, Vec<Remind>)| {
-        due.iter().map(remind_text).chain(start.iter().map(|r| start_remind_text(r).into())).collect::<Vec<Value>>()
+    let typed = |(due, from, start): &(Vec<Remind>, Vec<Remind>, Vec<Remind>)| {
+        let by = |word: &'static str| move |r: &Remind| Value::from(by_remind_text(word, r));
+        due.iter().map(remind_text).chain(from.iter().map(by("from"))).chain(start.iter().map(by("start"))).collect::<Vec<Value>>()
     };
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
@@ -279,18 +292,37 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     (lines, data)
 }
 
-/// All its reminders, as the app writes them: by the due, by the start, then at times of their own
-/// (`2026-12-15 10:00`).
+/// All its reminders, as the app writes them: by the due, by the start of its span, by when it can be
+/// done from, then at times of their own (`2026-12-15 10:00`).
 pub fn reminders(t: &Task) -> Vec<String> {
     let at = t.remind_at.iter().map(|r| moment(&r.date, Some(&r.time)));
-    t.reminders().iter().map(remind).chain(t.start_reminders.iter().map(start_remind)).chain(at).collect()
+    let from = t.due.as_ref().map_or_else(Vec::new, Due::from_reminders);
+    t.reminders()
+        .iter()
+        .map(remind)
+        .chain(from.iter().map(from_remind))
+        .chain(t.start_reminders.iter().map(start_remind))
+        .chain(at)
+        .collect()
 }
 
-/// `2026-11-20 18:00`, with how it repeats: `2026-11-20，每周`, `2026-11-20，每天，到 2026-12-19`,
-/// `2026-12-18，每月（仅修改本次，原为 2026-12-15）`; by the lunar calendar with the lunar date too,
-/// `2027-09-15（农历八月十五），每年农历八月十五`.
+/// `2026-12-21 14:00–15:00`, `2026-12-21 22:00 – 2026-12-22 02:00`, `2026-11-20 18:00`: when it is due, from the
+/// start of its span if it has one.
+pub fn span(d: &Due) -> String {
+    let end = moment(&d.date, d.time());
+    match &d.from {
+        Some(f) if f.date == d.date => format!("{}–{}", moment(&f.date, f.time()), d.time().expect("timed on one day").as_str()),
+        Some(f) => format!("{} – {end}", moment(&f.date, f.time())),
+        None => end,
+    }
+}
+
+/// `2026-11-20 18:00`, a span `2026-12-21 14:00–15:00`, `2026-12-21 22:00 – 2026-12-22 02:00`, `2026-12-01 –
+/// 2026-12-15`, as `edit` reads them back; with how it repeats: `2026-11-20，每周`, `2026-11-20，每天，到
+/// 2026-12-19`, `2026-12-18，每月（仅修改本次，原为 2026-12-15）`; by the lunar calendar with the lunar date
+/// too, `2027-09-15（农历八月十五），每年农历八月十五`.
 pub fn due(d: &Due) -> String {
-    let mut s = moment(&d.date, d.at.as_ref().map(|at| &at.time));
+    let mut s = span(d);
     if let Some(r) = &d.repeat {
         if matches!(r.period, Period::LunarMonth(_)) {
             s = tr!("{{v1}}（{{v2}}）", v1 = s, v2 = lunar_date(&d.date));
@@ -416,25 +448,30 @@ pub fn tag_names(tags: &[Tag]) -> String {
     tags.iter().map(Tag::as_str).collect::<Vec<_>>().join(&tr!("、"))
 }
 
-/// ` · 后续 #12 写报告 2026-11-30 18:00 截止`, or ` · 截止晚于后续 #12 写报告（2026-11-30 18:00）`: the
-/// deadline `d` of `by`, after `t`, that `t` is to make (docs/design/dates.md#后续的截止).
+/// ` · 后续 #12 写报告 2026-11-30 18:00 截止`, ` · 后续 #12 开会 2026-11-30 14:00 开始`, or ` · 截止晚于后续 #12 写报告
+/// （2026-11-30 18:00）`, ` · 截止晚于后续 #12 开会的开始（2026-11-30 14:00）`: what of `by`, after `t`, `t` is to make,
+/// its due date `d` or the start of its span (docs/design/dates.md#后续的截止).
 pub fn due_by(b: &Board, t: &Task, (by, d): (&Task, &Due)) -> String {
-    let when = moment(&d.date, d.at.as_ref().map(|at| &at.time));
     let what = format!("{} {}", b.label(by), excerpt(by.title.as_str(), SHORT));
-    let said = if t.due.is_some() {
-        tr!("截止晚于后续 {{what}}（{{when}}）", what = what, when = when)
-    } else {
-        tr!("后续 {{what}} {{when}} 截止", what = what, when = when)
+    let said = match (&d.from, t.due.is_some()) {
+        (None, true) => tr!("截止晚于后续 {{what}}（{{when}}）", what = what, when = moment(&d.date, d.time())),
+        (None, false) => tr!("后续 {{what}} {{when}} 截止", what = what, when = moment(&d.date, d.time())),
+        (Some(f), true) => tr!("截止晚于后续 {{what}}的开始（{{when}}）", what = what, when = moment(&f.date, f.time())),
+        (Some(f), false) => tr!("后续 {{what}} {{when}} 开始", what = what, when = moment(&f.date, f.time())),
     };
     format!(" · {said}")
 }
 
-/// The data of the deadline `d` of `by`, which the task before it is to make; with `by`'s tags, by which
-/// the widgets write it as the days left or not (docs/ui.md#事项行).
+/// The data of what of `by` the task before it is to make, its due date `d` or the start of its span, `from`;
+/// with `by`'s tags, by which the widgets write it as the days left or not (docs/ui.md#事项行).
 pub fn due_by_view((by, d): (&Task, &Due)) -> Value {
-    let mut v = json!({ "date": d.date, "number": by.number, "title": by.title });
-    if let Some(at) = &d.at {
-        v["time"] = json!(at.time);
+    let (date, time) = d.from.as_ref().map_or((&d.date, d.time()), |f| (&f.date, f.time()));
+    let mut v = json!({ "date": date, "number": by.number, "title": by.title });
+    if let Some(time) = time {
+        v["time"] = json!(time);
+    }
+    if d.from.is_some() {
+        v["from"] = true.into();
     }
     if !by.tags.is_empty() {
         v["tags"] = json!(by.tags);

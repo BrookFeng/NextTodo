@@ -83,13 +83,13 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
   expect(new Set(reminders(board, "hidden").map((r) => `${r.title}|${r.body}`))).toEqual(new Set([`${HIDDEN}|`]));
 });
 
-test("reminders by the start and at times of their own: one at each moment, saying the due date, else the start; a repeating task's at a time of its own is of none of its times", () => {
+test("reminders by when it can be done from and at times of their own: one at each moment, saying the due date, else when it can be done from; a repeating task's at a time of its own is of none of its times", () => {
   const weekly = { every: 1, unit: "week", from: "due" } as const;
   const board = new Board(
     {
       folders: [],
       tasks: [
-        // The due date's day before at 07:00 and the start's own day at 07:00 are one moment.
+        // The due date's day before at 07:00 and the 07:00 of the day it can be done from are one moment.
         task(1, { start: "2026-11-04", start_time: "08:00", start_reminders: [{ before: 30 }, { days: 0, time: "07:00" }], due: { date: "2026-11-05", time: "18:00", reminders: [{ days: 1, time: "07:00" }] } }),
         task(2, { remind_at: [{ date: "2026-11-06", time: "10:00" }] }),
         task(3, { due: { date: "2026-11-07", time: "12:00", reminders: [{ before: 0 }], repeat: weekly }, remind_at: [{ date: "2026-11-06", time: "09:00" }, { date: "2026-11-07", time: "12:00" }] }),
@@ -107,12 +107,12 @@ test("reminders by the start and at times of their own: one at each moment, sayi
   );
   expect(reminders(board, "brief").map((r) => [r.task.number, r.at.getDate(), r.at.getHours(), r.at.getMinutes(), r.body, r.completable, r.occurrence !== undefined])).toEqual([
     [1, 4, 7, 0, "明天 18:00 截止", true, false],
-    [1, 4, 7, 30, "今天 08:00 开始", true, false],
+    [1, 4, 7, 30, "今天 08:00 起可做", true, false],
     [3, 6, 9, 0, "明天 12:00 截止", false, false],
     [2, 6, 10, 0, "", true, false],
     // With one by the due date: still of none of its times.
     [3, 7, 12, 0, "今天 12:00 截止", false, false],
-    [4, 7, 20, 0, "明天开始", true, false],
+    [4, 7, 20, 0, "明天起可做", true, false],
     [5, 9, 8, 0, "今天 12:00 截止", false, false],
     [5, 9, 12, 0, "今天 12:00 截止", true, true],
   ]);

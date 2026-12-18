@@ -118,7 +118,7 @@ export const setWithin = (user: string, label: string, within: Within | undefine
  * (docs/design/dates.md#后续的截止). */
 export const madeWithin = (board: Board, within: Within | undefined, now: Date) => (t: Task) => {
   if (within === undefined) return true;
-  const due = (board.dueBy().get(t.id) ?? t).due;
+  const due = board.making(t);
   const kind = due && dueKind(due, now);
   return kind === "overdue" || kind === "today" || (within === 7 && kind === "week");
 };

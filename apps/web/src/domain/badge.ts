@@ -37,11 +37,10 @@ export function countedFrom(board: Board, counts: Counts, ready: (b: Board) => T
   // As of now to the moment, not as of the board's, which may be behind it.
   let b = new Board(board.snapshot, nowOf(new Date(at)), board.me);
   for (let step = 1; ; step++) {
-    const dueOf = (t: Task) => (b.dueBy().get(t.id) ?? t).due;
     const listed = ready(b);
-    const due = listed.flatMap((t) => dueOf(t) ?? []);
+    const due = listed.flatMap((t) => b.making(t) ?? []);
     const count = (t: Task) => {
-      const d = dueOf(t);
+      const d = b.making(t);
       return counts === "next" || (!!d && (counts === "today" ? d.date <= b.now.today : dueKind(d, new Date(at)) === "overdue"));
     };
     const counting = listed.filter(count);

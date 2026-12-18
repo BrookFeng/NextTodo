@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, sort_by, start};
+use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, sort_by, span, start};
 
 /// Folder paths, task numbers and people as they were at one point in the change log, for the user
 /// `me`.
@@ -967,7 +967,7 @@ impl ChangedField {
             ChangedField::Description => tr!("描述", context = "log"),
             ChangedField::Folder => tr!("所在文件夹", context = "log"),
             ChangedField::Number => tr!("编号", context = "log"),
-            ChangedField::Start => tr!("开始", context = "log"),
+            ChangedField::Start => tr!("可做时间", context = "log"),
             ChangedField::Due => tr!("截止", context = "log"),
             ChangedField::Reminders => tr!("提醒", context = "log"),
             ChangedField::Repeat => tr!("重复", context = "log"),
@@ -1133,7 +1133,7 @@ fn task_values(t: &Task, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Start, start(t)),
         (
             ChangedField::Due,
-            match (due.map(|d| moment(&d.date, d.at.as_ref().map(|at| &at.time))), &t.due_after) {
+            match (due.map(span), &t.due_after) {
                 (Some(m), Some(a)) => Some(tr!("{{v1}}（{{v2}}）", v1 = m, v2 = due_after(a))),
                 (m, a) => m.or_else(|| a.as_ref().map(due_after)),
             },

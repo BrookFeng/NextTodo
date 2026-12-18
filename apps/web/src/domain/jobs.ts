@@ -10,7 +10,7 @@ import { tr } from "../i18n";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { newTaskKeys } from "./apply";
 import { type Board, cmp } from "./board";
-import { localTime, remindLabel, startRemindLabel } from "./dates";
+import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dates";
 import { WORKDAYS, repeatLabel } from "./repeat";
 import { cutTitle } from "./text";
 
@@ -58,20 +58,28 @@ export const readdable = (board: Board, t: Task) =>
   board.after(t).length === 0 &&
   board.completionsOf(t) === undefined;
 
-/** The text task `t` goes back to AI add with: its title, its description, and when it starts and is due, its
- * reminders, how it repeats and its tags, in a line, for the model to read as it reads the rest. */
+/** The text task `t` goes back to AI add with: its title, its description, and when it can be done from and is
+ * due, its span with it, its reminders, how it repeats and its tags, in a line, for the model to read as it reads the rest. */
 export function readdText(t: Task): string {
   const at = (date: string, time?: string) => (time ? `${date} ${time}` : date);
   const { due } = t;
   const r = due?.repeat;
   // Dates written out, as the model is told to write them, not as the app says them (“明天”).
-  const reminders = [...(due?.reminders ?? []).map(remindLabel), ...(t.start_reminders ?? []).map(startRemindLabel), ...(t.remind_at ?? []).map((a) => at(a.date, a.time))];
+  const reminders = [
+    ...(due?.reminders ?? []).map(remindLabel),
+    ...(due?.from?.reminders ?? []).map(fromRemindLabel),
+    ...(t.start_reminders ?? []).map(startRemindLabel),
+    ...(t.remind_at ?? []).map((a) => at(a.date, a.time)),
+  ];
+  // A span as the model is told to write it in the due date (crates/server/src/tools/args.rs).
+  const f = due?.from;
+  const span = due && f && (f.date === due.date ? `${at(f.date, f.time)}-${due.time}` : `${at(f.date, f.time)} - ${at(due.date, due.time)}`);
   // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off.
   const every = due && r && (r.unit === "week" && !r.legal && r.every === 1 && r.days?.join() === WORKDAYS.join() ? tr("每周一到周五") : repeatLabel(r, due.date));
   const repeat = every && (r?.until ? tr("{{repeat}}，到{{until}}", { repeat: every, until: r.until }) : every);
   const facts = [
-    t.start && tr("开始：{{when}}", { when: at(t.start, t.start_time) }),
-    due && tr("截止：{{when}}", { when: at(due.date, due.time) }),
+    t.start && tr("可做时间：{{when}}", { when: at(t.start, t.start_time) }),
+    due && tr("截止：{{when}}", { when: span || at(due.date, due.time) }),
     reminders.length > 0 && tr("提醒：{{list}}", { list: reminders.join(tr("、")) }),
     repeat && tr("重复：{{how}}", { how: r?.from === "done" ? tr("{{repeat}}，下一次从完成那天算", { repeat }) : repeat }),
     t.tags?.length && tr("标签：{{tags}}", { tags: t.tags.map((tag) => `#${tag}`).join(" ") }),

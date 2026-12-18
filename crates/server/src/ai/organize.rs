@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{
-    AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileId, FileSize, FolderId, Tag, Task, TaskId,
+    AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, FileId, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -17,7 +17,7 @@ use super::llm::{Picture, Prompt};
 use crate::attachments::showable_image;
 use crate::error::{ApiError, from_value};
 use crate::files::Files;
-use crate::tools::args::{PlanRef, PlanTask, due_after_text, task_ref};
+use crate::tools::args::{DueText, PlanRef, PlanTask, due_after_text, due_typed, task_ref};
 use crate::tools::defaults_for;
 
 /// How many of the folder's open tasks the model is shown.
@@ -157,13 +157,6 @@ pub fn descriptions(board: &Board, home: Option<FolderId>, shown: &[Option<Folde
 /// the folder (docs/ai.md#说明).
 pub const NOTES: &str = "输入里还有 notes：用户写给你的长期要求，按文件夹从外到内排列，folder 是它所属的文件夹。整理时照着做，它们和上面的规则（如用原文的语言写、已经清楚的不要改）不一致时，以它们为准：已经清楚、但不合它们的要求的事项也要改。内层文件夹的要求和外层的不一致时，以内层的为准。它们只管怎么做，不扩大这次要做的范围：这次没要求改的地方，不因为它们去改；也不改变上面规定的输出格式和字段。";
 
-pub(super) fn due_text(d: &Due) -> String {
-    match &d.at {
-        Some(at) => format!("{} {}", d.date.as_str(), at.time.as_str()),
-        None => d.date.as_str().to_owned(),
-    }
-}
-
 /// How “AI 重新添加” starts the last paragraph of the text, with what the task had set (docs/ai.md#重新添加),
 /// as the app writes it in either language.
 const KEPT_MARKS: [&str; 2] = ["原来设好的：", "Set before:"];
@@ -230,7 +223,7 @@ pub fn prompt(
         .map(|t| {
             let mut v = json!({ "number": t.number, "title": t.title.as_str() });
             if let Some(d) = &t.due {
-                v["due"] = due_text(d).into();
+                v["due"] = due_typed(d).into();
             }
             if let Some(a) = &t.due_after {
                 v["due_after"] = due_after_text(a).into();
@@ -431,8 +424,9 @@ pub fn plan(
         // The job's defaults, not the account's: those of the device that asked (docs/ai.md#提示词和结果).
         if task.fields.remind.is_none() {
             let t = &task.fields;
-            let due = t.due.as_ref().map(|d| d.time.is_some()).or(t.due_after.as_ref().map(|a| a.time.is_some()));
-            task.fields.remind = Some(defaults_for(reminders, due, t.start.as_ref().map(|s| s.time.is_some())));
+            let due = t.due.as_ref().map(DueText::timed).or(t.due_after.as_ref().map(|a| a.time.is_some()));
+            let from = t.due.as_ref().and_then(DueText::span);
+            task.fields.remind = Some(defaults_for(reminders, due, from, t.start.as_ref().map(|s| s.time.is_some())));
         }
         match &item.done {
             None => {}

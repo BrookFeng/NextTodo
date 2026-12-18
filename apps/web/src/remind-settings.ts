@@ -62,7 +62,7 @@ export function dueWithDefaults(board: Board, date: string, time?: string): Due 
  * (docs/ai.md#提示词和结果): none when there are none. */
 export function jobReminders(board: Board): DefaultReminders | undefined {
   const d = defaultReminders(board);
-  return d.timed.length || d.dated.length || d.timed_start?.length || d.dated_start?.length ? d : undefined;
+  return d.timed.length || d.dated.length || d.timed_from?.length || d.dated_from?.length || d.timed_start?.length || d.dated_start?.length ? d : undefined;
 }
 
 const hideReminders = () => localStorage.getItem(HIDE) === "1";

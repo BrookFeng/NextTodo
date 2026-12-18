@@ -5,6 +5,7 @@
 import type { Attachment } from "../api/types/Attachment";
 import type { Base } from "./apply";
 import type { Completion } from "../api/types/Completion";
+import type { Due } from "../api/types/Due";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
@@ -18,7 +19,7 @@ import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate, isoTime } from "./dates";
-import { nextDue, nextStart } from "./repeat";
+import { nextDue, nextStart, shifted } from "./repeat";
 import { tr } from "../i18n";
 
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
@@ -72,7 +73,7 @@ export interface Now {
 /** The moment `d` as the user's day and time. */
 export const nowOf = (d: Date): Now => ({ today: isoDate(d), time: isoTime(d) });
 
-/** Whether a start, its date with a time or without, is still to come `now`. */
+/** Whether a moment, its date with a time or without, is still to come `now`. */
 export const before = (now: Now, date: string, time?: string) =>
   date > now.today || (date === now.today && time !== undefined && now.time !== undefined && time > now.time);
 
@@ -80,10 +81,11 @@ export const before = (now: Now, date: string, time?: string) =>
 type Moment = { date: string; time?: string };
 
 /** When a repeating task done before holds up the tasks after it again: as its current occurrence
- * begins, at its start or else on its due date (docs/design/repeat.md#重复). */
+ * begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复). */
 function again(t: Task): Moment | null {
   if (!t.due?.repeat || t.done_at !== null || !t.completions) return null;
-  return t.start !== null ? { date: t.start, time: t.start_time } : { date: t.due.date };
+  if (t.start !== null) return { date: t.start, time: t.start_time };
+  return t.due.from ?? { date: t.due.date };
 }
 
 /** Whether `t` repeats and has been done before: when it holds up the tasks after it, it is that its
@@ -108,6 +110,19 @@ function deadline(t: Dated): string;
 function deadline(t: Task): string | null;
 function deadline(t: Task) {
   return t.due ? `${t.due.date} ${t.due.time ?? "24:00"}` : null;
+}
+
+/** The due date the tasks before `t` are to make: as its span starts, a date without a time counting as the
+ * start of that day, or else as it is due (docs/design/dates.md#后续的截止). */
+export function makes(t: Dated): Due {
+  const f = t.due.from;
+  return f ? { date: f.date, time: f.time ?? "00:00" } : t.due;
+}
+
+/** When the tasks before `t` are to be done by, to sort by, as `makes` has it. */
+function toMake(t: Dated): string {
+  const m = makes(t);
+  return `${m.date} ${m.time ?? "24:00"}`;
 }
 
 export class Board {
@@ -431,7 +446,9 @@ export class Board {
   private heldAgain(t: Task): boolean {
     const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, this.now.today);
     if (!t.due || !next) return false;
-    return t.start !== null ? !before(this.now, nextStart(t.due, t.start, t.start_time, next), t.start_time) : !before(this.now, next);
+    if (t.start !== null) return !before(this.now, nextStart(t.due, t.start, t.start_time, next), t.start_time);
+    const from = t.due.from;
+    return from ? !before(this.now, shifted(from.date, t.due.date, next), from.time) : !before(this.now, next);
   }
 
   /** Tasks that become ready once this one is done. */
@@ -441,12 +458,13 @@ export class Board {
   }
 
   /** Each task holding up open tasks after it, directly or through others holding them up, and the one
-   * of them due first, where it is due before the task itself, or the task has no deadline; of those
-   * due at once, the first by ID (docs/design/dates.md#后续的截止). */
+   * of them it is to be done by first (`toMake`: as its span starts, if it has one), where that is before
+   * the task itself is due, or the task has no deadline; of those at once, the first by ID
+   * (docs/design/dates.md#后续的截止). */
   dueBy(): ReadonlyMap<TaskId, Dated> {
     if (!this.firstAfter) {
       const first = new Map<TaskId, Dated>();
-      const sooner = (c: Dated, than: Dated) => deadline(c) < deadline(than) || (deadline(c) === deadline(than) && c.id < than.id);
+      const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
       // Those after a task before it.
       for (const id of this.inOrder().reverse()) {
         if (!this.holdsUp(this.tasks.get(id)!)) continue;
@@ -460,11 +478,18 @@ export class Board {
       }
       for (const [id, s] of first) {
         const own = deadline(this.tasks.get(id)!);
-        if (own !== null && own <= deadline(s)) first.delete(id);
+        if (own !== null && own <= toMake(s)) first.delete(id);
       }
       this.firstAfter = first;
     }
     return this.firstAfter;
+  }
+
+  /** The due date `t` is to make: that of the task after it it is to be done by first (`dueBy`), as `makes`
+   * has it, or else its own (docs/design/dates.md#后续的截止). */
+  making(t: Task): Due | null {
+    const s = this.dueBy().get(t.id);
+    return s ? makes(s) : t.due;
   }
 
   /** Which step a task linked to others is along its dependencies, and how many there are on the
@@ -685,10 +710,15 @@ export class Board {
   }
 
   /** Tasks with a due date first, earliest first (a date without a time counts as the end of that
-   * day), then the rest in folder order and manual order; each by the deadline of `by` it. */
+   * day), then the rest in folder order and manual order; each by `by` it: its own deadline, or another
+   * task after it, whose deadline or span's start it is to make (`dueBy`). */
   byDue(list: Task[], by = (t: Task) => t): Task[] {
+    const due = (t: Task) => {
+      const s = by(t);
+      return s === t ? deadline(t) : dated(s) ? toMake(s) : null;
+    };
     return list
-      .map((t) => ({ t, due: deadline(by(t)), key: this.key(t) }))
+      .map((t) => ({ t, due: due(t), key: this.key(t) }))
       .sort((a, b) => {
         if (a.due !== b.due) {
           if (a.due === null) return 1;
@@ -743,7 +773,11 @@ export class Board {
     // One finished, kept in its place while its chain goes on (docs/ui/settings.md), goes by those after it
     // here or unfinished; filled from the last of a chain back.
     const kept = new Map<TaskId, string | null>();
-    const due = (t: Task): string | null => (t.done_at === null ? deadline(this.dueBy().get(t.id) ?? t) : (kept.get(t.id) ?? null));
+    const making = (t: Task) => {
+      const s = this.dueBy().get(t.id);
+      return s ? toMake(s) : deadline(t);
+    };
+    const due = (t: Task): string | null => (t.done_at === null ? making(t) : (kept.get(t.id) ?? null));
     if (by === "due")
       for (const id of this.inOrder().reverse()) {
         const t = members.get(id);

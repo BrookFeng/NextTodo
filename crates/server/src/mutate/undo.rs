@@ -15,16 +15,18 @@ use crate::store;
 use super::Cx;
 
 /// `cur`'s due date with what changed from `b` to `a` set back to `b`, part by part: the date, the
-/// time with the reminders, and the repeat, the day this time was moved from going with the date
-/// under the same repeat. Undoing moving a repeating task on so keeps reminders or a repeat changed
-/// since, or cleared since with the due date; without a date to go on, the other parts have nothing
-/// to come back to.
+/// time with the reminders, the start of its span with the reminders by it, and the repeat, the day
+/// this time was moved from going with the date under the same repeat. Undoing moving a repeating task
+/// on so keeps reminders or a repeat changed since, or cleared since with the due date; without a date
+/// to go on, the other parts have nothing to come back to. The parts may not fit together, changed
+/// since (`Due::check_span`).
 fn restore_due(cur: &Option<Due>, b: &Option<Due>, a: &Option<Due>) -> Option<Due> {
     let (Some(b), Some(a)) = (b, a) else { return if b != a { b.clone() } else { cur.clone() } };
     let cur = cur.as_ref();
     let date = if b.date != a.date { Some(&b.date) } else { cur.map(|c| &c.date) };
     let timed = |d: &Due| (d.at.clone(), d.remind_on.clone());
     let (at, remind_on) = if timed(b) != timed(a) { timed(b) } else { cur.map(timed).unwrap_or_default() };
+    let from = if b.from != a.from { b.from.clone() } else { cur.and_then(|c| c.from.clone()) };
     let rule = |d: &Due| d.repeat.clone().map(|r| Repeat { moved_from: None, ..r });
     let moved = |d: &Due| (d.date.clone(), d.repeat.as_ref().and_then(|r| r.moved_from.clone()));
     // The day it was moved from comes back with its date, or alone unless changed since.
@@ -36,7 +38,7 @@ fn restore_due(cur: &Option<Due>, b: &Option<Due>, a: &Option<Due>) -> Option<Du
     } else {
         cur.and_then(|c| c.repeat.clone())
     };
-    Some(Due { date: date?.clone(), at, remind_on, repeat })
+    Some(Due { date: date?.clone(), at, remind_on, repeat, from })
 }
 
 /// `cur` with the people added between `b` and `a` taken off again and those taken off put back,
@@ -466,6 +468,8 @@ impl Cx<'_> {
                         // A due date `due_after` gave is given again.
                         let set = |t: &Task| t.due.clone().filter(|_| t.due_after.is_none());
                         restored.due = restore_due(&set(&cur), &set(&b), &set(&a));
+                        // Set back part by part, the times may no longer fit together (docs/design/history.md).
+                        super::check::check_times(&restored).map_err(|_| ApiError::conflict(tr!("之后又改了时间，无法撤销")))?;
                         restored.assignees = restore_people(&cur.assignees, &b.assignees, &a.assignees);
                         restored.tags = restore_tags(&cur.tags, &b.tags, &a.tags);
                         self.update_task(cur, &owner, restored, Some(b.number))?;

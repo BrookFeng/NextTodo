@@ -483,7 +483,7 @@ test("a repeat until a day is done for good the last time, which counts, and und
   expect(d.tasks.get(id(1))).toMatchObject({ done_at: null, due: { date: "2026-12-19", repeat: until }, completions: { count: 1, last: "2026-12-18" } });
 });
 
-test("a start keeps its time with a new date, loses it with the date, and is not after the due time that day", () => {
+test("when it can be done from keeps its time with a new date, loses it with the date, and is not after the due time that day", () => {
   const d = empty();
   const daily = { every: 1, unit: "day", from: "due" } as const;
   run(d, 130, [{ op: "task.create", id: id(1), title: "抢票", start: "2026-11-12", start_time: "20:00", due: { date: "2026-11-13", repeat: daily } }]);
@@ -492,8 +492,8 @@ test("a start keeps its time with a new date, loses it with the date, and is not
   // Done, it moves on a day, at the same time.
   run(d, 132, [{ op: "task.update", id: id(1), done: true, today: "2026-11-13" }]);
   expect(d.tasks.get(id(1))).toMatchObject({ start: "2026-11-14", start_time: "20:00", due: { date: "2026-11-14" } });
-  expect(() => apply(d, [{ op: "task.update", id: id(1), due: { date: "2026-11-14", time: "19:00" } }], cx)).toThrow("“抢票”的开始时间不能晚于截止时间");
-  expect(() => apply(d, [{ op: "task.update", id: id(1), start: null, start_time: "08:00" }], cx)).toThrow("设置开始时刻须先有开始日期");
+  expect(() => apply(d, [{ op: "task.update", id: id(1), due: { date: "2026-11-14", time: "19:00" } }], cx)).toThrow("“抢票”的可做时间不能晚于截止");
+  expect(() => apply(d, [{ op: "task.update", id: id(1), start: null, start_time: "08:00" }], cx)).toThrow("可做时间要先有日期才能设几点");
   // Cleared, the time goes with the date, and comes back with it.
   run(d, 133, [{ op: "task.update", id: id(1), start: null }]);
   expect(d.tasks.get(id(1))!.start_time).toBeUndefined();
@@ -506,11 +506,25 @@ test("a start keeps its time with a new date, loses it with the date, and is not
   expect([d.tasks.get(id(1))!.start, d.tasks.get(id(1))!.start_time]).toEqual([null, undefined]);
 });
 
-test("reminders by the start go with it, and its time those so long before; those at times of their own stay; 100 of all kinds at most", () => {
+test("a span's start is a part of its due date to undo, as data whatever order its keys come in, and reminders some time before it need its time", () => {
+  const d = empty();
+  run(d, 950, [{ op: "task.create", id: id(1), title: "评审", due: { date: "2026-12-21", time: "15:00", from: { date: "2026-12-21", time: "14:00" } } }]);
+  // The due time changed, its start given again in another order, then moved: undoing the first leaves the start.
+  run(d, 951, [{ op: "task.update", id: id(1), due: { time: "16:00", date: "2026-12-21", from: { time: "14:00", date: "2026-12-21" } } }]);
+  run(d, 952, [{ op: "task.update", id: id(1), due: { date: "2026-12-21", time: "16:00", from: { date: "2026-12-21", time: "13:00" } } }]);
+  run(d, 953, [{ op: "undo", mutation: id(951) }]);
+  expect(d.tasks.get(id(1))!.due).toEqual({ date: "2026-12-21", time: "15:00", from: { date: "2026-12-21", time: "13:00" } });
+  expect(() => apply(d, [{ op: "task.update", id: id(1), due: { date: "2026-12-22", from: { date: "2026-12-21", reminders: [{ before: 15 }] } } }], cx)).toThrow(
+    "提前多久的提醒需要具体的开始时间",
+  );
+  expect(() => apply(d, [{ op: "task.update", id: id(1), due: { date: "2026-12-22", reminders: [{ before: 15 }] } }], cx)).toThrow("提前多久的提醒需要具体的截止时间");
+});
+
+test("reminders by when it can be done from go with it, and its time those so long before; those at times of their own stay; 100 of all kinds at most", () => {
   const d = empty();
   const t = () => d.tasks.get(id(1))!;
-  expect(() => apply(d, [{ op: "task.create", id: id(1), title: "抢票", start_reminders: [{ before: 0 }] }], cx)).toThrow("提前多久的提醒需要具体的开始时间");
-  expect(() => apply(d, [{ op: "task.create", id: id(1), title: "抢票", start_reminders: [{ days: 0, time: "09:00" }] }], cx)).toThrow("按开始时间算的提醒需要开始时间");
+  expect(() => apply(d, [{ op: "task.create", id: id(1), title: "抢票", start_reminders: [{ before: 0 }] }], cx)).toThrow("提前多久的提醒需要具体的可做时间");
+  expect(() => apply(d, [{ op: "task.create", id: id(1), title: "抢票", start_reminders: [{ days: 0, time: "09:00" }] }], cx)).toThrow("按可做时间算的提醒需要先设可做时间");
   const at = [{ date: "2026-12-15", time: "10:00" }, { date: "2026-12-01", time: "09:00" }, { date: "2026-12-15", time: "10:00" }];
   run(d, 140, [{ op: "task.create", id: id(1), title: "抢票", start: "2026-12-01", start_time: "20:00", start_reminders: [{ days: 1, time: "20:00" }, { before: 10 }], remind_at: at }]);
   expect([t().start_reminders, t().remind_at]).toEqual([[{ days: 1, time: "20:00" }, { before: 10 }], [at[1], at[0]]]);

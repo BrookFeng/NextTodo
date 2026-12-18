@@ -31,7 +31,7 @@ pub enum Command {
     Ls(LsArgs),
     #[command(about = tr!("接下来：当前可做的事项"))]
     Next(NextArgs),
-    #[command(about = tr!("日程：今天起若干天内每天截止的事项，以及已逾期的事项"))]
+    #[command(about = tr!("日程：今天起若干天内每天截止的和时段经过那天的事项，以及已逾期的事项"))]
     Agenda(AgendaArgs),
     #[command(about = tr!("回顾：一段时间里完成的和逾期的事项"))]
     Recap(RecapArgs),
@@ -182,7 +182,7 @@ pub struct NextArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
-    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的）在今天起若干天内的，含已逾期；0 为今天"))]
+    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的截止或时段的开始）在今天起若干天内的，含已逾期；0 为今天"))]
     pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
@@ -353,13 +353,13 @@ pub struct AddArgs {
     pub description: Option<String>,
     #[arg(
         long,
-        help = tr!("开始时间：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天），未到开始时间时事项处于等待", lunar = LUNAR, lunar_time = LUNAR_TIME)
+        help = tr!("可做时间（不是时段的开始）：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天），没到时事项处于等待", lunar = LUNAR, lunar_time = LUNAR_TIME)
     )]
     pub start: Option<String>,
     #[arg(
         long,
         conflicts_with = "due_after",
-        help = tr!("截止时间：2026-11-20 或 \"2026-11-20 18:00\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；配合 1lm:1,15 这类重复时，从所写月份起、不早于开始时间，取这几天中最早的一天，如需指定第一次，请写公历日期", lunar = LUNAR, lunar_time = LUNAR_TIME)
+        help = tr!("截止时间：2026-11-20 或 \"2026-11-20 18:00\"；占一段时间的写成时段，开始和截止用 - 隔开：\"2026-12-21 14:00-15:00\"、\"2026-12-21 22:00 - 2026-12-22 02:00\"、\"2026-12-01 - 2026-12-15\"；农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；配合 1lm:1,15 这类重复时，从所写月份起、不早于可做时间，取这几天中最早的一天，如需指定第一次，请写公历日期", lunar = LUNAR, lunar_time = LUNAR_TIME)
     )]
     pub due: Option<String>,
     #[arg(
@@ -368,7 +368,7 @@ pub struct AddArgs {
         help = tr!("代替 --due：前置（--after）全部完成后多久内截止，30d、2w 或 \"3d 18:00\"，从前置全部完成之日起算，0d 表示当天；无前置时从今天起算")
     )]
     pub due_after: Option<String>,
-    #[arg(long, num_args = 1.., value_name = tr!("提醒"), help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按开始时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\""))]
+    #[arg(long, num_args = 1.., value_name = tr!("提醒"), help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按时段的开始计算的在前面加 from，如 \"from 15m\"，按可做时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\""))]
     pub remind: Vec<String>,
     #[arg(
         long,
@@ -417,12 +417,12 @@ pub struct EditArgs {
     #[arg(
         long,
         conflicts_with = "no_start",
-        help = tr!("开始时间：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；仅写日期时移除原有的时间", lunar = LUNAR, lunar_time = LUNAR_TIME)
+        help = tr!("可做时间（不是时段的开始）：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；仅写日期时移除原有的时间", lunar = LUNAR, lunar_time = LUNAR_TIME)
     )]
     pub start: Option<String>,
-    #[arg(long, help = tr!("清除开始时间"))]
+    #[arg(long, help = tr!("清除可做时间"))]
     pub no_start: bool,
-    #[arg(long, conflicts_with_all = ["no_due", "due_after"], help = tr!("截止时间：2026-11-20 或 \"2026-11-20 18:00\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；配合 1lm:1,15 这类重复时，从所写月份起、不早于开始时间，取这几天中最早的一天，如需指定第一次，请写公历日期", lunar = LUNAR, lunar_time = LUNAR_TIME))]
+    #[arg(long, conflicts_with_all = ["no_due", "due_after"], help = tr!("截止时间，整个替换：2026-11-20 或 \"2026-11-20 18:00\"；占一段时间的写成时段，开始和截止用 - 隔开：\"2026-12-21 14:00-15:00\"、\"2026-12-21 22:00 - 2026-12-22 02:00\"、\"2026-12-01 - 2026-12-15\"；只写一个时刻的去掉原来的时段；农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；配合 1lm:1,15 这类重复时，从所写月份起、不早于可做时间，取这几天中最早的一天，如需指定第一次，请写公历日期", lunar = LUNAR, lunar_time = LUNAR_TIME))]
     pub due: Option<String>,
     #[arg(
         long,
@@ -433,7 +433,7 @@ pub struct EditArgs {
     pub due_after: Option<String>,
     #[arg(long, help = tr!("清除截止时间，包括前置完成后几天内的截止"))]
     pub no_due: bool,
-    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind", help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按开始时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\"，整体替换原有的"))]
+    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind", help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按时段的开始计算的在前面加 from，如 \"from 15m\"，按可做时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\"，整体替换原有的"))]
     pub remind: Vec<String>,
     #[arg(long, help = tr!("清除提醒"))]
     pub no_remind: bool,
@@ -513,7 +513,7 @@ pub struct DescribeArgs {
 pub struct SortArgs {
     #[arg(help = tr!("文件夹路径，/ 即根目录"))]
     pub folder: String,
-    #[arg(value_parser = ["manual", "due", "start", "created"], help = tr!("manual 自定义（手动顺序），due 按截止，start 按开始，created 按创建时间（新的在前）"))]
+    #[arg(value_parser = ["manual", "due", "start", "created"], help = tr!("manual 自定义（手动顺序），due 按截止，start 按可做时间，created 按创建时间（新的在前）"))]
     pub by: String,
 }
 

@@ -48,7 +48,7 @@ import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
 import { BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn } from "./plugins";
-import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
+import { moveTo, movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
 /** What a `task.update` changes. */
@@ -533,7 +533,8 @@ class Applier {
             record = { task_id: t.id, due: t.due.date, done: op.today, again: this.nextAgain(t.id, t.due.date) };
             const date = nextDue(repeat, t.due.date, op.today);
             if (date) {
-              // The start date keeps as far before it, at the same time (docs/design/dates.md#可做时间).
+              // When it can be done from keeps as far before it, at the same time
+              // (docs/design/dates.md#可做时间); the span moves with it.
               if (t.start) t.start = nextStart(t.due, t.start, t.start_time, date);
               t.due = movedOn(t.due, date);
             } else {
@@ -582,10 +583,10 @@ class Applier {
           const date = next ?? op.due;
           if (t.start) t.start = shifted(t.start, t.due.date, date);
           if (next) {
-            t.due = { ...t.due, date };
+            t.due = moveTo(t.due, date);
           } else {
             const { repeat, ...due } = t.due;
-            t.due = { ...due, date };
+            t.due = moveTo(due, date);
             t.done_at = now;
           }
         }
@@ -1662,10 +1663,10 @@ class Applier {
             restored.start_time = restored.start ? restored.start_time : undefined;
             // A due date `due_after` gave is given again.
             const set = (t: Task) => (t.due_after ? null : t.due);
-            this.updateTask(cur, {
+            const undone: Task = {
               ...restored,
-              // A time without its date, which was cleared since, goes too, and reminders by the start
-              // with nothing to go by; so does the day prerequisites were done, without a due date
+              // A time without its date, which was cleared since, goes too, and reminders by when it can be done
+              // from with nothing to go by; so does the day prerequisites were done, without a due date
               // counting from it, and giving up one open since.
               start_reminders: fitStart(restored),
               unlocked_on: restored.due_after ? restored.unlocked_on : undefined,
@@ -1673,7 +1674,14 @@ class Applier {
               due: restoreDue(set(cur), set(e.before), set(e.after)),
               assignees: restorePeople(cur.assignees, e.before.assignees, e.after.assignees),
               tags: listed(restoreTags(cur.tags ?? [], e.before.tags ?? [], e.after.tags ?? [])),
-            });
+            };
+            // Set back part by part, the times may no longer fit together (docs/design/history.md).
+            try {
+              checkTimes(undone);
+            } catch (e) {
+              throw e instanceof Rejected ? new Rejected("conflict", tr("之后又改了时间，无法撤销")) : e;
+            }
+            this.updateTask(cur, undone);
           }
         }
       } else if (e.kind === "attachment") {
@@ -1927,15 +1935,17 @@ function restore<T extends object>(cur: T, before: T, after: T, fields: readonly
 }
 
 /** `cur`'s due date with what changed from `before` to `after` set back, part by part: the date, the
- * time with the reminders, and the repeat, the day this time was moved from going with the date under
- * the same repeat. Undoing moving a repeating task on so keeps reminders or a
- * repeat changed since, or cleared since with the due date; without a date to go on, the other parts
- * have nothing to come back to. */
+ * time with the reminders, the start of its span with the reminders by it, and the repeat, the day this
+ * time was moved from going with the date under the same repeat. Undoing moving a repeating task on so
+ * keeps reminders or a repeat changed since, or cleared since with the due date; without a date to go on,
+ * the other parts have nothing to come back to. The parts may not fit together, changed since
+ * (`checkTimes`). As `restore_due` in Rust. */
 function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due | null {
   if (!before || !after) return same(before, after) ? cur : before;
   const date = before.date !== after.date ? before.date : cur?.date;
   if (!date) return null;
   const at = before.time !== after.time || !same(before.reminders, after.reminders) ? before : cur;
+  const from = !same(before.from, after.from) ? before.from : cur?.from;
   const rule = (d: Due | null): Repeat | undefined => {
     if (!d?.repeat) return undefined;
     const { moved_from: _, ...r } = d.repeat;
@@ -1952,6 +1962,7 @@ function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due
     ...(at?.time && { time: at.time }),
     ...(at?.reminders && { reminders: at.reminders }),
     ...(repeat && { repeat }),
+    ...(from && { from }),
   };
 }
 
@@ -1986,14 +1997,14 @@ export function dueAfter(t: Task): Task {
 /** The due date `days` after `on`, the day the prerequisites were all done, or after `start` if later. */
 export const dueAfterOn = (on: string, start: string | null, days: number) => plus(start && start > on ? start : on, days);
 
-/** Reminders by a start at `time` as given, as the server keeps them. */
+/** Reminders by when it can be done from, at `time`, as given, as the server keeps them. */
 function byStart(time: string | undefined, given: Remind[]): Remind[] | undefined {
-  if (time === undefined && given.some((r) => "before" in r)) throw new Rejected("invalid", tr("提前多久的提醒需要具体的开始时间"));
+  if (time === undefined && given.some((r) => "before" in r)) throw new Rejected("invalid", tr("提前多久的提醒需要具体的可做时间"));
   return listed(startInOrder(given));
 }
 
-/** `t`'s reminders by the start that still have something to go by: none without a start, those so long
- * before only with its time (docs/design/dates.md#提醒). */
+/** `t`'s reminders by when it can be done from that still have something to go by: none without that, those
+ * so long before only with its time (docs/design/dates.md#提醒). */
 const fitStart = (t: Task) => listed((t.start_reminders ?? []).filter((r) => t.start && (t.start_time || "days" in r)));
 
 /** A list as the server has it: none when empty. */
@@ -2004,24 +2015,40 @@ function checkTask(t: Task) {
   if (t.done_at !== null && t.due?.repeat) throw new Rejected("invalid", (t.dropped ? tr("“{{title}}”已放弃，无法设置重复，请先重新打开", { title: t.title }) : tr("“{{title}}”已完成，无法设置重复，请先重新打开", { title: t.title })));
   checkRepeat(t.title, t.due);
   if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }));
-  const reminders = ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
+  const reminders =
+    ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.due?.from?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
   if (reminders > MAX_REMINDERS) throw new Rejected("invalid", tr("“{{title}}”的提醒最多 {{MAX_REMINDERS}} 个", { title: t.title, MAX_REMINDERS }));
+  // Some time before needs a time of day to count back from, as `Due` in Rust has it.
+  const untimed = (d: { time?: string; reminders?: Remind[] } | undefined) => d && !d.time && d.reminders?.some((r) => "before" in r);
+  if (untimed(t.due_after ?? t.due ?? undefined)) throw new Rejected("invalid", tr("提前多久的提醒需要具体的截止时间"));
+  if (untimed(t.due?.from)) throw new Rejected("invalid", tr("提前多久的提醒需要具体的开始时间"));
   if (!t.start) {
-    if (t.start_time) throw new Rejected("invalid", tr("设置开始时刻须先有开始日期"));
-    if (t.start_reminders) throw new Rejected("invalid", tr("按开始时间算的提醒需要开始时间"));
-    return;
+    if (t.start_time) throw new Rejected("invalid", tr("可做时间要先有日期才能设几点"));
+    if (t.start_reminders) throw new Rejected("invalid", tr("按可做时间算的提醒需要先设可做时间"));
   }
-  // Due the day they are done, it may come to be due the day it starts (docs/design/dates.md#前置完成后的截止).
-  if (t.due_after?.days === 0 && t.due_after.time && t.start_time && t.start_time > t.due_after.time) {
-    throw new Rejected("invalid", tr("“{{title}}”的开始时间不能晚于截止时间", { title: t.title }));
-  }
-  if (t.due && t.start > t.due.date) throw new Rejected("invalid", tr("“{{title}}”的开始日期不能晚于截止日期", { title: t.title }));
-  if (t.due?.time && t.start_time && t.start === t.due.date && t.start_time > t.due.time) {
-    throw new Rejected("invalid", tr("“{{title}}”的开始时间不能晚于截止时间", { title: t.title }));
-  }
+  checkTimes(t);
 }
 
-/** Equal as data: entities and their fields are plain JSON. */
+/** That `t`'s span starts before it is due, and it has none while due some days after its prerequisites
+ * (docs/design/dates.md#时段), and it can be done from no later than it is due, a due date without a time lasting
+ * all day (docs/design/dates.md#可做时间). As `check_times` in Rust. */
+function checkTimes(t: Task) {
+  const from = t.due?.from;
+  if (t.due && from) {
+    if (t.due_after) throw new Rejected("invalid", tr("前置完成后截止的不能设开始"));
+    if (!from.time !== !t.due.time) throw new Rejected("invalid", tr("“{{title}}”：{{problem}}", { title: t.title, problem: tr("开始和截止要么都有几点，要么都只有日期") }));
+    if (from.date > t.due.date || (from.date === t.due.date && (from.time ?? "") >= (t.due.time ?? ""))) {
+      throw new Rejected("invalid", tr("“{{title}}”：{{problem}}", { title: t.title, problem: tr("开始要早于截止") }));
+    }
+  }
+  if (!t.start) return;
+  const late = () => new Rejected("invalid", tr("“{{title}}”的可做时间不能晚于截止", { title: t.title }));
+  // Due the day they are done, it may come to be due the day it can be done from (docs/design/dates.md#前置完成后的截止).
+  if (t.due_after?.days === 0 && t.due_after.time && t.start_time && t.start_time > t.due_after.time) throw late();
+  if (t.due && t.start > t.due.date) throw late();
+  if (t.due?.time && t.start_time && t.start === t.due.date && t.start_time > t.due.time) throw late();
+}
+
 /** Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
  * thrown away or is undone now; its suggestions to look at, not to be taken again. */
 function was(j: AiJob, now: number): AiJob {
@@ -2118,6 +2145,10 @@ export function hiddenIn(d: Data, effects: Effect[]): number[] {
   return effects.flatMap((e, i) => (hidden(e) ? [i] : []));
 }
 
+/** Equal as data: entities and their fields are plain JSON, their keys in whatever order they were given, as the
+ * server compares them. */
 export function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+  return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 }
+
+const sorted = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => cmp(x, y))) : v);

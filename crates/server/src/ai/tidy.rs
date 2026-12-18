@@ -8,8 +8,8 @@ use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language, MAX_TAGS,
-    NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
+    AiJob, CompletionMark, Date, DefaultReminders, Description, Due, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language,
+    MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
 };
 use nexttodo_core::ops::MAX_OPS;
 use nexttodo_core::tr;
@@ -19,11 +19,11 @@ use uuid::Uuid;
 
 use super::asked;
 use super::llm::Prompt;
-use super::organize::{chat, descriptions, due_text, unwrap};
+use super::organize::{chat, descriptions, unwrap};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{
-    EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, due_after_text, remind_text,
-    start_remind_text, task_ref,
+    DueText, EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, by_remind_text, due_after_text,
+    due_typed, remind_text, task_ref,
 };
 use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, when};
 
@@ -161,7 +161,7 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
                 v["description"] = text.into();
             }
             if let Some(d) = &t.due {
-                v["due"] = due_text(d).into();
+                v["due"] = due_typed(d).into();
                 if let Some(r) = &d.repeat {
                     v["repeat"] = repeat_text(r).into();
                     if r.from == RepeatFrom::Done {
@@ -182,7 +182,8 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
                 .reminders()
                 .iter()
                 .map(remind_text)
-                .chain(t.start_reminders.iter().map(|r| start_remind_text(r).into()))
+                .chain(t.due.iter().flat_map(Due::from_reminders).map(|r| by_remind_text("from", &r).into()))
+                .chain(t.start_reminders.iter().map(|r| by_remind_text("start", r).into()))
                 .chain(t.remind_at.iter().map(|r| text::moment(&r.date, Some(&r.time)).into()))
                 .collect();
             match remind.as_slice() {
@@ -332,7 +333,7 @@ struct Suggested {
     title: Option<Title>,
     description: Option<Description>,
     start: Option<WhenText>,
-    due: Option<WhenText>,
+    due: Option<DueText>,
     remind: Option<RemindText>,
     repeat: Option<RepeatText>,
     repeat_from: Option<RepeatFrom>,
@@ -654,14 +655,16 @@ impl Reading<'_> {
                 title = title.as_str()
             ));
         }
-        let timed = |w: &Option<WhenText>| w.as_ref().map(|w| w.time.is_some());
-        let remind = s.remind.unwrap_or_else(|| defaults_for(self.shown.reminders.as_ref(), timed(&s.due), timed(&s.start)));
+        let (due, from, start) =
+            (s.due.as_ref().map(DueText::timed), s.due.as_ref().and_then(DueText::span), s.start.as_ref().map(|w| w.time.is_some()));
+        let remind = s.remind.unwrap_or_else(|| defaults_for(self.shown.reminders.as_ref(), due, from, start));
         let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until, region: self.shown.snap.prefs.region() };
         let failed = |e: ApiError| tr!("新事项“{{title}}”：{{problem}}", title = title.as_str(), problem = e.describe());
         let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
         let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
         let (start_reminders, remind_at) = others(remind.start, remind.at, starts, &self.shown.now).map_err(failed)?;
-        let (due, _) = new_due(s.due, None, remind.due, repeat, starts.map(|(date, _)| date), &self.shown.now).map_err(failed)?;
+        let (due, _) =
+            new_due(s.due, None, remind.due, remind.from, repeat, starts.map(|(date, _)| date), &self.shown.now).map_err(failed)?;
         let done = s.done.filter(|d| *d != CompletionMark::State(false));
         if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
             return Err(tr!("新事项“{{title}}”不能同时标为完成和设置重复", title = title.as_str()));
@@ -1302,7 +1305,7 @@ mod tests {
         let (_, on_a_day) = prompt(&job(), dated, "me", vec![]);
         assert_eq!(
             parse(r#"{"suggestions": [{"number": 1, "remind": "start 30m", "reason": ""}]}"#, &on_a_day).err().unwrap(),
-            "事项 #1：提前多久的提醒需要具体的开始时间（remind）"
+            "事项 #1：提前多久的提醒需要具体的可做时间（remind）"
         );
         assert_eq!(err(r#"{"number": 1, "requires": [2], "reason": ""}"#), "建议将 #2 设为 #1 的前置，但这样依赖将成环");
         // Turned round, there is no cycle.

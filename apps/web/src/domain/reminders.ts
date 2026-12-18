@@ -1,5 +1,5 @@
 // When to remind of tasks (docs/design/dates.md#提醒): each reminder of a task, at the time it says, by its
-// due date, its start, or at a time of its own. The phone apps hand these to the device; the desktop app
+// due date, the start of its span, when it can be done from, or at a time of its own. The phone apps hand these to the device; the desktop app
 // shows them while it runs. The server says the same of them as the device takes them
 // (crates/core/src/reminders.rs), for the Android app to fetch before it shows one.
 
@@ -12,7 +12,20 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Telling } from "../api/types/Telling";
 import { type Board, nowOf } from "./board";
-import { day, formatDue, formatMoment, isoDate, isoTime, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel, upperFirst } from "./dates";
+import {
+  day,
+  formatDue,
+  formatMoment,
+  fromRemindLabel,
+  isoDate,
+  isoTime,
+  remindAt,
+  remindAtLabel,
+  remindAtTime,
+  remindLabel,
+  startRemindLabel,
+  upperFirst,
+} from "./dates";
 import { occurrence } from "./repeat";
 import { tr } from "../i18n";
 
@@ -94,23 +107,26 @@ const reminded = (board: Board, t: Task) => (board.mine(t) || !!board.viewed(t.f
 function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   if (t.done_at !== null || t.paused || !reminded(board, t)) return [];
   const due = t.due;
+  const from = fromOf(t);
   const start = startOf(t);
-  const until = (d: Due, starts: boolean) => (at: Date) => {
+  const until = (d: Due, by: "due" | "from" | "start") => (at: Date) => {
     const when = formatDue(d, at);
-    if (starts) return d.time ? tr("{{when}} 开始", { when }) : tr("{{when}}开始", { when });
+    if (by === "from") return d.time ? tr("{{when}} 开始", { when }) : tr("{{when}}开始", { when });
+    if (by === "start") return d.time ? tr("{{when}} 起可做", { when }) : tr("{{when}}起可做", { when });
     return d.time ? tr("{{when}} 截止", { when }) : tr("{{when}}截止", { when });
   };
-  // What a moment says is what the first of its reminders, by the due date, the start or at a time of
-  // its own, goes by; `own`, whether one is at a time of its own.
+  // What a moment says is what the first of its reminders, by the due date, the start of the span, when
+  // it can be done from or at a time of its own, goes by; `own`, whether one is at a time of its own.
   const moments = new Map<number, { says: (at: Date) => string; own: boolean }>();
   const add = (at: Date, says: (at: Date) => string, own: boolean) => {
     const m = moments.get(at.getTime());
     if (m) m.own ||= own;
     else moments.set(at.getTime(), { says, own });
   };
-  if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, false), false);
-  if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, true), false);
-  for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, false) : () => "", true);
+  if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, "due"), false);
+  if (from) for (const r of due?.from?.reminders ?? []) add(remindAt(from, r), until(from, "from"), false);
+  if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, "start"), false);
+  for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, "due") : () => "", true);
   const where = t.folder_id ? board.place(t.folder_id) : "";
   const done = due?.repeat && board.completionsOf(t);
   const times = done ? tr("已完成 {{count}} 次", { count: done.count }) : "";
@@ -156,16 +172,20 @@ const putOff = (board: Board, r: Reminder, last: Map<TaskId, number>) =>
 /** What a task's reminders go by, and those reminders: a task, or one being written. */
 export type Timing = Pick<Task, "due" | "due_after" | "start" | "start_time" | "start_reminders" | "remind_at">;
 
-/** When `t` starts, as a due date is: the date, and the time if it has one. */
+/** When `t` can be done from, as a due date is: the date, and the time if it has one. */
 const startOf = (t: Timing): Due | null => (t.start ? { date: t.start, ...(t.start_time && { time: t.start_time }) } : null);
+
+/** Where `t`'s span starts, as a due date is. */
+const fromOf = (t: Timing): Due | null => (t.due?.from ? { date: t.due.from.date, ...(t.due.from.time && { time: t.due.from.time }) } : null);
 
 /** What each of `t`'s reminders says, `now`, in the order they come; those by a due date still to come
  * after its prerequisites last (docs/ui/dialogs.md). */
 export function reminderLabels(t: Timing, now: Date): string[] {
   const { due } = t;
-  const start = startOf(t);
+  const [from, start] = [fromOf(t), startOf(t)];
   const dated: [number, string][] = [
     ...(due ? (due.reminders ?? []).map((r): [number, string] => [remindAt(due, r).getTime(), remindLabel(r)]) : []),
+    ...(from ? (due?.from?.reminders ?? []).map((r): [number, string] => [remindAt(from, r).getTime(), fromRemindLabel(r)]) : []),
     ...(start ? (t.start_reminders ?? []).map((r): [number, string] => [remindAt(start, r).getTime(), startRemindLabel(r)]) : []),
     ...(t.remind_at ?? []).map((r): [number, string] => [remindAtTime(r).getTime(), remindAtLabel(r, now)]),
   ];

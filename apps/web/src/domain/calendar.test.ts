@@ -144,6 +144,9 @@ test("a day is marked with the first due of its tasks with a marked tag, open, c
       task(4, "看展", { tags: ["纪念日"], due: { date: "2026-11-21" }, done_at: 1, dropped: true }),
       task(5, "交房租", { tags: ["纪念日"], due: { date: "2026-12-19", repeat: { every: 1, unit: "month", from: "due" } } }),
       task(6, "写周记", { due: { date: "2026-11-21" } }),
+      // Marked on the day it ends, not the others it covers, open or done.
+      task(7, "蜜月", { tags: ["纪念日"], due: { date: "2026-11-30", from: { date: "2026-11-27" } } }),
+      task(8, "露营", { tags: ["纪念日"], due: { date: "2026-12-06", from: { date: "2026-12-04" } }, done_at: 1 }),
     ],
     // Done for the 19 November time early, on the 18th.
     [{ task_id: id(5), due: "2026-11-19", again: 0, done: "2026-11-18" }],
@@ -152,6 +155,8 @@ test("a day is marked with the first due of its tasks with a marked tag, open, c
   expect(marked).toEqual([
     ["2026-11-25", "结婚纪念", "纪念日"],
     ["2026-12-19", "交房租", "纪念日"],
+    ["2026-11-30", "蜜月", "纪念日"],
+    ["2026-12-06", "露营", "纪念日"],
     ["2026-11-19", "交房租", "纪念日"],
   ]);
 });

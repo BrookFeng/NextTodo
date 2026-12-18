@@ -6,7 +6,9 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::calendar::{due_between, ended_between, ending_record};
-use nexttodo_core::model::{BuiltIn, Completion, Date, Enabled, Task, Time};
+use std::collections::BTreeSet;
+
+use nexttodo_core::model::{BuiltIn, Completion, Date, Due, Enabled, Task, TaskId, Time};
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
@@ -51,14 +53,19 @@ fn calendar(b: &Board, now: i64) -> String {
     ] {
         put(&mut out, line);
     }
-    for (date, list) in due_between(b, &from, &to) {
-        for d in list {
-            event(&mut out, b, d.task, &date, if d.later { When::Later } else { When::Now }, &stamp);
+    // Each time once, listed on every day its span is over.
+    let mut seen: BTreeSet<(TaskId, Date, bool)> = BTreeSet::new();
+    for d in due_between(b, &from, &to).into_values().flatten() {
+        if seen.insert((d.task.id, d.due.clone(), false)) {
+            event(&mut out, b, d.task, &d.due, if d.later { When::Later } else { When::Now }, &stamp);
         }
     }
     for (date, list) in ended_between(b, &from, &to) {
         for d in list.into_iter().filter(|d| d.record.is_some() || !d.task.dropped) {
-            event(&mut out, b, d.task, &date, When::Ended(d.record), &stamp);
+            let due = d.record.map_or_else(|| d.task.due.as_ref().map_or(&date, |due| &due.date), |r| &r.due).clone();
+            if d.record.is_some() || seen.insert((d.task.id, due.clone(), true)) {
+                event(&mut out, b, d.task, &due, When::Ended(d.record), &stamp);
+            }
         }
     }
     put(&mut out, "END:VCALENDAR");
@@ -76,8 +83,9 @@ enum When<'a> {
     Ended(Option<&'a Completion>),
 }
 
-/// `task` due on `date`, `when` it is. The same event whatever becomes of it, done, moved: a task's, but for a
-/// repeating one's time, its date's, and should it be due that day again, which time it is, as `again` counts them.
+/// `task` due on `date`, `when` it is, from the start of its span if it has one. The same event whatever
+/// becomes of it, done, moved: a task's, but for a repeating one's time, its date's, and should it be due that day
+/// again, which time it is, as `again` counts them.
 fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stamp: &str) {
     let (done, record) = match when {
         When::Ended(record) => (true, record.or_else(|| ending_record(b, task))),
@@ -100,24 +108,28 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stam
     put(out, "BEGIN:VEVENT");
     put(out, &format!("UID:{uid}@nexttodo"));
     put(out, &format!("DTSTAMP:{stamp}"));
-    match task.due.as_ref().and_then(|d| d.at.as_ref()) {
-        // Floating, as the app has it: the same time of day wherever the calendar is.
-        // Said as no time taken, and the whole day, as some calendars add an hour to what says nothing.
-        Some(at) => {
-            let time = |t: &Time| format!("{day}T{}00", t.as_str().replace(':', ""));
-            // From its start, at a time earlier on the day it is due, as the calendar's timeline draws it.
-            match start_on(task, date, matches!(when, When::Later | When::Ended(Some(_)))).filter(|start| **start < at.time) {
-                Some(start) => {
-                    put(out, &format!("DTSTART:{}", time(start)));
-                    put(out, &format!("DTEND:{}", time(&at.time)));
-                }
-                None => {
-                    put(out, &format!("DTSTART:{}", time(&at.time)));
-                    put(out, "DURATION:PT0S");
-                }
-            }
+    let compact = |d: &Date| d.as_str().replace('-', "");
+    // Floating, as the app has it: the same time of day wherever the calendar is.
+    let moment = |d: &Date, t: &Time| format!("{}T{}00", compact(d), t.as_str().replace(':', ""));
+    // A record of a task whose due date was cleared since keeps the day alone. The span moved with this
+    // time's due date, as completing moves it.
+    let due = task.due.as_ref();
+    let from = due.and_then(|d| d.from.as_ref().map(|f| (f.date.shifted(&d.date, date), f.time())));
+    // How long each is said, as some calendars add an hour to what says nothing.
+    match (due.and_then(Due::time), from) {
+        (Some(at), Some((start, Some(time)))) => {
+            put(out, &format!("DTSTART:{}", moment(&start, time)));
+            put(out, &format!("DTEND:{}", moment(date, at)));
         }
-        None => {
+        (Some(at), _) => {
+            put(out, &format!("DTSTART:{}", moment(date, at)));
+            put(out, "DURATION:PT0S");
+        }
+        (None, Some((start, _))) => {
+            put(out, &format!("DTSTART;VALUE=DATE:{}", compact(&start)));
+            put(out, &format!("DTEND;VALUE=DATE:{}", compact(&date.plus(1))));
+        }
+        (None, None) => {
             put(out, &format!("DTSTART;VALUE=DATE:{day}"));
             put(out, "DURATION:P1D");
         }
@@ -129,15 +141,6 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stam
     // A deadline, not time taken.
     put(out, "TRANSP:TRANSPARENT");
     put(out, "END:VEVENT");
-}
-
-/// The time `task` starts at, should it start on `date`: another time it repeats (`again`), its start moved there as
-/// its due date is, as apps/web/src/domain/timegrid.ts has it.
-fn start_on<'a>(task: &'a Task, date: &Date, again: bool) -> Option<&'a Time> {
-    let (due, start) = (task.due.as_ref()?, task.start.as_ref()?);
-    let time = task.start_time.as_ref();
-    let day = if again { due.next_start(start, time, date) } else { start.clone() };
-    time.filter(|_| day == *date)
 }
 
 /// `ms` milliseconds since 1970-01-01, in UTC: `20261203T101500Z`.
