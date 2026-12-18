@@ -362,8 +362,10 @@ test("a folder's attachments are its tasks' and those in its folders, ended too,
 /** What a board gives, by name, as the Rust test of the random cases writes it (crates/core/tests/board/random.rs). */
 function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => string) {
   const titles = (list: Task[]) => list.map((t) => t.title);
-  const perTask = (of: (t: Task) => unknown) => Object.fromEntries(c.tasks.map((t) => [t.id, of(board.task(id(t.id))!)]));
-  const folders: [string, string | null][] = [["/", null], ...c.folders.map((f): [string, string] => [f.id, id(f.id)])];
+  // What the user's board has: not what is in a plugin's hidden folder (`shown`).
+  const tasks = c.tasks.filter((t) => board.task(id(t.id)));
+  const perTask = (of: (t: Task) => unknown) => Object.fromEntries(tasks.map((t) => [t.id, of(board.task(id(t.id))!)]));
+  const folders: [string, string | null][] = [["/", null], ...c.folders.filter((f) => board.folder(id(f.id))).map((f): [string, string] => [f.id, id(f.id)])];
   const perFolder = (of: (f: string | null) => unknown) => Object.fromEntries(folders.map(([n, f]) => [n, of(f)]));
   const start = board.nextStart();
   const told = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use nexttodo_core::board::{Board, Now, Snapshot, Status};
 use nexttodo_core::calendar;
-use nexttodo_core::model::{Date, FolderId, Task, TaskId, Time};
+use nexttodo_core::model::{Access, Date, Folder, FolderId, Show, Task, TaskId, Time};
 use nexttodo_core::reminders;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
@@ -55,7 +55,11 @@ fn random_boards() {
         let mut folders: Vec<(String, Option<FolderId>)> = vec![("/".to_owned(), None)];
         for f in &case.folders {
             let n = f["id"].as_str().unwrap();
-            folders.push((n.to_owned(), Some(serde_json::from_value(json!(names.id(n))).unwrap())));
+            let id = serde_json::from_value(json!(names.id(n))).unwrap();
+            // Not a plugin's hidden one, which the user's board leaves out (`Snapshot::shown`).
+            if snap.folders.iter().any(|f| f.id == id) {
+                folders.push((n.to_owned(), Some(id)));
+            }
         }
         let now = Now {
             today: Date::try_from(case.today.clone().unwrap()).unwrap(),
@@ -96,6 +100,9 @@ fn random_boards() {
         assert!(statuses.contains(s), "no random case has a task {s}");
     }
     let some = |what: &str, has: &dyn Fn(&Value) -> bool| assert!(results.iter().any(has), "no random case has {what}");
+    some("a task ready and left out of next", &|r| {
+        r["status"].as_object().unwrap().iter().any(|(n, s)| s == "ready" && !r["next"].as_array().unwrap().contains(&json!(n)))
+    });
     some("a task unlocking others", &|r| r["unlocks"].as_object().unwrap().values().any(|v| !v.as_array().unwrap().is_empty()));
     some("a deadline to make", &|r| !r["due_by"].as_object().unwrap().is_empty());
     some("a reminder", &|r| !r["reminders"].as_array().unwrap().is_empty());
@@ -123,16 +130,56 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     }
 
     let folders = rng.random_range(0..=4);
+    let mut parents: Vec<Option<usize>> = Vec::new();
     for k in 0..folders {
         let mut f = json!({ "id": format!("F{k}"), "name": format!("F{k}"), "key": key(rng) });
-        if k > 0 && rng.random_bool(0.5) {
-            f["parent"] = format!("F{}", rng.random_range(0..k)).into();
+        let parent = (k > 0 && rng.random_bool(0.5)).then(|| rng.random_range(0..k));
+        if let Some(p) = parent {
+            f["parent"] = format!("F{p}").into();
         }
+        parents.push(parent);
         if rng.random_bool(0.3) {
             f["sort"] = sort(rng).into();
         }
+        // A plugin's folder, at the top, which says what the user may do in it and where what is in it shows
+        // (docs/design/plugins.md#插件的文件夹).
+        if parent.is_none() && rng.random_bool(0.2) {
+            let access = *["edit", "view", "hidden"].choose(rng).unwrap();
+            let mut plugin = json!({ "id": "a/p", "access": access });
+            if access != "hidden" && rng.random_bool(0.6) {
+                let show: Vec<&str> = ["tree", "next", "calendar", "reminders"].into_iter().filter(|_| rng.random_bool(0.5)).collect();
+                plugin["show"] = show.into();
+            }
+            f["plugin"] = plugin;
+        }
         c["folders"].as_array_mut().unwrap().push(f);
     }
+    let root = |mut k: usize| {
+        while let Some(p) = parents[k] {
+            k = p;
+        }
+        k
+    };
+    let plugin = |k: usize| c["folders"][k]["plugin"].clone();
+    let hidden_at: Vec<bool> = (0..folders).map(|k| plugin(k)["access"] == "hidden").collect();
+    // F0 shared, by the user or with them, who may only view it; its tasks assigned to some of those in it who can
+    // change it (docs/design/sharing.md). Not a plugin's folder hidden or left out of the tree, which can't be.
+    let mut people: Vec<&str> = Vec::new();
+    let sharable = folders > 0 && !hidden_at[0] && plugin(0)["show"].as_array().is_none_or(|s| s.contains(&json!("tree")));
+    if sharable && rng.random_bool(0.4) {
+        let owner = *["me", "ann"].choose(rng).unwrap();
+        let members: Vec<&str> = if owner == "me" { vec!["bob"] } else { vec!["bob", "me"] };
+        let viewers: Vec<&str> = members.iter().copied().filter(|_| rng.random_bool(0.3)).collect();
+        c["shares"] = json!([{ "folder": "F0", "owner": owner, "members": members, "viewers": viewers }]);
+        if rng.random_bool(0.4) {
+            c["calendar_only_mine"] = json!(["F0"]);
+        }
+        people = std::iter::once(owner).chain(members).filter(|p| !viewers.contains(p)).collect();
+    }
+    let shared = c.get("shares").is_some();
+    // Where tasks can be linked (docs/design/sharing.md, docs/design/plugins.md#插件的文件夹): privately, in the
+    // shared folder, or in a plugin's hidden one.
+    let place = |f: Option<usize>| f.map(root).filter(|&r| (r == 0 && shared) || hidden_at[r]);
     if rng.random_bool(0.25) {
         c["root_sort"] = sort(rng).into();
     }
@@ -142,11 +189,20 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     }
 
     let n = rng.random_range(1..=10);
+    let mut places = Vec::new();
     for k in 0..n {
         let mut t = json!({ "id": format!("T{k}"), "key": key(rng) });
+        let mut folder = None;
         if folders > 0 && rng.random_bool(0.6) {
-            t["folder"] = format!("F{}", rng.random_range(0..folders)).into();
+            let f = rng.random_range(0..folders);
+            t["folder"] = format!("F{f}").into();
+            folder = Some(f);
+            if shared && root(f) == 0 && rng.random_bool(0.4) {
+                let to: Vec<&str> = people.iter().copied().filter(|_| rng.random_bool(0.5)).collect();
+                t["assignees"] = to.into();
+            }
         }
+        places.push(place(folder));
         if rng.random_bool(0.4) {
             t["created"] = (rng.random_range(0..=4u32) * 100).into();
         }
@@ -234,7 +290,7 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     let p = *[0.1, 0.25, 0.5].choose(rng).unwrap();
     for a in 0..n {
         for b in a + 1..n {
-            if rng.random_bool(p) {
+            if rng.random_bool(p) && places[order[a]] == places[order[b]] {
                 c["deps"].as_array_mut().unwrap().push(json!([format!("T{}", order[a]), format!("T{}", order[b])]));
             }
         }
@@ -411,9 +467,22 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         }
     }
 
-    // docs/design.md#接下来: all that is ready, those with a deadline to make first, the earliest first.
+    // docs/design.md#接下来: all that is ready and the user's to do, where what is in its folder may show;
+    // those with a deadline to make first, the earliest first. The user's: not in a plugin's view-only folder,
+    // nor in a shared one they may only view or where it is assigned to others only (docs/design/sharing.md);
+    // shown, unless a plugin's folder it is in leaves “接下来” out (docs/design/plugins.md#插件的文件夹).
+    let folder: HashMap<FolderId, &Folder> = snap.folders.iter().map(|f| (f.id, f)).collect();
+    let around = |f: Option<FolderId>| std::iter::successors(f.map(|id| folder[&id]), |f| f.parent_id.map(|p| folder[&p]));
+    let to_do = |t: &Task| {
+        let viewed = around(t.folder_id).any(|f| f.plugin.as_ref().is_some_and(|p| p.access == Access::View));
+        let share = around(t.folder_id).find_map(|f| snap.shares.iter().find(|s| s.folder_id == f.id));
+        let edits = share.is_none_or(|s| s.owner == me || (s.members.iter().any(|m| m == me) && !s.viewers.iter().any(|v| v == me)));
+        let assigned = share.is_none() || t.assignees.is_empty() || t.assignees.iter().any(|a| a == me);
+        let shown = around(t.folder_id).all(|f| f.plugin.as_ref().and_then(|p| p.show.as_ref()).is_none_or(|s| s.contains(&Show::Next)));
+        !viewed && edits && assigned && shown
+    };
     let next = board.next();
-    let ready: HashSet<TaskId> = board.tasks().filter(|t| board.status(t) == Status::Ready).map(|t| t.id).collect();
+    let ready: HashSet<TaskId> = board.tasks().filter(|t| board.status(t) == Status::Ready && to_do(t)).map(|t| t.id).collect();
     if next.len() != ready.len() || next.iter().map(|t| t.id).collect::<HashSet<_>>() != ready {
         broken.push(format!("{c}: next lists other tasks than the ready ones"));
     }

@@ -123,6 +123,11 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
     let mut w = World::new().await;
     let me = c.me.clone().unwrap_or_else(|| "alice".into());
     give(&mut w, &c, &me).await;
+    for b in &c.prior {
+        let mutation = w.id(&b.id);
+        let (status, body) = w.submit(&me, mutation, &b.ops, b.today.as_deref()).await;
+        assert_eq!(status, StatusCode::OK, "{name}, {}: {body}", b.id);
+    }
     let mut results = Vec::new();
     // What the user saw before each batch, and whether it went in.
     let mut before: Vec<(Map<String, Value>, bool)> = Vec::new();
@@ -215,7 +220,7 @@ fn invalid(w: &World, snap: &Value) -> Vec<String> {
 }
 
 /// The operations made, how often each is among the others.
-const KINDS: [(&str, u32); 10] = [
+const KINDS: [(&str, u32); 16] = [
     ("task.create", 4),
     ("task.update", 8),
     ("task.drop", 1),
@@ -225,8 +230,16 @@ const KINDS: [(&str, u32); 10] = [
     ("folder.create", 1),
     ("folder.update", 2),
     ("folder.delete", 1),
+    ("tag.rename", 1),
+    ("tag.delete", 1),
+    ("completion.update", 1),
+    ("completion.delete", 1),
+    ("completion.restore", 1),
+    ("completion.undo", 1),
     ("undo", 2),
 ];
+
+const TAGS: [&str; 3] = ["家", "工作", "急"];
 
 /// What a case has made so far, for the operations to pick from.
 struct Made {
@@ -235,6 +248,8 @@ struct Made {
     folders: Vec<String>,
     tasks: Vec<String>,
     deps: Vec<(String, String)>,
+    /// The completions of the task done daily before the batches, by task, due and again.
+    records: Vec<(String, String, u32)>,
     batches: Vec<String>,
     new: usize,
 }
@@ -296,14 +311,33 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         folders: folders.iter().map(|f| f.0.clone()).collect(),
         tasks: tasks.iter().map(|t| t.0.clone()).collect(),
         deps: deps.clone(),
+        records: Vec::new(),
         batches: Vec::new(),
         new: 0,
     };
+    // In half of them, a task done daily, twice already, for the completions to change; by someone who can
+    // change what is there, and where the others' changes are.
+    if c["me"] != "carol" && rng.random_bool(0.5) {
+        let mut create = json!({ "op": "task.create", "id": "R", "title": "R",
+            "due": { "date": day(-2), "repeat": { "every": 1, "unit": "day", "from": "due" } } });
+        if c["me"] == "bob" {
+            create["folder_id"] = "F0".into();
+        }
+        let done = |id: &str, today: i64| {
+            let today = day(today);
+            json!({ "id": id, "ops": [{ "op": "task.update", "id": "R", "done": true, "today": today }], "today": today })
+        };
+        c["prior"] = json!([{ "id": "p0", "ops": [create] }, done("p1", -1), done("p2", 0)]);
+        made.tasks.push("R".into());
+        made.records = vec![("R".into(), day(-2), 0), ("R".into(), day(-1), 0)];
+    }
     let mut batches = Vec::new();
     for b in 0..rng.random_range(1..=5) {
         let ops: Vec<Value> = (0..rng.random_range(1..=3)).map(|_| op(rng, &mut made)).collect();
+        // A completion's new date is checked against the device's day: the server's clock is a year off.
+        let dated = ops.iter().any(|o| o["op"] == "completion.update");
         let mut batch = json!({ "id": format!("m{b}"), "ops": ops });
-        if rng.random_bool(0.5) {
+        if dated || rng.random_bool(0.5) {
             batch["today"] = day(rng.random_range(-2..=2)).into();
         }
         made.batches.push(format!("m{b}"));
@@ -378,6 +412,10 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             if rng.random_bool(0.2) {
                 o["start"] = day(rng.random_range(-3..=3)).into();
             }
+            if rng.random_bool(0.3) {
+                let n = rng.random_range(1..=2);
+                o["tags"] = json!(TAGS.sample(rng, n).collect::<Vec<_>>());
+            }
             made.tasks.push(id);
             o
         }
@@ -385,12 +423,17 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             let mut o = json!({ "op": kind, "id": task(rng, made) });
             let n = rng.random_range(1..=2);
             let fields: &[&str] = if made.shared {
-                &["title", "done", "folder_id", "due", "start", "paused", "assign", "unassign"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag", "assign", "unassign"]
             } else {
-                &["title", "done", "folder_id", "due", "start", "paused"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag"]
             };
-            for field in fields.sample(rng, n) {
-                o[*field] = match *field {
+            let mut chosen: Vec<&str> = fields.sample(rng, n).copied().collect();
+            // Never both, which only the API's form refuses (docs/api.md#前置完成后的截止).
+            if chosen.contains(&"due") {
+                chosen.retain(|f| *f != "due_after");
+            }
+            for field in chosen {
+                o[field] = match field {
                     "title" => format!("t{}", rng.random_range(0..100)).into(),
                     "done" => rng.random_bool(0.7).into(),
                     "folder_id" => folder(rng, made).into(),
@@ -409,6 +452,14 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
                         }
                     }
                     "paused" => rng.random_bool(0.6).into(),
+                    "due_after" => {
+                        if rng.random_bool(0.8) {
+                            json!({ "days": rng.random_range(0..=3) })
+                        } else {
+                            Value::Null
+                        }
+                    }
+                    "tag" | "untag" => json!([TAGS.choose(rng).unwrap()]),
                     _ => {
                         let n = rng.random_range(1..=2);
                         json!(["alice", "bob", "carol"].sample(rng, n).collect::<Vec<_>>())
@@ -449,6 +500,26 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             o
         }
         "folder.delete" => json!({ "op": kind, "id": made.folders.choose(rng).unwrap() }),
+        "tag.rename" => {
+            let to = ["家", "工作", "急", "新"].choose(rng).unwrap();
+            json!({ "op": kind, "from": TAGS.choose(rng).unwrap(), "to": to })
+        }
+        "tag.delete" => json!({ "op": kind, "name": TAGS.choose(rng).unwrap() }),
+        "completion.update" | "completion.delete" | "completion.restore" => {
+            let (task_id, due, again) = match made.records.choose(rng) {
+                Some(r) if rng.random_bool(0.8) => r.clone(),
+                _ => (task(rng, made), day(rng.random_range(-3..=0)), 0),
+            };
+            let mut o = json!({ "op": kind, "task_id": task_id, "due": due, "again": again });
+            if kind == "completion.update" {
+                o["done"] = day(rng.random_range(-3..=1)).into();
+            }
+            o
+        }
+        "completion.undo" => {
+            let id = if !made.records.is_empty() && rng.random_bool(0.8) { "R".to_owned() } else { task(rng, made) };
+            json!({ "op": kind, "task_id": id })
+        }
         _ => match made.batches.choose(rng) {
             Some(b) => json!({ "op": "undo", "mutation": b }),
             None => json!({ "op": "task.update", "id": task(rng, made), "done": true }),
