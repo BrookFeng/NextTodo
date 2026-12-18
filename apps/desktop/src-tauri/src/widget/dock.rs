@@ -320,6 +320,12 @@ struct Place {
 }
 
 impl Place {
+    /// Where it is all in sight as big as `size`, still at its edge.
+    fn sized(&self, size: Rect) -> Rect {
+        let x = if self.edge == Edge::Right { self.open.right() - size.width } else { self.open.x };
+        Rect { x, width: size.width, height: size.height, ..self.open }
+    }
+
     /// How far the window goes, all of it in sight to the strip.
     fn travel(&self) -> f64 {
         (self.shut.x - self.open.x).abs() + (self.shut.y - self.open.y).abs()
@@ -554,7 +560,9 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     tell(app, &label, &window, place, 0.0, 0.0, Duration::ZERO);
                     Some(State::Open { away: None })
                 }
-                Some(_) => match on.then(|| self::place(place.open, &screens)).flatten() {
+                // Where it goes as it is now: resized meanwhile, by the system as its screen's scale changed
+                // say, it would be out of sight all of it where it was shut.
+                Some(here) => match on.then(|| self::place(place.sized(here), &screens)).flatten() {
                     Some(now_at) if now_at == place => {
                         let over = on_it(place.bar).then(|| over.unwrap_or(now));
                         if in_use || over.is_some_and(|since| now - since >= ENTER) {
@@ -565,7 +573,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                             Some(State::Shut { place, over })
                         }
                     }
-                    // The screen changed and the edge is still free: in it as it is now.
+                    // The screen or the widget's size changed, and the edge is still free: in it as it is now.
                     Some(now_at) if now_at.edge == place.edge => {
                         super::keep(app, &label, frame(now_at.open, window.scale_factor().unwrap_or(1.0)));
                         move_to(&window, now_at.shut, now_at.work, true);
@@ -651,6 +659,19 @@ mod tests {
         assert_eq!(left.strip, rect(0.0, 600.0, 5.0, 440.0));
         let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
         assert_eq!((top.edge, top.shut.y), (Edge::Top, -435.0));
+    }
+
+    #[test]
+    fn made_smaller_in_an_edge_stays_in_it() {
+        let screens = [screen(0.0, 1920.0)];
+        for at in [rect(0.0, 300.0, 510.0, 660.0), rect(1410.0, 300.0, 510.0, 660.0), rect(700.0, 0.0, 510.0, 660.0)] {
+            let before = place(at, &screens).unwrap();
+            let after = place(before.sized(rect(0.0, 0.0, 340.0, 440.0)), &screens).unwrap();
+            assert_eq!(after.edge, before.edge);
+            // Shut, as much of it in sight as before.
+            let seen = after.shut.meet(after.work);
+            assert_eq!(seen.width.min(seen.height), STRIP);
+        }
     }
 
     #[test]
