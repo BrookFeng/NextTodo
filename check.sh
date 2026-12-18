@@ -3,6 +3,7 @@
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
 # pages, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
+# Then what the Rust and web tests worked out of the same random cases is compared (docs/random-tests.md).
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -29,6 +30,7 @@ case "$*" in
 esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/random"
 
 rust() {
   cargo fmt --check
@@ -48,16 +50,21 @@ rust() {
   cargo clippy --locked --target wasm32-unknown-unknown -p nexttodo-plugin-check -- -D warnings
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
-  TS_RS_EXPORT_DIR=$tmp/types cargo test --locked --all-features
+  # So do the random cases, which the web app's tests read too.
+  TS_RS_EXPORT_DIR=$tmp/types RANDOM_INPUT_DIR=$tmp/random-input RANDOM_OUTPUT_DIR=$tmp/random cargo test --locked --all-features
   if ! diff -r "$tmp/types" apps/web/src/api/types; then
     echo "apps/web/src/api/types 和 Rust 的类型不一致，删掉它后在 apps/web 运行 pnpm gen，再提交" >&2
+    return 1
+  fi
+  if ! diff -rq "$tmp/random-input" fixtures/random; then
+    echo "fixtures/random 和生成随机用例的代码不一致，运行一次 cargo test 重新生成，再提交" >&2
     return 1
   fi
 }
 
 web() {
   cd apps/web
-  pnpm check
+  RANDOM_OUTPUT_DIR=$tmp/random pnpm check
 }
 
 plugin() {
@@ -162,6 +169,10 @@ for i in "${!checks[@]}"; do
     failed=1
   fi
 done
+if (( !failed )) && ! ./random.sh compare "$tmp/random" >&2; then
+  echo "用例在 fixtures/random" >&2
+  failed=1
+fi
 if (( !failed )) && [[ -n $commit ]]; then
   changes=$(git status --porcelain --untracked-files=normal)
   if [[ -n $changes || $(git rev-parse HEAD) != "$commit" ]]; then

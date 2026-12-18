@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
 import type { Attachment } from "../api/types/Attachment";
@@ -10,6 +11,10 @@ import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
 import { recap } from "./recap";
+
+// The local times the cases give are UTC's, as the Rust tests take them: else a random case on a day the clocks
+// change here would give another time.
+process.env.TZ = "UTC";
 
 interface Case {
   name: string;
@@ -77,7 +82,15 @@ function ids() {
   };
 }
 
-function snapshot(c: Case, id: (name: string) => string): Snapshot {
+/** A task's status as the fixtures write it: `waiting 2, not started`. */
+function statusOf(board: Board, t: Task) {
+  const s = board.status(t);
+  if (s !== "waiting") return s;
+  const on = board.waitingOn(t);
+  return [on > 0 && `waiting ${on}`, board.notStarted(t) && "not started"].filter(Boolean).join(", ");
+}
+
+function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapshot {
   const people = (usernames: string[] = []) => usernames.map(id).sort();
   const folders = c.folders.map((f) => ({
     id: id(f.id),
@@ -133,13 +146,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   const titles = (list: Task[]) => list.map((t) => t.title);
 
   test("status", () => {
-    for (const [n, want] of Object.entries(c.expect.status ?? {})) {
-      const t = task(n);
-      const s = board.status(t);
-      const on = board.waitingOn(t);
-      const waiting = [on > 0 && `waiting ${on}`, board.notStarted(t) && "not started"].filter(Boolean).join(", ");
-      expect(s === "waiting" ? waiting : s, n).toBe(want);
-    }
+    for (const [n, want] of Object.entries(c.expect.status ?? {})) expect(statusOf(board, task(n)), n).toBe(want);
   });
   test("unlocks", () => {
     for (const [n, want] of Object.entries(c.expect.unlocks ?? {})) expect(titles(board.unlocks(task(n))), n).toEqual(want);
@@ -288,7 +295,7 @@ test("sorted by due, a finished task kept in its place goes by the deadlines of 
     { id: "b", key: "a1", due: { date: "2026-11-13" } },
     { id: "c", key: "a2", due: { date: "2026-11-14" } },
   ];
-  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["a", "b"]], expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["a", "b"]] }, id), { today: "2026-11-12" }, id("me"));
   expect(board.order(board.snapshot.tasks, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["a", "b", "c"]);
   // Not through one finished elsewhere, which holds nothing here any more.
   const apart = [
@@ -298,14 +305,14 @@ test("sorted by due, a finished task kept in its place goes by the deadlines of 
     { id: "c", key: "a2", due: { date: "2026-11-22" } },
   ];
   const deps: [string, string][] = [["a", "x"], ["x", "b"], ["a", "c"]];
-  const other = new Board(snapshot({ name: "", folders: [{ id: "f", name: "f", key: "a0" }], tasks: apart, deps, expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  const other = new Board(snapshot({ name: "", folders: [{ id: "f", name: "f", key: "a0" }], tasks: apart, deps }, id), { today: "2026-11-12" }, id("me"));
   const root = other.snapshot.tasks.filter((t) => t.folder_id === null);
   expect(other.order(root, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["b", "a", "c"]);
   // However long the chain kept.
   const n = 5000;
   const chain = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, key: "a0", ...(i < n - 1 && { done_at: 1 }) }));
   const linked = Array.from({ length: n - 1 }, (_, i): [string, string] => [`t${i}`, `t${i + 1}`]);
-  const long = new Board(snapshot({ name: "", folders: [], tasks: chain, deps: linked, expect: {} }, ids()), { today: "2026-11-12" }, id("me"));
+  const long = new Board(snapshot({ name: "", folders: [], tasks: chain, deps: linked }, ids()), { today: "2026-11-12" }, id("me"));
   expect(long.order(long.snapshot.tasks, (t) => t.done_at === null, "due")).toHaveLength(n);
 });
 
@@ -319,7 +326,7 @@ test("by a plugin's ranks, the smallest first, those without last, ties by the f
     { id: "e", key: "a4" },
   ];
   // d comes after c, which has no rank.
-  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["c", "d"]], expect: {} }, id), { today: "2026-11-12" }, id("me"));
+  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["c", "d"]] }, id), { today: "2026-11-12" }, id("me"));
   const ranks = new Map([[id("a"), 2], [id("b"), 2], [id("d"), 1], [id("e"), 1]]);
   const listed = board.order(board.snapshot.tasks, (t) => t.done_at === null, "due", (t) => ranks.get(t.id)).map((t) => t.title);
   expect(listed).toEqual(["e", "b", "a", "c", "d"]);
@@ -350,4 +357,70 @@ test("a folder's attachments are its tasks' and those in its folders, ended too,
   expect(names("work")).toEqual(["终稿 draw", "合同 ship", "草图 draw"]);
   expect(names("site")).toEqual(["合同 ship"]);
   expect(names(null)).toEqual(["终稿 draw", "合同 ship", "清单 shop", "草图 draw"]);
+});
+
+/** What a board gives, by name, as the Rust test of the random cases writes it (crates/core/tests/board/random.rs). */
+function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => string) {
+  const titles = (list: Task[]) => list.map((t) => t.title);
+  const perTask = (of: (t: Task) => unknown) => Object.fromEntries(c.tasks.map((t) => [t.id, of(board.task(id(t.id))!)]));
+  const folders: [string, string | null][] = [["/", null], ...c.folders.map((f): [string, string] => [f.id, id(f.id)])];
+  const perFolder = (of: (f: string | null) => unknown) => Object.fromEntries(folders.map(([n, f]) => [n, of(f)]));
+  const start = board.nextStart();
+  const told = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);
+  told.sort(([ta, a], [tb, b]) => (a === b ? (ta < tb ? -1 : 1) : a < b ? -1 : 1));
+  const today = board.now.today;
+  const d = day(today);
+  const last = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 20));
+  const days = agenda(board, today, 21);
+  return {
+    status: perTask((t) => statusOf(board, t)),
+    unlocks: perTask((t) => titles(board.unlocks(t))),
+    open_after: perTask((t) => titles(board.openAfter(t))),
+    steps: perTask((t) => board.step(t) ?? null),
+    completions: perTask((t) => board.completionsOf(t) ?? null),
+    order: perFolder((f) => titles(board.tasksIn(f))),
+    within: perFolder((f) => titles(board.within(f)).sort()),
+    in_next: perFolder((f) => titles(board.next().filter((t) => board.inNext(t, f)))),
+    paths: perFolder((f) => board.folderPath(f)),
+    next: titles(board.next()),
+    next_start: start ? [start.date, start.time].filter(Boolean).join(" ") : null,
+    due_by: Object.fromEntries([...board.dueBy()].map(([i, s]) => [board.task(i)!.title, s.title])),
+    reminders: told,
+    digest: digests(board, "21:00").find((d) => isoDate(d.at) === today)?.tasks.map((t) => t.title) ?? [],
+    agenda: {
+      overdue: titles(days.overdue),
+      due: Object.fromEntries(days.days.map(([date, list]) => [date, list.map((d) => d.task.title + (d.later ? "+" : ""))])),
+      done: Object.fromEntries([...endedBetween(board, today, last)].map(([date, list]) => [date, list.map((d) => d.task.title + (d.record ? "✓" : ""))])),
+    },
+  };
+}
+
+test("random boards give the same, the snapshot in any order (docs/random-tests.md)", () => {
+  const dir = process.env.RANDOM_INPUT_DIR;
+  const file = dir ? `${dir}/board.jsonl` : new URL("../../../../fixtures/random/board.jsonl", import.meta.url);
+  const random: Omit<Case, "expect">[] = readFileSync(file, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  const results = random.map((c) => {
+    const id = ids();
+    const board = new Board(shown(snapshot(c, id)), { today: c.today!, time: c.time }, id("me"));
+    return { name: c.name, ...outputs(board, c, id) };
+  });
+  const out = process.env.RANDOM_OUTPUT_DIR;
+  if (out) writeFileSync(`${out}/board-web.jsonl`, results.map((r) => `${JSON.stringify(r)}\n`).join(""));
+  // The shuffles are the same each run, from the seed of the cases.
+  let seed = Number(process.env.RANDOM_SEED ?? 1);
+  const below = (n: number) => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 16) % n;
+  const shuffle = <T>(list: T[]) => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = below(i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  random.forEach((c, i) => {
+    const id = ids();
+    const s = shown(snapshot(c, id));
+    const board = new Board({ ...s, folders: shuffle(s.folders), tasks: shuffle(s.tasks), dependencies: shuffle(s.dependencies) }, { today: c.today!, time: c.time }, id("me"));
+    expect({ name: c.name, ...outputs(board, c, id) }, c.name).toEqual(results[i]);
+  });
 });

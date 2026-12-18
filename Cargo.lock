@@ -1994,6 +1994,7 @@ dependencies = [
  "icu_datetime",
  "icu_locale_core",
  "icu_plurals",
+ "rand 0.10.3",
  "rusqlite",
  "schemars",
  "serde",

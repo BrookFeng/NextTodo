@@ -10,6 +10,9 @@ use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+#[path = "board/random.rs"]
+mod random;
+
 #[derive(Deserialize)]
 struct Case {
     name: String,
@@ -41,10 +44,12 @@ struct Case {
     /// as `2026-11-12 20:00`.
     #[serde(default)]
     handles: Vec<Value>,
+    /// None in the random cases (random.rs).
+    #[serde(default)]
     expect: Expect,
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 struct Expect {
     #[serde(default)]
     status: HashMap<String, String>,
@@ -210,6 +215,19 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     .unwrap()
 }
 
+/// A status as the fixtures write it: `waiting 2, not started`.
+fn status_name(s: Status) -> String {
+    match s {
+        Status::Ready => "ready".to_owned(),
+        Status::Waiting { on, not_started: false } => format!("waiting {on}"),
+        Status::Waiting { on: 0, not_started: true } => "not started".to_owned(),
+        Status::Waiting { on, not_started: true } => format!("waiting {on}, not started"),
+        Status::Paused => "paused".to_owned(),
+        Status::Done => "done".to_owned(),
+        Status::Dropped => "dropped".to_owned(),
+    }
+}
+
 /// The ids of people given by username, in order.
 fn people(names: &mut Names, list: &Value) -> Vec<String> {
     let mut ids: Vec<String> = list.as_array().into_iter().flatten().map(|u| names.id(u.as_str().unwrap())).collect();
@@ -233,16 +251,7 @@ fn board_matches_fixtures() {
         let list = |names: &Names, tasks: Vec<&Task>| tasks.into_iter().map(|t| names.name(t)).collect::<Vec<_>>();
         let c = &case.name;
         for (n, want) in &case.expect.status {
-            let got = match board.status(task(&mut names, n)) {
-                Status::Ready => "ready".to_owned(),
-                Status::Waiting { on, not_started: false } => format!("waiting {on}"),
-                Status::Waiting { on: 0, not_started: true } => "not started".to_owned(),
-                Status::Waiting { on, not_started: true } => format!("waiting {on}, not started"),
-                Status::Paused => "paused".to_owned(),
-                Status::Done => "done".to_owned(),
-                Status::Dropped => "dropped".to_owned(),
-            };
-            assert_eq!(&got, want, "{c}: status of {n}");
+            assert_eq!(&status_name(board.status(task(&mut names, n))), want, "{c}: status of {n}");
         }
         for (n, want) in &case.expect.unlocks {
             let t = task(&mut names, n);

@@ -377,7 +377,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 | 插件开发包 `packages/plugin` | npm 包 `@nexttodo/plugin`：插件接口和实体的类型、`plugin.json` 的 JSON Schema，命令 `nexttodo-plugin` 用 Vite 打包、跑检查工具，见[插件](design/plugins.md#开发) |
 | 类型共享 | ts-rs 从 Rust 类型生成 TypeScript 类型 |
 
-- 前端离线时需要自己计算派生状态和排序，所以这部分算法在 TypeScript 里也实现一份，和 Rust 版用同一套测试数据校验。
+- 前端离线时需要自己计算派生状态和排序，所以这部分算法在 TypeScript 里也实现一份，和 Rust 版用同一套测试数据校验；另有随机生成的用例，见[随机测试](random-tests.md)。
 - Rust 部分是一个 Cargo workspace，Tauri 的 `src-tauri` 单独一个（免得 `cargo test` 每次都编译 Tauri）；前端部分是一个 pnpm workspace。
 
 ### 哈希用途
