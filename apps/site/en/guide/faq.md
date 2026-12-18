@@ -1,6 +1,6 @@
 # FAQ
 
-The questions asked most in the QQ group. Each answer comes first; follow the links for the steps.
+The questions asked most in the QQ group and on GitHub. Each answer comes first; follow the links for the steps.
 
 ## Download and install
 
@@ -46,6 +46,10 @@ NextTodo's pages are shown by the phone's Android System WebView, which must be 
 ### Does it work on Linux? {#linux}
 
 Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). The deb and the rpm use the system's WebKitGTK 4.1, which Ubuntu 22.04, Debian 12, Fedora 38, UOS V25, deepin 23 and later have; older systems such as UOS 20 lack it and can't install them, but can use the [web version](./install#web). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
+
+### Is there a portable version for Windows? {#portable}
+
+No. System notifications, and coming back to the app from the browser, rely on what the installer registers with Windows, and updates install a new setup package too. Double-clicked, the installer installs for you only and needs no administrator rights; see [Windows](./install#windows).
 
 ## The two ways to use it, and syncing
 
@@ -196,7 +200,27 @@ Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished pro
 
 Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those whose start time hasn't come and those waiting for prerequisites, in gray.
 
+### Stopping a repeating task for a while {#pause}
+
+Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders. "Resume" picks it up again, the next time from today if its due date has passed; see [Pausing](./basics#pause).
+
+### Throwaway tasks: I don't want them in "Done" once done {#no-record}
+
+Delete them instead of completing them. On phones, set swiping left or right to "Delete" in "Swiping tasks" in "Settings → Lists and adding", and a swipe deletes. Deleted tasks stay in History for 90 days, so a mistake can be undone; see [Can I get a deleted task back?](#restore)
+
 ## Reminders
+
+### How many reminders can a task have? {#several-reminders}
+
+Up to 100, more than you'll need. In the details, tap the reminders chip ("+" then "Reminders" when none is set); the menu takes several picks: common ones by the due time and by the start time, and "Custom…" for the rest: minutes, hours or days before, or a time some days before (up to 30 days either way), or a time on a set day. Make the ones you use often default reminders in "Settings → Reminders": setting a due or start time adds the ones counted from it. See [Due dates and reminders](./basics#due-dates-and-reminders).
+
+### Can a reminder come again if I don't deal with it? {#remind-again}
+
+Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).
+
+### Can it remind me by location? {#location}
+
+Not for now. Reminding you on arriving at or leaving a place keeps the phone locating itself in the background, which drains the battery, and needs location access set to "Allow all the time". To see what's for a place once you're there: tag the tasks #office, #supermarket and so on, tick the tag in the filter of "Next", keep it with "Save", and switch to it with one tap when you arrive; see [Tags](./basics#tags).
 
 ### On Android, notifications come on time but silently, without popping up at the top of the screen {#silent}
 
@@ -312,7 +336,23 @@ There are no separate subtasks; pick what fits:
 - A few small steps, ticked off as they're done: write them in the description as a checklist. Lines starting with `- [ ] ` can be ticked right there.
 - Steps that each need their own due date, reminders or assignee: make them tasks and link them in order, and Next shows only the step you can do now, see [Set dependencies](./basics#set-dependencies). Many steps can go in a folder of their own.
 
+### Can new tasks be due today or tomorrow by default? {#default-due}
+
+There's no such default: tasks added without a due date are mostly "when I get to it", and due today or tomorrow by default they'd all be overdue in a day or two. For one due today or tomorrow, put the day in the title, like "report tomorrow"; see [A time I typed in the add box wasn't picked up](#typed-time). Or pick the day in the calendar and add it there.
+
+### Can I add tasks by voice? {#voice}
+
+Use your keyboard's voice input to say it into the add box, then tap the arrow at its right, and it's a task. Saying several things in one go? First tap ✦ in the add box to switch to AI add (with a model set up first), and when you're done tap the arrow to hand it to the AI, which splits it into tasks; see [AI](./ai).
+
+### Can I add and complete tasks from Raycast or Alfred? {#launchers}
+
+Yes, with the command line: first [install the command line](./agent#cli), then create a "Read and write" token at the bottom of the "Connect an agent" dialog and set the environment variables the page shows; see [Clients that only speak MCP](./agent#mcp). Then call it from a Raycast Script Command or an Alfred Workflow: `nexttodo add` adds, `nexttodo next` lists what you can do now, `nexttodo done` completes.
+
 ## Servers
+
+### Pulling the Docker image is slow or times out {#slow-pull}
+
+Most likely the server can't reach GHCR (`ghcr.io`). Pull from a GHCR mirror in mainland China instead, or from Docker Hub (`juniexd/nexttodo`, which a NAS with a registry mirror set up speeds up); see [Start NextTodo](./server#start). Or skip Docker and run the server program directly; see [Without Docker](./server#no-docker).
 
 ### Can a NAS at home be the server? Do I need a domain? {#nas}
 
@@ -430,3 +470,15 @@ The sound when done is off by default, and set on each device: turned on on the 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
 Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps; in local mode, NextTodo on this device must be able to reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+
+### Every change shows a bar with "Undo": can I turn it off? {#undo-notice}
+
+Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo from History instead; changes agents make still show it. See [Undo](./basics#undo).
+
+### Can I keep notes and memos? {#notes}
+
+NextTodo itself has no separate notes. Make a "Memos" folder and tick "Hide from Next" under "More" in its "…" menu; keep one task per note there, with the text in its description, in Markdown; see [Concepts](./basics#concepts). For an interface made for notes, a [plugin](./plugins) can do it.
+
+### How do I keep track of something done several times a day, like drinking water? {#times-a-day}
+
+With the "Habits" plugin: install it from Community plugins in "Settings → Plugins → Add plugin", and make a habit of a number of times a day: each tap adds one, enough makes the day count, and the count starts over the next day; see [Use plugins](./using-plugins).

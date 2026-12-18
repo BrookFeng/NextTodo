@@ -172,7 +172,7 @@ Some things must be done within days after the step before, like claiming expens
 - Without prerequisites, or with them all done already, it counts from today; with a later start time, from the day it starts.
 - Repeating tasks can't be set this way.
 
-Reminders are on the reminders chip in the details ("+" then "Reminders" when none is set); tap it to pick as many as you like:
+Reminders are on the reminders chip in the details ("+" then "Reminders" when none is set); tap it to pick several:
 
 - **By the due time**: at the due time, or some minutes, hours or days before; or by the day, like "Day before 20:00" or "Due day 09:00", for tasks with a date only too. Paying a credit card bill on the 8th of each month, say: a reminder the evening before to check there's enough money, and another that morning to pay.
 - **By the start time**: tasks with a [start time](#start-time) can remind at or before the start too, like 5 minutes before tickets go on sale at 8 pm.
