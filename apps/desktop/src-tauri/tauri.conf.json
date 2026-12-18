@@ -21,7 +21,6 @@
         "visible": false,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 18, "y": 30 },
         "backgroundThrottling": "disabled",
         "dragDropEnabled": false
       }

@@ -94,7 +94,7 @@
 
 /* ---------- macOS app ---------- */
 /* The window's buttons sit at the top left, over the page, their middle 28 from the top
-   (tauri.conf.json): the phone layout's bar is 56 high, and the middle column's buttons come up to
+   (src-tauri/src/window_buttons.rs): the phone layout's bar is 56 high, and the middle column's buttons come up to
    it. The bars around them move the window (data-tauri-drag-region). */
 .macos { --zoom: 1; }
 .macos .brand { visibility: hidden; }

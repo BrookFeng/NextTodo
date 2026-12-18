@@ -66,9 +66,9 @@ objc2 = "0.6.5"
 block2 = "0.6.2"
 # Looking up AppKit's constant for an event on the clipboard, which macOS before 15.4 has not (src/clipboard.rs).
 libc = "0.2.191"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSEvent", "NSGraphics", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSButton", "NSControl", "NSEvent", "NSGraphics", "NSImage", "NSPasteboard", "NSPasteboardItem", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "block2", "objc2-quartz-core"] }
 # The app icon in the Dock (src/app_icon.rs).
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSSet", "NSString"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSError", "NSNotification", "NSOperation", "NSSet", "NSString"] }
 # A docked widget shows only what is beside the Dock or the menu bar (src/widget/dock.rs).
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std", "CGColor"] }

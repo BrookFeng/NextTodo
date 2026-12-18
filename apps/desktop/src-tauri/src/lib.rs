@@ -27,6 +27,8 @@ mod shortcut;
 mod tray_click;
 mod updates;
 mod widget;
+#[cfg(target_os = "macos")]
+mod window_buttons;
 
 use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -116,6 +118,8 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     // (docs/ui/themes.md#玻璃); the page paints it otherwise.
     config.transparent = cfg!(any(target_os = "macos", target_os = "windows"));
     let window = common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
+    #[cfg(target_os = "macos")]
+    window_buttons::keep(&window);
     #[cfg(windows)]
     reveal::tell_dropped_paths(&window)?;
     if let Err(e) = main_window::restore(&window) {
