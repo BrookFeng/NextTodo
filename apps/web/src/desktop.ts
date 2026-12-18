@@ -438,17 +438,22 @@ type Way = { edge: "left" | "right" | "top"; from: number; to: number; travel: n
 /** As the card's corners (styles/desktop.css). */
 const RADIUS = 12;
 
+/** The strip along the page's side at `edge`, which stays in sight, `k` cut off each end, and `i` in from its
+ * ends and the side away from the edge (CSS pixels, page `w` by `h`). */
+function strip(edge: Way["edge"], w: number, h: number, k: number, i: number) {
+  const r = RADIUS - i;
+  return edge === "left"
+    ? `M0 ${k + i}H${w - i - r}A${r} ${r} 0 0 1 ${w - i} ${k + i + r}V${h - k - i - r}A${r} ${r} 0 0 1 ${w - i - r} ${h - k - i}H0Z`
+    : edge === "right"
+      ? `M${w} ${k + i}V${h - k - i}H${i + r}A${r} ${r} 0 0 1 ${i} ${h - k - i - r}V${k + i + r}A${r} ${r} 0 0 1 ${i + r} ${k + i}Z`
+      : `M${k + i} 0H${w - k - i}V${h - i - r}A${r} ${r} 0 0 1 ${w - k - i - r} ${h - i}H${k + i + r}A${r} ${r} 0 0 1 ${k + i} ${h - i - r}Z`;
+}
+
 /** What of the page is drawn, `k` cut off each end of the strip `c` wide along its side at `edge`, which
  * stays in sight: the rest whole, should the window be moving yet (CSS pixels, page `w` by `h`). */
 function clip(edge: Way["edge"], w: number, h: number, c: number, k: number) {
-  const r = RADIUS;
-  const [rest, strip] =
-    edge === "left"
-      ? [`M0 0H${w - c}V${h}H0Z`, `M0 ${k}H${w - r}A${r} ${r} 0 0 1 ${w} ${k + r}V${h - k - r}A${r} ${r} 0 0 1 ${w - r} ${h - k}H0Z`]
-      : edge === "right"
-        ? [`M${c} 0H${w}V${h}H${c}Z`, `M${w} ${k}V${h - k}H${r}A${r} ${r} 0 0 1 0 ${h - k - r}V${k + r}A${r} ${r} 0 0 1 ${r} ${k}Z`]
-        : [`M0 0H${w}V${h - c}H0Z`, `M${k} 0H${w - k}V${h - r}A${r} ${r} 0 0 1 ${w - k - r} ${h}H${k + r}A${r} ${r} 0 0 1 ${k} ${h - r}Z`];
-  return `path("${rest}${strip}")`;
+  const rest = edge === "left" ? `M0 0H${w - c}V${h}H0Z` : edge === "right" ? `M${c} 0H${w}V${h}H${c}Z` : `M0 0H${w}V${h - c}H0Z`;
+  return `path("${rest}${strip(edge, w, h, k, 0)}")`;
 }
 
 /** Shortens the strip of this widget left in sight at the edge to a bar, tinting it, and back, as the
@@ -469,6 +474,7 @@ export async function followDock() {
       const px = (way.edge === "top" ? width : height) / way.side;
       root.dataset.dock = way.edge;
       root.style.setProperty("--dock-clip", clip(way.edge, width, height, way.strip * px, cut * px));
+      root.style.setProperty("--dock-core", `path("${strip(way.edge, width, height, cut * px, 1)}")`);
       root.style.setProperty("--dock-strip", `${way.strip * px}px`);
       root.style.setProperty("--dock-tint", `${(cut / way.cut) * 100}%`);
     } else delete root.dataset.dock;
