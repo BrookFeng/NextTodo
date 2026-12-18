@@ -1525,17 +1525,22 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
     ids.sort();
     ids.dedup();
     let people = people(c, ids)?;
+    let mut folders = all(
+        c,
+        &format!(
+            "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
+                 name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show
+             FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
+        ),
+        [user],
+        folder_row,
+    )?;
+    // Shared from within a plugin's fenced folder, it is as that one (docs/api.md#共享).
+    for f in folders.iter_mut().filter(|f| f.plugin.is_none() && shares.iter().any(|s| s.folder_id == f.id && s.owner != user)) {
+        f.plugin = plugin_area(c, f.id)?;
+    }
     Ok(Snapshot {
-        folders: all(
-            c,
-            &format!(
-                "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
-                     name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show
-                 FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
-            ),
-            [user],
-            folder_row,
-        )?,
+        folders,
         tasks,
         dependencies: all(
             c,

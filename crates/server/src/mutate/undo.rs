@@ -315,12 +315,13 @@ impl Cx<'_> {
                     _ => true,
                 })
                 .map(|e| match e {
-                    // A folder shared from within another has no parent for its members: where it stayed,
-                    // that is all they don't see of it.
+                    // A folder shared from within another has no parent for its members, and is as the
+                    // plugin's folder it is in (Side::folder): where it stayed, that is all they don't see
+                    // of it.
                     Effect::Folder(Change::Updated { before, after }) if before.parent_id == after.parent_id => {
                         Effect::Folder(Change::Updated {
-                            before: Folder { parent_id: None, ..before.clone() },
-                            after: Folder { parent_id: None, ..after.clone() },
+                            before: Folder { parent_id: None, plugin: None, ..before.clone() },
+                            after: Folder { parent_id: None, plugin: None, ..after.clone() },
                         })
                     }
                     e => e.clone(),

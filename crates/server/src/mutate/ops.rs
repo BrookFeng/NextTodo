@@ -67,7 +67,11 @@ impl Cx<'_> {
                 let (before, owner) = self.folder(*id)?;
                 let mut f = before.clone();
                 if let Some(show) = show {
-                    let Some(p) = f.plugin.as_mut().filter(|p| self.plugin.as_ref() == Some(&p.id)) else { return Err(unowned_show()) };
+                    // A plugin's folder is of the account it is installed in: another's, shared, is not
+                    // this one's to show elsewhere, nor one shared from within it (Side::folder).
+                    let Some(p) = f.plugin.as_mut().filter(|p| owner == self.user && self.plugin.as_ref() == Some(&p.id)) else {
+                        return Err(unowned_show());
+                    };
                     p.show = show.clone();
                     check_show(f.plugin.as_ref())?;
                     // In the folder tree or out of it as it was made, as its access is: never out of it once

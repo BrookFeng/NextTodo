@@ -12,7 +12,7 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
-async fn serve(t: &TestApp) -> SocketAddr {
+pub(crate) async fn serve(t: &TestApp) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = t.app.clone();
@@ -20,11 +20,11 @@ async fn serve(t: &TestApp) -> SocketAddr {
     addr
 }
 
-struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
+pub(crate) struct Client(WebSocketStream<MaybeTlsStream<TcpStream>>);
 
 impl Client {
     /// Connects as the web app does, from a page of this server.
-    async fn connect(addr: SocketAddr, cookie: Option<&str>) -> Self {
+    pub(crate) async fn connect(addr: SocketAddr, cookie: Option<&str>) -> Self {
         Self::from_page(addr, cookie, Some(&format!("http://{addr}"))).await
     }
 
@@ -45,7 +45,7 @@ impl Client {
     }
 
     /// The next JSON message, or `None` once the server closes the connection.
-    async fn recv(&mut self) -> Option<Value> {
+    pub(crate) async fn recv(&mut self) -> Option<Value> {
         loop {
             match tokio::time::timeout(Duration::from_secs(5), self.0.next()).await.expect("a message within 5 s") {
                 Some(Ok(Message::Text(text))) => return Some(serde_json::from_str(&text).unwrap()),
@@ -57,7 +57,7 @@ impl Client {
     }
 
     /// Says hello as `user` and returns the first reply.
-    async fn hello(&mut self, user: &str, token: Option<&str>, since: i64) -> Value {
+    pub(crate) async fn hello(&mut self, user: &str, token: Option<&str>, since: i64) -> Value {
         self.send(json!({ "type": "hello", "token": token, "since": since, "user": user })).await;
         self.recv().await.unwrap()
     }

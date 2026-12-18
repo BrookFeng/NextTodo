@@ -408,7 +408,8 @@ class Applier {
         if (op.icon !== undefined) f.icon = op.icon;
         if (op.description !== undefined) f.description = op.description;
         if (op.show !== undefined) {
-          if (!f.plugin || f.plugin.id !== this.cx.plugin) throw unownedShow();
+          // As in mutate/ops.rs: not another's, shared.
+          if (!f.plugin || f.plugin.id !== this.cx.plugin || this.ownerIn(f.id) !== this.cx.me) throw unownedShow();
           if (op.show && f.plugin.access === "hidden") throw hiddenShow();
           const { show: _, ...plugin } = f.plugin;
           f.plugin = { ...plugin, ...(op.show && { show: placesIn(op.show) }) };

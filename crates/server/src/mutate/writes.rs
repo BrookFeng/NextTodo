@@ -182,9 +182,10 @@ impl Cx<'_> {
         Ok(self.tops.get_mut(&folder).and_then(Vec::pop).expect("one for each counted"))
     }
 
-    /// Who sees a folder, it being in `space`.
-    fn folder_side(f: &Folder, space: &Space) -> Side {
-        Side { users: space.people(), root_of: (space.root == Some(f.id)).then(|| space.owner.clone()) }
+    /// Who sees a folder, it being in `space`, and how.
+    fn folder_side(&self, f: &Folder, space: &Space) -> Result<Side, ApiError> {
+        let root_of = if space.root == Some(f.id) { Some((space.owner.clone(), self.area(f.id)?)) } else { None };
+        Ok(Side { users: space.people(), root_of })
     }
 
     fn check_name(&self, owner: &str, f: &Folder) -> Result<(), ApiError> {
@@ -286,7 +287,10 @@ impl Cx<'_> {
         if shared && after.name != before.name && store::shared_name_taken(self.c, owner, after.name.as_str(), after.id)? {
             return Err(ApiError::conflict(tr!("已共享过名为“{{name}}”的文件夹", name = after.name.as_str())));
         }
-        let before_side = Self::folder_side(&before, &from);
+        let before_side = self.folder_side(&before, &from)?;
+        // A folder shared from within this one is, to its members, as the plugin's folder it is in
+        // (Side::folder): that changing, they are told anew.
+        let area = (after.plugin != before.plugin).then(|| self.area(before.id)).transpose()?;
         let across = to != from;
         if across {
             self.cut_off(before.id, &from)?;
@@ -301,7 +305,14 @@ impl Cx<'_> {
         if across {
             self.carry(after.id, &from, &to)?;
         }
-        let after_side = Self::folder_side(&after, &to);
+        if let Some(area) = area
+            && self.area(after.id)? != area
+        {
+            for shared in store::shared_within(self.c, after.id)?.into_iter().filter(|&s| s != after.id) {
+                self.done.resync.extend(store::members(self.c, shared)?);
+            }
+        }
+        let after_side = self.folder_side(&after, &to)?;
         self.push(Effect::Folder(Change::Updated { before, after }), before_side, after_side, false);
         Ok(())
     }
@@ -430,8 +441,8 @@ impl Cx<'_> {
             self.delete_job(j, &owner)?;
         }
         for f in store::subtree_folders(self.c, id)? {
+            let side = self.folder_side(&f, &space)?;
             store::delete_folder(self.c, f.id)?;
-            let side = Self::folder_side(&f, &space);
             self.push(Effect::Folder(Change::Deleted(f)), side, Side::default(), false);
         }
         self.roots.borrow_mut().clear();

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::common::{Reply, TestApp, id};
 use crate::hooks::webhook;
+use crate::sync::{Client, serve};
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -1246,6 +1247,45 @@ async fn a_folder_out_of_the_tree_is_not_shared() {
     assert_eq!(by_plugin(&t, &alice, share(&courses)).await.status, StatusCode::BAD_REQUEST);
     let r = t.mutate(&alice, share(&plans)).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+}
+
+#[tokio::test]
+async fn a_folder_shared_from_within_a_view_only_one_is_view_only_to_its_members_as_well() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    installed(&t, &alice).await;
+    let bob = t.user(&alice, "bob").await;
+    let (reports, week) = (id(), id());
+    let made = json!([
+        { "op": "folder.create", "id": reports, "name": "周报", "access": "view" },
+        { "op": "folder.create", "id": week, "name": "本周", "parent_id": reports },
+    ]);
+    assert_eq!(by_plugin(&t, &alice, made).await.status, StatusCode::OK);
+    let r = by_plugin(&t, &alice, json!([{ "op": "share.add", "folder_id": week, "username": "bob" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let view = json!({ "id": "file/pomodoro", "access": "view" });
+    let snap = t.snapshot(&bob).await;
+    assert_eq!(snap["folders"].as_array().unwrap().len(), 1);
+    assert_eq!((snap["folders"][0]["parent_id"].clone(), snap["folders"][0]["plugin"].clone()), (Value::Null, view.clone()));
+    let since = snap["seq"].as_i64().unwrap();
+    let renamed = id();
+    let rename = json!({ "id": renamed, "ops": [{ "op": "folder.update", "id": week, "name": "这周" }], "plugin": "file/pomodoro" });
+    let r = t.call("POST", "/mutations", Some(&alice), Some(rename)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
+    assert_eq!(changes["changes"][0]["effects"][0]["after"]["plugin"], view);
+    // Saw all of it, he is told what his device tells him too.
+    let r = t.mutate(&bob, json!([{ "op": "undo", "mutation": renamed }])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("只能查看插件的文件夹，不能修改")));
+    // Removed, the plugin leaves an ordinary folder, which Bob is told of anew, at once.
+    let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
+    let mut online = Client::connect(serve(&t).await, Some(&bob)).await;
+    assert_eq!(online.hello(&t.me(&bob).await, None, since).await["type"], "changes");
+    assert_eq!(t.mutate(&alice, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro" }])).await.status, StatusCode::OK);
+    assert_eq!(online.recv().await, Some(json!({ "type": "resync" })));
+    let r = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await;
+    assert_eq!((r.status, r.body["code"].as_str()), (StatusCode::GONE, Some("resync")));
+    assert_eq!(t.snapshot(&bob).await["folders"][0]["plugin"], Value::Null);
 }
 
 #[tokio::test]

@@ -274,6 +274,10 @@ pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &
     }
     for user in &done.resync {
         c.execute("UPDATE users SET pruned_seq = max(pruned_seq, ?2) WHERE id = ?1", params![user, seq])?;
+        // Told at once, though they may be given nothing of it.
+        if !to.contains(user) {
+            to.push(user.to_owned());
+        }
     }
     Ok(Recorded { seq, to })
 }
@@ -507,9 +511,9 @@ struct Seen {
 #[derive(Clone, Default)]
 struct Side {
     users: Vec<String>,
-    /// The owner, when this is a shared folder: the only one who sees where it is; to the others it
-    /// is at the top.
-    root_of: Option<String>,
+    /// When this is a shared folder, its owner, the only one who sees where it is, and the plugin's
+    /// fenced folder it is in: to the others it is at the top, as that folder is (docs/api.md#共享).
+    root_of: Option<(String, Option<PluginFolder>)>,
 }
 
 impl Side {
@@ -529,7 +533,9 @@ impl Side {
     /// The folder as `user` sees it.
     fn folder(&self, f: &Folder, user: &str) -> Folder {
         match &self.root_of {
-            Some(owner) if owner != user => Folder { parent_id: None, ..f.clone() },
+            Some((owner, area)) if owner != user => {
+                Folder { parent_id: None, plugin: f.plugin.clone().or_else(|| area.clone()), ..f.clone() }
+            }
             _ => f.clone(),
         }
     }

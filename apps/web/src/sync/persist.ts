@@ -43,8 +43,9 @@ import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderSha
  * settings that go with the account (docs/ui/settings.md#跟着账号的设置), which an earlier version let by. 4: who
  * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. 5: how a
  * reminder was handled (docs/design/dates.md) and plugins' marks on days (docs/design/plugins.md#运行),
- * changes of kinds an earlier version let by. */
-export const COPY_FORMAT = 5;
+ * changes of kinds an earlier version let by. 6: a folder shared from within a plugin's view-only one is
+ * as that one (docs/api.md#共享), which the server sent as an ordinary one before. */
+export const COPY_FORMAT = 6;
 
 let opened: Promise<IDBPDatabase> | undefined;
 export const db = () =>

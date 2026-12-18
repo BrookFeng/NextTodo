@@ -354,13 +354,14 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.plugin = access.is_some() || plugins(parent.as_deref());
         w.given(&owner(Some(f)), vec![json!({ "op": "folder.create", "id": f, "name": f, "parent_id": parent, "access": access })]).await;
     }
-    w.plugin = false;
     for GivenShare(f, by, members, viewers) in &c.shares {
         let added = members.iter().map(|m| json!({ "op": "share.add", "folder_id": f, "username": m }));
         let ops =
             added.chain(viewers.iter().map(|v| json!({ "op": "share.role", "folder_id": f, "user_id": v, "role": "view" }))).collect();
+        w.plugin = plugins(Some(f));
         w.given(by, ops).await;
     }
+    w.plugin = false;
     let mut task_owner = HashMap::new();
     let mut task_folder = HashMap::new();
     // In the order given, as the web app's side has them.
