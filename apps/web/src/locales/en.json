@@ -896,7 +896,7 @@
   "在 SideStore 中更新": "update it in SideStore",
   "在“{{v1}}”等 {{count}} 个文件夹中_one": " in {{count}} folder including “{{v1}}”",
   "在“{{v1}}”等 {{count}} 个文件夹中_other": " in {{count}} folders including “{{v1}}”",
-  "在“已完成”页回顾一段时间里完成和逾期的事项，可复制为文字": "A recap on the Completed page of what was completed and what is overdue over some days, to copy as text",
+  "在“已完成”页回顾一段时间里完成和逾期的事项，可复制为文字": "A recap on the Done page of what was done and what is overdue over some days, to copy as text",
   "在“接下来”顶部显示": "Show at the top of Next",
   "在{{v1}}中": " in {{v1}}",
   "在主窗口打开": "Open in main window",

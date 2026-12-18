@@ -13,7 +13,7 @@ import { copyTask } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { checkJobText } from "../domain/text";
 import { aiReady } from "../ai";
-import { follow, formatSpan, inOrder, isoDate, startLabel, took } from "../domain/dates";
+import { follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
 import { movedOn, nextStart, occurrence, resumeOp, skipTo } from "../domain/repeat";
@@ -121,7 +121,7 @@ export function useTaskActions(): RowActions & {
     const spent = duration && tr("用时 {{duration}}", { duration });
     const text = last
       ? (unlocks ? tr("已完成最后一次，{{unlocks}}", { unlocks }) : tr("“{{title}}”已完成最后一次", { title: t.title }))
-      : (unlocks ? [spent, unlocks] : [tr("已完成“{{title}}”", { title: t.title }), spent]).filter(Boolean).join("\n");
+      : (unlocks ? [spent, upperFirst(unlocks)] : [tr("已完成“{{title}}”", { title: t.title }), spent]).filter(Boolean).join("\n");
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
