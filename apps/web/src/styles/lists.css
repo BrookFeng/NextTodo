@@ -403,7 +403,7 @@ label.row { cursor: pointer; }
 /* AI organizing's text expanded: a page of its own on phones, a large window on computers */
 .editor { position: absolute; z-index: 31; inset: 0; display: flex; flex-direction: column; background: var(--surface-low); padding: var(--safe-top) 0 calc(12px + var(--safe-bottom)); }
 .editor.enter { animation: sheet-in calc(.38s * var(--pace)) var(--ease); }
-.editor.leave { animation: sheet-out calc(.26s * var(--pace)) var(--ease-exit) forwards; }
+.editor.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
 .editor > textarea { flex: 1; min-height: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 1.6; padding: 4px 16px 12px; }
 .editor .staged-list { padding-inline: 16px; }
 .editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }

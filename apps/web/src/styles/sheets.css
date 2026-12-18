@@ -1,14 +1,14 @@
 .scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); transition: opacity calc(.3s * var(--pace)); }
 .scrim.half { opacity: 0; pointer-events: none; }
 .scrim.enter { animation: fade calc(.3s * var(--pace)); }
-.scrim.leave { animation: fade-out calc(.28s * var(--pace)) var(--ease-exit) forwards; }
+.scrim.leave { animation: fade-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 .sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
   background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform calc(.38s * var(--pace)) var(--ease); }
 .sheet.half { transform: translateY(calc(100% - 60 * var(--dvh))); }
 .sheet.enter { animation: sheet-in calc(.42s * var(--pace)) var(--ease); }
-.sheet.leave { animation: sheet-out calc(.28s * var(--pace)) var(--ease-exit) forwards; }
+.sheet.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 .sheet.dragging { transition: none; }
@@ -199,10 +199,10 @@
 /* At its panel's level: one panel over another dims it. */
 .modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }
 .modal-scrim.enter { animation: fade calc(.25s * var(--pace)); }
-.modal-scrim.leave { animation: fade-out calc(.26s * var(--pace)) var(--ease-exit) forwards; }
+.modal-scrim.leave { animation: fade-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
 .modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(86 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
 .modal.enter { animation: sheet-in calc(.38s * var(--pace)) var(--ease); }
-.modal.leave { animation: sheet-out calc(.26s * var(--pace)) var(--ease-exit) forwards; }
+.modal.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
 /* One page of the settings for another: the panel stays, its content moves on or back. */
 .modal.forth:not(.leave) :is(.modal-head h3, .modal-body) { animation: page-forth calc(.3s * var(--pace)) var(--ease); }
 .modal.back:not(.leave) :is(.modal-head h3, .modal-body) { animation: page-back calc(.3s * var(--pace)) var(--ease); }
