@@ -63,7 +63,17 @@ export function FolderDescription({ folder }: { folder: Folder }) {
           <span
             ref={line}
             className="desc-text"
-            {...(editable && { role: "button", tabIndex: 0, onClick: start, onKeyDown: (e: KeyboardEvent) => e.key === "Enter" && start() })}
+            {...(editable && {
+              role: "button",
+              tabIndex: 0,
+              onClick: start,
+              // Not also into the box it opens.
+              onKeyDown: (e: KeyboardEvent) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                start();
+              },
+            })}
           >
             {shown}
           </span>
