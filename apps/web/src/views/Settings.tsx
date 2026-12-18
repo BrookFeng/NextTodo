@@ -271,10 +271,12 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
 /** In place of the account's row: where the data is, and how syncing it through a drive goes. */
 function LocalCard() {
   const [sync] = useDriveSync(false);
+  // Held up or stopped, the reason whole: it says what to do (docs/ui.md#同步状态).
+  const held = sync?.status?.problem || sync?.stopped;
   return (
     <span className="folder-main">
       <span>{tr("本机模式")}</span>
-      <span className="folder-sub">{sync ? syncLine(sync, new Date()) : " "}</span>
+      <span className={held ? "folder-sub full" : "folder-sub"}>{sync ? syncLine(sync, new Date()) : " "}</span>
     </span>
   );
 }

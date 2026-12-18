@@ -21,7 +21,8 @@
 .sb-user { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; transition: background-color .15s; }
 .sb-user:hover { background: var(--press); }
 .sb-user.on { background: var(--secondary-container); }
-.sb-user .folder-sub.warn { color: var(--warn); }
+/* Syncing held up: the reason whole, as on the phone (docs/ui.md#同步状态). */
+.sb-user .folder-sub.warn { color: var(--warn); white-space: normal; overflow-wrap: anywhere; }
 /* The panel's and widgets' sync button, held up: no room there to say so in words. */
 .panel-head .icon-btn.warn { color: var(--warn); }
 .sb-user .avatar { width: 32px; height: 32px; margin: 0; font-size: 14px; }
