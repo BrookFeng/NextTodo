@@ -21,6 +21,7 @@ use nexttodo_core::model::{
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_server::ai::llm::{Api, Config, Format, Http, Picture, Prompt, Thinking};
 use nexttodo_server::ai::{organize, tidy};
+use nexttodo_server::tools::due_typed;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -115,7 +116,7 @@ struct Expect {
     /// The tasks due some days after their prerequisites, each by a word in its title and its
     /// `due_after` in days, `30d` or `3d 17:00`; empty for none. Each is to have a prerequisite.
     due_after: Option<Vec<(String, String)>>,
-    /// The start times, in any order.
+    /// The times they can be done from, in any order.
     start: Option<Vec<String>>,
     /// Completed new tasks and which day, in the fixture's UTC clock.
     #[serde(default)]
@@ -633,7 +634,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             _ => None,
         }));
         if got != sorted(want.iter().cloned()) {
-            problems.push(format!("开始时间 {got:?}，应为 {want:?}"));
+            problems.push(format!("可做时间 {got:?}，应为 {want:?}"));
         }
     }
     if let Some(want) = &e.repeat {
@@ -753,19 +754,20 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     (problems, found)
 }
 
-/// A due date in full, for comparing: `2026-12-01 09:00 !1440 ~1m`, each reminder after a `!` and the
-/// repeat after `~` as the model writes it (`1w:1,3,5` on some days), `/done` when counted from the day
-/// it is done, `..2026-12-19` when it ends; empty for none. Written one way whichever way it was put: a
-/// reminder in minutes before the due time, by the day (`!1d20:00`) only on a date alone; a repeat on
-/// the due date's own weekday or day of the month alone without it, where that comes to the same.
+/// A due date in full, for comparing: `2026-12-01 09:00 !1440 ~1m`, a span as it is typed
+/// (`2026-12-21 14:00-15:00`), each reminder after a `!`, by the span's start after `f!`, and the repeat
+/// after `~` as the model writes it (`1w:1,3,5` on some days), `/done` when counted from the day it is
+/// done, `..2026-12-19` when it ends; empty for none. Written one way whichever way it was put: a
+/// reminder in minutes before the time it goes by, by the day (`!1d20:00`) only on a date alone; a repeat
+/// on the due date's own weekday or day of the month alone without it, where that comes to the same.
 fn due_text(d: Option<&Due>) -> String {
     let Some(d) = d else { return String::new() };
-    let mut s = d.date.as_str().to_owned();
-    if let Some(at) = &d.at {
-        s += &format!(" {}", at.time.as_str());
-    }
+    let mut s = due_typed(d);
     for r in d.reminders() {
-        s += &format!(" !{}", before_text(&r, d.at.as_ref().map(|at| &at.time)));
+        s += &format!(" !{}", before_text(&r, d.time()));
+    }
+    for r in d.from_reminders() {
+        s += &format!(" f!{}", before_text(&r, d.from.as_ref().and_then(|f| f.time())));
     }
     if let Some(r) = &d.repeat {
         let monday = Date::try_from("2026-11-23".to_owned()).expect("a Monday");
@@ -938,8 +940,9 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     for (i, t) in open.iter().chain(&done).enumerate() {
         let n = t["number"].as_i64().expect("tasks have numbers");
         let task_folder = t["folder"].as_str().map_or_else(|| folder.clone(), |path| Some(tree.paths[path].clone()));
-        // As the server writes them: minutes before the due, `start 30` before the start, `2026-12-15 10:00`.
-        let (mut by_due, mut by_start, mut at) = (Vec::new(), Vec::new(), Vec::new());
+        // As the server writes them: minutes before the due, `from 30` before the span's start, `start 30`
+        // before when it can be done from, `2026-12-15 10:00`.
+        let (mut by_due, mut by_from, mut by_start, mut at) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         let items = match &t["remind"] {
             Value::Array(all) => all.clone(),
             Value::Null => Vec::new(),
@@ -948,9 +951,10 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
         for r in items {
             match (r.as_u64(), r.as_str()) {
                 (Some(before), _) => by_due.push(json!({ "before": before })),
-                (_, Some(text)) => match text.strip_prefix("start ") {
-                    Some(m) => by_start.push(json!({ "before": m.parse::<u32>().expect("minutes before the start") })),
-                    None => {
+                (_, Some(text)) => match (text.strip_prefix("from "), text.strip_prefix("start ")) {
+                    (Some(m), _) => by_from.push(json!({ "before": m.parse::<u32>().expect("minutes before the span's start") })),
+                    (_, Some(m)) => by_start.push(json!({ "before": m.parse::<u32>().expect("minutes before the start") })),
+                    _ => {
                         let (date, time) = text.split_once(' ').expect("a date and a time");
                         at.push(json!({ "date": date, "time": time }));
                     }
@@ -959,9 +963,23 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
             }
         }
         let reminders = (!by_due.is_empty()).then(|| json!(by_due));
-        let start = t["start"].as_str().map(|s| s.split_once(' ').map_or((s, None), |(d, t)| (d, Some(t))));
+        fn at_time(s: &str) -> (&str, Option<&str>) {
+            s.split_once(' ').map_or((s, None), |(d, t)| (d, Some(t)))
+        }
+        let start = t["start"].as_str().map(at_time);
         let due = t["due"].as_str().map(|d| {
-            let (date, time) = d.split_once(' ').map_or((d, None), |(d, t)| (d, Some(t)));
+            // A span as `due_typed` writes it.
+            let ((date, time), from) = match d.split_once(" - ") {
+                Some((from, due)) => (at_time(due), Some(at_time(from))),
+                None => match at_time(d) {
+                    (date, Some(times)) if times.contains('-') => {
+                        let (from, due) = times.split_once('-').expect("two times");
+                        ((date, Some(due)), Some((date, Some(from))))
+                    }
+                    due => (due, None),
+                },
+            };
+            let from = from.map(|(date, time)| json!({ "date": date, "time": time, "reminders": by_from }));
             let repeat = t["repeat"].as_str().map(|r| {
                 let (r, days) = r.split_once(':').map_or((r, None), |(r, d)| (r, Some(d)));
                 let days: Option<Vec<u8>> = days.map(|d| d.split(',').map(|d| d.parse().expect("days are numbers")).collect());
@@ -973,7 +991,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
                 };
                 json!({ "every": every.parse::<u32>().expect("a number"), "unit": unit, "from": t["repeat_from"].as_str().unwrap_or("due"), "days": days, "until": t["repeat_until"] })
             });
-            json!({ "date": date, "time": time, "reminders": reminders, "repeat": repeat })
+            json!({ "date": date, "time": time, "reminders": reminders, "repeat": repeat, "from": from })
         });
         let due_after = t["due_after"].as_str().map(|a| {
             let (days, time) = a.split_once(' ').map_or((a, None), |(d, t)| (d, Some(t)));
@@ -1210,7 +1228,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
     {
         problems.push(format!("删除了 {} 项，应为 {n} 项", deleted.len()));
     }
-    for (what, want, got) in [("移动", &e.moved, &moved), ("截止时间", &e.due, &due), ("开始时间", &e.start, &starts)] {
+    for (what, want, got) in [("移动", &e.moved, &moved), ("截止时间", &e.due, &due), ("可做时间", &e.start, &starts)] {
         if let Some(want) = want
             && sorted(want.iter().cloned()) != sorted(got.iter().cloned())
         {
