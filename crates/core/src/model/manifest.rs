@@ -82,7 +82,7 @@ text_type!(
 
 /// The version of the API this NextTodo has, the server and every device of one release alike: `api` in
 /// plugin.json asks for one of its major version up to it.
-pub const API_VERSION: (u32, u32) = (1, 3);
+pub const API_VERSION: (u32, u32) = (1, 4);
 
 impl ApiVersion {
     /// Its major and minor version.
@@ -403,6 +403,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 3) && self.themes.iter().any(PluginTheme::since_1_3) {
             return Err(tr!("主题用了接口 1.3 才有的颜色、样子或素材的插件，接口版本须为 1.3 或更高"));
+        }
+        if self.api.parts() < (1, 4) && self.themes.iter().any(PluginTheme::since_1_4) {
+            return Err(tr!("主题换了时段开始的图标的插件，接口版本须为 1.4 或更高"));
         }
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));

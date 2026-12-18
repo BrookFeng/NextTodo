@@ -104,6 +104,7 @@ text_enum!(
         Repeat = "repeat",
         Due = "due",
         Start = "start",
+        From = "from",
         Tag = "tag",
         Attachment = "attachment",
         People = "people",
@@ -708,6 +709,11 @@ impl PluginTheme {
             || self.light.keys().any(|name| SINCE_1_3.iter().any(|g| g.contains(&name.as_str())))
     }
 
+    /// Whether it needs 1.4: an icon for the start of a span.
+    pub(super) fn since_1_4(&self) -> bool {
+        self.icons.as_ref().is_some_and(|icons| icons.contains_key(&IconName::From))
+    }
+
     /// Every file it names, for the package to have.
     pub fn files(&self) -> impl Iterator<Item = &PackagePath> {
         self.backgrounds()
@@ -1239,13 +1245,15 @@ mod tests {
         t["icons"] = json!({ "add": "plus.svg", "back": "back.svg" });
         assert_eq!(checked(t.clone()), Ok(()));
         let theme = serde_json::from_value::<PluginTheme>(t.clone()).unwrap();
-        assert!(theme.since_1_3());
+        assert!(theme.since_1_3() && !theme.since_1_4());
         let sounds: Vec<_> = theme.sound_files().map(PackagePath::as_str).collect();
         assert_eq!(sounds, ["tick.mp3", "up.mp3", "tick.mp3"]);
         let files: BTreeSet<_> = theme.files().map(PackagePath::as_str).collect();
         assert_eq!(files, BTreeSet::from(["back.svg", "e.png", "h-dark.webp", "h.webp", "plus.svg", "tick.mp3", "up.mp3"]));
         t["sounds"]["done"] = json!("done.mp3");
         assert_eq!(checked(t.clone()), Err("主题 forest 的 sound 和 sounds.done 只能给一个".into()));
+        t["icons"] = json!({ "from": "play.svg" });
+        assert!(serde_json::from_value::<PluginTheme>(t.clone()).unwrap().since_1_4());
         t["icons"] = json!({ "home": "home.svg" });
         assert!(serde_json::from_value::<PluginTheme>(t).is_err());
     }

@@ -104,7 +104,8 @@ async function draw() {
   if (written) await nt.ui.toast(written);
   const due = ready.find((t) => t.due)?.due;
   const dues: string[] = due ? [await nt.format.due(due), await nt.format.due(due, true)] : [];
-  console.log(dues);
+  const span: string = await nt.format.due({ date: "2026-12-21", time: "15:00", from: { date: "2026-12-21", time: "14:00" } });
+  console.log(dues, span);
   const notes = document.querySelector("nt-markdown")!;
   notes.setAttribute("text", ready[0]?.description || "- [ ] 写初稿");
   const html: string = await nt.format.markdown("**粗体**");

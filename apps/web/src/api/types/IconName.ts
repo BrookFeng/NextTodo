@@ -4,4 +4,4 @@
  * The icons a theme can draw its own of, by what they are in NextTodo (docs/design/plugins.md#主题变量和组件):
  * only added to, never renamed.
  */
-export type IconName = "next" | "calendar" | "folder" | "done" | "plugins" | "search" | "settings" | "add" | "more" | "filter" | "list" | "graph" | "back" | "close" | "delete" | "undo" | "reminder" | "repeat" | "due" | "start" | "tag" | "attachment" | "people";
+export type IconName = "next" | "calendar" | "folder" | "done" | "plugins" | "search" | "settings" | "add" | "more" | "filter" | "list" | "graph" | "back" | "close" | "delete" | "undo" | "reminder" | "repeat" | "due" | "start" | "from" | "tag" | "attachment" | "people";

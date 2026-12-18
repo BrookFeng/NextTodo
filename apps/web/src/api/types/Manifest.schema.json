@@ -839,6 +839,9 @@
             "folder": {
               "$ref": "#/$defs/PackagePath"
             },
+            "from": {
+              "$ref": "#/$defs/PackagePath"
+            },
             "graph": {
               "$ref": "#/$defs/PackagePath"
             },

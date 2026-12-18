@@ -57,6 +57,8 @@ export const Repeat = themed("repeat", lucide.Repeat);
 export const Clock = themed("due", lucide.Clock);
 /** When it can be done from, its icon still named for when it was called the start (docs/design/plugins.md). */
 export const Hourglass = themed("start", lucide.Hourglass);
+/** The start of a span. */
+export const CirclePlay = themed("from", lucide.CirclePlay);
 export const Tag = themed("tag", lucide.Tag);
 export const Paperclip = themed("attachment", lucide.Paperclip);
 export const Users = themed("people", lucide.Users);
@@ -64,8 +66,6 @@ export const Users = themed("people", lucide.Users);
 // Lucide's own, as other meanings of the same shapes.
 /** The mark of a task given up. */
 export const Dropped = lucide.X;
-/** The start of a span. */
-export const CirclePlay = lucide.CirclePlay;
 /** A stepper's “more”, beside its minus. */
 export const Increment = lucide.Plus;
 /** The editor's bulleted list. */
