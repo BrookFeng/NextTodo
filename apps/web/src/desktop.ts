@@ -453,9 +453,12 @@ function strip(edge: Way["edge"], w: number, h: number, k: number, i: number) {
 }
 
 /** What of the page is drawn, `k` cut off each end of the strip `c` wide along its side at `edge`, which
- * stays in sight: the rest whole, should the window be moving yet (CSS pixels, page `w` by `h`). */
+ * stays in sight: the rest whole, should the window be moving yet (CSS pixels, page `w` by `h`). The rest
+ * stops a pixel short of the strip: the page is a whole number of pixels, on Windows up to one past the
+ * window, and the rest would show along the screen's edge as a line (#62). */
 function clip(edge: Way["edge"], w: number, h: number, c: number, k: number) {
-  const rest = edge === "left" ? `M0 0H${w - c}V${h}H0Z` : edge === "right" ? `M${c} 0H${w}V${h}H${c}Z` : `M0 0H${w}V${h - c}H0Z`;
+  const r = c + 1;
+  const rest = edge === "left" ? `M0 0H${w - r}V${h}H0Z` : edge === "right" ? `M${r} 0H${w}V${h}H${r}Z` : `M0 0H${w}V${h - r}H0Z`;
   return `path("${rest}${strip(edge, w, h, k, 0)}")`;
 }
 

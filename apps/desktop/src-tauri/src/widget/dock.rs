@@ -135,6 +135,10 @@ impl Rect {
     fn at(self, other: Rect) -> bool {
         (self.x - other.x).abs() < 1.0 && (self.y - other.y).abs() < 1.0
     }
+
+    fn sized_as(self, other: Rect) -> bool {
+        (self.width - other.width).abs() < 1.0 && (self.height - other.height).abs() < 1.0
+    }
 }
 
 /// Logical pixels at `scale` in the desktop's units.
@@ -355,10 +359,21 @@ impl Place {
     }
 }
 
-/// The edge of the screen it is mostly on that `at` is at, if any: of its work area, beside the
-/// system's things there where it can be (`CLIPS`), else only where there are none, which would cover
-/// the strip. Not where another screen is where it slides to, which would show it there.
-fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
+/// Whether a widget shut in `place`, now at `at`, was moved meanwhile: by the system as its screen went say,
+/// or onto another screen, off its own. Not when only resized there as well, by the system as the screen's
+/// scale changed (shut, it can't be dragged), whatever other screen what of it is out of sight is over now.
+fn moved(at: Rect, place: &Place, screens: &[Screen]) -> bool {
+    let on = |s: &Screen| at.overlap(s.whole) > 0.0;
+    let its = |s: &Screen| s.whole.overlap(place.work) > 0.0;
+    !at.at(place.shut)
+        && (at.sized_as(place.shut) || (screens.iter().any(|s| on(s) && !its(s)) && !screens.iter().any(|s| on(s) && its(s))))
+}
+
+/// The edge of the screen it is mostly on that `at` is at, if any, `kept` first where it is at that one
+/// too: of its work area, beside the system's things there where it can be (`CLIPS`), else only where
+/// there are none, which would cover the strip. Not where another screen is where it slides to, which
+/// would show it there.
+fn place(at: Rect, screens: &[Screen], kept: Option<Edge>) -> Option<Place> {
     let screen = screens.iter().filter(|s| at.overlap(s.whole) > 0.0).max_by(|a, b| at.overlap(a.whole).total_cmp(&at.overlap(b.whole)))?;
     let (whole, work) = (screen.whole, screen.work);
     let (near, strip) = (units(NEAR, screen.scale), units(STRIP, screen.scale));
@@ -391,13 +406,17 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
         bar: Rect { x: x + (at.width - bar_across) / 2.0, y: work.y, width: bar_across, height: strip },
         work,
     });
-    [left, right, top].into_iter().flatten().find(|p| screens.iter().all(|s| std::ptr::eq(s, screen) || s.whole.overlap(p.shut) == 0.0))
+    [left, right, top]
+        .into_iter()
+        .flatten()
+        .filter(|p| screens.iter().all(|s| std::ptr::eq(s, screen) || s.whole.overlap(p.shut) == 0.0))
+        .min_by_key(|p| Some(p.edge) != kept)
 }
 
 enum State {
-    /// At an edge, in sight, where it is placed anew each time; the pointer off it and the page not in
-    /// use since `away`.
-    Open { away: Option<Instant> },
+    /// At `edge`, in sight, where it is placed anew each time; the pointer off it and the page not in use
+    /// since `away`.
+    Open { edge: Edge, away: Option<Instant> },
     /// In the edge; the pointer on the bar since `over`.
     Shut { place: Place, over: Option<Instant> },
     /// On the way in, or `out`, from `from` that far on the way in (`Place::length`), taking `time`.
@@ -543,7 +562,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                             unclip(&window);
                             super::rescue(app, &window);
                         }
-                        Some(State::Open { away: None })
+                        Some(State::Open { edge: place.edge, away: None })
                     } else {
                         Some(State::Shut { place, over: None })
                     }
@@ -551,18 +570,19 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
             }
             Some(State::Shut { place, over }) => match rect_of(&window) {
                 None => None,
-                // Moved meanwhile, by the system as its screen went say: from where it is, as any.
-                Some(here) if !here.at(place.shut) => {
+                // From where it is, as any.
+                Some(here) if moved(here, &place, &screens) => {
                     slide(&label, false);
                     #[cfg(target_os = "macos")]
                     unclip(&window);
                     on_top(&window);
                     tell(app, &label, &window, place, 0.0, 0.0, Duration::ZERO);
-                    Some(State::Open { away: None })
+                    Some(State::Open { edge: place.edge, away: None })
                 }
                 // Where it goes as it is now: resized meanwhile, by the system as its screen's scale changed
-                // say, it would be out of sight all of it where it was shut.
-                Some(here) => match on.then(|| self::place(place.sized(here), &screens)).flatten() {
+                // say, it would be out of sight all of it where it was shut, or now as big, at another edge
+                // too by a corner.
+                Some(here) => match on.then(|| self::place(place.sized(here), &screens, Some(place.edge))).flatten() {
                     Some(now_at) if now_at == place => {
                         let over = on_it(place.bar).then(|| over.unwrap_or(now));
                         if in_use || over.is_some_and(|since| now - since >= ENTER) {
@@ -588,42 +608,50 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     }
                 },
             },
-            open => match (on.then(|| rect_of(&window).and_then(|at| place(at, &screens).map(|p| (at, p)))).flatten(), open) {
-                (None, Some(_)) => {
-                    super::unlayer(app, &window);
-                    #[cfg(target_os = "macos")]
-                    unclip(&window);
-                    None
-                }
-                (None, None) => None,
-                (Some((at, place)), open) => {
-                    let away = match open {
-                        Some(State::Open { away, .. }) => away,
-                        _ => {
+            open => {
+                // At its edge first where it is at another too, as in a corner: by the system made larger there
+                // say, as the screen's scale went up.
+                let kept = match &open {
+                    Some(State::Open { edge, .. }) => Some(*edge),
+                    _ => None,
+                };
+                match (on.then(|| rect_of(&window).and_then(|at| place(at, &screens, kept).map(|p| (at, p)))).flatten(), open) {
+                    (None, Some(_)) => {
+                        super::unlayer(app, &window);
+                        #[cfg(target_os = "macos")]
+                        unclip(&window);
+                        None
+                    }
+                    (None, None) => None,
+                    (Some((at, place)), open) => {
+                        let away = match open {
+                            Some(State::Open { away, .. }) => away,
+                            _ => {
+                                on_top(&window);
+                                None
+                            }
+                        };
+                        // Let go of, all of it in sight.
+                        let at = if !at.at(place.open) && !pressing() {
+                            move_to(&window, place.open, place.work, false);
+                            place.open
+                        } else {
+                            at
+                        };
+                        let away = (!(on_it(at.meet(place.work)) || in_use)).then(|| away.unwrap_or(now));
+                        if away.is_some_and(|since| now - since >= LEAVE) {
+                            // Where it was left is where it opens.
+                            super::keep(app, &label, frame(place.open, window.scale_factor().unwrap_or(1.0)));
+                            slide(&label, true);
                             on_top(&window);
-                            None
+                            sliding = true;
+                            Some(go(app, &label, &window, place, 0.0, false))
+                        } else {
+                            Some(State::Open { edge: place.edge, away })
                         }
-                    };
-                    // Let go of, all of it in sight.
-                    let at = if !at.at(place.open) && !pressing() {
-                        move_to(&window, place.open, place.work, false);
-                        place.open
-                    } else {
-                        at
-                    };
-                    let away = (!(on_it(at.meet(place.work)) || in_use)).then(|| away.unwrap_or(now));
-                    if away.is_some_and(|since| now - since >= LEAVE) {
-                        // Where it was left is where it opens.
-                        super::keep(app, &label, frame(place.open, window.scale_factor().unwrap_or(1.0)));
-                        slide(&label, true);
-                        on_top(&window);
-                        sliding = true;
-                        Some(go(app, &label, &window, place, 0.0, false))
-                    } else {
-                        Some(State::Open { away })
                     }
                 }
-            },
+            }
         };
         mark(&AT_EDGE, &label, state.is_some());
         if let Some(state) = state {
@@ -652,12 +680,12 @@ mod tests {
 
     #[test]
     fn docks_at_a_free_edge_and_brings_it_back_in_sight() {
-        let left = place(rect(-40.0, 1000.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
+        let left = place(rect(-40.0, 1000.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
         assert_eq!(left.edge, Edge::Left);
         assert_eq!(left.open, rect(0.0, 600.0, 340.0, 440.0));
         assert_eq!(left.shut, rect(-335.0, 600.0, 340.0, 440.0));
         assert_eq!(left.strip, rect(0.0, 600.0, 5.0, 440.0));
-        let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
+        let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
         assert_eq!((top.edge, top.shut.y), (Edge::Top, -435.0));
     }
 
@@ -665,8 +693,8 @@ mod tests {
     fn made_smaller_in_an_edge_stays_in_it() {
         let screens = [screen(0.0, 1920.0)];
         for at in [rect(0.0, 300.0, 510.0, 660.0), rect(1410.0, 300.0, 510.0, 660.0), rect(700.0, 0.0, 510.0, 660.0)] {
-            let before = place(at, &screens).unwrap();
-            let after = place(before.sized(rect(0.0, 0.0, 340.0, 440.0)), &screens).unwrap();
+            let before = place(at, &screens, None).unwrap();
+            let after = place(before.sized(rect(0.0, 0.0, 340.0, 440.0)), &screens, Some(before.edge)).unwrap();
             assert_eq!(after.edge, before.edge);
             // Shut, as much of it in sight as before.
             let seen = after.shut.meet(after.work);
@@ -675,8 +703,42 @@ mod tests {
     }
 
     #[test]
+    fn made_larger_in_the_top_edge_by_a_corner_stays_in_it() {
+        let screens = [screen(0.0, 1920.0)];
+        let before = place(rect(1560.0, 0.0, 340.0, 440.0), &screens, None).unwrap();
+        // As big at a higher scale, it reaches the right edge too.
+        let grown = before.sized(rect(0.0, 0.0, 425.0, 550.0));
+        assert_eq!(place(grown, &screens, None).unwrap().edge, Edge::Right);
+        let after = place(grown, &screens, Some(before.edge)).unwrap();
+        assert_eq!((after.edge, after.open.x), (Edge::Top, 1920.0 - 425.0));
+        assert_eq!(after.shut.meet(after.work).height, STRIP);
+    }
+
+    #[test]
+    fn shut_and_resized_was_moved_only_onto_another_screen() {
+        let two = [screen(0.0, 1920.0), screen(1920.0, 1920.0)];
+        let shut = place(rect(800.0, 0.0, 340.0, 440.0), &two, None).unwrap();
+        // Made larger as the screen's scale went up, where it was or a little off.
+        assert!(!moved(Rect { width: 425.0, height: 550.0, ..shut.shut }, &shut, &two));
+        assert!(!moved(rect(800.0, -540.0, 425.0, 550.0), &shut, &two));
+        // Taken to the other screen, of another scale.
+        assert!(moved(rect(2700.0, 0.0, 510.0, 660.0), &shut, &two));
+        // Moved as big as it was.
+        assert!(moved(rect(800.0, 0.0, 340.0, 440.0), &shut, &two));
+        // Out of sight all of it: back into its edge.
+        assert!(!moved(rect(800.0, -700.0, 425.0, 550.0), &shut, &two));
+        // By the top right corner, made larger there, what of it is out of sight now over a screen beside set higher.
+        let higher = [
+            screen(0.0, 1920.0),
+            Screen { whole: rect(1920.0, -200.0, 1920.0, 1080.0), work: rect(1920.0, -200.0, 1920.0, 1040.0), scale: 1.0 },
+        ];
+        let corner = place(rect(1570.0, 0.0, 340.0, 440.0), &higher, None).unwrap();
+        assert!(!moved(rect(1565.0, -540.0, 425.0, 550.0), &corner, &higher));
+    }
+
+    #[test]
     fn slides_in_then_shortens_the_strip_to_a_bar_in_its_middle() {
-        let left = place(rect(0.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
+        let left = place(rect(0.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
         assert_eq!(left.bar, rect(0.0, 796.0, 5.0, 48.0));
         assert_eq!(left.length(), 335.0 + 196.0);
         // Half the window's way: half of it in sight.
@@ -689,24 +751,24 @@ mod tests {
 
     #[test]
     fn does_not_dock_by_the_taskbar_or_another_screen() {
-        assert!(place(rect(500.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).is_none());
+        assert!(place(rect(500.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).is_none());
         let two = [screen(0.0, 1920.0), screen(1920.0, 1920.0)];
-        assert!(place(rect(1580.0, 300.0, 340.0, 440.0), &two).is_none());
-        assert_eq!(place(rect(3500.0, 300.0, 340.0, 440.0), &two).unwrap().edge, Edge::Right);
+        assert!(place(rect(1580.0, 300.0, 340.0, 440.0), &two, None).is_none());
+        assert_eq!(place(rect(3500.0, 300.0, 340.0, 440.0), &two, None).unwrap().edge, Edge::Right);
         // One lower down on the left: it would show there, though not beside the middle of the widget.
         let lower = Screen { whole: rect(-1280.0, 400.0, 1280.0, 1024.0), work: rect(-1280.0, 400.0, 1280.0, 984.0), scale: 1.0 };
         let [main, _] = two;
         let beside = [main, lower];
-        assert!(place(rect(0.0, 100.0, 340.0, 440.0), &beside).is_none());
-        assert_eq!(place(rect(0.0, -40.0, 340.0, 440.0), &beside).unwrap().edge, Edge::Top);
+        assert!(place(rect(0.0, 100.0, 340.0, 440.0), &beside, None).is_none());
+        assert_eq!(place(rect(0.0, -40.0, 340.0, 440.0), &beside, None).unwrap().edge, Edge::Top);
     }
 
     #[test]
     fn docks_beside_the_dock_and_the_menu_bar_where_it_clips() {
         // macOS's: the Dock on the left, the menu bar along the top.
         let mac = [Screen { whole: rect(0.0, 0.0, 2304.0, 1296.0), work: rect(64.0, 30.0, 2240.0, 1266.0), scale: 1.0 }];
-        let left = place(rect(64.0, 300.0, 340.0, 440.0), &mac);
-        let top = place(rect(500.0, 30.0, 340.0, 440.0), &mac);
+        let left = place(rect(64.0, 300.0, 340.0, 440.0), &mac, None);
+        let top = place(rect(500.0, 30.0, 340.0, 440.0), &mac, None);
         if CLIPS {
             let left = left.unwrap();
             assert_eq!((left.open.x, left.shut.x, left.strip.x), (64.0, 64.0 - 340.0 + 5.0, 64.0));
