@@ -445,9 +445,10 @@ export function QuickAdd({
     return () => resized.disconnect();
   }, [title]);
 
-  // Back to the text at once, as the page goes: in the same task, a phone's keyboard stays up.
-  const closeFull = () => {
-    flushSync(() => setFull(false));
+  // Back to the text at once, as the new task page or the editor goes: in the same task, a phone's
+  // keyboard stays up.
+  const closeTo = (close: (open: false) => void) => {
+    flushSync(() => close(false));
     // Gone with it when the Android quick add card, having added, says it is saving instead.
     if (area.current) focusAtEnd(area.current);
   };
@@ -647,7 +648,8 @@ export function QuickAdd({
   );
   const send = (
     <Tip label={ai ? tr("交给 AI 添加") : tr("添加")}>
-      <button type="submit" className="qa-btn icon send" disabled={empty}>
+      {/* In the editor, not taking the focus from its text: sending closes it for the bar's, the keyboard still up. */}
+      <button type="submit" className="qa-btn icon send" disabled={empty} onMouseDown={(e) => expanded && e.preventDefault()}>
         <Icon of={ArrowUp} size={18} width={2.2} />
       </button>
     </Tip>
@@ -681,9 +683,10 @@ export function QuickAdd({
       </button>
     </Tip>
   );
+  // Nor this: the editor's text takes it on.
   const expand = ai && tall && (
     <Tip label={tr("展开编辑")}>
-      <button type="button" className="qa-btn icon expand" onClick={() => setExpanded(true)}>
+      <button type="button" className="qa-btn icon expand" onMouseDown={(e) => e.preventDefault()} onClick={() => setExpanded(true)}>
         <Icon of={ChevronUp} size={18} />
       </button>
     </Tip>
@@ -765,8 +768,8 @@ export function QuickAdd({
           onEdit={edit}
           onUnstage={unstage}
           onEnter={enter}
-          onSubmit={() => !empty && organize() && setExpanded(false)}
-          onClose={() => setExpanded(false)}
+          onSubmit={() => !empty && organize() && closeTo(setExpanded)}
+          onClose={() => closeTo(setExpanded)}
           clip={clip}
         >
           {pick}
@@ -788,8 +791,8 @@ export function QuickAdd({
           onStage={(list) => void addFiles(list)}
           onUnstage={unstage}
           canAdd={!blank(title)}
-          onAdd={() => add() && closeFull()}
-          onClose={closeFull}
+          onAdd={() => add() && closeTo(setFull)}
+          onClose={() => closeTo(setFull)}
         />
       )}
       {dating && (
@@ -844,6 +847,7 @@ function Editor(props: {
             e.preventDefault();
             focusAtEnd(area.current!);
           }}
+          onCloseAutoFocus={(e) => e.preventDefault()}
           asChild
         >
           <form
@@ -857,7 +861,7 @@ function Editor(props: {
                 <h3>{tr("AI 添加")}</h3>
               </Dialog.Title>
               <Tip label={tr("收起")}>
-                <Dialog.Close className="icon-btn">
+                <Dialog.Close className="icon-btn" onMouseDown={(e) => e.preventDefault()}>
                   <Icon of={ChevronDown} />
                 </Dialog.Close>
               </Tip>
