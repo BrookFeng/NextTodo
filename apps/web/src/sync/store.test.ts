@@ -42,7 +42,7 @@ function setup(saved: Saved = Store.empty()) {
   /** What saving waits on; resolved unless a test holds it back. */
   let written = Promise.resolve();
   const sent: Mutation[] = [];
-  const rejected: [Mutation, ErrorBody][] = [];
+  const rejected: [Mutation, ErrorBody, string | undefined][] = [];
   const arrived: LogEntry[][] = [];
   const uploaded = new Set<string>();
   const awaited: [string, boolean][] = [];
@@ -62,7 +62,7 @@ function setup(saved: Saved = Store.empty()) {
       // As the session's files do: missing, they are not uploaded from then on.
       if (missing) for (const op of m.ops) if (op.op === "attachment.add") uploaded.delete(op.id);
     },
-    rejected: (m, e) => rejected.push([m, e]),
+    rejected: (m, e, unshared) => rejected.push([m, e, unshared]),
     dropped() {},
     arrived: (e) => arrived.push(e),
     confirmed() {},
@@ -185,6 +185,48 @@ test("a rejected change leaves the view and is reported", async () => {
   expect(titles()).toEqual([]);
   expect(rejected.map(([, e]) => e.message)).toEqual(["事项 ID 已存在"]);
   expect(store.standing(sent[0].id)).toBe("turned down");
+});
+
+test("a change turned down as the folder it was made in is no longer shared with the user says so", async () => {
+  const folder = (n: number, name: string, parent_id: string | null): Folder => ({ id: id(n), parent_id, name, sort_key: `a${n}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 });
+  const [shared, wiring, paint] = [folder(7, "装修", null), folder(8, "水电", id(7)), folder(9, "油漆", id(7))];
+  const share = { folder_id: shared.id, owner: id(50), members: [ME], viewers: [] };
+  const receipt = { id: id(30), task_id: id(1), job_id: null, name: "发票.png", type: "image/png", size: 100, created_at: 0, file: id(31) };
+  const base = {
+    ...Store.empty().base,
+    folders: [shared, wiring, paint],
+    tasks: [task(1, "买瓷砖", { folder_id: shared.id }), task(2, "交房租"), task(3, "布线", { folder_id: wiring.id })],
+    attachments: [receipt],
+    shares: [share],
+  };
+  const { store, sent, rejected, uploaded } = setup({ ...Store.empty(), seq: 3, base });
+  // Made offline; meanwhile the folder stopped being shared, and the task of the user's own was deleted elsewhere.
+  store.commit([{ op: "task.update", id: id(1), title: "买地砖" }]);
+  store.commit([{ op: "task.update", id: id(2), title: "交电费" }]);
+  // Out of the folder, and changed there after, as the server still has it in the folder.
+  store.commit([{ op: "folder.update", id: wiring.id, parent_id: null }]);
+  store.commit([{ op: "task.update", id: id(3), title: "布线和插座" }]);
+  store.commit([{ op: "folder.delete", id: paint.id }]);
+  store.commit([{ op: "ai_job.create", id: id(20), text: "周末买灯", local_time: "2026-11-17 09:00 星期二", folder_id: shared.id }]);
+  store.commit([{ op: "attachment.update", id: receipt.id, task_id: id(2) }]);
+  // Made here, moved out and changed again: the server has none of it.
+  store.commit([{ op: "task.create", id: id(4), title: "买灯", sort_key: "a4", folder_id: shared.id }]);
+  store.commit([{ op: "task.update", id: id(4), folder_id: null }]);
+  store.commit([{ op: "task.update", id: id(4), title: "买吊灯" }]);
+  store.commit([{ op: "attachment.add", id: id(32), name: "灯.png", type: "image/png", size: 1, task_id: id(4) }]);
+  uploaded.add(id(32));
+  store.commit([{ op: "folder.create", id: id(10), name: "软装", parent_id: shared.id }]);
+  store.commit([{ op: "folder.update", id: id(10), parent_id: null }]);
+  store.commit([{ op: "task.create", id: id(5), title: "选窗帘", sort_key: "a5", folder_id: id(10) }]);
+  store.resync({ ...Store.empty().base, user: ME, seq: 9 });
+  store.connected();
+  await settle();
+  for (const m of sent) store.reject(m.id, { code: "not_found", message: "事项不存在" });
+  expect(rejected.map(([, , unshared]) => unshared)).toEqual([
+    "装修",
+    undefined,
+    ...Array.from({ length: 12 }, () => "装修"),
+  ]);
 });
 
 test("a change another tab heard turned down leaves the view without being reported again", async () => {

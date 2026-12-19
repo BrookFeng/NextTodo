@@ -6,6 +6,7 @@ import { v7 as uuidv7 } from "uuid";
 import type { AttachmentId } from "../api/types/AttachmentId";
 import type { Completion } from "../api/types/Completion";
 import type { Effect } from "../api/types/Effect";
+import type { FolderId } from "../api/types/FolderId";
 import type { ErrorBody } from "../api/types/ErrorBody";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Mutation } from "../api/types/Mutation";
@@ -18,6 +19,8 @@ import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { Task } from "../api/types/Task";
+import type { TaskId } from "../api/types/TaskId";
+import type { AiJobId } from "../api/types/AiJobId";
 import { type Base, type Data, Rejected, apply, copy, completionKey, fromSnapshot, hiddenIn, lastDone, localOf, replay, toSnapshot } from "../domain/apply";
 import { Board, before, cmp, nowOf, shown } from "../domain/board";
 
@@ -65,7 +68,9 @@ export interface Hooks {
   /** A change waits for its files to be uploaded; or, `missing`, the server has not got them after
    * all, to be uploaded again, `uploaded` saying no from now on until they are (docs/web.md#附件). */
   awaiting(m: Mutation, missing: boolean): void;
-  rejected(m: Mutation, e: ErrorBody): void;
+  /** The server turned down `m`. `unshared`: the name of a folder shared with the user that `m` changed something in,
+   * and that no longer is, the reason then (docs/design/sharing.md). */
+  rejected(m: Mutation, e: ErrorBody, unshared?: string): void;
   /** A change made here left the outbox without the server taking it: turned down, as heard here or in
    * another tab, or withdrawn here. */
   dropped(m: Mutation): void;
@@ -97,6 +102,9 @@ export class Store {
   private lastSave = Promise.resolve(true);
   /** Changes made here that the server turned down, or this device withdrew. */
   private readonly turnedDown = new Set<MutationId>();
+  /** The folders others share with the user that each change of the outbox changed something in, with their names, as
+   * of when it last applied here: once it can't, the folder may be gone from the copy, no longer shared with them. */
+  private sources = new Map<MutationId, Map<FolderId, string>>();
   private view!: View;
   private data!: Data;
   private readonly listeners = new Set<() => void>();
@@ -361,11 +369,12 @@ export class Store {
       this.hooks.awaiting(pending.mutation, true);
       return;
     }
+    const unshared = [...(this.sources.get(id) ?? [])].find(([f]) => !this.base.shares.has(f))?.[1];
     this.outbox = this.outbox.filter((p) => p !== pending);
     this.turnedDown.add(id);
     void this.changed([], [id]);
     this.hooks.dropped(pending.mutation);
-    this.hooks.rejected(pending.mutation, error);
+    this.hooks.rejected(pending.mutation, error, unshared);
     this.flush();
   }
 
@@ -434,21 +443,105 @@ export class Store {
   private recompute() {
     const d = copy(this.base);
     const stuck = new Set<MutationId>();
+    const sources = new Map<MutationId, Map<FolderId, string>>();
+    // Of what changes made or moved here, where it came from, for those after that change it again: the server has
+    // nothing of it to tell by.
+    const from = new Map<string, Map<FolderId, string>>();
     this.local = new Map();
     this.localHidden = new Map();
     for (const p of this.outbox) {
+      const { id } = p.mutation;
       try {
         const effects = apply(d, p.mutation.ops, this.context(p));
-        this.local.set(p.mutation.id, effects);
-        if (p.mutation.plugin) this.localHidden.set(p.mutation.id, hiddenIn(d, effects));
+        this.local.set(id, effects);
+        const shared = sharedIn(this.base, d, effects, this.me);
+        const parts = effects.map(about);
+        for (const thing of parts.flatMap(([changed, refs]) => [...changed, ...refs])) for (const [f, name] of from.get(thing) ?? []) shared.set(f, name);
+        for (const thing of parts.flatMap(([changed]) => changed)) from.set(thing, shared);
+        sources.set(id, shared);
+        if (p.mutation.plugin) this.localHidden.set(id, hiddenIn(d, effects));
       } catch (e) {
         if (!(e instanceof Rejected)) throw e;
-        stuck.add(p.mutation.id);
+        stuck.add(id);
+        const was = this.sources.get(id);
+        if (was) sources.set(id, was);
       }
     }
+    this.sources = sources;
     this.data = d;
     const all = toSnapshot(d);
     this.view = { board: new Board(shown(all), nowOf(new Date()), this.me), all, stuck, pending: this.outbox.length, fresh: this.fresh };
+  }
+}
+
+/** The folders others share with `me` that `effects`, just applied to `d` on top of `base`, changed something in, with
+ * their names: where either has it, for a task moved here before is still where it was with the server. */
+function sharedIn(base: Data, d: Data, effects: Effect[], me: string): Map<FolderId, string> {
+  // What the effects deleted, which `d` no longer has.
+  const folders = new Map(effects.flatMap((e) => (e.kind === "folder" && e.before ? [[e.before.id, e.before]] : [])));
+  const tasks = new Map(effects.flatMap((e) => (e.kind === "task" && e.before ? [[e.before.id, e.before]] : [])));
+  const shared = new Map<FolderId, string>();
+  for (const data of [base, d]) {
+    const ofTask = (id: TaskId) => (data.tasks.get(id) ?? tasks.get(id))?.folder_id ?? null;
+    const ofJob = (id: AiJobId) => data.jobs.get(id)?.folder_id ?? null;
+    const places = effects.flatMap((e): (FolderId | null)[] => {
+      switch (e.kind) {
+        case "folder":
+          return [e.before?.id ?? null, e.after?.id ?? null];
+        case "task":
+          return [ofTask((e.after ?? e.before)!.id), e.before?.folder_id ?? null, e.after?.folder_id ?? null];
+        case "ai_job":
+          return [e.before?.folder_id ?? null, e.after?.folder_id ?? null];
+        case "dependency": {
+          const link = (e.before ?? e.after)!;
+          return [ofTask(link.before), ofTask(link.after)];
+        }
+        case "completion":
+          return [ofTask((e.before ?? e.after)!.task_id)];
+        case "attachment":
+          return [e.before, e.after].map((a) => (a?.task_id ? ofTask(a.task_id) : a?.job_id ? ofJob(a.job_id) : null));
+        case "plugin_badge":
+          return [ofTask((e.after ?? e.before)!.task)];
+        default:
+          return [];
+      }
+    });
+    // Not with the server yet, a folder made here is only in `d`.
+    const folder = (id: FolderId | null) => (id === null ? undefined : (data.folders.get(id) ?? folders.get(id)));
+    for (const place of places) {
+      for (let f = folder(place); f; f = folder(f.parent_id)) {
+        const share = data.shares.get(f.id);
+        if (!share) continue;
+        if (share.owner !== me) shared.set(f.id, f.name);
+        break;
+      }
+    }
+  }
+  return shared;
+}
+
+/** What effect `e` changed, by id: a task, folder, attachment or AI job; and what it refers to: the folder that is in,
+ * the task or job an attachment is on, the tasks of a dependency, a completion or a badge. */
+function about(e: Effect): [string[], string[]] {
+  const ids = (...of: (string | null | undefined)[]) => of.filter((id): id is string => !!id);
+  switch (e.kind) {
+    case "folder":
+      return [ids((e.after ?? e.before)!.id), ids(e.before?.parent_id, e.after?.parent_id)];
+    case "task":
+    case "ai_job":
+      return [ids((e.after ?? e.before)!.id), ids(e.before?.folder_id, e.after?.folder_id)];
+    case "attachment":
+      return [ids((e.after ?? e.before)!.id), ids(e.before?.task_id, e.before?.job_id, e.after?.task_id, e.after?.job_id)];
+    case "dependency": {
+      const link = (e.before ?? e.after)!;
+      return [[], [link.before, link.after]];
+    }
+    case "completion":
+      return [[], [(e.before ?? e.after)!.task_id]];
+    case "plugin_badge":
+      return [[], [(e.after ?? e.before)!.task]];
+    default:
+      return [[], []];
   }
 }
 

@@ -11,7 +11,6 @@ import type { DeviceId } from "./api/types/DeviceId";
 import type { Changes } from "./api/types/Changes";
 import type { DriveSync } from "./api/types/DriveSync";
 import type { Effect } from "./api/types/Effect";
-import type { ErrorBody } from "./api/types/ErrorBody";
 import type { LogEntry } from "./api/types/LogEntry";
 import type { Mutation } from "./api/types/Mutation";
 import type { MutationId } from "./api/types/MutationId";
@@ -42,7 +41,7 @@ import { exclusive } from "./sync/locks";
 import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } from "./sync/persist";
 import * as older from "./sync/older";
 import { type Connection, Socket } from "./sync/socket";
-import { type Saved, Store } from "./sync/store";
+import { type Hooks, type Saved, Store } from "./sync/store";
 import { forUser, useFeedback } from "./ui/feedback";
 import { useWidgetDue } from "./widget";
 import { madeByUser } from "./plugins/events";
@@ -134,7 +133,7 @@ const turn = <T,>(f: () => Promise<T>): Promise<T> => exclusive("nexttodo.login"
 
 /** What the UI wants to hear about; set once it is on screen. */
 export interface Listeners {
-  rejected(m: Mutation, e: ErrorBody): void;
+  rejected: Hooks["rejected"];
   arrived(entries: LogEntry[]): void;
   /** Saving on this device failed; changes still go to the server. */
   unsaved(): void;
@@ -186,9 +185,9 @@ export class Session {
       send: (m) => this.socket.send(m),
       uploaded: (m) => this.files.has(m),
       awaiting: (m, missing) => this.files.awaiting(m, missing),
-      rejected: (m, e) => {
+      rejected: (m, e, unshared) => {
         tabs.postMessage({ rejected: m.id } satisfies Message);
-        this.listeners.rejected(m, e);
+        this.listeners.rejected(m, e, unshared);
       },
       // What a computer saved back stays on it, not to be written over as it is opened again, also as the
       // interface is locked (views/save-back.tsx).

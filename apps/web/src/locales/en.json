@@ -35,6 +35,7 @@
   "、": ", ",
   "；": "; ",
   "· 失败": "· Failed",
+  "“{{folder}}”已不再共享给你，这些改动没保存": "“{{folder}}” is no longer shared with you; these changes weren't saved",
   "“{{name}}”": "{{name}}",
   "“{{name}}”{{failed}}失败：{{reason}}{{v1}}": "“{{name}}”: {{failed}} failed: {{reason}}{{v1}}",
   "“{{name}}”上传失败，请移除后再提交": "“{{name}}” failed to upload; remove it and submit again",
