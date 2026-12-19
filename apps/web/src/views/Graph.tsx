@@ -15,8 +15,10 @@ import {
   type NodeProps,
   Position,
   ReactFlow,
+  type ReactFlowInstance,
   ReactFlowProvider,
   useReactFlow,
+  type XYPosition,
 } from "@xyflow/react";
 import "./graph.css";
 import { Check as CheckIcon, Link } from "lucide-react";
@@ -29,6 +31,7 @@ import { type Edge, lineage, scene } from "../domain/graph";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
+import { ringed } from "../ui/focus";
 import { Hourglass, Clock, Folder as FolderIcon, Icon, Inbound } from "../ui/icons";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
@@ -131,10 +134,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
     };
   }, [shape, across, lines, flow]);
 
-  // A task just added with the bar, and one to show: once a layout has it, it flashes and, out of
-  // view, is brought into it, clear of what floats over the bottom of the graph on phones: the bar and
-  // 连线, and the snackbar saying it was added, which in a short view (the keyboard up) is over the
-  // middle. Gone from the graph before then, turned down say, it is let go.
+  // A task just added with the bar, and one to show: once a layout has it, it flashes and is brought
+  // into view. Gone from the graph before then, turned down say, it is let go.
   const added = useRef<TaskId | null>(null);
   const show = showing?.id;
   const bottom = useRef<HTMLDivElement>(null);
@@ -146,17 +147,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       const at = laid?.at.get(id);
       if (!at) return false;
       marking.flash([id]);
-      const { x, y, zoom } = flow.getViewport();
-      const el = wrap.current!;
-      const box = el.getBoundingClientRect();
-      const over = bottom.current && [bottom.current, document.querySelector(".snackbar")].flatMap((e) => (e ? [e.getBoundingClientRect().top] : []));
-      const covered = over ? Math.max(0, box.bottom - Math.min(...over)) * (el.clientHeight / box.height) : 0;
-      const [w, h] = [el.clientWidth, el.clientHeight - covered];
-      const { width, height } = laid!.node;
-      const [left, top] = [at.x * zoom + x, at.y * zoom + y];
-      // At the same zoom all the way, not out and back in as a long move would.
-      if (left < 0 || top < 0 || left + width * zoom > w || top + height * zoom > h)
-        void flow.setViewport({ x: w / 2 - (at.x + width / 2) * zoom, y: h / 2 - (at.y + height / 2) * zoom, zoom }, { duration: 300, interpolate: "linear" });
+      panTo(flow, wrap.current!, bottom.current, laid!.node, at);
       return true;
     };
     if (added.current && bring(added.current)) added.current = null;
@@ -290,7 +281,15 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
             </>
           )}
         </div>
-        <div className="graph-wrap" ref={wrap}>
+        <div
+          className="graph-wrap"
+          ref={wrap}
+          // React Flow pans to a node the keys focus only where the node itself takes the focus, not a button in it.
+          onFocus={(e) => {
+            const at = laid?.at.get(e.target.closest(".react-flow__node")?.getAttribute("data-id") ?? "");
+            if (at && ringed(e.target)) panTo(flow, wrap.current!, bottom.current, laid!.node, at);
+          }}
+        >
           {connect && (
             <div className="connect-banner" role="status">
               {from ? tr("请点选后续事项，该事项将排在“{{title}}”之后", { title: from.title }) : tr("请先点选前置事项")}
@@ -352,6 +351,20 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       )}
     </>
   );
+}
+
+/** Out of the view of `flow` in `view`, or under what floats over its bottom on phones (`floats`: the bar and 连线,
+ * and the snackbar, which in a short view, the keyboard up, is over the middle), the task of `node`'s size at `at` is
+ * brought to the middle; at the same zoom all the way, not out and back in as a long move would. */
+function panTo(flow: ReactFlowInstance, view: HTMLElement, floats: HTMLElement | null, node: Size, at: XYPosition) {
+  const { x, y, zoom } = flow.getViewport();
+  const box = view.getBoundingClientRect();
+  const over = floats && [floats, document.querySelector(".snackbar")].flatMap((e) => (e ? [e.getBoundingClientRect().top] : []));
+  const covered = over ? Math.max(0, box.bottom - Math.min(...over)) * (view.clientHeight / box.height) : 0;
+  const [w, h] = [view.clientWidth, view.clientHeight - covered];
+  const [left, top] = [at.x * zoom + x, at.y * zoom + y];
+  if (left < 0 || top < 0 || left + node.width * zoom > w || top + node.height * zoom > h)
+    void flow.setViewport({ x: w / 2 - (at.x + node.width / 2) * zoom, y: h / 2 - (at.y + node.height / 2) * zoom, zoom }, { duration: 300, interpolate: "linear" });
 }
 
 function TaskNodeView({ data, width, height }: NodeProps<TaskNode>) {
