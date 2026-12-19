@@ -4,6 +4,7 @@
 import { ArrowUp, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation, useSearchParams } from "wouter";
 import { takeShared } from "../mobile";
@@ -30,6 +31,7 @@ import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, o
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
+import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
 import { Clock, Folder as FolderIcon, Icon, Paperclip } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
@@ -443,6 +445,13 @@ export function QuickAdd({
     return () => resized.disconnect();
   }, [title]);
 
+  // Back to the text at once, as the page goes: in the same task, a phone's keyboard stays up.
+  const closeFull = () => {
+    flushSync(() => setFull(false));
+    // Gone with it when the Android quick add card, having added, says it is saving instead.
+    if (area.current) focusAtEnd(area.current);
+  };
+
   const switchMode = async () => {
     if (!ai && !(await aiReady(user.id))) {
       snack(tr("请先选择 AI 整理使用的模型"));
@@ -664,9 +673,10 @@ export function QuickAdd({
       </button>
     </Tip>
   );
+  // Not taking the focus from the text either: the new task page's title takes it on, the keyboard still up.
   const unfold = !ai && (
     <Tip label={tr("展开")}>
-      <button type="button" className="qa-btn icon" onClick={() => setFull(true)}>
+      <button type="button" className="qa-btn icon" onMouseDown={(e) => e.preventDefault()} onClick={() => setFull(true)}>
         <Icon of={ChevronUp} size={18} />
       </button>
     </Tip>
@@ -778,8 +788,8 @@ export function QuickAdd({
           onStage={(list) => void addFiles(list)}
           onUnstage={unstage}
           canAdd={!blank(title)}
-          onAdd={() => add() && setFull(false)}
-          onClose={() => setFull(false)}
+          onAdd={() => add() && closeFull()}
+          onClose={closeFull}
         />
       )}
       {dating && (
@@ -830,13 +840,9 @@ function Editor(props: {
           ref={page}
           className="editor enter"
           aria-describedby={undefined}
-          // Goes on writing where the text ends. Without scrolling: the page is still sliding in, and
-          // the app would scroll to where it is now.
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            const el = area.current!;
-            el.focus({ preventScroll: true });
-            el.setSelectionRange(el.value.length, el.value.length);
+            focusAtEnd(area.current!);
           }}
           asChild
         >

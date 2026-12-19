@@ -19,6 +19,7 @@ import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
 import { DescriptionBox } from "../ui/description-box";
 import { RootContext, Tip, useFeedback } from "../ui/feedback";
+import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
 import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
@@ -51,7 +52,8 @@ export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setti
     <div className="set-chips">
       {chips.map(([c, icon, text]) => (
         <span key={c} className="set-chip">
-          <button type="button" className="set-chip-main" onClick={() => onOpen(c)}>
+          {/* Not taking the focus from the bar's text, for the new task page that most open to take it on, the keyboard still up. */}
+          <button type="button" className="set-chip-main" onMouseDown={(e) => e.preventDefault()} onClick={() => onOpen(c)}>
             <Icon of={icon} size={14} />
             <span>{text}</span>
           </button>
@@ -122,6 +124,7 @@ export function NewTaskPage(p: {
   const scrim = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const description = useRef<HTMLTextAreaElement>(null);
+  const title = useRef<HTMLTextAreaElement>(null);
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
   const [panel, setPanel] = useState<Exclude<Setter, DatesTab> | "pred" | null>(null);
@@ -136,12 +139,23 @@ export function NewTaskPage(p: {
     <Dialog.Root open onOpenChange={(o) => !o && p.onClose()}>
       <Dialog.Portal container={root}>
         <Dialog.Overlay ref={scrim} className="modal-scrim enter" />
-        <Dialog.Content ref={page} className="editor new-task enter" aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()}>
+        {/* The focus goes on from the bar's text to the title, and back as the page closes, which the bar does as it closes
+            it: on a phone, the keyboard stays up all the while. */}
+        <Dialog.Content
+          ref={page}
+          className="editor new-task enter"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            focusAtEnd(title.current!);
+          }}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           <div className="detail">
             <div className="d-crumb">
               <FolderPath board={board} folder={p.into} onClick={p.onFolder} />
               <Tip label={tr("关闭")}>
-                <Dialog.Close className="icon-btn">
+                <Dialog.Close className="icon-btn" onMouseDown={(e) => e.preventDefault()}>
                   <Icon of={X} />
                 </Dialog.Close>
               </Tip>
@@ -152,6 +166,7 @@ export function NewTaskPage(p: {
               </span>
               <div className="d-title-wrap">
                 <textarea
+                  ref={title}
                   className="title-edit"
                   rows={1}
                   value={p.title}
@@ -206,7 +221,7 @@ export function NewTaskPage(p: {
             />
           </div>
           <div className="editor-foot">
-            <button type="button" className="filled-btn" disabled={!p.canAdd} onClick={p.onAdd}>
+            <button type="button" className="filled-btn" disabled={!p.canAdd} onMouseDown={(e) => e.preventDefault()} onClick={p.onAdd}>
               {tr("添加")}
             </button>
           </div>

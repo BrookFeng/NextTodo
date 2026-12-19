@@ -30,6 +30,12 @@ export function ringsByKeys() {
  * sliding in from below, the app would scroll to where the element is then, and back as it comes in. */
 export const focusAtOnce = (el: HTMLElement | null) => el?.focus({ preventScroll: true });
 
+/** Focuses the field `el` to go on writing where its text ends, without scrolling, as `focusAtOnce`. */
+export function focusAtEnd(el: HTMLTextAreaElement) {
+  el.focus({ preventScroll: true });
+  el.setSelectionRange(el.value.length, el.value.length);
+}
+
 /** Where each dialog open gives the focus back, by its content. */
 const backs = new WeakMap<Element, Element | null>();
 
