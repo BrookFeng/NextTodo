@@ -107,6 +107,34 @@ async fn a_bot_or_webhook_is_on_once_its_address_is_one() {
 }
 
 #[tokio::test]
+async fn a_way_leaves_out_the_folders_and_tags_its_filter_takes_out() {
+    let t = TestApp::with_mail();
+    t.state.public_only.store(false, Ordering::Relaxed);
+    let alice = t.admin().await;
+    assert_eq!(t.mutate(&alice, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    // The clock is at 2025-11-01 20:26:40 in Shanghai.
+    for (title, folder, tags) in [
+        ("交周报", "/工作", json!([])),
+        ("看天气", "/天气", json!([])),
+        ("雷雨预警", "/天气/预警", json!([])),
+        ("买菜", "/", json!(["广告"])),
+    ] {
+        t.ok(&alice, "add", json!({ "title": title, "folder": folder, "tags": tags, "due": "2025-11-01 20:30", "remind": 0 })).await;
+    }
+    let folders = t.snapshot(&alice).await["folders"].clone();
+    let id = |name: &str| folders.as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()["id"].clone();
+    let (url, bodies) = webhook(vec![200; 4]);
+    let filter = json!({ "folders": [null, id("预警")], "except_folders": [id("天气")], "except_tags": ["广告"] });
+    let on = json!({ "enabled": true, "target": { "url": url, "origin": "http://192.168.1.5:7878" }, "filter": filter });
+    assert_eq!(t.call("PUT", "/me/channels/webhook", Some(&alice), Some(on)).await.status, StatusCode::OK);
+    t.advance(4 * 60_000);
+    send_due(&t.state).await;
+    let mut titles: Vec<Value> = bodies.try_iter().map(|b| b["title"].clone()).collect();
+    titles.sort_by_key(|t| t.to_string());
+    assert_eq!(titles, [json!("交周报"), json!("雷雨预警")], "by the nearest folder ticked or taken out");
+}
+
+#[tokio::test]
 async fn a_webhook_is_sent_each_reminder_with_a_link_to_its_task() {
     let t = TestApp::with_mail();
     t.state.public_only.store(false, Ordering::Relaxed);

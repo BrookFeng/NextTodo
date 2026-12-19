@@ -35,11 +35,19 @@ pub struct ListArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NextArgs {
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；含 / 时即全部")]
+    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
     pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(
+        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
+    )]
+    pub except_folders: Vec<String>,
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
+    pub except_tags: Vec<Tag>,
     #[schemars(
         description = "仅列出要赶的截止（自己的，或更早的后续的截止；后续设了时段的按时段的开始）在今天起这么多天以内的，含已逾期，没有截止的不列：0 为已逾期和今天，7 同“接下来”的“7 天内”分组及以前",
         range(max = 366)
@@ -62,11 +70,19 @@ pub struct AgendaArgs {
     #[serde(default)]
     #[schemars(description = "每天另列当天截止、已完成或已放弃的事项，以及重复事项当次的完成记录；默认 false")]
     pub done: bool,
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；含 / 时即全部")]
+    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
     pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(
+        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
+    )]
+    pub except_folders: Vec<String>,
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
+    pub except_tags: Vec<Tag>,
     #[serde(default)]
     #[schemars(
         with = "Vec<String>",
@@ -82,11 +98,19 @@ pub struct RecapArgs {
     pub from: Option<Date>,
     #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
     pub to: Option<Date>,
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作；含 / 时即全部")]
+    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作；/ 即全部")]
     pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(
+        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
+    )]
+    pub except_folders: Vec<String>,
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"工作\"]")]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
+    pub except_tags: Vec<Tag>,
 }
 
 /// A task by number: `42` or `"#42"`, `"@alice#42"` in a folder someone else shares, which is
@@ -624,9 +648,20 @@ pub struct FilterArg {
     #[serde(default)]
     #[schemars(
         with = "BTreeMap<String, Vec<String>>",
-        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders、tags、badges 至少提供一项"
+        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders 以外的根目录 /、tags、badges 和 except_ 的几项至少提供一项"
     )]
     pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    #[serde(default)]
+    #[schemars(
+        description = "不看这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，如 folders [\"/\"]、except_folders [\"/天气\"] 是除了天气都看"
+    )]
+    pub except_folders: Vec<String>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "不看带其中任一标签的事项")]
+    pub except_tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(with = "BTreeMap<String, Vec<String>>", description = "不看带这些插件小标签的事项，写法同 badges")]
+    pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

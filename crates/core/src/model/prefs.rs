@@ -553,9 +553,10 @@ text_type!(
 #[ts(export)]
 pub struct Filter {
     pub name: FilterName,
+    /// Those ticked, each with the folders inside it, `None` the root; none is all of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<FolderId>>", optional)]
-    pub folders: Vec<FolderId>,
+    #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
+    pub folders: Vec<Option<FolderId>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Tag>>", optional)]
     pub tags: Vec<Tag>,
@@ -563,6 +564,29 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
     pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    /// The folders taken out, each with those inside it; a task goes by the nearest ticked or taken out
+    /// (docs/ui/next.md#接下来的筛选).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FolderId>>", optional)]
+    pub except_folders: Vec<FolderId>,
+    /// Those with any of these left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub except_tags: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
+    pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+}
+
+impl Filter {
+    /// Whether it leaves some tasks out: the root alone ticked is all of them.
+    fn narrows(&self) -> bool {
+        self.folders.iter().any(Option::is_some)
+            || !self.except_folders.is_empty()
+            || !self.tags.is_empty()
+            || !self.except_tags.is_empty()
+            || self.badges.values().chain(self.except_badges.values()).any(|texts| !texts.is_empty())
+    }
 }
 
 const MAX_FILTERS: usize = 20;
@@ -587,7 +611,7 @@ impl TryFrom<Vec<Filter>> for Filters {
             Err(tr!("最多保存 {{MAX_FILTERS}} 个筛选", MAX_FILTERS = MAX_FILTERS))
         } else if v.iter().enumerate().any(|(i, f)| v[..i].iter().any(|g| g.name == f.name)) {
             Err(tr!("已有同名的筛选"))
-        } else if v.iter().any(|f| f.folders.is_empty() && f.tags.is_empty() && f.badges.values().all(Vec::is_empty)) {
+        } else if v.iter().any(|f| !f.narrows()) {
             Err(tr!("筛选须选择文件夹、标签或小标签"))
         } else {
             Ok(Self(v))

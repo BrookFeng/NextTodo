@@ -575,18 +575,19 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// Whether task `t` is in “接下来” picked from folder `from`: inside it, with no folder hidden from
-    /// “接下来” on the way, `from` itself aside (docs/design.md#接下来).
-    pub fn in_next(&self, t: &Task, from: Option<FolderId>) -> bool {
-        let hidden = self.prefs.hidden_from_next.as_deref().unwrap_or_default();
-        let mut f = t.folder_id;
+    /// Whether folder `f` is among those picked by ticking `folders` (`None` the root, which is all of them)
+    /// and taking out `except`, each with the folders inside it: by the nearest of them on the way up from
+    /// it, none when there is none (docs/ui/next.md#接下来的筛选). For “接下来” (`next`), a folder hidden from it
+    /// on the way leaves it out, unless that folder is ticked itself (docs/design.md#接下来).
+    pub fn picks(&self, mut f: Option<FolderId>, folders: &[Option<FolderId>], except: &[FolderId], next: bool) -> bool {
+        let hidden = if next { self.prefs.hidden_from_next.as_deref().unwrap_or_default() } else { &[] };
         loop {
-            if f == from {
-                return true;
-            }
             match f {
-                Some(id) if !hidden.contains(&id) => f = self.folders[&id].parent_id,
-                _ => return false,
+                Some(id) if except.contains(&id) => return false,
+                _ if folders.contains(&f) => return true,
+                Some(id) if hidden.contains(&id) => return false,
+                Some(id) => f = self.folders[&id].parent_id,
+                None => return false,
             }
         }
     }

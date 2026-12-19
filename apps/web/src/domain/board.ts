@@ -613,12 +613,15 @@ export class Board {
     return n;
   }
 
-  /** Whether task `t` is in “接下来” picked from folder `from`: inside it, with no folder hidden from
-   * “接下来” on the way, `from` itself aside (docs/design.md#接下来). */
-  inNext(t: Task, from: FolderId | null): boolean {
-    const hidden = this.snapshot.prefs?.hidden_from_next ?? [];
-    for (let cur = t.folder_id; ; cur = this.folders.get(cur)!.parent_id) {
-      if (cur === from) return true;
+  /** Whether folder `f` is among those picked by ticking `folders` (`null` the root, which is all of them)
+   * and taking out `except`, each with the folders inside it: by the nearest of them on the way up from it,
+   * none when there is none (docs/ui/next.md#接下来的筛选). For “接下来” (`next`), a folder hidden from it on
+   * the way leaves it out, unless that folder is ticked itself (docs/design.md#接下来). */
+  picks(f: FolderId | null, folders: readonly (FolderId | null)[], except: readonly FolderId[], next: boolean): boolean {
+    const hidden = next ? (this.snapshot.prefs?.hidden_from_next ?? []) : [];
+    for (let cur = f; ; cur = this.folders.get(cur)!.parent_id) {
+      if (cur !== null && except.includes(cur)) return false;
+      if (folders.includes(cur)) return true;
       if (cur === null || hidden.includes(cur)) return false;
     }
   }

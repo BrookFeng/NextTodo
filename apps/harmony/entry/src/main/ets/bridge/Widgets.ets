@@ -47,14 +47,16 @@ export async function widgets(): Promise<PlacedWidgets> {
 }
 
 /** Has the card `id` list what `filter` lets through, as `chosenFilter` gives it, its fetches asking for
- * `folders`, `tags` and `within`: the next list the page hands over is of it. */
+ * `folders`, `except_folders`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
 export async function setWidgetFilter(args: Args): Promise<undefined> {
   const id = `${args['id']}`;
   updateApp((k) => {
     k.filters[id] = {
       chosen: args['filter'] as string | undefined,
       folders: args['folders'] as string[] | undefined,
+      except_folders: args['except_folders'] as string[] | undefined,
       tags: args['tags'] as string[] | undefined,
+      except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
     };
   });
@@ -68,7 +70,9 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
 interface PageList {
   filter?: string;
   folders?: string[];
+  except_folders?: string[];
   tags?: string[];
+  except_tags?: string[];
   within?: number;
   tasks?: PageTask[];
   agenda?: Agenda;
@@ -120,7 +124,14 @@ export async function updateWidgets(args: Args): Promise<undefined> {
       const agenda = next ? undefined : list?.agenda;
       if (now !== undefined && list !== undefined && (tasks !== undefined || agenda !== undefined)) {
         // The paths of its folders as they are now.
-        filters[id] = { chosen: list.filter, folders: list.folders, tags: list.tags, within: list.within };
+        filters[id] = {
+          chosen: list.filter,
+          folders: list.folders,
+          except_folders: list.except_folders,
+          tags: list.tags,
+          except_tags: list.except_tags,
+          within: list.within,
+        };
         keepList(id, {
           chosen: list.filter,
           data: dataOf(now),

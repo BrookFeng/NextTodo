@@ -31,7 +31,7 @@ export const countdown = (kept: AppKept, tags: string[] = []): boolean => kept.l
  * one folder it lists, with no tags; or else the name of its kind, `name`. */
 export function titleOf(id: string, c: Card, kept: AppKept, name: Resource, say: resourceManager.ResourceManager): string | undefined {
   const folders = kept.filters[id]?.folders;
-  return !kept.look.title || low(c) ? undefined : folders?.length === 1 && kept.filters[id]?.tags === undefined ?
+  return !kept.look.title || low(c) ? undefined : folders?.length === 1 && kept.filters[id]?.tags === undefined && kept.filters[id]?.except_tags === undefined ?
     folders[0].slice(folders[0].lastIndexOf('/') + 1) : say.getStringSync(name.id);
 }
 

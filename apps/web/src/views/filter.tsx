@@ -14,7 +14,33 @@ import { cmp } from "../domain/board";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
 import { widgetLabel } from "../desktop";
-import { type FilterPage, MAX_FILTERS, type NextFilter, type Shown, type Within, badgeFilters, filterName, filterParts, keptFilter, narrows, savedFilter, savedOne, setFilter, setShown, setWithin, useFilter, useShown, useWithin, withinName } from "../next-filter";
+import {
+  ALL,
+  type BadgePicks,
+  type FilterPage,
+  type FolderPicks,
+  MAX_FILTERS,
+  type NextFilter,
+  type Shown,
+  type Ticks,
+  type Within,
+  badgeFilters,
+  filterName,
+  filterParts,
+  keptFilter,
+  listTick,
+  narrows,
+  savedFilter,
+  savedOne,
+  setFilter,
+  setShown,
+  setWithin,
+  tickList,
+  useFilter,
+  useShown,
+  useWithin,
+  withinName,
+} from "../next-filter";
 import { usePaused } from "../plugins/safety";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Seg, Switch } from "../ui/controls";
@@ -107,27 +133,32 @@ export function FilterPanel({
   const paused = usePaused();
   const plugins = byBadges ? badgeFilters(board, paused) : [];
   const [query, setQuery] = useState("");
-  // No folder ticked is a step on the way to ticking some once the root is unticked; closed so, it is
-  // all of them again.
-  const [none, setNone] = useState(false);
+  // The lists with none ticked, as the panel's groups are named: a step on the way to ticking some once all
+  // of them are unticked, all of them meanwhile, as when the panel closes so.
+  const [none, setNone] = useState<ReadonlySet<FilterGroup>>(new Set());
   const [editing, setEditing] = useState(false);
-  const pickFolders = (to: (FolderId | null)[]) => {
-    setNone(!to.length);
-    if (to.length) set({ folders: to });
+  const nothing = (list: FilterGroup, is: boolean) => setNone((was) => new Set(is ? [...was, list] : [...was].filter((l) => l !== list)));
+  const pickFolders = (to: FolderPicks) => {
+    nothing("folders", !to.folders.length);
+    set(to.folders.length ? to : { folders: [null], except_folders: [] });
   };
-  const close = () => {
-    if (none) set({ folders: [null] });
-    onClose();
+  const pickTags = (to: Ticks<Tag>) => {
+    nothing("tags", !to);
+    set({ tags: to?.only ?? [], except_tags: to?.except ?? [] });
+  };
+  const pickBadges = (p: Plugin, to: Ticks<string>) => {
+    nothing(`badges:${p.id}`, !to);
+    set({ badges: withTexts(filter.badges, p, to?.only ?? []), except_badges: withTexts(filter.except_badges, p, to?.except ?? []) });
   };
   const go = (to: NextFilter) => {
-    setNone(false);
-    set({ badges: undefined, ...to });
+    setNone(new Set());
+    set({ badges: undefined, except_badges: undefined, ...to });
   };
   // A kept filter as the panel picks: by badges only where it picks them, those of plugins off here kept too,
   // to count again once they are on.
   const preset = (f: Filter): NextFilter => {
-    const { badges: _, ...picked } = savedFilter(board, f);
-    return byBadges && f.badges ? { ...picked, badges: f.badges } : picked;
+    const { badges, except_badges, ...picked } = savedFilter(board, f);
+    return byBadges ? { ...picked, ...(f.badges && { badges: f.badges }), ...(f.except_badges && { except_badges: f.except_badges }) } : picked;
   };
   const kept = savedOne(board, filter, saved, byBadges);
   const save = async () => {
@@ -144,37 +175,50 @@ export function FilterPanel({
     });
     if (name !== null) setPrefs({ filters: [...saved, { name, ...keptFilter(filter) }] });
   };
-  if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={close} />;
+  if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={onClose} />;
 
   // By group and in order; those ticked that no task has now are listed too, last; unticked, they go.
   const uses = new Map(tags.map((u) => [u.name, u.all]));
   const groups = grouped(tags, styles).map(([g, list]): [TagGroup | null, Tag[]] => [g, list.map((u) => u.name)]);
-  const gone = filter.tags.filter((g) => !uses.has(g));
+  const gone = [...filter.tags, ...filter.except_tags].filter((g) => !uses.has(g));
   if (gone.length) groups[groups.length - 1][1].push(...gone);
   const listed = groups.flatMap(([, names]) => names);
   const titled = groups.length > 1;
   const typed = query.trim().replace(/^#/, "").toLowerCase();
   const shown = listed.filter((g) => g.toLowerCase().includes(typed));
-  const tick = (g: Tag) => set({ tags: filter.tags.includes(g) ? filter.tags.filter((x) => x !== g) : [...filter.tags, g] });
+  const tagTicks: Ticks<Tag> = none.has("tags") ? null : { only: filter.tags, except: filter.except_tags };
+  const tagRow = (g: Tag) => {
+    const ticked = listTick(tagTicks, [g]);
+    return (
+      <button key={g} className="row" role="checkbox" aria-checked={ticked} onClick={() => pickTags(tickList(tagTicks, [g], !ticked))}>
+        <div className="row-inner">
+          <TagDot hex={color(g)} />
+          <span className="folder-main">
+            <span>#{g}</span>
+            {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
+          </span>
+          <Box checked={ticked} />
+        </div>
+      </button>
+    );
+  };
   // A group's name ticks all of it, or, all ticked, none.
-  const tickAll = (names: Tag[]) =>
-    set({ tags: names.every((g) => filter.tags.includes(g)) ? filter.tags.filter((g) => !names.includes(g)) : [...filter.tags, ...names.filter((g) => !filter.tags.includes(g))] });
-  const tagRow = (g: Tag) => (
-    <button key={g} className="row" role="checkbox" aria-checked={filter.tags.includes(g)} onClick={() => tick(g)}>
-      <div className="row-inner">
-        <TagDot hex={color(g)} />
-        <span className="folder-main">
-          <span>#{g}</span>
-          {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
-        </span>
-        <Box checked={filter.tags.includes(g)} />
-      </div>
-    </button>
-  );
-  const chosen = none ? [] : filter.folders;
+  const groupRow = (group: TagGroup | null, names: Tag[]) => {
+    const ticked = listTick(tagTicks, names);
+    return (
+      <button className="row tag-group-row" role="checkbox" aria-checked={ticked} onClick={() => pickTags(tickList(tagTicks, names, ticked !== true))}>
+        <div className="row-inner">
+          <span className="folder-main">{group ?? tr("未分组")}</span>
+          <Box checked={ticked} />
+        </div>
+      </button>
+    );
+  };
+  const chosen = none.has("folders") ? { folders: [], except_folders: [] } : filter;
   const { mine, theirs } = folderGroups(board);
+  const among = (list: readonly (FolderId | null)[]) => (f: FolderId | null) => f !== null && list.includes(f);
   return (
-    <Modal title={tr("筛选")} onClose={close}>
+    <Modal title={tr("筛选")} onClose={onClose}>
       {within && (
         <div className="field">
           <span>{tr("截止")}</span>
@@ -200,15 +244,15 @@ export function FilterPanel({
         </section>
       )}
       <div className="kept-filters">
-        <button className={`chip${narrows(filter) || none ? "" : " on"}`} onClick={() => go({ folders: [null], tags: [] })}>
+        <button className={`chip${narrows(filter) || none.size ? "" : " on"}`} onClick={() => go(ALL)}>
           {tr("全部")}
         </button>
         {saved.map((f) => (
-          <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(preset(f))}>
+          <button key={f.name} className={`chip${f === kept && !none.size ? " on" : ""}`} onClick={() => go(preset(f))}>
             <span>{f.name}</span>
           </button>
         ))}
-        {saving && narrows(filter) && !kept && !none && (
+        {saving && narrows(filter) && !kept && !none.size && (
           <button className="chip" onClick={() => void save()}>
             <Icon of={Plus} size={16} />
             {tr("保存")}
@@ -222,7 +266,7 @@ export function FilterPanel({
         )}
       </div>
       {listed.length > 0 && (
-        <FilterSection group="tags" label={tr("标签")} ticked={filter.tags.length}>
+        <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>
           {listed.length > SEARCHED && (
             <label className="search">
               <Icon of={Search} size={18} />
@@ -233,15 +277,12 @@ export function FilterPanel({
             <div className="group tag-rows">{shown.map(tagRow)}</div>
           ) : !typed ? (
             <div className="group tag-rows">
+              <AllRow label={tr("全部标签")} ticks={tagTicks} set={pickTags} />
               {groups.map(
                 ([group, names]) =>
                   names.length > 0 && (
                     <Fragment key={group ?? ""}>
-                      {titled && (
-                        <button className="row tag-group-row" onClick={() => tickAll(names)}>
-                          <div className="row-inner">{group ?? tr("未分组")}</div>
-                        </button>
-                      )}
+                      {titled && groupRow(group, names)}
                       {names.map(tagRow)}
                     </Fragment>
                   ),
@@ -253,31 +294,52 @@ export function FilterPanel({
         </FilterSection>
       )}
       {plugins.map((p) => (
-        <BadgeSection key={p.id} plugin={p} picked={filter.badges?.[p.id] ?? []} set={(texts) => set({ badges: picks(filter, p, texts) })} />
+        <BadgeSection
+          key={p.id}
+          plugin={p}
+          ticks={none.has(`badges:${p.id}`) ? null : { only: filter.badges?.[p.id] ?? [], except: filter.except_badges?.[p.id] ?? [] }}
+          set={(to) => pickBadges(p, to)}
+        />
       ))}
       {/* The root ticked is no folder picked: all of them. */}
-      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.filter((f) => f !== null && mine.includes(f)).length}>
-        <FolderCheckRows folders={mine} chosen={chosen} onChange={pickFolders} />
+      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length}>
+        <FolderCheckRows folders={mine} picks={chosen} onChange={pickFolders} />
       </FilterSection>
       {theirs.length > 0 && (
-        <FilterSection group="shared" label={tr("共享给我")} ticked={chosen.filter((f) => f !== null && theirs.includes(f)).length}>
-          <FolderCheckRows folders={theirs} chosen={chosen} onChange={pickFolders} />
+        <FilterSection group="shared" label={tr("共享给我")} ticked={chosen.folders.filter(among(theirs)).length} out={chosen.except_folders.filter(among(theirs)).length}>
+          <FolderCheckRows folders={theirs} picks={chosen} onChange={pickFolders} />
         </FilterSection>
       )}
     </Modal>
   );
 }
 
-/** `filter`'s badges picked, with plugin `p`'s `texts` instead; none when none is picked. */
-function picks({ badges = {} }: NextFilter, p: Plugin, texts: string[]) {
+/** `badges` with plugin `p`'s `texts` instead; none when none is left. */
+function withTexts(badges: BadgePicks = {}, p: Plugin, texts: string[]) {
   const { [p.id]: _, ...rest } = badges;
   const to = texts.length ? { ...rest, [p.id]: texts } : rest;
   return Object.keys(to).length ? to : undefined;
 }
 
+/** The first row of a list of tags or badges, `label`, all of them: ticked, it is all, unticked none, and
+ * half ticked while some are left out or only some picked. */
+function AllRow<T>({ label, ticks, set }: { label: string; ticks: Ticks<T>; set(to: Ticks<T>): void }) {
+  const ticked = ticks !== null && ((!ticks.only.length && !ticks.except.length) || "mixed");
+  return (
+    <button className="row" role="checkbox" aria-checked={ticked} onClick={() => set(ticked === true ? null : { only: [], except: [] })}>
+      <div className="row-inner">
+        <span className="folder-main">
+          <span>{label}</span>
+        </span>
+        <Box checked={ticked} />
+      </div>
+    </button>
+  );
+}
+
 /** Plugin `plugin`'s group, its badges on the tasks the user sees, a text once, by the smallest rank among
- * them, then by text; those `picked` that no task has now listed too, last. */
-function BadgeSection({ plugin, picked, set }: { plugin: Plugin; picked: string[]; set(texts: string[]): void }) {
+ * them, then by text; those picked or taken out that no task has now listed too, last. */
+function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<string>; set(to: Ticks<string>): void }) {
   const { board } = useView();
   const first = new Map<string, PluginBadge>();
   for (const b of board.snapshot.plugin_badges)
@@ -286,23 +348,26 @@ function BadgeSection({ plugin, picked, set }: { plugin: Plugin; picked: string[
       if (!was || (b.rank ?? Infinity) < (was.rank ?? Infinity)) first.set(b.text, b);
     }
   const listed = [...first.values()].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || cmp(a.text, b.text));
-  const gone = picked.filter((text) => !first.has(text));
-  const tick = (text: string) => set(picked.includes(text) ? picked.filter((x) => x !== text) : [...picked, text]);
-  const row = (text: string, badge?: PluginBadge) => (
-    <button key={text} className="row" role="checkbox" aria-checked={picked.includes(text)} onClick={() => tick(text)}>
-      <div className="row-inner">
-        <span className="folder-main">
-          {badge ? <BadgeTag badge={badge} /> : <span>{text}</span>}
-          {!badge && <span className="folder-sub">{tr("暂无事项")}</span>}
-        </span>
-        <Box checked={picked.includes(text)} />
-      </div>
-    </button>
-  );
+  const gone = [...(ticks?.only ?? []), ...(ticks?.except ?? [])].filter((text) => !first.has(text));
+  const row = (text: string, badge?: PluginBadge) => {
+    const ticked = listTick(ticks, [text]);
+    return (
+      <button key={text} className="row" role="checkbox" aria-checked={ticked} onClick={() => set(tickList(ticks, [text], !ticked))}>
+        <div className="row-inner">
+          <span className="folder-main">
+            {badge ? <BadgeTag badge={badge} /> : <span>{text}</span>}
+            {!badge && <span className="folder-sub">{tr("暂无事项")}</span>}
+          </span>
+          <Box checked={ticked} />
+        </div>
+      </button>
+    );
+  };
   if (!listed.length && !gone.length) return null;
   return (
-    <FilterSection group={`badges:${plugin.id}`} label={said(plugin.package!.manifest.name)} ticked={picked.length}>
+    <FilterSection group={`badges:${plugin.id}`} label={said(plugin.package!.manifest.name)} ticked={ticks?.only.length ?? 0} out={ticks?.except.length ?? 0}>
       <div className="group tag-rows">
+        <AllRow label={tr("全部")} ticks={ticks} set={set} />
         {listed.map((b) => row(b.text, b))}
         {gone.map((text) => row(text))}
       </div>
@@ -311,17 +376,18 @@ function BadgeSection({ plugin, picked, set }: { plugin: Plugin; picked: string[
 }
 
 /** A group of the panel, under a title that folds it away and back, as “接下来”'s groups; folded, the
- * title says how many in it are ticked. */
-function FilterSection({ group, label, ticked, children }: { group: FilterGroup; label: string; ticked: number; children: ReactNode }) {
+ * title says how many in it are ticked, and how many taken out. */
+function FilterSection({ group, label, ticked, out, children }: { group: FilterGroup; label: string; ticked: number; out: number; children: ReactNode }) {
   const { board } = useView();
   const open = !useClosedGroups(board.me).has(group);
   const [section, reveal] = useReveal<HTMLElement>();
+  const counts = [ticked > 0 && tr("已选 {{count}} 项", { count: ticked }), out > 0 && tr("排除 {{count}} 项", { count: out })].filter(Boolean);
   return (
     <section ref={section}>
       <FoldTitle
         label={label}
         open={open}
-        folded={ticked ? tr("已选 {{count}} 项", { count: ticked }) : undefined}
+        folded={counts.length ? counts.join(tr("、")) : undefined}
         onToggle={() => {
           setGroupClosed(board.me, group, open);
           if (!open) reveal();

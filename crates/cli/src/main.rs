@@ -42,6 +42,17 @@ fn here(args: &mut Value) {
 }
 
 /// Calls read tool `name` and prints what it gives.
+/// What `args` is to leave out of the folders and tags it picks, only when given: servers before it turn
+/// down arguments they don't know.
+fn except<S: Into<Value>>(args: &mut Value, folders: Vec<S>, tags: Vec<S>) {
+    if !folders.is_empty() {
+        args["except_folders"] = folders.into();
+    }
+    if !tags.is_empty() {
+        args["except_tags"] = tags.into();
+    }
+}
+
 fn read(name: &str, args: Value, out: &Out) -> anyhow::Result<()> {
     call(name, Call::Read, args, out)
 }
@@ -196,7 +207,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, tags, within, limit, plugins }) => {
+        Command::Next(NextArgs { folders, tags, except_folders, except_tags, within, limit, plugins }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
@@ -205,6 +216,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if !tags.is_empty() {
                 args["tags"] = tags.into();
             }
+            except(&mut args, except_folders, except_tags);
             if let Some(days) = within {
                 args["within"] = days.into();
             }
@@ -213,11 +225,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("next", args, j)
         }
-        Command::Agenda(AgendaArgs { from, days, done, folders, tags, plugins }) => {
+        Command::Agenda(AgendaArgs { from, days, done, folders, tags, except_folders, except_tags, plugins }) => {
             let mut args = json!({ "days": days, "folders": folders });
             if !tags.is_empty() {
                 args["tags"] = tags.into();
             }
+            except(&mut args, except_folders, except_tags);
             // Only when given: servers before them turn down arguments they don't know.
             if let Some(from) = from {
                 args["from"] = from.into();
@@ -230,11 +243,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("agenda", args, j)
         }
-        Command::Recap(RecapArgs { from, to, folders, tags }) => {
+        Command::Recap(RecapArgs { from, to, folders, tags, except_folders, except_tags }) => {
             let mut args = json!({ "folders": folders });
             if !tags.is_empty() {
                 args["tags"] = tags.into();
             }
+            except(&mut args, except_folders, except_tags);
             if let Some(from) = from {
                 args["from"] = from.into();
             }
@@ -326,10 +340,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     fs.iter()
                         .map(|f| {
                             let (name, picks) = f.split_once('=')?;
+                            let (out, picks): (Vec<&str>, Vec<&str>) =
+                                picks.split(',').map(str::trim).filter(|p| !p.is_empty()).partition(|p| p.starts_with('-'));
                             // Folders by path, also those shared with the user (`@alice/装修`).
-                            let (folders, tags): (Vec<&str>, Vec<&str>) =
-                                picks.split(',').map(str::trim).filter(|p| !p.is_empty()).partition(|p| p.starts_with(['/', '@']));
-                            Some(json!({ "name": name, "folders": folders, "tags": tags }))
+                            let folder = |p: &&str| p.starts_with(['/', '@']);
+                            let (folders, tags): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(folder);
+                            let mut filter = json!({ "name": name, "folders": folders, "tags": tags });
+                            let (except_folders, except_tags) = out.iter().map(|p| &p[1..]).partition(folder);
+                            except(&mut filter, except_folders, except_tags);
+                            Some(filter)
                         })
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))

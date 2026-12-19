@@ -30,6 +30,50 @@ async fn next_lists_only_the_folders_asked_for() {
 }
 
 #[tokio::test]
+async fn next_agenda_and_recap_leave_out_folders_and_tags_taken_out_by_the_nearest() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "写周报", "folder": "/工作", "due": "2026-11-12" })).await;
+    t.ok(&s, "add", json!({ "title": "改首页", "folder": "/工作/网站", "due": "2026-11-12" })).await;
+    t.ok(&s, "add", json!({ "title": "修图", "folder": "/工作/网站/图片", "due": "2026-11-12", "tags": ["广告"] })).await;
+    t.ok(&s, "add", json!({ "title": "买菜", "due": "2026-11-12" })).await;
+    let titles = async |tool: &str, args: Value| {
+        let got = t.ok(&s, tool, args).await;
+        let tasks = if tool == "next" { got["data"]["tasks"].clone() } else { got["data"]["days"][0]["tasks"].clone() };
+        // Which, not in what order.
+        let mut titles: Vec<String> = tasks.as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect();
+        titles.sort();
+        titles
+    };
+    for tool in ["next", "agenda"] {
+        let pick = |more: Value| {
+            let mut args = json!({ "today": "2026-11-12" });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            args
+        };
+        assert_eq!(
+            titles(tool, pick(json!({ "except_folders": ["/工作/网站"] }))).await,
+            ["买菜", "写周报"],
+            "{tool}: all but it and inside it"
+        );
+        assert_eq!(
+            titles(tool, pick(json!({ "folders": ["/", "/工作/网站/图片"], "except_folders": ["/工作/网站"] }))).await,
+            ["买菜", "修图", "写周报"],
+            "{tool}: one inside back again, by the nearest"
+        );
+        assert_eq!(
+            titles(tool, pick(json!({ "folders": ["/工作"], "except_tags": ["广告"] }))).await,
+            ["写周报", "改首页"],
+            "{tool}: but those tagged"
+        );
+    }
+    let recap = t.ok(&s, "recap", json!({ "except_folders": ["/工作"], "today": "2026-11-13", "from": "2026-11-12" })).await;
+    assert!(text(&recap).contains("买菜") && !text(&recap).contains("写周报"), "{}", text(&recap));
+    let root = t.tool(&s, "next", json!({ "except_folders": ["/"] })).await;
+    assert_eq!((root.status, root.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("except_folders")));
+}
+
+#[tokio::test]
 async fn next_within_some_days_lists_what_is_to_be_made_by_then_overdue_too() {
     let t = TestApp::new();
     let s = t.admin().await;

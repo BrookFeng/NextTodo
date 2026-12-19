@@ -105,6 +105,21 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     let none = t.tool(&bob, "set_prefs", json!({ "filters": [{ "name": "空", "badges": { "file/quadrants": [] } }] })).await;
     assert_eq!((none.status, none.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("筛选须选择文件夹、标签或小标签")));
 
+    // Taken out too, the root then kept with them; a tag taken out follows it renamed.
+    t.ok(&bob, "add", json!({ "title": "看天", "folder": "/天气" })).await;
+    let but = json!([{ "name": "别的", "folders": ["/"], "except_folders": ["/天气"], "except_tags": ["运动"] }]);
+    t.ok(&bob, "set_prefs", json!({ "filters": but })).await;
+    let prefs = t.ok(&bob, "prefs", json!({})).await;
+    assert_eq!(
+        prefs["data"]["filters"],
+        json!([{ "name": "别的", "folders": ["/"], "tags": [], "except_folders": ["/天气"], "except_tags": ["运动"] }])
+    );
+    assert!(text(&prefs).contains("别的（不含 /天气、不含 #运动）"), "{}", text(&prefs));
+    t.ok(&bob, "tag", json!({ "name": "运动", "rename": "锻炼" })).await;
+    assert_eq!(settings().await.0[0]["except_tags"], json!(["锻炼"]));
+    let root = t.tool(&bob, "set_prefs", json!({ "filters": [{ "name": "空", "except_folders": ["/"] }] })).await;
+    assert_eq!(root.status, StatusCode::BAD_REQUEST);
+
     // Settings changed as such are not undone.
     let set = t.ok(&bob, "set_prefs", json!({ "filters": [] })).await;
     t.ok(&bob, "undo", json!({ "batch": set["data"]["batch"] })).await;

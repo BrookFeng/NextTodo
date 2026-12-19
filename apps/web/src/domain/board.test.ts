@@ -209,7 +209,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);
   });
   test("in next", () => {
-    for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.inNext(t, folder(f)))), f).toEqual(want);
+    for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.picks(t.folder_id, [folder(f)], [], true))), f).toEqual(want);
   });
   test.runIf(c.expect.agenda)("agenda", () => {
     const want = c.expect.agenda!;
@@ -419,7 +419,9 @@ function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => st
     completions: perTask((t) => board.completionsOf(t) ?? null),
     order: perFolder((f) => titles(board.tasksIn(f))),
     within: perFolder((f) => titles(board.within(f)).sort()),
-    in_next: perFolder((f) => titles(board.next().filter((t) => board.inNext(t, f)))),
+    in_next: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, [f], [], true)))),
+    // All but it, those it holds back from “接下来” there too.
+    but: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, [null], f === null ? [] : [f], true)))),
     paths: perFolder((f) => board.folderPath(f)),
     next: titles(board.next()),
     next_start: start ? [start.date, start.time].filter(Boolean).join(" ") : null,

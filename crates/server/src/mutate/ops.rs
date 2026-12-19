@@ -1080,7 +1080,9 @@ impl Cx<'_> {
         let mut p = before.clone();
         p.tag_styles = p.tag_styles.map(|s| s.renamed(tag, to));
         if let (Some(filters), Some(_)) = (&p.filters, to) {
-            let kept: Vec<Filter> = filters.get().iter().map(|f| Filter { tags: renamed(&f.tags, tag, to), ..f.clone() }).collect();
+            let kept: Vec<Filter> = (filters.get().iter())
+                .map(|f| Filter { tags: renamed(&f.tags, tag, to), except_tags: renamed(&f.except_tags, tag, to), ..f.clone() })
+                .collect();
             p.filters = Some(kept.try_into().expect("as many, each named once still"));
         }
         #[cfg(feature = "mail")]

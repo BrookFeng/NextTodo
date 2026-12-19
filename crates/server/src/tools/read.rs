@@ -188,15 +188,12 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let by = b.due_by();
     let badges = title_badges(&snap, &a.plugins);
     let mut tasks = b.next();
-    // The root has the others in it, even those gone.
-    let from = match a.folders.as_deref() {
-        Some(paths) if !paths.iter().any(|p| b.find_folder(p) == Some(None)) => {
-            paths.iter().map(|p| find_folder(&b, p)).collect::<Result<Vec<_>, _>>()?
-        }
-        _ => vec![None],
-    };
-    tasks.retain(|t| from.iter().any(|&f| b.in_next(t, f)));
-    tasks.retain(|t| tagged(t, &a.tags));
+    let picked = picker(
+        &b,
+        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        true,
+    )?;
+    tasks.retain(|t| picked(t));
     if let Some(days) = a.within {
         let last = b.now().today.plus(days);
         tasks.retain(|t| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()));
@@ -259,12 +256,27 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
     by
 }
 
-/// The tasks in `folders` and the folders inside them; none, which is all of them, when the folders are
-/// not given or the root is one, which has those others share too.
-fn picked(b: &Board, folders: Option<&[String]>) -> Result<Option<HashSet<TaskId>>, ApiError> {
-    let Some(paths) = folders.filter(|paths| !paths.iter().any(|p| b.find_folder(p) == Some(None))) else { return Ok(None) };
-    let folders = paths.iter().map(|p| find_folder(b, p)).collect::<Result<Vec<_>, _>>()?;
-    Ok(Some(folders.into_iter().flat_map(|f| b.within(f)).map(|t| t.id).collect()))
+/// What `next`, `agenda` and `recap` are to list, as the filters on devices pick (docs/ui/next.md#接下来的筛选):
+/// folders by path, with the folders inside them, `/` the root, which has those others share too.
+struct Picks<'a> {
+    folders: Option<&'a [String]>,
+    except_folders: &'a [String],
+    tags: &'a [Tag],
+    except_tags: &'a [Tag],
+}
+
+/// Whether a task is among `p`'s; for “接下来” (`next`), folders hidden from it are left out unless ticked.
+fn picker<'a>(b: &'a Board, p: Picks<'a>, next: bool) -> Result<impl Fn(&Task) -> bool + 'a, ApiError> {
+    let paths = p.folders.unwrap_or_default();
+    // The root has the others in it, even those gone, unless some are taken out of it.
+    let all = paths.is_empty() || p.except_folders.is_empty() && paths.iter().any(|f| b.find_folder(f) == Some(None));
+    let folders = if all { vec![None] } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<Vec<_>, _>>()? };
+    let except = (p.except_folders.iter())
+        .map(|f| find_folder(b, f)?.ok_or_else(|| ApiError::invalid(tr!("不能排除根目录"), Some("except_folders".into()))))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(move |t: &Task| {
+        b.picks(t.folder_id, &folders, &except, next) && tagged(t, p.tags) && !t.tags.iter().any(|g| p.except_tags.contains(g))
+    })
 }
 
 /// Whether task `t` has any of `tags`, or they are none (docs/design/tags.md#筛选).
@@ -300,8 +312,11 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let badges = title_badges(&snap, &a.plugins);
-    let picked = picked(&b, a.folders.as_deref())?;
-    let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags);
+    let listed = picker(
+        &b,
+        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        false,
+    )?;
     let today = &b.now().today;
     let from = a.from.unwrap_or_else(|| today.clone());
     let mut agenda = calendar::agenda(&b, &from, days);
@@ -473,7 +488,11 @@ const RECAP_DAYS: i64 = 366;
 pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> {
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let picked = picked(&b, a.folders.as_deref())?;
+    let picked = picker(
+        &b,
+        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        false,
+    )?;
     let today = b.now().today.clone();
     let from = a.from.unwrap_or_else(|| {
         // 1970-01-01 was a Thursday.
@@ -487,13 +506,7 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
         _ => {}
     }
     let offset = utc_offset(&cx.local, cx.now);
-    let got = recap::recap(
-        &b,
-        &from,
-        &to,
-        |ms| Date::utc(ms + offset),
-        |t| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags),
-    );
+    let got = recap::recap(&b, &from, &to, |ms| Date::utc(ms + offset), picked);
     let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
     if got.done.is_empty() && got.overdue.is_empty() {
         lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));

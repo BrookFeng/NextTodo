@@ -227,7 +227,7 @@
 | remind | INTEGER | 到点提醒，默认 1 |
 | digest | TEXT，可空 | 每日汇总的发送时间 `HH:MM`；空为不发 |
 | digested | TEXT，可空 | 上次发每日汇总的日期，一天只发一次 |
-| filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?}`；空为全部 |
+| filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?, except_folders?, except_tags?}`，同[保存的筛选](api.md#跟着账号的设置)；空为全部 |
 | hide | INTEGER | 隐藏内容，默认 0 |
 | quiet | TEXT（JSON），可空 | 免打扰时段 `{from, to}`；空为关 |
 | target | TEXT（JSON），可空 | 群机器人和 Webhook 发到哪里：`{url, secret?, body?, origin}`，机器人或 Webhook 的地址、签名密钥、Webhook 自定义的请求体，和链接用的网页版地址（[群机器人和 Webhook](design/push.md#群机器人和-webhook)）；没填过和邮件、QQ 的为空 |

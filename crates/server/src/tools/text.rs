@@ -3,9 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, Language, Manifest, NewTasks, Period,
-    Permission, Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart,
-    Weekdays,
+    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FolderId, Language, Manifest,
+    NewTasks, Period, Permission, Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag, TagStyle, Task,
+    Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -194,7 +194,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         .filters
         .iter()
         .flat_map(|f| f.get())
-        .map(|f| (f, f.folders.iter().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect()))
+        .map(|f| (f, f.folders.iter().filter(|f| f.is_none_or(|id| b.in_tree(id))).map(|&f| b.path(f)).collect()))
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
@@ -209,10 +209,19 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .collect();
         tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
-    let filter_text = |(f, folders): &(&Filter, Vec<String>)| {
-        let tags = f.tags.iter().map(|t| format!("#{}", t.as_str()));
-        let badges = f.badges.values().flatten().map(|t| t.as_str().to_owned());
-        let parts: Vec<String> = folders.iter().cloned().chain(tags).chain(badges).collect();
+    let filter_text = |(f, _): &(&Filter, Vec<String>)| {
+        let path = |&id: &FolderId| b.in_tree(id).then(|| b.path(Some(id)));
+        let tag = |t: &Tag| format!("#{}", t.as_str());
+        let text = |t: &BadgeText| t.as_str().to_owned();
+        let out = |what: String| tr!("不含 {{what}}", what = what);
+        // The root ticked says no more than that all are there but those taken out.
+        let parts: Vec<String> = (f.folders.iter().flatten().filter_map(path))
+            .chain(f.except_folders.iter().filter_map(path).map(out))
+            .chain(f.tags.iter().map(tag))
+            .chain(f.except_tags.iter().map(tag).map(out))
+            .chain(f.badges.values().flatten().map(text))
+            .chain(f.except_badges.values().flatten().map(text).map(out))
+            .collect();
         tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = parts.join(&tr!("、")))
     };
     let language = match p.language {
@@ -283,6 +292,16 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 let mut v = json!({ "name": f.name, "folders": folders, "tags": f.tags });
                 if !f.badges.is_empty() {
                     v["badges"] = json!(f.badges);
+                }
+                let except: Vec<String> = f.except_folders.iter().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+                if !except.is_empty() {
+                    v["except_folders"] = json!(except);
+                }
+                if !f.except_tags.is_empty() {
+                    v["except_tags"] = json!(f.except_tags);
+                }
+                if !f.except_badges.is_empty() {
+                    v["except_badges"] = json!(f.except_badges);
                 }
                 v
             })

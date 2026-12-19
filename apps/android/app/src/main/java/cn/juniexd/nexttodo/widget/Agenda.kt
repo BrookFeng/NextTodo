@@ -297,7 +297,7 @@ object Agenda {
                 Server.agenda(context, token, from, days, picked, plugins)
             } catch (e: HttpError) {
                 if (e.status == 401) return Widget.ended(context, token)
-                if (e.status == 404 && picked.folders != null) continue
+                if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null)) continue
                 throw e
             }
             update(context) { Server.token(context) == token && Filter.read(it) == picked && Widget.plugins(context) == plugins && keep(it, data.toString(), seq).second }

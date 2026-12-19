@@ -65,32 +65,49 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
- * the folders and the tags, as the `next` tool takes them, each a JSON array, none for all; and for a
- * “接下来” widget, what is to be made `within` so many days, as the tool's `within`, none for any time. */
-data class Filter(val folders: String?, val tags: String?, val within: Int? = null) {
+ * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
+ * for all or for none taken out; and for a “接下来” widget, what is to be made `within` so many days, as the
+ * tool's `within`, none for any time. */
+data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
         folders?.let { put("folders", JSONArray(it)) }
+        exceptFolders?.let { put("except_folders", JSONArray(it)) }
         tags?.let { put("tags", JSONArray(it)) }
+        exceptTags?.let { put("except_tags", JSONArray(it)) }
         within?.let { put("within", it) }
     }
 
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
-        edit.putString(FOLDERS, folders).putString(TAGS, tags).apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
+        edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
+            .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
 
-    /** The name of its one folder, with no tags: the widget's title then. */
-    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
+    /** The name of its one folder, by no tags: the widget's title then. */
+    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
 
     companion object {
         const val FOLDERS = "folders"
+        const val EXCEPT_FOLDERS = "exceptFolders"
         const val TAGS = "tags"
+        const val EXCEPT_TAGS = "exceptTags"
         const val WITHIN = "within"
-        val ALL = Filter(null, null)
-        fun read(prefs: SharedPreferences) =
-            Filter(prefs.getString(FOLDERS, null), prefs.getString(TAGS, null), prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0))
+        val ALL = Filter(null, null, null, null)
+        fun read(prefs: SharedPreferences) = Filter(
+            prefs.getString(FOLDERS, null),
+            prefs.getString(EXCEPT_FOLDERS, null),
+            prefs.getString(TAGS, null),
+            prefs.getString(EXCEPT_TAGS, null),
+            prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0),
+        )
 
-        /** As the app hands it over, `within` beside the paths and tags (`folders`, `tags`). */
-        fun of(o: JSONObject) = Filter(o.optJSONArray("folders")?.toString(), o.optJSONArray("tags")?.toString(), o.takeIf { it.has("within") }?.getInt("within"))
+        /** As the app hands it over, `within` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
+        fun of(o: JSONObject) = Filter(
+            o.optJSONArray("folders")?.toString(),
+            o.optJSONArray("except_folders")?.toString(),
+            o.optJSONArray("tags")?.toString(),
+            o.optJSONArray("except_tags")?.toString(),
+            o.takeIf { it.has("within") }?.getInt("within"),
+        )
     }
 }
 
@@ -458,7 +475,7 @@ object Widget {
                 val (data, seq) = try {
                     Server.next(context, token, MOST, picked, plugins)
                 } catch (e: HttpError) {
-                    if (e.status == 404 && picked.folders != null) continue
+                    if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null)) continue
                     throw e
                 }
                 fetched = true

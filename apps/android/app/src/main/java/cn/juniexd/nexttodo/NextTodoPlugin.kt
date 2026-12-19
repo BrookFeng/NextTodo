@@ -360,7 +360,7 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, tags?, within?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; as of the change
      * `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists

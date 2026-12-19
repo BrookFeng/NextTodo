@@ -7,6 +7,7 @@ import type { Task } from "../api/types/Task";
 import { type Board, matches } from "../domain/board";
 import { isoDate } from "../domain/dates";
 import { checkTitle } from "../domain/text";
+import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
@@ -85,51 +86,30 @@ export function folderGroups(board: Board): { mine: (FolderId | null)[]; theirs:
 
 /** Ticks folders in a panel of its own, as `FolderCheckRows`; those others share with the user follow,
  * apart. */
-export function FolderChecks({
-  title,
-  chosen,
-  onChange,
-  onClose,
-}: {
-  title: string;
-  chosen: (FolderId | null)[];
-  onChange(to: (FolderId | null)[]): void;
-  onClose(): void;
-}) {
+export function FolderChecks({ title, picks, onChange, onClose }: { title: string; picks: FolderPicks; onChange(to: FolderPicks): void; onClose(): void }) {
   const { board } = useView();
   const { mine, theirs } = folderGroups(board);
   return (
     <Modal title={title} onClose={onClose}>
-      <FolderCheckRows folders={mine} chosen={chosen} onChange={onChange} />
+      <FolderCheckRows folders={mine} picks={picks} onChange={onChange} />
       {theirs.length > 0 && (
         <>
           <h2 className="group-title">{tr("共享给我")}</h2>
-          <FolderCheckRows folders={theirs} chosen={chosen} onChange={onChange} />
+          <FolderCheckRows folders={theirs} picks={picks} onChange={onChange} />
         </>
       )}
     </Modal>
   );
 }
 
-/** Ticks `folders`, each with the folders inside it; the root is all of them. A folder inside one ticked
- * is ticked with it, and can't be on its own. */
-export function FolderCheckRows({
-  folders,
-  chosen,
-  onChange,
-}: {
-  folders: (FolderId | null)[];
-  chosen: (FolderId | null)[];
-  onChange(to: (FolderId | null)[]): void;
-}) {
+/** Ticks `folders`, each with the folders inside it, all, some or none, the root being all of them: one
+ * with all or some ticks all, one with all ticks none (docs/ui/next.md#接下来的筛选). */
+export function FolderCheckRows({ folders, picks, onChange }: { folders: (FolderId | null)[]; picks: FolderPicks; onChange(to: FolderPicks): void }) {
   const { board } = useView();
   const row = (f: FolderId | null) => {
-    const on = chosen.includes(f);
-    const within = chosen.some((c) => c !== f && board.inSubtree(f, c));
-    // Ticked, a folder takes the place of those inside it.
-    const toggle = () => onChange(on ? chosen.filter((c) => c !== f) : [...chosen.filter((c) => !board.inSubtree(c, f)), f]);
+    const ticked = folderTick(board, picks, f);
     return (
-      <button key={f ?? "root"} className="row" role="checkbox" aria-checked={on || within} disabled={within} onClick={toggle}>
+      <button key={f ?? "root"} className="row" role="checkbox" aria-checked={ticked} onClick={() => onChange(tickFolder(board, picks, f, ticked !== true))}>
         <div className="row-inner" style={{ paddingLeft: 16 + Math.max(0, board.depth(f) - 1) * 22 }}>
           <FolderGlyph board={board} id={f} size={22} />
           <span className="folder-main">
@@ -137,7 +117,7 @@ export function FolderCheckRows({
               <FolderName board={board} id={f} />
             </span>
           </span>
-          <Box checked={on || within} />
+          <Box checked={ticked} />
         </div>
       </button>
     );

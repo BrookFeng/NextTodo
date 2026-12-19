@@ -42,7 +42,7 @@ import { type FolderPalette, blockTones, folderColor, hexOfColor } from "./domai
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
+import { type FolderPicks, type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
@@ -143,7 +143,7 @@ export interface NextTodoPlugin {
   widgets(): Promise<{ widgets: PlacedWidget[] }>;
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
    * asking for it as `serverFilter` does. */
-  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
+  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
    * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
   updateWidgets(o: { lists: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
@@ -385,8 +385,10 @@ export interface PlacedWidget {
 
 /** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. */
 const serverFilter = (board: Board, filter: WidgetFilter) => ({
-  ...(!filter.folders.includes(null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
+  ...(filter.folders.some((f) => f !== null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
+  ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
+  ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
   ...(filter.within !== undefined && { within: filter.within }),
 });
 
@@ -416,11 +418,15 @@ export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filt
  * failure goes to `failed`. */
 export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unknown) => void): () => void {
   if (!widgetsHere) return () => {};
-  const retag = (f: WidgetFilter, a: Tag, b: Tag) => ({ ...f, tags: [...new Set(f.tags.map((g) => (g === a ? b : g)))] });
+  const renamed = (tags: Tag[], a: Tag, b: Tag) => [...new Set(tags.map((g) => (g === a ? b : g)))];
+  const retag = (f: WidgetFilter, a: Tag, b: Tag) => ({ ...f, tags: renamed(f.tags, a, b), except_tags: renamed(f.except_tags, a, b) });
   // In turn, as another renaming may follow before this one is through.
   const done = inTurn(async () => {
     const { widgets } = await NextTodo.widgets();
-    const had = widgets.filter((w) => widgetFilter(board, w.filter).tags.includes(from));
+    const had = widgets.filter((w) => {
+      const f = widgetFilter(board, w.filter);
+      return f.tags.includes(from) || f.except_tags.includes(from);
+    });
     for (const w of had) await setWidgetFilter(board, w.id, retag(widgetFilter(board, w.filter), from, to));
     return had;
   });
@@ -576,20 +582,22 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   return { from, week_start, days };
 }
 
-/** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
- * (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
+/** What the system calendar shows when it is written to: the open tasks with a deadline in the folders
+ * `picks` picks (the root is all of them; those out of the folder tree are none, as `CalendarFolders` shows them), the user's and those in plugins' view-only folders but those a plugin leaves off
  * calendars (docs/design/plugins/folders.md), and where each is. */
-const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
-  board.snapshot.tasks.flatMap((t) =>
+function calendarEvents(board: Board, picks: FolderPicks) {
+  const folders = picks.folders.filter((f) => board.inTree(f));
+  return board.snapshot.tasks.flatMap((t) =>
     t.done_at === null &&
     !t.paused &&
     t.due &&
     (board.mine(t) || board.viewed(t.folder_id)) &&
     board.shows(t.folder_id, "calendar") &&
-    folders.some((f) => board.inTree(f) && board.inSubtree(t.folder_id, f))
+    board.picks(t.folder_id, folders, picks.except_folders, false)
       ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );
+}
 
 /** Writes the calendar for the session being watched: none once it has stopped, so that nothing
  * asked of a session that has ended, such as while the permission prompt waited, writes its tasks. */
@@ -637,11 +645,16 @@ export const setCalendar = (target: CalendarTarget | undefined) =>
  * root, which is all of them, until others are picked; one that has gone matches nothing. Kept on signing out, as the calendar
  * is: signing in again would otherwise write the folders left out. */
 const FOLDERS = "calendar-folders:";
+const EXCEPT = "calendar-except-folders:";
 
-export const calendarFolders = (userId: string): (FolderId | null)[] => JSON.parse(localStorage.getItem(FOLDERS + userId) ?? "[null]");
+export const calendarFolders = (userId: string): FolderPicks => ({
+  folders: JSON.parse(localStorage.getItem(FOLDERS + userId) ?? "[null]") as (FolderId | null)[],
+  except_folders: JSON.parse(localStorage.getItem(EXCEPT + userId) ?? "[]") as FolderId[],
+});
 
-export function setCalendarFolders(userId: string, folders: (FolderId | null)[]) {
-  localStorage.setItem(FOLDERS + userId, JSON.stringify(folders));
+export function setCalendarFolders(userId: string, picks: FolderPicks) {
+  localStorage.setItem(FOLDERS + userId, JSON.stringify(picks.folders));
+  localStorage.setItem(EXCEPT + userId, JSON.stringify(picks.except_folders));
   return inTurn(async () => await writeCalendar?.());
 }
 

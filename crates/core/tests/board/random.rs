@@ -351,7 +351,9 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
             all.sort();
             all.into()
         }),
-        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.in_next(t, f)).collect()).into()),
+        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[f], &[], true)).collect()).into()),
+        // All but it, those it holds back from “接下来” there too.
+        "but": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[None], &Vec::from_iter(f), true)).collect()).into()),
         "paths": per_folder(&|f| board.path(f).into()),
         "next": list(board.next()),
         "next_start": board.next_start().map(|(d, t)| t.map_or_else(|| d.as_str().to_owned(), |t| format!("{} {}", d.as_str(), t.as_str()))),

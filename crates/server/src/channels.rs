@@ -63,27 +63,36 @@ impl FromSql for ChannelKind {
     }
 }
 
-/// Which tasks: those in any of `folders` and inside them, all of them when none is given; and of those,
-/// the ones with any of `tags`, any when none is.
+/// Which tasks, as a saved filter picks them (docs/ui/next.md#接下来的筛选): by the nearest of `folders`
+/// (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked;
+/// and of those, the ones with any of `tags`, any when none is, and none of `except_tags`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "ChannelFilter")]
 pub struct Filter {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[ts(as = "Option<Vec<FolderId>>", optional)]
-    pub folders: Vec<FolderId>,
+    #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
+    pub folders: Vec<Option<FolderId>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Tag>>", optional)]
     pub tags: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FolderId>>", optional)]
+    pub except_folders: Vec<FolderId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub except_tags: Vec<Tag>,
 }
 
 impl Filter {
-    /// Whether it lets `t` through: folders deleted, no longer shared or out of the folder tree count no more,
-    /// all of them when none is left, as in the filters on devices (docs/design/tags.md#筛选).
+    /// Whether it lets `t` through: folders ticked that were deleted, are no longer shared or are out of the
+    /// folder tree count no more, all of them when none is left, as in the filters on devices
+    /// (docs/design/tags.md#筛选).
     pub fn passes(&self, b: &Board, t: &Task) -> bool {
-        let folders: Vec<FolderId> = self.folders.iter().copied().filter(|&f| b.in_tree(f)).collect();
-        (folders.is_empty() || folders.iter().any(|&f| b.in_subtree(t.folder_id, Some(f))))
+        let folders: Vec<Option<FolderId>> = self.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
+        b.picks(t.folder_id, if folders.is_empty() { &[None] } else { &folders }, &self.except_folders, false)
             && (self.tags.is_empty() || self.tags.iter().any(|g| t.tags.contains(g)))
+            && !self.except_tags.iter().any(|g| t.tags.contains(g))
     }
 }
 
@@ -291,9 +300,10 @@ pub(crate) fn retag(c: &Connection, user: &str, rename: impl Fn(&[Tag]) -> Vec<T
     let sql = format!("SELECT {COLUMNS} FROM channels WHERE user_id = ?1");
     let kept: Vec<Channel> = c.prepare_cached(&sql)?.query_map([user], read)?.collect::<rusqlite::Result<_>>()?;
     for mut ch in kept {
-        let tags = rename(&ch.filter.tags);
-        if tags != ch.filter.tags {
+        let (tags, except_tags) = (rename(&ch.filter.tags), rename(&ch.filter.except_tags));
+        if tags != ch.filter.tags || except_tags != ch.filter.except_tags {
             ch.filter.tags = tags;
+            ch.filter.except_tags = except_tags;
             save(c, user, &ch)?;
         }
     }

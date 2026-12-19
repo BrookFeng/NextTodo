@@ -11,8 +11,21 @@ import type { Tag } from "./Tag.js";
  * (docs/design/tags.md#筛选), and with any of the badges given of each plugin
  * (docs/design/plugins/runtime.md).
  */
-export type Filter = { name: FilterName, folders?: Array<FolderId>, tags?: Array<Tag>, 
+export type Filter = { name: FilterName, 
+/**
+ * Those ticked, each with the folders inside it, `None` the root; none is all of them.
+ */
+folders?: Array<FolderId | null>, tags?: Array<Tag>, 
 /**
  * The texts of badges, by plugin; those of a plugin not on a device pick nothing there.
  */
-badges?: { [key in PluginId]: Array<BadgeText> }, };
+badges?: { [key in PluginId]: Array<BadgeText> }, 
+/**
+ * The folders taken out, each with those inside it; a task goes by the nearest ticked or taken out
+ * (docs/ui/next.md#接下来的筛选).
+ */
+except_folders?: Array<FolderId>, 
+/**
+ * Those with any of these left out.
+ */
+except_tags?: Array<Tag>, except_badges?: { [key in PluginId]: Array<BadgeText> }, };

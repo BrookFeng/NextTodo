@@ -88,7 +88,9 @@ class ToolArgs {
   today: string;
   time: string;
   folders?: string[];
+  except_folders?: string[];
   tags?: string[];
+  except_tags?: string[];
   /** Only with some: servers before it turn down arguments they don't know. */
   plugins?: string[];
 
@@ -96,7 +98,9 @@ class ToolArgs {
     this.today = isoDay(now);
     this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
     this.folders = filter.folders;
+    this.except_folders = filter.except_folders;
     this.tags = filter.tags;
+    this.except_tags = filter.except_tags;
     this.plugins = plugins.length > 0 ? plugins : undefined;
   }
 }
@@ -193,7 +197,7 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
     try {
       list = await fetchList(session, next, filter, plugins);
     } catch (e) {
-      if (e instanceof HttpError && e.status === 404 && filter.folders !== undefined) {
+      if (e instanceof HttpError && e.status === 404 && (filter.folders !== undefined || filter.except_folders !== undefined)) {
         continue;
       }
       throw e as Error;

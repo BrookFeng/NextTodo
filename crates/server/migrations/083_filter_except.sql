@@ -1,0 +1,3 @@
+-- Saved filters, and the ways reminders go out by, may take folders, tags and badges out of those they pick, and tick
+-- the root along with folders inside them (docs/ui/next.md#接下来的筛选). The tables stay as they are, but older versions
+-- must turn down snapshots and backups with them.

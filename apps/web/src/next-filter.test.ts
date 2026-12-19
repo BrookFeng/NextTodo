@@ -3,10 +3,13 @@ import type { Enabled } from "./api/types/Enabled";
 import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board } from "./domain/board";
-import { chosenFilter, nextFilter, readyIn, setFilter, widgetFilter } from "./next-filter";
+import { ALL, type FolderPicks, chosenFilter, folderTick, listTick, nextFilter, readyIn, savedOne, setFilter, tickFolder, tickList, widgetFilter } from "./next-filter";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const of = (n: number | null) => (n === null ? null : id(n));
+// Folders 10, 11 inside it, and 12 inside that.
+const folders = [10, 11, 12].map((n) => ({ id: id(n), parent_id: of(n === 10 ? null : n - 1), name: `f${n}`, sort_key: `a${n}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 }));
 const task = (n: number, title: string): Task => ({
   id: id(n), number: n, folder_id: null, title, description: "", done_at: null, dropped: false, start: null, due: null, sort_key: `a${n}`,
   created_at: 0, updated_at: 0, assignees: [], created_by: ME, updated_by: ME, created_via: null, updated_via: null,
@@ -42,7 +45,54 @@ test("“接下来” lists the tasks with the badges picked of a plugin here, a
 test("a widget's filter goes by no badges, whatever it is handed", () => {
   const b = board("all");
   const handed = JSON.stringify({ folders: [null], tags: [], badges: { "file/quadrants": ["重要且紧急"] }, within: 7 });
-  expect(widgetFilter(b, handed)).toEqual({ folders: [null], tags: [], within: 7 });
+  expect(widgetFilter(b, handed)).toEqual({ ...ALL, within: 7 });
   expect(readyIn(b, widgetFilter(b, handed))).toHaveLength(3);
-  expect(chosenFilter({ folders: [null], tags: [], ...{ badges: { "file/quadrants": ["重要且紧急"] } } })).toBeUndefined();
+  expect(chosenFilter({ ...ALL, ...{ badges: { "file/quadrants": ["重要且紧急"] } } })).toBeUndefined();
+});
+
+test("a saved filter is the one a widget's is, but for the badges it picks or takes out, which a widget has none of", () => {
+  const b = board("all");
+  const c = new Board({ ...b.snapshot, folders }, b.now, ME);
+  const saved = [{ name: "工作", folders: [id(10)], except_badges: { "file/quadrants": ["不重要"] } }];
+  expect(savedOne(c, { ...ALL, folders: [id(10)] }, saved, false)).toBe(saved[0]);
+  expect(savedOne(c, { ...ALL, folders: [id(10)] }, saved, true)).toBeUndefined();
+});
+
+test("a folder taken out of those ticked leaves out what is in it, the nearest ticked or taken out deciding, and so do tags", () => {
+  const b = board("all");
+  const [a, d, e] = b.snapshot.tasks;
+  const c = new Board({ ...b.snapshot, folders, tasks: [{ ...a, folder_id: id(10) }, { ...d, folder_id: id(11) }, { ...e, folder_id: id(12), tags: ["晚上"] }] }, b.now, ME);
+  const titles = (f: Partial<typeof ALL>) => readyIn(c, { ...ALL, ...f }).map((t) => t.title);
+  expect(titles({ except_folders: [id(11)] })).toEqual(["交报告"]);
+  expect(titles({ folders: [null, id(12)], except_folders: [id(11)] })).toEqual(["交报告", "读书"]);
+  expect(titles({ except_tags: ["晚上"] })).toEqual(["交报告", "买菜"]);
+});
+
+test("ticking a folder ticks or unticks all inside it, those inside it taken out or ticked again on their own", () => {
+  const b = board("all");
+  const c = new Board({ ...b.snapshot, folders }, b.now, ME);
+  let picks: FolderPicks = { folders: [null], except_folders: [] };
+  const click = (f: number | null) => (picks = tickFolder(c, picks, of(f), folderTick(c, picks, of(f)) !== true));
+  const ticks = () => [null, 10, 11, 12].map((f) => folderTick(c, picks, of(f)));
+  click(11);
+  expect(picks).toEqual({ folders: [null], except_folders: [id(11)] });
+  expect(ticks()).toEqual(["mixed", "mixed", false, false]);
+  click(12);
+  expect(ticks()).toEqual(["mixed", "mixed", "mixed", true]);
+  click(11);
+  expect(picks).toEqual({ folders: [null], except_folders: [] });
+  click(null);
+  expect(ticks()).toEqual([false, false, false, false]);
+  click(11);
+  click(12);
+  expect(picks).toEqual({ folders: [id(11)], except_folders: [id(12)] });
+  expect(ticks()).toEqual(["mixed", "mixed", "mixed", false]);
+});
+
+test("unticking a tag takes it out of all of them; once all are unticked, ticking one picks it", () => {
+  const all = { only: [], except: [] };
+  expect(tickList(all, ["早上"], false)).toEqual({ only: [], except: ["早上"] });
+  expect(listTick({ only: [], except: ["早上"] }, ["早上", "晚上"])).toBe("mixed");
+  expect(tickList(null, ["早上"], true)).toEqual({ only: ["早上"], except: [] });
+  expect(tickList({ only: ["早上"], except: [] }, ["早上"], false)).toBeNull();
 });

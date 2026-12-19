@@ -182,6 +182,15 @@ pub struct NextArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
+    #[arg(
+        long = "except-folder",
+        num_args = 1..,
+        value_name = tr!("路径"),
+        help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
+    )]
+    pub except_folders: Vec<String>,
+    #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
+    pub except_tags: Vec<String>,
     #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的截止或时段的开始）在今天起若干天内的，含已逾期；0 为今天"))]
     pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
@@ -202,6 +211,15 @@ pub struct AgendaArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
+    #[arg(
+        long = "except-folder",
+        num_args = 1..,
+        value_name = tr!("路径"),
+        help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
+    )]
+    pub except_folders: Vec<String>,
+    #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
+    pub except_tags: Vec<String>,
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签和日历上的标记（--json 时）"))]
     pub plugins: Vec<String>,
 }
@@ -216,6 +234,15 @@ pub struct RecapArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
+    #[arg(
+        long = "except-folder",
+        num_args = 1..,
+        value_name = tr!("路径"),
+        help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
+    )]
+    pub except_folders: Vec<String>,
+    #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
+    pub except_tags: Vec<String>,
 }
 
 #[derive(Args)]
@@ -335,7 +362,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
     )]
     pub filters: Option<Vec<String>>,
     #[arg(long, help = tr!("删除所有保存的筛选"))]

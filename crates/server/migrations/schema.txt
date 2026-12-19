@@ -1292,3 +1292,4 @@ table plugin_check_failures:
         reason TEXT NOT NULL
     ) STRICT
 -- migration 82
+-- migration 83

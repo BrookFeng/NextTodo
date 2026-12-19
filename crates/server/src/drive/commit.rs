@@ -43,7 +43,9 @@ use crate::ai::settings::Synced;
 /// plugin may be let into some folders alone, mark days in the calendar, and have a theme with a sound.
 /// 24: a due date may have the start of a span, `from`, and the default reminders those by it.
 /// 25: the settings that go with the account may give the root a name, colour and icon to show.
-pub(crate) const FORMAT: i64 = 25;
+/// 26: a kept filter, and a way reminders go out by, may take folders, tags and badges out, and tick the root with
+/// folders inside it.
+pub(crate) const FORMAT: i64 = 26;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

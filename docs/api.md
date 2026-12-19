@@ -33,7 +33,7 @@
 | POST | `/me/email/verify` | `{code}`：验证码对了，邮箱换成发验证码的那个地址，打开邮件提醒 → 用户；不对、过期或输错 5 次时 400（`field` 是 `code`）。只能用会话 |
 | POST | `/me/qq` | 要一个[绑定 QQ](design/push.md#绑定-qq) 的绑定码：`{origin}`（设备连接的地址，提醒里的链接用）→ `{code, share}`，6 位数字，10 分钟内有效，原来的作废；`share` 是机器人的分享链接，管理员没填的是 `null`。服务器没配 QQ 机器人时 404。只能用会话 |
 | GET | `/me/channels` | 服务器提供的每种[提醒方式](design/push.md#设置页)的设置：`[{kind, enabled, remind, digest, filter, hide, quiet, target?}]`，没改过的是默认的；`kind` 依次是 `email`（服务器配了发信邮箱才有）、`qq`（配了 QQ 机器人才有）、`feishu`、`dingtalk`、`wecom`、`webhook`，后四种的 `target` 是填的 `{url, secret?, body?, origin}`，没填过没有。只能用会话 |
-| PUT | `/me/channels/{kind}` | 改这种方式的设置，只给要改的：`enabled`、`remind`、`hide` 是布尔；`digest` 是每日汇总的发送时间 `HH:MM`，`null` 为不发；`filter` 是 `{folders?, tags?}`，`{}` 为全部；`quiet` 是免打扰 `{from, to}`，`null` 为关，开始和结束相同时 400；`target` 是群机器人和 Webhook 发到哪里 `{url, secret?, body?, origin}`，邮件和 QQ 的给了 400，地址不合[规定](design/push.md#群机器人和-webhook)时 400（`field` 是 `url`、`body` 或 `origin`） → 改后的设置。打开邮件要先验证过邮箱，QQ 要先绑定过，别的要先填过 `target`，否则 400（`field` 是 `enabled`）；服务器不提供时 404。只能用会话 |
+| PUT | `/me/channels/{kind}` | 改这种方式的设置，只给要改的：`enabled`、`remind`、`hide` 是布尔；`digest` 是每日汇总的发送时间 `HH:MM`，`null` 为不发；`filter` 是 `{folders?, tags?, except_folders?, except_tags?}`，写法同[保存的筛选](#跟着账号的设置)，`{}` 为全部；`quiet` 是免打扰 `{from, to}`，`null` 为关，开始和结束相同时 400；`target` 是群机器人和 Webhook 发到哪里 `{url, secret?, body?, origin}`，邮件和 QQ 的给了 400，地址不合[规定](design/push.md#群机器人和-webhook)时 400（`field` 是 `url`、`body` 或 `origin`） → 改后的设置。打开邮件要先验证过邮箱，QQ 要先绑定过，别的要先填过 `target`，否则 400（`field` 是 `enabled`）；服务器不提供时 404。只能用会话 |
 | POST | `/me/channels/{kind}/test` | 往这种方式发一条测试消息 → 204；邮件发到验证过的邮箱，QQ 发到绑定的 QQ，别的发到 `target`，没有时 400，发不出去时 502，别的方式的 `message` 写明对方回复了什么。只能用会话 |
 | POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
 | POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
@@ -120,7 +120,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设 | `[]` |
-| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?, badges?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`（[筛选和排序](design/plugins/runtime.md)），三样至少有一样 | `[]` |
+| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)），三样至少有一样 | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 | `ai_pictures` | AI 整理[识别过的图片](ai.md#附件)整理后留不留：`keep`、`drop`，`auto` 由模型判断 | `auto` |
 

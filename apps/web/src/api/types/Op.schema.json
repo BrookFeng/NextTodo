@@ -2171,10 +2171,41 @@
             }
           }
         },
-        "folders": {
+        "except_badges": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
+        "except_folders": {
+          "description": "The folders taken out, each with those inside it; a task goes by the nearest ticked or taken out\n(docs/ui/next.md#接下来的筛选).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/FolderId"
+          }
+        },
+        "except_tags": {
+          "description": "Those with any of these left out.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        },
+        "folders": {
+          "description": "Those ticked, each with the folders inside it, `None` the root; none is all of them.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FolderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "name": {

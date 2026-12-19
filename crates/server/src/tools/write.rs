@@ -1411,11 +1411,24 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         let root = f.filter(|&id| w.board.share(Some(id)).is_some_and(|s| s.folder_id == id));
         root.ok_or_else(|| invalid(tr!("{{folder}} 不是共享的文件夹", folder = w.board.path(f))))
     };
-    // The root is every folder, as none given is.
     let filter = |f: FilterArg| -> Result<Filter, ApiError> {
-        let folders: Option<Vec<FolderId>> =
-            f.folders.iter().map(|p| find_folder(w.board, p)).collect::<Result<Vec<_>, _>>()?.into_iter().collect();
-        Ok(Filter { name: f.name, folders: folders.unwrap_or_default(), tags: f.tags, badges: f.badges })
+        let mut folders = f.folders.iter().map(|p| find_folder(w.board, p)).collect::<Result<Vec<_>, _>>()?;
+        let except_folders = (f.except_folders.iter())
+            .map(|p| find_folder(w.board, p)?.ok_or_else(|| invalid(tr!("不能排除根目录"))))
+            .collect::<Result<Vec<_>, _>>()?;
+        // The root is every folder, as none given is, unless some are taken out of it.
+        if except_folders.is_empty() && folders.contains(&None) {
+            folders.clear();
+        }
+        Ok(Filter {
+            name: f.name,
+            folders,
+            tags: f.tags,
+            badges: f.badges,
+            except_folders,
+            except_tags: f.except_tags,
+            except_badges: f.except_badges,
+        })
     };
     let filters = match a.filters {
         Some(Some(list)) => Some(Some(Filters::try_from(list.into_iter().map(filter).collect::<Result<Vec<_>, _>>()?).map_err(invalid)?)),

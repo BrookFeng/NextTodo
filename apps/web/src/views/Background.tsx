@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type CalendarTarget, type ReminderSettings, calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile";
 import { NextTodo } from "../native";
 import { app } from "../api/http";
-import type { FolderId } from "../api/types/FolderId";
+import { type FolderPicks, folderParts } from "../next-filter";
 import { useSession, useView } from "../session";
 import { Select, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
@@ -239,15 +239,15 @@ function CalendarFolders() {
   const { snack } = useFeedback();
   const { user } = useSession();
   const { board } = useView();
-  const [folders, setFolders] = useState(() => calendarFolders(user.id));
+  const [picks, setPicks] = useState(() => calendarFolders(user.id));
   const [picking, setPicking] = useState(false);
-  const change = (to: (FolderId | null)[]) => {
-    setFolders(to);
+  const change = (to: FolderPicks) => {
+    setPicks(to);
     setCalendarFolders(user.id, to).catch((e) => snack(forUser(tr("更新系统日历"), e)));
   };
   // Without those gone, deleted, no longer shared with the user or out of the folder tree.
-  const live = folders.filter((f) => board.inTree(f));
-  const names = live.includes(null) ? tr("全部") : live.map((f) => board.folderName(f)).join(tr("、")) || tr("未选");
+  const live = { folders: picks.folders.filter((f) => board.inTree(f)), except_folders: picks.except_folders.filter((f) => board.inTree(f)) };
+  const names = !live.folders.length ? tr("未选") : folderParts(board, live).join(tr("、")) || tr("全部");
   return (
     <>
       <button className="row pick" onClick={() => setPicking(true)}>
@@ -257,7 +257,7 @@ function CalendarFolders() {
           <Icon of={ChevronRight} size={16} />
         </div>
       </button>
-      {picking && <FolderChecks title={tr("写入的文件夹")} chosen={live} onChange={change} onClose={() => setPicking(false)} />}
+      {picking && <FolderChecks title={tr("写入的文件夹")} picks={live} onChange={change} onClose={() => setPicking(false)} />}
     </>
   );
 }

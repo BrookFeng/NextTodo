@@ -363,7 +363,11 @@ fn board_matches_fixtures() {
         }
         for (f, want) in &case.expect.in_next {
             let from = folder(&mut names, f);
-            assert_eq!(&list(&names, board.next().into_iter().filter(|t| board.in_next(t, from)).collect()), want, "{c}: in next from {f}");
+            assert_eq!(
+                &list(&names, board.next().into_iter().filter(|t| board.picks(t.folder_id, &[from], &[], true)).collect()),
+                want,
+                "{c}: in next from {f}"
+            );
         }
     }
 }

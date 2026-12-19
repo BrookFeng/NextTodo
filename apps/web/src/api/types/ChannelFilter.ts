@@ -3,7 +3,8 @@ import type { FolderId } from "./FolderId.js";
 import type { Tag } from "./Tag.js";
 
 /**
- * Which tasks: those in any of `folders` and inside them, all of them when none is given; and of those,
- * the ones with any of `tags`, any when none is.
+ * Which tasks, as a saved filter picks them (docs/ui/next.md#接下来的筛选): by the nearest of `folders`
+ * (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked;
+ * and of those, the ones with any of `tags`, any when none is, and none of `except_tags`.
  */
-export type ChannelFilter = { folders?: Array<FolderId>, tags?: Array<Tag>, };
+export type ChannelFilter = { folders?: Array<FolderId | null>, tags?: Array<Tag>, except_folders?: Array<FolderId>, except_tags?: Array<Tag>, };

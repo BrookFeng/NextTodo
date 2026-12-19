@@ -1077,7 +1077,10 @@ class Applier {
     const prefs = {
       ...was,
       tag_styles: was.tag_styles && renamedStyles(was.tag_styles, tag, to),
-      filters: was.filters && to !== null ? was.filters.map((f) => ({ ...f, tags: f.tags && renamed(f.tags, tag, to) })) : was.filters,
+      filters:
+        was.filters && to !== null
+          ? was.filters.map((f) => ({ ...f, tags: f.tags && renamed(f.tags, tag, to), except_tags: f.except_tags && renamed(f.except_tags, tag, to) }))
+          : was.filters,
     };
     if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
   }

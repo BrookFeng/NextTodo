@@ -381,11 +381,15 @@ async fn a_ways_filter_follows_its_tags_renamed() {
     let t = TestApp::with_mail();
     let alice = t.admin().await;
     t.ok(&alice, "add", json!({ "title": "周报", "tags": ["工作", "急"] })).await;
-    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "filter": { "tags": ["工作", "急"] } }))).await;
+    let r = t
+        .call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "filter": { "tags": ["工作", "急"], "except_tags": ["工作"] } })))
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let filter = async || t.call("GET", "/me/channels", Some(&alice), None).await.body[0]["filter"].clone();
     assert_eq!(t.mutate(&alice, json!([{ "op": "tag.rename", "from": "工作", "to": "办公" }])).await.status, StatusCode::OK);
-    assert_eq!(filter().await, json!({ "tags": ["办公", "急"] }));
+    assert_eq!(filter().await, json!({ "tags": ["办公", "急"], "except_tags": ["办公"] }), "those taken out too");
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "filter": { "tags": ["办公", "急"] } }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     // Merged into one there, it is there once.
     assert_eq!(t.mutate(&alice, json!([{ "op": "tag.rename", "from": "急", "to": "办公" }])).await.status, StatusCode::OK);
     assert_eq!(filter().await, json!({ "tags": ["办公"] }));

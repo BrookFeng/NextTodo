@@ -3,7 +3,7 @@ import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board } from "./domain/board";
 import { widgetAgenda } from "./mobile";
-import { madeWithin, readyIn } from "./next-filter";
+import { ALL, madeWithin, readyIn } from "./next-filter";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -25,7 +25,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
     ],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
-  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] }, []);
+  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { ...ALL, folders: [id(10)] }, []);
   // October's six weeks begin on Monday 28 September.
   expect(overdue.map((t) => t.title)).toEqual(["旧报告"]);
   expect(days[0]).toMatchObject({ date: "2026-11-13", tasks: [], done: [{ title: "写周报", status: "done" }] });
@@ -41,7 +41,7 @@ test("the agenda widget gives a later time of a repeating task its own due date,
     tasks: [task(1, "出差", { start: "2026-11-20", due: { date: "2026-11-25", repeat: { every: 1, unit: "week", from: "due" }, from: { date: "2026-11-23" } } })],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
-  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, []);
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, []);
   const later = ["2026-12-02", "2026-11-27", { date: "2026-11-30" }];
   expect(days.slice(0, 6).map((d) => [d.date, d.tasks[0].later_due, d.tasks[0].later_start, d.tasks[0].later_from])).toEqual([
     ["2026-11-23", undefined, undefined, undefined],
@@ -64,7 +64,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
     completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
   };
-  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, []);
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, []);
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
   expect(due.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
 });
@@ -88,7 +88,7 @@ test("the agenda widget has the badges after titles and the marks of the plugins
     ],
     reminder_handles: [],
   };
-  const { days, plugin_marks } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] }, [b, a].map((id) => ({ id, on: "all" })));
+  const { days, plugin_marks } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, [b, a].map((id) => ({ id, on: "all" })));
   expect(days[0].tasks[0].badges).toEqual([{ plugin: b, text: "B", color: "neutral" }, { plugin: a, text: "A", color: "primary" }]);
   expect(plugin_marks).toEqual([{ date: "2026-11-21", plugin: b, text: "b", color: "warn" }, { date: "2026-11-22", plugin: b, text: "b2", color: "warn" }]);
 });
@@ -110,7 +110,7 @@ test("a “接下来” widget lists what is to be made within the days picked, 
   };
   const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
   const titles = (within?: 0 | 7) =>
-    readyIn(board, { folders: [null], tags: [] }).filter(madeWithin(board, within, new Date("2026-11-12T09:00"))).map((t) => t.title);
+    readyIn(board, ALL).filter(madeWithin(board, within, new Date("2026-11-12T09:00"))).map((t) => t.title);
   expect(titles(0)).toEqual(["交报告", "买菜"]);
   expect(titles(7)).toEqual(["交报告", "买菜", "写初稿", "订机票"]);
   expect(titles()).toEqual(["交报告", "买菜", "写初稿", "订机票", "体检", "读书"]);
