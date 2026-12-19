@@ -306,9 +306,14 @@ pub struct EditArgs {
     pub untag: Vec<Tag>,
     #[schemars(
         with = "Option<String>",
-        description = "修改已结束事项的完成时间，或仍在重复的事项最晚一条完成记录的日期。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻；未同时提供 today 和 time 时按 UTC 换算"
+        description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻；未同时提供 today 和 time 时按 UTC 换算"
     )]
     pub done_at: Option<DoneWhen>,
+    #[schemars(
+        with = "Option<String>",
+        description = "与 done_at 一起提供，指定要修改的那条完成记录（结束了重复的事项也可以）：那一次的截止日期 YYYY-MM-DD，show 的完成记录里写着；同一次完成了几回时修改其中最晚完成的"
+    )]
+    pub record: Option<Date>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

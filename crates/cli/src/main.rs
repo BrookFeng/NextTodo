@@ -408,6 +408,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             tag,
             untag,
             done_at,
+            record,
         }) => {
             let mut args = Map::new();
             args.insert("task".into(), task.into());
@@ -461,6 +462,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if !done_at.is_empty() {
                 args.insert("done_at".into(), done_at.join(" ").into());
+            }
+            if let Some(record) = record {
+                args.insert("record".into(), record.into());
             }
             write("edit", args.into(), j)
         }

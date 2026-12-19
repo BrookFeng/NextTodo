@@ -644,6 +644,50 @@ async fn a_repeat_can_be_backdated_to_the_epoch_but_not_before() {
 }
 
 #[tokio::test]
+async fn edit_changes_the_completion_record_of_the_time_due_on_the_date_given() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "背单词", "due": "2026-11-10", "repeat": "1d" })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-11-10" })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-11-11" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "today": "2026-11-12", "done_at": "2026-11-09", "record": "2026-11-10" })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!(
+        shown["data"]["completion_records"],
+        json!([{ "due": "2026-11-11", "done": "2026-11-11" }, { "due": "2026-11-10", "done": "2026-11-09" }])
+    );
+    let r = t.tool(&s, "edit", json!({ "task": 1, "today": "2026-11-12", "done_at": "2026-11-09", "record": "2026-11-12" })).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    let r = t.tool(&s, "edit", json!({ "task": 1, "title": "背单词 100 个", "record": "2026-11-10" })).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+}
+
+#[tokio::test]
+async fn edit_changes_the_records_of_a_repeat_that_ended_and_the_last_with_its_done_time() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "背单词", "due": "2025-10-31", "repeat": "1d", "repeat_until": "2025-11-01" })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2025-10-31" })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2025-11-01" })).await;
+    let ended = async || {
+        let snap = t.snapshot(&s).await;
+        let mut records: Vec<_> = snap["completions"].as_array().unwrap().iter().map(|r| (r["due"].clone(), r["done"].clone())).collect();
+        records.sort_by_key(|(due, _)| due.to_string());
+        (snap["tasks"][0]["done_at"].clone(), records)
+    };
+    let day = 86_400_000_i64;
+    // An earlier time: its record alone.
+    t.ok(&s, "edit", json!({ "task": 1, "done_at": "2025-10-30", "record": "2025-10-31" })).await;
+    let earlier = (json!("2025-10-31"), json!("2025-10-30"));
+    assert_eq!(ended().await, (json!(1_762_000_000_000_i64), vec![earlier.clone(), (json!("2025-11-01"), json!("2025-11-01"))]));
+    // The time that ended it: its done time too, at the same hour; and the other way round.
+    t.ok(&s, "edit", json!({ "task": 1, "done_at": "2025-10-31", "record": "2025-11-01" })).await;
+    assert_eq!(ended().await, (json!(1_762_000_000_000_i64 - day), vec![earlier.clone(), (json!("2025-11-01"), json!("2025-10-31"))]));
+    t.ok(&s, "edit", json!({ "task": 1, "done_at": "2025-10-30" })).await;
+    assert_eq!(ended().await, (json!(1_762_000_000_000_i64 - 2 * day), vec![earlier, (json!("2025-11-01"), json!("2025-10-30"))]));
+}
+
+#[tokio::test]
 async fn reopening_a_task_still_repeating_takes_back_the_last_time_its_record_kept() {
     let t = TestApp::new();
     let s = t.admin().await;

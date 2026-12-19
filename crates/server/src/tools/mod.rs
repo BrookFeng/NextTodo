@@ -158,7 +158,7 @@ tools! {
     Read "attachments"(AttachmentsArgs) => read::attachments, "文件夹（含子文件夹，默认根目录 /，即看得到的全部）中事项的附件，已完成、已放弃的事项的也在，按添加时间从新到旧：ID、名称、类型、大小、添加时间和所在事项；给了 name 只列出名称中包含它的。找以前的文件时使用，读取内容用 attachment。默认最多列出 50 项（limit 最多 500）。";
     Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读取网盘中其他设备的改动、写入这台设备的改动后再返回，最多等待 15 秒，届时仍未完成的返回“仍在同步”，之后读到的可能不是最新的。用户说刚在其他设备上修改过时，先调用它再读取。连接服务器时无需使用。";
     Write "add"(AddArgs) => write::add, "添加一个事项；文件夹不存在时一并新建。一次添加多个或带依赖的事项时用 apply。";
-    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他记录仅能用 HTTP API 修改。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
+    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他完成记录（结束了重复的也可以）再用 record 指定那一次的截止日期。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
     Write "done"(DoneArgs) => write::done, "将事项标为完成，结果中会列出因此变为可做的事项。重复事项不会完成，而是将截止时间顺延到下一次（repeat_until 当天及之前的最后一次直接完成）：提供 at 时按它的日期，未提供 at 时须提供 today；用 at 补记实际完成的当地日期或时刻，未同时提供 today 和 time 时按 UTC 换算；打卡类的长期事项全部完成时用 end_repeat 结束重复并完成。";
     Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不再做，与完成一样结束、不再阻挡后续，结果中会列出因此变为可做的事项；重复事项整体结束，仅本次不做时用 skip。with_after 连同尚未结束的后续一并放弃。";
     Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项；还在重复的事项撤销最近一次完成。";

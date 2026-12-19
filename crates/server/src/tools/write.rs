@@ -7,6 +7,7 @@ use std::collections::{HashMap, HashSet};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
+use nexttodo_core::calendar::ending_record;
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, Date, DefaultReminders, DefaultRow, Description, Device, DeviceId, DeviceName, Due,
     DueAfter, DueFrom, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit,
@@ -24,7 +25,7 @@ use super::args::{
     AddArgs, ApplyArgs, AttachArgs, AutoUpdateArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DeviceArgs, DoneArgs,
     DoneWhen, DropArgs, DueText, EditArgs, EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef,
     PlanTask, RemindText, RenameArgs, RepeatText, Replace, RollbackArgs, ScopeArgs, SetPrefsArgs, ShareArgs, SortArgs, StyleArgs, TagArgs,
-    TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
+    TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref, utc_offset,
 };
 use super::dates::{
     RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, no_span, on_days, others, repeat, repeating_after, when, when_due,
@@ -515,21 +516,37 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
     let t = find_task(w.board, &a.task)?;
     let mut completion = None;
     let mut done_at = None;
+    let record = a.record.as_ref();
+    if record.is_some() && a.done_at.is_none() {
+        return Err(ApiError::invalid(tr!("record 须与 done_at 一起指定"), Some("record".into())));
+    }
     if let Some(at) = &a.done_at {
-        let invalid = |message| ApiError::invalid(message, Some("done_at".into()));
-        if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-            let r = w
-                .board
-                .completions()
+        let b = w.board;
+        let latest = |due: Option<&Date>| {
+            b.completions()
                 .iter()
-                .filter(|r| r.task_id == t.id && !r.deleted)
+                .filter(|r| r.task_id == t.id && !r.deleted && due.is_none_or(|due| &r.due == due))
                 .max_by(|a, b| (&a.done, &a.due, a.again).cmp(&(&b.done, &b.due, b.again)))
-                .ok_or_else(|| ApiError::not_found(tr!("该事项无完成记录")))?;
+        };
+        // The record of the time that ended the task, while it ended that day: it and the done time change together, as in
+        // the app; an ended task without one, its done time alone.
+        let offset = utc_offset(b.now(), w.now);
+        let ended = ending_record(b, t).filter(|r| t.done_at.is_some_and(|ms| Date::utc(ms + offset) == r.done));
+        let changed = match record {
+            Some(due) => {
+                Some(latest(Some(due)).ok_or_else(|| ApiError::not_found(tr!("该事项没有截止 {{due}} 的完成记录", due = due.as_str())))?)
+            }
+            None if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) => {
+                Some(latest(None).ok_or_else(|| ApiError::not_found(tr!("该事项无完成记录")))?)
+            }
+            None if t.done_at.is_some() => ended,
+            None => return Err(ApiError::invalid(tr!("只能修改已结束事项的完成时间或重复事项的完成记录"), Some("done_at".into()))),
+        };
+        if let Some(r) = changed {
             completion = Some(Op::CompletionUpdate { task_id: t.id, due: r.due.clone(), again: r.again, done: at.date.clone() });
-        } else if t.done_at.is_some() {
-            done_at = Some(at.at(w.board.now(), w.now, t.done_at).map_err(invalid)?);
-        } else {
-            return Err(invalid(tr!("只能修改已结束事项的完成时间或重复事项的完成记录")));
+        }
+        if t.done_at.is_some() && changed == ended {
+            done_at = Some(at.at(b.now(), w.now, t.done_at).map_err(|message| ApiError::invalid(message, Some("done_at".into())))?);
         }
     }
     let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign, tag, untag } =

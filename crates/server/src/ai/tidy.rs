@@ -786,6 +786,7 @@ impl Reading<'_> {
                 tag: Vec::new(),
                 untag: Vec::new(),
                 done_at: None,
+                record: None,
             };
             edit_fields(self.board, t, args, self.shown.reminders.as_ref())
                 .map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e.describe()))?

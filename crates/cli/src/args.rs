@@ -467,6 +467,8 @@ pub struct EditArgs {
     pub untag: Vec<String>,
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("修改完成时间：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
     pub done_at: Vec<String>,
+    #[arg(long, requires = "done_at", value_name = tr!("日期"), help = tr!("要修改的那条完成记录：那一次的截止日期，如 2026-12-19；不写时，还在重复的是最晚完成的那条"))]
+    pub record: Option<String>,
 }
 
 #[derive(Args)]
