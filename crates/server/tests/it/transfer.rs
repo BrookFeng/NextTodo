@@ -148,12 +148,9 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     assert!(hash.len() > 32 && leaked.is_empty(), "{:?}", leaked.iter().map(|p| String::from_utf8_lossy(p.as_slice())).collect::<Vec<_>>());
 
     let dir = temp("d");
-    nexttodo_server::backup::prepare(&dir, &{
-        let file = temp("tar");
-        std::fs::write(&file, &tar).unwrap();
-        file
-    })
-    .unwrap();
+    let file = temp("tar");
+    std::fs::write(&file, &tar).unwrap();
+    nexttodo_server::backup::prepare(&dir, &file).unwrap();
     nexttodo_server::backup::commit(&dir).unwrap();
     let local = nexttodo_server::local::Local::start(&dir).await.unwrap();
     let restored = Connection::open(dir.join("db").join("nexttodo.db")).unwrap();
@@ -162,6 +159,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     assert_eq!(std::fs::read(dir.join("db").join("files").join(&s.attachment)).unwrap(), b"milk");
     drop((restored, local));
     let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_file(file);
     let _ = std::fs::remove_file(path);
 }
 
