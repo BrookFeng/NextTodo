@@ -1642,7 +1642,6 @@
   "锁定": "Lock",
   "错误：{{message}}": "Error: {{message}}",
   "键应为 1 到 200 个字": "Keys must be 1 to 200 characters",
-  "镜像中的插件包与 GitHub 上的不一致": "The mirror's plugin package isn't the one on GitHub",
   "间隔": "interval",
   "附件": "Attachment",
   "附件 ID": "attachment ID",

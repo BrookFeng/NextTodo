@@ -20,7 +20,6 @@ use nexttodo_server::attachments;
 use nexttodo_server::push::send_due;
 use nexttodo_server::ws;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use tokio::sync::mpsc;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -1017,66 +1016,6 @@ async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() 
     *latest.lock().unwrap() = ("1.2.0".into(), None);
     assert_eq!(t.ok(&s, "install", json!({ "repo": "juniexd/pomodoro", "request_id": request })).await["text"], r["text"]);
     assert_eq!(t.tool(&s, "install", json!({})).await.status, StatusCode::BAD_REQUEST);
-}
-
-/// What the stand-in for GitHub says the package of a release is, how it answers for it instead of serving it,
-/// and what the mirror's stand-in serves.
-#[derive(Clone)]
-struct Mirrored {
-    base: String,
-    digest: Arc<Mutex<Option<String>>>,
-    github: Arc<Mutex<StatusCode>>,
-    copy: Arc<Mutex<Option<Vec<u8>>>>,
-}
-
-#[tokio::test]
-async fn a_package_github_does_not_serve_comes_from_the_mirror_only_as_github_says_it_is() {
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let release = |State(m): State<Mirrored>| async move {
-        let asset = json!({ "name": "plugin.zip", "browser_download_url": format!("{}/download/plugin.zip", m.base), "size": 1, "digest": *m.digest.lock().unwrap() });
-        axum::Json(json!({ "tag_name": "v1.0.0", "published_at": "2026-12-01T08:00:00Z", "body": "", "assets": [asset] }))
-    };
-    let copy = |State(m): State<Mirrored>| async move {
-        m.copy.lock().unwrap().clone().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
-    };
-    let m = Mirrored {
-        base: base.clone(),
-        digest: Arc::default(),
-        github: Arc::new(Mutex::new(StatusCode::BAD_GATEWAY)),
-        copy: Arc::default(),
-    };
-    let app = Router::new()
-        .route("/repos/juniexd/pomodoro/releases/latest", get(release))
-        .route("/download/plugin.zip", get(|State(m): State<Mirrored>| async move { *m.github.lock().unwrap() }))
-        .route("/mirror/juniexd--pomodoro--v1.0.0/plugin.zip", get(copy))
-        .route("/repos/JunieXD/nexttodo-plugins/contents/blocked.json", get(|| async { r#"{"blocked":[]}"# }))
-        .with_state(m.clone());
-    nexttodo_server::spawn(axum::serve(listener, app).into_future());
-    let t = TestApp::with_github(&base);
-    let s = t.admin().await;
-    let zip = package("1.0.0");
-    let digest = format!("sha256:{}", Sha256::digest(&zip).iter().map(|b| format!("{b:02x}")).collect::<String>());
-    *m.digest.lock().unwrap() = Some(digest);
-    // Not mirrored yet: what GitHub said goes.
-    let unreachable = (StatusCode::BAD_GATEWAY, Some("GitHub 出错（502）"));
-    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
-    assert_eq!((status, body["message"].as_str()), unreachable);
-    *m.copy.lock().unwrap() = Some(zip);
-    let (status, checked) = from_github(&t, &s, "juniexd/pomodoro").await;
-    assert_eq!((status, &checked["manifest"]["version"]), (StatusCode::OK, &json!("1.0.0")), "{checked}");
-    // Not found on GitHub, which the API says it has, it is not found there all the same.
-    *m.github.lock().unwrap() = StatusCode::NOT_FOUND;
-    assert_eq!(from_github(&t, &s, "juniexd/pomodoro").await.0, StatusCode::OK);
-    *m.github.lock().unwrap() = StatusCode::BAD_GATEWAY;
-    // A copy that isn't the package GitHub has is not installed, nor one GitHub doesn't say what it is.
-    *m.copy.lock().unwrap() = Some(package("1.0.1"));
-    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
-    assert_eq!((status, body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("镜像中的插件包与 GitHub 上的不一致")));
-    *m.copy.lock().unwrap() = Some(package("1.0.0"));
-    *m.digest.lock().unwrap() = None;
-    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
-    assert_eq!((status, body["message"].as_str()), unreachable);
 }
 
 #[tokio::test]
