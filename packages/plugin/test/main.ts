@@ -7,7 +7,7 @@ const { plugin, place, id, task, folder, user, language, theme, layout, can } = 
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
 
 const off = [
-  nt.on("context", (c) => console.log(c.place)),
+  nt.on("context", (c) => console.log(c.place, c.view && ("byFolder" in c.view ? c.view.byFolder : c.view.date))),
   nt.on("data", () => void draw()),
   nt.on("task.created", (t: Task) => console.log(t.title)),
   nt.on("task.completed", (t) => console.log(t.done_at)),

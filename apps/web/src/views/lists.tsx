@@ -133,7 +133,7 @@ export function NextBody({ now }: { now: Date }) {
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
   return (
     <>
-      {within === undefined && <PluginPanels at="next" />}
+      {within === undefined && <PluginPanels at="next" view={{ byFolder }} />}
       <StartTip ready={ready} now={now} />
       {jobs.length > 0 && (
         <section>
@@ -358,6 +358,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   const inside = (folders: Folder[]): FolderId[] => folders.flatMap((f) => [f.id, ...inside(board.subfolders(f.id))]);
   return (
     <>
+      <PluginPanels at="folder" folder={folder} />
       {(subs.length > 0 || folder === null) && (
         <>
           <h2 className="group-title">
@@ -584,15 +585,15 @@ export function DoneBody({ now }: { now: Date }) {
   const days = endedByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "tree"));
   // Chosen all, those shown, not the times done (docs/ui/batch.md).
   useListed(days.slice(0, shown).flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
-  if (!days.length)
-    return (
-      <p className="empty">
-        <EmptyArt />
-        {tr("暂无已完成的事项。")}
-      </p>
-    );
   return (
     <>
+      <PluginPanels at="done" />
+      {!days.length && (
+        <p className="empty">
+          <EmptyArt />
+          {tr("暂无已完成的事项。")}
+        </p>
+      )}
       {days.slice(0, shown).map(([date, items]) => (
         <section key={date}>
           <h2 className="group-title">{upperFirst(formatDay(day(date).getTime(), now))}</h2>

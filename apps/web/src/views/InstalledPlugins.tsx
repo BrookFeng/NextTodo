@@ -805,6 +805,9 @@ function Listed({ title, items }: { title: string; items: string[] }) {
 const PANEL_PLACES: Record<PanelAt, () => string> = {
   detail: () => tr("事项详情中的面板"),
   next: () => tr("“接下来”上方的面板"),
+  folder: () => tr("文件夹页上方的面板"),
+  calendar: () => tr("日历中的面板"),
+  done: () => tr("“已完成”上方的面板"),
   tray: () => (desktopOs === "macOS" ? tr("菜单栏小窗中的面板") : tr("托盘小窗中的面板")),
 };
 

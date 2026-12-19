@@ -1,13 +1,16 @@
 // The plugins' panels (docs/ui/plugins.md#面板): in a task's details under its description, at the top of
-// “接下来”, and in the desktop app's menu bar panel; one block each, as tall as what it shows, up to half the screen.
+// “接下来”, a folder's page and “已完成”, under the calendar's month, and in the desktop app's menu bar panel; one block
+// each, as tall as what it shows, up to half the screen.
 // Each can be turned off on this device, and put in another order (docs/ui/settings.md#面板).
 
 import { useCallback } from "react";
 import type { Panel } from "../api/types/Panel";
 import type { PanelAt } from "../api/types/PanelAt";
 import { app, desktopOs } from "../api/http";
+import type { FolderId } from "../api/types/FolderId";
 import type { Plugin } from "../api/types/Plugin";
 import type { TaskId } from "../api/types/TaskId";
+import type { View } from "../plugins/api";
 import { tr } from "../i18n";
 import { keep, useKept } from "../kept";
 import { reach } from "../domain/plugins";
@@ -56,16 +59,18 @@ export function panelsAt(plugins: Plugin[], at: PanelAt, order: string[]): Panel
   return plugins.flatMap((plugin) => panelsHere(plugin).filter((p) => p.at === at).map((panel) => ({ plugin, panel, key: keyOf(plugin, panel) }))).sort((a, b) => place(a) - place(b));
 }
 
-export function PluginPanels({ at, task }: { at: PanelAt; task?: TaskId }) {
+/** The panels at `at`: on task `task` in its details, or on folder `folder`'s page, the root's `null`; in `view`, as
+ * it is now, in “接下来” and the calendar. */
+export function PluginPanels({ at, task, folder, view }: { at: PanelAt; task?: TaskId; folder?: FolderId | null; view?: View }) {
   const [{ order, hidden }] = useKeptPanels();
   const { board, all } = useView();
-  // In a task's details, not by a plugin whose scope leaves the task out.
-  const folder = task && (board.task(task)?.folder_id ?? null);
-  const plugins = usePanelPlugins(at).filter((plugin) => folder === undefined || reach(all, plugin)(folder));
+  // On a task or a folder, not by a plugin whose scope leaves it out.
+  const within = task ? (board.task(task)?.folder_id ?? null) : folder;
+  const plugins = usePanelPlugins(at).filter((plugin) => within === undefined || reach(all, plugin)(within));
   const panels = panelsAt(plugins, at, order).filter(({ key }) => !hidden.includes(key));
   return panels.map(({ plugin, panel, key }) => (
     <div key={key} className="plugin-panel">
-      <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} on={{ task }} fit />
+      <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} on={{ task, folder: folder ?? undefined, view }} fit />
     </div>
   ));
 }
@@ -73,12 +78,18 @@ export function PluginPanels({ at, task }: { at: PanelAt; task?: TaskId }) {
 const LABELS: Record<PanelAt, () => string> = {
   detail: () => tr("在事项详情中显示"),
   next: () => tr("在“接下来”顶部显示"),
+  folder: () => tr("在文件夹页顶部显示"),
+  calendar: () => tr("在日历中显示"),
+  done: () => tr("在“已完成”顶部显示"),
   tray: () => (desktopOs === "macOS" ? tr("在菜单栏小窗中显示") : tr("在托盘小窗中显示")),
 };
 
 const PLACES: Record<PanelAt, () => string> = {
   next: () => tr("“接下来”顶部"),
   detail: () => tr("事项详情"),
+  folder: () => tr("文件夹页顶部"),
+  calendar: () => tr("日历"),
+  done: () => tr("“已完成”顶部"),
   tray: () => (desktopOs === "macOS" ? tr("菜单栏小窗") : tr("托盘小窗")),
 };
 

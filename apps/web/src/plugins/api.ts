@@ -49,8 +49,10 @@ export interface Context {
   id?: string;
   /** The task of a detail panel or a task's menu item, and of a dialog one of them opened. */
   task?: TaskId;
-  /** The folder of a folder view or a folder's menu item, and of a dialog one of them opened. */
+  /** The folder of a folder view, a folder's menu item or a panel on its page, and of a dialog one of them opened. */
   folder?: FolderId;
+  /** How the view a panel in “接下来” or the calendar is in is now; a `context` event as it changes. Since 1.5. */
+  view?: View;
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
   /** The user signed in. */
@@ -66,6 +68,10 @@ export interface Context {
    * window (`Notification.window`). */
   can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
 }
+
+/** “接下来”, grouped by folder or not; the calendar, as the month, a week, the year or the timeline, and the day picked
+ * in it. */
+export type View = { byFolder: boolean } | { view: "month" | "week" | "year" | "time"; date: string };
 
 export interface Data {
   user: User;

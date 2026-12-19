@@ -185,7 +185,7 @@ export function PanelSettings() {
   const { board } = useView();
   const running = useRunning();
   const [{ order }] = useKeptPanels();
-  const places = (["next", "detail", "tray"] as const).map((at) => ({ at, panels: panelsAt(running, at, order) })).filter((p) => p.panels.length);
+  const places = (["next", "detail", "folder", "calendar", "done", "tray"] as const).map((at) => ({ at, panels: panelsAt(running, at, order) })).filter((p) => p.panels.length);
   const open = !useClosedGroups(board.me).has("plugins-panels");
   if (!places.length) return null;
   const count = places.reduce((n, p) => n + p.panels.length, 0);

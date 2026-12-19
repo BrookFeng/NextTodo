@@ -71,7 +71,7 @@ import { TimeMenu } from "../views/due";
 import { parseHex } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place } from "./api";
+import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type View } from "./api";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
@@ -95,11 +95,12 @@ export interface At {
   id?: string;
 }
 
-/** What frame `at` is on: the task of a detail panel or a task's menu item, the folder of a folder view or
- * a folder's menu item. */
+/** What frame `at` is on: the task of a detail panel or a task's menu item, the folder of a folder view, a folder's
+ * menu item or a panel on its page; and how the view a panel is in is now. */
 export interface On {
   task?: TaskId;
   folder?: FolderId;
+  view?: View;
 }
 
 /** The file of `m` shown `at`. */

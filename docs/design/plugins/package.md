@@ -21,7 +21,7 @@
 | `agent` | 给 agent 的说明和动作，见[agent 和插件](agent.md)；`api` 要 1.1 或更高 |
 | `network` | 要连的网站：`["api.example.com", "*.example.org"]`，`["*"]` 是任意网站；要了 `network` 权限时必填 |
 | `network_reason` | 写给用户看的一句话：连这些网站做什么、发出去哪些内容，写法同 `name`；要了 `network` 权限时必填 |
-| `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的 HTML 文件：页面 `{id, title, icon, file}`，文件夹视图 `{id, title, icon, file}`，面板 `{id, at: "detail" \| "next" \| "tray", file}`（`tray` 接口 1.2 起），菜单项 `{id, on: "task" \| "folder", title, file}`，对话框 `{id, file}`（`dialogs`，接口 1.2 起），设置页和后台各是一个文件 |
+| `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的 HTML 文件：页面 `{id, title, icon, file}`，文件夹视图 `{id, title, icon, file}`，面板 `{id, at: "detail" \| "next" \| "tray" \| "folder" \| "calendar" \| "done", file}`（`tray` 接口 1.2 起，`folder`、`calendar`、`done` 接口 1.5 起），菜单项 `{id, on: "task" \| "folder", title, file}`，对话框 `{id, file}`（`dialogs`，接口 1.2 起），设置页和后台各是一个文件 |
 | `badges` | 小标签：`{filter, sort, css}`，`filter: true` 时筛选里多一组，`sort` 是文件夹页排序菜单里这一项的名字（写法同 `name`），见[运行](runtime.md)，接口 1.2 起；`css` 是小标签的 HTML 用的样式表，包里的一个文件，最多 8 KB，见[事项上的内容](runtime.md#事项上的内容)，接口 1.5 起 |
 | `themes` | 主题 `{id, name, base, light, dark, images, style, fonts, sound, folders, sounds, icons, empty, header, options}`：`base` 是自带的 `default`、`plain`、`paper`、`glass` 之一，没给的都跟着它；`light`、`dark` 是浅色和深色下[主题变量](theme.md)的值，`images` 是背景图，`style` 是浅深共用的样子，`fonts` 是包里的字体文件，`folders` 是文件夹的预设颜色，`sounds`、`icons`、`empty`、`header` 是更多音效、图标和装饰图，`options` 是留给用户的选项，能给哪些、怎么写见那一节；`sound` 是包里的完成音效（MP3 或 WAV，最大 200 KB，只播前 3 秒），可以不写，用着这个主题时设置的“完成音效”里多一项“主题音效”，见[设置](../../ui/settings.md)。基于玻璃，`images`、`style`、`fonts`，变量里的 `title-font`、`accent` 和渐变都是接口 1.2 起 |
 

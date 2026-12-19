@@ -34,6 +34,7 @@ import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./due";
 import { CALENDAR_VIEW, opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
+import { PluginPanels } from "./PluginPanels";
 import { TimeGrid } from "./timegrid";
 import { tr } from "../i18n";
 
@@ -364,6 +365,7 @@ export function CalendarBody({
               </div>
             </>
           )}
+          <PluginPanels at="calendar" view={{ view, date: picked }} />
           {!stretch && list}
         </div>
         {stretch && list}

@@ -1670,6 +1670,7 @@
   "隐私锁、写入系统日历：仅可在对应设备上启用或停用": "Privacy lock, writing to the system calendar: turned on and off on each device",
   "雨水": "Rain Water",
   "霜降": "Frost's Descent",
+  "面板放在文件夹页、日历或“已完成”的插件，接口版本须为 1.5 或更高": "A plugin with a panel on folder pages, in the calendar or in Done needs API 1.5 or later",
   "面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高": "A plugin with a panel in the menu bar mini window needs API 1.2 or later",
   "音效 {{file}} 不应超过 200 KB": "Sound {{file}} shouldn't be over 200 KB",
   "音效 {{file}} 应为 MP3 或 WAV 文件": "Sound {{file}} should be an MP3 or WAV file",

@@ -499,6 +499,38 @@ fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
 }
 
 #[test]
+fn panels_on_folder_pages_in_the_calendar_and_in_done_need_api_1_5() {
+    for at in ["folder", "calendar", "done"] {
+        let panel = |api: &str| {
+            let manifest = POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
+                r#""screenshots":["shot.png"],"#,
+                &format!(r#""screenshots":["shot.png"],"panels":[{{"id":"left","at":"{at}","file":"timer.html"}}],"#),
+            );
+            pomodoro(&manifest, &[("timer.html", b"")])
+        };
+        assert!(check(&panel("1.5")).unwrap().1.is_empty());
+        assert!(refused(&panel("1.4")).contains("1.5"));
+    }
+}
+
+#[test]
+fn the_badges_style_sheet_needs_api_1_5_its_file_and_8_kb_at_most() {
+    let styled = |api: &str, css: Option<&[u8]>| {
+        let manifest = POMODORO
+            .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
+            .replace(r#""screenshots":["shot.png"],"#, r#""screenshots":["shot.png"],"badges":{"css":"badges.css"},"#);
+        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
+        all.extend(css.map(|css| ("badges.css", css)));
+        pomodoro(&manifest, &all)
+    };
+    let most = vec![b'a'; 8 * 1024];
+    assert!(check(&styled("1.5", Some(&most))).unwrap().1.is_empty());
+    assert!(refused(&styled("1.4", Some(b".bar {}"))).contains("1.5"));
+    assert!(refused(&styled("1.5", None)).contains("badges.css"));
+    assert!(refused(&styled("1.5", Some(&[most, vec![b'a']].concat()))).contains("8 KB"));
+}
+
+#[test]
 fn dialogs_need_api_1_2_and_their_files() {
     let with = |api: &str, files: &[(&str, &[u8])]| {
         let manifest = POMODORO
