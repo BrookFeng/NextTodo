@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { tr } from "../i18n";
+import { landed } from "../launch";
 
 /** Instead of a blank page when something breaks, or `error` kept the app from starting: what
  * happened, and a way to start over. Local data is kept, so nothing made here is lost by reloading. */
@@ -8,6 +9,15 @@ export class ErrorBoundary extends Component<{ error?: Error; children?: ReactNo
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  // In place of the first page, as the launch screen goes.
+  componentDidMount() {
+    if (this.state.error) landed();
+  }
+
+  componentDidCatch() {
+    landed();
   }
 
   render() {

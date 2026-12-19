@@ -23,12 +23,18 @@ function openOutside(request: WebResourceRequest): boolean {
 const SCHEME_HOST = ORIGIN.split('://');
 const BRIDGE_FOR = `{"javascriptProxyPermission":{"urlPermissionList":[{"scheme":"${SCHEME_HOST[0]}","host":"${SCHEME_HOST[1]}","port":"","path":""}]}}`;
 
+/** The launch window's icon as the system draws it, at its pixels (apps/web/scripts/icons.js). */
+const START_ICON = '532px';
+
 /** The web app, as on Android and iOS (docs/harmonyos.md#和网页端的桥). */
 @Entry
 @Component
 struct Index {
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: Bridge = new Bridge();
+  /** The launch window as the system draws it, over the page until the page has drawn its own, which goes on from
+   * it (docs/ui.md#启动画面): the system takes its own away as the app first draws, before the page has. */
+  @State covered: boolean = true;
 
   aboutToAppear(): void {
     // Chrome's DevTools reach debug builds' pages (docs/harmonyos.md#测试).
@@ -61,11 +67,25 @@ struct Index {
         })
         .onPageBegin(() => Shell.loading())
         .onPageEnd(() => Shell.writeInsets())
+        .onFirstContentfulPaint(() => this.getUIContext().animateTo({ duration: 150 }, () => {
+          this.covered = false;
+        }))
         .onLoadIntercept((event) => openOutside(event.data))
         .onRenderExited(() => rendererGone())
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .width('100%')
         .height('100%')
+      if (this.covered) {
+        Column() {
+          Image($r('app.media.startIcon')).width(START_ICON).height(START_ICON)
+        }
+        .justifyContent(FlexAlign.Center)
+        .backgroundColor($r('app.color.start_window_background'))
+        .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        .width('100%')
+        .height('100%')
+        .transition(TransitionEffect.OPACITY)
+      }
     }
   }
 

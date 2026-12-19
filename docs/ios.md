@@ -23,7 +23,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 没有返回键。对话框、弹窗和详情照常点“×”或“返回”关掉。
 - 键盘弹出时 WebView 随之变矮（`@capacitor/keyboard` 的 `resize: "native"`），和 Android 一样，顶栏不动，底部的快速添加栏留在键盘上面；不然 iOS 会把整个页面往上推，顶栏推出屏幕。插件还隐藏了键盘上方的表单辅助栏（↑ ↓ ✓），点输入框以外的地方收起键盘。这个插件只用在 iOS（`android.includePlugins` 里没有它），Android 的 WebView 自己会变矮。
 - 状态栏的文字颜色随 App 里选的主题变（Capacitor 的 `SystemBars`，`theme.ts`），否则 App 选了深色、系统是浅色时，状态栏会是深色底上的深色字。
-- 启动画面是 Android 启动画面的绿色，中间是 88pt 的标志；图标和启动画面的标志由 `apps/web/scripts/icons.js` 生成，见[界面](ui.md#产品图标)。
+- [启动画面](ui.md#启动画面)是 `LaunchScreen.storyboard`：默认主题的底色（`LaunchBackground`，浅色、深色各一）和中间 152pt 的还没勾掉第一项的图标（`Splash`）。系统在 App 第一次画出时就撤掉它，那时页面还没画好，所以 `MainViewController` 先在 WebView 上盖一层同一个 storyboard 的画面，页面经 `nextTodoLaunch` 消息（只认主 frame 的）说它的接上了，再在 0.15 秒里淡出。图标和启动画面的图标由 `apps/web/scripts/icons.js` 生成，见[界面](ui.md#产品图标)。
 
 ## 扫码连接
 

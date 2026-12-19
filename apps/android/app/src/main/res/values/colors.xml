@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Behind the icon while the app starts: the middle of the icon tile's gradient. -->
-    <color name="splash_background">#217255</color>
+    <!-- Behind the launch screen's icon: the surface of each theme, light and dark, as in apps/web/src/styles
+         (docs/ui.md#启动画面); and as the system is, the dark ones in values-night. -->
+    <color name="launch_default_light">#F5FBF6</color>
+    <color name="launch_default_dark">#0F1512</color>
+    <color name="launch_plain_light">#FFFFFF</color>
+    <color name="launch_plain_dark">#000000</color>
+    <color name="launch_paper_light">#F2ECDF</color>
+    <color name="launch_paper_dark">#1B1814</color>
+    <color name="launch_default">@color/launch_default_light</color>
+    <color name="launch_plain">@color/launch_plain_light</color>
+    <color name="launch_paper">@color/launch_paper_light</color>
 </resources>

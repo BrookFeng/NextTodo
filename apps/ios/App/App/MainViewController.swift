@@ -7,10 +7,27 @@ class MainViewController: CAPBridgeViewController {
     /// The one shown, to load again for local mode's new address. On the main thread.
     static weak var shown: MainViewController?
 
+    /// The launch screen as the system shows it, over the page until the page has its own up, which goes on from it
+    /// (docs/ui.md#启动画面): the system takes its own away as the app first draws, before the page has.
+    private var launchCover: UIView?
+
+    /// Before the page loads.
     override func capacitorDidLoad() {
         Self.shown = self
         bridge?.registerPluginInstance(NextTodoPlugin())
         Opening.loaded()
+        let cover = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()!.view!
+        cover.frame = view.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(cover)
+        launchCover = cover
+    }
+
+    /// The page's launch screen is up: the system's fades into it.
+    fileprivate func launched() {
+        guard let cover = launchCover else { return }
+        launchCover = nil
+        UIView.animate(withDuration: 0.15, animations: { cover.alpha = 0 }, completion: { _ in cover.removeFromSuperview() })
     }
 
     /// Capacitor takes the messages to the app from any frame: only the page's own reach it, not a plugin's
@@ -20,6 +37,7 @@ class MainViewController: CAPBridgeViewController {
         let messages = configuration.userContentController
         messages.removeScriptMessageHandler(forName: MainFrameOnly.name)
         messages.add(MainFrameOnly(webView), name: MainFrameOnly.name)
+        messages.add(LaunchHeard(self), name: LaunchHeard.name)
         return webView
     }
 }
@@ -36,6 +54,20 @@ private final class MainFrameOnly: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let capacitor = webView?.navigationDelegate as? WKScriptMessageHandler else { return }
         capacitor.userContentController(controller, didReceive: message)
+    }
+}
+
+/// What the page's launch screen says it is up with, from the main frame alone.
+private final class LaunchHeard: NSObject, WKScriptMessageHandler {
+    static let name = "nextTodoLaunch"
+    private weak var page: MainViewController?
+
+    init(_ page: MainViewController) {
+        self.page = page
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.frameInfo.isMainFrame { page?.launched() }
     }
 }
 

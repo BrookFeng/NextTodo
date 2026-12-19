@@ -61,6 +61,12 @@ function script(): Plugin {
   };
 }
 
+/** The launch screen's drawing in the page (docs/ui.md#启动画面), there at its first paint; scripts/icons.js draws it. */
+function launchScreen(): Plugin {
+  const drawing = readFileSync(new URL("src/launch.svg", import.meta.url), "utf8").trim();
+  return { name: "launch-screen", transformIndexHtml: (html) => html.replace("<!-- launch.svg -->", drawing) };
+}
+
 /** The app page's entry, with local mode's server in a worker, which no other build carries
  * (docs/local/web.md#做法). */
 function appEntry(): Plugin {
@@ -79,6 +85,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       script(),
+      launchScreen(),
       appPage ? appEntry() : webJson(),
       VitePWA({
         // The page registers it and loads its new versions (src/updates.ts).

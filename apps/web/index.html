@@ -11,6 +11,35 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>NextTodo</title>
+    <style>
+      /* The phone apps' launch screen, going on from the system's (docs/ui.md#启动画面): its parts move into the
+         logo once the system's has faded, 0.2 s in; once the first page is drawn, it goes (launch.ts). */
+      #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--surface, #F5FBF6); }
+      :root[data-scheme="dark"] #launch { background: var(--surface, #0F1512); }
+      #launch svg { width: var(--launch-size, 152px); height: var(--launch-size, 152px); }
+      #launch [class^="l-"] { transform-box: view-box; }
+      #launch .l-todo { animation: launch-todo .26s .28s cubic-bezier(.2, .8, .2, 1) both; }
+      #launch .l-done { opacity: 0; animation: launch-done .42s .28s cubic-bezier(.34, 1.56, .64, 1) both; }
+      #launch .l-title { animation: launch-title .3s .5s cubic-bezier(.45, 0, .55, 1) both; }
+      #launch .l-rail { transform: scaleY(0); animation: launch-rail .26s .53s cubic-bezier(.2, .8, .2, 1) both; }
+      #launch .l-ready { animation: launch-ready .38s .74s cubic-bezier(.45, 0, .55, 1) both; }
+      /* Not there before it flashes. */
+      #launch .l-glow { opacity: 0; animation: launch-glow .48s .74s cubic-bezier(.2, .8, .2, 1) forwards; }
+      #launch.out { pointer-events: none; animation: launch-out .3s .06s ease-out both; }
+      #launch.out svg { animation: launch-leave .26s ease-in both; }
+      @keyframes launch-todo { to { opacity: 0; transform: scale(.7); } }
+      @keyframes launch-done { from { opacity: 0; transform: scale(.45); } to { opacity: 1; transform: none; } }
+      /* As the logo's done task's title. */
+      @keyframes launch-title { to { opacity: .45; } }
+      @keyframes launch-rail { from { transform: scaleY(0); } to { transform: none; } }
+      @keyframes launch-ready { 45% { transform: scale(1.16); } }
+      @keyframes launch-glow { from { opacity: .5; transform: none; } to { opacity: 0; transform: scale(2.3); } }
+      @keyframes launch-out { to { opacity: 0; } }
+      @keyframes launch-leave { to { opacity: 0; transform: scale(1.12); } }
+      @media (prefers-reduced-motion: reduce) {
+        #launch [class^="l-"], #launch.out svg { animation: none; }
+      }
+    </style>
     <script>
       // Before the first paint, which comes before the app's modules run: light or dark, the theme, and
       // the surface and the glass's backdrop the page last had (theme.ts), for it not to show another look
@@ -51,6 +80,7 @@
           : ["Sort out what comes first, and focus on now", "Couldn't load NextTodo. Check your network and try again.", "Retry"];
         document.documentElement.lang = zh ? "zh-CN" : "en";
         const icon = document.querySelector('link[rel="icon"]').href;
+        document.getElementById("launch")?.remove();
         const app = document.getElementById("app");
         app.innerHTML = `<div class="login"><div class="login-card"><div class="login-brand"><img class="brand-mark" src="${icon}" alt="" /><h1>NextTodo</h1><p>${motto}</p></div><p class="form-error">${text}</p><button class="filled-btn">${again}</button></div></div>`;
         app.querySelector("button").onclick = () => location.reload();
@@ -62,6 +92,19 @@
     </script>
   </head>
   <body>
+    <div id="launch"><!-- launch.svg --></div>
+    <script>
+      // Only where the app waits for it to be up, to let its own go: the phone apps' page, not the quick add
+      // card's. Android and iOS hear it from here, HarmonyOS sees it drawn.
+      (() => {
+        const launch = document.getElementById("launch");
+        const tell = globalThis.nextTodoLaunch ?? globalThis.webkit?.messageHandlers?.nextTodoLaunch;
+        if (tell) return tell.postMessage("");
+        if (!("NextTodoHarmony" in globalThis)) return launch.remove();
+        // HarmonyOS draws its launch window's icon at its pixels, 532 (scripts/icons.js), whatever the screen.
+        launch.style.setProperty("--launch-size", `${532 / devicePixelRatio}px`);
+      })();
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

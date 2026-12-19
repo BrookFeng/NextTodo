@@ -11,6 +11,7 @@ import { unlock, useLocked, usePrivacyLock } from "./lock";
 import { reloadWhenIdle } from "./reload";
 import { checkServer, heardFrom, tooOld, tooOldText, useTooOld, watchServer } from "./server-update";
 import { started, useArrived } from "./updates";
+import { landed } from "./launch";
 import { LockScreen } from "./views/Lock";
 import { CardOut } from "./views/Card";
 import { afterSignOut } from "./views/accounts";
@@ -98,7 +99,9 @@ export function App() {
   // fail to render, the error boundary takes its place, and this never runs.
   const shown = state.kind !== "loading";
   useEffect(() => {
-    if (shown) started();
+    if (!shown) return;
+    started();
+    landed();
   }, [shown]);
   useEffect(() => {
     if (!shown) void (resuming ??= resume()).then(setState);

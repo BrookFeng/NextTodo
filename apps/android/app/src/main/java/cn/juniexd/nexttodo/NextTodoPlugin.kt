@@ -71,6 +71,13 @@ private var cleared = false
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
 
+/** The launch screens by theme, then by light or dark as set (docs/ui.md#启动画面). */
+private val LAUNCH = mapOf(
+    "default" to mapOf("system" to R.style.AppTheme_NoActionBarLaunch, "light" to R.style.Launch_Default_Light, "dark" to R.style.Launch_Default_Dark),
+    "plain" to mapOf("system" to R.style.Launch_Plain, "light" to R.style.Launch_Plain_Light, "dark" to R.style.Launch_Plain_Dark),
+    "paper" to mapOf("system" to R.style.Launch_Paper, "light" to R.style.Launch_Paper_Light, "dark" to R.style.Launch_Paper_Dark),
+)
+
 /** What the web app asks of Android beyond the stock plugins: see `apps/web/src/mobile.ts`. Its
  * permission `calendar` is checked and asked for with the plugin's own `checkPermissions` and
  * `requestPermissions`; `notifications`, which Android asks for only from 13 on, with
@@ -242,6 +249,17 @@ class NextTodoPlugin : Plugin() {
     override fun handleOnConfigurationChanged(newConfig: Configuration) {
         super.handleOnConfigurationChanged(newConfig)
         activity.window.decorView.post(::paintBars)
+    }
+
+    /** The next start's launch screen in the app's theme, light or dark as set (docs/ui.md#启动画面): from Android
+     * 13, which can be told ahead; glass and plugins' themes as the default. */
+    @PluginMethod
+    fun setLaunchLook(call: PluginCall) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity is AppActivity) {
+            val styles = LAUNCH[call.getString("theme")] ?: LAUNCH.getValue("default")
+            activity.splashScreen.setSplashScreenTheme(styles[call.getString("scheme")] ?: styles.getValue("system"))
+        }
+        call.resolve()
     }
 
     /** Turns the reminder card on or off: off, the one up goes, what is on it left in the notification shade. */
@@ -509,7 +527,10 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun webReady(call: PluginCall) {
         WebUpdate.ready(context)
-        if (activity is AppActivity) Widget.pageStarting(false)
+        (activity as? AppActivity)?.let { app ->
+            Widget.pageStarting(false)
+            app.runOnUiThread { app.launched(bridge.webView) }
+        }
         call.resolve()
     }
 
@@ -761,10 +782,12 @@ class NextTodoPlugin : Plugin() {
     /** The file in it, under the name the attachment goes by. */
     private fun attachment(id: String, name: String) = File(directory(id), fileName(context, name))
 
-    /** The attachments opened in the last run go as the page loads: the app's page, not the quick add
-     * card's, which would take away a file just handed to another app. */
+    /** Before the bridge loads the page: the attachments opened in the last run go, as the app's page loads,
+     * not the quick add card's, which would take away a file just handed to another app; and what the page's
+     * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面). */
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
+        (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
     }
 
     /** The app's page, by the id `page` it goes by, watched from now on for getting stuck (`Safety`). */

@@ -22,6 +22,8 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 - 系统栏的图标按页面的深浅取浅色或深色，App 选的主题和系统的不同时也看得清；
 - 转屏等配置变化时 SystemBars 会把这两样改回系统的，原生随即再设一次。
 
+[启动画面](ui.md#启动画面)用 androidx 的 SplashScreen：启动主题 `AppTheme.NoActionBarLaunch` 里是还没勾掉第一项的图标（`launch_icon`，由 `icons.js` 生成）和默认主题的底色，`values-night` 里是深色的。Android 13 起用 `setSplashScreenTheme` 给下次启动换成 App 的主题和浅色、深色（`Launch.*`），页面在启动和换主题时告诉原生。系统的启动画面一直留到页面的接上：页面经 `nextTodoLaunch` 发来一条消息，原生等 WebView 画好那时的页面（`postVisualStateCallback`），再让系统的画面在 0.15 秒里淡出；从还没升级的服务端下载的旧版网页（见[更新](#更新)）不发这条消息，就等到它报告就绪（`webReady`）。`nextTodoLaunch` 是只给 App 自己的网址的 `WebMessageListener`，插件的 frame 里没有，在插件的 `load` 里、Capacitor 加载页面之前装上；页面也凭它在不在决定放不放自己的启动画面，所以快速添加小窗里没有。WebView 不支持这个接口时不等，系统的画面在 App 第一次画出时就撤掉。
+
 整个页面不跟着双指放大，同 iOS 和[鸿蒙](harmonyos.md#和网页端的桥)的 App。Capacitor 关掉了 WebView 的缩放，可有的手机上 WebView 仍会放大页面（澎湃 OS 4 上见过），所以页面在 App 里一启动就给根元素加上 `android`，写明 `touch-action: pan-x pan-y`，不让浏览器缩放页面（`styles/base.css`）。要早于插件的 frame：frame 只认它创建时的。关系图、图片查看自己处理捏合，照样能缩放；捏合不算滑动，见[交互细节](ui.md#交互细节)。
 
 ## 连接服务器

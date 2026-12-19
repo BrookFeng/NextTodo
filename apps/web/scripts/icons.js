@@ -68,19 +68,20 @@ function checkOutline(cx, cy, r, w) {
   ].join("");
 }
 
-/** The shapes, back to front. `tone` is "main" or "soft"; `alpha` dims one more. */
+/** The shapes, back to front. `tone` is "main" or "soft"; `alpha` dims one more. `part` names those the launch
+ * screen draws otherwise at first. */
 const SHAPES = [
   // The rail, from inside the done task to the rings' middle lines, where the rings hide its ends.
-  { d: line([X, Y[0] + 60], [X, Y[1] - 66]), stroke: 40, cap: "butt", tone: "soft" },
+  { d: line([X, Y[0] + 60], [X, Y[1] - 66]), stroke: 40, cap: "butt", tone: "soft", part: "rail" },
   { d: line([X, Y[1] + 66], [X, Y[2] - 66]), stroke: 40, cap: "butt", tone: "soft" },
   // Done: a filled dot with a check cut out of it.
-  { d: circle(X, Y[0], 84) + checkOutline(X, Y[0], 84, 30), fill: true, tone: "main" },
+  { d: circle(X, Y[0], 84) + checkOutline(X, Y[0], 84, 30), fill: true, tone: "main", part: "done" },
   // Ready: a ring.
-  { d: circle(X, Y[1], 66), stroke: 34, cap: "butt", tone: "main" },
+  { d: circle(X, Y[1], 66), stroke: 34, cap: "butt", tone: "main", part: "ready" },
   // Waiting: a dashed ring, with a dash at the top over the rail's end.
   ...[0, 1, 2, 3, 4, 5].map((i) => ({ d: arc(X, Y[2], 66, -109.1 + i * 60, -70.9 + i * 60), stroke: 28, cap: "butt", tone: "soft" })),
   // The titles.
-  { d: line([X + 166, Y[0]], [X + 372, Y[0]]), stroke: 64, cap: "round", tone: "main", alpha: 0.45 },
+  { d: line([X + 166, Y[0]], [X + 372, Y[0]]), stroke: 64, cap: "round", tone: "main", alpha: 0.45, part: "title" },
   { d: line([X + 166, Y[1]], [X + 412, Y[1]]), stroke: 64, cap: "round", tone: "main" },
   { d: line([X + 166, Y[2]], [X + 322, Y[2]]), stroke: 64, cap: "round", tone: "soft" },
 ];
@@ -88,6 +89,21 @@ const SHAPES = [
 /** Colours for each use: the tile's white and mint, or one colour with the soft parts dimmed. */
 const COLOUR = { main: "#FFFFFF", soft: MINT };
 const MONO = (c) => ({ main: c, soft: c, softAlpha: 0.6 });
+
+// The launch screen's (docs/ui.md#启动画面): the logo before its first task is done, an empty ring for it, its
+// title not faded yet and no rail on from it. The page then draws it done: it has the logo's parts too, and a
+// glow behind the second task, each turning about its own point.
+const TODO = { d: circle(X, Y[0], 66), stroke: 34, cap: "butt", tone: "soft", part: "todo" };
+const GLOW = { d: circle(X, Y[1], 66), fill: true, tone: "main", part: "glow" };
+const undimmed = ({ alpha, ...s }) => s;
+const START = SHAPES.flatMap((s) => (s.part === "rail" ? [] : s.part === "done" ? [TODO] : s.part === "title" ? [undimmed(s)] : [s]));
+const LAUNCH = [GLOW, ...SHAPES.flatMap((s) => (s.part === "done" ? [TODO, s] : s.part === "title" ? [undimmed(s)] : [s]))];
+const ORIGIN = { glow: [X, Y[1]], rail: [X, Y[0] + 60], todo: [X, Y[0]], done: [X, Y[0]], ready: [X, Y[1]], title: [X + 166, Y[0]] };
+/** Android's launch screen icon is 288dp, of which it shows the circle 192dp across; the tile fits in it. */
+const LAUNCH_DP = 152;
+/** HarmonyOS draws its launch window's icon at its pixels, one to a pixel of the screen: 152vp at the usual 3.5. The
+ * page's (index.html) and the one over the page until then (Index.ets) are sized by it. */
+const HARMONY_START_PX = LAUNCH_DP * 3.5;
 
 // The accents' hues, from the app's own code, and Material's HCT, loaded as the app has them.
 const vite = await createServer({ configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, ssr: { noExternal: true } });
@@ -117,21 +133,21 @@ const APP = ICONS["emerald-dark"];
 /** A shape's colour and opacity in `colour`. */
 const paint = (s, colour) => [colour[s.tone], (s.alpha ?? 1) * (s.tone === "soft" ? (colour.softAlpha ?? 1) : 1)];
 
-function svgShapes(colour) {
-  return SHAPES.map((s) => {
+function svgShapes(colour, shapes = SHAPES, more = () => []) {
+  return shapes.map((s) => {
     const [c, alpha] = paint(s, colour);
     const attrs = s.fill
       ? [`fill="${c}"`, `fill-rule="evenodd"`]
       : [`fill="none"`, `stroke="${c}"`, `stroke-width="${s.stroke}"`, `stroke-linecap="${s.cap}"`];
     if (alpha < 1) attrs.push(`opacity="${alpha}"`);
-    return `<path d="${s.d}" ${attrs.join(" ")}/>`;
+    return `<path d="${s.d}" ${[...attrs, ...more(s)].join(" ")}/>`;
   }).join("");
 }
 
 const svg = (size, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${body}</svg>\n`;
 const place = ({ k, dx, dy }, body) => `<g transform="translate(${f(dx)} ${f(dy)}) scale(${+k.toPrecision(5)})">${body}</g>`;
 
-const gradient = ([from, to]) => `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
+const gradient = ([from, to], id = "g") => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
 const SHADOW = `<filter id="s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity=".28"/></filter>`;
 
 /** The tile with the logo, in the colours of `icon`. `inset` and `radius` shape the tile inside the 1024
@@ -143,6 +159,13 @@ function tileSvg({ icon = APP, inset = 0, radius = 230, round = true, shadow = f
     : `<rect width="1024" height="1024" fill="url(#g)"/>`;
   return svg(1024, `<defs>${gradient(icon.tile)}${shadow ? SHADOW : ""}</defs>${tile}${place({ k: size / 1024, dx: inset, dy: inset }, svgShapes(icon.logo))}`);
 }
+
+/** The launch screen's tile, as the system shows it. */
+const startSvg = () => svg(1024, `<defs>${gradient(APP.tile)}</defs><rect width="1024" height="1024" rx="230" fill="url(#g)"/>${svgShapes(APP.logo, START)}`);
+
+/** The page's launch screen, its parts named for index.html to animate them. */
+const launchSvg = () =>
+  `<svg viewBox="0 0 1024 1024" aria-hidden="true"><defs>${gradient(APP.tile, "launch-g")}</defs><rect width="1024" height="1024" rx="230" fill="url(#launch-g)"/>${svgShapes(APP.logo, LAUNCH, (s) => (s.part ? [`class="l-${s.part}"`, `style="transform-origin:${ORIGIN[s.part].map(f).join("px ")}px"`] : []))}</svg>\n`;
 
 /** The logo alone in one colour, fitted to a square of `size` with `pad` around it. */
 const glyphSvg = (size, pad, colour) => svg(size, place(fit(size, pad), svgShapes(colour)));
@@ -159,23 +182,39 @@ function fit(size, pad) {
 
 // ---------- Android vector drawables ----------
 
-/** The logo as a vector drawable `dp` square, placed by `k`, `dx` and `dy`, in `colour`. */
-function vector(dp, { k, dx, dy }, colour) {
-  const paths = SHAPES.map((s) => {
+/** The rounded tile in the 1024 of the logo's group, in the gradient `[from, to]`. */
+const roundTile = ([from, to]) => `        <path android:pathData="M230,0H794A230,230 0 0 1 1024,230V794A230,230 0 0 1 794,1024H230A230,230 0 0 1 0,794V230A230,230 0 0 1 230,0Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="0"
+                    android:startY="0"
+                    android:endX="1024"
+                    android:endY="1024">
+                    <item android:offset="0" android:color="${from}" />
+                    <item android:offset="1" android:color="${to}" />
+                </gradient>
+            </aapt:attr>
+        </path>`;
+
+/** The logo, or `shapes`, as a vector drawable `dp` square, placed by `k`, `dx` and `dy`, in `colour`; on its
+ * rounded `tile`, should it have one. */
+function vector(dp, { k, dx, dy }, colour, { shapes = SHAPES, tile } = {}) {
+  const paths = shapes.map((s) => {
     const [c, alpha] = paint(s, colour);
     const attrs = [`android:pathData="${s.d}"`];
     if (s.fill) attrs.push(`android:fillColor="${c}"`, `android:fillType="evenOdd"`);
     else attrs.push(`android:strokeColor="${c}"`, `android:strokeWidth="${s.stroke}"`, `android:strokeLineCap="${s.cap}"`);
     if (alpha < 1) attrs.push(`android:${s.fill ? "fill" : "stroke"}Alpha="${alpha}"`);
     return `        <path\n            ${attrs.join("\n            ")} />`;
-  }).join("\n");
-  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  });
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"${tile ? `\n    xmlns:aapt="http://schemas.android.com/aapt"` : ""}
     android:width="${dp}dp"
     android:height="${dp}dp"
     android:viewportWidth="${dp}"
     android:viewportHeight="${dp}">
     <group android:translateX="${f(dx)}" android:translateY="${f(dy)}" android:scaleX="${+k.toPrecision(5)}" android:scaleY="${+k.toPrecision(5)}">
-${paths}
+${[...(tile ? [roundTile(tile)] : []), ...paths].join("\n")}
     </group>
 </vector>`;
 }
@@ -263,10 +302,17 @@ writeFileSync(`${ANDROID}/drawable/ic_stat_nexttodo.xml`, xml("The notification 
 for (const [name, icon] of others) {
   writeFileSync(`${ANDROID}/mipmap-anydpi-v26/ic_launcher_${name.replace("-", "_")}.xml`, xml(`The app icon ${name} (docs/ui.md#换图标).`, adaptive(icon)));
 }
+const middle = (288 - LAUNCH_DP) / 2;
+writeFileSync(
+  `${ANDROID}/drawable/launch_icon.xml`,
+  xml("The launch screen's icon: the app icon before its first task is done (docs/ui.md#启动画面).", vector(288, { k: LAUNCH_DP / 1024, dx: middle, dy: middle }, APP.logo, { shapes: START, tile: APP.tile })),
+);
+
+// The page's launch screen, which goes on from the system's; index.html has it at its first paint.
+writeFileSync("src/launch.svg", launchSvg());
 
 // iOS: the full square, which the system rounds, in the one size Xcode makes the others from, for the app
-// icon and the others; and the logo for the launch screen, on Android's splash green there, at @2x and @3x
-// of 88pt.
+// icon and the others; and the launch screen's icon, at @2x and @3x.
 png(square, 1024, `${IOS}/AppIcon.appiconset/AppIcon-512@2x.png`);
 for (const [name, icon] of others) {
   const set = `${IOS}/AppIcon-${name}.appiconset`;
@@ -276,14 +322,14 @@ for (const [name, icon] of others) {
   // As Xcode writes it, a space before each colon.
   writeFileSync(`${set}/Contents.json`, `${JSON.stringify(contents, null, 2).replaceAll('":', '" :')}\n`);
 }
-png(glyphSvg(176, 0, COLOUR), 176, `${IOS}/Splash.imageset/splash@2x.png`);
-png(glyphSvg(264, 0, COLOUR), 264, `${IOS}/Splash.imageset/splash@3x.png`);
+png(startSvg(), LAUNCH_DP * 2, `${IOS}/Splash.imageset/splash@2x.png`);
+png(startSvg(), LAUNCH_DP * 3, `${IOS}/Splash.imageset/splash@3x.png`);
 
 // HarmonyOS: the layered icon's tile and logo, each the full square the system rounds, as on iOS; and the
-// logo for the launch window, on Android's splash green there (docs/harmonyos.md#结构).
+// launch window's icon (docs/harmonyos.md#结构).
 png(svg(1024, `<defs>${gradient(APP.tile)}</defs><rect width="1024" height="1024" fill="url(#g)"/>`), 1024, `${HARMONY}/AppScope/resources/base/media/background.png`);
 png(svg(1024, svgShapes(APP.logo)), 1024, `${HARMONY}/AppScope/resources/base/media/foreground.png`);
-png(glyphSvg(144, 0, COLOUR), 144, `${HARMONY}/AppScope/resources/base/media/startIcon.png`);
+png(startSvg(), HARMONY_START_PX, `${HARMONY}/AppScope/resources/base/media/startIcon.png`);
 
 // macOS: the tile inset with a shadow as macOS draws app icons, and a template image for the menu bar.
 const mac = tileSvg({ inset: 100, radius: 185, shadow: true });

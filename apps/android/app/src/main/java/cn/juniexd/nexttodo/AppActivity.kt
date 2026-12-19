@@ -11,6 +11,9 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.Bridge
@@ -32,7 +35,14 @@ class AppActivity : BridgeActivity() {
         }
     }
 
+    /** Whether the system's launch screen waits for the page's, which goes on from it (docs/ui.md#启动画面). */
+    private var awaiting = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().run {
+            setKeepOnScreenCondition { awaiting }
+            setOnExitAnimationListener { it.view.animate().alpha(0f).setDuration(LAUNCH_FADE_MS).withEndAction(it::remove) }
+        }
         upright(resources.configuration)
         registerPlugin(NextTodoPlugin::class.java)
         // An old WebView can't run any build: the one downloaded waits to be tried until it is updated.
@@ -43,10 +53,33 @@ class AppActivity : BridgeActivity() {
         Widget.setPreviews(this)
         // Without a WebView, Capacitor shows its error page and makes no bridge: nothing to give up.
         if (bridge == null) return
-        old?.let { return OldWebView.show(this, it) }
+        old?.let {
+            awaiting = false
+            return OldWebView.show(this, it)
+        }
         keepPluginsOut()
         if (WebUpdate.trying(this)) handler.postDelayed(giveUp, READY_MS)
         opened(intent)
+    }
+
+    /** Puts in `webView`'s pages, as they load, what the page's launch screen says with that it is up, from the
+     * app's origin alone, as plugins' frames are not; from then on the system's waits, unless the WebView can't. */
+    fun hearLaunch(webView: WebView, origin: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        awaiting = true
+        WebViewCompat.addWebMessageListener(webView, "nextTodoLaunch", setOf(origin)) { view, _, _, mainFrame, _ ->
+            if (mainFrame) launched(view)
+        }
+    }
+
+    /** The page's launch screen is up, or the page itself has started, which is all a build from before it says
+     * (one from a server not yet upgraded): once the page is drawn as it is now, the system's fades. */
+    fun launched(webView: WebView) {
+        webView.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                awaiting = false
+            }
+        })
     }
 
     /** Plugins' frames reach nothing of the app (docs/design/plugins/runtime.md). Capacitor's message channel takes the
@@ -178,6 +211,9 @@ class AppActivity : BridgeActivity() {
     companion object {
         /** How long a build tried has to show its first page. */
         private const val READY_MS = 30_000L
+
+        /** How long the system's launch screen takes to fade into the page's. */
+        private const val LAUNCH_FADE_MS = 150L
 
         /** How often the page is asked whether it answers, and how long it may not before it counts as stuck. */
         private const val WATCH_MS = 2_000L

@@ -12,6 +12,8 @@ import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Tag } from "./api/types/Tag";
+import type { Theme } from "./api/types/Theme";
+import type { Scheme } from "./theme";
 import type { Plugin } from "./api/types/Plugin";
 import type { Task } from "./api/types/Task";
 import type { Telling } from "./api/types/Telling";
@@ -114,6 +116,7 @@ export interface NextTodoPlugin {
   openExactAlarmSettings(): Promise<void>;
   /** Shows the system bars as over a page of `color`, `#rrggbb` (docs/android.md#结构). */
   setSystemBars(o: { color: string; dark: boolean }): Promise<void>;
+  setLaunchLook(o: { theme: Theme; scheme: Scheme }): Promise<void>;
   /** The system settings choosing the sound and vibration of reminders (docs/android/reminders.md#通知). */
   openReminderSound(): Promise<void>;
   /** Turns the reminder card on or off (docs/android/reminders.md#弹窗提醒). */

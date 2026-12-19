@@ -375,6 +375,8 @@ export function applyTheme() {
   // the stylesheet, minified, has `#fff`.
   else if ((app === "android" || app === "harmony") && !inCard)
     void NextTodo.setSystemBars({ color: surface.replace(/^#(\w)(\w)(\w)$/, "#$1$1$2$2$3$3"), dark: night });
+  // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
+  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, scheme: scheme() });
 }
 
 let native: NativeLook | undefined;
