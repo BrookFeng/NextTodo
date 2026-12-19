@@ -5,7 +5,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { accountKey, dropAccount, keptUsers, noteAccount, takesAnothersId } from "./accounts";
-import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
+import { ApiError, api, app, connectedLocally, dropSession, inCard, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { DeviceId } from "./api/types/DeviceId";
 import type { Changes } from "./api/types/Changes";
@@ -272,8 +272,9 @@ export class Session {
   private readonly heard = ({ data }: MessageEvent<Message>) => {
     if ("rejected" in data) {
       void this.store.drop(data.rejected);
-      // Android's quick add card, say, whose file the app's window uploads.
-      if (data.told?.user === this.user.id && document.visibilityState === "visible") this.listeners.told(data.told.text);
+      // Android's quick add card, say, whose file the app's window uploads: by the window in sight, and the card
+      // gone from sight once sent, which tells in a notification (ui/feedback.tsx).
+      if (data.told?.user === this.user.id && (inCard || document.visibilityState === "visible")) this.listeners.told(data.told.text);
     } else if ("handed" in data) {
       if (data.handed.user === this.user.id) this.store.adopt(data.handed.changes);
     } else if ("resumed" in data) {

@@ -192,8 +192,13 @@ export interface NextTodoPlugin {
     text?: string;
     files?: ({ path: string; name: string; type: string } | { name: string; tooLarge: true } | { error: string })[];
   }>;
-  /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. */
-  closeCard(o?: { toast?: string }): Promise<void>;
+  /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there; its page goes on
+   * behind until `closeCard`. */
+  hideCard(o: { toast: string }): Promise<void>;
+  /** Closes the quick add card, back to the app it was opened over should it still show. */
+  closeCard(): Promise<void>;
+  /** Says `text` in a notification among the changes not applied, which opens the app. */
+  notifyRefused(o: { text: string }): Promise<void>;
   /** Opens the app at `url`, `nexttodo://…`, and closes the quick add card. */
   openApp(o: { url: string }): Promise<void>;
   /** Downloads `server`'s build of the web app for the next start; the version when there was one. */
@@ -291,8 +296,17 @@ function connectedAsNow() {
 }
 
 /** What another app shared to the quick add card, its files fetched from where the app copied them;
- * and why each of the others is not there. */
-export async function takeShared(): Promise<{ text: string; files: File[]; errors: string[] }> {
+ * and why each of the others is not there. In the card, read as the page starts: its bar waits for it,
+ * and it waits for nothing of the app's. */
+export function takeShared() {
+  const taken = early ?? readShared();
+  early = undefined;
+  return taken;
+}
+
+let early = inCard ? readShared() : undefined;
+
+async function readShared(): Promise<{ text: string; files: File[]; errors: string[] }> {
   const { text = "", files = [] } = await NextTodo.takeShared(sizeLimit());
   const fetched: File[] = [];
   const errors: string[] = [];

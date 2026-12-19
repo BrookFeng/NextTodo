@@ -157,18 +157,24 @@ object Changes {
             Widget.unhide(context, task, occurrence)
             Agenda.unhide(context, task, occurrence)
         }
+        // One for each change, by its id.
+        notifyRefused(context, change.getString("id"), Language.speaking(context).getString(R.string.failed_title, change.getString("what")), message)
+    }
+
+    /** Says among the changes not applied that one failed, `title` saying which if given, and why: tapping it opens
+     * the app. One for each `tag`. */
+    fun notifyRefused(context: Context, tag: String, title: String?, message: String) {
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, Channels.REFUSED)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
-            .setContentTitle(Language.speaking(context).getString(R.string.failed_title, change.getString("what")))
+            .apply { title?.let(::setContentTitle) }
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        // One for each change, by its id.
-        context.getSystemService(NotificationManager::class.java).notify(change.getString("id"), 0, notification)
+        context.getSystemService(NotificationManager::class.java).notify(tag, 0, notification)
     }
 
     /** Sends what is kept once online: after those waiting, should some be. */

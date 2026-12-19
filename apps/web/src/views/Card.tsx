@@ -1,6 +1,6 @@
 // Android's quick add card over another app (docs/android.md#快速添加小窗): the quick add bar of what
-// is next on a sheet at the bottom, with what another app shared in it; closed once what was added
-// has reached the server.
+// is next on a sheet at the bottom, with what another app shared in it; out of sight once what was added
+// is saved on the device, its page going on behind until the server has it.
 
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -9,21 +9,48 @@ import { settle } from "../mobile";
 import { NextTodo } from "../native";
 import { type Session, useBuiltIn, useConnection, useSession, useView } from "../session";
 import { useBack } from "../ui/back";
-import { forUser, useFeedback } from "../ui/feedback";
+import { forUser, goneFromSight, useFeedback } from "../ui/feedback";
 import { choosingFiles, useKeepFiles } from "./attachments";
 import { QuickAdd, type Sent, quickAddPlace, takeSharedInto } from "./quick-add";
 import { tr } from "../i18n";
 
-/** Closes the card once what another app shared is in the bar (`shared`), and what was made here is
- * safe, written on this device or confirmed by the server, and the widgets and reminders have it: the
- * page goes with the card, `toast` saying what became of it by then. What the server has not confirmed yet goes
- * on from the app's window, if open. */
-async function close(session: Session, shared: Promise<void>, toast: () => string | undefined) {
+/** The height the bar last had, which the sheet keeps from when the page shows until the bar is drawn: index.html
+ * draws the same. */
+const BAR = "nexttodo.cardBar";
+
+const BarRoom = () => <div style={{ height: Number(localStorage.getItem(BAR)) || 91 }} />;
+
+const keepBar = (el: HTMLDivElement | null) => {
+  if (el) localStorage.setItem(BAR, String(el.offsetHeight));
+};
+
+/** The card while the app opens the session: its sheet, nothing on it yet. */
+export function CardWaiting() {
+  return (
+    <div className="app phone card">
+      <div className="card-page">
+        <div className="card-sheet">
+          <BarRoom />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Whether, once what another app shared is in the bar (`shared`), what was made here is safe: written on this
+ * device, or confirmed by the server. */
+async function safe(session: Session, shared: Promise<void>) {
   await shared;
-  if (!(await session.store.saved()) && session.store.getView().pending > 0) return;
+  return (await session.store.saved()) || session.store.getView().pending === 0;
+}
+
+/** Closes the card once what was made here is safe and the widgets and reminders have it: the page goes with
+ * it. What the server has not confirmed yet goes on from the app's window, if open. */
+async function close(session: Session, shared: Promise<void>) {
+  if (!(await safe(session, shared))) return;
   await settle();
   session.handOver();
-  await NextTodo.closeCard({ toast: toast() });
+  await NextTodo.closeCard();
 }
 
 export function Card() {
@@ -53,15 +80,17 @@ export function Card() {
   const [unstarted, setUnstarted] = useState(false);
   /** Left, or asked to close. */
   const [leaving, setLeaving] = useState(false);
-  const closing = useRef(false);
-  /** What became of what was sent, as it stands when the card goes: turned down meanwhile, nothing. */
-  const told = useRef<string>(undefined);
-  /** Closes the card unless that is under way; once it has stopped short, again as asked. */
-  const tryClose = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    void close(session, taking.promise, () => told.current).finally(() => (closing.current = false));
-  }, [session, taking]);
+  /** Out of sight, the page going on with what was sent. */
+  const [hidden, setHidden] = useState(false);
+  const busy = useRef(false);
+  /** What the toast says as the card goes, as it stands then. */
+  const told = useRef("");
+  /** Hides or closes the card unless that is under way; once it has stopped short, again as asked. */
+  const step = useCallback((go: () => Promise<unknown>) => {
+    if (busy.current) return;
+    busy.current = true;
+    void go().finally(() => (busy.current = false));
+  }, []);
 
   // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has.
   useEffect(() => {
@@ -94,28 +123,38 @@ export function Card() {
   // With the settings on this device, an AI job is handed to the server from here, unless another is
   // being organized; offline, by the next device online with them.
   const handing = job?.state === "waiting" && localAiConfig(session.user.id) !== null && !jobs.some((j) => j.state === "running");
-  const reached = standing.every((s) => s === "confirmed") && !handing;
-  const done = saving && (connection === "offline" || reached);
-  const toast = !saving ? undefined : !reached ? tr("已存在手机上，稍后添加") : sent.job !== undefined ? tr("已交给 AI 添加") : sent.long ? tr("已添加到 {{v1}}，全文已放进描述", { v1: board.place(sent.into) }) : tr("已添加到 {{v1}}", { v1: board.place(sent.into) });
+  const settled = refused || connection === "offline" || (standing.every((s) => s === "confirmed") && !handing);
+  // Not connected, it may yet be some time before the server has it.
+  const toast = !saving
+    ? ""
+    : connection !== "online"
+      ? tr("已存在手机上，稍后添加")
+      : sent.job !== undefined
+        ? tr("已交给 AI 添加")
+        : sent.long
+          ? tr("已添加到 {{v1}}，全文已放进描述", { v1: board.place(sent.into) })
+          : tr("已添加到 {{v1}}", { v1: board.place(sent.into) });
   useEffect(() => {
     told.current = toast;
   }, [toast]);
   // Again as changes settle, should saving on this device have failed.
   useEffect(() => {
-    if (leaving || done) tryClose();
-  }, [leaving, done, pending, tryClose]);
+    if ((leaving && !saving) || (hidden && settled)) step(() => close(session, taking.promise));
+    else if (saving && !hidden)
+      step(async () => {
+        if (!(await safe(session, taking.promise))) return;
+        goneFromSight();
+        await NextTodo.hideCard({ toast: told.current });
+        setHidden(true);
+      });
+  }, [leaving, saving, hidden, settled, pending, step, session, taking]);
 
   return (
-    <CardPage
-      onClose={() => {
-        setLeaving(true);
-        tryClose();
-      }}
-    >
+    <CardPage onClose={() => setLeaving(true)}>
       {saving ? (
         <p className="card-note">{tr("正在保存…")}</p>
-      ) : (
-        taken && (
+      ) : taken ? (
+        <div ref={keepBar}>
           <QuickAdd
             on={on}
             at={at}
@@ -124,7 +163,9 @@ export function Card() {
               setUnstarted(false);
             }}
           />
-        )
+        </div>
+      ) : (
+        <BarRoom />
       )}
     </CardPage>
   );

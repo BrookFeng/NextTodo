@@ -13,7 +13,7 @@ import { checkServer, heardFrom, tooOld, tooOldText, useTooOld, watchServer } fr
 import { started, useArrived } from "./updates";
 import { landed } from "./launch";
 import { LockScreen } from "./views/Lock";
-import { CardOut } from "./views/Card";
+import { CardOut, CardWaiting } from "./views/Card";
 import { afterSignOut } from "./views/accounts";
 import { Login, OldServerPage, StartFailedPage } from "./views/Login";
 import { Main } from "./views/Main";
@@ -107,7 +107,7 @@ export function App() {
     if (!shown) void (resuming ??= resume()).then(setState);
   }, [shown]);
 
-  if (state.kind === "loading") return null;
+  if (state.kind === "loading") return inCard ? <CardWaiting /> : null;
   const failed = state.kind === "failed" ? state.message : state.kind === "old" ? tooOldText(state.version, state.computer) : undefined;
   if (inPanel && state.kind !== "in") {
     return (

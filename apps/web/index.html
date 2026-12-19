@@ -54,6 +54,8 @@
         const scheme = localStorage.getItem("nexttodo.scheme");
         const dark = scheme === "dark" || (scheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
+        // Android's quick add card shows the app it is over around its sheet (api/http.ts `inCard`).
+        if (location.pathname === "/quick-add" && "androidBridge" in globalThis) root.classList.add("in-card");
         root.dataset.scheme = dark ? "dark" : "light";
         const theme = localStorage.getItem("nexttodo.lookTheme");
         if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = root.dataset.controls = theme;
@@ -93,6 +95,7 @@
   </head>
   <body>
     <div id="launch"><!-- launch.svg --></div>
+    <div id="app"></div>
     <script>
       // Only where the app waits for it to be up, to let its own go: the phone apps' page, not the quick add
       // card's. Android and iOS hear it from here, HarmonyOS sees it drawn.
@@ -104,8 +107,13 @@
         // HarmonyOS draws its launch window's icon at its pixels, 532 (scripts/icons.js), whatever the screen.
         launch.style.setProperty("--launch-size", `${532 / devicePixelRatio}px`);
       })();
+      // The quick add card's sheet at once, as tall as its bar last was, until the app has its own drawn
+      // (views/Card.tsx `CardWaiting`).
+      if (document.documentElement.classList.contains("in-card")) {
+        const bar = Number(localStorage.getItem("nexttodo.cardBar")) || 91;
+        document.getElementById("app").innerHTML = `<div class="app phone card"><div class="card-page"><div class="card-sheet"><div style="height: ${bar}px"></div></div></div></div>`;
+      }
     </script>
-    <div id="app"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

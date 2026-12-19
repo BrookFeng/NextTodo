@@ -555,13 +555,29 @@ class NextTodoPlugin : Plugin() {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
-    /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. With
-     * its task: on ColorOS a black NextTodo was seen among the recent apps after it closed, which
-     * `excludeFromRecents` should have kept out. */
+    /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there: its page goes
+     * on behind with what was added in it, then closes it. */
+    @PluginMethod
+    fun hideCard(call: PluginCall) {
+        Toast.makeText(context, call.getString("toast")!!, Toast.LENGTH_SHORT).show()
+        activity.moveTaskToBack(true)
+        call.resolve()
+    }
+
+    /** Closes the quick add card, back to the app it was opened over should it still show. With its task: on
+     * ColorOS a black NextTodo was seen among the recent apps after it closed, which `excludeFromRecents` should
+     * have kept out. */
     @PluginMethod
     fun closeCard(call: PluginCall) {
-        call.getString("toast")?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         activity.finishAndRemoveTask()
+        call.resolve()
+    }
+
+    /** What the quick add card, out of sight, would have shown of how what was added in it failed: in a
+     * notification. */
+    @PluginMethod
+    fun notifyRefused(call: PluginCall) {
+        Changes.notifyRefused(context, "card-${System.currentTimeMillis()}", null, call.getString("text")!!)
         call.resolve()
     }
 

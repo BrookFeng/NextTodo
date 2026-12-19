@@ -6,10 +6,12 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.webkit.WebView
 import androidx.core.content.IntentCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
+import com.getcapacitor.WebViewListener
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -29,6 +31,14 @@ class QuickAddActivity : BridgeActivity() {
         if (bridge == null) return
         OldWebView.version(this)?.let { return OldWebView.show(this, it) }
         bridge.webView.setBackgroundColor(Color.TRANSPARENT)
+        // Capacitor's first page, the app's, may be drawn before the card's replaces it: over the app the card
+        // is opened on, all of it, for half a second. Unseen until the card's is.
+        bridge.webView.alpha = 0f
+        bridge.addWebViewListener(object : WebViewListener() {
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                if (Uri.parse(url).path == PAGE) view.alpha = 1f
+            }
+        })
         // Posted: with a downloaded build, Capacitor has also posted a load of its first page
         // (Bridge.setServerBasePath), which would replace the card if it ran after this one.
         bridge.webView.post { open() }
@@ -50,7 +60,7 @@ class QuickAddActivity : BridgeActivity() {
         // From another app, as the activity is exported for sharing, they may be anything.
         val on = intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }
         val at = on?.let { intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) } }
-        val url = Uri.parse(bridge.appUrl).buildUpon().path("/quick-add").appendQueryParameter("add", "")
+        val url = Uri.parse(bridge.appUrl).buildUpon().path(PAGE).appendQueryParameter("add", "")
         on?.let { url.appendQueryParameter("on", it.toString()) }
         at?.let { url.appendQueryParameter("at", it.truncatedTo(ChronoUnit.MINUTES).toString()) }
         bridge.webView.loadUrl(url.build().toString())
@@ -149,6 +159,9 @@ class QuickAddActivity : BridgeActivity() {
     }
 
     companion object {
+        /** The card's page in the web app. */
+        private const val PAGE = "/quick-add"
+
         /** The day, `2026-11-26`, to add a task due on. */
         const val ON = "on"
 

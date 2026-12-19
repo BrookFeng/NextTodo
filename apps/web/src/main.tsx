@@ -74,11 +74,10 @@ if (desktop.inPanel) {
   // keeps in memory (api/http.ts) to be read anew.
   onAccountElsewhere(() => location.reload());
 }
-// Android's quick add card shows the app it is over around its sheet. The app icon follows the accent
-// from the main window on a computer, there from start to end.
-if (inCard) document.documentElement.classList.add("in-card");
-else if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
-else if (iconChanges && !desktop.inPanel) followAccent();
+// The app icon follows the accent from the main window, on a computer there from start to end: not from
+// Android's quick add card, which index.html marks before the page shows.
+if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
+else if (iconChanges && !inCard && !desktop.inPanel) followAccent();
 // A number an installed web app was left with: the session, should there be one, shows it anew.
 if (app === null && badgesHere) void showBadge(0);
 // The app carries its files in the package; only the web app needs a service worker for offline use, and

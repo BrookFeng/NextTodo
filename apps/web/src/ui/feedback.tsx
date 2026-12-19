@@ -4,6 +4,7 @@
 import { Dialog, Tooltip } from "radix-ui";
 import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
+import { NextTodo } from "../native";
 import type { Checked } from "../domain/text";
 import { useBack } from "./back";
 import { Icon, X } from "./icons";
@@ -56,6 +57,14 @@ interface Snack {
   /** Shows what it tells of: 查看 before the action, the two on a line of their own under the text. */
   view?: () => void;
 }
+
+/** Android's quick add card has gone from sight, its page going on with what was added in it: what it would show,
+ * how that failed, a notification tells (docs/android.md#快速添加小窗). The page goes with the card. */
+let cardGone = false;
+
+export const goneFromSight = () => {
+  cardGone = true;
+};
 
 /** Kept "off" on this device, where what the user has just done comes with no snackbar to undo it. */
 export const UNDO_SNACKS = "nexttodo.undoSnacks";
@@ -147,6 +156,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
       snack(s) {
         const shown = typeof s === "string" ? { text: s } : s;
         if (shown.action === tr("撤销") && !shown.news && localStorage.getItem(UNDO_SNACKS) === "off") return;
+        if (cardGone) return void NextTodo.notifyRefused({ text: shown.text });
         setSnack({ ...shown, key: Date.now() });
       },
       committed() {
