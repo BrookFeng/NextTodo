@@ -21,7 +21,7 @@
 
 1. 打开模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template)，点“Use this template”建自己的仓库，克隆下来。它本身就是一个插件“今天截止”。
 2. `npm install`，再 `npm run build`，打出 `dist/plugin.zip`。
-3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上是底部栏“设置”前面的一项）。
+3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上在底部栏的“更多”里）。
 4. 打开[开发者模式](#dev-mode)，改了代码几秒内就重新加载，不用再打包安装。
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板、插件的 `hidden` 文件夹、完成记录和给 agent 的动作。
@@ -75,7 +75,7 @@
 
 | 扩展点 | 写法 | 在哪 |
 |---|---|---|
-| 页面 | `pages: [{id, title, icon, file}]` | 电脑左栏，手机底部栏“设置”前面的一项 |
+| 页面 | `pages: [{id, title, icon, file}]` | 电脑左栏，手机底部栏的“更多”里（可以放到底部栏上） |
 | 文件夹视图 | `views: [{id, title, icon, file}]` | 文件夹页“列表、关系图”的切换里，`nt.context.folder` 是这个文件夹 |
 | 面板 | `panels: [{id, at, file}]`，`at` 是 `detail`、`next`、`tray`（1.2 起）、`folder`、`calendar` 或 `done`（1.5 起） | 事项详情里描述下面，“接下来”的列表上面，桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载），文件夹页的列表上面（`nt.context.folder` 是这个文件夹，根目录没有），日历里月、周、年或时间轴下面，或“已完成”的列表上面 |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |

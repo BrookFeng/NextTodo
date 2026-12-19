@@ -223,8 +223,9 @@ export function rearranged(order: string[], shown: string[], now: string[]): str
   return all.map((k) => (moving.has(k) ? now[next++] : k));
 }
 
-/** Drags the children of `list` that match `rows`. A drag stops without a drop when rows come, go, move
- * or change height meanwhile, as when a description comes in from another device. */
+/** Drags the children of `list` that match `rows`, but those marked `data-fixed`, headings among them, which make way
+ * all the same. A drag stops without a drop when rows come, go, move or change height meanwhile, as when a description
+ * comes in from another device. */
 export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Drag) {
   const latest = useRef(drag);
   useEffect(() => {
@@ -328,7 +329,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       l!.frame = requestAnimationFrame(scroll);
     };
     const drags = hearDrags(el, rows, {
-      can: (row) => row.parentElement === el && !latest.current.off,
+      can: (row) => row.parentElement === el && !latest.current.off && !("fixed" in row.dataset),
       lift(row, x, y, held) {
         const all = [...el.querySelectorAll<HTMLElement>(`:scope > ${rows}`)];
         const from = all.indexOf(row);

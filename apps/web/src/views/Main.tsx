@@ -52,6 +52,7 @@ import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
 import { PluginBackgrounds } from "./PluginBackgrounds";
+import { OpenHome, useGoingHome } from "./pages";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -71,12 +72,6 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
     keepTap(session.store.getView().board, session.user.id, tap);
     navigate(location, { replace: true });
   }, [search, location, navigate, session]);
-  // On top of the page without details, which closing them goes back to: there may be no page before.
-  useEffect(() => {
-    if (!open) return;
-    navigate(location, { replace: true });
-    navigate(`${location}?t=${open}`, { state: { sheet: true } });
-  }, [open, location, navigate]);
   const signOut = async () => {
     await session.signOut();
     await afterSignOut(onSignedOut);
@@ -101,6 +96,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
           {/* The main window's, done once; the card hands AI jobs over itself. */}
           {!inPanel && !inCard && (
             <>
+              <OpenHome />
               <LocalRunner />
               <Tidied />
               <Updates />
@@ -147,9 +143,12 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const updateNextTodo = useUpdateNextTodo();
   // The tasks added, which a small widget has the main window list, as it does details.
   const showAdded = (url: string) => (opensHere() ? navigate(url) : void openMain(url));
+  // What the address opens, on the page it is on: there till the main window goes home from `/`.
+  const [params] = useSearchParams();
+  const search = params.toString();
+  const going = useGoingHome(location);
   // AI organizing's notification tapped: the page shows what it added, with the snackbar to undo that; its 撤销
   // undoes it.
-  const search = useSearchParams()[0].toString();
   const tappedAi = useEffectEvent(() => {
     const t = aiTap(session.user.id, new URLSearchParams(search));
     if (!t) return;
@@ -158,7 +157,16 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
     else if (added) snack({ text: t.notice.title, action: tr("撤销"), onAction: () => undo(added.change), news: true });
     navigate(location, { replace: true });
   });
-  useEffect(() => tappedAi(), [search]);
+  useEffect(() => {
+    if (!going) tappedAi();
+  }, [search, going]);
+  // A task, on top of the page without details, which closing them goes back to: there may be no page before.
+  const open = params.get("open");
+  useEffect(() => {
+    if (!open || going) return;
+    navigate(location, { replace: true });
+    navigate(`${location}?t=${open}`, { state: { sheet: true } });
+  }, [open, going, location, navigate]);
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),

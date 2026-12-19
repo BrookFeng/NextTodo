@@ -15,7 +15,7 @@ import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow, useThreeColumns } from "../ui/hooks";
 import { AddedBody } from "./added";
-import { Back, CalendarDays, CircleCheck, Done, Icon, Search } from "../ui/icons";
+import { Back, Done, Icon, Search } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchButton, BatchTools, batchTitle, useBatch } from "./batch";
 import { useColumns } from "./columns";
@@ -29,12 +29,14 @@ import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { LevelCrumbs, PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt, useShownPages } from "./PluginPages";
+import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
+import { MORE } from "./page-order";
+import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { readyIn, useFilter } from "../next-filter";
-import { addedAt, attachmentsAt, folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
@@ -136,6 +138,9 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const view = useShownView(folder);
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
+  const next = useBuiltIn("next");
+  const { home } = usePages(location);
+  useKeepLast(location);
   const [doneView] = useDoneView();
   const pluginPage = usePluginPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
@@ -173,6 +178,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       ) : (
         <AttachmentsPage folder={listing} />
       );
+  } else if (at === "next" && !next) {
+    main = <NextGone />;
   } else if (at === "next") {
     main = (
       <Page
@@ -237,7 +244,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         <PluginPageBody of={pluginPage} onLevels={setLevels} />
       </Page>
     ) : (
-      <Redirect to="/" replace />
+      <Redirect to={home} replace />
     );
   } else if (at !== "root" && !board.inTree(at)) {
     main = <Redirect to="/folders" replace />;
@@ -424,9 +431,9 @@ function Page(p: {
 /** `at`, where the middle column is: a folder, a page of NextTodo's own, or the address of a plugin's page. */
 function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void; field: RefObject<HTMLInputElement | null> }) {
   const { board } = useView();
-  const calendar = useBuiltIn("calendar");
-  const pages = useShownPages();
-  const pagesOpen = !useClosedGroups(board.me).has("sidebar-plugins");
+  const { bar, more, shown } = usePages("");
+  const showing = new Set([...shown.bar, ...shown.more].map(pageKey));
+  const moreOpen = !useClosedGroups(board.me).has("sidebar-more");
   const listed = useFilter(board, "next");
   const [, navigate] = useLocation();
   const collapsed = useClosedFolders(board.me);
@@ -437,6 +444,25 @@ function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done
     setQuery("");
     navigate(to);
   };
+  // A page's items, as the tab bar has them: “接下来” bringing 已完成 along, in its place when it is off; none for 文件夹
+  // and 设置, which stay where they are.
+  const item = (on: boolean, to: string, icon: ReactNode, title: string, count?: number) => (
+    <button key={to} className={`sb-item${on ? " on" : ""}`} onClick={() => go(to)}>
+      <span className="tw" />
+      {icon}
+      <span>{title}</span>
+      {count !== undefined && <span className="count">{count}</span>}
+    </button>
+  );
+  const items = (p: Page) =>
+    p === "next" ? (
+      <Fragment key={p}>
+        {showing.has(p) && item(at === "next", "/", <PageIcon p={p} size={18} />, pageTitle(p), readyIn(board, listed).length)}
+        {item(at === "done", "/done", <Icon of={Done} size={18} />, tr("已完成"))}
+      </Fragment>
+    ) : (
+      p !== "folders" && p !== "settings" && showing.has(pageKey(p)) && item(at === (typeof p === "string" ? p : pageUrl(p)), pageUrl(p), <PageIcon p={p} size={18} />, pageTitle(p))
+    );
   const scroll = useRef<HTMLDivElement>(null);
   const place = usePlaceFolder();
   useTreeDrag(scroll, {
@@ -499,47 +525,24 @@ function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done
           <input ref={field} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
         </label>
         <div className="sb-scroll" ref={scroll}>
-          <button className={`sb-item${at === "next" ? " on" : ""}`} onClick={() => go("/")}>
-            <span className="tw" />
-            <Icon of={CircleCheck} size={18} />
-            <span>{tr("接下来")}</span>
-            <span className="count">{readyIn(board, listed).length}</span>
-          </button>
-          <button className={`sb-item${at === "done" ? " on" : ""}`} onClick={() => go("/done")}>
-            <span className="tw" />
-            <Icon of={Done} size={18} />
-            <span>{tr("已完成")}</span>
-          </button>
-          {calendar && (
-            <button className={`sb-item${at === "calendar" ? " on" : ""}`} onClick={() => go("/calendar")}>
-              <span className="tw" />
-              <Icon of={CalendarDays} size={18} />
-              <span>{tr("日历")}</span>
-            </button>
-          )}
-          {pages.length > 0 && (
-            <>
-              <div className="sb-label">
-                <button className="fold-title" aria-expanded={pagesOpen} onClick={() => setGroupClosed(board.me, "sidebar-plugins", pagesOpen)}>
-                  {tr("插件")}
-                  <span className="chev">
-                    <Icon of={ChevronDown} size={16} />
-                  </span>
-                </button>
-              </div>
-              <Fold open={pagesOpen}>
-                {pages.map(({ plugin, page }) => {
-                  const to = pluginPageUrl(plugin.id, page.id);
-                  return (
-                    <button key={to} className={`sb-item${at === to ? " on" : ""}`} onClick={() => go(to)}>
-                      <span className="tw" />
-                      <PluginIcon k={plugin.package!} path={page.icon} size={18} />
-                      <span>{said(page.title)}</span>
+          {bar.map((e) =>
+            e !== MORE ? (
+              items(e)
+            ) : (
+              more.some((p) => items(p)) && (
+                <Fragment key={MORE}>
+                  <div className="sb-label">
+                    <button className="fold-title" aria-expanded={moreOpen} onClick={() => setGroupClosed(board.me, "sidebar-more", moreOpen)}>
+                      {tr("更多")}
+                      <span className="chev">
+                        <Icon of={ChevronDown} size={16} />
+                      </span>
                     </button>
-                  );
-                })}
-              </Fold>
-            </>
+                  </div>
+                  <Fold open={moreOpen}>{more.map(items)}</Fold>
+                </Fragment>
+              )
+            ),
           )}
           <div className="sb-label">
             {tr("文件夹")}

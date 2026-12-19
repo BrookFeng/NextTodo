@@ -310,7 +310,7 @@ Once a repeating task is done this time, tasks after it can be done; when its ne
 
 ## Calendar
 
-To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column.
+To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column (where it is by default; move it in Settings → Plugins → Pages).
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back (on a phone, a calendar icon with a 1 in it).
 - Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.

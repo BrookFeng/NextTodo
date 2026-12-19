@@ -831,6 +831,7 @@
   "排到该标签前面，并移入其分组": "Put it just before this tag, in its group",
   "排序方式_log": "Sort by",
   "排序方式：{{by}}": "Sort by: {{by}}",
+  "接下来": "Next",
   "接下来_log": "Next",
   "接下来：当前可做的事项": "Next: the tasks you can do now",
   "接入码错误或已过期，请在 NextTodo 的“设置 → agent 接入”中重新复制接入指令": "The agent code is wrong or expired; copy the connect message again in NextTodo's Settings → Agents",

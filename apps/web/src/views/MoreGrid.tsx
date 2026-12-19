@@ -1,24 +1,24 @@
-// On a phone, the tab bar's item for the plugins' pages, and the grid of them it opens to go to another, as a phone's
-// home screen has (docs/ui/plugins.md#插件网格).
+// On a phone, the tab bar's 更多 item, and the grid of the pages in 更多 it opens to go to another, as a phone's home
+// screen has (docs/ui/plugins.md#更多网格).
 
 import { Dialog } from "radix-ui";
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import type { PluginPageOf } from "../plugins/here";
 import { tr } from "../i18n";
 import { useBack } from "../ui/back";
 import { RootContext } from "../ui/feedback";
-import { Icon, Puzzle } from "../ui/icons";
+import { useBuiltIn } from "../session";
+import { Ellipsis, Icon } from "../ui/icons";
 import { lensDragged } from "../ui/lens";
 import { SLOP, edgeStep, hearDrags, moved } from "./drag";
-import { pluginPageUrl, settingsUrl } from "./nav";
-import { PluginIcon, keyOf, named, useArrange, usePluginPageAt, useShownPages } from "./PluginPages";
-import { said } from "./plugin-switches";
+import { settingsUrl } from "./nav";
+import { keyAt } from "./page-order";
+import { type Page, PageIcon, pageKey, pageTitle, pageUrl, usePages } from "./pages";
+import { named } from "./PluginPages";
 
-/** The tab bar's item: page `of`, the one opened last here, which a tap opens, or with none “插件”. On a plugin's page
- * (`on`), or with none, a tap opens the grid, as a long press does anywhere: the finger slid on to a page, letting go
- * opens it. */
-export function PluginsTab({ of, on }: { of: PluginPageOf | null; on: boolean }) {
+/** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page in 更多 (`on`), or with none, a tap
+ * opens the grid, as a long press does anywhere: the finger slid on to a page, letting go opens it. */
+export function MoreTab({ of, on }: { of: Page | null; on: boolean }) {
   const [, navigate] = useLocation();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -41,7 +41,7 @@ export function PluginsTab({ of, on }: { of: PluginPageOf | null; on: boolean })
       // the bar (ui/lens.ts), to another page.
       can: (tab, held) => held && !lensDragged(tab.parentElement!),
       lift: show,
-      move: (x, y) => point(document.elementFromPoint(x, y)?.closest<HTMLElement>(".plugin-tile") ?? null),
+      move: (x, y) => point(document.elementFromPoint(x, y)?.closest<HTMLElement>(".page-tile") ?? null),
       end(drop) {
         const tile = pointed;
         point(null);
@@ -51,17 +51,17 @@ export function PluginsTab({ of, on }: { of: PluginPageOf | null; on: boolean })
   }, [show]);
   return (
     <>
-      <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : navigate(pluginPageUrl(of.plugin.id, of.page.id)))}>
-        <span className="tab-ic">{of ? <PluginIcon k={of.plugin.package!} path={of.page.icon} size={22} /> : <Icon of={Puzzle} size={22} />}</span>
-        <span className="tab-label">{of ? said(of.page.title) : tr("插件")}</span>
+      <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : navigate(pageUrl(of)))}>
+        <span className="tab-ic">{of ? <PageIcon p={of} size={22} /> : <Icon of={Ellipsis} size={22} />}</span>
+        <span className="tab-label">{of ? pageTitle(of) : tr("更多")}</span>
       </button>
-      <PluginGrid open={open} from={from} item={button} onClose={() => setOpen(false)} />
+      <MoreGrid open={open} from={from} item={button} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 /** The grid, growing from `from` across the screen; closed, the focus goes back to `item`, which opens it. */
-function PluginGrid({ open, from, item, onClose }: { open: boolean; from: number; item: RefObject<HTMLButtonElement | null>; onClose(): void }) {
+function MoreGrid({ open, from, item, onClose }: { open: boolean; from: number; item: RefObject<HTMLButtonElement | null>; onClose(): void }) {
   const root = useContext(RootContext);
   const [, navigate] = useLocation();
   useBack("dialog", open ? onClose : null);
@@ -74,32 +74,32 @@ function PluginGrid({ open, from, item, onClose }: { open: boolean; from: number
       <Dialog.Portal container={root}>
         <Dialog.Overlay className="grid-scrim" />
         <Dialog.Content
-          className="menu plugin-grid"
+          className="menu more-grid"
           aria-describedby={undefined}
           style={{ transformOrigin: `calc(${from}px - var(--grid-x)) 100%` }}
           // Back to the item, which is no `Dialog.Trigger`; none when the tab bar went meanwhile, as the window widened.
           onCloseAutoFocus={(e) => (e.preventDefault(), item.current?.focus({ preventScroll: true }))}
         >
-          <div className="plugin-grid-head">
-            <Dialog.Title className="plugin-grid-title">{tr("插件")}</Dialog.Title>
+          <div className="more-grid-head">
+            <Dialog.Title className="more-grid-title">{tr("更多")}</Dialog.Title>
             <button className="text-btn" onClick={() => go(settingsUrl("plugins"))}>
               {tr("管理")}
             </button>
           </div>
-          <Tiles onOpen={(of, here) => (here ? onClose() : go(pluginPageUrl(of.plugin.id, of.page.id)))} />
+          <Tiles onOpen={(p, here) => (here ? onClose() : go(pageUrl(p)))} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-/** The pages shown, a tile each in their order here: a tap opens one; a long press lifts it to put it elsewhere, the
- * others making way, let go out of the panel to put it back. */
-function Tiles({ onOpen }: { onOpen(of: PluginPageOf, here: boolean): void }) {
+/** The pages in 更多 shown, a tile each in their order here: a tap opens one; a long press lifts it to put it elsewhere,
+ * the others making way, let go out of the panel to put it back. */
+function Tiles({ onOpen }: { onOpen(p: Page, here: boolean): void }) {
   const [location] = useLocation();
-  const pages = useShownPages();
-  const at = usePluginPageAt(location);
-  const arrange = useArrange();
+  const { shown, arrange } = usePages(location);
+  const pages = shown.more;
+  const at = keyAt(location, { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") });
   const list = useRef<HTMLDivElement>(null);
   const latest = useRef({ pages, arrange });
   useEffect(() => {
@@ -144,7 +144,7 @@ function Tiles({ onOpen }: { onOpen(of: PluginPageOf, here: boolean): void }) {
       layout();
       l!.frame = requestAnimationFrame(scroll);
     };
-    const drags = hearDrags(el, ".plugin-tile", {
+    const drags = hearDrags(el, ".page-tile", {
       can: () => true,
       lift(tile, x, y) {
         const tiles = [...el.children] as HTMLElement[];
@@ -161,7 +161,7 @@ function Tiles({ onOpen }: { onOpen(of: PluginPageOf, here: boolean): void }) {
         el.classList.add("reordering");
         l = {
           tiles,
-          keys: latest.current.pages.map(keyOf),
+          keys: latest.current.pages.map(pageKey),
           slots: boxes.map((b) => ({ x: b.left + b.width / 2 - box.left + el.scrollLeft, y: b.top + b.height / 2 - box.top + el.scrollTop })),
           from,
           to: from,
@@ -202,21 +202,20 @@ function Tiles({ onOpen }: { onOpen(of: PluginPageOf, here: boolean): void }) {
       drags.stop();
     };
   }, []);
-  const names = pages.map(named);
+  const titles = pages.map(pageTitle);
   return (
-    <div className="plugin-tiles" ref={list}>
-      {pages.map((of, i) => {
-        const { title, name } = names[i];
-        // Its plugin's name under a title another page has too.
-        const twin = names.some((n, j) => j !== i && n.title === title);
-        const here = !!at && keyOf(at) === keyOf(of);
+    <div className="page-tiles" ref={list}>
+      {pages.map((p, i) => {
+        const key = pageKey(p);
+        // A plugin's page, its plugin's name under a title another page has too.
+        const twin = typeof p !== "string" && titles.some((t, j) => j !== i && t === titles[i]);
         return (
-          <button key={keyOf(of)} className={`plugin-tile${here ? " on" : ""}`} onClick={() => onOpen(of, here)}>
-            <span className="plugin-tile-ic">
-              <PluginIcon k={of.plugin.package!} path={of.page.icon} size={26} />
+          <button key={key} className={`page-tile${at === key ? " on" : ""}`} onClick={() => onOpen(p, at === key)}>
+            <span className="page-tile-ic">
+              <PageIcon p={p} size={26} />
             </span>
-            <span className="plugin-tile-title">{title}</span>
-            {twin && <span className="plugin-tile-sub">{name}</span>}
+            <span className="page-tile-title">{titles[i]}</span>
+            {twin && <span className="page-tile-sub">{named(p).name}</span>}
           </button>
         );
       })}

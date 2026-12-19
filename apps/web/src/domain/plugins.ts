@@ -48,6 +48,7 @@ export const namedAmong = (f: Folder) => (f.plugin && !showsIn(f.plugin, "tree")
 /** Where each built-in plugin is on until the user says otherwise, as `BuiltIn::default_on`; those the
  * server runs are on for all devices or none (`BuiltIn::on_server`). In the order the 插件 page lists them. */
 export const BUILT_INS: Record<BuiltIn, { on: Enabled; server?: true }> = {
+  next: { on: "all" },
   calendar: { on: "all" },
   lunar: { on: "all" },
   holidays: { on: "all" },

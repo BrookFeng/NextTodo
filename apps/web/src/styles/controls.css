@@ -185,6 +185,9 @@
 
 /* Rows of settings in a panel, the value of each on the right; those that open a menu with a chevron. */
 .group.settings { --sep-left: 16px; }
+/* The parts of the 页面 list, headings among its rows (views/pages.tsx). */
+.group.settings > .row.part { padding: 14px 16px 4px; background: var(--group-bg); font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
+.group.settings > .row.part::before, .group.settings > .row.part + .row::before { display: none; }
 /* The settings of the row above, as the repeat's: a step in, their text and the lines between them. */
 .group.settings > .fold { --sep-left: 32px; }
 .group.settings > .fold > div > .row > .row-inner { padding-left: 32px; }

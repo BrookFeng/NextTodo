@@ -361,11 +361,11 @@ export interface Nt {
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;
     /** Opens NextTodo's page, as its own buttons do, closing the panels the plugin is in, its dialogs and settings: in
-     * the main window from the menu bar panel; not in the background. `not_found` for the calendar turned off here or a
-     * page not running here. Since 1.5. */
+     * the main window from the menu bar panel; not in the background. `not_found` for “接下来” or the calendar turned off
+     * here, or a page not running here. Since 1.5. */
     go(...to: GoTo): Promise<void>;
-    /** Opens quick add with `text` after what is typed in it: “接下来”'s, or with `folder` that folder's, `null` the
-     * root, adding to it; one only to view is `forbidden`. As `go`, in the main window from the menu bar panel, not in
+    /** Opens quick add with `text` after what is typed in it: “接下来”'s, the root's with it turned off here, or with
+     * `folder` that folder's, `null` the root, adding to it; one only to view is `forbidden`. As `go`, in the main window from the menu bar panel, not in
      * the background. Since 1.5. */
     quickAdd(options: { text?: string; folder?: FolderId | null }): Promise<void>;
     /** Plays NextTodo's sound of a task done, of one that unlocks others or of the last of “接下来” done, as the user

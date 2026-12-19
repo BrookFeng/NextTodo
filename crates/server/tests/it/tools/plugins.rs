@@ -23,10 +23,11 @@ async fn an_agent_turns_plugins_on_by_the_devices_names_or_kinds() {
     let listed = t.ok(&s, "plugins", json!({})).await;
     let mut both = [phone.clone(), mac.clone()];
     both.sort();
-    assert_eq!(listed["data"][5], json!({ "id": "daily_summary", "name": "每日汇总", "on": both }));
+    assert_eq!(listed["data"][6], json!({ "id": "daily_summary", "name": "每日汇总", "on": both }));
     assert_eq!(
         text(&listed),
         [
+            "接下来（next）：所有设备",
             "日历（calendar）：所有设备",
             "农历（lunar）：MacBook",
             "节假日（holidays）：所有设备",

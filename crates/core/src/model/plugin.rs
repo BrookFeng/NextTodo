@@ -13,7 +13,7 @@ text_enum!(
     /// NextTodo's own plugins whose being on goes with the account (docs/design/plugins.md#内置插件). The
     /// privacy lock and writing into the system's calendar are each device's own setting, not here.
     BuiltIn {
-        Calendar = "calendar", Lunar = "lunar", Holidays = "holidays", Countdown = "countdown", Ai = "ai",
+        Next = "next", Calendar = "calendar", Lunar = "lunar", Holidays = "holidays", Countdown = "countdown", Ai = "ai",
         DailySummary = "daily_summary", Attachments = "attachments", Recap = "recap", Ical = "ical", Push = "push",
     }
 );
@@ -22,6 +22,7 @@ impl BuiltIn {
     /// As the 插件 page calls it.
     pub fn name(self) -> String {
         match self {
+            Self::Next => tr!("接下来"),
             Self::Calendar => tr!("日历"),
             Self::Lunar => tr!("农历"),
             Self::Holidays => tr!("节假日"),

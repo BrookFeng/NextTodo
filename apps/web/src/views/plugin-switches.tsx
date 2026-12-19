@@ -28,6 +28,7 @@ export type BuiltInPlugin = BuiltIn | Own;
 
 /** Each one's name, and what it is for; in the order of the list. */
 export const ABOUT: Record<BuiltInPlugin, [string, string]> = {
+  next: [tr("接下来"), tr("“接下来”页，列出现在能做的事项")],
   calendar: [tr("日历"), tr("日历页，含时间轴视图和热力图")],
   lunar: [tr("农历"), tr("显示农历日期和节气，可按农历重复")],
   holidays: [tr("节假日"), tr("标注放假和补班，可按法定工作日重复")],

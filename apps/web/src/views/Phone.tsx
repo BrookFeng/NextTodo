@@ -10,7 +10,7 @@ import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Back as BackIcon, CalendarDays, CircleCheck, Done, Folder as FolderIcon, Icon, Search, Settings } from "../ui/icons";
+import { Back as BackIcon, Done, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
 import { HeaderArt } from "../ui/theme-art";
 import { Sheet } from "../ui/Sheet";
@@ -34,16 +34,15 @@ import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
-import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
-import { PluginsTab } from "./PluginGrid";
+import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
+import { MoreTab } from "./MoreGrid";
+import { MORE, keyAt } from "./page-order";
+import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
 import { AddedBody } from "./added";
-
-/** The tabs, in the order of the tab bar. */
-const TABS = ["next", "calendar", "folders", "plugins", "settings"];
 
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
@@ -58,25 +57,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const attaching = useBuiltIn("attachments");
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
-  const plugins = usePluginsTab();
+  const next = useBuiltIn("next");
+  const pages = usePages(location);
+  useKeepLast(location);
   const pluginPage = usePluginPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
   const names = levelNames(pluginPage ? said(pluginPage.page.title) : "", levels);
   const added = addedAt(location);
-  const tabs = TABS.filter((t) => (t !== "calendar" || calendar) && (t !== "plugins" || plugins));
-  const tab = location.startsWith("/folders") || listing !== undefined
-    ? "folders"
-    : location.startsWith("/settings")
-      ? "settings"
-      : location === "/calendar" && calendar
-        ? "calendar"
-        : pluginPage !== undefined
-          ? "plugins"
-          : "next";
+  const key = keyAt(location, { next, calendar });
+  const tab = key === "next" || key === "calendar" || key === "folders" || key === "settings" ? key : "plugins";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done" || added !== undefined) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+    location === "/done" || added !== undefined ? 1 : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, location, anim: "" });
   if (page.tab !== tab || page.depth !== depth || page.location !== location) {
     // Only going deeper or back within a tab: not to another page as deep, nor the same page with more or fewer
@@ -90,7 +83,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   if (location === "/done") screen = <DoneScreen key="done" anim={anim} now={now} />;
   else if (added !== undefined) {
     screen = (
-      <Screen key={location} title={tr("新添加的事项")} nav={<Back to="/" label={tr("接下来")} />} anim={anim}>
+      <Screen key={location} title={tr("新添加的事项")} nav={next ? <Back to="/" label={tr("接下来")} /> : <Back to={folderUrl(null)} label={rootTitle(board)} />} anim={anim}>
         <div className="hero">
           <h1 className="large-title">{tr("新添加的事项")}</h1>
         </div>
@@ -100,7 +93,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
   else if (tab === "plugins") {
-    // Its plugin turned off here or removed meanwhile, say: to “接下来”.
+    // Its plugin turned off here or removed meanwhile, say: home.
     screen = pluginPage ? (
       <Screen key={location} title={names.at(-1)!} nav={levels && <BackButton label={names.at(-2)!} onClick={() => levels.back()} />} top anim={anim} fill>
         <div className="hero">
@@ -112,7 +105,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <PluginPageBody of={pluginPage} onLevels={setLevels} />
       </Screen>
     ) : (
-      <Redirect to="/" replace />
+      <Redirect to={pages.home} replace />
     );
   }
   else if (tab === "settings") {
@@ -122,7 +115,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       ) : (
         <SettingsScreen key={settings.channel ?? settings.plugin?.id ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
       );
-  } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
+  } else if (tab === "next") {
+    screen = next ? <NextScreen key="next" anim={anim} now={now} /> : <NextGone />;
+  }
   // Gone meanwhile, out of the folder tree, or the plugin turned off here.
   else if (listing && !board.inTree(listing)) screen = <Redirect to="/folders" replace />;
   else if (listing !== undefined && !attaching) screen = <Redirect to={folderUrl(listing)} replace />;
@@ -130,12 +125,15 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  const tabButton = (id: string, label: string, icon: typeof FolderIcon, to: string) => (
-    <button className={`tab${tab === id ? " on" : ""}`} onClick={() => navigate(to)}>
+  // On the bar, the page here; or 更多, which a page in it is under, hidden there too.
+  const bar = pages.shown.bar;
+  const on = bar.some((e) => e !== MORE && pageKey(e) === key) ? key : pages.more.some((p) => pageKey(p) === key) ? MORE : undefined;
+  const tabButton = (p: Page) => (
+    <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => navigate(pageUrl(p))}>
       <span className="tab-ic">
-        <Icon of={icon} size={22} />
+        <PageIcon p={p} size={22} />
       </span>
-      <span className="tab-label">{label}</span>
+      <span className="tab-label">{pageTitle(p)}</span>
     </button>
   );
   // The keyboard up, or a search going on, has the bottom of the page to itself: what sat on the tab bar,
@@ -153,12 +151,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className={`tabbar${tabs.includes(tab) ? "" : " unpicked"}`} ref={lens} style={{ "--n": tabs.length, "--i": tabs.indexOf(tab) }}>
-          {tabButton("next", tr("接下来"), CircleCheck, "/")}
-          {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
-          {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
-          {plugins && <PluginsTab of={plugins.page} on={tab === "plugins"} />}
-          {tabButton("settings", tr("设置"), Settings, settingsUrl())}
+        <nav className={`tabbar${on ? "" : " unpicked"}`} ref={lens} style={{ "--n": bar.length, "--i": bar.findIndex((e) => pageKey(e) === on) }}>
+          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} on={on === MORE} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (
@@ -313,9 +307,10 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
   const batch = useBatch();
   const [view] = useDoneView();
   const recapping = useBuiltIn("recap");
+  const next = useBuiltIn("next");
   const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree"));
   return (
-    <Screen title={tr("已完成")} nav={<Back to="/" label={tr("接下来")} />} anim={anim} choosing={batch.on}>
+    <Screen title={tr("已完成")} nav={next ? <Back to="/" label={tr("接下来")} /> : <Back to={folderUrl(null)} label={rootTitle(board)} />} anim={anim} choosing={batch.on}>
       <div className="hero">
         <h1 className="large-title">{tr("已完成")}</h1>
         {any && !batch.on && view === "list" && <BatchButton />}
@@ -405,6 +400,10 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
   const viewing = !board.editable(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
+  // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/settings.md#页面).
+  const next = useBuiltIn("next");
+  const stands = folder === null && !next;
+  const connection = useConnection();
   return (
     <Screen title={title} nav={nav} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
       {by && (
@@ -420,10 +419,24 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
         {!batch.on && (
           <span className="hero-actions">
             <SharedWith folder={folder} />
+            {stands && (
+              <Tip label={tr("已完成")}>
+                <button className="icon-btn" onClick={() => navigate("/done")}>
+                  <Icon of={Done} />
+                </button>
+              </Tip>
+            )}
             <FolderMenu folder={folder} />
           </span>
         )}
       </div>
+      {stands && (
+        <>
+          {local.inLocalMode() && <SyncLine />}
+          <ConnectionNote connection={connection} />
+          {app === "android" && <BackgroundTip />}
+        </>
+      )}
       {f && !batch.on && <FolderDescription key={f.id} folder={f} />}
       {batch.on ? null : f ? (
         <div className="view-seg">

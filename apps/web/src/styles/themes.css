@@ -44,7 +44,7 @@
 :root[data-theme="plain"] .seg { border-radius: 9px; }
 :root[data-theme="plain"] :is(.seg button, .seg::before) { border-radius: 7px; }
 :root[data-theme="plain"] :is(.modal, .sheet) { border-radius: 14px 14px 0 0; }
-:root[data-theme="plain"] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid) { border-radius: 14px; }
+:root[data-theme="plain"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 14px; }
 :root[data-theme="plain"] .menu { border-radius: 10px; }
 
 /* ---------- 纸张 ---------- */
@@ -121,7 +121,7 @@
 :root[data-controls="paper"] .switch span { border-radius: 5px; }
 :root[data-theme="paper"] :is(.field input, .field textarea, .select, .search) { border-radius: 6px; }
 :root[data-theme="paper"] :is(.modal, .sheet) { border-radius: 10px 10px 0 0; }
-:root[data-theme="paper"] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid) { border-radius: 10px; }
+:root[data-theme="paper"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 10px; }
 :root[data-theme="paper"] .menu { border-radius: 6px; }
 
 /* ---------- 玻璃 ---------- */
@@ -173,7 +173,7 @@
    read through, nor does the dimming under a sheet made full darken it. */
 :root[data-theme="glass"] :is(.modal, .sheet, .editor, .dialog) { background: var(--surface-high); }
 :root[data-theme="glass"] :is(.modal, .sheet) { border-radius: 28px 28px 0 0; }
-:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid) { border-radius: 28px; }
+:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 28px; }
 :root[data-controls="glass"] .check { border-width: 1.5px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08); }
 :root[data-controls="glass"][data-scheme="dark"] .check { background: rgba(255, 255, 255, .08); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 1px 3px rgba(0, 0, 0, .08); }
 /* Filled, the colour all of it, without the light on the empty box's rim. */
@@ -321,10 +321,10 @@
 :root[data-r-control] .seg { border-radius: var(--r-seg); }
 :root[data-r-control] :is(.seg button, .seg::before) { border-radius: var(--r-seg-on); }
 :root[data-r-control] :is(.field input, .field textarea, .select, .search) { border-radius: var(--r-field); }
-:root[data-r-control] .menu:not(.plugin-grid) { border-radius: var(--r-menu); }
+:root[data-r-control] .menu:not(.more-grid) { border-radius: var(--r-menu); }
 :root[data-r-control] :is(.menu-item, .menu-tile) { border-radius: var(--r-menu-item); }
 :root[data-r-dialog] :is(.modal, .sheet) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
-:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .plugin-grid, .reminder-card) { border-radius: var(--r-dialog); }
+:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .more-grid, .reminder-card) { border-radius: var(--r-dialog); }
 /* The groups edge to edge, their titles over their rows' text; or inside the page's edges. */
 :root[data-cards="flush"] .group { margin-inline: 0; border-radius: 0; }
 :root[data-cards="flush"] :is(.group-title, .group-note) { margin-inline: 16px; }

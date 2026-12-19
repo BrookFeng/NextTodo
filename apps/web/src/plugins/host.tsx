@@ -351,6 +351,7 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
   const on = (how ?? {}) as Partial<Record<"date" | "text" | "id" | "plugin", unknown>>;
   switch (to) {
     case "next":
+      if (!onHere(board, "next")) throw new Refused("not_found", tr("这台设备上没有启用“接下来”"));
       return "/";
     case "done":
       return "/done";
@@ -1039,8 +1040,10 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         const b = store.getView().board;
         if (folder && !(b.hasFolder(folder) && b.shows(folder, "tree"))) throw new Refused("not_found", tr("文件夹不存在"));
         if (folder !== undefined && !b.editable(folder)) throw new Refused("forbidden", tr("只读的文件夹中不能添加事项"));
-        addToDraft(user.id, quickAddPlace(folder), words);
-        return opening(`${folder === undefined ? "/" : folderUrl(folder)}?add`);
+        // With “接下来” off here, the root's, where its address goes.
+        const into = folder === undefined && !onHere(b, "next") ? null : folder;
+        addToDraft(user.id, quickAddPlace(into), words);
+        return opening(`${into === undefined ? "/" : folderUrl(into)}?add`);
       }
       case "ui.sound":
         if (!TICKS.includes(args[0])) throw new Refused("invalid", tr("音效应为 done、unlock 或 clear"));
