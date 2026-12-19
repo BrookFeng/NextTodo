@@ -25,6 +25,14 @@ const PLACES: Show[] = ["tree", "next", "calendar", "reminders"];
 /** `show` as the server keeps it: each place once, in order. */
 export const placesIn = (show: Show[]): Show[] => PLACES.filter((p) => show.includes(p));
 
+/** As `PluginFolder::barred`: what `by`, another plugin or none (the user, an agent), can't do in plugin folder `p`:
+ * change what is in a view-only one, or see a hidden one, but as far as the plugin opened that to other plugins. */
+export function barredTo(p: PluginFolder, by: PluginId | undefined): "view" | "hidden" | undefined {
+  if (p.access === "edit" || by === p.id) return undefined;
+  if (by !== undefined && p.plugins) return p.plugins === "write" ? undefined : "view";
+  return p.access;
+}
+
 /** As `PluginFolder::shows`: whether what is in plugin folder `p` shows in `place`; in a hidden one, nowhere. */
 export const showsIn = (p: PluginFolder, place: Show) => p.access !== "hidden" && (p.show?.includes(place) ?? true);
 
@@ -116,11 +124,20 @@ function below(folders: readonly { id: FolderId; parent_id: FolderId | null }[],
 /** Whether plugin `p` may read what is not in its own folders: `write` lets it read too. */
 export const reads = (p: Plugin) => !!p.package?.manifest.permissions?.some((x) => x === "read" || x === "write");
 
+/** Whether a plugin asking for API `api` reads what other plugins opened of their hidden folders: from 1.5, an older
+ * one not knowing to keep them from the user (docs/design/plugins/folders.md#开放给别的插件). */
+function readsOpened(api: string) {
+  const [major, minor] = api.split(".").map(Number);
+  return major > 1 || minor >= 5;
+}
+
 /** What plugin `plugin` sees of `s`: its own folders and all in them, and with `read` all the rest but
- * other plugins' hidden folders (docs/design/plugins/folders.md), or only folders `scope` and all in them
- * (docs/design/plugins/permissions.md). */
+ * other plugins' hidden folders (docs/design/plugins/folders.md), those they opened to other plugins but from API 1.5,
+ * or only folders `scope` and all in them (docs/design/plugins/permissions.md). */
 export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, scope?: readonly FolderId[]): S {
-  const theirs = below(s.folders, s.folders.filter((f) => f.plugin?.access === "hidden" && f.plugin.id !== plugin).map((f) => f.id));
+  const api = s.plugins.find((p) => p.id === plugin)?.package?.manifest.api;
+  const opened = read && !scope && api !== undefined && readsOpened(api);
+  const theirs = below(s.folders, s.folders.filter((f) => f.plugin?.access === "hidden" && f.plugin.id !== plugin && !(opened && f.plugin.plugins)).map((f) => f.id));
   const own = below(s.folders, s.folders.filter((f) => f.plugin?.id === plugin).map((f) => f.id));
   const given = scope && below(s.folders, scope);
   const kept = (f: FolderId | null) =>

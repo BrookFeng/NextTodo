@@ -128,9 +128,9 @@ export class Store {
     return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] }, outbox: [], log: [] };
   }
 
-  /** Calls `f` with the changes the server tells of, made here or anywhere else, once the copy has them: without what
-   * went on in plugins' hidden folders, and not at all with what went on only there; and with the server's data
-   * before and after them, without this copy's changes still on their way. */
+  /** Calls `f` with the changes the server tells of, made here or anywhere else, once the copy has them, what went on
+   * in plugins' hidden folders too, for each plugin to hear of what it reads of them; and with the server's data before
+   * and after them, without this copy's changes still on their way. */
   hear = (f: (entries: LogEntry[], before: Base, after: Base) => void) => {
     this.hearing.add(f);
     return () => void this.hearing.delete(f);
@@ -349,13 +349,13 @@ export class Store {
     void this.changed([], [...arrived]).then(() => {
       if (confirmed.length) this.hooks.confirmed(confirmed);
     });
-    // Told without what went on in plugins' hidden folders, and not at all of what went on only there.
+    // The user told without what went on in plugins' hidden folders, and not at all of what went on only there.
     const shown = entries.flatMap(({ hidden = [], ...e }) =>
       hidden.length && hidden.length === e.effects.length ? [] : [{ ...e, effects: e.effects.filter((_, i) => !hidden.includes(i)) }],
     );
     const others = shown.filter((e) => !mine.has(e.id));
     if (others.length) this.hooks.arrived(others);
-    if (shown.length) for (const f of this.hearing) f(shown, before, toSnapshot(this.base));
+    if (entries.length) for (const f of this.hearing) f(entries, before, toSnapshot(this.base));
     this.flush();
   }
 

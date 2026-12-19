@@ -1303,3 +1303,14 @@ table next_order:
         sort_key TEXT NOT NULL,
         PRIMARY KEY (owner_id, task_id)
     ) STRICT, WITHOUT ROWID
+-- migration 85
+table folders:
+    CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show))), plugins TEXT CHECK (plugins IS NULL OR (access = 'hidden' AND plugins IN ('read', 'write')))) STRICT

@@ -57,9 +57,12 @@ async function draw() {
   await nt.apply([{ op: "ai_job.delete", id: job }]);
   const habits = nt.id();
   await nt.apply([
-    { op: "folder.create", id: habits, name: "习惯", access: "hidden" },
+    { op: "folder.create", id: habits, name: "习惯", access: "hidden", plugins: "read" },
     { op: "task.create", id: nt.id(), title: "跑步", folder_id: habits },
   ]);
+  await nt.apply([{ op: "folder.update", id: habits, plugins: null }]);
+  const opened = (await nt.data()).folders.filter((f) => f.plugin?.access === "hidden" && f.plugin.id !== nt.context.plugin && f.plugin.plugins);
+  console.log(opened.map((f) => [f.name, f.plugin?.plugins]));
 
   nt.actions.handle("today", async ({ day }) => ({ day, minutes: 50 }));
 

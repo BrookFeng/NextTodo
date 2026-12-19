@@ -37,6 +37,7 @@ import type { MutationId } from "./MutationId.js";
 import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { Occurrence } from "./Occurrence.js";
+import type { Opened } from "./Opened.js";
 import type { PluginId } from "./PluginId.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
 import type { Region } from "./Region.js";
@@ -64,7 +65,11 @@ access?: Access,
 /**
  * Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.
  */
-show?: Array<Show>, } | { "op": "folder.update", id: FolderId, name?: Name, 
+show?: Array<Show>, 
+/**
+ * What other plugins may do in it, `hidden` as it is; nothing without.
+ */
+plugins?: Opened, } | { "op": "folder.update", id: FolderId, name?: Name, 
 /**
  * `null` moves the folder to the root.
  */
@@ -88,7 +93,11 @@ description?: Description,
 /**
  * Of the plugin's own folder, by that plugin only; `null` shows it everywhere.
  */
-show?: Array<Show> | null, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
+show?: Array<Show> | null, 
+/**
+ * Of the plugin's own hidden folder, by that plugin only; `null` takes back what it opened.
+ */
+plugins?: Opened | null, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
 /**
  * Reminders by the start (docs/design/dates.md#提醒).
  */

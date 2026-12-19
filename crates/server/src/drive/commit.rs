@@ -46,7 +46,8 @@ use crate::ai::settings::Synced;
 /// 26: a kept filter, and a way reminders go out by, may take folders, tags and badges out, and tick the root with
 /// folders inside it.
 /// 27: the user may put tasks in 接下来 in an order of their own, `next.order`.
-pub(crate) const FORMAT: i64 = 27;
+/// 28: a plugin may open its hidden folder to other plugins, `plugins`.
+pub(crate) const FORMAT: i64 = 28;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

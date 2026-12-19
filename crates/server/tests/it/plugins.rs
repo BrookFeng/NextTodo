@@ -577,6 +577,69 @@ async fn what_a_plugin_keeps_in_its_hidden_folders_is_for_it_alone() {
 }
 
 #[tokio::test]
+async fn a_plugin_opens_its_hidden_folder_to_other_plugins_alone() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let (_, checked) = check(&t, &s, &forest()).await;
+    assert_eq!(t.mutate(&s, json!([install(&checked)])).await.status, StatusCode::OK);
+    let by_forest =
+        async |ops: Value| t.call("POST", "/mutations", Some(&s), Some(json!({ "id": id(), "ops": ops, "plugin": "file/forest" }))).await;
+    let said = |r: &Reply| (r.status, r.body["message"].as_str().unwrap_or("").to_owned());
+    let (habits, run, outside) = (id(), id(), id());
+    let r = by_plugin(
+        &t,
+        &s,
+        json!([
+            { "op": "folder.create", "id": habits, "name": "习惯", "access": "hidden", "plugins": "write" },
+            { "op": "task.create", "id": run, "title": "跑步", "folder_id": habits },
+        ]),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&s).await;
+    let kept = snap["folders"].as_array().unwrap().iter().find(|f| f["id"] == habits.as_str()).unwrap();
+    assert_eq!(kept["plugin"], json!({ "id": "file/pomodoro", "access": "hidden", "plugins": "write" }));
+
+    // Opened for writing, another plugin changes what is in it, but not the folder itself, nor across its edge.
+    let (inner, read) = (id(), id());
+    let r = by_forest(json!([
+        { "op": "folder.create", "id": inner, "name": "晨间", "parent_id": habits },
+        { "op": "task.create", "id": read, "title": "读书", "folder_id": inner },
+        { "op": "task.update", "id": run, "done": true },
+    ]))
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let mine = "只有建这个文件夹的插件能修改或删除它".to_owned();
+    assert_eq!(
+        said(&by_forest(json!([{ "op": "folder.update", "id": habits, "name": "打卡" }])).await),
+        (StatusCode::FORBIDDEN, mine.clone())
+    );
+    assert_eq!(said(&by_forest(json!([{ "op": "folder.delete", "id": habits }])).await), (StatusCode::FORBIDDEN, mine));
+    assert_eq!(by_forest(json!([{ "op": "folder.update", "id": inner, "name": "早上" }])).await.status, StatusCode::OK);
+    t.mutate(&s, json!([{ "op": "task.create", "id": outside, "title": "买菜" }])).await;
+    assert_eq!(by_forest(json!([{ "op": "dep.add", "before": outside, "after": read }])).await.status, StatusCode::BAD_REQUEST);
+    // The user and agents still find nothing there.
+    assert_eq!(t.mutate(&s, json!([{ "op": "task.update", "id": run, "title": "慢跑" }])).await.status, StatusCode::NOT_FOUND);
+
+    // Opened for reading, it is as a view-only one to other plugins; taken back, as not there.
+    assert_eq!(by_plugin(&t, &s, json!([{ "op": "folder.update", "id": habits, "plugins": "read" }])).await.status, StatusCode::OK);
+    assert_eq!(
+        said(&by_forest(json!([{ "op": "task.update", "id": run, "title": "慢跑" }])).await),
+        (StatusCode::FORBIDDEN, "只能查看插件的文件夹，不能修改".to_owned())
+    );
+    assert_eq!(by_plugin(&t, &s, json!([{ "op": "folder.update", "id": habits, "plugins": null }])).await.status, StatusCode::OK);
+    assert_eq!(by_forest(json!([{ "op": "task.update", "id": run, "title": "慢跑" }])).await.status, StatusCode::NOT_FOUND);
+
+    // Only the plugin opens its own hidden folder.
+    let unowned = (StatusCode::BAD_REQUEST, "只有插件自己的文件夹能设置 plugins，且只有这个插件能改".to_owned());
+    assert_eq!(said(&t.mutate(&s, json!([{ "op": "folder.create", "id": id(), "name": "书", "plugins": "read" }])).await), unowned);
+    let shown = id();
+    let r = by_plugin(&t, &s, json!([{ "op": "folder.create", "id": shown, "name": "课程", "access": "view", "plugins": "read" }])).await;
+    assert_eq!(said(&r), (StatusCode::BAD_REQUEST, "只有 hidden 的文件夹能开放给别的插件，别的照 access".to_owned()));
+}
+
+#[tokio::test]
 async fn the_history_tells_what_a_plugin_did_but_in_its_hidden_folders() {
     let t = TestApp::new();
     let s = t.admin().await;

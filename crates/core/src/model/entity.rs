@@ -55,6 +55,11 @@ pub struct PluginFolder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub show: Option<BTreeSet<Show>>,
+    /// What other plugins may do in a `hidden` one, as the plugin opened it to them
+    /// (docs/design/plugins/folders.md#开放给别的插件); nothing without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugins: Option<Opened>,
 }
 
 impl PluginFolder {
@@ -68,12 +73,31 @@ impl PluginFolder {
     pub fn fenced(&self) -> bool {
         self.access != Access::Edit || !self.shows(Show::Tree)
     }
+
+    /// What `by`, another plugin or none (the user, an agent), can't do in it: change what is in a view-only one,
+    /// or see a hidden one, but as far as the plugin opened that to other plugins.
+    pub fn barred(&self, by: Option<&PluginId>) -> Option<Access> {
+        if self.access == Access::Edit || by == Some(&self.id) {
+            return None;
+        }
+        match (self.plugins, by) {
+            (Some(Opened::Write), Some(_)) => None,
+            (Some(Opened::Read), Some(_)) => Some(Access::View),
+            _ => Some(self.access),
+        }
+    }
 }
 
 text_enum!(
     /// What others than the plugin can do in its folder: users, agents, other plugins; nothing in a
     /// hidden one, which is as if it were not there.
     Access { Edit = "edit", View = "view", Hidden = "hidden" }
+);
+
+text_enum!(
+    /// What other plugins may do in a plugin's hidden folder it opened to them: read what is in it, or change that
+    /// too.
+    Opened { Read = "read", Write = "write" }
 );
 
 text_enum!(

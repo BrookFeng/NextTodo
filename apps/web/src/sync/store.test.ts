@@ -139,7 +139,7 @@ test("changes from elsewhere merge under the ones still queued", () => {
   expect(arrived.flat().map((e) => e.actor)).toEqual(["Claude Code"]);
 });
 
-test("those listening hear of each change the server tells of, this copy's own too, with the data the server had before and after them", () => {
+test("those listening hear of each change the server tells of, this copy's own and what went on in plugins' hidden folders too, with the data the server had before and after them", () => {
   const { store } = setup();
   const heard: [string[], string[], string[]][] = [];
   const titles = (s: Base) => s.tasks.map((t) => t.title);
@@ -152,7 +152,7 @@ test("those listening hear of each change the server tells of, this copy's own t
   store.receive([{ seq: 2, id: id(52), user: ME, actor: "Claude Code", effects: [added], plugin: null, created_at: 0 }, { seq: 3, id: id(53), user: ME, actor: null, effects: [hidden], hidden: [0], plugin: "file/habits", created_at: 0 }], 3);
   expect(heard).toEqual([
     [[mine], [], ["写初稿"]],
-    [[id(52)], ["写初稿"], ["写初稿", "投稿", "打卡"]],
+    [[id(52), id(53)], ["写初稿"], ["写初稿", "投稿", "打卡"]],
   ]);
 });
 

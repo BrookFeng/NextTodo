@@ -31,6 +31,10 @@
         "parent_id": {
           "$ref": "#/$defs/FolderId"
         },
+        "plugins": {
+          "description": "What other plugins may do in it, `hidden` as it is; nothing without.",
+          "$ref": "#/$defs/Opened"
+        },
         "show": {
           "description": "Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.",
           "type": "array",
@@ -97,6 +101,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/FolderId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plugins": {
+          "description": "Of the plugin's own hidden folder, by that plugin only; `null` takes back what it opened.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opened"
             },
             {
               "type": "null"
@@ -2656,6 +2671,14 @@
       "required": [
         "due",
         "completions"
+      ]
+    },
+    "Opened": {
+      "description": "What other plugins may do in a plugin's hidden folder it opened to them: read what is in it, or change that\ntoo.",
+      "type": "string",
+      "enum": [
+        "read",
+        "write"
       ]
     },
     "PackagePath": {

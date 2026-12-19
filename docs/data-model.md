@@ -68,6 +68,7 @@
 | plugin | TEXT，可空 | [插件的文件夹](design/plugins/folders.md)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
 | access | TEXT，可空 | 插件以外的人能做什么：`edit`、`view`、`hidden`；有 `plugin` 时才有 |
 | show | TEXT，可空 | `edit`、`view` 的里面的事项出现在哪里：JSON 数组，`tree`、`next`、`calendar`、`reminders` 里的几个；空是全部 |
+| plugins | TEXT，可空 | `hidden` 的[开放给别的插件](design/plugins/folders.md#开放给别的插件)：`read`、`write`；空是不开放 |
 | created_at / updated_at | INTEGER | |
 
 同一个用户同一层的文件夹不重名：唯一索引 `(owner_id, coalesce(parent_id, ''), CASE WHEN access = 'hidden' OR instr(show, '"tree"') = 0 THEN plugin ELSE '' END, name)`，根目录里插件 `hidden` 和不在文件夹树里的文件夹只和同一个插件这样的比。

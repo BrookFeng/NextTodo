@@ -668,8 +668,8 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       case "data": {
         const { all, board } = store.getView();
         const s = seenBy(all, plugin.id, may("read"), plugin.scope);
-        // Its own hidden folders' tasks too, their dependencies kept within them.
-        const seen = new Board(seenBy(all, plugin.id, true), board.now, board.me);
+        // The states as all the data has them: a task in a folder opened to it may wait on one in a folder not.
+        const states = new Board(all, board.now, board.me);
         const plugins = (): InstalledPlugin[] => [
           ...(Object.keys(BUILT_INS) as BuiltIn[]).map((b) => ({ id: b, name: ABOUT[b][0], on: onHere(board, b) })),
           ...all.plugins.flatMap(({ id, package: k }) => (k ? [{ id, name: said(k.manifest.name), version: k.manifest.version, on: onHere(board, id) }] : [])),
@@ -679,7 +679,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         const data: Data = {
           user,
           folders: s.folders.map((f) => (f.parent_id === null || ids.has(f.parent_id) ? f : { ...f, parent_id: null })),
-          tasks: s.tasks.map((t) => ({ ...t, status: seen.status(t) })),
+          tasks: s.tasks.map((t) => ({ ...t, status: states.status(t) })),
           dependencies: s.dependencies,
           completions: s.completions,
           shares: s.shares,
@@ -1356,7 +1356,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       return;
     }
     const s = seenBy(all, plugin.id, reading, plugin.scope);
-    const states = new Board(seenBy(all, plugin.id, true), board.now, board.me);
+    const states = new Board(all, board.now, board.me);
     const now = [
       ...all.plugin_data.filter((d) => d.plugin === plugin.id),
       ...[s.folders, s.tasks, s.tasks.map((t) => states.status(t)), s.completions, s.dependencies, s.attachments, s.shares, s.people].flat(),

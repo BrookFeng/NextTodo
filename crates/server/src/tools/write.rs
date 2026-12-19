@@ -331,6 +331,7 @@ impl Folders<'_, '_> {
                     ops.push(Op::FolderCreate {
                         access: None,
                         show: None,
+                        plugins: None,
                         id,
                         name,
                         parent_id: cur,
@@ -1088,6 +1089,7 @@ pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
         icon: None,
         description: Some(a.description),
         show: None,
+        plugins: None,
     }]
     .into())
 }
@@ -1157,6 +1159,7 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 icon: None,
                 description: None,
                 show: None,
+                plugins: None,
             },
             // Only the name the interface shows (docs/ui.md#文件夹的颜色和图标); none is its own again.
             None => prefs_set!(root_name: Some((!a.name.trim().is_empty()).then(|| Name::try_from(a.name)).transpose().map_err(invalid)?)),
@@ -1238,6 +1241,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             icon: None,
             description: None,
             show: None,
+            plugins: None,
         });
     }
     Ok(ops.into())
@@ -1258,6 +1262,7 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
             icon: a.icon,
             description: None,
             show: None,
+            plugins: None,
         },
         // The root's go with the account's settings, its colour on its icon alone (docs/ui.md#文件夹的颜色和图标).
         None => prefs_set!(root_color: a.color, root_icon: a.icon),
@@ -1279,6 +1284,7 @@ pub fn sort(w: &WriteCx, a: SortArgs) -> Result<Write, ApiError> {
             icon: None,
             description: None,
             show: None,
+            plugins: None,
         },
         None => prefs_set!(root_sort_by: Some(by)),
     };
@@ -1526,6 +1532,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
     let mut ops = vec![Op::FolderCreate {
         access: None,
         show: None,
+        plugins: None,
         id: root,
         name,
         parent_id: to,
@@ -1545,6 +1552,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
             ops.push(Op::FolderCreate {
                 access: None,
                 show: None,
+                plugins: None,
                 id,
                 name: f.name.clone(),
                 parent_id: Some(new),

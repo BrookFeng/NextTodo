@@ -9,6 +9,8 @@ import type { JobState } from "../api/types/JobState";
 import type { Access } from "../api/types/Access";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
+import type { Opened } from "../api/types/Opened";
+import type { PluginId } from "../api/types/PluginId";
 import cases from "../../../../fixtures/apply.json";
 import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastDone, lastKeys, localOf } from "./apply";
 
@@ -19,10 +21,12 @@ process.env.TZ = "UTC";
 type Given = {
   name: string;
   me?: string;
-  /** Folder, parent, and what others can do in it when it is the plugin's own. */
-  folders?: [string, string | null, Access?][];
+  /** Folder, parent, and what others can do in it when it is the plugin's own, and other plugins in a hidden one. */
+  folders?: [string, string | null, Access?, Opened?][];
   /** Whether the plugin makes the changes, `prior` and `ops`. */
   by_plugin?: boolean;
+  /** Whether another plugin, Forest, makes `ops`. */
+  by_other?: boolean;
   /** Who installed the plugin: the user the case is about, when it has the plugin's folders or changes. */
   installed?: string[];
   /** Folder, owner, members, those of them who can only view it. */
@@ -55,7 +59,7 @@ function given(c: Given): Data {
   const keys = lastKeys([], Math.max(c.folders?.length ?? 0, c.tasks?.length ?? 0));
   const jobs = new Set(c.jobs?.map(([id]) => id));
   return fromSnapshot({
-    folders: (c.folders ?? []).map(([id, parent_id, access], i) => ({
+    folders: (c.folders ?? []).map(([id, parent_id, access, plugins], i) => ({
       id,
       parent_id,
       name: id,
@@ -65,7 +69,7 @@ function given(c: Given): Data {
       description: "",
       created_at: 0,
       updated_at: 0,
-      ...(access && { plugin: { id: PLUGIN, access } }),
+      ...(access && { plugin: { id: PLUGIN, access, ...(plugins && { plugins }) } }),
     })),
     tasks: (c.tasks ?? []).map(([id, folder_id, assignees = [], tags = []], i) => ({
       id,
@@ -172,8 +176,8 @@ function world(c: Given) {
   const me = c.me ?? "alice";
   const log = new Map<string, Effect[]>();
   const byPlugins = new Map<string, number[]>();
-  const run = (m: Mutation, byPlugin = c.by_plugin) => apply(d, m.ops, {
-    me, plugin: byPlugin ? PLUGIN : undefined, now: NOW, local: localOf(m, NOW),
+  const run = (m: Mutation, plugin: PluginId | undefined = c.by_plugin ? PLUGIN : undefined) => apply(d, m.ops, {
+    me, plugin, now: NOW, local: localOf(m, NOW),
     effectsOf: (id) => log.get(id),
     effectsAfter: (id) => [...log.values()].slice([...log.keys()].indexOf(id) + 1),
     pluginOf: (id) => {
@@ -181,16 +185,16 @@ function world(c: Given) {
       return hidden ? { plugin: PLUGIN, hidden } : null;
     },
     // One plugin makes all its changes here: undoing them by it leaves nothing.
-    lastDone: (t, record) => lastDone([...log], t, (id) => (byPlugin ? [] : (byPlugins.get(id) ?? [])), record),
+    lastDone: (t, record) => lastDone([...log], t, (id) => (plugin ? [] : (byPlugins.get(id) ?? [])), record),
   });
   const make = (m: Mutation & { by_plugin?: boolean }) => {
     const byPlugin = c.by_plugin || m.by_plugin;
-    const effects = run(m, byPlugin);
+    const effects = run(m, byPlugin ? PLUGIN : undefined);
     log.set(m.id, effects);
     if (byPlugin) byPlugins.set(m.id, hiddenIn(d, effects));
   };
   // Installed, as the server's side has it, for the cases with its folders or changes.
-  if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [me]).includes(me)) run({ id: "install", ops: [{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }] }, false);
+  if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [me]).includes(me)) run({ id: "install", ops: [{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }] }, undefined);
   for (const m of c.prior ?? []) make(m);
   return { d, run, make };
 }
@@ -198,11 +202,12 @@ function world(c: Given) {
 test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
   const { d, run } = world(c);
   const m: Mutation = { id: "case", ops: c.ops, ...(c.today && { today: c.today }) };
+  const by = c.by_other ? "file/forest" : c.by_plugin ? PLUGIN : undefined;
   const before = structuredClone(d);
   if ("error" in c) {
     let thrown: unknown;
     try {
-      run(m);
+      run(m, by);
     } catch (e) {
       thrown = e;
     }
@@ -214,7 +219,7 @@ test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
     return;
   }
   expect(Object.keys(c.expect)).not.toHaveLength(0);
-  const effects = run(m);
+  const effects = run(m, by);
   if (c.no_effects) expect(effects).toEqual([]);
   const now = seen(d);
   for (const what of Object.keys(c.expect) as (keyof Seen)[]) {

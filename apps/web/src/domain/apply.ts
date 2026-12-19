@@ -48,7 +48,7 @@ import { copyName } from "./copy";
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn, showsIn } from "./plugins";
+import { barredTo, BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn, showsIn } from "./plugins";
 import { moveTo, movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
@@ -390,6 +390,8 @@ class Applier {
         if (op.access && !by) throw new Rejected("forbidden", tr("只有插件能有自己的文件夹"));
         if (op.show && !op.access) throw unownedShow();
         if (op.show && op.access === "hidden") throw hiddenShow();
+        if (op.plugins && !op.access) throw unownedPlugins();
+        if (op.plugins && op.access !== "hidden") throw openedNotHidden();
         if (parent) this.folder(parent);
         const keys = [...this.d.folders.values()].filter((f) => f.parent_id === parent).map((f) => f.sort_key);
         const sort_key = op.sort_key ?? lastKey(keys);
@@ -404,12 +406,13 @@ class Applier {
           created_at: now,
           updated_at: now,
           ...(op.sort_by && { sort_by: op.sort_by }),
-          ...(op.access && by && { plugin: { id: by, access: op.access, ...(op.show && { show: placesIn(op.show) }) } }),
+          ...(op.access && by && { plugin: { id: by, access: op.access, ...(op.show && { show: placesIn(op.show) }), ...(op.plugins && { plugins: op.plugins }) } }),
         });
         return;
       }
       case "folder.update": {
         const before = this.folder(op.id);
+        this.itsPlugins(before);
         const f = { ...before };
         if (op.name !== undefined) f.name = op.name;
         if (op.parent_id !== undefined) f.parent_id = op.parent_id;
@@ -427,11 +430,17 @@ class Applier {
           // As in mutate/ops.rs: in the folder tree or out of it as it was made.
           if (outOfTree(f) !== outOfTree(before)) throw new Rejected("invalid", tr("插件的文件夹在不在文件夹树里显示，建好就不能改"));
         }
+        if (op.plugins !== undefined) {
+          if (!f.plugin || f.plugin.id !== this.cx.plugin || this.ownerIn(f.id) !== this.cx.me) throw unownedPlugins();
+          const { plugins: _, ...plugin } = f.plugin;
+          f.plugin = { ...plugin, ...(op.plugins && { plugins: op.plugins }) };
+          if (op.plugins && f.plugin.access !== "hidden") throw openedNotHidden();
+        }
         this.updateFolder(before, f);
         return;
       }
       case "folder.delete":
-        this.folder(op.id);
+        this.itsPlugins(this.folder(op.id));
         this.deleteFolder(op.id);
         return;
       case "task.create": {
@@ -1153,7 +1162,13 @@ class Applier {
   private barred(f: FolderId | null): "view" | "hidden" | undefined {
     if (this.unbarred) return undefined;
     const area = this.area(f);
-    return area && area.access !== "edit" && area.id !== this.cx.plugin ? area.access : undefined;
+    return area && barredTo(area, this.cx.plugin);
+  }
+
+  /** As `Cx::its_plugins`: a plugin's hidden folder itself, opened as it may be to other plugins to change what is in
+   * it, is that plugin's alone to change or delete. */
+  private itsPlugins(f: Folder) {
+    if (f.plugin?.access === "hidden" && !this.unbarred && f.plugin.id !== this.cx.plugin) throw new Rejected("forbidden", tr("只有建这个文件夹的插件能修改或删除它"));
   }
 
   /** Folder `f` as it comes back, as `Cx::unclaimed` has it: a plugin's, the plugin removed since, as the
@@ -2136,7 +2151,9 @@ function lockedArea(f: Folder): PluginFolder | undefined {
 
 /** As `Cx::stays`: what is in a plugin's fenced folder stays in it, and nothing comes in from outside. */
 function stays(was: PluginFolder | undefined, is: PluginFolder | undefined) {
-  if (!same(was, is)) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"));
+  // Not by `plugins`: the plugin opens and closes its folders to other plugins as it likes.
+  const fence = (p: PluginFolder | undefined) => p && [p.id, p.access, p.show];
+  if (!same(fence(was), fence(is))) throw new Rejected("invalid", tr("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"));
 }
 
 const atRoot = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹只能在根目录"));
@@ -2144,6 +2161,8 @@ const nested = () => new Rejected("invalid", tr("插件 view、hidden 或不在�
 /** As `ops::unowned_show`. */
 const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 show，且只有这个插件能改"));
 const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"));
+const unownedPlugins = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 plugins，且只有这个插件能改"));
+const openedNotHidden = () => new Rejected("invalid", tr("只有 hidden 的文件夹能开放给别的插件，别的照 access"));
 
 /** As `mutate::hidden`: where in `effects`, made in `d` as it is now, what went on in plugins' hidden folders is,
  * what was deleted known by what they say of it. */

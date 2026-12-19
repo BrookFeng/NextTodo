@@ -10,7 +10,7 @@ use crate::holidays::Region;
 use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
     DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
-    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId,
+    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks, Occurrence, Opened, PluginId,
     PluginThemeId, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
     WeekStart, nullable, or_null, with_pin,
 };
@@ -107,6 +107,10 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         show: Option<BTreeSet<Show>>,
+        /// What other plugins may do in it, `hidden` as it is; nothing without.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        plugins: Option<Opened>,
     },
     #[serde(rename = "folder.update")]
     FolderUpdate {
@@ -146,6 +150,11 @@ pub enum Op {
         #[schemars(transform = or_null)]
         #[ts(optional)]
         show: Option<Option<BTreeSet<Show>>>,
+        /// Of the plugin's own hidden folder, by that plugin only; `null` takes back what it opened.
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        plugins: Option<Option<Opened>>,
     },
     #[serde(rename = "folder.delete")]
     FolderDelete { id: FolderId },

@@ -32,17 +32,21 @@ impl Cx<'_> {
 
     pub(super) fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
         match op {
-            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description, access, show } => {
+            Op::FolderCreate { id, name, parent_id, sort_key, sort_by, color, icon, description, access, show, plugins } => {
                 if store::folder_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
                 let plugin = match (access, &self.plugin) {
-                    (Some(access), Some(id)) => Some(PluginFolder { id: id.clone(), access: *access, show: show.clone() }),
+                    (Some(access), Some(id)) => {
+                        Some(PluginFolder { id: id.clone(), access: *access, show: show.clone(), plugins: *plugins })
+                    }
                     (Some(_), None) => return Err(ApiError::forbidden(tr!("只有插件能有自己的文件夹"))),
                     (None, _) if show.is_some() => return Err(unowned_show()),
+                    (None, _) if plugins.is_some() => return Err(unowned_plugins()),
                     (None, _) => None,
                 };
                 check_show(plugin.as_ref())?;
+                check_plugins(plugin.as_ref())?;
                 let owner = self.owner_in(*parent_id)?;
                 let sort_key = match sort_key {
                     Some(k) => k.clone(),
@@ -63,8 +67,9 @@ impl Cx<'_> {
                 };
                 self.create_folder(f, &owner)
             }
-            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show } => {
+            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show, plugins } => {
                 let (before, owner) = self.folder(*id)?;
+                self.its_plugins(&before)?;
                 let mut f = before.clone();
                 if let Some(show) = show {
                     // A plugin's folder is of the account it is installed in: another's, shared, is not
@@ -80,6 +85,13 @@ impl Cx<'_> {
                     if listed(&f) != listed(&before) {
                         return Err(ApiError::invalid(tr!("插件的文件夹在不在文件夹树里显示，建好就不能改"), Some("show".into())));
                     }
+                }
+                if let Some(plugins) = plugins {
+                    let Some(p) = f.plugin.as_mut().filter(|p| owner == self.user && self.plugin.as_ref() == Some(&p.id)) else {
+                        return Err(unowned_plugins());
+                    };
+                    p.plugins = *plugins;
+                    check_plugins(f.plugin.as_ref())?;
                 }
                 if let Some(name) = name {
                     f.name = name.clone();
@@ -105,7 +117,8 @@ impl Cx<'_> {
                 self.update_folder(before, &owner, f)
             }
             Op::FolderDelete { id } => {
-                let (_, owner) = self.folder(*id)?;
+                let (f, owner) = self.folder(*id)?;
+                self.its_plugins(&f)?;
                 self.delete_folder(*id, &owner)
             }
             Op::TaskCreate {
@@ -1133,6 +1146,21 @@ fn done_at_error(message: String) -> ApiError {
 /// Why `show` is turned down on a folder other than the plugin's own.
 fn unowned_show() -> ApiError {
     ApiError::invalid(tr!("只有插件自己的文件夹能设置 show，且只有这个插件能改"), Some("show".into()))
+}
+
+/// Why `plugins` is turned down on a folder other than the plugin's own.
+fn unowned_plugins() -> ApiError {
+    ApiError::invalid(tr!("只有插件自己的文件夹能设置 plugins，且只有这个插件能改"), Some("plugins".into()))
+}
+
+/// Turns down `plugins` on a folder but a hidden one: other plugins do as `access` says in the others.
+fn check_plugins(p: Option<&PluginFolder>) -> Result<(), ApiError> {
+    match p {
+        Some(p) if p.access != Access::Hidden && p.plugins.is_some() => {
+            Err(ApiError::invalid(tr!("只有 hidden 的文件夹能开放给别的插件，别的照 access"), Some("plugins".into())))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Turns down `show` on a hidden folder, which shows nowhere.

@@ -159,10 +159,23 @@ describe("what a plugin sees and changes of the user's todos", () => {
   });
 
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.2", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
-  /** `s` with Pomodoro installed, with `permissions`, its scope `scope`. */
-  const installed = (s: Base, scope?: string[], permissions: Permission[] = ["read"]): Base => ({
+  /** `s` with Pomodoro installed, with `permissions`, its scope `scope`, asking for API `api`. */
+  const installed = (s: Base, scope?: string[], permissions: Permission[] = ["read"], api = manifest.api): Base => ({
     ...s,
-    plugins: [{ id: POMODORO, on: "all", ...(scope && { scope }), package: { manifest: { ...manifest, permissions }, file: id(40), size: 1, installed_at: 0, updated_at: 0, generation: id(40) } }],
+    plugins: [{ id: POMODORO, on: "all", ...(scope && { scope }), package: { manifest: { ...manifest, permissions, api }, file: id(40), size: 1, installed_at: 0, updated_at: 0, generation: id(40) } }],
+  });
+
+  it("from API 1.5, with read and no scope, sees what another plugin opened of its hidden folders", () => {
+    const s = world();
+    const opened: Base = { ...s, folders: s.folders.map((f) => (f.id === mood && f.plugin ? { ...f, plugin: { ...f.plugin, plugins: "read" } } : f)) };
+    const all = [["工作", "习惯", "周报", "心情"], ["写代码", "买菜", "跑步", "总结", "开心"]];
+    expect(names(seenBy(installed(opened, undefined, ["read"], "1.5"), POMODORO, true))).toEqual(all);
+    // Written for an API before, without read, or with a scope, as though it were not opened.
+    const without = [["工作", "习惯", "周报"], ["写代码", "买菜", "跑步", "总结"]];
+    expect(names(seenBy(installed(opened, undefined, ["read"], "1.4"), POMODORO, true))).toEqual(without);
+    expect(names(seenBy(installed(opened, undefined, [], "1.5"), POMODORO, false))).toEqual([["习惯", "周报"], ["跑步", "总结"]]);
+    expect(names(seenBy(installed(opened, [work], ["read"], "1.5"), POMODORO, true, [work]))).toEqual([["工作", "习惯", "周报"], ["写代码", "跑步", "总结"]]);
+    expect(names(seenBy(installed(s, undefined, ["read"], "1.5"), POMODORO, true))).toEqual(without);
   });
 
   it("tells of the tasks and folders each change heard touched of those it read before or reads after", () => {

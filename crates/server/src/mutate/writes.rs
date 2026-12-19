@@ -69,8 +69,19 @@ impl Cx<'_> {
             None => Default::default(),
         };
         let hidden = area.as_ref().filter(|a| a.access == Access::Hidden).map(|a| a.id.clone());
-        let barred = area.filter(|a| !self.unbarred && a.access != Access::Edit && self.plugin.as_ref() != Some(&a.id)).map(|a| a.access);
+        let barred = area.filter(|_| !self.unbarred).and_then(|a| a.barred(self.plugin.as_ref()));
         Ok(Space { owner: owner.to_owned(), root, members, viewers, hidden, barred })
+    }
+
+    /// Turns down changing or deleting a plugin's hidden folder itself, opened as it may be to other plugins to
+    /// change what is in it: its name and what it opened are that plugin's alone (docs/design/plugins/folders.md).
+    pub(super) fn its_plugins(&self, f: &Folder) -> Result<(), ApiError> {
+        match &f.plugin {
+            Some(p) if p.access == Access::Hidden && !self.unbarred && self.plugin.as_ref() != Some(&p.id) => {
+                Err(ApiError::forbidden(tr!("只有建这个文件夹的插件能修改或删除它")))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// A folder the user can see, and its owner.
@@ -206,7 +217,9 @@ impl Cx<'_> {
     /// What is in a plugin's fenced folder stays in it, and nothing comes in from outside: where something is
     /// tells for good whom it is for and where it shows (docs/design/plugins/folders.md).
     fn stays(was: Option<PluginFolder>, is: Option<PluginFolder>, field: &str) -> Result<(), ApiError> {
-        if was != is {
+        // Not by `plugins`: the plugin opens and closes its folders to other plugins as it likes.
+        let fence = |p: Option<PluginFolder>| p.map(|p| (p.id, p.access, p.show));
+        if fence(was) != fence(is) {
             return Err(ApiError::invalid(tr!("不能移进或移出插件 view、hidden 或不在文件夹树里显示的文件夹"), Some(field.into())));
         }
         Ok(())

@@ -82,7 +82,7 @@ text_type!(
 
 /// The version of the API this NextTodo has, the server and every device of one release alike: `api` in
 /// plugin.json asks for one of its major version up to it.
-pub const API_VERSION: (u32, u32) = (1, 4);
+pub const API_VERSION: (u32, u32) = (1, 5);
 
 impl ApiVersion {
     /// Its major and minor version.

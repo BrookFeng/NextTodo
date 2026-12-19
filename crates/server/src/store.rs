@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 
 const FOLDER_COLUMNS: &str =
-    "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show";
+    "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show, plugins";
 const JOB_COLUMNS: &str =
     "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
@@ -56,7 +56,7 @@ fn folder_row(r: &Row) -> rusqlite::Result<Folder> {
         plugin: match (r.get(10)?, r.get(11)?) {
             (Some(id), Some(access)) => {
                 let show: Option<String> = r.get(12)?;
-                Some(PluginFolder { id, access, show: show.map(|s| json(12, &s)).transpose()? })
+                Some(PluginFolder { id, access, show: show.map(|s| json(12, &s)).transpose()?, plugins: r.get(13)? })
             }
             _ => None,
         },
@@ -274,8 +274,10 @@ fn from_columns(due: &Option<Due>) -> (Option<&Date>, Option<&Time>, Option<Stri
 
 /// A folder and its owner.
 pub fn load_folder(c: &Connection, id: FolderId) -> rusqlite::Result<Option<(Folder, String)>> {
-    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| Ok((folder_row(r)?, r.get(13)?)))
-        .optional()
+    c.query_row(&format!("SELECT {FOLDER_COLUMNS}, owner_id FROM folders WHERE id = ?1"), [id], |r| {
+        Ok((folder_row(r)?, r.get("owner_id")?))
+    })
+    .optional()
 }
 
 /// As `Folder::named_among`, and the index `folders_name` (migration 078).
@@ -309,16 +311,16 @@ pub fn has_hidden_folders(c: &Connection, owner: &str) -> rusqlite::Result<bool>
 /// (docs/design/plugins/folders.md).
 pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<PluginFolder>> {
     c.query_row(
-        "WITH RECURSIVE up(id, parent_id, plugin, access, show) AS (
-             SELECT id, parent_id, plugin, access, show FROM folders WHERE id = ?1
-             UNION ALL SELECT f.id, f.parent_id, f.plugin, f.access, f.show FROM folders f JOIN up ON f.id = up.parent_id)
-         SELECT plugin, access, show FROM up
+        "WITH RECURSIVE up(id, parent_id, plugin, access, show, plugins) AS (
+             SELECT id, parent_id, plugin, access, show, plugins FROM folders WHERE id = ?1
+             UNION ALL SELECT f.id, f.parent_id, f.plugin, f.access, f.show, f.plugins FROM folders f JOIN up ON f.id = up.parent_id)
+         SELECT plugin, access, show, plugins FROM up
          WHERE parent_id IS NULL
            AND (access IN ('view', 'hidden') OR (access = 'edit' AND instr(show, '\"tree\"') = 0))",
         [id],
         |r| {
             let show: Option<String> = r.get(2)?;
-            Ok(PluginFolder { id: r.get(0)?, access: r.get(1)?, show: show.map(|s| json(2, &s)).transpose()? })
+            Ok(PluginFolder { id: r.get(0)?, access: r.get(1)?, show: show.map(|s| json(2, &s)).transpose()?, plugins: r.get(3)? })
         },
     )
     .optional()
@@ -338,8 +340,8 @@ pub fn folder_id_taken(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
 pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<()> {
     // Its owner's, as is everything in it: one shared with others too.
     c.execute(
-        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+        "INSERT INTO folders (owner_id, id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show, plugins)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             owner,
             f.id,
@@ -354,7 +356,8 @@ pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Resul
             f.sort_by,
             f.plugin.as_ref().map(|p| &p.id),
             f.plugin.as_ref().map(|p| p.access),
-            shown_in(f)
+            shown_in(f),
+            f.plugin.as_ref().and_then(|p| p.plugins)
         ],
     )?;
     Ok(())
@@ -368,7 +371,7 @@ fn shown_in(f: &Folder) -> Option<String> {
 pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
     c.execute(
         "UPDATE folders SET parent_id = ?2, name = ?3, sort_key = ?4, updated_at = ?5, color = ?6, icon = ?7, description = ?8, sort_by = ?9,
-             plugin = ?10, access = ?11, show = ?12
+             plugin = ?10, access = ?11, show = ?12, plugins = ?13
          WHERE id = ?1",
         params![
             f.id,
@@ -382,7 +385,8 @@ pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
             f.sort_by,
             f.plugin.as_ref().map(|p| &p.id),
             f.plugin.as_ref().map(|p| p.access),
-            shown_in(f)
+            shown_in(f),
+            f.plugin.as_ref().and_then(|p| p.plugins)
         ],
     )?;
     Ok(())
@@ -401,7 +405,7 @@ pub fn subtree_folders(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Fol
         c,
         &format!(
             "{SUBTREE} SELECT f.id, f.parent_id, f.name, f.sort_key, f.created_at, f.updated_at, f.color, f.icon, f.description, f.sort_by,
-                 f.plugin, f.access, f.show
+                 f.plugin, f.access, f.show, f.plugins
              FROM folders f JOIN sub ON f.id = sub.id ORDER BY sub.depth DESC"
         ),
         [id],
@@ -1606,7 +1610,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         c,
         &format!(
             "{SHARED} SELECT id, CASE WHEN id IN (SELECT folder_id FROM members WHERE user_id = ?1) THEN NULL ELSE parent_id END,
-                 name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show
+                 name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show, plugins
              FROM folders WHERE owner_id = ?1 OR id IN shared ORDER BY id"
         ),
         [user],
