@@ -5,6 +5,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { accountKey, dropAccount, keptUsers, noteAccount, takesAnothersId } from "./accounts";
+import { aiNotices, noteAsked, onAiNotices } from "./ai-notices";
 import { ApiError, api, app, connectedLocally, dropSession, inCard, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { DeviceId } from "./api/types/DeviceId";
@@ -237,7 +238,19 @@ export class Session {
     // A start comes ten seconds late at most, also after the device has slept.
     this.ticking = setInterval(this.store.tick, 10_000);
     tabs.addEventListener("message", this.heard);
-    const notices: mobile.Notices = { list: (board, hidden) => deviceNotices(board, user.id, hidden), made: lastMade, on: (f) => onDeviceNotices(user.id, f) };
+    // The plugins', and how AI organizing asked for here went.
+    const notices: mobile.Notices = {
+      list: (board, hidden) => [...deviceNotices(board, user.id, hidden), ...aiNotices(user.id, hidden)],
+      made: lastMade,
+      on: (f) => {
+        const plugins = onDeviceNotices(user.id, f);
+        const ai = onAiNotices(user.id, f);
+        return () => {
+          plugins();
+          ai();
+        };
+      },
+    };
     // The main window hands the desktop app the reminders, not the panel too.
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, failed);
     else if (app === "desktop" && !desktop.inPanel) {
@@ -714,6 +727,7 @@ export function useCommit() {
       const made = store.commit(ops);
       committed();
       madeByUser(store, user.id, made.id, made.effects);
+      noteAsked(user.id, made.effects);
       return made;
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;

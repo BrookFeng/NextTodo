@@ -8,6 +8,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
+import { AI_ACTOR } from "../domain/jobs";
 import { dropped, filesPasted, reference } from "../attach";
 import { checkDescription, checkTitle, oneLine } from "../domain/text";
 import { useSession, useUndo } from "../session";
@@ -22,9 +23,6 @@ import { startsEdit, useEditTwice } from "../ui/edit-tap";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
 import { tr } from "../i18n";
-
-/** Who the server's changes for AI jobs are by, as kept (`ACTOR` in crates/server/src/ai/mod.rs). */
-export const AI_ACTOR = "AI 整理";
 
 /** Who the daily check for plugins' updates makes its changes as (`UPDATE_ACTOR` in
  * crates/server/src/plugins.rs). */

@@ -280,6 +280,7 @@
   "AI 整理不能用在插件隐藏的文件夹里": "AI can't work in a plugin's hidden folder",
   "AI 整理事项": "AI organize",
   "AI 整理和 Webhook 可连接服务器所在内网的地址，也可使用 http://。开启后，所有用户均可经由服务器访问该内网。": "AI and Webhooks can reach addresses on the server's own network, and over http://. When on, every user can reach that network through the server.",
+  "AI 整理失败": "AI failed",
   "AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}_one": "AI is done: added {{count}} task{{where}}{{v1}}",
   "AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}_other": "AI is done: added {{count}} tasks{{where}}{{v1}}",
   "AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}": "AI is done: added “{{title}}”{{where}}, {{v1}}",

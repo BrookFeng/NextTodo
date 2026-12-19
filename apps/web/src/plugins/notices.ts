@@ -61,10 +61,7 @@ export function schedule(user: string, n: Omit<Notice, "made">): boolean {
   const now = Date.now();
   const others = kept(user, now).filter((o) => o.plugin !== n.plugin || (o.generation === n.generation && o.id !== n.id));
   if (others.filter((o) => o.plugin === n.plugin && o.at > now).length >= MOST) return false;
-  // The time, but after the one before: two in a millisecond, or with the clock gone back, still in order.
-  const made = Math.max(now, lastMade() + 1);
-  localStorage.setItem(MADE, `${made}`);
-  save(user, [...others, { ...n, at: Math.max(n.at, now), made }]);
+  save(user, [...others, { ...n, at: Math.max(n.at, now), made: nextMade() }]);
   return true;
 }
 
@@ -113,6 +110,14 @@ export const onTaps = (user: string, f: () => void) => onKept((key) => (key === 
 /** The latest `made` given on this device: the app takes one later than it was as it last had the list, due
  * already, for one scheduled for now since, and none other, not those taken off the list since and back again. */
 export const lastMade = () => Number(localStorage.getItem(MADE) ?? 0);
+
+/** A `made` for one scheduled now, here or by the app itself (ai-notices.ts): the time, but after the one before,
+ * two in a millisecond, or with the clock gone back, still in order. */
+export function nextMade() {
+  const made = Math.max(Date.now(), lastMade() + 1);
+  localStorage.setItem(MADE, `${made}`);
+  return made;
+}
 
 /** Takes away plugin `plugin`'s notification `id`, come or to come. */
 export const cancel = (user: string, plugin: PluginId, id: string) =>

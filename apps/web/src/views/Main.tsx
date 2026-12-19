@@ -1,8 +1,9 @@
 // The signed-in app: the layout for the screen size, the desktop app's panel, or Android's quick add
 // card; and what the session reports.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useLocalRunner } from "../ai";
+import { aiTap, tellEnded } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, inCard, webLocal } from "../api/http";
 import { inLocalMode } from "../local";
@@ -14,6 +15,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
+import { AI_ACTOR } from "../domain/jobs";
 import { inPanel, openMain } from "../desktop";
 import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
@@ -33,7 +35,7 @@ import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
 import { Desktop } from "./Desktop";
-import { AI_ACTOR, UPDATE_ACTOR, actorName } from "./detail-text";
+import { UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
@@ -137,10 +139,22 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   useEffect(() => {
     select.current = selectNow;
   });
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const updateNextTodo = useUpdateNextTodo();
   // The tasks added, which a small widget has the main window list, as it does details.
   const showAdded = (url: string) => (opensHere() ? navigate(url) : void openMain(url));
+  // AI organizing's notification tapped: the page shows what it added, with the snackbar to undo that; its 撤销
+  // undoes it.
+  const search = useSearchParams()[0].toString();
+  const tappedAi = useEffectEvent(() => {
+    const t = aiTap(session.user.id, new URLSearchParams(search));
+    if (!t) return;
+    const added = t.notice.added;
+    if (added && t.action === "undo") undo(added.change);
+    else if (added) snack({ text: t.notice.title, action: tr("撤销"), onAction: () => undo(added.change), news: true });
+    navigate(location, { replace: true });
+  });
+  useEffect(() => tappedAi(), [search]);
   useEffect(() => {
     session.listen({
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
@@ -165,6 +179,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         const told = (e: LogEntry) =>
           e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge" || x.kind === "reminder_handle" || x.kind === "next_order"));
         const recent = entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse();
+        // How AI organizing asked for here went, from the windows that hand the device its notifications, not the
+        // computer's panels: in one, out of sight. Android's quick add card shows nothing of what arrives.
+        if (!inPanel) tellEnded(session.user.id, recent, inCard || document.visibilityState !== "visible" || !document.hasFocus());
+        if (inCard) return;
         const plugins = recent.map((e) => (e.user === board.me && e.actor === UPDATE_ACTOR ? updated(e, board) : null));
         // The latest worth telling.
         for (const [i, e] of recent.entries()) {

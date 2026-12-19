@@ -1,6 +1,6 @@
 // Android's quick add card over another app (docs/android.md#快速添加小窗): the quick add bar of what
 // is next on a sheet at the bottom, with what another app shared in it; out of sight once what was added
-// is saved on the device, its page going on behind until the server has it.
+// is saved on the device, its page going on behind until the server has it, and AI has organized it.
 
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -19,6 +19,11 @@ import { tr } from "../i18n";
 const BAR = "nexttodo.cardBar";
 
 const BarRoom = () => <div style={{ height: Number(localStorage.getItem(BAR)) || 91 }} />;
+
+/** How long the card waits out of sight for AI organizing what was sent to end, for the notification of how it went
+ * to come from here where the app's window doesn't run (docs/ai.md#整理请求): past that the system has often frozen
+ * the app. */
+const ORGANIZING_MS = 2 * 60_000;
 
 const keepBar = (el: HTMLDivElement | null) => {
   if (el) localStorage.setItem(BAR, String(el.offsetHeight));
@@ -82,6 +87,8 @@ export function Card() {
   const [leaving, setLeaving] = useState(false);
   /** Out of sight, the page going on with what was sent. */
   const [hidden, setHidden] = useState(false);
+  /** Out of sight `ORGANIZING_MS`, waiting no longer for AI organizing to end. */
+  const [waited, setWaited] = useState(false);
   const busy = useRef(false);
   /** What the toast says as the card goes, as it stands then. */
   const told = useRef("");
@@ -123,7 +130,13 @@ export function Card() {
   // With the settings on this device, an AI job is handed to the server from here, unless another is
   // being organized; offline, by the next device online with them.
   const handing = job?.state === "waiting" && localAiConfig(session.user.id) !== null && !jobs.some((j) => j.state === "running");
-  const settled = refused || connection === "offline" || (standing.every((s) => s === "confirmed") && !handing);
+  const organizing = job !== undefined && job.state !== "failed" && !waited;
+  const settled = refused || connection === "offline" || (standing.every((s) => s === "confirmed") && !handing && !organizing);
+  useEffect(() => {
+    if (!hidden || sent?.job === undefined) return;
+    const timer = setTimeout(() => setWaited(true), ORGANIZING_MS);
+    return () => clearTimeout(timer);
+  }, [hidden, sent]);
   // Not connected, it may yet be some time before the server has it.
   const toast = !saving
     ? ""

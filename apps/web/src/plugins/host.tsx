@@ -10,6 +10,7 @@ import { useLocation } from "wouter";
 import { ApiError, api, app, fetchExport } from "../api/http";
 import { inPanel } from "../desktop";
 import { localAiConfig, serverInUse } from "../ai";
+import { noteAsked } from "../ai-notices";
 import type { AiAnswer } from "../api/types/AiAnswer";
 import type { AiAsk } from "../api/types/AiAsk";
 import type { AiSaid } from "../api/types/AiSaid";
@@ -58,7 +59,7 @@ import { SelectMenu } from "../ui/controls";
 import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { pickFiles, saveFile } from "../views/attachments";
-import { AI_ACTOR } from "../views/detail-text";
+import { AI_ACTOR } from "../domain/jobs";
 import { folderUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
@@ -641,7 +642,9 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   const commit = (ops: Op[], signal: AbortSignal, by?: PluginId, run?: Run | null, unnamed = false) => {
     if (signal.aborted) throw signal.reason;
     try {
-      return store.commit(ops, by, run && run === inRun.current ? run.id : undefined);
+      const made = store.commit(ops, by, run && run === inRun.current ? run.id : undefined);
+      noteAsked(user.id, made.effects);
+      return made;
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
       if (e.code === "cycle" && unnamed) throw new Refused("invalid", tr("添加该依赖将形成循环"));

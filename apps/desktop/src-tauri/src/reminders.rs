@@ -411,14 +411,17 @@ fn link(task: Option<&str>) -> String {
 }
 
 /// The page of the web app a `nexttodo://` link opens: a task's; a plugin's or its settings, as a plugin's
-/// notification's link has it (`nexttodo://page/plugins/…`), with which notification it is for the plugin;
-/// 接下来 for any other.
+/// notification's link has it (`nexttodo://page/plugins/…`), with which notification it is for the plugin; 接下来
+/// or the tasks AI organizing added, as its notification's has it (`nexttodo://page/added/…?ai=…`, ai-notices.ts),
+/// with which notification it is for the app; 接下来 for any other.
 #[cfg(windows)]
 pub fn page_of(url: &tauri::Url) -> String {
     let path = url.path();
-    let plugin = url.host_str() == Some("page") && (path.starts_with("/plugins/") || path.starts_with("/settings/plugins/"));
+    let linked = url.host_str() == Some("page");
+    let plugin = linked && (path.starts_with("/plugins/") || path.starts_with("/settings/plugins/"));
+    let ai = linked && (path == "/" || path.starts_with("/added/")) && url.query_pairs().any(|(k, _)| k == "ai");
     match url.query() {
-        _ if !plugin => page(task_of(url)),
+        _ if !plugin && !ai => page(task_of(url)),
         Some(query) => format!("{path}?{query}"),
         None => path.to_owned(),
     }

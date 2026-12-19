@@ -14,6 +14,9 @@ import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dat
 import { WORKDAYS, repeatLabel } from "./repeat";
 import { cutTitle } from "./text";
 
+/** Who the server's changes for AI jobs are by, as kept (`ACTOR` in crates/server/src/ai/mod.rs). */
+export const AI_ACTOR = "AI 整理";
+
 export const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
 
 /** A job's files, in the order they were added. */
