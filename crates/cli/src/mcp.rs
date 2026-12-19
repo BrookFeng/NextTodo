@@ -3,6 +3,7 @@
 use crate::here;
 use crate::printable;
 use crate::server::connect;
+use crate::skill_reminder;
 use nexttodo_core::tr;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -15,6 +16,8 @@ use std::io::Write;
 pub fn mcp() -> anyhow::Result<()> {
     // Agreed on in `initialize`, and sent with every message after it.
     let mut version: Option<String> = None;
+    // Said once, after the first tool's answer.
+    let mut reminder = skill_reminder();
     for line in std::io::stdin().lines() {
         let line = line?;
         if line.trim().is_empty() {
@@ -37,9 +40,16 @@ pub fn mcp() -> anyhow::Result<()> {
             }
         }
         match forward(&message.to_string(), version.as_deref()) {
-            Ok(Some(reply)) => {
+            Ok(Some(mut reply)) => {
                 if message["method"] == "initialize" {
                     version = reply["result"]["protocolVersion"].as_str().map(str::to_owned);
+                }
+                // Not into an error, which has no result.
+                if message["method"] == "tools/call"
+                    && let Some(content) = reply.get_mut("result").and_then(|r| r.get_mut("content")).and_then(Value::as_array_mut)
+                    && let Some(text) = reminder.take()
+                {
+                    content.push(json!({ "type": "text", "text": text }));
                 }
                 answer(&reply)?;
             }

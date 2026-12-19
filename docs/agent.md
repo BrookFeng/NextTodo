@@ -341,5 +341,6 @@ nexttodo skill install --dir <目录>       # 装到其他 agent 的 skill 目�
 ```
 
 - 写到 `<目录>/nexttodo/SKILL.md` 和 `<目录>/nexttodo-plugin/SKILL.md`，覆盖已有的；升级命令行后再运行一次。
+- `~/.claude/skills`、`~/.codex/skills` 里装的和这一版带的不一样时，命令行每条命令（`skill`、`mcp` 除外，参数写错的也算）最后在 stderr 写一句“NextTodo 的 skill 有新版本，运行 nexttodo skill install 更新”，`nexttodo mcp` 在一次会话的第一个工具回答里多带一段同样的话；不自动改这些文件。`--dir` 装到别处的不查。
 - 不支持 skill 的 agent 运行 `nexttodo skill show`（写插件的是 `nexttodo skill show nexttodo-plugin`），它打印同一份内容，由 agent 记进自己的长期记忆或规则文件。
 - `<目录>/<名字>` 是链接时跳过，比如开发时把它链接到了仓库里的 `skills/nexttodo`。

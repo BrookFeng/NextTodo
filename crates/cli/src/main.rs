@@ -26,8 +26,8 @@ const VERSION: &str = match option_env!("NEXTTODO_VERSION") {
     None => env!("CARGO_PKG_VERSION"),
 };
 
-/// The skill of this version, which `skill install` puts where agents find it.
-/// The skills for agents, by name: using NextTodo, and writing its plugins.
+/// The skills of this version for agents, by name: using NextTodo, and writing its plugins; `skill install`
+/// puts them where agents find them.
 const SKILLS: [(&str, &str); 2] = [
     ("nexttodo", include_str!("../../../skills/nexttodo/SKILL.md")),
     ("nexttodo-plugin", include_str!("../../../skills/nexttodo-plugin/SKILL.md")),
@@ -137,6 +137,20 @@ fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+/// What an answer ends with while a skill `skill install` put where agents find it by default is not this
+/// version's: to install them again, which this does not do itself (docs/agent.md#skill).
+fn skill_reminder() -> Option<String> {
+    let home = std::env::home_dir()?;
+    let stale = [".claude", ".codex"].iter().any(|agent| {
+        SKILLS.iter().any(|(name, skill)| {
+            let dir = home.join(agent).join("skills").join(name);
+            // A link `install_skill` leaves alone.
+            !dir.is_symlink() && std::fs::read_to_string(dir.join("SKILL.md")).is_ok_and(|s| s != *skill)
+        })
+    });
+    stale.then(|| tr!("NextTodo 的 skill 有新版本，运行 nexttodo skill install 更新"))
 }
 
 fn plan(file: &PathBuf) -> anyhow::Result<Value> {
@@ -579,7 +593,24 @@ fn main() -> ExitCode {
     if std::env::args_os().len() == 1 && explorer::alone() {
         return explorer::explain();
     }
-    match run(Cli::parse()) {
+    let code = match Cli::try_parse() {
+        // `mcp` says it in its first tool's answer; `skill` is about them.
+        Ok(cli) if matches!(cli.command, Command::Mcp | Command::Skill { .. }) => return ran(run(cli)),
+        Ok(cli) => ran(run(cli)),
+        // Arguments wrong, as an old skill may have them: said as `parse` would, and reminded of it too.
+        Err(e) => {
+            let _ = e.print();
+            ExitCode::from(e.exit_code() as u8)
+        }
+    };
+    if let Some(reminder) = skill_reminder() {
+        eprintln!("{reminder}");
+    }
+    code
+}
+
+fn ran(result: anyhow::Result<()>) -> ExitCode {
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", tr!("错误：{{message}}", message = printable(&format!("{e:#}"))));

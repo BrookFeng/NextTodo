@@ -50,6 +50,7 @@
   "NextTodo 提醒": "NextTodo reminder",
   "NextTodo 测试消息": "NextTodo test message",
   "NextTodo 测试邮件": "NextTodo test email",
+  "NextTodo 的 skill 有新版本，运行 nexttodo skill install 更新": "A newer NextTodo skill is out: run nexttodo skill install to update",
   "NextTodo 的另一个进程仍在运行": "Another NextTodo process is still running",
   "NextTodo 需要安装命令行 nexttodo。": "NextTodo wants to install the command line, nexttodo.",
   "NextTodo 验证码": "NextTodo verification code",
