@@ -479,7 +479,9 @@ export async function followDock() {
       root.style.setProperty("--dock-clip", clip(way.edge, width, height, way.strip * px, cut * px));
       root.style.setProperty("--dock-core", `path("${strip(way.edge, width, height, cut * px, 1)}")`);
       root.style.setProperty("--dock-strip", `${way.strip * px}px`);
-      root.style.setProperty("--dock-tint", `${(cut / way.cut) * 100}%`);
+      // In, `cut` can come out a hair over `way.cut`, the app's lengths each rounded into logical pixels; over
+      // 100% color-mix is invalid, and neither the strip nor the bar would be drawn (#62).
+      root.style.setProperty("--dock-tint", `${Math.min(1, cut / way.cut) * 100}%`);
     } else delete root.dataset.dock;
     if (part < 1) frame = requestAnimationFrame(draw);
   };
