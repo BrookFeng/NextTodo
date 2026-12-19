@@ -265,6 +265,7 @@ object Widget {
         WeekWidget().updateAll(context)
         TimelineWidget().updateAll(context)
         MonthWidget().updateAll(context)
+        CardWidget().updateAll(context)
         setPreviews(context)
     }
 
@@ -282,7 +283,7 @@ object Widget {
             afterPageStart()
             previewing.withLock {
                 val manager = GlanceAppWidgetManager(app)
-                for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class)) {
+                for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class, CardWidgetReceiver::class)) {
                     manager.setWidgetPreviews(receiver, intSetOf(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN))
                 }
             }
@@ -531,6 +532,7 @@ object Widget {
     private fun empty(context: Context) {
         write(context) { keep(it, "[]", 0, null) }
         Agenda.emptied(context)
+        Cards.emptied(context)
         prefs(context).edit().remove(START_SEQ).remove(PLUGINS).apply()
         refreshAt(context, null)
     }
@@ -538,6 +540,7 @@ object Widget {
     private suspend fun drawAll(context: Context) {
         NextWidget().updateAll(context)
         Agenda.draw(context)
+        CardWidget().updateAll(context)
     }
 
     /** The widgets `ids` are taken off the home screen. */
@@ -669,7 +672,7 @@ object Widget {
     /** The last of a kind of widget is gone: the refreshes go with the last of all, the start's alarm
      * with the last that shows which can be done. */
     fun unschedule(context: Context) {
-        if (!placed(context) && !Agenda.placed(context)) WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        if (!placed(context) && !Agenda.placed(context) && !Cards.placed(context)) WorkManager.getInstance(context).cancelUniqueWork(WORK)
         if (!showsReady(context)) refreshAt(context, null)
     }
 
@@ -724,6 +727,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
+            if (Cards.placed(applicationContext)) Cards.refresh(applicationContext)
             if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
             if (soon && (e is IOException || e is HttpError && e.passing)) Result.retry() else throw e

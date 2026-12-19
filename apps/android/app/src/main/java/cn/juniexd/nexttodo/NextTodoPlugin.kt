@@ -26,6 +26,8 @@ import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
+import cn.juniexd.nexttodo.widget.CardWidgetReceiver
+import cn.juniexd.nexttodo.widget.Cards
 import cn.juniexd.nexttodo.widget.Countdown
 import cn.juniexd.nexttodo.widget.Filter
 import cn.juniexd.nexttodo.widget.Look
@@ -325,9 +327,10 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, filter?,
-     * inherits?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline` and `month`, `filter` what it lists
-     * as the app picked it, none for all, and `inherits` there as the version with one list for all of
-     * them was left, to list what “接下来” did (docs/android/widgets.md#小组件的设置). */
+     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `filter` what it
+     * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
+     * them was left, to list what “接下来” did, and `card` the one a card widget shows, `{plugin, name}`, once picked
+     * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
         val kinds = listOf(
@@ -336,12 +339,14 @@ class NextTodoPlugin : Plugin() {
             "week" to WeekWidgetReceiver::class.java,
             "timeline" to TimelineWidgetReceiver::class.java,
             "month" to MonthWidgetReceiver::class.java,
+            "card" to CardWidgetReceiver::class.java,
         )
         val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
         val widgets = JSONArray(
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
-                JSONObject().put("id", id).put("kind", kind).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it })
+                val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
+                JSONObject().put("id", id).put("kind", kind).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
             },
         )
         call.resolve(JSObject().put("widgets", widgets))
@@ -360,10 +365,23 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
+    /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
+    @PluginMethod
+    fun setWidgetCard(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val plugin = call.getString("plugin")!!
+        val name = call.getString("name")!!
+        work(call, R.string.setting_widget_card) {
+            Cards.choose(context, id, plugin, name)
+            JSObject()
+        }
+    }
+
     /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
-     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; as of the change
-     * `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists
+     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
+     * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of
+     * the change `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists
      * themselves. */
     @PluginMethod
     fun updateWidgets(call: PluginCall) {
@@ -373,6 +391,9 @@ class NextTodoPlugin : Plugin() {
         val nextStart = call.getString("nextStart")
         // None from a page from before the widgets drew plugins' badges, which a server not updated yet serves.
         val plugins = call.getArray("plugins")?.toString() ?: "[]"
+        // Nor from one from before the card widget.
+        val cards = call.getString("cards")
+        val names = call.getString("names")
         work(call, R.string.updating_widgets) {
             // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
             val token = Server.token(context) ?: return@work JSObject()
@@ -385,6 +406,7 @@ class NextTodoPlugin : Plugin() {
                 list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
+            cards?.let { Cards.show(context, it, names!!, seq, token) }
             JSObject()
         }
     }

@@ -62,6 +62,14 @@ pub struct NextArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct CardsArgs {
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "仅列出这些插件的卡片，插件的 ID 见 plugins；不给时为全部")]
+    pub plugins: Vec<PluginId>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AgendaArgs {
     #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认今天；可早于今天，用于查看过去几天")]
     pub from: Option<Date>,

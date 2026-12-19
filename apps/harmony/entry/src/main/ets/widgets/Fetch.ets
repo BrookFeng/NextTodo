@@ -5,7 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, keepList, Listed, Session, Task, writtenDays } from './Kept';
+import { Agenda, app, card, cards, Chosen, dataOf, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
 
@@ -129,6 +129,14 @@ class AgendaArgs extends ToolArgs {
   }
 }
 
+class CardsArgs {
+  plugins: string[];
+
+  constructor(plugins: string[]) {
+    this.plugins = plugins;
+  }
+}
+
 interface Read<T> {
   data: T;
   seq: number;
@@ -168,9 +176,13 @@ async function nextStart(session: Session): Promise<string | undefined> {
   return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, new Date(), 1, []))) as Read<NextData>).data.next_start;
 }
 
+/** Whether `a` and `b` are the same plugins: others handed over meanwhile, what was fetched is of those before. */
+const samePlugins = (a: string[], b: string[]): boolean => a.length === b.length && a.every((p, i) => p === b[i]);
+
 /** Fetches the lists of the cards `ids`, all by default, from the server when signed in: one for each kind
- * of list and filter they have, kept by this process as each card's. A folder listed that has been renamed
- * or deleted elsewhere leaves the list as it is until the app hands over the paths as they are now. */
+ * of list and filter they have, kept by this process as each card's; and, for the “插件卡片” cards, the cards of
+ * the plugins on the device, should there be any. A folder listed that has been renamed or deleted elsewhere leaves
+ * the list as it is until the app hands over the paths as they are now. */
 export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const kept = app();
   const session = kept.session;
@@ -183,13 +195,20 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const lists = new Map<string, string[]>();
   for (const id of ids) {
     const c = card(id);
-    if (c !== undefined) {
+    if (c !== undefined && c.kind !== 'card') {
       const key = `${c.kind === 'next'} ${JSON.stringify(kept.filters[id] ?? new Object())}`;
       lists.set(key, [...(lists.get(key) ?? []), id]);
     }
   }
   // Those that tick tasks off, or show which can be.
   const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline' || k === 'month') ? await nextStart(session) : undefined;
+  const here = kept.cardPlugins ?? [];
+  if (here.length > 0 && ids.some((id) => card(id)?.kind === 'card')) {
+    const read = JSON.parse(await post(session, '/tools/cards', new CardsArgs(here))) as Read<PluginCard[]>;
+    if (samePlugins(app().cardPlugins ?? [], here)) {
+      keepCards({ data: dataOf(session), seq: read.seq, at: Date.now(), cards: read.data });
+    }
+  }
   for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
     const next = card(by[0])?.kind === 'next';
@@ -205,9 +224,7 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
     if (!next) {
       list.nextStart = start;
     }
-    // Other plugins handed over meanwhile, it has the badges and marks of those before.
-    const handed = app().plugins ?? [];
-    if (handed.length !== plugins.length || handed.some((p, i) => p !== plugins[i])) {
+    if (!samePlugins(app().plugins ?? [], plugins)) {
       return;
     }
     by.forEach((id) => keepList(id, list));

@@ -10,7 +10,10 @@ import type { Task } from "../api/types/Task";
 import type { PluginId } from "../api/types/PluginId";
 import type { MutationId } from "../api/types/MutationId";
 import type { TaskId } from "../api/types/TaskId";
+import type { Board } from "../domain/board";
 import { keepAdded } from "../added";
+import { pluginsHere } from "../plugins/on-device";
+import { pausedNow } from "../plugins/safety";
 import { inWidget, openMain } from "../desktop";
 import { useView } from "../session";
 import { scale } from "../zoom";
@@ -53,6 +56,13 @@ export const ADD_PLUGIN_LINK = "/plugins/add";
 
 /** A plugin's page (views/PluginPages.tsx). */
 export const pluginPageUrl = (id: PluginId, page: string) => `/plugins/${id}/${page}`;
+
+/** Where plugin `id` opens, as a tap on one of its cards does (docs/design/plugins/runtime.md#卡片): its first page,
+ * or its page under “插件” where it has none on this device. */
+export function pluginStart(board: Board, id: PluginId) {
+  const page = pluginsHere(board, pausedNow()).find((p) => p.id === id)?.package!.manifest.pages?.[0];
+  return page ? pluginPageUrl(id, page.id) : pluginUrl(id);
+}
 
 /** Task `id`'s details in the main window, on the page of the panel's or a widget's at `location`: the
  * calendar for its views. */

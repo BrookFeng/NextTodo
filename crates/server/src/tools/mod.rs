@@ -152,6 +152,7 @@ tools! {
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认附带的提醒、日历中一周的第一天和节假日的地区、保留的最近完成事项数、快速添加放入的文件夹。主题、主题色等外观各设备自己设，不在此列。插件的启用见 plugins。";
     Read "devices"(NoArgs) => read::devices, "用户的设备：名称、手机还是电脑、哪种 App、ID；网页和桌面 App 可远程锁定，另写是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
     Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、回顾、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；装上的插件另有写给 agent 的说明和它给 agent 的动作（用 plugin_run 运行）。隐私锁和写入系统日历只能在那台设备上开关。";
+    Read "cards"(CardsArgs) => read::cards, "插件发布的卡片：番茄钟今天专注了多久、习惯打卡今天的进度这类插件给人看的现状，按插件装上的先后、再按卡片的名字排。用户问某个插件里现在怎样时先看它。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理和插件调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理或插件用了多少 token、哪个模型更快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读取一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，text/* 或 application/json 类型的 UTF-8 文本文件（1 MB 以内）返回内容，其他文件仅返回名称、类型和大小。";

@@ -1,6 +1,6 @@
 import {
-  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, MonthWeek, RowTone,
-  TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
+  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, MonthWeek,
+  PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
 } from './View';
 
 /** Above a day's number in the “月历” card. */
@@ -98,11 +98,22 @@ struct Card {
           }
           .width('100%')
           .height(v.title !== undefined ? 46 : 36)
-        } else {
+        } else if (v.plugin === undefined) {
           Blank().width('100%').height(TOP).onClick(() => this.open(v.opens))
         }
         if (v.note !== undefined) {
           this.note(v, v.note)
+        } else if (v.plugin !== undefined) {
+          Stack() {
+            Column() {
+              this.pluginCard(v, v.plugin, v.light)
+            }.opacity($r('app.float.in_light'))
+            Column() {
+              this.pluginCard(v, v.plugin, v.dark)
+            }.opacity($r('app.float.in_dark'))
+          }
+          .width('100%')
+          .layoutWeight(1)
         } else if (v.week !== undefined) {
           this.week(v, v.week)
         } else if (v.timeline !== undefined) {
@@ -189,6 +200,53 @@ struct Card {
     .width('100%')
     .height('100%')
     .padding({ top: v.title !== undefined ? TOP : 0 })
+  }
+
+  /** The “插件卡片” card's, as Android draws it: the title, the value, the text and the progress, as much as fits; tapped,
+   * it opens the plugin. */
+  @Builder
+  pluginCard(v: CardView, p: PluginCardView, t: Tone) {
+    Column() {
+      if (p.title !== undefined) {
+        Text(p.title)
+          .fontSize(13 * v.scale)
+          .fontColor(t.secondary)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
+      if (p.value !== undefined) {
+        Text(p.value)
+          .fontSize(28 * v.scale)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(t.text)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .margin({ top: 2 })
+      }
+      if (p.lines > 0) {
+        Text(p.text)
+          .fontSize(14 * v.scale)
+          .fontColor(t.text)
+          .maxLines(p.lines)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .margin({ top: 4 })
+      }
+      Blank()
+      if (p.progress !== undefined) {
+        // As `<nt-progress>`: the bar, `progress` of it filled in the primary colour.
+        Stack({ alignContent: Alignment.Start }) {
+          Row().width('100%').height(6).borderRadius(3).backgroundColor(t.divider)
+          Row().width(`${p.progress * 100}%`).height(6).borderRadius(3).backgroundColor(t.primary)
+        }
+        .width('100%')
+        .margin({ top: 10 })
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: EDGE, right: EDGE, top: p.padding, bottom: p.padding })
+    .onClick(() => this.open(v.opens))
   }
 
   /** In place of a list, the rest of the card: tapped, it opens the app. */

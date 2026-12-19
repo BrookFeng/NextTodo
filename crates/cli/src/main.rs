@@ -274,6 +274,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Jobs => read("jobs", json!({}), j),
         Command::Devices => read("devices", json!({}), j),
         Command::Plugins => read("plugins", json!({}), j),
+        Command::Cards(CardsArgs { plugins }) => read("cards", json!({ "plugins": plugins }), j),
         Command::Enable(EnableArgs { plugin, mut on }) => {
             let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
             write("enable", json!({ "plugin": plugin, "on": on }), j)

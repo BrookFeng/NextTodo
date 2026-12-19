@@ -196,6 +196,7 @@ for (const { plugin, name } of chosen) {
 - 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里。
 - 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
 - 卡片要同步，写入算进每分钟 60 次里：不要每秒去改它，倒计时写成几点结束。
+- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，只画 `title`、`value`、`text` 和 `progress`，不画 `html`，所以给了 `html` 的也要把这几样写清楚；电脑的菜单栏小窗和桌面小组件的“插件卡片”视图显示全部。agent 用 `cards` 读到它们。
 
 ### 事件
 

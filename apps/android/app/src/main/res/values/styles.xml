@@ -42,8 +42,8 @@
         <item name="windowSplashScreenBackground">@color/launch_paper_dark</item>
     </style>
 
-    <!-- The reminder card opened from a notification: a card at the bottom, over what is on screen,
-         dimmed; a tap outside closes it. -->
+    <!-- The reminder card opened from a notification, and the card widget's picker: a card at the
+         bottom, over what is on screen, dimmed; a tap outside closes it. -->
     <style name="Popup" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowCloseOnTouchOutside">true</item>

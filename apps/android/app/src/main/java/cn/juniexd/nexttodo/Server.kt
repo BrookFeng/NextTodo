@@ -77,6 +77,12 @@ object Server {
     suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, filter: Filter, plugins: String?): Pair<JSONObject, Long> =
         read(context, token, "agenda", filter.on(JSONObject().put("from", from.toString()).put("days", days).put("done", true)), plugins)
 
+    /** The cards of `plugins`, a JSON array, as the `cards` tool's data gives them, and the change they are as of. */
+    suspend fun cards(context: Context, token: String, plugins: String): Pair<JSONArray, Long> {
+        val reply = JSONObject(post(context, token, "/tools/cards", JSONObject().put("plugins", JSONArray(plugins))))
+        return reply.getJSONArray("data") to reply.getLong("seq")
+    }
+
     /** The data of the read tool `tool` given `args` and `plugins`, a JSON array, and the change it is as of. */
     private suspend fun read(context: Context, token: String, tool: String, args: JSONObject, plugins: String?): Pair<JSONObject, Long> {
         // Today and when tasks can be done from go by the day and time here (docs/design/dates.md#可做时间).

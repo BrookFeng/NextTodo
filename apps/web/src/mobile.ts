@@ -15,6 +15,7 @@ import type { Tag } from "./api/types/Tag";
 import type { Theme } from "./api/types/Theme";
 import type { Scheme } from "./theme";
 import type { Plugin } from "./api/types/Plugin";
+import type { PluginId } from "./api/types/PluginId";
 import type { Task } from "./api/types/Task";
 import type { Telling } from "./api/types/Telling";
 import type { Region } from "./api/types/Region";
@@ -42,6 +43,7 @@ import { type FolderPalette, blockTones, folderColor, hexOfColor } from "./domai
 import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
+import { installedName } from "./views/plugin-switches";
 import { type FolderPicks, type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
@@ -144,9 +146,13 @@ export interface NextTodoPlugin {
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
    * asking for it as `serverFilter` does. */
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
-  /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
-   * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
-  updateWidgets(o: { lists: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
+  /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
+  setWidgetCard(o: { id: PlacedWidget["id"]; plugin: PluginId; name: string }): Promise<void>;
+  /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), and the cards, `cards` as JSON (`widgetCards`),
+   * as of the change `seq`, with the plugins on the device, `names` as JSON, their names by ID: those whose cards they
+   * show and fetch, which Android lists the cards under to pick one. At `nextStart`, as the `next` tool's `next_start`
+   * gives it, they fetch their lists themselves; `plugins` are those they fetch the badges and the marks of. */
+  updateWidgets(o: { lists: string; cards: string; names: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
   /** Empties the widgets: signed out. */
   clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */
@@ -372,13 +378,15 @@ function inTurn<T>(f: () => Promise<T>) {
 /** Whether the app has home-screen widgets: Android's, and HarmonyOS's cards. */
 export const widgetsHere = app === "android" || app === "harmony";
 
-export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month";
+export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
 
 export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
   id: number | string;
   kind: WidgetKind;
   filter?: string;
+  /** The card a “插件卡片” widget shows, once picked. */
+  card?: { plugin: PluginId; name: string };
   /** There as the version with one list for all of them was left: it is to list what “接下来” did. */
   inherits?: true;
 }
@@ -395,8 +403,9 @@ const serverFilter = (board: Board, filter: WidgetFilter) => ({
 /** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
  * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda; with what `plugins` keep. */
 function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
-  return [...new Set(widgets.map((w) => w.filter))].map((chosen) => {
-    const by = widgets.filter((w) => w.filter === chosen);
+  const listing = widgets.filter((w) => w.kind !== "card");
+  return [...new Set(listing.map((w) => w.filter))].map((chosen) => {
+    const by = listing.filter((w) => w.filter === chosen);
     const filter = widgetFilter(board, chosen);
     return {
       ...(chosen !== undefined && { filter: chosen }),
@@ -405,6 +414,15 @@ function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
       ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins) }),
     };
   });
+}
+
+/** The cards of `plugins`, as the `cards` tool gives them: without their HTML, which the widgets don't draw. */
+const widgetCards = (board: Board, plugins: Plugin[]) =>
+  plugins.flatMap((p) => board.snapshot.plugin_cards.filter((c) => c.plugin === p.id).map(({ html: _, ...card }) => card));
+
+/** Has the “插件卡片” widget `id` show card `name` of `plugin`. */
+export async function setWidgetCard(id: PlacedWidget["id"], plugin: PluginId, name: string) {
+  await NextTodo.setWidgetCard({ id, plugin, name });
 }
 
 /** Has the widget `id` list what `filter` lets through, and hands it its list. */
@@ -696,7 +714,15 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
       // from before, which turns `plugins` down, to be asked as before where there are none.
       const plugins = pluginsHere(board, pausedNow());
       const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
-      await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets, plugins)), seq, nextStart, plugins: drawn.map((p) => p.id) });
+      await NextTodo.updateWidgets({
+        lists: JSON.stringify(widgetLists(board, widgets, plugins)),
+        cards: JSON.stringify(widgetCards(board, plugins)),
+        // All of them: one may put a card up on another device.
+        names: JSON.stringify(Object.fromEntries(plugins.map((p) => [p.id, installedName(p.package!.manifest)]))),
+        seq,
+        nextStart,
+        plugins: drawn.map((p) => p.id),
+      });
       const prefs = prefsOf(board);
       const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
@@ -826,7 +852,8 @@ export const clear = async (made: number, failed: (e: unknown) => void = () => {
  * keeps them for the same user's next sign-in. */
 export const forget = () => NextTodo.forgetChanges();
 
-/** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`,
+/** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
+ * does, `nexttodo://plugin/<id>`,
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
  * with the add box focused to add to it, at an hour of the time grid too,
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
@@ -834,9 +861,10 @@ export const forget = () => NextTodo.forgetChanges();
  * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
  * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站). */
 function open(url: string) {
-  const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
+  const [, kind, id] = /^nexttodo:\/\/(task|plugin|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
   else if (kind === "task") navigate(`/?open=${id}`);
+  else if (kind === "plugin") navigate(`/?plugin=${id}`);
   else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {

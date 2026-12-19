@@ -3,8 +3,8 @@ import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, write } from '../widgets/Files';
 import {
-  Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task, TitleBadge,
-  updateApp, writtenDays,
+  Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, forgetCards, keepCards, keepList, listOf, Look, occurrence,
+  Picked, PluginCard, settle, Task, TitleBadge, updateApp, writtenDays,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
 import { placeOf } from '../widgets/WeekList';
@@ -22,11 +22,13 @@ class PlacedWidget {
   id: string;
   kind: string;
   filter?: string;
+  card?: Picked;
 
-  constructor(id: string, kind: string, filter?: string) {
+  constructor(id: string, kind: string, filter?: string, card?: Picked) {
     this.id = id;
     this.kind = kind;
     this.filter = filter;
+    this.card = card;
   }
 }
 
@@ -41,7 +43,7 @@ class PlacedWidgets {
 /** The cards on the home screen, in the order they were put there, each with what it lists. */
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
-  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.filters[id]?.chosen)).filter((w) => w.kind !== '');
+  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
 }
@@ -61,6 +63,19 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
     };
   });
   // Its title may change.
+  await draw([id]);
+  return undefined;
+}
+
+/** Has the “插件卡片” card `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
+export async function setWidgetCard(args: Args): Promise<undefined> {
+  const id = `${args['id']}`;
+  const picked: Picked = { plugin: args['plugin'] as string, name: args['name'] as string };
+  updateApp((k) => {
+    const all = k.picked ?? {};
+    all[id] = picked;
+    k.picked = all;
+  });
   await draw([id]);
   return undefined;
 }
@@ -104,7 +119,8 @@ const taskOf = (t: PageTask): Task => ({
 });
 
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
- * each card takes that of its filter, unless the one it has is as of a later change. */
+ * each card takes that of its filter, unless the one it has is as of a later change; and the plugins' cards, `cards`
+ * as JSON, which the “插件卡片” cards take likewise, of the plugins on the device, `names` as JSON. */
 export async function updateWidgets(args: Args): Promise<undefined> {
   const lists = JSON.parse(args['lists'] as string) as PageList[];
   const seq = args['seq'] as number | undefined;
@@ -113,9 +129,19 @@ export async function updateWidgets(args: Args): Promise<undefined> {
   updateApp((k) => {
     k.session = now;
     k.plugins = args['plugins'] as string[];
+    k.cardPlugins = Object.keys(JSON.parse(args['names'] as string) as Record<string, string>);
     // Those of cards gone go.
     const filters: Record<string, Chosen> = {};
+    const picked: Record<string, Picked> = {};
     for (const id of ids) {
+      const shows = k.picked?.[id];
+      if (shows !== undefined) {
+        picked[id] = shows;
+      }
+    }
+    k.picked = picked;
+    const listing = ids.filter((id) => card(id)?.kind !== 'card');
+    for (const id of listing) {
       const chosen = k.filters[id];
       const list = lists.find((l) => l.filter === chosen?.chosen);
       // A “接下来” card's tasks, the others' agenda.
@@ -152,6 +178,9 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     }
   });
   named('list-app-').filter((id) => !ids.includes(id)).forEach((id) => remove(`list-app-${id}`));
+  if (now !== undefined) {
+    keepCards({ data: dataOf(now), seq: seq, at: Date.now(), cards: JSON.parse(args['cards'] as string) as PluginCard[] });
+  }
   await draw();
   return undefined;
 }
@@ -162,8 +191,10 @@ export async function clearWidgets(): Promise<undefined> {
     k.session = undefined;
     k.done = {};
     k.plugins = undefined;
+    k.cardPlugins = undefined;
   });
   named('list-app-').forEach((id) => remove(`list-app-${id}`));
+  forgetCards();
   await draw();
   return undefined;
 }

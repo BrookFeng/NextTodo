@@ -12,7 +12,7 @@ import type { PrivacyLock } from "../lock";
 import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { CalendarDays, CircleCheck, Icon, List, Plus, X } from "../ui/icons";
+import { CalendarDays, CircleCheck, Icon, List, Plus, Puzzle, X } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useTapOpens } from "../ui/menu";
 import { back } from "../ui/back";
@@ -28,6 +28,7 @@ import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
+import { PluginCardsBody } from "./plugin-cards";
 import { addedAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
@@ -38,12 +39,16 @@ import { useDesktopLook, useDragRegion, useThroughHere } from "../widget";
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
 
+/** The plugins' cards (docs/desktop.md#菜单栏小窗): listing no tasks, it has no filter. */
+export const CARDS_PAGE = "/cards";
+
 export const PAGES = [
   { path: "/", name: tr("接下来"), icon: CircleCheck },
   { path: "/agenda", name: tr("日程"), icon: List },
   { path: "/calendar/week", name: tr("一周"), icon: CalendarRange, view: "week" },
   { path: "/calendar/month", name: tr("月历"), icon: CalendarDays, view: "month" },
   { path: "/calendar/time", name: tr("时间轴"), icon: CalendarClock, view: "time" },
+  { path: CARDS_PAGE, name: tr("插件卡片"), icon: Puzzle },
 ] as const;
 
 /** Where the page at `path` is shown: the week's in place of the time grid's while that is off, and “接下来”
@@ -110,6 +115,7 @@ export function Panel() {
   const folder = folderPage(path);
   const next = path === "/";
   const agenda = path === "/agenda";
+  const cards = path === CARDS_PAGE;
   const view = page && "view" in page ? page.view : null;
   const pick = useCalendarPick(now, view ?? "week");
   // A widget without the quick add bar shows it from its + or a time's box tapped in the calendar, until
@@ -166,7 +172,7 @@ export function Panel() {
   if (added === undefined && path !== location) return <Redirect to={path} replace />;
   if (folder && !board.inTree(folder)) return <Redirect to="/" replace />;
   const adds = view || board.editable(folder);
-  const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : path;
+  const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : cards ? settingsUrl("plugins") : path;
   return (
     <>
       {/* One element as the page changes under a sheet, which covers it (ui/Sheet.tsx). */}
@@ -219,7 +225,7 @@ export function Panel() {
             <QuickAdd
               key={path}
               on={agenda ? board.now.today : undefined}
-              folder={next || agenda ? undefined : folder}
+              folder={next || agenda || cards ? undefined : folder}
               writing={asked}
               hide={through || (folds && !adding)}
               onLeave={fold}
@@ -233,7 +239,17 @@ export function Panel() {
         )}
         {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
         <div key={`page:${path}`} className="panel-scroll">
-          {next ? <NextBody now={now} /> : agenda ? <AgendaBody now={now} /> : view ? <CalendarBody now={now} view={view} onView={setView} pick={pick} compact /> : <FolderBody folder={folder} now={now} />}
+          {next ? (
+            <NextBody now={now} />
+          ) : agenda ? (
+            <AgendaBody now={now} />
+          ) : view ? (
+            <CalendarBody now={now} view={view} onView={setView} pick={pick} compact />
+          ) : cards ? (
+            <PluginCardsBody />
+          ) : (
+            <FolderBody folder={folder} now={now} />
+          )}
         </div>
         {batch.on && <BatchBar />}
       </div>

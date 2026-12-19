@@ -43,7 +43,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginStart, pluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -84,6 +84,9 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
   // A link to install a plugin opens the page plugins are added on (docs/ui/settings.md#插件).
   if (location === ADD_PLUGIN_LINK) return <Redirect to={`${addPluginUrl}?${params}`} replace />;
+  // A plugin's card tapped on a widget opens the plugin, as one tapped on a page does (`?plugin=<id>`).
+  const plugin = params.get("plugin");
+  if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin)} replace />;
   return (
     <SessionContext value={session}>
       <MarksProvider>

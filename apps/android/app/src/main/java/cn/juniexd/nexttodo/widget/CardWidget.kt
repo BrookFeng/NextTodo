@@ -1,0 +1,281 @@
+package cn.juniexd.nexttodo.widget
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalSize
+import androidx.glance.action.Action
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
+import androidx.glance.background
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import cn.juniexd.nexttodo.HttpError
+import cn.juniexd.nexttodo.Language
+import cn.juniexd.nexttodo.Palettes
+import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.Server
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the widgets draw it: without its HTML. */
+data class PluginCard(val plugin: String, val name: String, val title: String, val text: String, val value: String?, val progress: Float?) {
+    companion object {
+        /** One of the `cards` tool's data. */
+        fun of(c: JSONObject) =
+            PluginCard(c.getString("plugin"), c.getString("name"), c.getString("title"), c.getString("text"), c.optString("value").ifEmpty { null }, if (c.has("progress")) c.getDouble("progress").toFloat() else null)
+    }
+}
+
+/** What a “插件卡片” widget shows: the card it was set to show, `chosen` (the plugin and the card's name), as kept,
+ * `card`, none should it be gone; or that the app is signed out. With the look the user chose. */
+data class CardShown(val signedIn: Boolean, val chosen: Pair<String, String>?, val card: PluginCard?, val look: Look, val palettes: Palettes, val speaking: Context)
+
+/** The cards of the plugins on the device, for the “插件卡片” widgets, and the one each shows
+ * (docs/android/widgets.md#插件卡片). Apart from the other widgets' preferences, which they all read again as
+ * those change. */
+object Cards {
+    private fun prefs(context: Context) = context.getSharedPreferences("widget-cards", Context.MODE_PRIVATE)
+
+    /** The cards, as JSON in the shape of the `cards` tool's data, and the change they are as of, as a widget's
+     * list is (`Widget.show`). */
+    private const val CARDS = "cards"
+    private const val SEQ = "seq"
+
+    /** The plugins on the device, their names by ID, as JSON, as the app last handed them over: those whose cards the
+     * widgets show and fetch, and pick under their names. */
+    private const val NAMES = "names"
+
+    /** In a widget's own preferences (`Widget.of`): the plugin and the name of the card it shows. */
+    private const val PLUGIN = "card_plugin"
+    private const val NAME = "card_name"
+
+    fun ids(context: Context) = Widget.ids(context, CardWidgetReceiver::class.java)
+
+    fun placed(context: Context) = ids(context).isNotEmpty()
+
+    /** The card widget `id` shows, the plugin's ID and the card's name; none picked yet. */
+    fun chosen(context: Context, id: Int): Pair<String, String>? = Widget.of(context, id).let { prefs -> prefs.getString(PLUGIN, null)?.let { it to prefs.getString(NAME, null)!! } }
+
+    /** Has widget `id` show card `name` of `plugin`. */
+    suspend fun choose(context: Context, id: Int, plugin: String, name: String) {
+        Widget.writing.withLock { Widget.of(context, id).edit().putString(PLUGIN, plugin).putString(NAME, name).apply() }
+        CardWidget().updateAll(context)
+    }
+
+    /** Keeps `cards`, the app's as of the change `seq` its copy has, and the plugins on the device, `names`, for session
+     * `token`: not once that has ended (`Widget.ended`), nor the cards should those kept be as of a later change. Drawn
+     * again as they differ. */
+    suspend fun show(context: Context, cards: String, names: String, seq: Long, token: String) {
+        val changed = Widget.writing.withLock {
+            Server.token(context) == token && run {
+                // Fewer plugins on the device hide their cards, even those kept as of a later change.
+                val renamed = prefs(context).getString(NAMES, null) != names
+                prefs(context).edit().putString(NAMES, names).apply()
+                keep(context, cards, seq) || renamed
+            }
+        }
+        if (changed) CardWidget().updateAll(context)
+    }
+
+    /** Fetches the cards of the plugins on the device (`NAMES`), should there be any: dropped for a session that has
+     * ended meanwhile, or should other plugins have been handed over. */
+    suspend fun refresh(context: Context) {
+        val token = Server.token(context) ?: return
+        val names = prefs(context).getString(NAMES, null)?.takeIf { JSONObject(it).length() > 0 } ?: return
+        val (cards, seq) = try {
+            Server.cards(context, token, JSONArray(JSONObject(names).keys().asSequence().toList()).toString())
+        } catch (e: HttpError) {
+            if (e.status == 401) return Widget.ended(context, token)
+            throw e
+        }
+        if (Widget.writing.withLock { Server.token(context) == token && prefs(context).getString(NAMES, null) == names && keep(context, cards.toString(), seq) }) {
+            CardWidget().updateAll(context)
+        }
+    }
+
+    /** Signed out, holding `Widget.writing`: none. */
+    internal fun emptied(context: Context) {
+        prefs(context).edit().remove(NAMES).apply()
+        keep(context, "[]", null)
+    }
+
+    /** Keeps `cards` as of the change `seq`, none for none, unless those kept are as of a later one, as a list
+     * is (`Widget.keep`); whether they differ from those kept. */
+    private fun keep(context: Context, cards: String, seq: Long?): Boolean {
+        val prefs = prefs(context)
+        if (seq != null && prefs.contains(SEQ) && seq < prefs.getLong(SEQ, 0)) return false
+        val changed = prefs.getString(CARDS, "[]") != cards
+        prefs.edit().putString(CARDS, cards).apply { if (seq == null) remove(SEQ) else putLong(SEQ, seq) }.apply()
+        return changed
+    }
+
+    private fun names(context: Context) = JSONObject(prefs(context).getString(NAMES, "{}")!!)
+
+    /** The cards kept of the plugins on the device: not those of one turned off here meanwhile, which cards fetched as
+     * of a later change than the app's copy may have. */
+    private fun cards(context: Context, names: JSONObject): List<PluginCard> {
+        val cards = JSONArray(prefs(context).getString(CARDS, "[]"))
+        return (0 until cards.length()).map { PluginCard.of(cards.getJSONObject(it)) }.filter { names.has(it.plugin) }
+    }
+
+    /** The cards to pick from, as the app lists them (`useCardGroups`): under their plugins' names, the plugins as
+     * installed, the cards by name. */
+    fun groups(context: Context): List<Pair<String, List<PluginCard>>> {
+        val names = names(context)
+        return cards(context, names).groupBy { it.plugin }.map { (plugin, cards) -> names.getString(plugin) to cards.sortedBy { it.name } }
+    }
+
+    fun shown(context: Context, id: Int): CardShown {
+        val chosen = chosen(context, id)
+        val card = chosen?.let { (plugin, name) -> cards(context, names(context)).find { it.plugin == plugin && it.name == name } }
+        return CardShown(Server.token(context) != null, chosen, card, Widget.look(context), Widget.palettes(context), Language.widgetsSpeaking(context))
+    }
+
+    /** What widget `id` shows, each time its card, the cards, the look, the sign-in or the language changes. */
+    fun changes(context: Context, id: Int): Flow<CardShown> =
+        Widget.reread(listOf(Widget.of(context, id), prefs(context), Widget.prefs(context), Server.prefs(context), Language.prefs(context))) { shown(context, id) }
+}
+
+/** The home-screen card of a plugin's: see docs/android/widgets.md#插件卡片. */
+class CardWidget : GlanceAppWidget() {
+    /** As much of the card as fits the size it is. */
+    override val sizeMode = SizeMode.Exact
+
+    override val previewSizeMode = previewAt(150.dp, 150.dp)
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Cards.changes(context, widget)
+        val first = Widget.firstShown { Cards.shown(context, widget) }
+        provideContent {
+            val shown by changes.collectAsState(first)
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { CardContent(shown.speaking, widget, shown) }
+        }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
+        val shown = Sample.card(context)
+        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { CardContent(shown.speaking, AppWidgetManager.INVALID_APPWIDGET_ID, shown) }
+    }
+}
+
+@Composable
+private fun CardContent(context: Context, widget: Int, shown: CardShown) {
+    val card = shown.card
+    Card {
+        when {
+            !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            card == null -> Note(context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), picking(context, widget))
+            else -> CardBody(context, card, shown.look.scale, open(context, "nexttodo://plugin/${card.plugin}"))
+        }
+    }
+}
+
+/** Picks the card widget `id` shows (`CardWidgetConfigure`). The address only tells the widgets' taps apart, which would
+ * otherwise be one `PendingIntent`, the last widget's. */
+private fun picking(context: Context, id: Int) =
+    actionStartActivity(Intent(context, CardWidgetConfigure::class.java).setData(Uri.parse("nexttodo://widget/$id")).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
+
+/** Narrower than this, a cell, the title goes for the value, which tells more, as it does where they don't both fit above
+ * the progress: as the circles do (`NO_CIRCLE_BELOW`). */
+private val NO_TITLE_BELOW = 100.dp
+
+/** Lower than this, about a cell, the text goes: the value and the progress tell what the card is about. */
+private val NO_TEXT_BELOW = 110.dp
+
+/** As the app draws a card without its HTML (docs/ui/plugins.md#卡片): the title, the value, the text, and the
+ * progress, as much as fits; tapped, it opens `onClick`. */
+@Composable
+private fun ColumnScope.CardBody(context: Context, card: PluginCard, scale: Float, onClick: Action) {
+    val colors = LocalColors.current
+    val size = LocalSize.current
+    // What fits, as Glance can't measure it, a line about 1.35 times the size of its font: the value, the progress, the
+    // title, then lines of text; less padding where even the first don't fit.
+    val fonts = context.resources.configuration.fontScale * scale
+    val title = 18.dp * fonts
+    val value = if (card.value != null) 2.dp + 38.dp * fonts else 0.dp
+    // Where it doesn't fit under the value, as with large fonts a cell high, the progress goes: the value tells more.
+    val bar = card.progress?.takeIf { card.value == null || size.height - PADDING * 2 >= value + PROGRESS_TOP + PROGRESS }
+    val progress = if (bar != null) PROGRESS_TOP + PROGRESS else 0.dp
+    val room = size.height - PADDING * 2 - value - progress
+    val titled = card.value == null || size.width >= NO_TITLE_BELOW && room >= title
+    val lines = if (size.height < NO_TEXT_BELOW) 0 else ((room - (if (titled) title else 0.dp) - 4.dp) / (19.dp * fonts)).toInt()
+    val content = value + progress + (if (titled) title else 0.dp) + (if (lines > 0) 4.dp + 19.dp * fonts * lines else 0.dp)
+    val padding = ((size.height - content) / 2).coerceIn(0.dp, PADDING)
+    Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = EDGE, vertical = padding).clickable(onClick)) {
+        if (titled) Text(card.title, style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale, fontFamily = colors.font), maxLines = 1)
+        card.value?.let { Text(it, GlanceModifier.padding(top = 2.dp), style = TextStyle(color = colors.text, fontSize = 28.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1) }
+        if (lines > 0) {
+            Text(card.text, GlanceModifier.defaultWeight().padding(top = 4.dp), style = TextStyle(color = colors.text, fontSize = 14.sp * scale, fontFamily = colors.font), maxLines = lines)
+        } else {
+            Spacer(GlanceModifier.defaultWeight())
+        }
+        bar?.let { Progress(it, size.width - EDGE * 2) }
+    }
+}
+
+private val PADDING = 12.dp
+private val PROGRESS = 6.dp
+private val PROGRESS_TOP = 10.dp
+
+/** As `<nt-progress>`: a bar `width` long, `progress` of it filled in the primary colour. Rounded from Android 12. */
+@Composable
+private fun Progress(progress: Float, width: Dp) {
+    val colors = LocalColors.current
+    Spacer(GlanceModifier.height(PROGRESS_TOP))
+    Box(GlanceModifier.fillMaxWidth().height(PROGRESS).cornerRadius(PROGRESS / 2).background(colors.divider)) {
+        Box(GlanceModifier.width(width * progress).fillMaxHeight().cornerRadius(PROGRESS / 2).background(colors.primary)) {}
+    }
+}
+
+/** Not a `WidgetReceiver`: a card widget the launcher updates has the cards last handed over or fetched; it fetches
+ * none then. */
+class CardWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget = CardWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        Widget.schedule(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        Widget.unschedule(context)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        Widget.removed(context, appWidgetIds)
+    }
+}

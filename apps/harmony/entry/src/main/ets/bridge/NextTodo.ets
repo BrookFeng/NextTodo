@@ -18,7 +18,7 @@ import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
-  clearWidgets, setWidgetFilter, setWidgetLook, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
+  clearWidgets, setWidgetCard, setWidgetFilter, setWidgetLook, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
 
 class Info {
@@ -177,6 +177,7 @@ export const nextTodoPlugin: Plugin = {
   'prepareRestore': work($r('app.string.reading_backup'), prepareRestore),
   'commitRestore': work($r('app.string.restoring'), commitRestore),
   'widgets': work($r('app.string.reading_widgets'), widgets),
+  'setWidgetCard': work($r('app.string.setting_widget_card'), setWidgetCard),
   'setWidgetFilter': work($r('app.string.setting_widget_filter'), setWidgetFilter),
   'updateWidgets': work($r('app.string.updating_widgets'), updateWidgets),
   'clearWidgets': work($r('app.string.updating_widgets'), clearWidgets),

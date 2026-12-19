@@ -66,7 +66,7 @@ import { Modal, RootContext, forUser, useCloseModals, useFeedback } from "../ui/
 import { useWide } from "../ui/hooks";
 import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../domain/jobs";
-import { calendarOn, folderUrl, pluginPageUrl, pluginUrl, searchUrl, useSelection } from "../views/nav";
+import { calendarOn, folderUrl, pluginPageUrl, pluginStart, searchUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
 import { TimeMenu } from "../views/due";
@@ -368,8 +368,7 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
     case "plugin": {
       const id = text(on.id, 200);
       if (!board.snapshot.plugins.some((p) => p.id === id && p.package)) throw new Refused("not_found", tr("未安装该插件"));
-      const page = pluginsHere(board, pausedNow()).find((p) => p.id === id)?.package!.manifest.pages?.[0];
-      return page ? pluginPageUrl(id, page.id) : pluginUrl(id);
+      return pluginStart(board, id);
     }
     default:
       throw new Refused("invalid", tr("页面应为 next、calendar、done、search、page 或 plugin"));

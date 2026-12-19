@@ -1,7 +1,7 @@
 /** What a card page draws, all worked out by the app's process or the extension's (docs/harmonyos.md#实现):
  * the page only lays it out. Handed over as JSON, as `view`. */
 
-/** A card's, of any kind: `next`, `agenda`, `week`, `timeline`, `month`. */
+/** A card's, of any kind: `next`, `agenda`, `week`, `timeline`, `month`, `card`. */
 export interface CardView {
   kind: string;
   /** The colours as the system is light, and as it is dark: the card is drawn in both, each showing only in
@@ -32,6 +32,8 @@ export interface CardView {
   timeline?: TimelineView;
   /** The “月历” card's. */
   month?: MonthView;
+  /** The “插件卡片” card's. */
+  plugin?: PluginCardView;
   /** Past the tasks listed, `另有 3 项`. */
   more?: string;
   /** What went wrong, at the bottom until the card is drawn again: a completion turned down, a refresh that
@@ -274,4 +276,15 @@ export interface Bar {
   done: boolean;
   light: BlockTone;
   dark: BlockTone;
+}
+
+/** A plugin's card as the “插件卡片” card draws it, as much as fits (docs/android/widgets.md#插件卡片): its title, should
+ * there be room, its value, as many `lines` of its text, and its progress, should it fit; `padding` above and below. */
+export interface PluginCardView {
+  title?: string;
+  value?: string;
+  text: string;
+  lines: number;
+  progress?: number;
+  padding: number;
 }

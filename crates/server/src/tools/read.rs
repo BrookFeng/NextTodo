@@ -8,8 +8,8 @@ use nexttodo_core::board::{Board, Snapshot, Status, making};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
-    Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share,
-    Show, Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
+    Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginCard,
+    PluginId, Share, Show, Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::recap;
@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use super::args::{
-    AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, RecapArgs, SearchArgs, ShowArgs,
-    utc_offset,
+    AgendaArgs, AttachmentArgs, AttachmentsArgs, CardsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, RecapArgs, SearchArgs,
+    ShowArgs, utc_offset,
 };
 use super::log::{self, LogItem, Names};
 use super::text::{self, ago, job_item, mention, status_tag, task_brief, task_line, task_view, usernames};
@@ -895,6 +895,30 @@ pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 }
 
 /// The built-in plugins and those installed, and where each is turned on (docs/design/plugins.md).
+/// The cards of the user's plugins, or of `plugins`, without their HTML, which is for the eye: by when the plugins were
+/// installed, then by name (docs/design/plugins/runtime.md#卡片).
+pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiError> {
+    let plugins = store::plugins(c, cx.user)?;
+    let mut installed: Vec<_> = plugins
+        .iter()
+        .filter_map(|p| Some((p, p.package.as_ref()?)))
+        .filter(|(p, _)| args.plugins.is_empty() || args.plugins.contains(&p.id))
+        .collect();
+    installed.sort_by_key(|(_, k)| k.installed_at);
+    let cards = store::plugin_cards(c, cx.user)?;
+    let (mut lines, mut data) = (Vec::new(), Vec::new());
+    for (p, k) in installed {
+        for card in cards.iter().filter(|card| card.plugin == p.id) {
+            lines.push(text::card(k.manifest.name.of(i18n::speaking()), card));
+            data.push(json!(PluginCard { html: None, ..card.clone() }));
+        }
+    }
+    if lines.is_empty() {
+        lines.push(tr!("没有插件发布的卡片"));
+    }
+    Ok(Output { text: lines.join("\n"), data: Value::Array(data) })
+}
+
 pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let plugins = store::plugins(c, cx.user)?;
     let devices = store::devices(c, cx.user)?;

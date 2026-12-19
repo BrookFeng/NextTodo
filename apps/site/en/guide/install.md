@@ -32,13 +32,14 @@ If notifications come without sound or a banner, the phone most likely made a ne
 
 ### Home screen widgets {#android-widgets}
 
-Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are five:
+Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are six:
 
 - **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder. The settings can also show or hide folders whatever the size, see below.
 - **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the title "Agenda" to open the calendar.
 - **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
 - **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
 - **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month.
+- **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin.
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 
@@ -122,7 +123,7 @@ HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo wri
 
 ### Home screen cards {#harmonyos-widgets}
 
-Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline" or "Month" from "Cards", as the Android [widgets](#android-widgets); set their look in the app's "Settings → Widgets".
+Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets); set their look in the app's "Settings → Widgets".
 
 ## macOS
 
@@ -157,7 +158,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 ### Desktop widgets {#desktop-widgets}
 
-To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month" or "Timeline"; up to 6, each showing its own.
+To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline" or "Plugin cards" (the cards of the plugins on this computer); up to 6, each showing its own.
 
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.

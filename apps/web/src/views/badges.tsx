@@ -84,8 +84,24 @@ export function BadgeChips({ task }: { task: TaskId }) {
   });
 }
 
-/** The plugins' style sheets of their badges, by their packages: read once, and cleaned. */
-const sheets = new Map<FileId, CSSStyleSheet>();
+/** The plugins' style sheets of their badges and cards, by their packages and where they are in them: read once, and
+ * cleaned. */
+const sheets = new Map<string, CSSStyleSheet>();
+
+/** The style sheet at `path` in package `file`, cleaned: none till it is read, nor for no path. */
+export function usePackageSheet(file: FileId, path: string | undefined): CSSStyleSheet | undefined {
+  const session = useSession();
+  const key = `${file} ${path}`;
+  const [, setRead] = useState(0);
+  useEffect(() => {
+    if (!path || sheets.has(key)) return;
+    return readPackage(session, file, path, (bytes) => {
+      if (!sheets.has(key)) sheets.set(key, cleanSheet(new TextDecoder().decode(bytes)));
+      setRead((n) => n + 1);
+    });
+  }, [session, file, path, key]);
+  return path ? sheets.get(key) : undefined;
+}
 
 /** Badge `badge` drawn as its `html`, in a shadow root of its own with the plugin's style sheet: nothing till that is
  * read. Read out as its text: its clicks only a pointer's. */
@@ -93,15 +109,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
   const session = useSession();
   const { file, manifest } = usePluginsHere().find((p) => p.id === badge.plugin)!.package!;
   const css = manifest.badges?.css;
-  const sheet = css && sheets.get(file);
-  const [, setRead] = useState(0);
-  useEffect(() => {
-    if (!css || sheets.has(file)) return;
-    return readPackage(session, file, css, (bytes) => {
-      if (!sheets.has(file)) sheets.set(file, cleanSheet(new TextDecoder().decode(bytes)));
-      setRead((n) => n + 1);
-    });
-  }, [session, file, css]);
+  const sheet = usePackageSheet(file, css);
   const host = useRef<HTMLSpanElement>(null);
   const background = !!manifest.background;
   useLayoutEffect(() => {

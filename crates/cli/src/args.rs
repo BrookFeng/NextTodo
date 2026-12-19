@@ -53,6 +53,8 @@ pub enum Command {
     Lock(LockArgs),
     #[command(about = tr!("插件在哪些设备上启用"))]
     Plugins,
+    #[command(about = tr!("插件发布的卡片：插件给人看的现状"))]
+    Cards(CardsArgs),
     #[command(about = tr!("设置插件在哪些设备上启用，none 为停用"))]
     Enable(EnableArgs),
     #[command(about = tr!("设置插件能读写哪些文件夹，不给文件夹时为所有事项"))]
@@ -687,6 +689,12 @@ pub struct UnshareArgs {
     pub folder: String,
     #[arg(value_name = tr!("用户名"))]
     pub users: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct CardsArgs {
+    #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("仅列出这些插件的卡片，插件的 ID 见 nexttodo plugins"))]
+    pub plugins: Vec<String>,
 }
 
 #[derive(Args)]

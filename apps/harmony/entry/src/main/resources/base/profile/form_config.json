@@ -74,6 +74,21 @@
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": ["4*4"]
+    },
+    {
+      "name": "card",
+      "displayName": "$string:widget_card",
+      "description": "$string:widget_card_description",
+      "src": "./ets/widgets/Card.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "2*2",
+      "supportDimensions": ["1*2", "2*2", "2*4"]
     }
   ]
 }

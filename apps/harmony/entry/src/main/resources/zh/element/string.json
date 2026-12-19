@@ -169,6 +169,26 @@
       "value": "按月查看每天截止的事项"
     },
     {
+      "name": "widget_card",
+      "value": "插件卡片"
+    },
+    {
+      "name": "widget_card_description",
+      "value": "显示插件发布的一张卡片，如今天的专注、打卡"
+    },
+    {
+      "name": "pick_card",
+      "value": "点按选择卡片"
+    },
+    {
+      "name": "card_gone",
+      "value": "卡片已不在，点按重新选择"
+    },
+    {
+      "name": "setting_widget_card",
+      "value": "设置小组件的卡片"
+    },
+    {
       "name": "overdue",
       "value": "已逾期"
     },

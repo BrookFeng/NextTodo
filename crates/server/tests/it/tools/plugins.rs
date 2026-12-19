@@ -101,3 +101,44 @@ async fn widgets_get_the_badges_after_titles_and_the_marks_of_the_plugins_they_n
     assert_eq!(agenda(json!([forest])).await["plugin_marks"][0]["text"], "F");
     assert_eq!(agenda(json!([])).await.get("plugin_marks"), None);
 }
+
+#[tokio::test]
+async fn agents_and_widgets_read_the_cards_by_when_their_plugins_were_installed_without_html() {
+    use crate::plugins::{check, forest, install, package};
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let mut generation = vec![];
+    for zip in [forest(), package("1.0.0")] {
+        let (_, checked) = check(&t, &s, &zip).await;
+        assert_eq!(t.mutate(&s, json!([install(&checked)])).await.status, StatusCode::OK);
+        generation.push(checked["file"].clone());
+    }
+    let (forest, pomodoro) = ("file/forest", "file/pomodoro");
+    let card = |plugin: &str, g: usize, name: &str, card: serde_json::Value| json!({ "op": "plugin.card", "plugin": plugin, "generation": generation[g], "name": name, "card": card });
+    let r = t
+        .mutate(
+            &s,
+            json!([
+                card(
+                    pomodoro,
+                    1,
+                    "today",
+                    json!({ "title": "今天", "text": "专注了 75 分钟", "value": "3 个", "progress": 0.6, "html": "<b>3</b>" })
+                ),
+                card(pomodoro, 1, "a-week", json!({ "title": "本周", "text": "40 个" })),
+                card(forest, 0, "trees", json!({ "title": "树", "text": "种了 2 棵" })),
+            ]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let all = t.ok(&s, "cards", json!({})).await;
+    assert_eq!(text(&all), ["森林 · 树：种了 2 棵", "番茄钟 · 本周：40 个", "番茄钟 · 今天：3 个，专注了 75 分钟，进度 60%"].join("\n"));
+    assert_eq!(
+        all["data"][2],
+        json!({ "plugin": pomodoro, "name": "today", "title": "今天", "text": "专注了 75 分钟", "value": "3 个", "progress": 0.6 })
+    );
+    let some = t.ok(&s, "cards", json!({ "plugins": [pomodoro] })).await;
+    assert_eq!(some["data"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect::<Vec<_>>(), ["a-week", "today"]);
+    assert!(some["seq"].as_i64().unwrap() > 0);
+    assert_eq!(text(&t.ok(&s, "cards", json!({ "plugins": ["file/other"] })).await), "没有插件发布的卡片");
+}

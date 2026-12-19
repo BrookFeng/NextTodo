@@ -18,10 +18,16 @@
     <string name="timeline_widget_description">The week\'s tasks hour by hour; tap an empty slot to add one at that hour</string>
     <string name="month_widget_name">Month</string>
     <string name="month_widget_description">What\'s due each day, month by month</string>
+    <string name="card_widget_name">Plugin card</string>
+    <string name="card_widget_description">A card a plugin puts up, such as today\'s focus or habits</string>
     <string name="quick_add">Quick add</string>
     <string name="add_to_nexttodo">Add to NextTodo</string>
 
     <string name="open_to_sign_in">Open NextTodo to sign in</string>
+    <string name="pick_card">Tap to pick a card</string>
+    <string name="card_gone">The card is gone; tap to pick another</string>
+    <string name="choose_card">Pick a card</string>
+    <string name="no_cards">The plugins on this device have put up no cards yet</string>
     <string name="nothing_ready">Nothing ready</string>
     <string name="nothing_due_today">Nothing ready is due today</string>
     <string name="nothing_due_in_week">Nothing ready is due in the next 7 days</string>
@@ -76,6 +82,10 @@
         <item>/Home</item>
         <item>/Home</item>
     </string-array>
+    <!-- The card the 插件卡片 widget shows in the list of widgets: a habit tracker's day. -->
+    <string name="sample_card_title">Today\'s habits</string>
+    <string name="sample_card_value">3/5</string>
+    <string name="sample_card_text">Running and reading to go</string>
 
     <!-- A due date: `today 18:00`; the time, with a space before it, may be none. -->
     <string name="due_today">today%1$s</string>
@@ -164,6 +174,7 @@
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
     <string name="updating_widgets">Updating the widgets</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
+    <string name="setting_widget_card">Setting the widget\'s card</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>
     <string name="updating_countdown">Updating the widgets\' countdown</string>

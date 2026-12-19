@@ -2,15 +2,16 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
+import { Check, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useContext, useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
+import { useLocation, useSearchParams } from "wouter";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
-import { type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
+import { type PlacedWidget, type WidgetKind, setWidgetCard, setWidgetFilter } from "../mobile";
 import { NextTodo } from "../native";
 import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
 import { useKept } from "../kept";
@@ -18,7 +19,7 @@ import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
-import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
+import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
@@ -27,8 +28,11 @@ import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
 import { useTaskColor } from "./folder-look";
-import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";
+import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName } from "./Panel";
+import { useCardGroups } from "./plugin-cards";
+import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
+import type { PluginCard } from "../api/types/PluginCard";
 import type { Task } from "../api/types/Task";
 
 const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
@@ -168,7 +172,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
     <div className="row">
       <div className="row-inner">
         <PanelPageIcon path={path} />
-        {PAGES.some((p) => p.path === path) ? (
+        {PAGES.some((p) => p.path === path) && path !== CARDS_PAGE ? (
           <button type="button" className="folder-main" onClick={() => setPicking(true)}>
             {name}
             <span className="folder-sub">
@@ -271,8 +275,10 @@ function AndroidWidgets() {
   );
 }
 
-/** The panel pages showing what each kind of widget does, for their names and icons. */
-const PAGE_OF: Record<WidgetKind, (typeof PAGES)[number]> = { next: PAGES[0], agenda: PAGES[1], week: PAGES[2], month: PAGES[3], timeline: PAGES[4] };
+/** The panel pages showing what each kind of widget does, for their icons, and but for a card's, their names. */
+const PAGE_OF: Record<WidgetKind, (typeof PAGES)[number]> = { next: PAGES[0], agenda: PAGES[1], week: PAGES[2], month: PAGES[3], timeline: PAGES[4], card: PAGES[5] };
+
+const kindName = (kind: WidgetKind) => (kind === "card" ? tr("插件卡片", { context: "widget" }) : PAGE_OF[kind].name);
 
 /** The widgets on the home screen, a row each saying what it lists, tapped to pick that
  * (docs/android/widgets.md#小组件的设置); those of a kind numbered as they were put there. */
@@ -281,6 +287,11 @@ function PlacedWidgets() {
   const { snack } = useFeedback();
   const [widgets, setWidgets] = useState<PlacedWidget[] | null>(null);
   const [picking, setPicking] = useState<PlacedWidget["id"] | null>(null);
+  // Asked for by a widget (`?widget=<id>`): a HarmonyOS card widget tapped to pick its card.
+  const [location, navigate] = useLocation();
+  const [params] = useSearchParams();
+  const asked = params.get("widget");
+  const groups = useCardGroups();
   // Read again as the app comes back, a widget put on the home screen or taken off meanwhile.
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -297,7 +308,26 @@ function PlacedWidgets() {
     };
   }, [snack, round]);
   if (!widgets) return null;
-  const chosen = widgets.find((w) => w.id === picking);
+  const chosen = picking === null ? widgets.find((w) => String(w.id) === asked) : widgets.find((w) => w.id === picking);
+  const close = () => {
+    setPicking(null);
+    if (asked !== null) navigate(location, { replace: true });
+  };
+  const cardOf = (w: PlacedWidget) => {
+    if (!w.card) return tr("未选择");
+    const { plugin, name } = w.card;
+    const group = groups.find((g) => g.plugin.id === plugin);
+    const card = group?.cards.find((c) => c.name === name);
+    return group && card ? `${installedName(group.plugin.package!.manifest)} · ${card.title}` : tr("已不在");
+  };
+  const pickCard = (w: PlacedWidget, c: PluginCard) => {
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, card: { plugin: c.plugin, name: c.name } } : x)));
+    close();
+    setWidgetCard(w.id, c.plugin, c.name).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件的卡片"), e));
+      setRound((r) => r + 1);
+    });
+  };
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
     const filter = { ...widgetFilter(board, w.filter), ...to };
     setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
@@ -312,14 +342,14 @@ function PlacedWidgets() {
       <div className="group settings">
         {widgets.length ? (
           widgets.map((w) => {
-            const page = PAGE_OF[w.kind];
+            const name = kindName(w.kind);
             const kind = widgets.filter((x) => x.kind === w.kind);
             return (
               <button key={w.id} className="row pick" onClick={() => setPicking(w.id)}>
                 <div className="row-inner">
-                  <Icon of={page.icon} size={18} />
-                  <span className="row-name">{kind.length > 1 ? `${page.name} ${kind.indexOf(w) + 1}` : page.name}</span>
-                  <span className="row-value long">{widgetFilterName(board, widgetFilter(board, w.filter))}</span>
+                  <Icon of={PAGE_OF[w.kind].icon} size={18} />
+                  <span className="row-name">{kind.length > 1 ? `${name} ${kind.indexOf(w) + 1}` : name}</span>
+                  <span className="row-value long">{w.kind === "card" ? cardOf(w) : widgetFilterName(board, widgetFilter(board, w.filter))}</span>
                   <Icon of={ChevronRight} size={16} />
                 </div>
               </button>
@@ -332,13 +362,43 @@ function PlacedWidgets() {
         )}
       </div>
       <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
-      {chosen && (
-        <FilterPanel
-          filter={widgetFilter(board, chosen.filter)}
-          set={(to) => pick(chosen, to)}
-          within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
-          onClose={() => setPicking(null)}
-        />
+      {chosen?.kind === "card" ? (
+        <Modal title={tr("选择卡片")} onClose={close}>
+          {groups.length ? (
+            groups.map(({ plugin, cards }) => (
+              <Fragment key={plugin.id}>
+                <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
+                <div className="group">
+                  {cards.map((c) => {
+                    const here = chosen.card?.plugin === c.plugin && chosen.card.name === c.name;
+                    return (
+                      <button key={c.name} className="row" aria-current={here || undefined} onClick={() => pickCard(chosen, c)}>
+                        <div className="row-inner">
+                          <span className="folder-main">
+                            <span>{c.title}</span>
+                            <span className="folder-sub">{[c.value, c.text.split("\n")[0]].filter(Boolean).join(" · ")}</span>
+                          </span>
+                          {here && <Icon of={Check} size={20} />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </Fragment>
+            ))
+          ) : (
+            <p className="empty">{tr("这台设备上的插件还没有发布卡片")}</p>
+          )}
+        </Modal>
+      ) : (
+        chosen && (
+          <FilterPanel
+            filter={widgetFilter(board, chosen.filter)}
+            set={(to) => pick(chosen, to)}
+            within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
+            onClose={close}
+          />
+        )
       )}
     </>
   );

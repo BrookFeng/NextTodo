@@ -1,8 +1,8 @@
 import { Files, named, read, remove, write } from './Files';
 
 /** What the widgets keep (docs/harmonyos.md#实现), each file written by one process: the app's
- * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` by
- * both, each its own. */
+ * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
+ * `CardsListed` by both, each its own. */
 
 /** A due date, as the web app's `Due`: `2026-11-20`, with `18:00` or not; with `repeat` should it repeat, and the
  * start of its span, `from`, should it have one (docs/design/dates.md#时段). */
@@ -193,6 +193,22 @@ export interface Chosen {
   within?: number;
 }
 
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it: without its HTML. */
+export interface PluginCard {
+  plugin: string;
+  name: string;
+  title: string;
+  text: string;
+  value?: string;
+  progress?: number;
+}
+
+/** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */
+export interface Picked {
+  plugin: string;
+  name: string;
+}
+
 /** The app's: written by the app's process alone, as the page hands things over. */
 export interface AppKept {
   session?: Session;
@@ -209,6 +225,10 @@ export interface AppKept {
   filters: Record<string, Chosen>;
   /** The plugins whose badges and marks the cards draw, which they fetch with: those on the device that have some. */
   plugins?: string[];
+  /** The plugins on the device, whose cards the “插件卡片” cards show and fetch. */
+  cardPlugins?: string[];
+  /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
+  picked?: Record<string, Picked>;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from
    * them, by the change's `seq`, or by none while it waits to be sent (docs/android.md#原生发出的改动). A
    * repeating task's by its time, `<id> 2026-11-25 3`. */
@@ -227,7 +247,8 @@ export function updateApp(change: (kept: AppKept) => void): void {
 }
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
- * it was put there; how high, in vp, as the system said then, which the “月历” card's lines go by. */
+ * it was put there; how high, in vp, as the system said then for each row it has, which the “月历” and “插件卡片”
+ * cards' lines go by. */
 export interface Card {
   kind: string;
   dimension: number;
@@ -270,6 +291,40 @@ export function keepList(id: string, list: Listed): boolean {
 }
 
 export const forgetList = (id: string): void => remove(listFile(Files.owner, id));
+
+/** The plugins' cards as one process last had them, as a list (`Listed`): of the `data` a session has, as of the
+ * server's change `seq`, written at `at`. */
+export interface CardsListed {
+  data: string;
+  seq?: number;
+  at: number;
+  cards: PluginCard[];
+}
+
+const cardsFile = (owner: string): string => `plugin-cards-${owner}`;
+
+/** Keeps `list` as this process's cards, unless those it has of the same data are as of a later change, as `keepList`
+ * keeps a list. */
+export function keepCards(list: CardsListed): void {
+  const had = read<CardsListed>(cardsFile(Files.owner));
+  if (had === undefined || had.data !== list.data || had.seq === undefined || list.seq === undefined || list.seq >= had.seq) {
+    write(cardsFile(Files.owner), list);
+  }
+}
+
+/** This process's cards gone: signed out. */
+export const forgetCards = (): void => remove(cardsFile(Files.owner));
+
+/** The plugins' cards of the session's data, the later of the two processes', as `listOf` picks a list: of the plugins
+ * on the device, not one turned off here meanwhile, which cards fetched as of a later change than the app's copy may
+ * have. */
+export function cardsOf(kept: AppKept): PluginCard[] {
+  const data = kept.session === undefined ? undefined : dataOf(kept.session);
+  const lists = [read<CardsListed>(cardsFile('app')), read<CardsListed>(cardsFile('card'))]
+    .filter((l) => l !== undefined && l.data === data) as CardsListed[];
+  const here = kept.cardPlugins ?? [];
+  return (lists.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0]?.cards ?? []).filter((c) => here.includes(c.plugin));
+}
 
 /** The list the card `id` shows of the two processes': of the session's data, and of the filter it has should
  * one be, the one as of the later change, the later written of two as of the same. */

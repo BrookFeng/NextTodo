@@ -279,6 +279,31 @@
                 android:resource="@xml/month_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.CardWidgetReceiver"
+            android:label="@string/card_widget_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/card_widget_info" />
+        </receiver>
+
+        <!-- Where a card widget gets its card: a card over the home screen, in the launcher's task as it is put there, in
+             one of its own as the widget is tapped. docs/android/widgets.md#插件卡片. -->
+        <activity
+            android:name=".widget.CardWidgetConfigure"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@style/Popup">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

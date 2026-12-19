@@ -10,6 +10,10 @@ const SCALES: Record<string, number> = { 'small': 0.88, 'standard': 1, 'large': 
 
 export const scaleOf = (look: Look): number => SCALES[look.size] ?? 1;
 
+/** How many rows high a card of `dimension` is. */
+export const rowsOf = (dimension: number): number =>
+  dimension === formInfo.FormDimension.Dimension_1_2 ? 1 : dimension === formInfo.FormDimension.Dimension_4_4 ? 4 : 2;
+
 /** A row high, 1×2: no room for the header. */
 export const low = (c: Card): boolean => c.dimension === formInfo.FormDimension.Dimension_1_2;
 

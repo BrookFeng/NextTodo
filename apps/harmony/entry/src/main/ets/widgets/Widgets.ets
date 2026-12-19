@@ -3,6 +3,7 @@ import { display } from '@kit.ArkUI';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, shown, tell } from './Draw';
+import { rowsOf } from './Frame';
 import { fetchLists, forUser, HttpError } from './Fetch';
 import { Files, remove, write } from './Files';
 import { app, Card, card, Ended, forgetList } from './Kept';
@@ -49,7 +50,8 @@ export default class Widgets extends FormExtensionAbility {
     this.here();
     const c = card(id);
     if (c !== undefined) {
-      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, height: c.height };
+      // As high as it was a row, for the rows it has now.
+      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, height: c.height / rowsOf(c.dimension) * rowsOf(dimension) };
       write(`card-${id}`, resized);
       this.drawn(draw([id]));
     }

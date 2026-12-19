@@ -37,6 +37,13 @@ object Sample {
         return Agendas(true, days, 0, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, speaking)
     }
 
+    /** A card as a plugin may put one up: a day's habits. */
+    fun card(context: Context): CardShown {
+        val speaking = Language.speaking(context)
+        val card = PluginCard("sample", "today", speaking.getString(R.string.sample_card_title), speaking.getString(R.string.sample_card_text), speaking.getString(R.string.sample_card_value), 0.6f)
+        return CardShown(true, card.plugin to card.name, card, Widget.look(context), Widget.palettes(context), speaking)
+    }
+
     /** The week as the user's look has it, with what is written with its days. */
     fun week(context: Context): Week {
         val week = Agenda.week(context, emptyList<Entry>() to emptyList(), emptyMap(), emptyMap(), emptyMap(), emptyList(), null)
