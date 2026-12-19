@@ -119,7 +119,7 @@ function given(c: Given): Data {
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
     devices: [],
-    plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
+    plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });
 }
 

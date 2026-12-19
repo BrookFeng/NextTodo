@@ -111,8 +111,15 @@ export interface Changed {
 }
 
 /** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
- * words in its field; a page of a plugin running here, this one's without `plugin`. */
-export type GoTo = ["next"] | ["calendar", { date?: string }?] | ["done"] | ["search", { text?: string }?] | ["page", { id: string; plugin?: PluginId }];
+ * words in its field; a page of a plugin running here, this one's without `plugin`; a plugin as its notifications open
+ * it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
+export type GoTo =
+  | ["next"]
+  | ["calendar", { date?: string }?]
+  | ["done"]
+  | ["search", { text?: string }?]
+  | ["page", { id: string; plugin?: PluginId }]
+  | ["plugin", { id: PluginId }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
  * a working day made up for one. Each as far as the tables go. */
@@ -167,6 +174,26 @@ export interface Badge {
   /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
   rank?: number;
 }
+
+/** What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).
+ * Synced, its writes counted as the others: not for what changes every second. Since 1.5. */
+export interface Card {
+  /** 1 to 20 characters on one line. */
+  title: string;
+  /** 1 to 200 characters, lines and all; read out with `title` and `value`, where `html` is drawn too. */
+  text: string;
+  /** Written large, as “25 分钟” or “3/5”: 1 to 12 characters on one line. */
+  value?: string;
+  /** How far along, from 0 to 1, on a bar. */
+  progress?: number;
+  /** How the plugin draws it in place of the rest, up to 4 KB of HTML with the package's `cards.css`, cleaned as a
+   * badge's; `data-action` does nothing on it, its clicks come from another plugin's page. */
+  html?: string;
+}
+
+/** A card as `nt.plugins.cards` gives it: whose, its name, and its HTML and the style sheet it goes with cleaned, to be
+ * drawn together in a shadow root as `<nt-plugin-card>` draws them. */
+export type PluginCard = { plugin: PluginId; name: string; css?: string } & Card;
 
 export interface Notification {
   /** The plugin's own, to cancel it by; scheduling it again moves it. */
@@ -282,6 +309,14 @@ export interface Nt {
     set(marks: Record<string, Mark | null>): Promise<void>;
     /** Those it has from `from` to `to`, both in. */
     list(from: string, to: string): Promise<{ day: string; mark: Mark }[]>;
+  };
+  /** Cards it puts up for other plugins to show, by names of its own of 1 to 32 characters: 8 at most. Since 1.5. */
+  cards: {
+    /** Null takes it down. */
+    set(name: string, card: Card | null): Promise<void>;
+    /** Several at once, a single write. */
+    set(cards: Record<string, Card | null>): Promise<void>;
+    list(): Promise<{ name: string; card: Card }[]>;
   };
   /** With `notify`, where `context.can.notify`. */
   notify: {
@@ -433,6 +468,9 @@ export interface Nt {
   plugins: {
     keys(plugin: PluginId): Promise<string[]>;
     get(plugin: PluginId, key: string): Promise<NonNullable<Json> | undefined>;
+    /** The cards of the plugins on this device, its own too, in the order they were installed and each's by name; told
+     * changed as the data is, `data`. Since 1.5. */
+    cards(): Promise<PluginCard[]>;
   };
   /** As NextTodo writes them, in the interface's language. */
   format: {

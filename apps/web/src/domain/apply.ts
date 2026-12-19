@@ -28,6 +28,7 @@ import type { NextOrder } from "../api/types/NextOrder";
 import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginCard } from "../api/types/PluginCard";
 import type { PluginMark } from "../api/types/PluginMark";
 import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { PluginData } from "../api/types/PluginData";
@@ -79,6 +80,8 @@ export interface Data {
   badges: Map<string, PluginBadge>;
   /** By `markKey`. */
   marks: Map<string, PluginMark>;
+  /** By `cardKey`. */
+  cards: Map<string, PluginCard>;
   handles: Map<TaskId, ReminderHandle>;
   nextOrder: Map<TaskId, NextOrder>;
 }
@@ -91,13 +94,19 @@ const PLUGIN_DATA_MAX = 1 << 20;
 
 /** The most days a plugin marks, as `MARKS_MAX` in crates/core/src/model/plugin.rs has it. */
 const MARKS_MAX = 2000;
+/** The most cards a plugin has, as `CARDS_MAX` in crates/core/src/model/plugin.rs has it. */
+const CARDS_MAX = 8;
 const bytes = (s: string) => new TextEncoder().encode(s).length;
+/** `s` without the white space at its ends as the server's checks trim it, by Rust's `str::trim`: JavaScript's `trim`
+ * also takes U+FEFF and leaves U+0085. */
+const trim = (s: string) => s.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 export const dataSize = (d: { key: string; value: unknown }) => bytes(d.key) + bytes(JSON.stringify(d.value));
 
 // Plugin ids have no spaces.
 export const dataKey = (plugin: PluginId, key: string) => `${plugin} ${key}`;
 export const badgeKey = (plugin: PluginId, task: TaskId) => `${plugin} ${task}`;
 export const markKey = (plugin: PluginId, day: string) => `${plugin} ${day}`;
+export const cardKey = (plugin: PluginId, name: string) => `${plugin} ${name}`;
 
 const depKey = (before: TaskId, after: TaskId) => `${before}>${after}`;
 export const completionKey = (c: Pick<Completion, "task_id" | "due" | "again">) => `${c.task_id} ${c.due} ${c.again}`;
@@ -124,6 +133,7 @@ export function fromSnapshot(s: Base): Data {
     pluginData: new Map(s.plugin_data.map((d) => [dataKey(d.plugin, d.key), d])),
     badges: new Map(s.plugin_badges.map((b) => [badgeKey(b.plugin, b.task), b])),
     marks: new Map(s.plugin_marks.map((m) => [markKey(m.plugin, m.day), m])),
+    cards: new Map(s.plugin_cards.map((k) => [cardKey(k.plugin, k.name), k])),
     handles: new Map(s.reminder_handles.map((h) => [h.task, h])),
     nextOrder: new Map(s.next_order.map((p) => [p.task, p])),
   };
@@ -145,6 +155,7 @@ export function toSnapshot(d: Data): Base {
     plugin_data: [...d.pluginData.values()],
     plugin_badges: [...d.badges.values()],
     plugin_marks: [...d.marks.values()],
+    plugin_cards: [...d.cards.values()],
     reminder_handles: [...d.handles.values()],
     next_order: [...d.nextOrder.values()],
   };
@@ -166,6 +177,7 @@ export function copy(d: Data): Data {
     pluginData: new Map(d.pluginData),
     badges: new Map(d.badges),
     marks: new Map(d.marks),
+    cards: new Map(d.cards),
     handles: new Map(d.handles),
     nextOrder: new Map(d.nextOrder),
   };
@@ -263,6 +275,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [was, v] = [(e.before ?? e.after)!, e[side]];
       if (v) d.marks.set(markKey(was.plugin, was.day), v);
       else d.marks.delete(markKey(was.plugin, was.day));
+      return;
+    }
+    case "plugin_card": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.cards.set(cardKey(was.plugin, was.name), v);
+      else d.cards.delete(cardKey(was.plugin, was.name));
       return;
     }
     case "reminder_handle": {
@@ -911,7 +929,7 @@ class Applier {
           if (!same(before, after)) this.push({ kind: "plugin_data", before: before ?? null, after });
         }
         for (const b of [...this.d.badges.values()]) {
-          if (b.plugin === op.plugin && !(b.task in previous.badges)) this.push({ kind: "plugin_badge", before: b, after: null });
+          if (b.plugin === op.plugin && !Object.hasOwn(previous.badges, b.task)) this.push({ kind: "plugin_badge", before: b, after: null });
         }
         for (const [task, badge] of Object.entries(previous.badges)) {
           // On the tasks still there.
@@ -922,12 +940,21 @@ class Applier {
         }
         const marks = previous.marks ?? {};
         for (const m of [...this.d.marks.values()]) {
-          if (m.plugin === op.plugin && !(m.day in marks)) this.push({ kind: "plugin_mark", before: m, after: null });
+          if (m.plugin === op.plugin && !Object.hasOwn(marks, m.day)) this.push({ kind: "plugin_mark", before: m, after: null });
         }
         for (const [day, mark] of Object.entries(marks)) {
           const before = this.d.marks.get(markKey(op.plugin, day));
           const after: PluginMark = { plugin: op.plugin, day, ...mark };
           if (!same(before, after)) this.push({ kind: "plugin_mark", before: before ?? null, after });
+        }
+        const cards = previous.cards ?? {};
+        for (const k of [...this.d.cards.values()]) {
+          if (k.plugin === op.plugin && !Object.hasOwn(cards, k.name)) this.push({ kind: "plugin_card", before: k, after: null });
+        }
+        for (const [name, card] of Object.entries(cards)) {
+          const before = this.d.cards.get(cardKey(op.plugin, name));
+          const after: PluginCard = { plugin: op.plugin, name, ...card };
+          if (!same(before, after)) this.push({ kind: "plugin_card", before: before ?? null, after });
         }
         const package_: Package = {
           manifest: previous.manifest,
@@ -949,6 +976,7 @@ class Applier {
         if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不可删除，可停用"));
         for (const b of [...this.d.badges.values()]) if (b.plugin === op.plugin) this.push({ kind: "plugin_badge", before: b, after: null });
         for (const m of [...this.d.marks.values()]) if (m.plugin === op.plugin) this.push({ kind: "plugin_mark", before: m, after: null });
+        for (const k of [...this.d.cards.values()]) if (k.plugin === op.plugin) this.push({ kind: "plugin_card", before: k, after: null });
         // Kept from a removal before, the data goes now unless kept again.
         if (!op.keep_data) for (const d of [...this.d.pluginData.values()]) if (d.plugin === op.plugin) this.push({ kind: "plugin_data", before: d, after: null });
         // Its hidden folders go with its data, the others stay as the user's own: as the rules have it, which
@@ -994,7 +1022,7 @@ class Applier {
           if (was) this.push({ kind: "plugin_badge", before: was, after: null });
           return;
         }
-        const text = op.badge.text.trim();
+        const text = trim(op.badge.text);
         if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"));
         const { place, html, rank } = op.badge;
         if (html !== undefined && (!html || new TextEncoder().encode(html).length > 1024)) throw new Rejected("invalid", tr("小标签的 html 应为 1 到 1024 字节"));
@@ -1009,13 +1037,33 @@ class Applier {
           if (was) this.push({ kind: "plugin_mark", before: was, after: null });
           return;
         }
-        const text = op.mark.text.trim();
+        const text = trim(op.mark.text);
         if (!text || [...text].length > 4 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("日历上的标记应为 1 到 4 个字，仅一行"));
         if (!was && [...this.d.marks.values()].filter((m) => m.plugin === op.plugin).length >= MARKS_MAX) {
           throw new Rejected("invalid", tr("每个插件最多标记 2000 天"));
         }
         const after: PluginMark = { plugin: op.plugin, day: op.day, text, color: op.mark.color };
         if (!same(was, after)) this.push({ kind: "plugin_mark", before: was ?? null, after });
+        return;
+      }
+      case "plugin.card": {
+        this.installed(op.plugin, op.generation);
+        if (![...op.name].length || [...op.name].length > 32) throw new Rejected("invalid", tr("卡片的名字应为 1 到 32 个字"));
+        const was = this.d.cards.get(cardKey(op.plugin, op.name));
+        if (!op.card) {
+          if (was) this.push({ kind: "plugin_card", before: was, after: null });
+          return;
+        }
+        const [title, text, value] = [trim(op.card.title), trim(op.card.text), op.card.value === undefined ? undefined : trim(op.card.value)];
+        if (!title || [...title].length > 20 || /[\n\r]/.test(title)) throw new Rejected("invalid", tr("卡片的标题应为 1 到 20 个字，仅一行"));
+        if (!text || [...text].length > 200) throw new Rejected("invalid", tr("卡片的说明应为 1 到 200 个字"));
+        if (value !== undefined && (!value || [...value].length > 12 || /[\n\r]/.test(value))) throw new Rejected("invalid", tr("卡片的值应为 1 到 12 个字，仅一行"));
+        const { progress, html } = op.card;
+        if (progress !== undefined && !(progress >= 0 && progress <= 1)) throw new Rejected("invalid", tr("进度应为 0 到 1 的数"));
+        if (html !== undefined && (!html || bytes(html) > 4096)) throw new Rejected("invalid", tr("卡片的 html 应为 1 到 4096 字节"));
+        if (!was && [...this.d.cards.values()].filter((k) => k.plugin === op.plugin).length >= CARDS_MAX) throw new Rejected("invalid", tr("每个插件最多 8 张卡片"));
+        const after: PluginCard = { plugin: op.plugin, name: op.name, title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
+        if (!same(was, after)) this.push({ kind: "plugin_card", before: was ?? null, after });
         return;
       }
       case "reminder.handle": {
@@ -1048,12 +1096,13 @@ class Applier {
     }
   }
 
-  /** Plugin `id`'s version `k` as it is now, with its data and badges, to go back to. */
+  /** Plugin `id`'s version `k` as it is now, with its data, badges, marks and cards, to go back to. */
   private previous(id: PluginId, k: Package): Previous {
     const data = Object.fromEntries([...this.d.pluginData.values()].filter((d) => d.plugin === id).map((d) => [d.key, d.value]));
     const badges = Object.fromEntries([...this.d.badges.values()].filter((b) => b.plugin === id).map(({ plugin: _, task, ...badge }) => [task, badge]));
     const marks = Object.fromEntries([...this.d.marks.values()].filter((m) => m.plugin === id).map((m) => [m.day, { text: m.text, color: m.color }]));
-    return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges, marks };
+    const cards = Object.fromEntries([...this.d.cards.values()].filter((c) => c.plugin === id).map(({ plugin: _, name, ...card }) => [name, card]));
+    return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges, marks, cards };
   }
 
   /** Checks that plugin `p` may be turned on: the blocklist has not its version. */
@@ -1808,7 +1857,7 @@ class Applier {
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "plugin_mark" || e.kind === "reminder_handle") {
+      } else if (keptByUndo(e)) {
         continue;
       } else if (e.kind === "next_order") {
         // Where the user had put a task deleted comes back with it; put there anew, it stays as the user's other
@@ -2164,6 +2213,12 @@ const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文�
 const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"));
 const unownedPlugins = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 plugins，且只有这个插件能改"));
 const openedNotHidden = () => new Rejected("invalid", tr("只有 hidden 的文件夹能开放给别的插件，别的照 access"));
+
+/** What undoing a change leaves as it is, as `Cx::undo`: who people are, the devices, what plugins have and keep, what
+ * was done with reminders. */
+const KEPT_KINDS = ["person", "device", "plugin", "plugin_data", "plugin_badge", "plugin_mark", "plugin_card", "reminder_handle"] as const;
+const keptKinds = new Set<Effect["kind"]>(KEPT_KINDS);
+export const keptByUndo = (e: Effect): e is Extract<Effect, { kind: (typeof KEPT_KINDS)[number] }> => keptKinds.has(e.kind);
 
 /** As `mutate::hidden`: where in `effects`, made in `d` as it is now, what went on in plugins' hidden folders is,
  * what was deleted known by what they say of it. */

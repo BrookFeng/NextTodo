@@ -1580,6 +1580,42 @@
       ]
     },
     {
+      "description": "Puts up plugin `plugin`'s card `name`, for other plugins to show, or takes it down with `null`.",
+      "type": "object",
+      "properties": {
+        "card": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Card"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "generation": {
+          "$ref": "#/$defs/FileId"
+        },
+        "name": {
+          "$ref": "#/$defs/CardName"
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.card"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "generation",
+        "name"
+      ]
+    },
+    {
       "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow (docs/design/dates.md#提醒).",
       "type": "object",
       "properties": {
@@ -1881,6 +1917,62 @@
         "tonal",
         "outlined"
       ]
+    },
+    "Card": {
+      "description": "What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).",
+      "type": "object",
+      "properties": {
+        "html": {
+          "$ref": "#/$defs/CardHtml"
+        },
+        "progress": {
+          "$ref": "#/$defs/Progress"
+        },
+        "text": {
+          "$ref": "#/$defs/CardText"
+        },
+        "title": {
+          "$ref": "#/$defs/CardTitle"
+        },
+        "value": {
+          "$ref": "#/$defs/CardValue"
+        }
+      },
+      "required": [
+        "title",
+        "text"
+      ]
+    },
+    "CardHtml": {
+      "type": "string",
+      "format": "CardHtml"
+    },
+    "CardName": {
+      "type": "string",
+      "format": "CardName"
+    },
+    "CardText": {
+      "type": "string",
+      "format": "CardText"
+    },
+    "CardTitle": {
+      "type": "string",
+      "format": "CardTitle"
+    },
+    "CardUse": {
+      "description": "How a plugin's cards look, those with HTML (docs/design/plugins/runtime.md#卡片).",
+      "type": "object",
+      "properties": {
+        "css": {
+          "description": "Its file in the package, up to 8 KB.",
+          "$ref": "#/$defs/PackagePath"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CardValue": {
+      "type": "string",
+      "format": "CardValue"
     },
     "Cards": {
       "description": "The groups of a list: cards inside the page's edges, or edge to edge.",
@@ -2469,6 +2561,9 @@
         "badges": {
           "$ref": "#/$defs/BadgeUse"
         },
+        "cards": {
+          "$ref": "#/$defs/CardUse"
+        },
         "categories": {
           "type": "array",
           "items": {
@@ -3010,6 +3105,11 @@
     "PluginVersion": {
       "type": "string",
       "format": "PluginVersion"
+    },
+    "Progress": {
+      "type": "number",
+      "maximum": 1,
+      "minimum": 0
     },
     "PromptName": {
       "type": "string",

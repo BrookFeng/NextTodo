@@ -1,8 +1,8 @@
 //! What a change did, entity by entity, before and after.
 
 use super::{
-    AiJob, Attachment, Completion, Dependency, Device, Folder, NextOrder, Person, Plugin, PluginBadge, PluginData, PluginMark, Prefs,
-    ReminderHandle, Share, Task,
+    AiJob, Attachment, Completion, Dependency, Device, Folder, NextOrder, Person, Plugin, PluginBadge, PluginCard, PluginData, PluginMark,
+    Prefs, ReminderHandle, Share, Task,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -34,6 +34,8 @@ pub enum Effect {
     PluginBadge(Change<PluginBadge>),
     /// A mark of one of the user's plugins on a day, seen by the user alone.
     PluginMark(Change<PluginMark>),
+    /// A card of one of the user's plugins, seen by the user alone.
+    PluginCard(Change<PluginCard>),
     /// How the user last handled a task's reminder, seen by the user alone.
     ReminderHandle(Change<ReminderHandle>),
     /// Where the user put a task in “接下来”, seen by the user alone.
@@ -59,6 +61,7 @@ impl Effect {
             Self::PluginData(c) => Self::PluginData(c.reversed()),
             Self::PluginBadge(c) => Self::PluginBadge(c.reversed()),
             Self::PluginMark(c) => Self::PluginMark(c.reversed()),
+            Self::PluginCard(c) => Self::PluginCard(c.reversed()),
             Self::ReminderHandle(c) => Self::ReminderHandle(c.reversed()),
             Self::NextOrder(c) => Self::NextOrder(c.reversed()),
         }

@@ -1,7 +1,8 @@
-// What a plugin draws its badges as (docs/design/plugins/runtime.md#事项上的内容), made safe for NextTodo's own page:
-// the HTML built again of the tags and attributes that lay out text and pictures, and its style sheet and styles kept
-// to what loads nothing from the web. The main page lets pictures come from anywhere, so a style's `url()` would let a
-// plugin without `network` send out what it read.
+// What a plugin draws its badges and cards as (docs/design/plugins/runtime.md#事项上的内容), made safe for NextTodo's
+// own page and for other plugins' frames: the HTML built again of the tags and attributes that lay out text and
+// pictures, and its style sheet and styles kept to what loads nothing from the web. The main page lets pictures come
+// from anywhere, so a style's `url()` would let a plugin without `network` send out what it read; and a plugin's
+// frame runs what is in it as that plugin, which another's card would run as it.
 
 import { OWN } from "./variables";
 
@@ -36,7 +37,7 @@ function clean(style: CSSStyleDeclaration) {
   if (loads()) style.cssText = "";
 }
 
-/** Takes out of `rules` those reaching the badge's host, those of kinds not kept, and what loads from the web. */
+/** Takes out of `rules` those reaching the host they are drawn in, those of kinds not kept, and what loads from the web. */
 function cleanRules(rules: CSSRuleList, remove: (i: number) => void) {
   for (let i = rules.length - 1; i >= 0; i--) {
     const rule = rules[i];
@@ -54,8 +55,8 @@ function cleanRules(rules: CSSRuleList, remove: (i: number) => void) {
   }
 }
 
-/** Style sheet `css` of a plugin's badges, cleaned. */
-export function badgeSheet(css: string): CSSStyleSheet {
+/** Style sheet `css` of a plugin's badges or cards, cleaned. */
+export function cleanSheet(css: string): CSSStyleSheet {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(css);
   cleanRules(sheet.cssRules, (i) => sheet.deleteRule(i));
@@ -74,7 +75,7 @@ export function baseSheet(): CSSStyleSheet {
 }
 
 /** `html` built again of the tags and attributes kept, the others left out with what is in them. */
-export function badgeContent(html: string): DocumentFragment {
+export function cleanContent(html: string): DocumentFragment {
   // Its content inert: nothing in it loads or runs.
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -82,6 +83,16 @@ export function badgeContent(html: string): DocumentFragment {
   copy(template.content, out);
   return out;
 }
+
+/** `cleanContent(html)` as text, for a frame to draw another plugin's card with. */
+export function cleanHtml(html: string): string {
+  const box = document.createElement("div");
+  box.append(cleanContent(html));
+  return box.innerHTML;
+}
+
+/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with. */
+export const cleanCss = (css: string) => Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
 
 function copy(from: Node, to: Node) {
   for (const node of Array.from(from.childNodes)) {

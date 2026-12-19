@@ -373,6 +373,58 @@ async fn marks_go_on_days_up_to_2000_a_plugin_and_go_with_it() {
 }
 
 #[tokio::test]
+async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let generation = installed(&t, &s).await;
+    let card = |name: &str, card: Value| json!({ "op": "plugin.card", "plugin": "file/pomodoro", "generation": generation, "name": name, "card": card });
+    let plain = json!({ "title": "x", "text": "x" });
+
+    let timer =
+        json!({ "title": "番茄钟", "text": "专注中：写报告\n10:30 结束", "value": "25 分钟", "progress": 0.4, "html": "<b>25</b>" });
+    let r = t.mutate(&s, json!([card("timer", timer), card("today", json!({ "title": " 今天 ", "text": "3 个番茄 " }))])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(
+        t.snapshot(&s).await["plugin_cards"],
+        json!([
+            { "plugin": "file/pomodoro", "name": "timer", "title": "番茄钟", "text": "专注中：写报告\n10:30 结束", "value": "25 分钟", "progress": 0.4, "html": "<b>25</b>" },
+            { "plugin": "file/pomodoro", "name": "today", "title": "今天", "text": "3 个番茄" },
+        ])
+    );
+    for bad in [
+        json!({ "title": " ", "text": "x" }),
+        json!({ "title": "字".repeat(21), "text": "x" }),
+        json!({ "title": "两\n行", "text": "x" }),
+        json!({ "title": "x", "text": "" }),
+        json!({ "title": "x", "text": "字".repeat(201) }),
+        json!({ "title": "x", "text": "x", "value": "1234567890123" }),
+        json!({ "title": "x", "text": "x", "progress": 1.5 }),
+        json!({ "title": "x", "text": "x", "progress": -0.1 }),
+        json!({ "title": "x", "text": "x", "html": "" }),
+        json!({ "title": "x", "text": "x", "html": "x".repeat(4097) }),
+    ] {
+        assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    assert_eq!(t.mutate(&s, json!([card(&"n".repeat(33), plain.clone())])).await.status, StatusCode::BAD_REQUEST);
+    let elsewhen = json!({ "op": "plugin.card", "plugin": "file/pomodoro", "generation": id(), "name": "x", "card": plain });
+    assert_eq!(t.mutate(&s, json!([elsewhen])).await.status, StatusCode::CONFLICT);
+
+    // 8 at most; one put up again isn't one more.
+    let more: Vec<Value> = (0..6).map(|n| card(&format!("c{n}"), plain.clone())).collect();
+    assert_eq!(t.mutate(&s, json!(more)).await.status, StatusCode::OK);
+    let r = t.mutate(&s, json!([card("ninth", plain.clone())])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("每个插件最多 8 张卡片")));
+    assert_eq!(t.mutate(&s, json!([card("timer", plain.clone())])).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, json!([card("today", Value::Null), card("ninth", plain.clone())])).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&s).await["plugin_cards"].as_array().unwrap().len(), 8);
+    assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]), "not changes to the todos");
+
+    let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(t.snapshot(&s).await["plugin_cards"], json!([]));
+}
+
+#[tokio::test]
 async fn badges_go_on_tasks_the_user_sees_and_with_them() {
     let t = TestApp::new();
     let s = t.admin().await;
@@ -1084,7 +1136,8 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     let badge = json!({ "op": "plugin.badge", "plugin": "juniexd/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
     let count = |n: i64| json!({ "op": "plugin.set", "plugin": "juniexd/pomodoro", "generation": generation, "key": "count", "value": n });
     let mark = |day: &str| json!({ "op": "plugin.mark", "plugin": "juniexd/pomodoro", "generation": generation, "day": day, "mark": { "text": "✓", "color": "primary" } });
-    assert_eq!(t.mutate(&s, json!([count(1), badge, mark("2026-12-15")])).await.status, StatusCode::OK);
+    let card = |name: &str, text: &str| json!({ "op": "plugin.card", "plugin": "juniexd/pomodoro", "generation": generation, "name": name, "card": { "title": "番茄", "text": text } });
+    assert_eq!(t.mutate(&s, json!([count(1), badge, mark("2026-12-15"), card("today", "3")])).await.status, StatusCode::OK);
 
     // Asking for nothing more, a newer version goes in place, the one before kept with the data then.
     *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
@@ -1115,7 +1168,7 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
     assert_eq!((&k["manifest"]["version"], &k["release"]["notes"], &k["pending"]), (&json!("1.2.0"), &json!("修好了计时"), &Value::Null));
     assert_eq!(k["previous"]["data"], json!({ "count": 5 }));
-    assert_eq!(t.mutate(&s, json!([count(9), mark("2026-12-16")])).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, json!([count(9), mark("2026-12-16"), card("today", "9"), card("week", "40")])).await.status, StatusCode::OK);
 
     // Going back: the version and the data before, as a new generation; not updated to that version again.
     let rollback = |generation: &Value| json!({ "op": "plugin.rollback", "plugin": "juniexd/pomodoro", "generation": generation });
@@ -1127,6 +1180,7 @@ async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
     assert_eq!((&k["manifest"]["version"], &k["declined"], &k["previous"]), (&json!("1.1.0"), &json!("1.2.0"), &Value::Null));
     assert_eq!((&snap["plugin_data"][0]["value"], &snap["plugin_badges"][0]["text"]), (&json!(5), &json!("3")));
     assert_eq!(snap["plugin_marks"], json!([{ "plugin": "juniexd/pomodoro", "day": "2026-12-15", "text": "✓", "color": "primary" }]));
+    assert_eq!(snap["plugin_cards"], json!([{ "plugin": "juniexd/pomodoro", "name": "today", "title": "番茄", "text": "3" }]));
     assert_eq!(t.mutate(&s, json!([count(7)])).await.status, StatusCode::CONFLICT, "written for the data gone");
     assert_eq!(t.mutate(&s, json!([rollback(&json!(id()))])).await.status, StatusCode::CONFLICT, "nothing to go back to");
     daily(&t).await;

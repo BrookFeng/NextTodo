@@ -47,8 +47,9 @@ import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderSha
  * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. 5: how a
  * reminder was handled (docs/design/dates.md) and plugins' marks on days (docs/design/plugins/runtime.md),
  * changes of kinds an earlier version let by. 6: a folder shared from within a plugin's view-only one is
- * as that one (docs/api.md#共享), which the server sent as an ordinary one before. */
-export const COPY_FORMAT = 6;
+ * as that one (docs/api.md#共享), which the server sent as an ordinary one before. 7: plugins' cards
+ * (docs/design/plugins/runtime.md#卡片), changes of a kind an earlier version let by. */
+export const COPY_FORMAT = 7;
 
 let opened: Promise<IDBPDatabase> | undefined;
 export const db = () =>
@@ -167,8 +168,8 @@ type SavedEffect =
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order"> &
-  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order">> & {
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order"> &
+  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order">> & {
     devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
@@ -216,6 +217,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     plugin_data: saved.base.plugin_data ?? [],
     plugin_badges: saved.base.plugin_badges ?? [],
     plugin_marks: saved.base.plugin_marks ?? [],
+    plugin_cards: saved.base.plugin_cards ?? [],
     reminder_handles: saved.base.reminder_handles ?? [],
     next_order: saved.base.next_order ?? [],
   };

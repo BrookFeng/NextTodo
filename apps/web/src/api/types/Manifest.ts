@@ -3,6 +3,7 @@ import type { Agent } from "./Agent.js";
 import type { ApiVersion } from "./ApiVersion.js";
 import type { Author } from "./Author.js";
 import type { BadgeUse } from "./BadgeUse.js";
+import type { CardUse } from "./CardUse.js";
 import type { Category } from "./Category.js";
 import type { DeviceKind } from "./DeviceKind.js";
 import type { Dialog } from "./Dialog.js";
@@ -23,4 +24,4 @@ export type Manifest = { name: Localized, description: Localized, author: Author
 /**
  * Since 1.2: asking for it written empty too, which older versions refuse.
  */
-dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, agent?: Agent, };
+dialogs?: Array<Dialog>, settings?: PackagePath, background?: PackagePath, themes?: Array<PluginTheme>, badges?: BadgeUse, cards?: CardUse, agent?: Agent, };

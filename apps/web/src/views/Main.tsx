@@ -13,6 +13,7 @@ import type { LogEntry } from "../api/types/LogEntry";
 import type { PluginId } from "../api/types/PluginId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
+import { keptByUndo } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { AI_ACTOR } from "../domain/jobs";
@@ -173,11 +174,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       appFailed: (e) => snack(forUser(widgetsHere ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
       arrived(entries) {
         const board = session.store.getView().board;
-        // Not a job starting or failing: its row shows that; nor settings, which show as they are.
-        // Nor the devices the privacy lock locks from elsewhere, which say so themselves; nor what plugins have
-        // and keep, which shows so and isn't undone.
-        const told = (e: LogEntry) =>
-          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge" || x.kind === "reminder_handle" || x.kind === "next_order"));
+        // Not a job starting or failing: its row shows that; nor settings, which show as they are; nor what undoing
+        // leaves as it is: the devices the privacy lock locks from elsewhere, which say so themselves, and what plugins
+        // have and keep, which shows so.
+        const told = (e: LogEntry) => e.effects.some((x) => !(keptByUndo(x) || (x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "next_order"));
         const recent = entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse();
         // How AI organizing asked for here went, from the windows that hand the device its notifications, not the
         // computer's panels: in one, out of sight. Android's quick add card shows nothing of what arrives.

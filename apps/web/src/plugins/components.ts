@@ -2,7 +2,7 @@
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
-import type { Data, Nt } from "./api";
+import type { Data, Nt, PluginCard } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
 declare const nt: Nt;
@@ -803,11 +803,13 @@ class NtWheel extends HTMLElement {
 }
 customElements.define("nt-wheel", NtWheel);
 
-/** The data, shared by the task rows of the frame, read again once it changes. */
+/** The data, shared by the task rows of the frame, read again once it changes; those shown, wherever they are, in the
+ * plugin's own shadow roots too. */
 let data: Promise<Data> | undefined;
+const shownTasks = new Set<NtTask>();
 nt.on("data", () => {
   data = undefined;
-  for (const row of document.querySelectorAll("nt-task")) void row.draw();
+  for (const row of shownTasks) void row.draw();
 });
 
 /** A task's row, as NextTodo's lists show it: its state, title and deadline; opened in NextTodo when
@@ -816,10 +818,16 @@ class NtTask extends HTMLElement {
   static observedAttributes = ["task"];
   #root: ShadowRoot | undefined;
   connectedCallback() {
-    if (this.#root) return;
-    this.#root = shadow(this);
-    this.addEventListener("click", () => void nt.ui.open(this.getAttribute("task") ?? ""));
+    shownTasks.add(this);
+    if (!this.#root) {
+      this.#root = shadow(this);
+      this.addEventListener("click", () => void nt.ui.open(this.getAttribute("task") ?? ""));
+    }
+    // What changed while it was out of the page passed it by.
     void this.draw();
+  }
+  disconnectedCallback() {
+    shownTasks.delete(this);
   }
   attributeChangedCallback() {
     void this.draw();
@@ -847,6 +855,83 @@ class NtTask extends HTMLElement {
   }
 }
 customElements.define("nt-task", NtTask);
+
+/** The cards of the plugins here, shared by those the frame shows, read again once they change; those shown, wherever
+ * they are, in the plugin's own shadow roots too. */
+let cards: Promise<PluginCard[]> | undefined;
+const shownCards = new Set<NtPluginCard>();
+nt.on("data", () => {
+  cards = undefined;
+  for (const card of shownCards) void card.draw();
+});
+
+/** Card `name` of plugin `plugin`, as NextTodo draws one (docs/ui/plugins.md#卡片): its HTML, if any, in a shadow root
+ * of its own with that plugin's style sheet, which reaches nothing else; nothing where there is no such card. Opens that
+ * plugin when clicked. With `read`. */
+class NtPluginCard extends HTMLElement {
+  static observedAttributes = ["plugin", "name"];
+  #root: ShadowRoot | undefined;
+  #asked = 0;
+  connectedCallback() {
+    shownCards.add(this);
+    if (!this.#root) {
+      this.#root = shadow(this);
+      this.addEventListener("click", () => {
+        if (this.#root?.querySelector(".card")) void nt.ui.go("plugin", { id: this.getAttribute("plugin") ?? "" });
+      });
+      this.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        this.click();
+      });
+    }
+    // What changed while it was out of the page passed it by.
+    void this.draw();
+  }
+  disconnectedCallback() {
+    shownCards.delete(this);
+  }
+  attributeChangedCallback() {
+    void this.draw();
+  }
+  async draw() {
+    if (!this.#root) return;
+    const asked = ++this.#asked;
+    const [plugin, name] = [this.getAttribute("plugin"), this.getAttribute("name")];
+    const c = (await (cards ??= nt.plugins.cards())).find((c) => c.plugin === plugin && c.name === name);
+    // What later attributes asked for is on its way.
+    if (asked !== this.#asked) return;
+    const drawn = !c
+      ? ""
+      : `<div class="card" role="button" tabindex="0" aria-label="${text([c.title, c.value, c.text].filter(Boolean).join(nt.context.language === "en" ? ", " : "，"))}">${
+          c.html
+            ? '<div class="own"></div>'
+            : `<div class="title">${text(c.title)}</div>${c.value ? `<div class="value">${text(c.value)}</div>` : ""}<div class="text">${text(c.text)}</div>${c.progress === undefined ? "" : `<nt-progress value="${c.progress}"></nt-progress>`}`
+        }</div>`;
+    this.#root.innerHTML = `<style>
+      :host { display: block; }
+      ${COMMON}
+      .card { position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
+        background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
+        -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
+      .card::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }
+      @media (hover: hover) { .card:hover::after { opacity: 1; } }
+      .card:active::after { opacity: 1; }
+      .card:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
+      .title { font-size: 13px; color: var(--nt-text-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+      nt-progress { margin-top: 10px; }
+    </style>${drawn}`;
+    if (!c?.html) return;
+    const own = this.#root.querySelector(".own")!.attachShadow({ mode: "closed" });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(c.css ?? "");
+    own.adoptedStyleSheets = [sheet];
+    own.innerHTML = c.html;
+  }
+}
+customElements.define("nt-plugin-card", NtPluginCard);
 
 /** A checklist item's line, as ui/Markdown.tsx ticks it: this frame can't load its code. */
 const ITEM = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
@@ -929,6 +1014,7 @@ customElements.define("nt-markdown", NtMarkdown);
 declare global {
   interface HTMLElementTagNameMap {
     "nt-task": NtTask;
+    "nt-plugin-card": NtPluginCard;
     "nt-markdown": NtMarkdown;
   }
 }

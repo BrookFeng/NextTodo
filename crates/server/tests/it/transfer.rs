@@ -416,7 +416,7 @@ fn kept(task: &str, folder: &str) -> Value {
 }
 
 #[tokio::test]
-async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
+async fn a_plugins_data_badges_and_cards_come_with_it_by_the_new_ids() {
     use crate::plugins::{check, install, package};
     let t = TestApp::new();
     let alice = t.admin().await;
@@ -437,6 +437,7 @@ async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
                 { "op": "task.create", "id": task, "title": "跑步", "folder_id": folder },
                 set(&generation, &task, kept(&task, &folder)),
                 badge,
+                { "op": "plugin.card", "plugin": "file/pomodoro", "generation": generation, "name": "today", "card": { "title": "番茄", "text": "3", "progress": 0.5 } },
             ]),
         )
         .await;
@@ -454,6 +455,10 @@ async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
     renewed["note"] = format!("见 {task}").into();
     assert_eq!(snap["plugin_data"], json!([{ "plugin": "file/pomodoro", "key": task2, "value": renewed }]));
     assert_eq!(snap["plugin_badges"], json!([{ "plugin": "file/pomodoro", "task": task2, "text": "3", "color": "primary" }]));
+    assert_eq!(
+        snap["plugin_cards"],
+        json!([{ "plugin": "file/pomodoro", "name": "today", "title": "番茄", "text": "3", "progress": 0.5 }])
+    );
     assert_eq!(snap["plugins"][0]["package"]["generation"], snap["plugins"][0]["package"]["file"], "its data as of its package");
 
     // Removed with its data kept, a plugin is there still: not imported over it.

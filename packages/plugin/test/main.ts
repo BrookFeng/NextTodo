@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task, TaskId } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -92,6 +92,13 @@ async function draw() {
   const marked: Mark[] = (await nt.marks.list("2026-12-01", "2026-12-31")).map(({ mark }) => mark);
   console.log(marked);
 
+  const card: Card = { title: "番茄钟", text: "专注中：写报告", value: "25 分钟", progress: 0.4, html: '<b class="n">25</b>' };
+  await nt.cards.set("timer", card);
+  await nt.cards.set({ today: { title: "今天", text: "3 个番茄" }, timer: null });
+  const mine: Card[] = (await nt.cards.list()).map(({ card }) => card);
+  const all: PluginCard[] = await nt.plugins.cards();
+  console.log(mine, all.map(({ plugin, name, title, text, value, progress, html, css }) => [plugin, name, title, text, value, progress, html, css]));
+
   if (nt.context.can.notify) {
     const actions: NotificationAction[] = [{ action: "rest", title: "开始休息" }];
     await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions, window: nt.context.can.notifyWindow });
@@ -129,6 +136,7 @@ async function draw() {
   await nt.ui.go("calendar", { date: "2026-12-21" });
   await nt.ui.go("search", { text: "报告" });
   await nt.ui.go("page", { id: "stats", plugin: "file/habits" });
+  await nt.ui.go("plugin", { id: "file/habits" });
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
   await nt.ui.sound("unlock");

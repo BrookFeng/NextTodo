@@ -9,6 +9,7 @@ import type { NextOrder } from "./NextOrder.js";
 import type { Person } from "./Person.js";
 import type { Plugin } from "./Plugin.js";
 import type { PluginBadge } from "./PluginBadge.js";
+import type { PluginCard } from "./PluginCard.js";
 import type { PluginData } from "./PluginData.js";
 import type { PluginMark } from "./PluginMark.js";
 import type { Prefs } from "./Prefs.js";
@@ -62,6 +63,10 @@ plugin_badges: Array<PluginBadge>,
  * The user's plugins' marks on days in the calendar.
  */
 plugin_marks: Array<PluginMark>, 
+/**
+ * The user's plugins' cards.
+ */
+plugin_cards: Array<PluginCard>, 
 /**
  * How the user last handled each task's reminders, of the tasks the user sees; none from a server
  * before it kept them.

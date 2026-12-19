@@ -9,7 +9,7 @@ import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginMark } from "../api/types/PluginMark";
 import type { TaskId } from "../api/types/TaskId";
 import { clickBadge } from "../plugins/badge-clicks";
-import { badgeContent, badgeSheet, baseSheet } from "../plugins/badge-html";
+import { baseSheet, cleanContent, cleanSheet } from "../plugins/plugin-html";
 import { usePluginsHere } from "../plugins/here";
 import { marksOf } from "../plugins/on-device";
 import { readPackage } from "../plugins/package";
@@ -98,7 +98,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
   useEffect(() => {
     if (!css || sheets.has(file)) return;
     return readPackage(session, file, css, (bytes) => {
-      if (!sheets.has(file)) sheets.set(file, badgeSheet(new TextDecoder().decode(bytes)));
+      if (!sheets.has(file)) sheets.set(file, cleanSheet(new TextDecoder().decode(bytes)));
       setRead((n) => n + 1);
     });
   }, [session, file, css]);
@@ -107,7 +107,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
   useLayoutEffect(() => {
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = sheet ? [baseSheet(), sheet] : [baseSheet()];
-    root.replaceChildren(...(css && !sheet ? [] : [badgeContent(html)]));
+    root.replaceChildren(...(css && !sheet ? [] : [cleanContent(html)]));
     if (!background) return;
     const acting = (e: Event) => (e.target instanceof Element ? e.target.closest("[data-action]") : null);
     // A button of the plugin's: pressed, the row doesn't start to swipe or to be dragged; clicked, it doesn't open the task.

@@ -114,6 +114,8 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::PluginBadge(Change::Deleted(b)) => store::delete_plugin_badge(c, user, b)?,
         Effect::PluginMark(Change::Created(m) | Change::Updated { after: m, .. }) => store::put_plugin_mark(c, user, m)?,
         Effect::PluginMark(Change::Deleted(m)) => store::delete_plugin_mark(c, user, m)?,
+        Effect::PluginCard(Change::Created(k) | Change::Updated { after: k, .. }) => store::put_plugin_card(c, user, k)?,
+        Effect::PluginCard(Change::Deleted(k)) => store::delete_plugin_card(c, user, k)?,
         Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. }) => store::put_reminder_handle(c, user, h)?,
         Effect::ReminderHandle(Change::Deleted(h)) => store::delete_reminder_handle(c, user, h.task)?,
         Effect::NextOrder(Change::Created(p) | Change::Updated { after: p, .. }) => store::put_next_order(c, user, p)?,

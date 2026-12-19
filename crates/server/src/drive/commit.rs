@@ -48,7 +48,8 @@ use crate::ai::settings::Synced;
 /// 27: the user may put tasks in 接下来 in an order of their own, `next.order`.
 /// 28: a plugin may open its hidden folder to other plugins, `plugins`.
 /// 29: a plugin's badge may go at the end of a task's row or under it, and have HTML, `html`.
-pub(crate) const FORMAT: i64 = 29;
+/// 30: a plugin may put up cards for other plugins to show, `plugin.card`.
+pub(crate) const FORMAT: i64 = 30;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

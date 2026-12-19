@@ -5,10 +5,10 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    Access, AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled,
-    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, NextOrder, PLUGIN_DATA_MAX,
-    Package, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, Show,
-    SortKey, Tag, Task, Updated,
+    Access, AiJob, Attachment, Badge, BuiltIn, CARDS_MAX, Card, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect,
+    Enabled, EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, NextOrder,
+    PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous,
+    ReminderHandle, RepeatFrom, Role, Show, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -911,6 +911,15 @@ impl Cx<'_> {
                     let was = store::load_plugin_mark(self.c, self.user, plugin, &day)?;
                     self.put_plugin_mark(was, PluginMark { plugin: plugin.clone(), day, text, color })?;
                 }
+                for k in store::cards_of(self.c, self.user, plugin)? {
+                    if !previous.cards.contains_key(&k.name) {
+                        self.delete_plugin_card(k)?;
+                    }
+                }
+                for (name, Card { title, text, value, progress, html }) in previous.cards {
+                    let was = store::load_plugin_card(self.c, self.user, plugin, &name)?;
+                    self.put_plugin_card(was, PluginCard { plugin: plugin.clone(), name, title, text, value, progress, html })?;
+                }
                 let package = Package {
                     manifest: Box::new(previous.manifest),
                     file: previous.file,
@@ -933,6 +942,9 @@ impl Cx<'_> {
                 }
                 for m in store::marks_of(self.c, self.user, plugin)? {
                     self.delete_plugin_mark(m)?;
+                }
+                for k in store::cards_of(self.c, self.user, plugin)? {
+                    self.delete_plugin_card(k)?;
                 }
                 // Kept from a removal before, the data goes now unless kept again.
                 if !keep_data {
@@ -1003,6 +1015,26 @@ impl Cx<'_> {
                 let after = PluginMark { plugin: plugin.clone(), day: day.clone(), text: text.clone(), color: *color };
                 self.put_plugin_mark(before, after)
             }
+            Op::PluginCard { plugin, generation, name, card } => {
+                self.installed(plugin, *generation)?;
+                let before = store::load_plugin_card(self.c, self.user, plugin, name)?;
+                let Some(Card { title, text, value, progress, html }) = card else {
+                    return before.map_or(Ok(()), |k| self.delete_plugin_card(k));
+                };
+                if before.is_none() && store::cards_of(self.c, self.user, plugin)?.len() >= CARDS_MAX {
+                    return Err(ApiError::invalid(tr!("每个插件最多 8 张卡片"), Some("name".into())));
+                }
+                let after = PluginCard {
+                    plugin: plugin.clone(),
+                    name: name.clone(),
+                    title: title.clone(),
+                    text: text.clone(),
+                    value: value.clone(),
+                    progress: *progress,
+                    html: html.clone(),
+                };
+                self.put_plugin_card(before, after)
+            }
             Op::ReminderHandle { task, at, until } => {
                 if until.is_some_and(|until| until <= *at) {
                     return Err(ApiError::invalid(tr!("推迟到的时刻要晚于提醒的时刻"), Some("until".into())));
@@ -1048,6 +1080,10 @@ impl Cx<'_> {
                 .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place, html: b.html, rank: b.rank }))
                 .collect(),
             marks: store::marks_of(self.c, self.user, id)?.into_iter().map(|m| (m.day, Mark { text: m.text, color: m.color })).collect(),
+            cards: store::cards_of(self.c, self.user, id)?
+                .into_iter()
+                .map(|k| (k.name, Card { title: k.title, text: k.text, value: k.value, progress: k.progress, html: k.html }))
+                .collect(),
         })
     }
 

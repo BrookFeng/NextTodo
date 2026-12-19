@@ -514,20 +514,23 @@ fn panels_on_folder_pages_in_the_calendar_and_in_done_need_api_1_5() {
 }
 
 #[test]
-fn the_badges_style_sheet_needs_api_1_5_its_file_and_8_kb_at_most() {
-    let styled = |api: &str, css: Option<&[u8]>| {
-        let manifest = POMODORO
-            .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
-            .replace(r#""screenshots":["shot.png"],"#, r#""screenshots":["shot.png"],"badges":{"css":"badges.css"},"#);
-        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
-        all.extend(css.map(|css| ("badges.css", css)));
-        pomodoro(&manifest, &all)
-    };
-    let most = vec![b'a'; 8 * 1024];
-    assert!(check(&styled("1.5", Some(&most))).unwrap().1.is_empty());
-    assert!(refused(&styled("1.4", Some(b".bar {}"))).contains("1.5"));
-    assert!(refused(&styled("1.5", None)).contains("badges.css"));
-    assert!(refused(&styled("1.5", Some(&[most, vec![b'a']].concat()))).contains("8 KB"));
+fn the_badges_and_the_cards_style_sheets_need_api_1_5_their_files_and_8_kb_at_most() {
+    for of in ["badges", "cards"] {
+        let file = format!("{of}.css");
+        let styled = |api: &str, css: Option<&[u8]>| {
+            let manifest = POMODORO
+                .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
+                .replace(r#""screenshots":["shot.png"],"#, &format!(r#""screenshots":["shot.png"],"{of}":{{"css":"{file}"}},"#));
+            let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
+            all.extend(css.map(|css| (file.as_str(), css)));
+            pomodoro(&manifest, &all)
+        };
+        let most = vec![b'a'; 8 * 1024];
+        assert!(check(&styled("1.5", Some(&most))).unwrap().1.is_empty(), "{of}");
+        assert!(refused(&styled("1.4", Some(b".bar {}"))).contains("1.5"), "{of}");
+        assert!(refused(&styled("1.5", None)).contains(&file), "{of}");
+        assert!(refused(&styled("1.5", Some(&[most, vec![b'a']].concat()))).contains("8 KB"), "{of}");
+    }
 }
 
 #[test]

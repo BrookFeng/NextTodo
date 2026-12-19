@@ -20,6 +20,7 @@ import type { Applied } from "../api/types/Applied";
 import type { Badge } from "../api/types/Badge";
 import type { BadgePlace } from "../api/types/BadgePlace";
 import type { BadgeColor } from "../api/types/BadgeColor";
+import type { Card } from "../api/types/Card";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
 import type { BuiltIn } from "../api/types/BuiltIn";
@@ -31,6 +32,7 @@ import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Permission } from "../api/types/Permission";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginCard as KeptCard } from "../api/types/PluginCard";
 import type { PluginId } from "../api/types/PluginId";
 import type { Repeat } from "../api/types/Repeat";
 import type { RunId } from "../api/types/RunId";
@@ -50,7 +52,7 @@ import { input, isLocked } from "../lock";
 import { base64, writeAttachment } from "../mobile";
 import { NextTodo } from "../native";
 import { useSession, useUndo, useView } from "../session";
-import { dropFiles } from "../sync/files";
+import { type Files, dropFiles } from "../sync/files";
 import { exclusive } from "../sync/locks";
 import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { onThemeFonts, themeFonts } from "./theme";
@@ -64,14 +66,14 @@ import { Modal, RootContext, forUser, useCloseModals, useFeedback } from "../ui/
 import { useWide } from "../ui/hooks";
 import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../domain/jobs";
-import { calendarOn, folderUrl, pluginPageUrl, searchUrl, useSelection } from "../views/nav";
+import { calendarOn, folderUrl, pluginPageUrl, pluginUrl, searchUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
 import { TimeMenu } from "../views/due";
 import { parseHex } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type View } from "./api";
+import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type PluginCard, type View } from "./api";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
@@ -85,6 +87,7 @@ import { onDevice, onHere, pluginsHere } from "./on-device";
 import { DEVICE_DATA_MAX, deviceData } from "./device-data";
 import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
 import { onClicks, takeClicks } from "./badge-clicks";
+import { cleanCss, cleanHtml } from "./plugin-html";
 import { pausedNow, running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
@@ -362,8 +365,14 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
         throw new Refused("not_found", tr("这台设备上没有这个插件页面"));
       return pluginPageUrl(of, id);
     }
+    case "plugin": {
+      const id = text(on.id, 200);
+      if (!board.snapshot.plugins.some((p) => p.id === id && p.package)) throw new Refused("not_found", tr("未安装该插件"));
+      const page = pluginsHere(board, pausedNow()).find((p) => p.id === id)?.package!.manifest.pages?.[0];
+      return page ? pluginPageUrl(id, page.id) : pluginUrl(id);
+    }
     default:
-      throw new Refused("invalid", tr("页面应为 next、calendar、done、search 或 page"));
+      throw new Refused("invalid", tr("页面应为 next、calendar、done、search、page 或 plugin"));
   }
 }
 
@@ -403,6 +412,39 @@ function mark(v: unknown): Mark | null {
   const color = COLORS.find((c) => c === m?.color);
   if (typeof m?.text !== "string" || !color) throw new Refused("invalid", tr("标记应为 {text, color} 或 null，color 为 primary、error、warn、neutral 之一"));
   return { text: m.text, color };
+}
+
+/** `v`, a card as `nt.cards.set` takes it, its text and HTML left for the store to check as the server does. */
+function card(v: unknown): Card | null {
+  if (v === null) return null;
+  const { title, text, value, progress, html } = (v ?? {}) as Partial<Record<keyof Card, unknown>>;
+  if (
+    typeof title !== "string" ||
+    typeof text !== "string" ||
+    (value !== undefined && typeof value !== "string") ||
+    (progress !== undefined && typeof progress !== "number") ||
+    (html !== undefined && typeof html !== "string")
+  )
+    throw new Refused("invalid", tr("卡片应为 {title, text, value?, progress?, html?} 或 null，progress 为 0 到 1 的数，其余为文字"));
+  return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
+}
+
+/** Plugin `p`'s cards `kept` as `nt.plugins.cards` gives them, by name: their HTML cleaned, with the plugin's style
+ * sheet so. */
+async function cardsOf(files: Files, p: Plugin, kept: KeptCard[]): Promise<PluginCard[]> {
+  const path = kept.some((c) => c.html) && p.package!.manifest.cards?.css;
+  const css = path ? cleanCss(new TextDecoder().decode((await asked(tr("读取插件包"), packageFiles(files, p.package!.file))).get(path))) : "";
+  return kept
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .map(({ plugin, name, title, text, value, progress, html }) => ({
+      plugin,
+      name,
+      title,
+      text,
+      ...(value && { value }),
+      ...(progress !== undefined && { progress }),
+      ...(html && { html: cleanHtml(html), ...(css && { css }) }),
+    }));
 }
 
 const THINKING: readonly unknown[] = ["off", "low", "high"] satisfies AiThinking[];
@@ -846,6 +888,21 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         if (!live()) return;
         return void commit(ops, signal, undefined, run);
       }
+      case "cards.list":
+        return store
+          .getView()
+          .board.snapshot.plugin_cards.filter((c) => c.plugin === plugin.id)
+          .map(({ name, title, text, value, progress, html }) => ({ name, card: { title, text, ...(value && { value }), ...(progress !== undefined && { progress }), ...(html && { html }) } }));
+      case "cards.set": {
+        const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
+        if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为名字和卡片，或一组 {名字: 卡片}"));
+        const ops: Op[] = Object.entries(given).map(([name, c]) => ({ op: "plugin.card", plugin: plugin.id, generation: k.generation, name, card: card(c) }));
+        if (!ops.length) return;
+        writing(run);
+        await wrote(plugin.id);
+        if (!live()) return;
+        return void commit(ops, signal, undefined, run);
+      }
       case "notify.schedule":
       case "notify.cancel":
       case "notify.list": {
@@ -1232,6 +1289,12 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         const { plugins, plugin_data } = store.getView().board.snapshot;
         const shared = plugins.some((p) => p.id === of && p.package) ? plugin_data.filter((d) => d.plugin === of && d.key.startsWith("public:")) : [];
         return call === "plugins.keys" ? shared.map((d) => d.key) : shared.find((d) => d.key === args[1])?.value;
+      }
+      case "plugins.cards": {
+        if (!may("read") || plugin.scope) throw new Refused("forbidden", tr("插件无读取其他插件数据的权限"));
+        const { board } = store.getView();
+        const each = pluginsHere(board, pausedNow()).map((p) => cardsOf(files, p, board.snapshot.plugin_cards.filter((c) => c.plugin === p.id)));
+        return (await Promise.all(each)).flat();
       }
       default:
         throw new Refused("unsupported", tr("这台设备上的 NextTodo 尚不支持 {{call}}", { call }));

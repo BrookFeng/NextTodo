@@ -96,6 +96,7 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.plugin_data SELECT * FROM main.plugin_data WHERE owner_id = ?1",
         "INSERT INTO out.plugin_badges SELECT * FROM main.plugin_badges WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.plugin_marks SELECT * FROM main.plugin_marks WHERE owner_id = ?1",
+        "INSERT INTO out.plugin_cards SELECT * FROM main.plugin_cards WHERE owner_id = ?1",
         "INSERT INTO out.next_order SELECT * FROM main.next_order WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.dependencies SELECT * FROM main.dependencies
          WHERE owner_id = ?1 AND before_id IN (SELECT id FROM out.tasks) AND after_id IN (SELECT id FROM out.tasks)",
@@ -248,6 +249,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_data,
         plugin_badges,
         plugin_marks,
+        plugin_cards,
         next_order,
         ..
     } = data;
@@ -297,6 +299,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         })
         .collect();
     let plugin_marks = plugin_marks.into_iter().filter(|m| imported(&m.plugin)).collect();
+    let plugin_cards = plugin_cards.into_iter().filter(|k| imported(&k.plugin)).collect();
     let plugin_badges = plugin_badges
         .into_iter()
         .filter(|b| imported(&b.plugin))
@@ -384,6 +387,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_data,
         plugin_badges,
         plugin_marks,
+        plugin_cards,
         next_order,
     })
 }

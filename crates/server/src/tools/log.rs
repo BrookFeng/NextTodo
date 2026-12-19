@@ -128,6 +128,7 @@ impl Names {
             | Effect::PluginData(_)
             | Effect::PluginBadge(_)
             | Effect::PluginMark(_)
+            | Effect::PluginCard(_)
             | Effect::ReminderHandle(_)
             | Effect::NextOrder(_) => {}
         }
@@ -635,6 +636,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         | Effect::PluginData(_)
         | Effect::PluginBadge(_)
         | Effect::PluginMark(_)
+        | Effect::PluginCard(_)
         | Effect::ReminderHandle(_)
         | Effect::NextOrder(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
@@ -664,6 +666,7 @@ fn number(e: &Effect, n: &Names) -> Option<i64> {
         | Effect::PluginData(_)
         | Effect::PluginBadge(_)
         | Effect::PluginMark(_)
+        | Effect::PluginCard(_)
         | Effect::ReminderHandle(_)
         | Effect::NextOrder(_) => None,
         Effect::Completion(Link::Added(r) | Link::Removed(r)) => n.tasks.get(&r.task_id).map(|(number, _)| *number),
@@ -1072,6 +1075,7 @@ fn detail(e: &Effect, n: &Names) -> Vec<LogItem> {
         | Effect::PluginData(_)
         | Effect::PluginBadge(_)
         | Effect::PluginMark(_)
+        | Effect::PluginCard(_)
         | Effect::ReminderHandle(_)
         | Effect::NextOrder(_) => {
             return found

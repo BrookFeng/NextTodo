@@ -275,6 +275,10 @@ pub struct Previous {
     #[serde(default)]
     #[ts(as = "Option<BTreeMap<Date, Mark>>", optional)]
     pub marks: BTreeMap<Date, Mark>,
+    /// None for a version kept before cards were.
+    #[serde(default)]
+    #[ts(as = "Option<BTreeMap<CardName, Card>>", optional)]
+    pub cards: BTreeMap<CardName, Card>,
 }
 
 /// A newer version of a plugin from GitHub, kept until the user agrees to what more it may do.
@@ -496,6 +500,137 @@ pub struct PluginMark {
 
 /// The most days a plugin marks.
 pub const MARKS_MAX: usize = 2000;
+
+text_type!(
+    /// What a plugin calls one of its cards: 1 to 32 characters.
+    CardName,
+    |s| if (1..=32).contains(&s.chars().count()) { Ok(s) } else { Err(tr!("卡片的名字应为 1 到 32 个字")) }
+);
+
+text_type!(
+    /// A card's title: up to 20 characters, on one line.
+    CardTitle,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 20 && !t.contains(['\n', '\r']) {
+            Ok(t.to_owned())
+        } else {
+            Err(tr!("卡片的标题应为 1 到 20 个字，仅一行"))
+        }
+    }
+);
+
+text_type!(
+    /// What a card says, drawn without its HTML and read aloud with it: up to 200 characters.
+    CardText,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 200 { Ok(t.to_owned()) } else { Err(tr!("卡片的说明应为 1 到 200 个字")) }
+    }
+);
+
+text_type!(
+    /// What a card writes large: up to 12 characters, on one line.
+    CardValue,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 12 && !t.contains(['\n', '\r']) {
+            Ok(t.to_owned())
+        } else {
+            Err(tr!("卡片的值应为 1 到 12 个字，仅一行"))
+        }
+    }
+);
+
+text_type!(
+    /// How a plugin draws its card, as HTML, kept as given and made safe as it is drawn
+    /// (docs/design/plugins/runtime.md#卡片): up to 4 KB.
+    CardHtml,
+    |s| if !s.is_empty() && s.len() <= 4096 { Ok(s) } else { Err(tr!("卡片的 html 应为 1 到 4096 字节")) }
+);
+
+/// How far along a card says it is: 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[serde(try_from = "f64", into = "f64")]
+#[ts(export, type = "number")]
+pub struct Progress(f64);
+
+impl TryFrom<f64> for Progress {
+    type Error = String;
+
+    fn try_from(v: f64) -> Result<Self, String> {
+        if (0.0..=1.0).contains(&v) { Ok(Self(v)) } else { Err(tr!("进度应为 0 到 1 的数")) }
+    }
+}
+
+impl From<Progress> for f64 {
+    fn from(p: Progress) -> f64 {
+        p.0
+    }
+}
+
+#[cfg(feature = "sql")]
+impl rusqlite::types::FromSql for Progress {
+    fn column_result(v: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        Progress::try_from(f64::column_result(v)?).map_err(|e| rusqlite::types::FromSqlError::Other(e.into()))
+    }
+}
+
+#[cfg(feature = "sql")]
+impl rusqlite::ToSql for Progress {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(self.0.into())
+    }
+}
+
+impl schemars::JsonSchema for Progress {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "Progress".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "number", "minimum": 0, "maximum": 1 })
+    }
+}
+
+/// What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct Card {
+    pub title: CardTitle,
+    pub text: CardText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub value: Option<CardValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub progress: Option<Progress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub html: Option<CardHtml>,
+}
+
+/// A plugin's card, the user's: one for each plugin and name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct PluginCard {
+    pub plugin: PluginId,
+    pub name: CardName,
+    pub title: CardTitle,
+    pub text: CardText,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub value: Option<CardValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub progress: Option<Progress>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub html: Option<CardHtml>,
+}
+
+/// The most cards a plugin has.
+pub const CARDS_MAX: usize = 8;
 
 #[cfg(test)]
 mod tests {

@@ -94,8 +94,11 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
     if let Some(missing) = manifest.files().find(|f| !files.contains_key(*f)) {
         return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()).into());
     }
-    if let Some(css) = manifest.badges.as_ref().and_then(|b| b.css.as_ref()).filter(|css| files[*css].len() > BADGES_CSS_SIZE) {
+    if let Some(css) = manifest.badges.as_ref().and_then(|b| b.css.as_ref()).filter(|css| files[*css].len() > CSS_SIZE) {
         return Err(tr!("小标签的样式表 {{file}} 不可超过 8 KB", file = css.as_str()).into());
+    }
+    if let Some(css) = manifest.cards.as_ref().and_then(|c| c.css.as_ref()).filter(|css| files[*css].len() > CSS_SIZE) {
+        return Err(tr!("卡片的样式表 {{file}} 不可超过 8 KB", file = css.as_str()).into());
     }
     Ok(Unpacked { manifest, files })
 }
@@ -306,9 +309,9 @@ fn readmes(u: &Unpacked) -> Vec<String> {
     said
 }
 
-/// The biggest the badges' style sheet may be, which every task's row with their HTML takes
-/// (docs/design/plugins/runtime.md#事项上的内容).
-const BADGES_CSS_SIZE: usize = 8 * 1024;
+/// The biggest the badges' and the cards' style sheets may be, which every task's row and card with their HTML
+/// takes (docs/design/plugins/runtime.md#事项上的内容).
+const CSS_SIZE: usize = 8 * 1024;
 /// The biggest a screenshot is to be (docs/design/plugins/develop.md#开发规范).
 const SCREENSHOT_SIZE: usize = 1024 * 1024;
 /// The biggest a theme's sound is to be (docs/design/plugins/package.md#插件包).

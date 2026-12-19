@@ -129,6 +129,7 @@ const nt: Nt = {
   },
   badges: { set: (...args: unknown[]) => call("badges.set", ...args), list: () => call("badges.list") },
   marks: { set: (...args: unknown[]) => call("marks.set", ...args), list: (from: string, to: string) => call("marks.list", from, to) },
+  cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list") },
   notify: {
     schedule: (n) => call("notify.schedule", n),
     cancel: (id) => call("notify.cancel", id),
@@ -214,6 +215,7 @@ const nt: Nt = {
   plugins: {
     keys: (plugin) => call("plugins.keys", plugin),
     get: (plugin, key) => call("plugins.get", plugin, key),
+    cards: () => call("plugins.cards"),
   },
   format: {
     date: (date) => call("format.date", date),

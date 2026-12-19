@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    Access, AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState, Link,
-    MARKS_MAX, MutationId, Name, NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder,
-    PluginId, PluginMark, Share, SortKey, Task, TaskId,
+    Access, AiJob, AiJobId, Attachment, CARDS_MAX, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState,
+    Link, MARKS_MAX, MutationId, Name, NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginCard, PluginData,
+    PluginFolder, PluginId, PluginMark, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -371,6 +371,7 @@ pub struct Import {
     pub plugin_data: Vec<PluginData>,
     pub plugin_badges: Vec<PluginBadge>,
     pub plugin_marks: Vec<PluginMark>,
+    pub plugin_cards: Vec<PluginCard>,
     /// Where the user put the tasks in 接下来.
     pub next_order: Vec<NextOrder>,
 }
@@ -478,6 +479,9 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         }
         for m in import.plugin_marks.iter().filter(|m| m.plugin == p.id).take(MARKS_MAX) {
             cx.put_plugin_mark(None, m.clone())?;
+        }
+        for k in import.plugin_cards.iter().filter(|k| k.plugin == p.id).take(CARDS_MAX) {
+            cx.put_plugin_card(None, k.clone())?;
         }
         cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update })?;
     }
@@ -614,6 +618,7 @@ impl Done {
                     Effect::PluginData(change) => sided(change, b, a, s.kept).map(Effect::PluginData),
                     Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
                     Effect::PluginMark(change) => sided(change, b, a, s.kept).map(Effect::PluginMark),
+                    Effect::PluginCard(change) => sided(change, b, a, s.kept).map(Effect::PluginCard),
                     Effect::ReminderHandle(change) => sided(change, b, a, s.kept).map(Effect::ReminderHandle),
                     Effect::NextOrder(change) => sided(change, b, a, s.kept).map(Effect::NextOrder),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),

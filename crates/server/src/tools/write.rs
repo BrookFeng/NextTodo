@@ -203,9 +203,12 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
     let removal = effects.iter().any(|e| matches!(e, Effect::Plugin(Change::Deleted(_))));
     if removal
         || !effects.is_empty()
-            && effects
-                .iter()
-                .all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_) | Effect::PluginMark(_)))
+            && effects.iter().all(|e| {
+                matches!(
+                    e,
+                    Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_) | Effect::PluginMark(_) | Effect::PluginCard(_)
+                )
+            })
     {
         let now: Vec<&Plugin> = effects
             .iter()
@@ -214,7 +217,7 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 _ => None,
             })
             .collect();
-        let (mut data_gone, mut badges_gone, mut marks_gone) = (0, 0, 0);
+        let (mut data_gone, mut badges_gone, mut marks_gone, mut cards_gone) = (0, 0, 0, 0);
         for e in effects {
             let (before, after) = match e {
                 Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) => {
@@ -231,6 +234,10 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 }
                 Effect::PluginMark(Change::Deleted(_)) => {
                     marks_gone += 1;
+                    continue;
+                }
+                Effect::PluginCard(Change::Deleted(_)) => {
+                    cards_gone += 1;
                     continue;
                 }
                 Effect::Plugin(Change::Created(p)) => (None, p),
@@ -261,6 +268,9 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
         }
         if marks_gone > 0 {
             lines.push(tr!("已移除插件在日历上的标记 {{count}} 个", count = marks_gone));
+        }
+        if cards_gone > 0 {
+            lines.push(tr!("已移除插件的卡片 {{count}} 张", count = cards_gone));
         }
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }

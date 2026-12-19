@@ -633,11 +633,11 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, reminder_handles, next_order } =
+  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } =
     await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, reminder_handles, next_order } });
+    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } });
   });
 }
 
@@ -677,8 +677,8 @@ async function finishSignOut(out: SignOut) {
  * members could only view, shares without viewers; one from before remote locking, no devices, as it
  * keeps none; one from before folders had descriptions, folders without. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "folders" | "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order">> & {
+  type Sent = Omit<SeqSnapshot, "folders" | "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order"> &
+    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order">> & {
       folders: older.OlderFolder[];
       attachments?: older.OlderAttachment[];
       shares: older.OlderShare[];
@@ -697,6 +697,7 @@ async function download(user: string) {
     plugin_data: snapshot.plugin_data ?? [],
     plugin_badges: snapshot.plugin_badges ?? [],
     plugin_marks: snapshot.plugin_marks ?? [],
+    plugin_cards: snapshot.plugin_cards ?? [],
     reminder_handles: snapshot.reminder_handles ?? [],
     next_order: snapshot.next_order ?? [],
   };

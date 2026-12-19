@@ -62,6 +62,7 @@
 | `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的页面，见下面 |
 | `themes` | 主题，见[主题](#主题) |
 | `badges` | 小标签：`{filter, sort, css}`，`filter: true` 时“接下来”、日历和回顾的筛选里多一组，列出它的小标签；`sort` 是文件夹排序菜单里这一项的名字（`{"zh": "按象限", "en": "By quadrant"}`），选了在这台设备上按小标签的 `rank` 排（接口 1.2 起）；`css` 是包里的一份样式表，最多 8 KB，给小标签的 HTML 用，见[事项上的内容](#事项上的内容)（1.5 起） |
+| `cards` | 卡片：`{css}`，`css` 是包里的一份样式表，最多 8 KB，给卡片的 HTML 用，可以和 `badges.css` 是同一个，见[卡片](#卡片)（1.5 起） |
 | `agent` | 写给 agent 的说明和动作，见[给 agent 用](#给-agent-用) |
 
 从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名改写成的小写字母、数字和短横线（英文名 `API test` 是 `file/api-test`）。插件里用 `nt.context.plugin`，不自己拼。
@@ -81,6 +82,7 @@
 | 对话框 | `dialogs: [{id, file}]`（1.2 起） | 插件用 `nt.ui.dialog` 打开，盖住整个窗口，同 NextTodo 的对话框（手机上是底部面板）；表单这类放进来，不放在页面的一半里 |
 | 小标签 | `nt.badges.set(事项 ID, {text, color, place?, html?})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画；给了 `html` 的画插件自己的样子 |
 | 日历上的标记 | `nt.marks.set(日子, {text, color})` | 日历里这一天的日期下面，最多 4 个字，由 NextTodo 画（接口 1.2 起） |
+| 卡片 | `nt.cards.set(名字, {title, text, value?, progress?, html?})` | 别的插件的页面里（主页、仪表盘这类），用 `<nt-plugin-card>` 放进去，由 NextTodo 画（1.5 起） |
 | 设置页 | `settings: "settings.html"` | 设置“插件”里这个插件的详情页，和它的页面标题旁的“设置” |
 | 后台 | `background: "background.html"` | 不显示，NextTodo 开着时运行，每台设备上同时只在一个页面里（经 HTTP 打开的网页上每个标签页各运行一份）；手机上 App 退到后台时暂停 |
 
@@ -101,7 +103,7 @@
 | `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）或插件的页面（`"page"`，`{id, plugin}`，不写 `plugin` 是自己的），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题（这三个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin}`，不写 `plugin` 是自己的）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题（这三个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
 | `nt.filter` | 这台设备上“接下来”和日历的筛选：`get("next")`、`get("calendar")` 得到它，`set(页面, 筛选)` 换掉它，同用户在筛选弹窗里选；格式同保存的筛选，只是没有 `name`：`{folders, except_folders, tags, except_tags, badges, except_badges}`，都可以不写，`{}` 是全部；变了时收到 `filter` 事件。比如在“接下来”顶部的面板里画一排标签，点了筛选。要 `read`，选了范围的不能用。1.5 起 |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”，1.4 起截止带时段的写成“12月21日 14:00–15:00”；`markdown(文字)` 按事项描述的写法转成 HTML |
@@ -110,12 +112,13 @@
 | `nt.device` | `copy(文字)` 复制；`paste()` 读剪贴板里的文字，没有时是 `null`，要 `clipboard`；`share({title, text, url, files})` 系统分享；`vibrate(毫秒)` 震动 1 到 5000 毫秒；`keepAwake(开关)` 插件的界面显示着时不熄屏；`location()` 大致位置 `{latitude, longitude}`，保留两位小数（约 1 公里），要 `location`，1.3 起；`storage` 只存在这台设备上的数据，用法同 `nt.storage`，最多 20 KB，不同步，退回上一个版本或删除后再装时清空。见[这台设备](#这台设备)。1.2 起 |
 | `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
-| `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；要 `read`，选了范围的不能用。1.2 起 |
+| `nt.cards` | `set(名字, {title, text, value?, progress?, html?})` 发布一张卡片，给别的插件放进它们的页面，见[卡片](#卡片)；`null` 去掉；`set({名字: 卡片或 null, …})` 一次给几张；`list()` 列出发布了的。每个插件最多 8 张。1.5 起 |
+| `nt.plugins` | 别的插件公开的数据：`keys(插件 ID)`、`get(插件 ID, 键)`，见[数据怎么设计](#数据怎么设计)；`cards()` 这台设备上启用着的插件发布的卡片，见[卡片](#卡片)（1.5 起）；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` 用用户在 AI 整理里正在用的那套模型回答，得到 `{text, json?, usage?}`，`thinking` 是 `off`、`low`、`high`，不写用配置的；`available()` 正在用的模型 `{model, images}`，没有配置时是 `null`。要 `ai`，见[调用 AI](#调用-ai)。1.2 起 |
 | `nt.auth` | `signIn(授权地址)` 请用户登录别的网站的账号，得到对方带回的参数；`redirect` 是要在对方网站上登记的回调地址。要 `network`，见[登录别的网站](#登录别的网站)。1.3 起 |
 | `nt.backup()` | 得到和设置里“导出备份”一样的文件 `{name, file}`（`.tar`，`file` 是 `Blob`）：这个账号的事项、附件、设置和插件的数据，不含别人共享来的文件夹，给备份到网盘的插件，后台也能用。连不上服务器时报 `failed`，上一个没完时报 `too_fast`。恢复时插件把下载回来的文件经 `nt.files.save` 交给用户，用户在“导入备份”里选它。本机模式里（包括连着本机模式电脑的设备）报 `unsupported`。要 `backup`，选了范围的不能用。1.3 起 |
 
-每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
+每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
 ```ts
 import type { Badge, TaskId } from "@nexttodo/plugin";
@@ -167,6 +170,32 @@ nt.on("badge.action", ({ task, action }) => {
   if (action === "start") void start(task);
 });
 ```
+
+### 卡片
+
+插件可以发布几张卡片（1.5 起），给主页、仪表盘这类插件放进它们的页面：番茄钟今天专注了多久、习惯打卡今天的进度。卡片同小标签一样存下、同步，别的插件不用等你的插件加载就画得出来。
+
+```ts
+// 发布的一方：每完成一个番茄就更新
+await nt.cards.set("today", { title: "番茄钟", value: `${count} 个`, text: `今天专注了 ${minutes} 分钟`, progress: Math.min(count / goal, 1) });
+```
+
+```ts
+// 放的一方（要 read）：放上用户选的几张，让用户从 nt.plugins.cards() 里挑
+const chosen = ((await nt.storage.get("cards")) ?? []) as { plugin: string; name: string }[];
+for (const { plugin, name } of chosen) {
+  const card = document.createElement("nt-plugin-card");
+  card.setAttribute("plugin", plugin);
+  card.setAttribute("name", name);
+  grid.append(card);
+}
+```
+
+- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 4 KB），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
+- `<nt-plugin-card>` 按当前的主题画：一块同 `<nt-card>` 的底，上面是标题、值、说明和进度条；宽度跟着所在的地方，高度跟着内容，可以给它定高度。点了打开发布它的插件。没有这张卡片的（没装、停用了、去掉了）什么都不画。
+- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里。
+- 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
+- 卡片要同步，写入算进每分钟 60 次里：不要每秒去改它，倒计时写成几点结束。
 
 ### 事件
 
@@ -292,7 +321,7 @@ document.querySelector("#sign-in").addEventListener("click", async () => {
 
 | 权限 | 能做什么 | 安装时写 |
 |---|---|---|
-| 无需权限 | 自己的界面、`nt.storage`、`nt.badges`、`nt.marks`、[自己的文件夹](#插件的文件夹)、主题 | |
+| 无需权限 | 自己的界面、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、[自己的文件夹](#插件的文件夹)、主题 | |
 | `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
 | `write` | `nt.apply` 改事项、文件夹、依赖和标签，含 `read` | 修改事项和文件夹 |
 | `network` | 连 `network` 写明的网站，只能用 HTTPS | 连接 api.example.com，和 `network_reason` |
@@ -332,6 +361,7 @@ document.querySelector("#sign-in").addEventListener("click", async () => {
 | 只属于这台设备的 | `nt.device.storage` | 分栏拖成的宽度、在这台设备上选的视图 |
 | 事项上给人看的一点状态 | `nt.badges` | 番茄数、“今天” |
 | 某一天给人看的一点状态 | `nt.marks` | 打卡的“✓”、这天的番茄数 |
+| 给别的插件放进页面的现状 | `nt.cards` | 今天专注了多久、今天的打卡进度 |
 
 **ID**
 
@@ -351,6 +381,7 @@ document.querySelector("#sign-in").addEventListener("click", async () => {
 
 - `nt.storage` 里键以 `public:` 开头的，别的插件用 `nt.plugins.get(插件 ID, 键)` 读得到，写不了。1.2 起。
 - 给别的插件用的写成这样的键，比如每天专注了多久、每周打卡的完成情况，格式写进 README，改格式时换个键名。
+- 只是给人看的（今天专注了多久、打卡进度），发布成[卡片](#卡片)：别的插件直接放进页面，不用懂你的格式。`public:` 键留给别的插件要拿去算的数据。
 - 读的一方：别的插件没装或还没写，读到的是 `undefined`，照常运行；在这台设备上停用了的照样读得到。
 
 ## 插件的文件夹
@@ -446,7 +477,7 @@ nt.actions.handle("books", async () =>
 - `queue: true` 的，用户没有开着 NextTodo 的设备时，排在服务端等有设备打开时运行，最多等 7 天，agent 只得到“已排队”；只读的不能排队。不排队的这时报错，请用户打开 NextTodo。
 - 动作在用户开着 NextTodo、启用了这个插件、没锁定的一台设备上运行，agent 最多等 30 秒。同一个插件的动作一次运行一个；30 秒没返回的，后台重新载入。
 - 返回的结果是 JSON，最多 100 KB，交给 agent；抛出的错误，`message` 交给 agent，写清哪里不对、怎么改。
-- 改动在返回之前做完：从开始运行到返回，后台做的改动（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`）都算在这次运行里，返回以后做的不算。NextTodo 等这些改动在服务端有了结果再回答 agent，有没生效的就告诉 agent 没做成。其中 `nt.apply` 的改动，改动记录写“插件“读书”（Claude Code）”。
+- 改动在返回之前做完：从开始运行到返回，后台做的改动（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`）都算在这次运行里，返回以后做的不算。NextTodo 等这些改动在服务端有了结果再回答 agent，有没生效的就告诉 agent 没做成。其中 `nt.apply` 的改动，改动记录写“插件“读书”（Claude Code）”。
 - 动作和界面用同一份代码做同一件事：界面上不让做的，动作也不做。
 
 ## 常见的坑
@@ -457,7 +488,7 @@ nt.actions.handle("books", async () =>
 - 圆角不写死：一块块的内容放进 `<nt-card>`，进度条和筛选那样的小块用 `<nt-progress>`、`<nt-chip>`（1.4 起），自己画的用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框）。写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上；圆点、圆圈这类不跟主题变的才写死。
 - 打开 App 时要做的（比如取天气）：后台加载时做一次，再听 `visibilitychange`，`document.visibilityState` 变成 `visible` 时就是回到了前台；手机上 App 从后台切回来时后台一般不重新加载。开着时断网又联网会收到 `online`，也再做一次。上次请求的时间记在 `nt.device.storage` 里，隔一段时间（比如 30 分钟）才再请求。
 - 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作。
-- 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。
+- 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。
 
 ## 页面怎么写
 
@@ -483,6 +514,7 @@ nt.actions.handle("books", async () =>
   | `<nt-glyph>` | 同文件夹的图标（1.2 起） | `icon`：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`；`color`：`red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray` 或 `#rrggbb`；`size` |
   | `<nt-empty>` | 空状态 | `icon`；插槽 `sub` |
   | `<nt-task>` | 同列表中的事项行，要 `read` | `task`：事项 ID |
+  | `<nt-plugin-card>` | 别的插件发布的[卡片](#卡片)，要 `read`，点了打开那个插件（1.5 起） | `plugin`：插件 ID，`name`：卡片的名字 |
   | `<nt-markdown>` | 同事项描述显示 Markdown | `text`；带 `checkable` 时可点按勾选框，`change` 的 `detail.text` 是修改后的文字，由插件保存 |
 - 同 NextTodo 一样，拖动和双击不选中文字，输入框、可编辑的地方和 `<nt-markdown>` 里能选；别的文字要能选、能复制的，给它写 `user-select: text`。
 - 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-low`、`--nt-surface-container`、`--nt-surface-high`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，文件夹的预设颜色用 `--nt-color-red` 这样的 14 个（1.2 起），选中的底和字 `--nt-selection`、`--nt-on-selection`，提示条的底、字和按钮 `--nt-inverse-surface`、`--nt-on-inverse-surface`、`--nt-inverse-primary`，轨道 `--nt-rail`，关系图的节点和连线 `--nt-graph-ready`、`--nt-graph-waiting`、`--nt-graph-done`、`--nt-graph-edge`（1.3 起），还有 `--nt-font`、`--nt-font-size`、`--nt-font-weight`（接口 1.3 起）、`--nt-line-height`、`--nt-space`；形状同当前的主题（1.2 起）：卡片的圆角 `--nt-radius`、边和投影 `--nt-card-edge`（`box-shadow` 的值）、离页边的距离 `--nt-card-margin`（面板里页面的根元素带着面板四周的留白，别改它的 `padding`；`100vw` 含左右的留白，铺满内容用 `100%`；面板跟着内容长高，别用 `100vh` 这类跟着页面高度的写法，不然越长越高），卡片里分隔线的起点 `--nt-separator-inset`，输入框的圆角 `--nt-radius-small`，按钮的圆角 `--nt-radius-button`，大标题的 `--nt-title-font`、`--nt-title-weight`、`--nt-title-tracking`，图标的线宽 `--nt-icon-stroke`，卡片的磨砂 `--nt-card-backdrop`（`backdrop-filter` 的值）。换主题、深浅色和字号时，页面跟着变。

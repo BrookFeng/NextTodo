@@ -8,11 +8,11 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId,
-    DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId,
-    JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks, Occurrence, Opened, PluginId,
-    PluginThemeId, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
-    WeekStart, nullable, or_null, with_pin,
+    Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
+    DeviceApp, DeviceId, DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor,
+    FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
+    Occurrence, Opened, PluginId, PluginThemeId, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag, TagStyles, TaskId, Theme,
+    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -675,6 +675,15 @@ pub enum Op {
         day: Date,
         #[schemars(transform = or_null)]
         mark: Option<Mark>,
+    },
+    /// Puts up plugin `plugin`'s card `name`, for other plugins to show, or takes it down with `null`.
+    #[serde(rename = "plugin.card")]
+    PluginCard {
+        plugin: PluginId,
+        generation: FileId,
+        name: CardName,
+        #[schemars(transform = or_null)]
+        card: Option<Card>,
     },
     /// Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the
     /// others to follow (docs/design/dates.md#提醒).

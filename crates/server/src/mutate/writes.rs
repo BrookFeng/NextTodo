@@ -6,8 +6,8 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId,
-    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, NextOrder, Person, Plugin, PluginBadge, PluginData,
-    PluginFolder, PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
+    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, NextOrder, Person, Plugin, PluginBadge, PluginCard,
+    PluginData, PluginFolder, PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -728,6 +728,23 @@ impl Cx<'_> {
     pub(super) fn delete_plugin_mark(&mut self, m: PluginMark) -> Result<(), ApiError> {
         store::delete_plugin_mark(self.c, self.user, &m)?;
         self.push(Effect::PluginMark(Change::Deleted(m)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Puts `after` in place of `before`, a card of one of the user's plugins.
+    pub(super) fn put_plugin_card(&mut self, before: Option<PluginCard>, after: PluginCard) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_plugin_card(self.c, self.user, &after)?;
+        self.push_own(Effect::PluginCard, before, after);
+        Ok(())
+    }
+
+    /// Takes card `k` down, the user's.
+    pub(super) fn delete_plugin_card(&mut self, k: PluginCard) -> Result<(), ApiError> {
+        store::delete_plugin_card(self.c, self.user, &k)?;
+        self.push(Effect::PluginCard(Change::Deleted(k)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 

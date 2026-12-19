@@ -16,6 +16,8 @@ export type Call =
   | "badges.list"
   | "marks.set"
   | "marks.list"
+  | "cards.set"
+  | "cards.list"
   | "notify.schedule"
   | "notify.cancel"
   | "notify.list"
@@ -62,6 +64,7 @@ export type Call =
   | "ai.available"
   | "plugins.keys"
   | "plugins.get"
+  | "plugins.cards"
   | "auth.signIn"
   | "backup";
 

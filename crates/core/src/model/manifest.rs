@@ -287,6 +287,17 @@ pub struct BadgeUse {
     pub css: Option<PackagePath>,
 }
 
+/// How a plugin's cards look, those with HTML (docs/design/plugins/runtime.md#卡片).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct CardUse {
+    /// Its file in the package, up to 8 KB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub css: Option<PackagePath>,
+}
+
 /// A plugin's `plugin.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(remote = "Self", deny_unknown_fields)]
@@ -349,6 +360,9 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub badges: Option<BadgeUse>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub cards: Option<CardUse>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub agent: Option<Agent>,
@@ -419,6 +433,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 5) && self.badges.as_ref().is_some_and(|b| b.css.is_some()) {
             return Err(tr!("给小标签样式表的插件，接口版本须为 1.5 或更高"));
+        }
+        if self.api.parts() < (1, 5) && self.cards.is_some() {
+            return Err(tr!("给卡片样式表的插件，接口版本须为 1.5 或更高"));
         }
         if self.api.parts() < (1, 2) && self.panels.iter().any(|p| p.at == PanelAt::Tray) {
             return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
@@ -519,6 +536,7 @@ impl Manifest {
             .chain(&self.background)
             .chain(self.themes.iter().flat_map(PluginTheme::files))
             .chain(self.badges.iter().flat_map(|b| &b.css))
+            .chain(self.cards.iter().flat_map(|c| &c.css))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site

@@ -52,7 +52,7 @@ describe("what a plugin sees and changes of the user's todos", () => {
 
   /** The user's 工作 and a task at the root; Pomodoro's hidden 习惯 and view-only 周报; Mood's hidden 心情. */
   function world(): Base {
-    const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
+    const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
     const by = (plugin: PluginId | undefined, ops: Op[]) =>
       apply(d, ops, { me: ME, plugin, now: 1000, local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined });
     by(undefined, [

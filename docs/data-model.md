@@ -410,6 +410,21 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | text | TEXT | 文字，1 到 4 个字，一行 |
 | color | TEXT | 同 [`plugin_badges`](#plugin_badges) |
 
+### plugin_cards
+
+插件发布的[卡片](design/plugins/runtime.md#卡片)，属于发布它的用户。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| owner_id | TEXT → users | |
+| plugin_id | TEXT | 插件 ID |
+| name | TEXT | 插件给的名字，1 到 32 个字；和 `owner_id`、`plugin_id` 一起是主键，每个插件最多 8 张 |
+| title | TEXT | 标题，1 到 20 个字，一行 |
+| text | TEXT | 说明，1 到 200 个字 |
+| value | TEXT，可空 | 大字写的值，1 到 12 个字，一行 |
+| progress | REAL，可空 | 进度，0 到 1 |
+| html | TEXT，可空 | 插件自己画的样子，最多 4096 字节，存的是给的原样，画的时候净化 |
+
 ### plugin_runs
 
 agent 让插件运行的[动作](design/plugins/agent.md)：排着等设备的，和交给了设备、还没回答的。设备回答了就删掉；排着的，和交给设备后一直没回答的（设备断开了），超过 7 天的在下一次发起或交出运行时删掉；删除插件时删掉它的。本机模式里是这台电脑自己的，不借网盘同步。

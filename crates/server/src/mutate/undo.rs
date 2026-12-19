@@ -308,6 +308,7 @@ impl Cx<'_> {
                     | Effect::PluginData(_)
                     | Effect::PluginBadge(_)
                     | Effect::PluginMark(_)
+                    | Effect::PluginCard(_)
                     | Effect::ReminderHandle(_)
                     | Effect::NextOrder(_) => false,
                     Effect::Attachment(Change::Created(a) | Change::Deleted(a) | Change::Updated { before: a, .. }) => {
@@ -594,6 +595,7 @@ impl Cx<'_> {
                 | Effect::PluginData(_)
                 | Effect::PluginBadge(_)
                 | Effect::PluginMark(_)
+                | Effect::PluginCard(_)
                 | Effect::ReminderHandle(_) => {}
                 // Where the user had put a task deleted comes back with it; put there anew, it stays as the
                 // user's other settings do.

@@ -40,6 +40,16 @@
         }
       ]
     },
+    "cards": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CardUse"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "categories": {
       "type": "array",
       "items": {
@@ -344,6 +354,24 @@
         "tonal",
         "outlined"
       ]
+    },
+    "CardUse": {
+      "description": "How a plugin's cards look, those with HTML (docs/design/plugins/runtime.md#卡片).",
+      "type": "object",
+      "properties": {
+        "css": {
+          "description": "Its file in the package, up to 8 KB.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackagePath"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "Cards": {
       "description": "The groups of a list: cards inside the page's edges, or edge to edge.",

@@ -6,10 +6,10 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
-    DeviceName, Due, DueFrom, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NextOrder,
-    NoteText, Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle,
-    Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, CardName, Change, Completion, Completions, DataKey, Date, Dependency, Device,
+    DeviceId, DeviceName, Due, DueFrom, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays,
+    NextOrder, NoteText, Period, Person, Plugin, PluginBadge, PluginCard, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release,
+    Remind, ReminderHandle, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
@@ -1189,6 +1189,49 @@ pub fn delete_plugin_mark(c: &Connection, owner: &str, m: &PluginMark) -> rusqli
     Ok(())
 }
 
+fn plugin_card_row(r: &Row) -> rusqlite::Result<PluginCard> {
+    Ok(PluginCard {
+        plugin: r.get(0)?,
+        name: r.get(1)?,
+        title: r.get(2)?,
+        text: r.get(3)?,
+        value: r.get(4)?,
+        progress: r.get(5)?,
+        html: r.get(6)?,
+    })
+}
+
+const CARDS: &str = "SELECT plugin_id, name, title, text, value, progress, html FROM plugin_cards";
+
+/// The user's plugins' cards.
+pub fn plugin_cards(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginCard>> {
+    all(c, &format!("{CARDS} WHERE owner_id = ?1 ORDER BY plugin_id, name"), [owner], plugin_card_row)
+}
+
+/// Plugin `plugin`'s cards.
+pub fn cards_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<Vec<PluginCard>> {
+    all(c, &format!("{CARDS} WHERE owner_id = ?1 AND plugin_id = ?2 ORDER BY name"), params![owner, plugin], plugin_card_row)
+}
+
+pub fn load_plugin_card(c: &Connection, owner: &str, plugin: &PluginId, name: &CardName) -> rusqlite::Result<Option<PluginCard>> {
+    c.query_row(&format!("{CARDS} WHERE owner_id = ?1 AND plugin_id = ?2 AND name = ?3"), params![owner, plugin, name], plugin_card_row)
+        .optional()
+}
+
+pub fn put_plugin_card(c: &Connection, owner: &str, k: &PluginCard) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO plugin_cards (owner_id, plugin_id, name, title, text, value, progress, html) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (owner_id, plugin_id, name) DO UPDATE SET title = ?4, text = ?5, value = ?6, progress = ?7, html = ?8",
+        params![owner, k.plugin, k.name, k.title, k.text, k.value, k.progress, k.html],
+    )?;
+    Ok(())
+}
+
+pub fn delete_plugin_card(c: &Connection, owner: &str, k: &PluginCard) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugin_cards WHERE owner_id = ?1 AND plugin_id = ?2 AND name = ?3", params![owner, k.plugin, k.name])?;
+    Ok(())
+}
+
 fn reminder_handle_row(r: &Row) -> rusqlite::Result<ReminderHandle> {
     Ok(ReminderHandle { task: r.get(0)?, at: r.get(1)?, until: r.get(2)? })
 }
@@ -1675,6 +1718,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             plugin_badge_row,
         )?,
         plugin_marks: plugin_marks(c, user)?,
+        plugin_cards: plugin_cards(c, user)?,
         reminder_handles: all(
             c,
             &format!("{SHARED} {HANDLES} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id"),

@@ -41,7 +41,7 @@ function board(tasks: { key: string; done?: boolean; other?: boolean; due?: stri
     completions: [],
     attachments: [], ai_jobs: [],
     shares: [],
-    people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [],
     next_order: tasks.flatMap((t, i) => (t.next ? [{ task: id(i), sort_key: t.next }] : [])),
   };
   return new Board(snapshot, { today: "2026-11-12" }, ME);
