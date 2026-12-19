@@ -308,7 +308,8 @@ impl Cx<'_> {
                     | Effect::PluginData(_)
                     | Effect::PluginBadge(_)
                     | Effect::PluginMark(_)
-                    | Effect::ReminderHandle(_) => false,
+                    | Effect::ReminderHandle(_)
+                    | Effect::NextOrder(_) => false,
                     Effect::Attachment(Change::Created(a) | Change::Deleted(a) | Change::Updated { before: a, .. }) => {
                         !jobs.contains(&a.id)
                     }
@@ -594,6 +595,14 @@ impl Cx<'_> {
                 | Effect::PluginBadge(_)
                 | Effect::PluginMark(_)
                 | Effect::ReminderHandle(_) => {}
+                // Where the user had put a task deleted comes back with it; put there anew, it stays as the
+                // user's other settings do.
+                Effect::NextOrder(Change::Deleted(p)) => {
+                    if self.visible_task(p.task)?.is_some() && store::load_next_order(self.c, self.user, p.task)?.is_none() {
+                        self.put_next_order(None, p)?;
+                    }
+                }
+                Effect::NextOrder(_) => {}
                 Effect::Share(change) => {
                     let unshared = |s: &Share| Share { members: Vec::new(), viewers: Vec::new(), ..s.clone() };
                     let (b, a) = match change {

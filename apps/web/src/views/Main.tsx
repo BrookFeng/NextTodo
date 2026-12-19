@@ -163,7 +163,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // Nor the devices the privacy lock locks from elsewhere, which say so themselves; nor what plugins have
         // and keep, which shows so and isn't undone.
         const told = (e: LogEntry) =>
-          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge" || x.kind === "reminder_handle"));
+          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge" || x.kind === "reminder_handle" || x.kind === "next_order"));
         const recent = entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse();
         const plugins = recent.map((e) => (e.user === board.me && e.actor === UPDATE_ACTOR ? updated(e, board) : null));
         // The latest worth telling.

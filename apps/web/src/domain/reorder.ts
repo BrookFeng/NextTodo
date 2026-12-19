@@ -1,6 +1,6 @@
 // Moving tasks in a folder's list, ordered by dependencies (docs/design.md#排序), by hand or as AI
-// tidying suggests, or a folder among its siblings: where a task may go, and the sort keys that put a
-// list in the new order.
+// tidying suggests, a folder among its siblings, or tasks due at once in “接下来”: where a task may go, and
+// the sort keys that put a list in the new order.
 
 import { generateNKeysBetween } from "fractional-indexing";
 import type { FolderId } from "../api/types/FolderId";
@@ -8,7 +8,7 @@ import type { Op } from "../api/types/Op";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import type { Board } from "./board";
+import { type Board, dueOf } from "./board";
 
 interface Move {
   /** Where it goes, as a place in the list without it. */
@@ -27,6 +27,42 @@ export interface Moves {
    * in the list or unfinished ones. Finished itself, in a folder keeping the latest done, it holds
    * the others back all the same. */
   follows?: Task;
+}
+
+/** Where `tasks[from]` may go in `tasks`, a group of `listed`, “接下来” as it lists them by `by` (`Board.byDue`): among
+ * those of the group due at once with it, before each of them or after the last. They take where the user puts them
+ * among all those due then, in the other groups too; those never put yet stay so after the last that is, or the one
+ * moved (docs/design.md#排序). */
+export function nextMoves(board: Board, listed: Task[], tasks: Task[], from: number, by: (t: Task) => Task): Move[] {
+  const t = tasks[from];
+  const due = dueOf(t, by(t));
+  const run = listed.filter((x) => dueOf(x, by(x)) === due);
+  const index = new Map(tasks.map((x, i) => [x.id, i]));
+  const here = run.filter((x) => index.has(x.id));
+  const start = index.get(here[0].id)!;
+  const others = run.filter((x) => x !== t);
+  const near = here.filter((x) => x !== t);
+  // Its own place leaves them all as they are, wherever it is among those of the other groups.
+  const own = here.indexOf(t);
+  const stay = { rows: [...tasks.keys()], keys: [] };
+  const plans = new Map<number, { rows: number[]; keys: Keyed[] }>();
+  const plan = (k: number) => {
+    if (k === own) return stay;
+    if (!plans.has(k)) {
+      // Before the k-th of the others in the group, or after the last.
+      const at = k < near.length ? others.indexOf(near[k]) : others.indexOf(near.at(-1)!) + 1;
+      const wanted = [...others];
+      wanted.splice(at, 0, t);
+      const put = wanted.map((x) => ({ id: x.id, sort_key: board.nextKey(x.id) ?? null }));
+      const last = Math.max(at, put.findLastIndex((x) => x.sort_key !== null && x.id !== t.id));
+      const keys = rekey(put.slice(0, last + 1), t.id);
+      const key = new Map(keys.map((x) => [x.id, x.sort_key]));
+      const then = board.byDue(run, by, (x) => key.get(x.id) ?? board.nextKey(x.id)).filter((x) => index.has(x.id));
+      plans.set(k, { rows: tasks.map((_, i) => (i < start || i >= start + here.length ? i : index.get(then[i - start].id)!)), keys });
+    }
+    return plans.get(k)!;
+  };
+  return here.map((_, k) => ({ at: start + k, rows: () => plan(k).rows, keys: () => plan(k).keys }));
 }
 
 /** Where `list[from]` may go in `list`, a folder's tasks as it lists them. Keys only order the tasks
@@ -162,10 +198,10 @@ type Keyed = { id: string; sort_key: string };
 
 /** New sort keys that keep `list` in this order: the tasks at a level of a list ordered by
  * dependencies (docs/design.md#排序), or anything else ordered by key, then ID.
- * The tasks already in order, as many as possible, keep their keys; those with the same key as the
- * one before a task put after it go after it too. */
-export function rekey(list: Keyed[], moved: string): Keyed[] {
-  const keep = new Set(increasing(list.filter((t) => t.id !== moved)).map((t) => t.id));
+ * The tasks already in order, as many as possible, keep their keys, but for those without one yet; those with
+ * the same key as the one before a task put after it go after it too. */
+export function rekey(list: { id: string; sort_key: string | null }[], moved: string): Keyed[] {
+  const keep = new Set(increasing(list.filter((t): t is Keyed => t.id !== moved && t.sort_key !== null)).map((t) => t.id));
   const keys: Keyed[] = [];
   for (let i = 0; i < list.length; ) {
     if (keep.has(list[i].id)) {

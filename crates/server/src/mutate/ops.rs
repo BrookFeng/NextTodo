@@ -6,9 +6,9 @@ use std::num::NonZeroU32;
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     Access, AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled,
-    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, PLUGIN_DATA_MAX, Package,
-    Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, Show, SortKey,
-    Tag, Task, Updated,
+    EnabledKind, FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, MARKS_MAX, Mark, NextOrder, PLUGIN_DATA_MAX,
+    Package, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous, ReminderHandle, RepeatFrom, Role, Show,
+    SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -999,6 +999,11 @@ impl Cx<'_> {
                 }
                 let before = store::load_reminder_handle(self.c, self.user, *task)?;
                 self.put_reminder_handle(before, ReminderHandle { task: *task, at: *at, until: *until })
+            }
+            Op::NextOrder { task, sort_key } => {
+                self.seen_task(*task)?;
+                let before = store::load_next_order(self.c, self.user, *task)?;
+                self.put_next_order(before, NextOrder { task: *task, sort_key: sort_key.clone() })
             }
             Op::Undo { mutation } => self.undo(*mutation),
         }

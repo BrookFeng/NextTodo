@@ -295,6 +295,15 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
             }
         }
     }
+    let mut put = serde_json::Map::new();
+    for k in 0..n {
+        if rng.random_bool(0.4) {
+            put.insert(format!("T{k}"), key(rng).into());
+        }
+    }
+    if !put.is_empty() {
+        c["next_order"] = put.into();
+    }
     c
 }
 

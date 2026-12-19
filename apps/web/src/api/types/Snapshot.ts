@@ -5,6 +5,7 @@ import type { Completion } from "./Completion.js";
 import type { Dependency } from "./Dependency.js";
 import type { Device } from "./Device.js";
 import type { Folder } from "./Folder.js";
+import type { NextOrder } from "./NextOrder.js";
 import type { Person } from "./Person.js";
 import type { Plugin } from "./Plugin.js";
 import type { PluginBadge } from "./PluginBadge.js";
@@ -64,4 +65,8 @@ plugin_marks: Array<PluginMark>,
  * How the user last handled each task's reminders, of the tasks the user sees; none from a server
  * before it kept them.
  */
-reminder_handles: Array<ReminderHandle>, };
+reminder_handles: Array<ReminderHandle>, 
+/**
+ * Where the user put tasks in “接下来” by hand, of the tasks the user sees.
+ */
+next_order: Array<NextOrder>, };

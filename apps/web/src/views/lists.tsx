@@ -4,6 +4,7 @@ import { ChevronRight, ChevronsDownUp, FolderPlus, Folders } from "lucide-react"
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
+import type { Op } from "../api/types/Op";
 import type { FolderId } from "../api/types/FolderId";
 import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
@@ -11,16 +12,17 @@ import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import { finds, names, searching } from "../domain/tags";
 import { completionKey } from "../domain/apply";
+import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
 import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
-import { usePrefs, useView } from "../session";
+import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
 import { ALL, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
-import { Tip } from "../ui/feedback";
+import { Tip, useFeedback } from "../ui/feedback";
 import { Icon, List, Workflow } from "../ui/icons";
 import { useNear, useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
@@ -29,7 +31,7 @@ import { rankBy, useBadgeSorts } from "./badge-sort";
 import { BatchButton, useChoice, useListed } from "./batch";
 import { Chain, goesOn, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
-import { moved, useIntoDrag, useRowDrag } from "./drag";
+import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
@@ -166,7 +168,7 @@ export function NextBody({ now }: { now: Date }) {
               <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
-              <IntoGroup tasks={tasks}>
+              <NextGroup listed={listed} tasks={tasks} by={(t) => by(t) ?? t}>
                 {tasks.map((t) => {
                   const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
                   const unfolded = follows && chains.open.has(t.id);
@@ -204,7 +206,7 @@ export function NextBody({ now }: { now: Date }) {
                     )}
                   </DoneFold>
                 )}
-              </IntoGroup>
+              </NextGroup>
             </Fold>
           </section>
         );
@@ -516,6 +518,10 @@ export function FolderGraph(props: { folder: FolderId | null; across: boolean; n
 }
 
 /** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
+/** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
+ * which keeps what is in it. */
+const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.editable(folder);
+
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
   const { board } = useView();
   const actions = useTaskActions();
@@ -524,12 +530,41 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
   const list = useRef<HTMLDivElement>(null);
   useIntoDrag(list, ".row.task", {
     off: !sidebar || choice.on,
-    // Not out of a plugin's folder out of the folder tree, which keeps what is in it.
-    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(tasks[from].folder_id) && board.shows(tasks[from].folder_id, "tree") && board.editable(folder),
+    canInto: (from, folder) => movesInto(board, tasks[from], folder),
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (
     <div className="group tasks" ref={list}>
+      {children}
+    </div>
+  );
+}
+
+/** A group of “接下来”, `tasks` of `listed` as it lists them by `by` (`Board.byDue`): those due at once can be dragged
+ * into the user's own order there, and on a computer any into a folder in the sidebar (docs/ui/drag.md). */
+function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Task[]; by: (t: Task) => Task; children: ReactNode }) {
+  const { board } = useView();
+  const actions = useTaskActions();
+  const choice = useChoice();
+  const sidebar = useWide();
+  const commit = useCommit();
+  const { snack } = useFeedback();
+  const list = useRef<HTMLDivElement>(null);
+  useRowDrag(list, ".row.task", {
+    off: choice.on,
+    stacked: true,
+    places: (from) => nextMoves(board, listed, tasks, from, by),
+    drop(from, target) {
+      const to = nextMoves(board, listed, tasks, from, by);
+      if (target < to[0].at || target > to.at(-1)!.at) return void snack(tr("只能在截止相同的事项之间移动"));
+      const place = nearest(to, target);
+      if (place.rows().some((r, i) => r !== i)) commit(place.keys().map(({ id, sort_key }): Op => ({ op: "next.order", task: id, sort_key })));
+    },
+    canInto: (from, folder) => sidebar && movesInto(board, tasks[from], folder),
+    into: (from, folder) => actions.move(tasks[from], folder),
+  });
+  return (
+    <div className="group tasks reorderable" ref={list}>
       {children}
     </div>
   );

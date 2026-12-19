@@ -25,7 +25,7 @@ const cx = {
 };
 
 function empty(): Data {
-  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
+  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
 }
 
 /** Applies a mutation and remembers its effects under `mutation`, for undo. */
@@ -830,7 +830,7 @@ test("no more tag styles are kept than the server takes, as it says before it is
 test("an imported plugin turned on has what it may do agreed to, and off it stays unagreed", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], permissions: ["read"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
   const unconfirmed = () => d.plugins.get("file/pomodoro")!.package!.unconfirmed;
   run(d, 1, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "none" }]);
   expect(unconfirmed()).toBe(true);
@@ -941,7 +941,7 @@ test("going back to a version kept before marks were, as an older server or copy
 test("a plugin whose version the blocklist has is not turned on", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
   expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用"));
   run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
 });
@@ -949,7 +949,7 @@ test("a plugin whose version the blocklist has is not turned on", () => {
 test("a plugin from GitHub keeps automatic updates turned off across versions; others have none to turn off", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "all", package: package_ }, { id: "file/pomodoro", on: "all", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "all", package: package_ }, { id: "file/pomodoro", on: "all", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
   run(d, 1, [{ op: "plugin.auto_update", plugin: "juniexd/pomodoro", on: false }]);
   run(d, 2, [{ op: "plugin.install", plugin: "juniexd/pomodoro", manifest: { ...manifest, version: "1.1.0" }, file: id(91), size: 10 }]);
   expect(d.plugins.get("juniexd/pomodoro")!.auto_update).toBe(false);
@@ -962,7 +962,7 @@ test("a plugin from GitHub keeps automatic updates turned off across versions; o
 test("an imported plugin's permissions are agreed to as it is turned on, not as it is updated", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] });
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] });
   const newer = { ...manifest, version: "1.1.0" };
   run(d, 1, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: newer, file: id(91), size: 10 }]);
   expect(d.plugins.get("file/pomodoro")!.package!.unconfirmed).toBe(true);

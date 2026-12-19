@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    Access, AiJob, Attachment, BuiltIn, Completion, Completions, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person,
-    Plugin, PluginBadge, PluginData, PluginId, PluginMark, Prefs, ReminderHandle, Share, Show, SortBy, SortKey, Task, TaskId, Time,
+    Access, AiJob, Attachment, BuiltIn, Completion, Completions, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder,
+    NextOrder, Person, Plugin, PluginBadge, PluginData, PluginId, PluginMark, Prefs, ReminderHandle, Share, Show, SortBy, SortKey, Task,
+    TaskId, Time,
 };
 use crate::tr;
 
@@ -56,6 +57,9 @@ pub struct Snapshot {
     /// before it kept them.
     #[serde(default)]
     pub reminder_handles: Vec<ReminderHandle>,
+    /// Where the user put tasks in “接下来” by hand, of the tasks the user sees.
+    #[serde(default)]
+    pub next_order: Vec<NextOrder>,
 }
 
 impl Snapshot {
@@ -81,6 +85,7 @@ impl Snapshot {
         self.attachments.retain(|a| !matches!(a.holder, Holder::Task(t) if gone.contains(&t)));
         self.plugin_badges.retain(|b| !gone.contains(&b.task));
         self.reminder_handles.retain(|h| !gone.contains(&h.task));
+        self.next_order.retain(|p| !gone.contains(&p.task));
         self
     }
 }
@@ -204,6 +209,7 @@ pub struct Board<'a> {
     plugins: &'a [Plugin],
     only_mine: &'a [FolderId],
     handles: HashMap<TaskId, &'a ReminderHandle>,
+    next_order: HashMap<TaskId, &'a SortKey>,
 }
 
 impl<'a> Board<'a> {
@@ -298,6 +304,7 @@ impl<'a> Board<'a> {
             plugins: &s.plugins,
             only_mine: s.prefs.calendar_only_mine.as_deref().unwrap_or_default(),
             handles: s.reminder_handles.iter().map(|h| (h.task, h)).collect(),
+            next_order: s.next_order.iter().map(|p| (p.task, &p.sort_key)).collect(),
         }
     }
 
@@ -666,7 +673,7 @@ impl<'a> Board<'a> {
     }
 
     /// Sorts tasks with a due date first, earliest first (a date without a time counts as the end of
-    /// that day), then the rest in folder order and manual order.
+    /// that day), then the rest; those due at once as `sort_in_next` has them.
     pub fn by_due(&self, list: &mut [&'a Task]) {
         self.sort_by_deadline(list, deadline);
     }
@@ -675,8 +682,19 @@ impl<'a> Board<'a> {
     fn sort_by_deadline(&self, list: &mut [&'a Task], of: impl Fn(&'a Task) -> Option<(&'a str, &'a str)>) {
         list.sort_by_key(|&t| {
             let due = of(t);
-            (due.is_none(), due, self.key(t))
+            (due.is_none(), due, self.in_next(t))
         });
+    }
+
+    /// Sorts tasks due at once as “接下来” lists them: as the user put them there, then those never put, in
+    /// folder order and manual order (docs/design.md#排序).
+    pub fn sort_in_next(&self, list: &mut [&'a Task]) {
+        list.sort_by_key(|&t| self.in_next(t));
+    }
+
+    fn in_next(&self, t: &'a Task) -> (bool, Option<&'a SortKey>, (usize, &'a SortKey, TaskId)) {
+        let put = self.next_order.get(&t.id).copied();
+        (put.is_none(), put, self.key(t))
     }
 
     /// For each task holding up open tasks after it, directly or through others holding them up, the

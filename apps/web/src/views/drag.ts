@@ -180,7 +180,7 @@ export interface Drag {
   /** Where the row at `from` may go, first to last. */
   places(from: number): Place[];
   /** The row at `from` was let go at place `to` in the list without it, not its own, which may be further
-   * up or down than it may go. */
+   * up or down than it may go: in a list `stacked`, -1 above its first row, the number of rows below its last. */
   drop(from: number, to: number): void;
   /** Whether the row at `from` may go into `into`, what a row standing for a place takes in (`data-into`):
    * one elsewhere under the pointer, or one of these rows, by its middle half. */
@@ -189,6 +189,9 @@ export interface Drag {
   into(from: number, into: string | null): void;
   /** Rows stay put, as while tasks are being chosen. */
   off?: boolean;
+  /** The list is one of several stacked in its column: past its first or last row, the row is over another, not at
+   * this one's ends. */
+  stacked?: boolean;
 }
 
 /** A place a row may go, `at` that in the list without it, and the order the rows take then. */
@@ -251,6 +254,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       x: number;
       y: number;
       places: Place[];
+      /** The rows as they are, while it is further up or down than it may go. */
+      stay: Place;
       /** Where the rows are shown making way for it. */
       shown?: Place;
       /** The rows take others in, as folders do: then the top or bottom quarter of one puts the row
@@ -265,8 +270,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       sizes: Map<Element, number>;
     } | null = null;
 
-    // The other rows make way where the row may go, or stay put while it is over a folder or out of the
-    // list; its copy follows the pointer anyway, narrower out of the list.
+    // The other rows make way where the row may go, or stay put while it is over a folder, out of the list, or
+    // further up or down than it may go; its copy follows the pointer anyway, narrower out of the list.
     const layout = () => {
       const s = l!;
       const box = el.getBoundingClientRect();
@@ -300,8 +305,9 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       // Before row `i` by its top half, after it by its bottom half; as places in the list without the
       // row lifted, those below it are one further up.
       const beside = i === s.from || !s.nests ? i : i - Number(i > s.from) + Number(part >= 0.5);
-      s.target = over || out ? s.from : Math.min(Math.max(beside, 0), s.rows.length - 1);
-      const place = nearest(s.places, s.target);
+      const past = s.held || !latest.current.stacked ? null : mid < 0 ? -1 : mid > s.tops.at(-1)! + s.heights.at(-1)! ? s.rows.length : null;
+      s.target = over || out ? s.from : (past ?? Math.min(Math.max(beside, 0), s.rows.length - 1));
+      const place = s.target < s.places[0].at || s.target > s.places.at(-1)!.at ? s.stay : nearest(s.places, s.target);
       if (place === s.shown) return;
       s.shown = place;
       // Each row below those before it in the new order; what lies between two places, such as a chain
@@ -359,6 +365,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
           x,
           y,
           places,
+          stay: { at: from, rows: () => [...all.keys()] },
           nests,
           target: from,
           into: null,

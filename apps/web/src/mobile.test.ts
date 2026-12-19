@@ -23,7 +23,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
       task(4, "写周报", { folder_id: id(10), due: { date: "2026-11-13" }, done_at: 1 }),
       task(5, "旧报告", { folder_id: id(10), due: { date: "2026-09-27" } }),
     ],
-    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
   };
   const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { ...ALL, folders: [id(10)] }, []);
   // October's six weeks begin on Monday 28 September.
@@ -39,7 +39,7 @@ test("the agenda widget gives a later time of a repeating task its own due date,
   const snapshot: Snapshot = {
     folders: [],
     tasks: [task(1, "出差", { start: "2026-11-20", due: { date: "2026-11-25", repeat: { every: 1, unit: "week", from: "due" }, from: { date: "2026-11-23" } } })],
-    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
   };
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, []);
   const later = ["2026-12-02", "2026-11-27", { date: "2026-11-30" }];
@@ -62,7 +62,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
       task(3, "收集数据", {}),
     ],
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
   };
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, []);
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
@@ -86,7 +86,7 @@ test("the agenda widget has the badges after titles and the marks of the plugins
       { plugin: b, day: "2026-11-22", text: "b2", color: "warn" },
       { plugin: b, day: "2027-03-01", text: "out", color: "warn" },
     ],
-    reminder_handles: [],
+    reminder_handles: [], next_order: [],
   };
   const { days, plugin_marks } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), ALL, [b, a].map((id) => ({ id, on: "all" })));
   expect(days[0].tasks[0].badges).toEqual([{ plugin: b, text: "B", color: "neutral" }, { plugin: a, text: "A", color: "primary" }]);
@@ -106,7 +106,7 @@ test("a “接下来” widget lists what is to be made within the days picked, 
       task(7, "定稿", { due: { date: "2026-11-13" } }),
     ],
     dependencies: [{ before: id(6), after: id(7), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
   };
   const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
   const titles = (within?: 0 | 7) =>

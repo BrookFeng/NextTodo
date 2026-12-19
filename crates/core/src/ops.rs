@@ -677,6 +677,10 @@ pub enum Op {
         #[ts(optional)]
         until: Option<i64>,
     },
+    /// Puts `task` in “接下来” by hand among the tasks due at once with it, by `sort_key`: in the user's
+    /// order there alone (docs/design.md#排序).
+    #[serde(rename = "next.order")]
+    NextOrder { task: TaskId, sort_key: SortKey },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

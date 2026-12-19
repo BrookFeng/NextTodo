@@ -77,7 +77,7 @@ struct GivenTask(String, Option<String>, #[serde(default)] Vec<String>, #[serde(
 struct GivenShare(String, String, Vec<String>, #[serde(default)] Vec<String>);
 
 /// The fields of operations that hold ids of things, and of users.
-const THINGS: [&str; 10] = ["id", "folder_id", "parent_id", "task_id", "job_id", "before", "after", "mutation", "file", "was"];
+const THINGS: [&str; 11] = ["id", "folder_id", "parent_id", "task_id", "task", "job_id", "before", "after", "mutation", "file", "was"];
 const USERS: [&str; 4] = ["assign", "unassign", "assignees", "user_id"];
 
 /// The test server with Alice, Bob and Carol, and the ids names stand for.
@@ -277,6 +277,9 @@ impl World {
         order.sort();
         seen.insert("order".into(), order.into_iter().map(|(_, name)| name).collect::<Vec<_>>().into());
         seen.insert("sort_keys".into(), by("tasks", &|t| t["sort_key"].clone()));
+        let next_order: Map<String, Value> =
+            all("next_order").iter().map(|p| (self.names[p["task"].as_str().unwrap()].clone(), p["sort_key"].clone())).collect();
+        seen.insert("next_order".into(), next_order.into());
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));

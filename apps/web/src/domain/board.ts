@@ -53,6 +53,7 @@ export function shown<S extends Base>(s: S): S {
     attachments: s.attachments.filter((a) => a.task_id === null || !gone.has(a.task_id)),
     plugin_badges: s.plugin_badges.filter((b) => !gone.has(b.task)),
     reminder_handles: s.reminder_handles.filter((h) => !gone.has(h.task)),
+    next_order: s.next_order.filter((p) => !gone.has(p.task)),
   };
 }
 
@@ -125,6 +126,10 @@ function toMake(t: Dated): string {
   return `${m.date} ${m.time ?? "24:00"}`;
 }
 
+/** What `Board.byDue` sorts `t` by, `s` being what it goes by: its own deadline, or the deadline or span's start of a
+ * task after it, which it is to make. Those with the same are due at once. */
+export const dueOf = (t: Task, s: Task) => (s === t ? deadline(t) : dated(s) ? toMake(s) : null);
+
 /** Whether the tasks before both are to be done by `c` before `than`; of those at once, the first by ID. */
 const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
 
@@ -153,6 +158,7 @@ export class Board {
   private readonly records = new Map<TaskId, Completion[]>();
   private readonly badged = new Map<TaskId, PluginBadge[]>();
   private readonly handles: ReadonlyMap<TaskId, ReminderHandle>;
+  private readonly nextOrder: ReadonlyMap<TaskId, string>;
 
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
@@ -209,6 +215,7 @@ export class Board {
     const installed = new Map(snapshot.plugins.flatMap((p) => (p.package ? [[p.id, p.package.installed_at]] : [])));
     for (const b of snapshot.plugin_badges) push(this.badged, b.task, b);
     this.handles = new Map(snapshot.reminder_handles.map((h) => [h.task, h]));
+    this.nextOrder = new Map(snapshot.next_order.map((p) => [p.task, p.sort_key]));
     for (const list of this.badged.values()) list.sort((a, b) => installed.get(a.plugin)! - installed.get(b.plugin)! || cmp(a.plugin, b.plugin));
   }
 
@@ -743,33 +750,37 @@ export class Board {
   }
 
   /** Tasks with a due date first, earliest first (a date without a time counts as the end of that
-   * day), then the rest in folder order and manual order; each by `by` it: its own deadline, or another
-   * task after it, whose deadline or span's start it is to make (`dueBy`). Of those at once, one ended,
-   * kept in its place among open ones (docs/ui/settings.md), goes before those after it. */
-  byDue(list: Task[], by = (t: Task) => t): Task[] {
-    const due = (t: Task) => {
-      const s = by(t);
-      return s === t ? deadline(t) : dated(s) ? toMake(s) : null;
-    };
+   * day), then the rest; each by `by` it: its own deadline, or another task after it, whose deadline or
+   * span's start it is to make (`dueBy`). Those due at once as `sortInNext` has them, by `placed`, where the user
+   * put each in “接下来”; of them, one ended, kept in its place among open ones (docs/ui/settings.md), goes before
+   * those after it. */
+  byDue(list: Task[], by = (t: Task) => t, placed = (t: Task) => this.nextKey(t.id)): Task[] {
     const sorted = list
-      .map((t) => ({ t, due: due(t), key: this.key(t) }))
-      .sort((a, b) => {
-        if (a.due !== b.due) {
-          if (a.due === null) return 1;
-          if (b.due === null) return -1;
-          return cmp(a.due, b.due);
-        }
-        return compare(a.key, b.key);
-      });
+      .map((t) => ({ t, due: dueOf(t, by(t)), put: placed(t) ?? null, key: this.key(t) }))
+      .sort((a, b) => lastNone(a.due, b.due) || lastNone(a.put, b.put) || compare(a.key, b.key));
     const listed: Task[] = [];
     for (let i = 0; i < sorted.length; ) {
       let j = i + 1;
       while (j < sorted.length && sorted[j].due === sorted[i].due) j++;
       const run = sorted.slice(i, j).map(({ t }) => t);
-      listed.push(...(run.some((t) => t.done_at !== null) ? this.order(run, (t) => t.done_at === null) : run));
+      if (run.some((t) => t.done_at !== null)) {
+        const rank = new Map(run.map((t, k) => [t.id, k]));
+        listed.push(...this.order(run, (t) => t.done_at === null, undefined, (t) => rank.get(t.id)));
+      } else listed.push(...run);
       i = j;
     }
     return listed;
+  }
+
+  /** Tasks due at once as “接下来” lists them: as the user put them there, then those never put, in folder order
+   * and manual order (docs/design.md#排序). */
+  sortInNext(list: Task[]): Task[] {
+    return list.sort((a, b) => lastNone(this.nextKey(a.id) ?? null, this.nextKey(b.id) ?? null) || compare(this.key(a), this.key(b)));
+  }
+
+  /** Where the user put task `id` in “接下来” by hand: its sort key there, if they did. */
+  nextKey(id: TaskId): string | undefined {
+    return this.nextOrder.get(id);
   }
 
   /** Tasks in folder order and manual order, ignoring dependencies. */

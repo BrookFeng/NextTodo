@@ -115,7 +115,7 @@ function given(c: Given): Data {
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
     devices: [],
-    plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
   });
 }
 
@@ -152,6 +152,7 @@ const seen = (d: Data) => ({
   paused: [...d.tasks.values()].filter((t) => t.paused).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   sort_keys: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.sort_key])),
+  next_order: Object.fromEntries([...d.nextOrder.values()].map((p) => [p.task, p.sort_key])),
   prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
   theme: { theme: d.prefs?.theme ?? null, plugin_theme: d.prefs?.plugin_theme ?? null },
   devices: Object.fromEntries(

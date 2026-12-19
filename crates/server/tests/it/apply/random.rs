@@ -143,13 +143,16 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
             for problem in invalid(&w, &after) {
                 broken.push(format!("{name}, {}: {problem}", b.id));
             }
-            // docs/design/history.md: undoing a batch just made brings back what was seen before it.
+            // docs/design/history.md: undoing a batch just made brings back what was seen before it, but where the
+            // user put tasks in 接下来, which is not undone (docs/design.md#排序).
             if b.id == UNDO
                 && let Some((was, true)) = before.last()
-                && now != *was
             {
-                let differ: Vec<&String> = now.keys().filter(|k| now[*k] != was[*k]).collect();
-                broken.push(format!("{name}: undoing the last batch leaves another {differ:?}"));
+                let ordered = batches[batches.len() - 2].ops.iter().any(|op| op["op"] == "next.order");
+                let differ: Vec<&String> = now.keys().filter(|k| now[*k] != was[*k] && !(ordered && *k == "next_order")).collect();
+                if !differ.is_empty() {
+                    broken.push(format!("{name}: undoing the last batch leaves another {differ:?}"));
+                }
             }
             results.push(json!({ "seen": now }));
         } else {
@@ -220,7 +223,7 @@ fn invalid(w: &World, snap: &Value) -> Vec<String> {
 }
 
 /// The operations made, how often each is among the others.
-const KINDS: [(&str, u32); 16] = [
+const KINDS: [(&str, u32); 17] = [
     ("task.create", 4),
     ("task.update", 8),
     ("task.drop", 1),
@@ -237,6 +240,7 @@ const KINDS: [(&str, u32); 16] = [
     ("completion.restore", 1),
     ("completion.undo", 1),
     ("undo", 2),
+    ("next.order", 1),
 ];
 
 const TAGS: [&str; 3] = ["家", "工作", "急"];
@@ -520,6 +524,7 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             let id = if !made.records.is_empty() && rng.random_bool(0.8) { "R".to_owned() } else { task(rng, made) };
             json!({ "op": kind, "task_id": id })
         }
+        "next.order" => json!({ "op": kind, "task": task(rng, made), "sort_key": format!("a{}", rng.random_range(0..5)) }),
         _ => match made.batches.choose(rng) {
             Some(b) => json!({ "op": "undo", "mutation": b }),
             None => json!({ "op": "task.update", "id": task(rng, made), "done": true }),

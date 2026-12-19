@@ -24,6 +24,7 @@ import type { Person } from "../api/types/Person";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Enabled } from "../api/types/Enabled";
 import type { FileId } from "../api/types/FileId";
+import type { NextOrder } from "../api/types/NextOrder";
 import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
@@ -79,6 +80,7 @@ export interface Data {
   /** By `markKey`. */
   marks: Map<string, PluginMark>;
   handles: Map<TaskId, ReminderHandle>;
+  nextOrder: Map<TaskId, NextOrder>;
 }
 
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
@@ -123,6 +125,7 @@ export function fromSnapshot(s: Base): Data {
     badges: new Map(s.plugin_badges.map((b) => [badgeKey(b.plugin, b.task), b])),
     marks: new Map(s.plugin_marks.map((m) => [markKey(m.plugin, m.day), m])),
     handles: new Map(s.reminder_handles.map((h) => [h.task, h])),
+    nextOrder: new Map(s.next_order.map((p) => [p.task, p])),
   };
 }
 
@@ -143,6 +146,7 @@ export function toSnapshot(d: Data): Base {
     plugin_badges: [...d.badges.values()],
     plugin_marks: [...d.marks.values()],
     reminder_handles: [...d.handles.values()],
+    next_order: [...d.nextOrder.values()],
   };
 }
 
@@ -163,6 +167,7 @@ export function copy(d: Data): Data {
     badges: new Map(d.badges),
     marks: new Map(d.marks),
     handles: new Map(d.handles),
+    nextOrder: new Map(d.nextOrder),
   };
 }
 
@@ -264,6 +269,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [was, v] = [(e.before ?? e.after)!, e[side]];
       if (v) d.handles.set(was.task, v);
       else d.handles.delete(was.task);
+      return;
+    }
+    case "next_order": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.nextOrder.set(was.task, v);
+      else d.nextOrder.delete(was.task);
     }
   }
 }
@@ -1008,6 +1019,13 @@ class Applier {
         if (!same(was, after)) this.push({ kind: "reminder_handle", before: was ?? null, after });
         return;
       }
+      case "next.order": {
+        if (!this.seenTask(op.task)) throw new Rejected("not_found", tr("事项不存在"));
+        const was = this.d.nextOrder.get(op.task);
+        const after: NextOrder = { task: op.task, sort_key: op.sort_key };
+        if (!same(was, after)) this.push({ kind: "next_order", before: was ?? null, after });
+        return;
+      }
       case "undo": {
         // As `Cx::undo`: a change not by a plugin went into plugins' view-only and hidden folders only as the
         // rules have it, and so does undoing it.
@@ -1404,6 +1422,7 @@ class Applier {
     for (const c of [...this.d.completions.values()]) if (ids.has(c.task_id)) this.deleteCompletion(c);
     for (const b of [...this.d.badges.values()]) if (ids.has(b.task)) this.push({ kind: "plugin_badge", before: b, after: null });
     for (const h of [...this.d.handles.values()]) if (ids.has(h.task)) this.push({ kind: "reminder_handle", before: h, after: null });
+    for (const p of [...this.d.nextOrder.values()]) if (ids.has(p.task)) this.push({ kind: "next_order", before: p, after: null });
     for (const t of tasks) this.push({ kind: "task", before: t, after: null });
     for (const j of [...this.d.jobs.values()].filter((j) => j.folder_id !== null && depth.has(j.folder_id))) this.deleteJob(j);
     const folders = [...depth].sort((a, b) => b[1] - a[1]).map(([f]) => this.d.folders.get(f)!);
@@ -1451,6 +1470,8 @@ class Applier {
     for (const b of [...this.d.badges.values()]) if (b.task === id) this.push({ kind: "plugin_badge", before: b, after: null });
     const handled = this.d.handles.get(id);
     if (handled) this.push({ kind: "reminder_handle", before: handled, after: null });
+    const placed = this.d.nextOrder.get(id);
+    if (placed) this.push({ kind: "next_order", before: placed, after: null });
     this.push({ kind: "task", before: this.task(id), after: null });
   }
 
@@ -1773,6 +1794,11 @@ class Applier {
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
       } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "plugin_mark" || e.kind === "reminder_handle") {
         continue;
+      } else if (e.kind === "next_order") {
+        // Where the user had put a task deleted comes back with it; put there anew, it stays as the user's other
+        // settings do.
+        const was = e.before;
+        if (was && !e.after && this.seenTask(was.task) && !this.d.nextOrder.has(was.task)) this.push({ kind: "next_order", before: null, after: was });
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));
         if (!e.before) {
@@ -2154,6 +2180,7 @@ export function hiddenIn(d: Data, effects: Effect[]): number[] {
       }
       case "plugin_badge":
       case "reminder_handle":
+      case "next_order":
         return task((e.after ?? e.before)!.task);
       default:
         return false;

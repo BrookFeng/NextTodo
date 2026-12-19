@@ -6,8 +6,8 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId,
-    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginFolder,
-    PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
+    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, NextOrder, Person, Plugin, PluginBadge, PluginData,
+    PluginFolder, PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -371,6 +371,9 @@ impl Cx<'_> {
         for (owner, h) in store::subtree_handles(self.c, id)? {
             self.carry_handle(&owner, h, &from.side(), &to.side());
         }
+        for (owner, p) in store::subtree_next_order(self.c, id)? {
+            self.carry_place(&owner, p, &from.side(), &to.side());
+        }
         Ok(())
     }
 
@@ -383,6 +386,11 @@ impl Cx<'_> {
     /// Takes `owner`'s handling `h` of a reminder along with its task, as `carry_badge` does.
     fn carry_handle(&mut self, owner: &str, h: ReminderHandle, from: &Side, to: &Side) {
         self.push(Effect::ReminderHandle(Change::Updated { before: h.clone(), after: h }), from.only(owner), to.only(owner), true);
+    }
+
+    /// Takes where `owner` put a task in 接下来 along with it, as `carry_badge` does.
+    fn carry_place(&mut self, owner: &str, p: NextOrder, from: &Side, to: &Side) {
+        self.push(Effect::NextOrder(Change::Updated { before: p.clone(), after: p }), from.only(owner), to.only(owner), true);
     }
 
     /// Takes a job of `owner`'s out of a folder they can no longer change: organizing goes on at their root,
@@ -433,6 +441,9 @@ impl Cx<'_> {
         }
         for (owner, h) in store::subtree_handles(self.c, id)? {
             self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
+        }
+        for (owner, p) in store::subtree_next_order(self.c, id)? {
+            self.push(Effect::NextOrder(Change::Deleted(p)), space.side().only(&owner), Side::default(), false);
         }
         for t in store::subtree_tasks(self.c, id)? {
             self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -519,6 +530,9 @@ impl Cx<'_> {
             for (owner, h) in store::task_handles(self.c, id)? {
                 self.carry_handle(&owner, h, &from.side(), &to.side());
             }
+            for (owner, p) in store::task_next_order(self.c, id)? {
+                self.carry_place(&owner, p, &from.side(), &to.side());
+            }
         }
         Ok(())
     }
@@ -550,6 +564,9 @@ impl Cx<'_> {
         }
         for (owner, h) in store::task_handles(self.c, id)? {
             self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
+        }
+        for (owner, p) in store::task_next_order(self.c, id)? {
+            self.push(Effect::NextOrder(Change::Deleted(p)), space.side().only(&owner), Side::default(), false);
         }
         store::delete_task(self.c, id)?;
         self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -708,6 +725,16 @@ impl Cx<'_> {
         }
         store::put_reminder_handle(self.c, self.user, &after)?;
         self.push_own(Effect::ReminderHandle, before, after);
+        Ok(())
+    }
+
+    /// Puts `after` in place of `before`, where the user put its task in 接下来.
+    pub(super) fn put_next_order(&mut self, before: Option<NextOrder>, after: NextOrder) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_next_order(self.c, self.user, &after)?;
+        self.push_own(Effect::NextOrder, before, after);
         Ok(())
     }
 

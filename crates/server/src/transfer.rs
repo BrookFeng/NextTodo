@@ -15,7 +15,7 @@ use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, DataKey, Date, Dependency, Description, Effect, FileId, Folder, FolderId,
-    Holder, JobState, MutationId, NoteText, Plugin, PluginBadge, PluginData, PluginId, Task, TaskId,
+    Holder, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginData, PluginId, Task, TaskId,
 };
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
@@ -96,6 +96,7 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.plugin_data SELECT * FROM main.plugin_data WHERE owner_id = ?1",
         "INSERT INTO out.plugin_badges SELECT * FROM main.plugin_badges WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.plugin_marks SELECT * FROM main.plugin_marks WHERE owner_id = ?1",
+        "INSERT INTO out.next_order SELECT * FROM main.next_order WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.dependencies SELECT * FROM main.dependencies
          WHERE owner_id = ?1 AND before_id IN (SELECT id FROM out.tasks) AND after_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.completions SELECT * FROM main.completions WHERE task_id IN (SELECT id FROM out.tasks WHERE owner_id = ?1)",
@@ -247,6 +248,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_data,
         plugin_badges,
         plugin_marks,
+        next_order,
         ..
     } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
@@ -300,6 +302,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         .filter(|b| imported(&b.plugin))
         .filter_map(|b| Some(PluginBadge { task: *task_ids.get(&b.task)?, ..b }))
         .collect();
+    let next_order = next_order.into_iter().filter_map(|p| Some(NextOrder { task: *task_ids.get(&p.task)?, ..p })).collect();
     let links: Vec<(String, String)> =
         attachments.iter().map(|a| (format!("attachment:{}", a.id), format!("attachment:{}", attachment_ids[&a.id]))).collect();
     // Numbered in the order they were.
@@ -381,6 +384,7 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
         plugin_data,
         plugin_badges,
         plugin_marks,
+        next_order,
     })
 }
 

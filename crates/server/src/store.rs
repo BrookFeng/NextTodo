@@ -7,9 +7,9 @@ use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
-    DeviceName, Due, DueFrom, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period,
-    Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle, Repeat,
-    RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    DeviceName, Due, DueFrom, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NextOrder,
+    NoteText, Period, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release, Remind, ReminderHandle,
+    Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
@@ -1221,6 +1221,50 @@ pub fn delete_reminder_handle(c: &Connection, owner: &str, task: TaskId) -> rusq
     Ok(())
 }
 
+fn next_order_row(r: &Row) -> rusqlite::Result<NextOrder> {
+    Ok(NextOrder { task: r.get(0)?, sort_key: r.get(1)? })
+}
+
+const NEXT_ORDER: &str = "SELECT task_id, sort_key FROM next_order";
+
+/// Where each user put task `task` in 接下来, with whose each is.
+pub fn task_next_order(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<(String, NextOrder)>> {
+    all(c, "SELECT task_id, sort_key, owner_id FROM next_order WHERE task_id = ?1 ORDER BY owner_id", [task], |r| {
+        Ok((r.get(2)?, next_order_row(r)?))
+    })
+}
+
+/// Where each user put the tasks of the subtree rooted at `id` in 接下来, with whose each is.
+pub fn subtree_next_order(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<(String, NextOrder)>> {
+    all(
+        c,
+        &format!(
+            "{SUBTREE} SELECT task_id, sort_key, owner_id FROM next_order
+             WHERE task_id IN (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub)) ORDER BY task_id, owner_id"
+        ),
+        [id],
+        |r| Ok((r.get(2)?, next_order_row(r)?)),
+    )
+}
+
+pub fn load_next_order(c: &Connection, owner: &str, task: TaskId) -> rusqlite::Result<Option<NextOrder>> {
+    c.query_row(&format!("{NEXT_ORDER} WHERE owner_id = ?1 AND task_id = ?2"), params![owner, task], next_order_row).optional()
+}
+
+pub fn put_next_order(c: &Connection, owner: &str, p: &NextOrder) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO next_order (owner_id, task_id, sort_key) VALUES (?1, ?2, ?3)
+         ON CONFLICT (owner_id, task_id) DO UPDATE SET sort_key = ?3",
+        params![owner, p.task, p.sort_key],
+    )?;
+    Ok(())
+}
+
+pub fn delete_next_order(c: &Connection, owner: &str, task: TaskId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM next_order WHERE owner_id = ?1 AND task_id = ?2", params![owner, task])?;
+    Ok(())
+}
+
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
@@ -1624,6 +1668,12 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
             &format!("{SHARED} {HANDLES} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id"),
             [user],
             reminder_handle_row,
+        )?,
+        next_order: all(
+            c,
+            &format!("{SHARED} {NEXT_ORDER} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id"),
+            [user],
+            next_order_row,
         )?,
     })
 }

@@ -39,12 +39,12 @@ fn in_day<'t>(due: Option<&'t Due>, on: &Date, day: &Date) -> (u8, &'t str) {
 }
 
 /// The tasks on the user's calendar due from `from` to `to`, both in, or with their span over those days, by
-/// day, in the order of the calendar's list of the day (`in_day`), else in folder order and manual order.
+/// day, in the order of the calendar's list of the day (`in_day`), else as “接下来” has them (`sort_in_next`).
 /// A repeating one is due again each time on from its due date, as if done on the day, up to the day it
 /// repeats until.
 pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, Vec<DueOn<'a>>> {
     let mut tasks: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none() && !t.paused && b.on_calendar(t)).collect();
-    b.sort(&mut tasks);
+    b.sort_in_next(&mut tasks);
     let mut days: BTreeMap<Date, Vec<DueOn>> = BTreeMap::new();
     for task in tasks {
         let Some(due) = &task.due else { continue };
@@ -64,7 +64,7 @@ pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, 
         }
     }
     for (day, list) in &mut days {
-        // Stable: in folder order and manual order at the same time.
+        // Stable: as “接下来” has them at the same time.
         list.sort_by_key(|d| in_day(d.task.due.as_ref(), &d.due, day));
     }
     days

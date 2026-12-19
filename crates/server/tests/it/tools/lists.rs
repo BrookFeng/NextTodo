@@ -30,6 +30,51 @@ async fn next_lists_only_the_folders_asked_for() {
 }
 
 #[tokio::test]
+async fn next_lists_those_due_at_once_as_each_member_put_them_there_wherever_the_task_goes() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    for title in ["写周报", "改首页", "买菜"] {
+        t.ok(&alice, "add", json!({ "title": title, "folder": "/工作" })).await;
+    }
+    t.ok(&alice, "share", json!({ "folder": "/工作", "users": ["bob"] })).await;
+    let snap = t.snapshot(&alice).await;
+    let id = |title: &str| snap["tasks"].as_array().unwrap().iter().find(|x| x["title"] == title).unwrap()["id"].clone();
+    let titles = async |s: &str| {
+        let next = t.ok(s, "next", json!({})).await;
+        next["data"]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    // The last as the folder has them goes first for him.
+    let theirs = titles(&alice).await;
+    let last = theirs.last().unwrap().clone();
+    let his: Vec<String> = [last.clone()].into_iter().chain(theirs[..2].iter().cloned()).collect();
+    let r = t.mutate(&bob, json!([{ "op": "next.order", "task": id(&last), "sort_key": "a0" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(titles(&bob).await, his);
+    assert_eq!(titles(&alice).await, theirs, "his order, not hers");
+    let placed = json!([{ "task": id(&last), "sort_key": "a0" }]);
+    assert_eq!((t.snapshot(&bob).await["next_order"].clone(), t.snapshot(&alice).await["next_order"].clone()), (placed.clone(), json!([])));
+
+    // Out of the folder he sees, it goes out of his sight with his place there, which he can't set then; back,
+    // with it.
+    t.ok(&alice, "mkdir", json!({ "path": "/私事" })).await;
+    let folder = |name: &str, snap: &Value| snap["folders"].as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()["id"].clone();
+    let (private, shared) = (folder("私事", &t.snapshot(&alice).await), folder("工作", &snap));
+    let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
+    assert_eq!(t.mutate(&alice, json!([{ "op": "task.update", "id": id(&last), "folder_id": private }])).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&bob).await["next_order"], json!([]));
+    let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
+    let effects: Vec<Value> =
+        changes["changes"].as_array().unwrap().iter().flat_map(|c| c["effects"].as_array().unwrap().clone()).collect();
+    assert!(effects.iter().any(|e| e["kind"] == "next_order" && e["after"].is_null()), "{effects:?}");
+    let r = t.mutate(&bob, json!([{ "op": "next.order", "task": id(&last), "sort_key": "a1" }])).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.body);
+    assert_eq!(t.mutate(&alice, json!([{ "op": "task.update", "id": id(&last), "folder_id": shared }])).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&bob).await["next_order"], placed);
+    assert_eq!(titles(&bob).await, his);
+}
+
+#[tokio::test]
 async fn next_agenda_and_recap_leave_out_folders_and_tags_taken_out_by_the_nearest() {
     let t = TestApp::new();
     let s = t.admin().await;

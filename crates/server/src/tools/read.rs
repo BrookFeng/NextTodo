@@ -1122,7 +1122,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
            AND (m.hidden IS NULL OR CASE WHEN d.effects IS NULL THEN json_array_length(m.hidden) < json_array_length(m.effects)
              ELSE EXISTS (SELECT 1 FROM json_each(d.effects) e WHERE NOT ({HIDDEN})) END)
            AND (json_array_length(m.ops) = 0 AND EXISTS (SELECT 1 FROM json_each(m.effects) e WHERE json_extract(e.value, '$.kind') NOT IN ('plugin', 'plugin_data', 'plugin_badge', 'plugin_mark'))
-             OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.scope', 'plugin.auto_update', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'plugin.mark', 'reminder.handle')))
+             OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.note', 'device.remove', 'plugin.enable', 'plugin.scope', 'plugin.auto_update', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge', 'plugin.mark', 'reminder.handle', 'next.order')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null' AND NOT ({HIDDEN})))

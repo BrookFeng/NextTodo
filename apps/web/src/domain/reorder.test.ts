@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { asShown, moves, rekey } from "./reorder";
+import { asShown, moves, nextMoves, rekey } from "./reorder";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -13,8 +13,9 @@ const OTHER = "00000000-0000-7000-8000-000000000f01";
 const DIGITS = "0123456789ABCDEFGHIJ";
 const id = (i: number) => `00000000-0000-7000-8000-${String(i).padStart(12, "0")}`;
 
-/** Tasks `t0`, `t1`… in FOLDER (or OTHER), with the given keys, done or not, due or not, and dependencies. */
-function board(tasks: { key: string; done?: boolean; other?: boolean; due?: string }[], deps: [number, number][]): Board {
+/** Tasks `t0`, `t1`… in FOLDER (or OTHER), with the given keys, done or not, due or not, put in “接下来” or not, and
+ * dependencies. */
+function board(tasks: { key: string; done?: boolean; other?: boolean; due?: string; next?: string }[], deps: [number, number][]): Board {
   const snapshot: Snapshot = {
     folders: [FOLDER, OTHER].map((f, i) => ({ id: f, parent_id: null, name: `f${i}`, sort_key: `a${i}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 })),
     tasks: tasks.map((t, i) => ({
@@ -41,6 +42,7 @@ function board(tasks: { key: string; done?: boolean; other?: boolean; due?: stri
     attachments: [], ai_jobs: [],
     shares: [],
     people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+    next_order: tasks.flatMap((t, i) => (t.next ? [{ task: id(i), sort_key: t.next }] : [])),
   };
   return new Board(snapshot, { today: "2026-11-12" }, ME);
 }
@@ -209,6 +211,62 @@ describe("asShown", () => {
     // t4 moved to the top.
     const top = moves(b, l, 4).to.find((m) => m.at === 0)!;
     expect(byHand([...keys, ...top.keys()])).toEqual(["t4", "t2", "t0", "t1", "t3"]);
+  });
+});
+
+describe("nextMoves", () => {
+  const by = (t: Task) => t;
+  /** Where `l[from]` may go, each place with the titles of the list then and those given keys. */
+  const nextPlaces = (b: Board, l: Task[], from: number) =>
+    nextMoves(b, l, l, from, by).map((m) => [m.at, m.rows().map((i) => l[i].title).join(" "), m.keys().map((k) => l.find((t) => t.id === k.id)!.title).join(" ")]);
+
+  test("a task goes among those due at once, those never put staying after the last put", () => {
+    const b = board([{ key: "a0", due: "2026-11-13" }, { key: "a1", due: "2026-11-13" }, { key: "a2", due: "2026-11-13" }, { key: "a3" }, { key: "a4" }], []);
+    const l = b.next();
+    expect(titles(l)).toEqual(["t0", "t1", "t2", "t3", "t4"]);
+    expect(nextPlaces(b, l, 2)).toEqual([
+      [0, "t2 t0 t1 t3 t4", "t2"],
+      [1, "t0 t2 t1 t3 t4", "t0 t2"],
+      [2, "t0 t1 t2 t3 t4", ""],
+    ]);
+    expect(nextPlaces(b, l, 0)[1]).toEqual([1, "t1 t0 t2 t3 t4", "t1 t0"]);
+    expect(nextPlaces(b, l, 4).map(([at]) => at)).toEqual([3, 4]);
+  });
+
+  test("those put there keep their keys where they can", () => {
+    const b = board([{ key: "a0", next: "a5" }, { key: "a1" }, { key: "a2", next: "a2" }], []);
+    const l = b.next();
+    expect(titles(l)).toEqual(["t2", "t0", "t1"]);
+    expect(nextPlaces(b, l, 2)[0]).toEqual([0, "t1 t2 t0", "t1"]);
+  });
+
+  test("among those due at once with one ended kept in place, a task still goes after it waits for", () => {
+    // t0, done, → t1.
+    const b = board([{ key: "a0", due: "2026-11-13", done: true }, { key: "a1", due: "2026-11-13" }, { key: "a2", due: "2026-11-13" }], [[0, 1]]);
+    const l = b.byDue([...b.contents(FOLDER)]);
+    expect(titles(l)).toEqual(["t0", "t1", "t2"]);
+    const [top] = nextPlaces(b, l, 1);
+    expect(top[1]).toBe("t0 t1 t2");
+    expect(nextPlaces(b, l, 2)[0][1]).toBe("t2 t0 t1");
+  });
+
+  test("by folder, a task still goes after one it waits for, ended and kept in place in another folder", () => {
+    // t0, done, in FOLDER → t1 in OTHER; t2 in OTHER.
+    const b = board([{ key: "a0", due: "2026-11-13", done: true, next: "a0" }, { key: "a1", due: "2026-11-13", other: true, next: "a1" }, { key: "a2", due: "2026-11-13", other: true, next: "a2" }], [[0, 1]]);
+    const l = b.byDue([...b.contents(FOLDER), ...b.contents(OTHER)]);
+    const group = l.filter((t) => t.folder_id === OTHER);
+    expect(titles(group)).toEqual(["t1", "t2"]);
+    expect(nextMoves(b, l, group, 1, by)[0].rows().map((i) => group[i].title)).toEqual(["t1", "t2"]);
+  });
+
+  test("by folder, its own place leaves the group as it is, though in the list it is not right before the next", () => {
+    // t0 t1 t3 in FOLDER, t2, done, in OTHER → t3: the list goes t0 t1 t2 t3.
+    const b = board([{ key: "a0", due: "2026-11-13", next: "a0" }, { key: "a1", due: "2026-11-13", next: "a1" }, { key: "a2", due: "2026-11-13", other: true, done: true, next: "a2" }, { key: "a3", due: "2026-11-13", next: "a3" }], [[2, 3]]);
+    const l = b.byDue([...b.contents(FOLDER), ...b.contents(OTHER)]);
+    expect(titles(l)).toEqual(["t0", "t1", "t2", "t3"]);
+    const group = l.filter((t) => t.folder_id === FOLDER);
+    const own = nextMoves(b, l, group, 1, by)[1];
+    expect([own.at, own.rows().map((i) => group[i].title), own.keys()]).toEqual([1, ["t0", "t1", "t3"], []]);
   });
 });
 

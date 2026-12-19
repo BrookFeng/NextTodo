@@ -79,6 +79,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT * FROM plugin_data ORDER BY owner_id, plugin_id, key",
     "SELECT * FROM plugin_badges ORDER BY owner_id, plugin_id, task_id",
     "SELECT * FROM plugin_marks ORDER BY owner_id, plugin_id, day",
+    "SELECT * FROM next_order ORDER BY owner_id, task_id",
 ];
 
 struct Device {
@@ -431,7 +432,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
     a.drive().mutate(a.maker(), m, None, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
     let commit = super::worker::parse(&bytes).unwrap();
-    assert_eq!(commit.format, 26);
+    assert_eq!(commit.format, 27);
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), task_dates), vec![vec![Value::Text("2020-11-21".into()), Value::Text("2020-11-19".into())]]);
     assert_eq!(dump(b.db(), record_dates), vec![vec![Value::Text("2020-11-20".into()), Value::Text("2020-11-19".into())]]);

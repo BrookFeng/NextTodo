@@ -38,6 +38,7 @@ async fn source() -> Source {
                 { "op": "task.create", "id": outline, "title": "写提纲", "folder_id": work },
                 { "op": "task.create", "id": draft, "title": "写正文", "folder_id": work },
                 { "op": "dep.add", "before": outline, "after": draft },
+                { "op": "next.order", "task": draft, "sort_key": "a0" },
                 { "op": "task.create", "id": daily, "title": "背单词", "folder_id": weekly, "due": due },
                 { "op": "task.create", "id": attached, "title": "带附件的", "folder_id": work },
                 { "op": "ai_job.create", "id": id(), "text": "下周开会", "local_time": "2026-11-04 16:30 星期三", "folder_id": work },
@@ -252,6 +253,7 @@ async fn an_import_adds_the_backup_anew_and_is_undone_whole() {
     let (outline, draft) = (find(&snap, "tasks", "title", "写提纲"), find(&snap, "tasks", "title", "写正文"));
     assert_eq!(snap["dependencies"][0]["before"], outline["id"]);
     assert_eq!(snap["dependencies"][0]["after"], draft["id"]);
+    assert_eq!(snap["next_order"], json!([{ "task": draft["id"], "sort_key": "a0" }]));
     let daily = find(&snap, "tasks", "title", "背单词");
     assert_eq!(daily["completions"]["count"], 1);
     assert_eq!(snap["completions"][0]["task_id"], daily["id"]);

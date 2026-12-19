@@ -44,6 +44,9 @@ struct Case {
     /// as `2026-11-12 20:00`.
     #[serde(default)]
     handles: Vec<Value>,
+    /// Where the user put tasks in “接下来” by hand: the sort key there of each, by name.
+    #[serde(default)]
+    next_order: BTreeMap<String, String>,
     /// None in the random cases (random.rs).
     #[serde(default)]
     expect: Expect,
@@ -203,9 +206,10 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
         .iter()
         .map(|h| json!({ "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment) }))
         .collect();
+    let next_order: Vec<Value> = case.next_order.iter().map(|(t, key)| json!({ "task": names.id(t), "sort_key": key })).collect();
     serde_json::from_value(json!({
         "folders": folders, "tasks": tasks, "dependencies": dependencies, "completions": completions, "ai_jobs": [], "shares": shares, "people": people,
-        "reminder_handles": handles,
+        "reminder_handles": handles, "next_order": next_order,
         "prefs": {
             "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
             "hidden_from_next": case.hidden_from_next.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
@@ -411,6 +415,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         root_sort: None,
         completions: Vec::new(),
         handles: Vec::new(),
+        next_order: BTreeMap::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };
     let mut names = Names::default();

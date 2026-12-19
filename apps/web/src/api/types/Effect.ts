@@ -7,6 +7,7 @@ import type { Dependency } from "./Dependency.js";
 import type { Device } from "./Device.js";
 import type { Folder } from "./Folder.js";
 import type { Link } from "./Link.js";
+import type { NextOrder } from "./NextOrder.js";
 import type { Person } from "./Person.js";
 import type { Plugin } from "./Plugin.js";
 import type { PluginBadge } from "./PluginBadge.js";
@@ -22,4 +23,4 @@ import type { Updated } from "./Updated.js";
  * One entity change made by a mutation. In JSON it is `{kind, before, after}`, where `before` is
  * `null` for a creation and `after` is `null` for a deletion.
  */
-export type Effect = { "kind": "folder" } & Change<Folder> | { "kind": "task" } & Change<Task> | { "kind": "dependency" } & Link<Dependency> | { "kind": "completion" } & Link<Completion> | { "kind": "attachment" } & Change<Attachment> | { "kind": "ai_job" } & Change<AiJob> | { "kind": "share" } & Change<Share> | { "kind": "person" } & Change<Person> | { "kind": "prefs" } & Updated<Prefs> | { "kind": "device" } & Change<Device> | { "kind": "plugin" } & Change<Plugin> | { "kind": "plugin_data" } & Change<PluginData> | { "kind": "plugin_badge" } & Change<PluginBadge> | { "kind": "plugin_mark" } & Change<PluginMark> | { "kind": "reminder_handle" } & Change<ReminderHandle>;
+export type Effect = { "kind": "folder" } & Change<Folder> | { "kind": "task" } & Change<Task> | { "kind": "dependency" } & Link<Dependency> | { "kind": "completion" } & Link<Completion> | { "kind": "attachment" } & Change<Attachment> | { "kind": "ai_job" } & Change<AiJob> | { "kind": "share" } & Change<Share> | { "kind": "person" } & Change<Person> | { "kind": "prefs" } & Updated<Prefs> | { "kind": "device" } & Change<Device> | { "kind": "plugin" } & Change<Plugin> | { "kind": "plugin_data" } & Change<PluginData> | { "kind": "plugin_badge" } & Change<PluginBadge> | { "kind": "plugin_mark" } & Change<PluginMark> | { "kind": "reminder_handle" } & Change<ReminderHandle> | { "kind": "next_order" } & Change<NextOrder>;

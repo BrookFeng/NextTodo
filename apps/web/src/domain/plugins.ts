@@ -136,6 +136,7 @@ export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, sc
     attachments: s.attachments.filter((a) => a.task_id !== null && tasks.has(a.task_id)),
     plugin_badges: s.plugin_badges.filter((b) => tasks.has(b.task)),
     reminder_handles: s.reminder_handles.filter((h) => tasks.has(h.task)),
+    next_order: s.next_order.filter((p) => tasks.has(p.task)),
     ai_jobs: s.ai_jobs.filter((j) => kept(j.folder_id)),
     shares,
     people: read && !given ? s.people : s.people.filter((p) => shares.some((sh) => sh.owner === p.id || sh.members.includes(p.id))),

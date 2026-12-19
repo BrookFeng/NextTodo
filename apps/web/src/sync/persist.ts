@@ -165,8 +165,8 @@ type SavedEffect =
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles"> &
-  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles">> & {
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order"> &
+  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "reminder_handles" | "next_order">> & {
     devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
@@ -215,6 +215,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     plugin_badges: saved.base.plugin_badges ?? [],
     plugin_marks: saved.base.plugin_marks ?? [],
     reminder_handles: saved.base.reminder_handles ?? [],
+    next_order: saved.base.next_order ?? [],
   };
   if (!saved.base.people) {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));

@@ -45,7 +45,8 @@ use crate::ai::settings::Synced;
 /// 25: the settings that go with the account may give the root a name, colour and icon to show.
 /// 26: a kept filter, and a way reminders go out by, may take folders, tags and badges out, and tick the root with
 /// folders inside it.
-pub(crate) const FORMAT: i64 = 26;
+/// 27: the user may put tasks in 接下来 in an order of their own, `next.order`.
+pub(crate) const FORMAT: i64 = 27;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

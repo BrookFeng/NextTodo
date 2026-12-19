@@ -1592,6 +1592,28 @@
       ]
     },
     {
+      "description": "Puts `task` in “接下来” by hand among the tasks due at once with it, by `sort_key`: in the user's\norder there alone (docs/design.md#排序).",
+      "type": "object",
+      "properties": {
+        "op": {
+          "type": "string",
+          "const": "next.order"
+        },
+        "sort_key": {
+          "$ref": "#/$defs/SortKey"
+        },
+        "task": {
+          "$ref": "#/$defs/TaskId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "task",
+        "sort_key"
+      ]
+    },
+    {
       "type": "object",
       "properties": {
         "mutation": {

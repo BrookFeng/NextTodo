@@ -1293,3 +1293,13 @@ table plugin_check_failures:
     ) STRICT
 -- migration 82
 -- migration 83
+-- migration 84
+index next_order_task:
+    CREATE INDEX next_order_task ON next_order (task_id)
+table next_order:
+    CREATE TABLE next_order (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        sort_key TEXT NOT NULL,
+        PRIMARY KEY (owner_id, task_id)
+    ) STRICT, WITHOUT ROWID

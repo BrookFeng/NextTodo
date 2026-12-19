@@ -21,7 +21,7 @@ const board = (tasks: Task[], deps: [number, number][] = [], completions: Comple
       attachments: [],
       ai_jobs: [],
       shares: [],
-      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-25", time: "10:20" },
     ME,

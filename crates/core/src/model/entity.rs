@@ -234,3 +234,12 @@ pub struct Dependency {
     pub after: TaskId,
     pub created_at: i64,
 }
+
+/// Where the user put `task` by hand in “接下来” among the tasks due at once with it, theirs alone
+/// (docs/design.md#排序).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NextOrder {
+    pub task: TaskId,
+    pub sort_key: SortKey,
+}

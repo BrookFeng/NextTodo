@@ -63,7 +63,7 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
         { id: bob, username: "bob", display_name: "Bob" },
         { id: ME, username: "me", display_name: "我" },
       ],
-      prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+      prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-03" },
     ME,
@@ -100,7 +100,7 @@ test("reminders by when it can be done from and at times of their own: one at ea
       completions: [],
       attachments: [], ai_jobs: [],
       shares: [],
-      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [],
+      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-03" },
     ME,
@@ -120,7 +120,7 @@ test("reminders by when it can be done from and at times of their own: one at ea
 
 test("a daily digest each day from yesterday to a week on lists the open tasks due by then, earliest first, unless there are none", () => {
   const board = (tasks: Task[]) =>
-    new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [] }, { today: "2026-11-03" }, ME);
+    new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], reminder_handles: [], next_order: [] }, { today: "2026-11-03" }, ME);
   const tasks = [
     task(1, { title: "交房租", due: { date: "2026-11-03", time: "18:00" } }),
     task(2, { title: "还花呗", due: { date: "2026-11-01" } }), // overdue
@@ -163,6 +163,7 @@ test("on HarmonyOS a task's reminder put off elsewhere goes once its next one ha
         tasks: [task(1, { remind_at: [{ date: "2026-11-03", time: "10:00" }, { date: "2026-11-03", time: "10:05" }] })],
         dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [],
         reminder_handles: [{ task: task(1, {}).id, ...handle }],
+        next_order: [],
       },
       { today: "2026-11-03" },
       ME,

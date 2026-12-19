@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState, Link,
-    MARKS_MAX, MutationId, Name, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder, PluginId,
-    PluginMark, Share, SortKey, Task, TaskId,
+    MARKS_MAX, MutationId, Name, NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginFolder,
+    PluginId, PluginMark, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -239,6 +239,7 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
             },
             Effect::PluginBadge(Change::Created(b) | Change::Deleted(b) | Change::Updated { after: b, .. }) => task(b.task)?,
             Effect::ReminderHandle(Change::Created(h) | Change::Deleted(h) | Change::Updated { after: h, .. }) => task(h.task)?,
+            Effect::NextOrder(Change::Created(p) | Change::Deleted(p) | Change::Updated { after: p, .. }) => task(p.task)?,
             _ => false,
         };
         if hidden {
@@ -370,6 +371,8 @@ pub struct Import {
     pub plugin_data: Vec<PluginData>,
     pub plugin_badges: Vec<PluginBadge>,
     pub plugin_marks: Vec<PluginMark>,
+    /// Where the user put the tasks in 接下来.
+    pub next_order: Vec<NextOrder>,
 }
 
 /// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
@@ -415,6 +418,9 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         (t.created_by, t.updated_by) = (user.to_owned(), user.to_owned());
         (t.created_via, t.updated_via) = (cx.via.clone(), cx.via.clone());
         cx.create_task(t, user)?;
+    }
+    for p in import.next_order {
+        cx.put_next_order(None, p)?;
     }
     // Between tasks new here, which no one else sees: none closes a circle with those already here, and
     // the caller found none among them.
@@ -609,6 +615,7 @@ impl Done {
                     Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
                     Effect::PluginMark(change) => sided(change, b, a, s.kept).map(Effect::PluginMark),
                     Effect::ReminderHandle(change) => sided(change, b, a, s.kept).map(Effect::ReminderHandle),
+                    Effect::NextOrder(change) => sided(change, b, a, s.kept).map(Effect::NextOrder),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
                     Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),
                 }

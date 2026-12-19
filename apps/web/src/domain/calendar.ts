@@ -65,8 +65,7 @@ function inDay(due: Due | null, on: string, day: string): [number, string] {
   return [0, ""];
 }
 
-/** Sorts each day's list, stably, by `inDay` of what `on` gives for each, in folder order and manual order at the
- * same time. */
+/** Sorts each day's list, stably, by `inDay` of what `on` gives for each, as they were at the same time. */
 function byDay<T extends { task: Task }>(days: Map<string, T[]>, on: (item: T, day: string) => string) {
   for (const [day, list] of days) {
     const key = new Map(list.map((d) => [d, inDay(d.task.due, on(d, day), day)]));
@@ -75,12 +74,12 @@ function byDay<T extends { task: Task }>(days: Map<string, T[]>, on: (item: T, d
 }
 
 /** The tasks the calendar `shows` due from `from` to `to` (`YYYY-MM-DD`, both in), or with their span over those
- * days, by day, in the order of the calendar's list of the day (`inDay`), else in folder order and manual order. A
+ * days, by day, in the order of the calendar's list of the day (`inDay`), else as “接下来” has them (`sortInNext`). A
  * repeating one is due again each time on from its due date, as if done on the day, up to the day it repeats until,
  * unless `shows` leaves out those `later`. As `due_between` in Rust. */
 export function dueBetween(board: Board, from: string, to: string, shows = showsAll(board)): Map<string, DueOn[]> {
   const days = new Map<string, DueOn[]>();
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t)))) {
+  for (const task of board.sortInNext(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t)))) {
     if (!task.due) continue;
     // As it goes on when done each time, till a time begins after the days.
     for (let at = task.due, later = false; ; later = true) {

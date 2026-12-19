@@ -27,7 +27,7 @@ const board = (on: Enabled) => {
       { plugin: "file/quadrants", task: id(1), text: "重要且紧急", color: "error", rank: 1 },
       { plugin: "file/quadrants", task: id(2), text: "不重要", color: "neutral", rank: 4 },
     ],
-    plugin_marks: [], reminder_handles: [],
+    plugin_marks: [], reminder_handles: [], next_order: [],
   };
   return new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
 };
