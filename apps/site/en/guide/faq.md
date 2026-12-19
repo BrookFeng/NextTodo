@@ -489,7 +489,7 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
-Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps; in local mode, NextTodo on this device must be able to reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+Community plugins and installs from GitHub are fetched by the server (in local mode, by this device): it asks GitHub for the latest version, then downloads the package, from a mirror in mainland China when it can't from GitHub (within 6 hours of a new version's release, the mirror may not have it yet). So they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps; in local mode, NextTodo on this device must be able to reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
 
 ### A plugin has a new version but never updates {#plugin-update}
 

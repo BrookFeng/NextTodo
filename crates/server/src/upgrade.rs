@@ -540,7 +540,7 @@ fn checked(digest: &str) -> Result<&str, Failure> {
     hex.map(|_| digest).ok_or_else(|| Failure::Invalid(format!("digest {digest}")))
 }
 
-fn matches(digest: &str, hash: Sha256) -> bool {
+pub(crate) fn matches(digest: &str, hash: Sha256) -> bool {
     let hex: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
     digest.strip_prefix("sha256:") == Some(hex.as_str())
 }

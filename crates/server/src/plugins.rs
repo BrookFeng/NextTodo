@@ -229,7 +229,7 @@ pub(crate) async fn download(st: &AppState, plugin: PluginId, release: github::R
                 Some("repo".into()),
             )
         };
-        let zip = release.package.as_deref().map(|url| github.download(url)).transpose()?.flatten().ok_or_else(missing)?;
+        let zip = release.package.as_ref().map(|p| github.package(&plugin, &release.tag, p)).transpose()?.flatten().ok_or_else(missing)?;
         let notes = match release.notes.char_indices().nth(MAX_NOTES) {
             Some((cut, _)) => format!("{}…", &release.notes[..cut]),
             None => release.notes,
