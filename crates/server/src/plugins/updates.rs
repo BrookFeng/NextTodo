@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use nexttodo_core::i18n;
 use nexttodo_core::model::{Enabled, MutationId, Package, Pending, Plugin, PluginId, PluginVersion};
 use nexttodo_core::ops::Op;
 use rusqlite::Connection;
@@ -19,22 +20,34 @@ use crate::store;
 /// Puts the newer versions of users' plugins from GitHub in place, or offers those that may do more, or all where the
 /// user turned automatic updates off; turns off
 /// those whose versions the blocklist has, and back on for turning on those it no longer has. Without the
-/// blocklist it does nothing; a plugin it cannot check is logged and checked again the next day.
+/// blocklist it does nothing; a plugin it cannot check is checked again the next day. Why one could not be checked is
+/// kept for its page as soon as it is known, before anything is changed, which may wait for a drive; in one language for
+/// all who have it, the first account's.
 pub async fn check(st: &AppState) -> Result<(), ApiError> {
     let installed = st.db.call(|c| Ok(store::github_plugins(c)?)).await?;
     if installed.is_empty() {
         return Ok(());
     }
-    let blocklist = Arc::new(super::blocklist(st).await?);
     let mut by_plugin: BTreeMap<PluginId, Vec<(String, Package)>> = BTreeMap::new();
     for (user, p) in installed {
         by_plugin.entry(p.id).or_default().extend(p.package.map(|k| (user, k)));
     }
+    let language = st.db.call(|c| Ok(store::first_language(c)?)).await?;
+    let blocklist = match i18n::answering(language, super::blocklist(st)).await {
+        Ok(b) => Arc::new(b),
+        Err(e) => {
+            checked(st, by_plugin.into_keys().map(|id| (id, Some(e.to_string()))).collect()).await?;
+            return Err(e);
+        }
+    };
     for (id, users) in by_plugin {
-        let newer = newer(st, &id, &users, &blocklist).await.unwrap_or_else(|e| {
+        let found = i18n::answering(language, newer(st, &id, &users, &blocklist)).await;
+        let failure = found.as_ref().err().map(|e| {
             tracing::warn!(plugin = id.as_str(), error = %e.describe(), "checking a plugin for updates failed");
-            None
+            e.to_string()
         });
+        checked(st, vec![(id.clone(), failure)]).await?;
+        let newer = found.ok().flatten();
         for (user, k) in users {
             let kept = match &newer {
                 Some(n) if wanted(&k, &n.manifest.version) => Some(super::keep(st, &user, n).await?),
@@ -44,6 +57,12 @@ pub async fn check(st: &AppState) -> Result<(), ApiError> {
         }
     }
     Ok(())
+}
+
+/// Keeps how checking each plugin went, why if it failed (`store::put_checks`).
+async fn checked(st: &AppState, plugins: Vec<(PluginId, Option<String>)>) -> Result<(), ApiError> {
+    let now = st.clock.now();
+    st.db.call(move |c| Ok(store::put_checks(c, &plugins, now)?)).await
 }
 
 /// The package of plugin `id`'s latest release, checked, when one of `users` wants it and the blocklist has

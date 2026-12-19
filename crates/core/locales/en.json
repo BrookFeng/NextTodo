@@ -1679,6 +1679,7 @@
   "，可排队": ", may queue",
   "：": ": ",
   "；": "; ",
+  "；上次自动检查更新失败：{{reason}}": "; the last automatic check for updates failed: {{reason}}",
   "；不自动更新": "; no auto-update",
   "；主题：{{themes}}": "; themes: {{themes}}",
   "；只能读写这些文件夹：{{folders}}": "; may read and change only these folders: {{folders}}",

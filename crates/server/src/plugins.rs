@@ -389,6 +389,25 @@ pub async fn repository(State(st): State<AppState>, _: Auth, Query(asked): Query
     }))
 }
 
+/// Why the last daily check of a plugin for a newer version failed (`updates::check`), as its page shows it.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct PluginCheckFailure {
+    at: i64,
+    reason: String,
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub async fn check_failure(
+    State(st): State<AppState>,
+    auth: Auth,
+    Query(asked): Query<Asking>,
+) -> Result<Json<Option<PluginCheckFailure>>, ApiError> {
+    let failure = st.db.call(move |c| Ok(store::check_failure(c, &auth.user_id, &asked.plugin)?)).await?;
+    Ok(Json(failure.map(|(at, reason)| PluginCheckFailure { at, reason })))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::io::{Cursor, Write};

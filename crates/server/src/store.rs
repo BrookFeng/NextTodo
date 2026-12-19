@@ -912,6 +912,33 @@ pub fn github_plugins(c: &Connection) -> rusqlite::Result<Vec<(String, Plugin)>>
     Ok(plugins.into_iter().filter(|(_, p): &(String, Plugin)| p.id.github()).collect())
 }
 
+/// Keeps how the daily check for newer versions went `at` for each of `plugins`: why it failed, or that it didn't;
+/// those no one has from GitHub any more go.
+pub fn put_checks(c: &mut Connection, plugins: &[(PluginId, Option<String>)], at: i64) -> rusqlite::Result<()> {
+    let tx = c.transaction()?;
+    tx.execute("DELETE FROM plugin_check_failures WHERE plugin_id NOT IN (SELECT id FROM plugins WHERE package IS NOT NULL)", [])?;
+    for (id, failure) in plugins {
+        match failure {
+            Some(reason) => tx.execute(
+                "INSERT OR REPLACE INTO plugin_check_failures (plugin_id, at, reason) VALUES (?1, ?2, ?3)",
+                params![id, at, reason],
+            )?,
+            None => tx.execute("DELETE FROM plugin_check_failures WHERE plugin_id = ?1", [id])?,
+        };
+    }
+    tx.commit()
+}
+
+/// When the last daily check of `owner`'s plugin `id` for a newer version failed, and why, if it did.
+pub fn check_failure(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<(i64, String)>> {
+    c.query_row(
+        "SELECT f.at, f.reason FROM plugin_check_failures f JOIN plugins p ON p.id = f.plugin_id WHERE p.owner_id = ?1 AND f.plugin_id = ?2",
+        params![owner, id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+}
+
 pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<Plugin>> {
     c.query_row(
         r#"SELECT id, "on", package, scope, auto_update FROM plugins WHERE owner_id = ?1 AND id = ?2"#,
@@ -1464,6 +1491,12 @@ pub fn prefs(c: &Connection, user: &str) -> rusqlite::Result<Prefs> {
 pub fn language(c: &Connection, user: &str) -> rusqlite::Result<Language> {
     let prefs = prefs(c, user)?;
     Ok(crate::auth::language_of(prefs.language, None, prefs.system_language))
+}
+
+/// What the server writes in for all its users at once: the language of its first account, who set it up.
+pub fn first_language(c: &Connection) -> rusqlite::Result<Language> {
+    let first: String = c.query_row("SELECT id FROM users ORDER BY created_at, id LIMIT 1", [], |r| r.get(0))?;
+    language(c, &first)
 }
 
 pub fn set_prefs(c: &Connection, user: &str, prefs: &Prefs) -> rusqlite::Result<()> {

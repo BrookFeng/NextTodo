@@ -1062,6 +1062,46 @@ async fn with_auto_update_off_each_newer_version_waits_for_the_user() {
     assert_eq!(t.mutate(&s, auto("juniexd/none", false)).await.status, StatusCode::NOT_FOUND);
 }
 
+/// Why the daily check of juniexd/pomodoro last failed, as `s` is told.
+async fn check_failure(t: &TestApp, s: &str) -> Value {
+    t.call("GET", "/plugins/check-failure?plugin=juniexd/pomodoro", Some(s), None).await.body
+}
+
+#[tokio::test]
+async fn a_failed_daily_check_says_why_until_one_goes_through() {
+    let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
+    let blocked = nothing_blocked();
+    let t = TestApp::with_github(&github(latest.clone(), blocked.clone()).await);
+    let s = t.admin().await;
+    let bob = t.user(&s, "bob").await;
+    let (_, v1) = from_github(&t, &s, "juniexd/pomodoro").await;
+    t.mutate(&s, json!([install(&v1), { "op": "prefs.set", "language": "en" }])).await;
+
+    // A release without its package: said in the first account's language, to those who have the plugin.
+    *latest.lock().unwrap() = ("v1.1.0".into(), None);
+    daily(&t).await;
+    let at = t.state.clock.now();
+    assert_eq!(check_failure(&t, &s).await, json!({ "at": at, "reason": "Release v1.1.0 of juniexd/pomodoro has no plugin.zip" }));
+    let listed = t.ok(&s, "plugins", json!({})).await;
+    assert!(listed["text"].as_str().unwrap().contains("Release v1.1.0 of juniexd/pomodoro has no plugin.zip"), "{}", listed["text"]);
+    assert_eq!(check_failure(&t, &bob).await, Value::Null, "not one of bob's");
+
+    // The blocklist not read, none is checked.
+    *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
+    *blocked.lock().unwrap() = json!("not a list");
+    t.advance(86_400_000);
+    assert!(nexttodo_server::plugins::updates::check(&t.state).await.is_err());
+    let f = check_failure(&t, &s).await;
+    assert_eq!(f["at"], t.state.clock.now());
+    assert!(f["reason"].as_str().unwrap().starts_with("Can't read the blocklist: "), "{f}");
+
+    // Checked, it goes.
+    *blocked.lock().unwrap() = json!({ "blocked": [] });
+    daily(&t).await;
+    assert_eq!(check_failure(&t, &s).await, Value::Null);
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["package"]["manifest"]["version"], "1.1.0");
+}
+
 #[tokio::test]
 async fn the_blocklist_turns_off_what_it_has_and_keeps_it_from_being_installed() {
     let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));

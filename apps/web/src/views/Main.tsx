@@ -17,15 +17,16 @@ import { startLabel } from "../domain/dates";
 import { inPanel, openMain } from "../desktop";
 import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
-import { type Session, SessionContext, useSession, useUndo } from "../session";
+import { type Session, SessionContext, useSession, useUndo, useView } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
-import { useWide } from "../ui/hooks";
+import { useInSight, useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { keepTap, noticeTap } from "../plugins/here";
 import { useDev } from "../plugins/dev";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
+import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
@@ -100,6 +101,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               {app === "desktop" && <SaveBack />}
               {offersClipboard && <ClipboardOffers />}
               <WhatsNew outside={outside} />
+              <Waiting />
               {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
             </>
           )}
@@ -169,7 +171,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
           if (e.user === board.me) {
             // Of the plugins', one this device can't run first: it drops out of sight.
             const plugin = plugins[i] && (plugins.find((p) => p?.first) ?? plugins[i]);
-            if (plugin?.nextTodo) return snack({ text: plugin.text, action: tr("更新 NextTodo"), onAction: updateNextTodo, news: true });
+            if (plugin?.nextTodo) return snack({ text: plugin.text, action: tr("更新 NextTodo"), onAction: updateNextTodo, news: true, first: true });
             if (plugin) return snack({ text: plugin.text, action: tr("查看"), onAction: () => navigate(pluginUrl(plugin.id)), news: true });
             const via = through(e, board);
             if (via === null || !told(e)) continue;
@@ -307,9 +309,9 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
 }
 
 /** What the daily check for plugins' updates did to one, as it tells (docs/ui/settings.md#插件), while it still holds:
- * another device may have gone back, removed it or agreed to the version waiting since. It turned it off as the
- * blocklist has it, put a newer version in place, or has one asking for more waiting. `first` when this device can't
- * run the version put in place, told before the others; `nextTodo` when the button updates NextTodo. */
+ * another device may have gone back or removed it since. It turned it off as the blocklist has it, or put a newer
+ * version in place; one asking for more waits, told of by `Waiting`. `first` when this device can't run the version
+ * put in place, told before the others; `nextTodo` when the button updates NextTodo. */
 function updated(entry: LogEntry, board: Board): { text: string; id: PluginId; first?: boolean; nextTodo?: boolean } | null {
   // As it was before and is after: the check may turn it off, then put a newer version in place.
   const changed = entry.effects.flatMap((x) => (x.kind === "plugin" && x.before?.package && x.after?.package ? [{ was: x.before.package, k: x.after.package, id: x.after.id }] : []));
@@ -329,8 +331,28 @@ function updated(entry: LogEntry, board: Board): { text: string; id: PluginId; f
     if (first) return { text: tr("“{{name}}”已更新到 {{version}}，这台设备要先更新 NextTodo 才能用", { name, version }), id, first, nextTodo: true };
     return { text: tr("“{{name}}”已更新到 {{version}}", { name, version }), id };
   }
-  if (k.pending && k.pending.manifest.version !== was.pending?.manifest.version)
-    return now?.pending?.file === k.pending.file ? { text: tr("“{{name}}”有新版本 {{version}}，须确认后更新", { name, version: k.pending.manifest.version }), id } : null;
+  return null;
+}
+
+/** The plugins' versions waiting for the user to agree to, told of once each on this device, as the app opens or one
+ * comes (docs/ui/settings.md#插件): otherwise they were heard of only where the app was open as the daily check found
+ * them. Told where the user sees it, kept as told once the snackbar is drawn: not when other news, of a version this
+ * device can't run or one of the server, say, takes its place first. */
+function Waiting() {
+  const { board } = useView();
+  const { snack } = useFeedback();
+  const inSight = useInSight();
+  const [, navigate] = useLocation();
+  const plugins = board.snapshot.plugins;
+  useEffect(() => {
+    if (!inSight) return;
+    const waiting = plugins.flatMap((p) => (p.package?.pending ? [{ id: p.id, name: installedName(p.package.manifest), version: p.package.pending.manifest.version }] : []));
+    const fresh = untold(board.me, waiting.map((w) => `${w.id}@${w.version}`));
+    const onShown = () => told(board.me, fresh);
+    if (fresh.length > 1) snack({ text: tr("{{count}} 个插件有新版本，须确认后更新", { count: fresh.length }), action: tr("查看"), onAction: () => navigate(settingsUrl("plugins")), news: true, onShown });
+    const one = fresh.length === 1 && waiting.find((w) => fresh[0] === `${w.id}@${w.version}`);
+    if (one) snack({ text: tr("“{{name}}”有新版本 {{version}}，须确认后更新", one), action: tr("查看"), onAction: () => navigate(pluginUrl(one.id)), news: true, onShown });
+  }, [plugins, board.me, inSight, snack, navigate]);
   return null;
 }
 

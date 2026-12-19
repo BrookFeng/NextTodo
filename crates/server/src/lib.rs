@@ -325,7 +325,8 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
         .route("/plugins/listed", get(plugins::listed))
-        .route("/plugins/repository", get(plugins::repository));
+        .route("/plugins/repository", get(plugins::repository))
+        .route("/plugins/check-failure", get(plugins::check_failure));
     #[cfg(feature = "mail")]
     let api = api
         .route("/me/email", post(mail::send_code))

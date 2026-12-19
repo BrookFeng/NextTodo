@@ -965,6 +965,10 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             line += &tr!("；有新版本 {{version}}，等用户在插件的详情页确认后更新", version = version);
             d["pending"] = json!(version);
         }
+        if let Some((at, reason)) = store::check_failure(c, cx.user, &p.id)? {
+            line += &tr!("；上次自动检查更新失败：{{reason}}", reason = reason);
+            d["check_failure"] = json!({ "at": at, "reason": reason });
+        }
         if let Some(v) = &k.previous {
             line += &tr!("；可退回 {{version}}", version = v.manifest.version.as_str());
             d["previous"] = json!(v.manifest.version);

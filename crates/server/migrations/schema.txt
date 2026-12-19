@@ -1283,3 +1283,11 @@ table tasks:
     ),
         UNIQUE (owner_id, number)
     ) STRICT
+-- migration 81
+index sqlite_autoindex_plugin_check_failures_1: no sql
+table plugin_check_failures:
+    CREATE TABLE plugin_check_failures (
+        plugin_id TEXT PRIMARY KEY,
+        at INTEGER NOT NULL,
+        reason TEXT NOT NULL
+    ) STRICT

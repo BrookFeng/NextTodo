@@ -149,8 +149,10 @@ function SettingsHome() {
   const pending = usePending();
   const server = useServerVersions();
   const upgradable = user.is_admin && !local.inLocalMode() && server?.latest && newer(server.latest, server.server);
+  const waiting = useView().board.snapshot.plugins.filter((p) => p.package?.pending).length;
   // Only what is worth seeing without opening it.
   const values: Partial<Record<SettingsSection, string>> = {
+    plugins: waiting ? tr("{{count}} 个待确认更新", { count: waiting }) : undefined,
     ai,
     server: upgradable ? tr("可升级") : undefined,
     about: pending ? tr("有新版本") : undefined,

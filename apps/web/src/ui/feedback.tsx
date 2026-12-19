@@ -56,6 +56,10 @@ interface Snack {
   news?: boolean;
   /** Shows what it tells of: 查看 before the action, the two on a line of their own under the text. */
   view?: () => void;
+  /** News that other news doesn't take the place of while it shows: what this device can't run any more. */
+  first?: boolean;
+  /** Called once it is drawn: one another took the place of before then never was. */
+  onShown?: () => void;
 }
 
 /** Android's quick add card has gone from sight, its page going on with what was added in it: what it would show,
@@ -139,6 +143,12 @@ type Open =
 /** `outside`: the app has been opened from outside, to quick add or to a task. */
 export function FeedbackProvider({ outside, children }: { outside: boolean; children: ReactNode }) {
   const [snack, setSnack] = useState<(Snack & { key: number }) | null>(null);
+  /** The snack shown, as `snack` is once rendered: what is asked for meanwhile goes by it. */
+  const showing = useRef<Snack | null>(null);
+  const show = (s: (Snack & { key: number }) | null) => {
+    showing.current = s;
+    setSnack(s);
+  };
   const [open, setOpen] = useState<Open | null>(null);
   /** Answers the dialog open as cancelled. */
   const cancel = useRef<() => void>(undefined);
@@ -157,10 +167,11 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
         const shown = typeof s === "string" ? { text: s } : s;
         if (shown.action === tr("撤销") && !shown.news && localStorage.getItem(UNDO_SNACKS) === "off") return;
         if (cardGone) return void NextTodo.notifyRefused({ text: shown.text });
-        setSnack({ ...shown, key: Date.now() });
+        if (shown.news && !shown.first && showing.current?.first) return;
+        show({ ...shown, key: Date.now() });
       },
       committed() {
-        setSnack((s) => (s?.action === tr("撤销") ? null : s));
+        if (showing.current?.action === tr("撤销")) show(null);
       },
       // A dialog asked for while another is open takes its place, which is answered as cancelled.
       confirm: (c) =>
@@ -188,7 +199,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
     away.current = outside;
     if (outside) cancel.current?.();
   }, [outside]);
-  const close = () => setSnack(null);
+  const close = () => show(null);
   const act = () => {
     close();
     snack?.onAction?.();
@@ -200,7 +211,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   return (
     <FeedbackContext value={feedback}>
       {children}
-      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} />}
+      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} onShown={snack.onShown} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
       {open?.kind === "prompt" && <PromptDialog {...open} close={(values) => (setOpen(null), open.resolve(values))} />}
@@ -228,9 +239,10 @@ export function useFloor(ref: RefObject<HTMLElement | null>, on: boolean) {
 
 /** A new one comes in over the one it replaces as that fades. It closes after `ms`, or before with
  * the ×, or swiped away sideways, as a notification is. */
-function Snackbar(p: { text: string; action?: string; ms: number; onAction(): void; onView?: () => void; onClose(): void }) {
-  const { text, action, ms, onAction, onView, onClose } = p;
+function Snackbar(p: { text: string; action?: string; ms: number; onAction(): void; onView?: () => void; onClose(): void; onShown?: () => void }) {
+  const { text, action, ms, onAction, onView, onClose, onShown } = p;
   const el = useRef<HTMLDivElement>(null);
+  useEffect(() => onShown?.(), [onShown]);
   useLeave([el]);
   useGoing(el, ms, onClose);
   const acting = action && <button onClick={onAction}>{action}</button>;

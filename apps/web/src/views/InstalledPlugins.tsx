@@ -19,6 +19,7 @@ import type { Manifest } from "../api/types/Manifest";
 import type { PanelAt } from "../api/types/PanelAt";
 import type { Package } from "../api/types/Package";
 import type { PluginId } from "../api/types/PluginId";
+import type { PluginCheckFailure } from "../api/types/PluginCheckFailure";
 import type { PluginRepository } from "../api/types/PluginRepository";
 import type { Previous } from "../api/types/Previous";
 import { thisDevice, thisKind } from "../devices";
@@ -350,6 +351,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const running = useRunning().find((p) => p.id === id);
   const errors = useErrors(id);
   const repository = useRepository(id);
+  const failure = useCheckFailure(id);
   const counted = useCounted(id);
   const [notes, setNotes] = useState(false);
   const installed = board.snapshot.plugins.find((p) => p.id === id);
@@ -448,7 +450,12 @@ export function InstalledPage({ id }: { id: PluginId }) {
         {github && <Link href={`https://github.com/${id}/issues`} label={tr("反馈问题")} />}
         {github ? (
           <>
-            <Action label={tr("检查更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.fromRepo(id, "github")} />
+            <Action
+              label={tr("检查更新")}
+              sub={failure ? tr("{{day}}自动检查失败：{{reason}}", { day: dateOf(new Date(failure.at), now), reason: failure.reason }) : undefined}
+              value={update.busy ? tr("正在检查") : undefined}
+              onClick={() => update.fromRepo(id, "github")}
+            />
             <Switch label={tr("自动更新")} on={installed.auto_update !== false} onChange={(on) => store.commit([{ op: "plugin.auto_update", plugin: id, on }])} />
           </>
         ) : (
@@ -701,6 +708,26 @@ function useRepository(id: PluginId): PluginRepository | null {
     };
   }, [id, github]);
   return repository?.id === id ? repository.r : null;
+}
+
+/** Why the server's last daily check of plugin `id` for a newer version failed, if it did: shown when the server
+ * answers, the page going without offline. */
+function useCheckFailure(id: PluginId): PluginCheckFailure | null {
+  const github = !id.startsWith("file/") && fromGitHub();
+  const [failure, setFailure] = useState<{ id: PluginId; f: PluginCheckFailure | null } | null>(null);
+  useEffect(() => {
+    if (!github) return;
+    let live = true;
+    api<PluginCheckFailure | null>("GET", `/plugins/check-failure?${new URLSearchParams({ plugin: id })}`).then(
+      (f) => live && setFailure({ id, f }),
+      // eslint-disable-next-line no-restricted-syntax -- shown when the server answers: offline, the page goes without
+      (e) => console.warn("check failure not read", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, github]);
+  return failure?.id === id ? failure.f : null;
 }
 
 /** What the server counted of plugin `id`, from the list as read while the app runs or read now: none for one

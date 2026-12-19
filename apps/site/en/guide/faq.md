@@ -491,6 +491,15 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps; in local mode, NextTodo on this device must be able to reach GitHub. On a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
 
+### A plugin has a new version but never updates {#plugin-update}
+
+Look at its page (Settings → Plugins, then the plugin):
+
+- If it has an "Update to 2.0.0" row, the new version asks for more permissions than the one you have (to send notifications or run in the background, say), so it waits for you to look and confirm: tap it. The app also tells you once when it opens, and the Plugins row in Settings says "1 update to approve".
+- With Auto-update turned off, new versions wait for you to confirm them too.
+- If a failed automatic check shows under Check for updates, the server (in local mode, this device) couldn't check, and it says why. For "Can't reach GitHub", see [Installing a plugin says "Can't reach GitHub"](#plugin-github).
+- Plugins installed from a file don't update by themselves: use Update from file on their page.
+
 ### Every change shows a bar with "Undo": can I turn it off? {#undo-notice}
 
 Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo from History instead; changes agents make still show it. See [Undo](./basics#undo).
