@@ -325,6 +325,7 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
         .route("/plugins/listed", get(plugins::listed))
+        .route("/plugins/screenshot", get(plugins::screenshot).layer(page_cors()))
         .route("/plugins/repository", get(plugins::repository))
         .route("/plugins/check-failure", get(plugins::check_failure));
     #[cfg(feature = "mail")]
@@ -373,8 +374,8 @@ pub(crate) async fn in_language(req: Request, next: Next) -> Response {
 }
 
 /// Lets the apps' pages, at `https://localhost` on Android and HarmonyOS and `capacitor://localhost` on
-/// iOS, call the server: in local mode everything, otherwise the files and the export, which are too
-/// large for the bridge to native HTTP, the export's name read too. They send the token in
+/// iOS, call the server: in local mode everything, otherwise the files, the export and the community list's
+/// screenshots, which are files the bridge to native HTTP doesn't take as they are, the export's name read too. They send the token in
 /// `Authorization`; no cookie (docs/api.md#附件). Nested, as in local mode, the inner layer's headers take
 /// the outer's place.
 pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {

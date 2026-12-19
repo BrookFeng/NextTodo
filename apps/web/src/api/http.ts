@@ -295,6 +295,12 @@ export async function fileRequest(method: "GET" | "PUT", id: string, stop: Abort
   return (await bulk(method, path, stop, FILE_TIMEOUT_MS, body && "blob" in body ? body : undefined)).answer;
 }
 
+/** The first screenshot of plugin `plugin` on the community list, made small for its row
+ * (docs/design/plugins/install.md). */
+export async function fetchScreenshot(plugin: string, stop: AbortSignal): Promise<Blob> {
+  return (await bulk("GET", `/api/v1/plugins/screenshot?${new URLSearchParams({ plugin })}`, stop, TIMEOUT_MS)).answer;
+}
+
 /** The user's own data as a backup (docs/local/backup.md#导出), as of `today` here: the file, and the name
  * the server gives it. */
 export async function fetchExport(today: string): Promise<{ name: string; file: Blob }> {

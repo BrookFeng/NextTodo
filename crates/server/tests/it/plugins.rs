@@ -42,13 +42,28 @@ fn asking(version: &str, permissions: &[&str]) -> Vec<u8> {
     zipped(&[("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())])
 }
 
-pub(crate) fn zipped(files: &[(&str, String)]) -> Vec<u8> {
+pub(crate) fn zipped<T: AsRef<[u8]>>(files: &[(&str, T)]) -> Vec<u8> {
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, text) in files {
+    for (name, bytes) in files {
         z.start_file(*name, SimpleFileOptions::default()).unwrap();
-        z.write_all(text.as_bytes()).unwrap();
+        z.write_all(bytes.as_ref()).unwrap();
     }
     z.finish().unwrap().into_inner()
+}
+
+/// A package of Pomodoro at 1.0.0 with a screenshot, a PNG of a phone's shape at a third of its size.
+fn screenshotted() -> Vec<u8> {
+    let manifest = json!({
+        "name": { "zh": "番茄钟", "en": "Pomodoro" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" },
+        "version": "1.0.0", "api": "1.0", "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"],
+        "screenshots": ["shot.png"], "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
+    });
+    let mut png = Vec::new();
+    image::RgbImage::from_pixel(360, 800, image::Rgb([40, 120, 90])).write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    let manifest = manifest.to_string();
+    let files: [(&str, &[u8]); 4] =
+        [("plugin.json", manifest.as_bytes()), ("icon.svg", b"<svg/>"), ("shot.png", &png), ("timer.html", b"<p>25:00</p>")];
+    zipped(&files)
 }
 
 /// A package of Pomodoro giving agents actions: `start`, which may wait for a device, and `today`, read-only.
@@ -990,14 +1005,14 @@ async fn a_package_github_does_not_serve_comes_from_the_mirror_only_as_github_sa
 
 #[tokio::test]
 async fn the_community_list_and_a_repository_are_read_from_github() {
-    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0"))))), nothing_blocked()).await);
+    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), Some(screenshotted())))), nothing_blocked()).await);
     let s = t.admin().await;
     let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
     // The one written as a later list has it is left out.
     let ids: Vec<&Value> = r.body["plugins"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
     assert_eq!(ids, [&json!("juniexd/pomodoro")], "{}", r.body);
     // Counted in the background from then on: of plugin.zip in every release, released when the latest that is not
-    // a pre-release came out, and the icon in that one's package.
+    // a pre-release came out, and the icon and first screenshot in that one's package.
     assert_eq!(r.body["plugins"][0]["stats"], Value::Null);
     let mut listed = Value::Null;
     for _ in 0..300 {
@@ -1008,7 +1023,28 @@ async fn the_community_list_and_a_repository_are_read_from_github() {
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
     assert_eq!(listed["stats"], json!({ "stars": 12, "downloads": 340, "released": 1_796_112_000_000_i64 }));
-    assert_eq!(listed["icon"], json!("<svg/>"));
+    assert_eq!((&listed["icon"], &listed["screenshot"]), (&json!("<svg/>"), &json!(true)));
+    let shot = |id: &str| {
+        let req = axum::http::Request::builder()
+            .uri(format!("/api/v1/plugins/screenshot?plugin={id}"))
+            .header(axum::http::header::AUTHORIZATION, format!("Bearer {s}"));
+        t.raw(req, axum::body::Body::empty())
+    };
+    // Made as small as the list shows it.
+    let (status, headers, jpeg) = shot("juniexd/pomodoro").await;
+    assert_eq!((status, headers[axum::http::header::CONTENT_TYPE].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+    let small = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
+    assert_eq!((small.width(), small.height()), (180, 400));
+    assert_eq!(shot("juniexd/other").await.0, StatusCode::NOT_FOUND);
+    // Read by the phone apps' pages, as attachments' files are.
+    let preflight = axum::http::Request::builder()
+        .method("OPTIONS")
+        .uri("/api/v1/plugins/screenshot?plugin=juniexd/pomodoro")
+        .header(axum::http::header::ORIGIN, "https://localhost")
+        .header(axum::http::header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+        .header(axum::http::header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization");
+    let (status, h, _) = t.raw(preflight, axum::body::Body::empty()).await;
+    assert_eq!((status, h[axum::http::header::ACCESS_CONTROL_ALLOW_ORIGIN].to_str().unwrap()), (StatusCode::OK, "https://localhost"));
     // Its name as GitHub writes it, while the ID is lowercase.
     assert_eq!(listed["repository"], json!("JunieXD/Pomodoro"));
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;

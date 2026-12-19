@@ -54,7 +54,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `version` | A semantic version, the same as the release's tag |
 | `api` | The API version it needs, as `"1.2"`: 1.2 or a later 1.x. The plugin's folders, actions for agents and `nt.context.plugin` are since 1.1, what says "since 1.2" or "since 1.3" below since that version. Write the latest version of what it uses: devices with an older NextTodo can't install or run the plugin, and an older server won't install it |
 | `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool`, and from API 1.4 `entertainment` (games and the like) and `other` (none of these) |
-| `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
+| `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and 1 to 5 screenshots (PNG, JPEG or WebP; see the [rules](#rules)) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |
 | `one_device` | `true` when it should be on one device only, as a background that syncs with another service |
 | `permissions` | What it may do, see [Permissions](#permissions) |
@@ -607,7 +607,11 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 - Design for a phone in one hand first, with tap targets of at least 44 px; work in narrow and wide windows alike (see `nt.context.layout`).
 - No colours, fonts or shapes of your own: put blocks of content in `<nt-card>` and leave the page's background unpainted; look at it in each of the built-in themes; follow light and dark, the theme, the system text size and the interface's language. Use `nt.ui` for toasts, confirmations and picking tasks, folders and days, and `nt.format` for dates.
 - Use NextTodo's words: task, folder, due, start, done; give the name, the description and the interface in Chinese and English at least.
-- Make the `description` one sentence on what the plugin does, at most 40 characters in Chinese and 120 in English: the lists show two lines of it at most; put the details in `README.md`.
+- Introduce it so that people picking from the community list can tell it from others of its kind at a glance.
+  - Keep the `name` to 12 characters in Chinese and 30 in English, without “plugin” or “NextTodo”.
+  - Make the `description` one sentence on what the plugin does for the user, at most 40 characters in Chinese and 120 in English: the lists show two lines of it at most; put the details in `README.md`.
+  - Give 1 to 5 `screenshots`, PNG, JPEG or WebP of 1 MB each at most: of a phone held upright (about 1080 wide) where it works on phones, of the window where it is for computers only; light, the default theme. Make the first the one that best shows what it does: the community list shows its top in the plugin's row, and the plugin's page all of them to swipe through.
+  - In `README.md`, after the title and the links to other languages, start with a paragraph on what it does and who it is for; then `## 怎么用` (where to open it, the steps to start), `## 设置` where it has a settings page (what each setting is), `## 权限` where it asks for permissions (what each is for; for the network, what it sends); `## 更新记录` is optional. Leave the screenshots out of the README: they show above it, and pictures in a README come from GitHub, often out of reach in China. In `README.en.md` the sections are `## How to use`, `## Settings` and `## Permissions`.
 - Ask only for the permissions you use; name the sites you connect to, and use `*` only when any site is truly needed.
 - `window: true` interrupts the user: use it only where the user turned it on in the plugin's settings, off by default.
 

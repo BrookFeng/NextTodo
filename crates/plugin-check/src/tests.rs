@@ -137,6 +137,21 @@ const POMODORO: &str = r#"{"name":{"zh":"番茄钟","en":"Pomodoro"},"descriptio
     "screenshots":["shot.png"],
     "pages":[{"id":"timer","title":{"zh":"番茄钟","en":"Pomodoro"},"icon":"icon.svg","file":"timer.html"}]}"#;
 
+/// Pomodoro's README, with each section a plugin can need.
+const README: &str = "# 番茄钟\n\n[English](README.en.md)\n\n专注 25 分钟，到点提醒休息。\n\n## 怎么用\n\n打开“番茄钟”页，点开始。\n\n## 设置\n\n专注和休息各多久。\n\n## 权限\n\n用不到。\n";
+
+/// Pomodoro's package with plugin.json `manifest`: its icon, screenshot and README, and `files`.
+fn pomodoro(manifest: &str, files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut all: Vec<(&str, &[u8])> = vec![
+        ("plugin.json", manifest.as_bytes()),
+        ("icon.svg", ICON.as_bytes()),
+        ("shot.png", b"\x89PNG"),
+        ("README.md", README.as_bytes()),
+    ];
+    all.extend_from_slice(files);
+    zipped(&all)
+}
+
 /// What `check` says of Pomodoro with page `timer`.
 fn said(timer: &str) -> Vec<String> {
     said_of(POMODORO, timer)
@@ -144,13 +159,7 @@ fn said(timer: &str) -> Vec<String> {
 
 /// What `check` says of Pomodoro with plugin.json `manifest` and page `timer`.
 fn said_of(manifest: &str, timer: &str) -> Vec<String> {
-    let zip = zipped(&[
-        ("plugin.json", manifest.as_bytes()),
-        ("icon.svg", ICON.as_bytes()),
-        ("shot.png", &b"\x89PNG"[..]),
-        ("timer.html", timer.as_bytes()),
-    ]);
-    check(&zip).unwrap().1
+    check(&pomodoro(manifest, &[("timer.html", timer.as_bytes())])).unwrap().1
 }
 
 #[test]
@@ -284,12 +293,77 @@ fn says_what_plugin_json_has_in_one_language_and_images_not_shown_as_they_are() 
             "plugin.json 的 name 须包含中文和英文（zh、en）",
             "plugin.json 的 description 须包含中文和英文（zh、en）",
             "plugin.json 的 pages.week.title 须包含中文和英文（zh、en）",
+            "plugin.json 没有截图（screenshots）：社区列表至少要 1 张",
             "图标 icon.svg 应为 SVG 文件",
+            "没有 README.md：社区列表的详情页显示它",
         ]
     );
     let licensed = format!("<?xml version=\"1.0\"?>\n<!-- (c) A, MIT -->\n<!DOCTYPE svg>\n{ICON}");
-    let zip = zipped(&[("plugin.json", POMODORO), ("icon.svg", &licensed), ("shot.png", "GIF89a"), ("timer.html", "<p>25:00</p>")]);
-    assert_eq!(check(&zip).unwrap().1, ["截图 shot.png 应为 PNG 或 JPEG 文件"]);
+    let zip = zipped(&[
+        ("plugin.json", POMODORO),
+        ("icon.svg", &licensed),
+        ("shot.png", "GIF89a"),
+        ("README.md", README),
+        ("timer.html", "<p>25:00</p>"),
+    ]);
+    assert_eq!(check(&zip).unwrap().1, ["截图 shot.png 应为 PNG、JPEG 或 WebP 文件"]);
+}
+
+#[test]
+fn says_a_name_longer_than_a_row_has_room_for_or_saying_it_is_a_plugin() {
+    let named = |zh: &str, en: &str| said_of(&POMODORO.replacen("番茄钟", zh, 1).replacen("Pomodoro", en, 1), "");
+    assert_eq!(named(&"番".repeat(12), &"P".repeat(30)), Vec::<String>::new());
+    assert_eq!(named(&"番".repeat(13), &"P".repeat(31)), ["plugin.json 的 name 中文超过 12 字", "plugin.json 的 name 英文超过 30 个字符"]);
+    let said = ["plugin.json 的 name 不用带“插件”“NextTodo”：列表里的都是 NextTodo 的插件"];
+    assert_eq!(named("番茄钟插件", "Pomodoro"), said);
+    assert_eq!(named("番茄钟", "Pomodoro Plugin"), said);
+    assert_eq!(named("NextTodo 番茄钟", "Pomodoro for NextTodo"), said);
+}
+
+#[test]
+fn a_plugin_has_a_screenshot_or_more_in_png_jpeg_or_webp_of_1_mb_at_most() {
+    let shots = |files: &[(&str, &[u8])]| {
+        let names: Vec<String> = files.iter().map(|(name, _)| format!("\"{name}\"")).collect();
+        let manifest = POMODORO.replace(r#""screenshots":["shot.png"],"#, &format!(r#""screenshots":[{}],"#, names.join(",")));
+        let mut all = vec![("timer.html", &b""[..])];
+        all.extend_from_slice(files);
+        check(&pomodoro(&manifest, &all)).unwrap().1
+    };
+    let mb = |head: &[u8], size: usize| [head, &vec![0; size - head.len()]].concat();
+    let (jpeg, webp, big) = (mb(b"\xFF\xD8\xFF", 1024 * 1024), mb(b"RIFF\0\0\0\0WEBP", 1024 * 1024), mb(b"\x89PNG", 1024 * 1024 + 1));
+    assert_eq!(shots(&[("a.jpg", &jpeg), ("b.webp", &webp)]), Vec::<String>::new());
+    assert_eq!(shots(&[("a.png", &big), ("b.gif", b"GIF89a")]), ["截图 a.png 不应超过 1 MB", "截图 b.gif 应为 PNG、JPEG 或 WebP 文件"]);
+    assert_eq!(shots(&[]), ["plugin.json 没有截图（screenshots）：社区列表至少要 1 张"]);
+}
+
+#[test]
+fn a_readme_starts_with_what_the_plugin_does_and_has_the_sections_it_needs() {
+    let asking = POMODORO.replace(r#""screens":["phone"],"#, r#""screens":["phone"],"permissions":["read"],"settings":"timer.html","#);
+    let with = |manifest: &str, files: &[(&str, &str)]| {
+        let mut all: Vec<(&str, &[u8])> =
+            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        all.extend(files.iter().map(|(name, text)| (*name, text.as_bytes())));
+        check(&zipped(&all)).unwrap().1
+    };
+    assert_eq!(with(&asking, &[("README.md", README)]), Vec::<String>::new());
+    assert_eq!(with(POMODORO, &[]), ["没有 README.md：社区列表的详情页显示它"]);
+    assert_eq!(
+        with(POMODORO, &[("README.md", "# 番茄钟\n\n专注 25 分钟。\n\n### 怎么用\n")]),
+        ["README.md 缺少“## 怎么用”一节：写从哪里打开、几步用起来"]
+    );
+    assert_eq!(
+        with(&asking, &[("README.md", "# 番茄钟\n[English](README.en.md)\n## 怎么用 ##\n点开始。\n")]),
+        [
+            "README.md 开头要有一段话写清插件做什么：详情页先显示开头几行",
+            "README.md 缺少“## 设置”一节：写设置里每一项是什么",
+            "README.md 缺少“## 权限”一节：写每个权限拿来做什么",
+        ]
+    );
+    let english = "# Pomodoro\n\nFocus for 25 minutes.\n\n## How to use\n\nTap start.\n\n## Settings\n\nHow long.\n";
+    assert_eq!(
+        with(&asking, &[("README.md", README), ("README.en.md", english)]),
+        ["README.en.md 缺少“## Permissions”一节：写每个权限拿来做什么"]
+    );
 }
 
 #[test]
@@ -302,9 +376,7 @@ fn a_themes_sound_is_in_the_package_an_mp3_or_wav_of_200_kb_at_most() {
             ),
         )
     };
-    let with = |manifest: &str, sound: (&str, &[u8])| {
-        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b""), sound])
-    };
+    let with = |manifest: &str, sound: (&str, &[u8])| pomodoro(manifest, &[("timer.html", b""), sound]);
     let wav = |size: usize| [&b"RIFF\0\0\0\0WAVE"[..], &vec![0; size - 12]].concat();
     assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"ID3\x04"))).unwrap().1.is_empty());
     assert!(check(&with(&sounding("1.2", "ding.mp3"), ("ding.mp3", b"\xFF\xFB\x90"))).unwrap().1.is_empty());
@@ -324,10 +396,9 @@ fn a_themes_pictures_and_fonts_are_in_the_package_of_4_mb_at_most() {
         )
     };
     let with = |manifest: &str, files: [(&str, &[u8]); 3]| {
-        let mut all =
-            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
         all.extend(files);
-        zipped(&all)
+        pomodoro(manifest, &all)
     };
     let big = |head: &[u8]| [head, &vec![0; 4 * 1024 * 1024 + 1 - head.len()]].concat();
     let fine: [(&str, &[u8]); 3] = [("day.webp", b"RIFF\0\0\0\0WEBP"), ("night.jpg", b"\xFF\xD8\xFF"), ("wood.woff2", b"wOF2")];
@@ -354,10 +425,9 @@ fn a_themes_icons_decorations_and_sounds_since_1_3_are_checked_as_its_other_file
         )
     };
     let with = |manifest: &str, files: [(&str, &[u8]); 6]| {
-        let mut all =
-            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
         all.extend(files);
-        zipped(&all)
+        pomodoro(manifest, &all)
     };
     let fine: [(&str, &[u8]); 6] = [
         ("add.svg", ICON.as_bytes()),
@@ -388,14 +458,7 @@ fn a_themes_options_are_named_in_both_languages_and_their_pictures_checked() {
         r#""screenshots":["shot.png"],"#,
         r#""screenshots":["shot.png"],"themes":[{"id":"wood","name":{"zh":"木纹","en":"Wood"},"base":"paper","light":{},"dark":{},"options":[{"id":"night","name":{"zh":"夜"},"choices":[{"id":"no","name":{"zh":"不","en":"No"}},{"id":"yes","name":{"zh":"是"},"images":{"light":"day.webp","dark":"night.gif"}}]}]}],"#,
     );
-    let zip = zipped(&[
-        ("plugin.json", themed.as_bytes()),
-        ("icon.svg", ICON.as_bytes()),
-        ("shot.png", b"\x89PNG"),
-        ("timer.html", b""),
-        ("day.webp", b"RIFF\0\0\0\0WEBP"),
-        ("night.gif", b"GIF89a"),
-    ]);
+    let zip = pomodoro(&themed, &[("timer.html", b""), ("day.webp", b"RIFF\0\0\0\0WEBP"), ("night.gif", b"GIF89a")]);
     assert_eq!(
         check(&zip).unwrap().1,
         [
@@ -405,7 +468,7 @@ fn a_themes_options_are_named_in_both_languages_and_their_pictures_checked() {
         ]
     );
     let unlike = themed.replace(r#""images":{"light":"day.webp","dark":"night.gif"}"#, r##""dark":{"surface":"#000000"}"##);
-    let zip = zipped(&[("plugin.json", unlike.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")]);
+    let zip = pomodoro(&unlike, &[("timer.html", b"")]);
     assert_eq!(refused(&zip), "plugin.json 不符合要求：主题 wood 的选项为 night: yes 时：主题 wood 的浅色和深色须设置相同的变量");
 }
 
@@ -415,7 +478,7 @@ fn badges_to_filter_and_sort_by_need_api_1_2_and_the_sort_named_in_both_language
         let manifest = POMODORO
             .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
             .replace(r#""screenshots":["shot.png"],"#, &format!(r#""screenshots":["shot.png"],"badges":{badges},"#));
-        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")])
+        pomodoro(&manifest, &[("timer.html", b"")])
     };
     assert!(check(&badged("1.2", r#"{"filter":true,"sort":{"zh":"按象限","en":"By quadrant"}}"#)).unwrap().1.is_empty());
     assert_eq!(check(&badged("1.2", r#"{"sort":{"zh":"按象限"}}"#)).unwrap().1, ["plugin.json 的 badges.sort 须包含中文和英文（zh、en）"]);
@@ -429,7 +492,7 @@ fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
             r#""screenshots":["shot.png"],"#,
             r#""screenshots":["shot.png"],"panels":[{"id":"left","at":"tray","file":"timer.html"}],"#,
         );
-        zipped(&[("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")])
+        pomodoro(&manifest, &[("timer.html", b"")])
     };
     assert!(check(&tray("1.2")).unwrap().1.is_empty());
     assert!(refused(&tray("1.1")).contains("1.2"));
@@ -441,10 +504,9 @@ fn dialogs_need_api_1_2_and_their_files() {
         let manifest = POMODORO
             .replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#))
             .replace(r#""screenshots":["shot.png"],"#, r#""screenshots":["shot.png"],"dialogs":[{"id":"edit","file":"edit.html"}],"#);
-        let mut all: Vec<(&str, &[u8])> =
-            vec![("plugin.json", manifest.as_bytes()), ("icon.svg", ICON.as_bytes()), ("shot.png", b"\x89PNG"), ("timer.html", b"")];
+        let mut all: Vec<(&str, &[u8])> = vec![("timer.html", b"")];
         all.extend_from_slice(files);
-        zipped(&all)
+        pomodoro(&manifest, &all)
     };
     assert!(check(&with("1.2", &[("edit.html", b"")])).unwrap().1.is_empty());
     assert!(refused(&with("1.1", &[("edit.html", b"")])).contains("1.2"));

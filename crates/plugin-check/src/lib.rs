@@ -154,8 +154,9 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), Refused> {
     stored(&u.files)?;
     let m = &u.manifest;
     let mut said = untranslated(m);
-    said.extend(wordy(m));
+    said.extend(introduced(m));
     said.extend(media(&u));
+    said.extend(readmes(&u));
     for file in pages(m).collect::<BTreeSet<_>>() {
         let html = String::from_utf8_lossy(u.files.get(file).map_or(&[][..], Vec::as_slice));
         let name = file.as_str();
@@ -231,23 +232,79 @@ fn untranslated(m: &Manifest) -> Vec<String> {
         .collect()
 }
 
-/// What of plugin `m`'s description is longer than the one sentence it is to be, which the lists show a line of.
-fn wordy(m: &Manifest) -> Vec<String> {
-    let over = |language, most| m.description.has(language) && m.description.of(language).chars().count() > most;
+/// What of plugin `m` goes against how the community list shows plugins (docs/design/plugins/develop.md#开发规范): a
+/// name or description longer than a row has room for, a name saying what all of them are, no screenshot.
+fn introduced(m: &Manifest) -> Vec<String> {
+    let over = |said: &Localized, language, most| said.has(language) && said.of(language).chars().count() > most;
     let mut said = Vec::new();
-    if over(Language::Zh, DESCRIPTION_ZH) {
+    if over(&m.name, Language::Zh, NAME_ZH) {
+        said.push(tr!("plugin.json 的 name 中文超过 {{most}} 字", most = NAME_ZH));
+    }
+    if over(&m.name, Language::En, NAME_EN) {
+        said.push(tr!("plugin.json 的 name 英文超过 {{most}} 个字符", most = NAME_EN));
+    }
+    let named = |language| {
+        let name = m.name.has(language).then(|| m.name.of(language).to_lowercase());
+        name.is_some_and(|n| ["插件", "plugin", "nexttodo"].iter().any(|w| n.contains(w)))
+    };
+    if named(Language::Zh) || named(Language::En) {
+        said.push(tr!("plugin.json 的 name 不用带“插件”“NextTodo”：列表里的都是 NextTodo 的插件"));
+    }
+    if over(&m.description, Language::Zh, DESCRIPTION_ZH) {
         said.push(tr!("plugin.json 的 description 中文超过 {{most}} 字：只写一句话介绍，详细的写在 README.md", most = DESCRIPTION_ZH));
     }
-    if over(Language::En, DESCRIPTION_EN) {
+    if over(&m.description, Language::En, DESCRIPTION_EN) {
         said.push(tr!("plugin.json 的 description 英文超过 {{most}} 个字符：只写一句话介绍，详细的写在 README.md", most = DESCRIPTION_EN));
+    }
+    if m.screenshots.is_empty() {
+        said.push(tr!("plugin.json 没有截图（screenshots）：社区列表至少要 1 张"));
     }
     said
 }
 
-/// The longest a plugin's description is to be, in characters (docs/design/plugins/develop.md#开发规范).
+/// The longest a plugin's name and description are to be, in characters (docs/design/plugins/develop.md#开发规范).
+const NAME_ZH: usize = 12;
+const NAME_EN: usize = 30;
 const DESCRIPTION_ZH: usize = 40;
 const DESCRIPTION_EN: usize = 120;
 
+/// What package `u`'s README.md lacks, and its README.en.md where it has one (docs/design/plugins/develop.md#开发规范):
+/// a paragraph first, which the details page shows the start of; the sections on how to use the plugin, and on its
+/// settings and permissions where it has them.
+fn readmes(u: &Unpacked) -> Vec<String> {
+    let m = &u.manifest;
+    let mut said = Vec::new();
+    let written = [("README.md", ["怎么用", "设置", "权限"]), ("README.en.md", ["How to use", "Settings", "Permissions"])];
+    for (file, [usage, settings, permissions]) in written {
+        let Some(bytes) = u.files.get(&path(file)) else {
+            if file == "README.md" {
+                said.push(tr!("没有 README.md：社区列表的详情页显示它"));
+            }
+            continue;
+        };
+        let text = String::from_utf8_lossy(bytes);
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        // After the title and the links to the README in other languages, which the details page leaves out.
+        let languages = |l: &str| l.starts_with('[') && l.contains("](") && l.contains("README");
+        if lines.iter().find(|l| !l.starts_with("# ") && !languages(l)).is_none_or(|l| l.starts_with('#')) {
+            said.push(tr!("{{file}} 开头要有一段话写清插件做什么：详情页先显示开头几行", file = file));
+        }
+        let has = |heading: &str| lines.iter().any(|l| l.strip_prefix("## ").is_some_and(|h| h.trim_end_matches('#').trim() == heading));
+        if !has(usage) {
+            said.push(tr!("{{file}} 缺少“## {{heading}}”一节：写从哪里打开、几步用起来", file = file, heading = usage));
+        }
+        if m.settings.is_some() && !has(settings) {
+            said.push(tr!("{{file}} 缺少“## {{heading}}”一节：写设置里每一项是什么", file = file, heading = settings));
+        }
+        if !m.permissions.is_empty() && !has(permissions) {
+            said.push(tr!("{{file}} 缺少“## {{heading}}”一节：写每个权限拿来做什么", file = file, heading = permissions));
+        }
+    }
+    said
+}
+
+/// The biggest a screenshot is to be (docs/design/plugins/develop.md#开发规范).
+const SCREENSHOT_SIZE: usize = 1024 * 1024;
 /// The biggest a theme's sound is to be (docs/design/plugins/package.md#插件包).
 const SOUND_SIZE: usize = 200 * 1024;
 /// The biggest a theme's font or picture is to be (docs/design/plugins/theme.md).
@@ -271,8 +328,8 @@ pub fn is_svg(b: &[u8]) -> bool {
     rest.starts_with("<svg")
 }
 
-/// The icons of package `u` that are not SVG, its screenshots not PNG or JPEG, as they are shown; and its themes'
-/// sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
+/// The icons of package `u` that are not SVG, its screenshots not PNG, JPEG or WebP, as they are shown, or too big; and
+/// its themes' sounds not MP3 or WAV, pictures not PNG, JPEG or WebP and fonts not WOFF2, or too big.
 fn media(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let bytes = |p: &PackagePath| u.files.get(p).map_or(&[][..], Vec::as_slice);
@@ -281,7 +338,14 @@ fn media(u: &Unpacked) -> Vec<String> {
     let mut said: Vec<String> =
         icons.into_iter().filter(|p| !is_svg(bytes(p))).map(|p| tr!("图标 {{file}} 应为 SVG 文件", file = p.as_str())).collect();
     let picture = |b: &[u8]| b.starts_with(b"\x89PNG") || b.starts_with(&[0xFF, 0xD8, 0xFF]);
-    said.extend(m.screenshots.iter().filter(|p| !picture(bytes(p))).map(|p| tr!("截图 {{file}} 应为 PNG 或 JPEG 文件", file = p.as_str())));
+    let webp = |b: &[u8]| b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP");
+    for p in &m.screenshots {
+        if !picture(bytes(p)) && !webp(bytes(p)) {
+            said.push(tr!("截图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));
+        } else if bytes(p).len() > SCREENSHOT_SIZE {
+            said.push(tr!("截图 {{file}} 不应超过 1 MB", file = p.as_str()));
+        }
+    }
     let audio = |b: &[u8]| {
         b.starts_with(b"ID3") || matches!(b, [0xFF, s, ..] if s & 0xE0 == 0xE0) || (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WAVE"))
     };
@@ -292,7 +356,6 @@ fn media(u: &Unpacked) -> Vec<String> {
             said.push(tr!("音效 {{file}} 不应超过 200 KB", file = p.as_str()));
         }
     }
-    let webp = |b: &[u8]| b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP");
     for p in m.themes.iter().flat_map(PluginTheme::backgrounds).flat_map(|i| [&i.light, &i.dark]).collect::<BTreeSet<_>>() {
         if !picture(bytes(p)) && !webp(bytes(p)) {
             said.push(tr!("背景图 {{file}} 应为 PNG、JPEG 或 WebP 文件", file = p.as_str()));

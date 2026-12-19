@@ -7,6 +7,7 @@
   "categories": ["tool"],
   "icon": "icon.svg",
   "screens": ["phone", "computer"],
+  "screenshots": ["paper.png"],
   "permissions": ["read", "write", "network", "notify", "undo", "attach", "settings", "share", "ai", "clipboard", "backup", "location"],
   "network": ["login.example.com"],
   "network_reason": { "zh": "登录测试网站", "en": "Signs in to a test site" },

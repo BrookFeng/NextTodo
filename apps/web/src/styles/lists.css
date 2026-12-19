@@ -532,6 +532,8 @@ label.row { cursor: pointer; }
 .plugin-title > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: 2px; }
 .plugin-title > .m-tag { flex: none; gap: 3px; margin: 0; }
 .plugin-shots img { display: block; height: 200px; border: 1px solid var(--outline-variant); border-radius: 10px; }
+/* A community plugin's first screenshot in its row: its top, as big as three lines of text and more. */
+.listed-shot { flex: none; width: 64px; height: 88px; border: 1px solid var(--outline-variant); border-radius: 8px; object-fit: cover; object-position: top; background: var(--surface-container); }
 .plugin-readme .md { cursor: auto; }
 /* Folded, 4 lines of the Markdown (15px, 1.65) under its padding, fading out where they are cut. */
 .plugin-readme .folded .md { max-height: calc(14px + 6.6em); overflow: hidden; }

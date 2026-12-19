@@ -8,6 +8,10 @@ use std::collections::BTreeSet;
 use axum::extract::Query;
 use axum::extract::State;
 #[cfg(not(target_family = "wasm"))]
+use axum::http::header;
+#[cfg(not(target_family = "wasm"))]
+use axum::response::{IntoResponse, Response};
+#[cfg(not(target_family = "wasm"))]
 use nexttodo_core::i18n;
 use nexttodo_core::model::{Asks, FileId, FileSize, Manifest, Package, PluginId, Release};
 #[cfg(not(target_family = "wasm"))]
@@ -266,6 +270,11 @@ pub struct ListedPlugin {
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     icon: Option<String>,
+    /// Whether this server has the first screenshot in its latest release, made small for the list:
+    /// `/plugins/screenshot`.
+    #[serde(skip_deserializing, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    screenshot: bool,
     /// Its repository's name as GitHub writes it, `Oahgnoh/nexttodo-pixel-blocks`: none till this server has counted
     /// it. The ID is the same in lowercase.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -311,7 +320,10 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
         .into_iter()
         .filter_map(|p| serde_json::from_value::<ListedPlugin>(p).ok())
         .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
-        .map(|p| ListedPlugin { stats: st.counts.of(&p.id), icon: st.counts.icon(&p.id), repository: st.counts.name(&p.id), ..p })
+        .map(|p| {
+            let (icon, screenshot) = st.counts.pictures(&p.id);
+            ListedPlugin { stats: st.counts.of(&p.id), icon, screenshot, repository: st.counts.name(&p.id), ..p }
+        })
         .collect();
     counts::refresh(&st, plugins.iter().map(|p| p.id.clone()).collect());
     Ok(Json(CommunityList { plugins }))
@@ -356,6 +368,14 @@ pub async fn blocklist(st: &AppState) -> Result<Blocklist, ApiError> {
 #[derive(Deserialize)]
 pub struct Asking {
     plugin: PluginId,
+}
+
+/// The first screenshot in the latest release of plugin `plugin` on the community list, made small for it, as the list
+/// has it (`ListedPlugin::screenshot`): a JPEG.
+#[cfg(not(target_family = "wasm"))]
+pub async fn screenshot(State(st): State<AppState>, _: Auth, Query(asked): Query<Asking>) -> Result<Response, ApiError> {
+    let shot = st.counts.shot(&asked.plugin).ok_or_else(|| ApiError::not_found(tr!("社区列表上没有这个插件的截图")))?;
+    Ok(([(header::CONTENT_TYPE, "image/jpeg")], shot).into_response())
 }
 
 /// What GitHub says of a plugin's repository, as its page shows it.

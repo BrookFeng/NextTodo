@@ -29,4 +29,5 @@ description: 写、改和发布 NextTodo 插件：从模板开始，写 plugin.j
 - 样子跟着主题，不自带颜色、字体和圆角：一块块的内容放进 `<nt-card>`，按钮、开关、分段选择、下拉框用 NextTodo 的组件；自己画的圆角用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框），写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上。见“页面怎么写”。
 - agent 要能用的功能写成动作（`plugin.json` 的 `agent` 加后台的 `nt.actions.handle`），见“给 agent 用”。
 - 给用户试用：第一次打包、请用户从文件安装后，在后台运行 `npm run dev` 并一直开着，请用户在网页版或桌面 App 里打开开发者模式，之后改完不用再让用户安装。见“开发者模式”。
+- 介绍要合那一页的“规范”，否则进不了社区列表：名字中文不超过 12 字、不带“插件”；至少 1 张截图，用户自己截了给你的放进仓库、写进 `screenshots`；`README.md` 开头一段写它做什么，然后 `## 怎么用`，有设置页的 `## 设置`，要了权限的 `## 权限`。
 - 发布前按那一页的“发布”自查，`npm run check -- --strict` 不能有一条提示。

@@ -1,13 +1,18 @@
 //! What the community list shows of each plugin on it and sorts it by (docs/design/plugins/install.md): its
-//! stars, downloads and when it last came out, counted by this server for itself from GitHub's API, and the icon in its
-//! latest release. Kept a day, and in a file beside the database for a restart to go on from; counted in the background
+//! stars, downloads and when it last came out, counted by this server for itself from GitHub's API, and the icon and
+//! first screenshot in its latest release. Kept a day, and in a file beside the database for a restart to go on from; counted in the background
 //! while the list is wanted, a plugin at a time, of what the API allows an hour beyond what installing, updating and
 //! reading the list again need.
 
 use std::collections::BTreeMap;
+use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use image::codecs::jpeg::JpegEncoder;
+use image::{ImageReader, Limits};
 use nexttodo_core::model::PluginId;
 use nexttodo_plugin_check::Refused;
 use serde::{Deserialize, Serialize};
@@ -25,6 +30,10 @@ const EACH: u32 = 2;
 const A_DAY: i64 = 24 * 3600 * 1000;
 /// The biggest icon shown in the list, which carries them.
 const ICON_SIZE: usize = 32 * 1024;
+/// How wide a screenshot is made for the list, in pixels: three times as wide as a row shows it.
+const SHOT_WIDTH: u32 = 180;
+/// The most memory a screenshot may take to read: a phone's at four times 1080 by 2400.
+const SHOT_MEMORY: u64 = 64 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct Counts {
@@ -49,12 +58,23 @@ struct Kept {
     at: i64,
     /// None for one without a release, or a repository.
     counted: Option<Counted>,
-    /// The SVG of the icon in the package of the release `counted` came out with; none when it can't be read.
+    /// What was read of the package of the release `counted` came out with; none till it is, or while it can't be.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    icon: Option<String>,
+    pictures: Option<Pictures>,
     /// The repository's name as GitHub writes it, its capitals kept; none till counted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
+}
+
+/// What the list shows of a plugin's package.
+#[derive(Clone, Serialize, Deserialize)]
+struct Pictures {
+    /// The SVG of its icon; none when it isn't one small enough.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
+    /// Its first screenshot made small for the list, a JPEG in base64; none when it has none this server reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shot: Option<String>,
 }
 
 impl Counts {
@@ -79,9 +99,17 @@ impl Counts {
         self.kept().get(id).and_then(|k| k.counted.clone())
     }
 
-    /// The SVG of plugin `id`'s icon, as last read.
-    pub fn icon(&self, id: &PluginId) -> Option<String> {
-        self.kept().get(id).and_then(|k| k.icon.clone())
+    /// The SVG of plugin `id`'s icon, and whether there is its first screenshot (`shot`), as last read.
+    pub fn pictures(&self, id: &PluginId) -> (Option<String>, bool) {
+        let kept = self.kept();
+        let pictures = kept.get(id).and_then(|k| k.pictures.as_ref());
+        (pictures.and_then(|p| p.icon.clone()), pictures.is_some_and(|p| p.shot.is_some()))
+    }
+
+    /// Plugin `id`'s first screenshot made small for the list, a JPEG, as last read.
+    pub fn shot(&self, id: &PluginId) -> Option<Vec<u8>> {
+        let shot = self.kept().get(id)?.pictures.as_ref()?.shot.clone()?;
+        Some(BASE64.decode(shot).expect("kept in base64"))
     }
 
     /// Plugin `id`'s repository's name as GitHub writes it, as last counted.
@@ -148,23 +176,23 @@ async fn count(st: &AppState) {
         .expect("counting a plugin panicked");
         match read {
             Ok(read) => {
-                let (counted, icon, name) = match read {
+                let (counted, pictures, name) = match read {
                     Some(found) => {
-                        let icon = icon(st, &id, &found.counted, found.package).await;
-                        (Some(found.counted), icon, Some(found.name))
+                        let pictures = pictures(st, &id, &found.counted, found.package).await;
+                        (Some(found.counted), pictures, Some(found.name))
                     }
                     None => (None, None, None),
                 };
-                st.counts.kept().insert(id, Kept { at: st.clock.now(), counted, icon, name });
+                st.counts.kept().insert(id, Kept { at: st.clock.now(), counted, pictures, name });
             }
             // Turned away for the hour: it waits above.
             Err(_) if st.github.spare(KEEP + EACH).is_some() => continue,
             Err(e) => {
                 tracing::warn!(plugin = id.as_str(), error = %e.describe(), "counting a plugin failed");
                 let mut kept = st.counts.kept();
-                let (counted, icon, name) =
-                    kept.get(&id).map_or((None, None, None), |k| (k.counted.clone(), k.icon.clone(), k.name.clone()));
-                kept.insert(id, Kept { at: st.clock.now(), counted, icon, name });
+                let (counted, pictures, name) =
+                    kept.get(&id).map_or((None, None, None), |k| (k.counted.clone(), k.pictures.clone(), k.name.clone()));
+                kept.insert(id, Kept { at: st.clock.now(), counted, pictures, name });
                 drop(kept);
                 st.counts.save();
                 st.counts.wanted().counting = false;
@@ -175,14 +203,13 @@ async fn count(st: &AppState) {
     }
 }
 
-/// The SVG of the icon in `package`, plugin `id`'s release `counted` came out with: the one kept when it is of that
-/// release, else read from the package. None when it can't be: no package, one this server can't read, or no SVG
-/// small enough.
-async fn icon(st: &AppState, id: &PluginId, counted: &Counted, package: Option<String>) -> Option<String> {
-    if let Some(Kept { counted: Some(c), icon: Some(icon), .. }) = st.counts.kept().get(id)
+/// What the list shows of `package`, plugin `id`'s release `counted` came out with: what was read of it when it is of
+/// that release, else read from the package. None when it can't be: no package, or one this server can't read.
+async fn pictures(st: &AppState, id: &PluginId, counted: &Counted, package: Option<String>) -> Option<Pictures> {
+    if let Some(Kept { counted: Some(c), pictures: Some(pictures), .. }) = st.counts.kept().get(id)
         && c.released == counted.released
     {
-        return Some(icon.clone());
+        return Some(pictures.clone());
     }
     let (github, url) = (st.github.clone(), package?);
     let read = crate::spawn_blocking(move || {
@@ -192,17 +219,32 @@ async fn icon(st: &AppState, id: &PluginId, counted: &Counted, package: Option<S
             Refused::Invalid(why) => why,
         })?;
         let icon = u.files.get(&u.manifest.icon).filter(|b| b.len() <= ICON_SIZE && nexttodo_plugin_check::is_svg(b));
-        Ok::<_, String>(icon.and_then(|b| String::from_utf8(b.clone()).ok()))
+        let shot = u.manifest.screenshots.first().and_then(|p| u.files.get(p)).and_then(|b| shrunk(b));
+        Ok::<_, String>(Pictures { icon: icon.and_then(|b| String::from_utf8(b.clone()).ok()), shot: shot.map(|jpeg| BASE64.encode(jpeg)) })
     })
     .await
-    .expect("reading a plugin's icon panicked");
+    .expect("reading a plugin's pictures panicked");
     match read {
-        Ok(svg) => svg,
+        Ok(pictures) => Some(pictures),
         Err(why) => {
-            tracing::warn!(plugin = id.as_str(), error = %why, "plugin icon not read");
+            tracing::warn!(plugin = id.as_str(), error = %why, "plugin pictures not read");
             None
         }
     }
+}
+
+/// Screenshot `picture` made as small as the list shows it, a JPEG; none when it isn't a PNG, JPEG or WebP this server
+/// reads within `SHOT_MEMORY`.
+fn shrunk(picture: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = ImageReader::new(Cursor::new(picture)).with_guessed_format().ok()?;
+    let mut limits = Limits::default();
+    limits.max_alloc = Some(SHOT_MEMORY);
+    reader.limits(limits);
+    let read = reader.decode().ok()?;
+    let small = if read.width() > SHOT_WIDTH { read.thumbnail(SHOT_WIDTH, u32::MAX) } else { read };
+    let mut jpeg = Vec::new();
+    JpegEncoder::new_with_quality(&mut jpeg, 80).encode_image(&small.to_rgb8()).ok()?;
+    Some(jpeg)
 }
 
 /// Which of `listed` to count next by what is `kept`, `now`: one never counted, else the one counted longest ago, not
@@ -223,7 +265,7 @@ mod tests {
     }
 
     fn kept(at: &[(&str, i64)]) -> BTreeMap<PluginId, Kept> {
-        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None, icon: None, name: None })).collect()
+        at.iter().map(|(id, at)| (ids(&[id])[0].clone(), Kept { at: *at, counted: None, pictures: None, name: None })).collect()
     }
 
     #[test]
@@ -231,10 +273,10 @@ mod tests {
         let listed = ids(&["a/old", "b/new", "c/older", "d/fresh"]);
         let mut kept = kept(&[("a/old", NOW - 2 * A_DAY), ("c/older", NOW - 3 * A_DAY), ("d/fresh", NOW - A_DAY + 1)]);
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["b/new"])[0].clone()));
-        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None, icon: None, name: None });
+        kept.insert(ids(&["b/new"])[0].clone(), Kept { at: NOW, counted: None, pictures: None, name: None });
         assert_eq!(next(&listed, &kept, NOW), Some(ids(&["c/older"])[0].clone()));
         for id in ["a/old", "c/older"] {
-            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None, icon: None, name: None });
+            kept.insert(ids(&[id])[0].clone(), Kept { at: NOW, counted: None, pictures: None, name: None });
         }
         assert_eq!(next(&listed, &kept, NOW), None);
     }

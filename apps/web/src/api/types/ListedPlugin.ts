@@ -20,6 +20,11 @@ stats?: Counted,
  */
 icon?: string, 
 /**
+ * Whether this server has the first screenshot in its latest release, made small for the list:
+ * `/plugins/screenshot`.
+ */
+screenshot?: boolean, 
+/**
  * Its repository's name as GitHub writes it, `Oahgnoh/nexttodo-pixel-blocks`: none till this server has counted
  * it. The ID is the same in lowercase.
  */

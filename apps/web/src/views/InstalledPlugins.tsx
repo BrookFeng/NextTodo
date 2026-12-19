@@ -5,7 +5,7 @@ import { CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, Che
 import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
-import { api, desktopOs, fileRequest, serverUrl, webLocal } from "../api/http";
+import { ApiError, api, desktopOs, fetchScreenshot, fileRequest, serverUrl, webLocal } from "../api/http";
 import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
@@ -327,6 +327,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
                   <span className="folder-sub full">{about(p, order)}</span>
                 </span>
                 <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>
+                {p.screenshot && <ListedShot p={p} />}
               </div>
             </button>
           ))}
@@ -339,6 +340,36 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
       )}
     </>
   );
+}
+
+/** The first screenshots of the plugins on the community list read here, by plugin and release: kept while the app
+ * runs, small as they are. */
+const listedShots = new Map<string, Promise<string>>();
+
+/** Plugin `p`'s first screenshot, as its row on the community list shows it; the space for it till it is read. */
+function ListedShot({ p }: { p: ListedPlugin }) {
+  const key = `${p.id} ${p.stats?.released}`;
+  const [shown, setShown] = useState<{ key: string; url: string }>();
+  useEffect(() => {
+    let read = listedShots.get(key);
+    if (!read) {
+      read = fetchScreenshot(p.id, new AbortController().signal).then((b) => URL.createObjectURL(b));
+      listedShots.set(key, read);
+    }
+    let live = true;
+    read.then(
+      (url) => live && setShown({ key, url }),
+      (e: unknown) => {
+        // Shown again once it can be read: with the list, which says when it can't.
+        listedShots.delete(key);
+        if (!(e instanceof ApiError)) throw e;
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key, p.id]);
+  return shown?.key === key ? <img className="listed-shot" src={shown.url} alt="" /> : <span className="listed-shot" />;
 }
 
 export function InstalledPage({ id }: { id: PluginId }) {

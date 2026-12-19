@@ -7,6 +7,7 @@
   "categories": ["theme"],
   "icon": "icon.svg",
   "screens": ["phone", "computer"],
+  "screenshots": ["shot.png"],
   "themes": [
     {
       "id": "warm",
