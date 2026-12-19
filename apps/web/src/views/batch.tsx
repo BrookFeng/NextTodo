@@ -217,8 +217,10 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const after = board().next();
     const unlocked = after.filter((t) => !readyBefore.has(t.id)).map((t) => t.id);
     playDone({ clear: listedBefore && !after.some(listedIn(board(), nextFilter(board()))), unlock: unlocked.length > 0 });
-    // As one completed alone: each stays a moment before folding away, and what they unlocked flashes.
-    took.filter((t) => board().task(t.id)?.done_at !== null).forEach((t) => marking.completed(t.id, [], by.get(t.id)));
+    // As one completed alone: each stays a moment before folding away, a repeating one's time before its next
+    // takes its place, and what they unlocked flashes.
+    const at = Date.now();
+    took.forEach((t) => marking.completed(t.id, [], by.get(t.id), board().task(t.id)?.done_at === null ? { ...t, done_at: at } : undefined));
     marking.flash(unlocked);
     done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
   };

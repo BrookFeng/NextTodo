@@ -300,6 +300,17 @@ export class Store {
     return lastDone(ids.map((id) => [id, this.effectsOf(id) ?? []]), t, unseen, record);
   }
 
+  /** The record undoing `lastDone`'s change takes back, as the change left it: the one it made as it counted the
+   * time done, not one it only changed or took out. */
+  lastDoneRecord(t: Task): Completion | undefined {
+    const id = this.lastDone(t);
+    const effects = id === undefined ? [] : (this.effectsOf(id) ?? []);
+    // Made after the task is counted done, here as on the server.
+    const counted = effects.findLastIndex((e) => e.kind === "task" && e.before && e.after?.id === t.id && (e.after.completions?.count ?? 0) > (e.before.completions?.count ?? 0));
+    const made = effects.slice(counted + 1).flatMap((e) => (e.kind === "completion" && !e.before && e.after?.task_id === t.id ? [completionKey(e.after)] : []))[0];
+    return effects.flatMap((e) => (e.kind === "completion" && completionKey((e.before ?? e.after)!) === made ? [e.after] : [])).at(-1) ?? undefined;
+  }
+
   /** The change still to be confirmed that made attachment `id` as it is, adding it, bringing it back or
    * giving it another file, if any: the server has it so once it has that change. */
   madeBy(id: AttachmentId): MutationId | undefined {

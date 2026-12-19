@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useState, useSyncExternalStore } from "react";
 import { inPanel } from "../desktop";
 import { textScale } from "../text-scale";
 
@@ -48,4 +48,16 @@ export function useNow(): Date {
     return () => clearTimeout(timer);
   }, [now]);
   return now;
+}
+
+/** Whether `el` has come near the screen, as it is scrolled to; once it has, it stays so. */
+export function useNear(el: RefObject<HTMLElement | null>) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near) return;
+    const seen = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "300px" });
+    seen.observe(el.current!);
+    return () => seen.disconnect();
+  }, [el, near]);
+  return near;
 }

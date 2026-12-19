@@ -4,7 +4,7 @@ import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import { apply, fromSnapshot, toSnapshot } from "./apply";
 import { Board } from "./board";
-import { completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, markedBetween, showsAll } from "./calendar";
+import { completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -82,6 +82,33 @@ test("what was done on a day: tasks on the day done, and times repeating ones we
   ]);
   expect(on("2026-11-18")).toEqual([["喝水", "2026-11-19"]]);
   expect(on("2026-11-20")).toBeUndefined();
+});
+
+test("已完成 lists by day the tasks ended and the times repeating ones were done, the time that ended one there as the task", () => {
+  const daily = { every: 1, unit: "day", from: "due" } as const;
+  const b = board(
+    [
+      // Done 5 times, the first 2 before records were kept, one of the records deleted since.
+      task(2, "浇花", { due: { date: "2026-11-21", repeat: daily }, completions: { count: 5, last: "2026-11-20" } }),
+      // Done for good the last time, offline on the 19th; the server took it on the 20th.
+      task(3, "练卷子", { due: { date: "2026-11-20" }, done_at: new Date(2026, 10, 20, 9).getTime(), completions: { count: 2, last: "2026-11-19" } }),
+      task(4, "买菜", { done_at: new Date(2026, 10, 20, 18).getTime() }),
+      task(5, "看展", { done_at: new Date(2026, 10, 20, 8).getTime(), dropped: true }),
+    ],
+    [
+      { task_id: id(2), due: "2026-11-18", done: "2026-11-18", again: 0 },
+      { task_id: id(2), due: "2026-11-19", done: "2026-11-19", again: 0, deleted: true },
+      { task_id: id(2), due: "2026-11-20", done: "2026-11-20", again: 0 },
+      { task_id: id(3), due: "2026-11-19", done: "2026-11-18", again: 0 },
+      { task_id: id(3), due: "2026-11-20", done: "2026-11-19", again: 0 },
+    ],
+  );
+  const listed = endedByDay(b, () => true).map(([day, list]) => [day, list.map((d) => (d.record ? `${d.task.title} ${b.nth(d.record)}` : d.task.title))]);
+  expect(listed).toEqual([
+    ["2026-11-20", ["买菜", "看展", "浇花 4"]],
+    ["2026-11-19", ["练卷子"]],
+    ["2026-11-18", ["浇花 3", "练卷子 1"]],
+  ]);
 });
 
 test("editing a completion so a repeat ends does not add a third completion to the calendar", () => {

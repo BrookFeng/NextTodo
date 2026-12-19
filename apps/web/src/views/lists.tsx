@@ -10,17 +10,19 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import { finds, names, searching } from "../domain/tags";
-import { dueKind, formatDay, upperFirst } from "../domain/dates";
+import { completionKey } from "../domain/apply";
+import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
+import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
-import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
+import { type NextFilter, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip } from "../ui/feedback";
 import { Icon, List, Workflow } from "../ui/icons";
-import { useWide } from "../ui/hooks";
+import { useNear, useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
@@ -34,7 +36,7 @@ import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection,
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
-import { FolderRow, RailList, TaskRow } from "./rows";
+import { FolderRow, RailList, TaskRow, TimeDoneRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
@@ -87,16 +89,17 @@ function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, T
 /** Tasks that can be done now, grouped by when they are due, or by folder. */
 export function NextBody({ now }: { now: Date }) {
   const { board } = useView();
-  const { linger, leaving } = useMarks();
+  const { linger, was, leaving } = useMarks();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const filter = useFilter(board, "next");
   // In a desktop widget, by when they are due too.
   const within = useWithin(board.me);
-  const ready = readyIn(board, filter).filter(madeWithin(board, within, now));
-  // Not while tasks are being chosen, which those done are not among.
   const choice = useChoice();
-  const lingering = choice.on ? [] : [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
+  // A repeating task's next time once its time just done has gone, which meanwhile is where it was.
+  const ready = readyIn(board, filter).filter(madeWithin(board, within, now)).filter((t) => choice.on || !was.has(t.id));
+  // Not while tasks are being chosen, which those done are not among.
+  const lingering = choice.on ? [] : [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by.
   const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.get(t.id));
@@ -109,9 +112,11 @@ export function NextBody({ now }: { now: Date }) {
     const due = s ? makes(s) : t.due;
     return due ? dueKind(due, now) : "none";
   };
+  const doneToday = useDoneToday(now, filter, byFolder || choice.on);
   const groups = byFolder
     ? inFolders(board, listed)
-    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0);
+    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
+  const empty = !groups.some(([, , , tasks]) => tasks.length > 0);
   // Chosen all, or a group at once (docs/ui/batch.md), as unfolded.
   useListed(groups.flatMap(([g, , , tasks]) => (closed.has(g) ? [] : tasks)));
   // Every job not done yet, wherever it was submitted.
@@ -129,13 +134,13 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {!groups.length && !jobs.length && !narrows(filter) && (
+      {empty && !jobs.length && !narrows(filter) && (
         <p className="empty">
           <EmptyArt />
           {none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}
         </p>
       )}
-      {!groups.length && narrows(filter) && (
+      {empty && narrows(filter) && (
         <div className="empty">
           <EmptyArt />
           <p>{none ?? (filter.tags.length || filter.badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
@@ -181,11 +186,54 @@ export function NextBody({ now }: { now: Date }) {
                     </Fragment>
                   );
                 })}
+                {g === "today" && doneToday.done.length > 0 && (
+                  <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
+                    {doneToday.done.map((d) =>
+                      d.record ? (
+                        <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                      ) : (
+                        <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
+                      ),
+                    )}
+                  </DoneFold>
+                )}
               </IntoGroup>
             </Fold>
           </section>
         );
       })}
+    </>
+  );
+}
+
+/** What was done `now`'s day that “接下来” lists below “今天”, of what `filter` lets through, folded away unless
+ * opened on this device (docs/design.md#接下来): as the calendar has it, but for what still lingers where it
+ * was; none when `off`. */
+function useDoneToday(now: Date, filter: NextFilter, off: boolean) {
+  const { board } = useView();
+  const { linger } = useMarks();
+  const [open, setOpen] = useKeptOn("nexttodo.todayDoneOpen");
+  const listed = listedIn(board, filter);
+  const keep = (t: Task) => board.mine(t) && board.shows(t.folder_id, "next") && listed(t);
+  const today = off ? [] : (doneByDay(board, keep).get(isoDate(now)) ?? []);
+  return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id))), open, setOpen };
+}
+
+/** The row folding away the tasks done, `label` saying how many, and them under it while it is `open`. */
+function DoneFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
+  return (
+    <>
+      <button className={`row done-toggle${open ? " open" : ""}`} onClick={onToggle}>
+        <div className="row-inner">
+          {label}
+          <span className="chev">
+            <Icon of={ChevronRight} size={18} />
+          </span>
+        </div>
+      </button>
+      <Fold open={open} instant={instant}>
+        {children}
+      </Fold>
     </>
   );
 }
@@ -214,7 +262,7 @@ function GroupChoice({ label, className, tasks, open, onOpen }: { label: string;
  * with those ended kept in place among them, those of them folding away now, and the rest ended. */
 function useHeld() {
   const { board } = useView();
-  const { linger, leaving } = useMarks();
+  const { linger, was, leaving } = useMarks();
   const prefs = usePrefs();
   const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
   const sortedBy = useBadgeSorts();
@@ -222,12 +270,25 @@ function useHeld() {
     const finished = board.ended(folder);
     const { shown, folding } = kept(finished);
     const plugin = sortedBy(folder);
-    const open = board.order(
-      board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
-      (t) => t.done_at === null,
-      board.sortBy(folder),
-      plugin && rankBy(board, plugin),
-    );
+    // A repeating task's time just done stays where it was until its next time comes in its place: in order as
+    // it was before then, by the deadline it went by, shown done.
+    const done = (t: Task) => (!leaving.has(t.id) && was.get(t.id)) || undefined;
+    const before = (t: Task) => {
+      const d = done(t);
+      const by = linger.get(t.id);
+      return d ? { ...d, done_at: null, ...(by && { due: makes(by) }) } : t;
+    };
+    const open = board
+      .order(
+        board
+          .contents(folder)
+          .filter((t) => t.done_at === null || shown.has(t.id))
+          .map(before),
+        (t) => t.done_at === null,
+        board.sortBy(folder),
+        plugin && rankBy(board, plugin),
+      )
+      .map((t) => done(t) ?? t);
     return { open, folding, done: finished.filter((t) => !shown.has(t.id)) };
   };
 }
@@ -323,20 +384,12 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
             {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
-              <button className={`row done-toggle${doneOpen ? " open" : ""}`} onClick={() => setDoneOpen(!doneOpen)}>
-                <div className="row-inner">
-                  {tr("已完成 {{count}} 项", { count: done.length })}
-                  <span className="chev">
-                    <Icon of={ChevronRight} size={18} />
-                  </span>
-                </div>
-              </button>
+              <DoneFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
+                {done.map((t) => (
+                  <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
+                ))}
+              </DoneFold>
             )}
-            <Fold open={doneOpen} instant={showing !== null}>
-              {done.map((t) => (
-                <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
-              ))}
-            </Fold>
           </div>
         </>
       ) : (
@@ -455,7 +508,6 @@ export function FolderGraph(props: { folder: FolderId | null; across: boolean; n
   );
 }
 
-/** The user's completed tasks from every folder, the latest first, by the day they were completed. */
 /** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
   const { board } = useView();
@@ -476,34 +528,56 @@ function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) 
   );
 }
 
+/** How many days 已完成 shows at first, and more each time its end comes near: years of them take a while to
+ * show. */
+const DAYS_AT_ONCE = 30;
+
+/** The user's ended tasks from every folder and the times repeating ones were done, by the day, the latest
+ * first: on each, the tasks, the latest ended first, then the times. */
 export function DoneBody({ now }: { now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const days = new Map<string, Task[]>();
-  const done = board.snapshot.tasks.filter((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree")).sort((a, b) => b.done_at! - a.done_at!);
-  useListed(done);
-  for (const t of done) {
-    const day = upperFirst(formatDay(t.done_at!, now));
-    days.set(day, [...(days.get(day) ?? []), t]);
-  }
-  if (!days.size)
+  const [shown, setShown] = useState(DAYS_AT_ONCE);
+  const days = endedByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "tree"));
+  // Chosen all, those shown, not the times done (docs/ui/batch.md).
+  useListed(days.slice(0, shown).flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
+  if (!days.length)
     return (
       <p className="empty">
         <EmptyArt />
         {tr("暂无已完成的事项。")}
       </p>
     );
-  return [...days].map(([day, tasks]) => (
-    <section key={day}>
-      <h2 className="group-title">{day}</h2>
-      <IntoGroup tasks={tasks}>
-        {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} board={board} now={now} path batchable selected={selected === t.id} actions={actions} />
-        ))}
-      </IntoGroup>
-    </section>
-  ));
+  return (
+    <>
+      {days.slice(0, shown).map(([date, items]) => (
+        <section key={date}>
+          <h2 className="group-title">{upperFirst(formatDay(day(date).getTime(), now))}</h2>
+          <IntoGroup tasks={items.map((d) => d.task)}>
+            {items.map((d) =>
+              d.record ? (
+                <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+              ) : (
+                <TaskRow key={d.task.id} task={d.task} board={board} now={now} path batchable selected={selected === d.task.id} actions={actions} />
+              ),
+            )}
+          </IntoGroup>
+        </section>
+      ))}
+      {days.length > shown && <More key={shown} onNear={() => setShown(shown + DAYS_AT_ONCE)} />}
+    </>
+  );
+}
+
+/** The end of a list showing only some of what it holds: `onNear` as it comes near the screen. */
+function More({ onNear }: { onNear(): void }) {
+  const end = useRef<HTMLDivElement>(null);
+  const near = useNear(end);
+  useEffect(() => {
+    if (near) onNear();
+  }, [near, onNear]);
+  return <div ref={end} />;
 }
 
 export function SearchResults({ query, now }: { query: string; now: Date }) {

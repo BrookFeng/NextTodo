@@ -4,7 +4,7 @@
 
 import { Camera, CircleAlert, CloudOff, Copy, Download, ExternalLink, FileText, File as FileIcon, FolderOpen, Image as ImageIcon, Images, LoaderCircle, type LucideIcon, Pencil, Quote } from "lucide-react";
 import { App } from "../capacitor";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { writeAttachment } from "../mobile";
 import { NextTodo } from "../native";
 import { accountKey } from "../accounts";
@@ -21,7 +21,7 @@ import type { Staged } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { download } from "../ui/files";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
-import { useMedia } from "../ui/hooks";
+import { useMedia, useNear } from "../ui/hooks";
 import { Folder as FolderIcon, Icon, Plus, Trash2, X } from "../ui/icons";
 import { ContextMenu, MenuButton, type MenuItem } from "../ui/menu";
 import { tr } from "../i18n";
@@ -407,18 +407,6 @@ export function AddFiles({ onAdd, onLink }: { onAdd(files: File[]): void; onLink
 function Waiting() {
   const offline = useConnection() === "offline";
   return <span className={`att-state${offline ? "" : " spin"}`}>{<Icon of={offline ? CloudOff : LoaderCircle} size={14} />}</span>;
-}
-
-/** Whether `el` has come near the screen, as it is scrolled to; once it has, it stays so. */
-function useNear(el: RefObject<HTMLElement | null>) {
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    if (near) return;
-    const seen = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "300px" });
-    seen.observe(el.current!);
-    return () => seen.disconnect();
-  }, [el, near]);
-  return near;
 }
 
 function Picture({ a }: { a: Attachment }) {

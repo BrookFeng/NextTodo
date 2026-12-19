@@ -154,6 +154,7 @@ export class Board {
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
   private chains?: Map<TaskId, TaskId>;
+  private times?: Map<Completion, number>;
 
   constructor(
     readonly snapshot: Base,
@@ -248,6 +249,21 @@ export class Board {
     const count = t.completions.count - records.filter((c) => c.deleted).length;
     // The latest kept; none kept, those done before records were kept, on days not known.
     return count > 0 ? { count, last: records.find((c) => !c.deleted)?.done ?? t.completions.last } : undefined;
+  }
+
+  /** Which time doing its task record `c`, not deleted, is, as `completionsOf` counts them. */
+  nth(c: Completion): number {
+    if (!this.times) {
+      const times = new Map<Completion, number>();
+      for (const t of this.tasks.values()) {
+        const count = this.completionsOf(t)?.count ?? 0;
+        this.completions(t.id)
+          .filter((r) => !r.deleted)
+          .forEach((r, i) => times.set(r, count - i));
+      }
+      this.times = times;
+    }
+    return this.times.get(c)!;
   }
 
   /** Whether repeating task `t` was done `today` and is next due after it: catching up on a time missed

@@ -356,6 +356,43 @@ test("the last time is offered to undo though doing it cleared how its reminder 
 });
 
 
+test("the record undoing the last time done takes back is the one it made, not an older one it moved to that day", () => {
+  const due = { date: "2026-11-11", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  const older = { task_id: id(1), due: "2026-11-10", done: "2026-11-10", again: 0 };
+  const { store } = setup({ ...Store.empty(), base: { ...Store.empty().base, tasks: [task(1, "背单词", { due, completions: { count: 1, last: "2026-11-10" } })], completions: [older] } });
+  store.commit([
+    { op: "task.update", id: id(1), done: true, today: "2026-11-11" },
+    { op: "completion.update", task_id: id(1), due: older.due, again: 0, done: "2026-11-11" },
+  ]);
+  expect(store.lastDoneRecord(store.getView().board.task(id(1))!)).toMatchObject({ due: "2026-11-11", done: "2026-11-11" });
+});
+
+test("the record undoing the last time done takes back is the one it made again after undoing it in the same change", () => {
+  const due = { date: "2026-11-11", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  const { store } = setup({ ...Store.empty(), base: { ...Store.empty().base, tasks: [task(1, "背单词", { due })] } });
+  store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-11" }]);
+  store.commit([
+    { op: "completion.undo", task_id: id(1) },
+    { op: "task.update", id: id(1), done: true, today: "2026-11-12" },
+  ]);
+  expect(store.lastDoneRecord(store.getView().board.task(id(1))!)).toMatchObject({ due: "2026-11-11", done: "2026-11-12" });
+});
+
+test("the record undoing the last time done takes back is the one it made, due as it was moved to then", () => {
+  const due = { date: "2026-11-11", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  const { store } = setup({ ...Store.empty(), base: { ...Store.empty().base, tasks: [task(1, "背单词", { due })] } });
+  store.commit([{ op: "task.update", id: id(1), due: { ...due, date: "2026-11-12" }, done: true, today: "2026-11-12" }]);
+  expect(store.lastDoneRecord(store.getView().board.task(id(1))!)).toMatchObject({ due: "2026-11-12", done: "2026-11-12" });
+});
+
+test("the record undoing the last time done takes back is the one it made, though done on a day before the latest", () => {
+  const due = { date: "2026-11-12", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
+  const later = { task_id: id(1), due: "2026-11-11", done: "2026-11-11", again: 0 };
+  const { store } = setup({ ...Store.empty(), base: { ...Store.empty().base, tasks: [task(1, "背单词", { due, completions: { count: 1, last: "2026-11-11" } })], completions: [later] } });
+  store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-10" }]);
+  expect(store.lastDoneRecord(store.getView().board.task(id(1))!)).toMatchObject({ due: "2026-11-12", done: "2026-11-10" });
+});
+
 test("the last time is not offered to undo when made and done in one change", () => {
   const due = { date: "2026-11-10", repeat: { every: 1, unit: "day" as const, from: "due" as const } };
   const { store } = setup();

@@ -72,12 +72,12 @@ function edited(board: Board, user: string, via: string | null, at: number, now:
 export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; closing?: boolean; onClose?: () => void }) {
   const { board } = useView();
   const t = board.task(id);
+  const { pop, was, leaving } = useMarks();
   const actions = useTaskActions();
   const ai = useBuiltIn("ai");
   const color = useTaskColor();
   const commit = useCommit();
   const { snack } = useFeedback();
-  const { pop } = useMarks();
   const { select } = useSelection();
   const [location] = useLocation();
   const wide = useWide();
@@ -120,6 +120,9 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const dropping = useFileDrop(id, viewing ? null : take);
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
+  // A repeating task's time just done stays done a moment in the check, which takes it back (docs/ui.md#交互细节).
+  const ghost = !leaving.has(id) && was.get(id);
+  const shown = ghost ? "done" : status;
   const shared = board.sharedRoot(t.folder_id);
   // None while paused, nor overdue (docs/design/repeat.md#暂停); till the start of a span, till then.
   const countdown = t.due && status !== "paused" && t.done_at === null ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
@@ -127,10 +130,6 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const by = board.dueBy().get(t.id);
   const spent = took(t);
   const lastDone = store.lastDone(t);
-  const undoLastDone = () => {
-    const r = commit([{ op: "completion.undo", task_id: t.id }]);
-    if (r) snack({ text: tr("已撤销上一次完成"), action: tr("撤销"), onAction: () => undo(r.id) });
-  };
   // The times a repeating task was done, also once it no longer repeats.
   const done = board.completionsOf(t);
   const today = board.doneToday(t, isoDate(now));
@@ -174,11 +173,18 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         )}
       </div>
       <div className="d-head" data-drag>
-        <Check status={status} color={color(t)} large pop={pop.has(t.id)} onToggle={viewing ? undefined : () => actions.toggle(t)} />
+        <Check
+          status={shown}
+          color={color(t)}
+          large
+          pop={pop.has(t.id)}
+          label={ghost ? tr("撤销上一次完成") : undefined}
+          onToggle={viewing || (ghost && !lastDone) ? undefined : () => actions.toggle(ghost || t)}
+        />
         <div className="d-title-wrap">
           {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
           <div className="d-status">
-            <span className={`pill ${status}`}>{STATUS[status]}</span>
+            <span className={`pill ${shown}`}>{STATUS[shown]}</span>
             {/* What it waits for. */}
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
@@ -254,7 +260,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
                 <div className="row-inner">{tr("复制一份")}</div>
               </button>
               {lastDone && (
-                <button className="row end-repeat" onClick={undoLastDone}>
+                <button className="row end-repeat" onClick={() => actions.undoLastDone(t)}>
                   <div className="row-inner">{tr("撤销上一次完成")}</div>
                 </button>
               )}

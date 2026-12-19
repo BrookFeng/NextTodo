@@ -5,7 +5,6 @@
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { completionKey } from "../domain/apply";
-import { lateness } from "../domain/calendar";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
 import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, slotOf, slotTime, spanOf, spansBetween, timed, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
@@ -21,7 +20,7 @@ import { across, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
-import { Occurrence, type RowActions, TaskRow, useTaskMenu } from "./rows";
+import { Occurrence, type RowActions, TaskRow, TimeDoneRow, useTaskMenu } from "./rows";
 import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
@@ -236,7 +235,7 @@ export function TimeGrid({
               b.later ? (
                 <Occurrence path key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
               ) : b.record ? (
-                <Occurrence path key={keyOf(b)} done task={b.task} meta={tr("{{time}} · 完成一次 · {{v1}}", { time: b.time, v1: lateness(b.record) })} onOpen={() => fromPanel.open(b.task)} />
+                <TimeDoneRow key={keyOf(b)} task={b.task} record={b.record} time={b.time} actions={fromPanel} />
               ) : (
                 <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} dueTimeOnly selected={selected === b.task.id} actions={fromPanel} />
               ),

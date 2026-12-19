@@ -49,12 +49,20 @@ export function useTaskActions(): RowActions & {
   const wide = useWide();
   const board = () => store.getView().board;
 
+  const undoLastDone = (t: Task) => {
+    const r = commit([{ op: "completion.undo", task_id: t.id }]);
+    if (r) snack({ text: tr("已撤销上一次完成"), action: tr("撤销"), onAction: () => undo(r.id) });
+  };
+
   /** Completes the task or reopens it; `endRepeat` stops a repeating one so that it is done, rather
    * than due next time. */
   const setDone = async (task: Task, endRepeat: boolean) => {
     const t = board().task(task.id);
     if (!t) return;
     const completing = t.done_at === null;
+    // A time a repeating task was done, as a row shows it a moment after, ticked: taking it back
+    // (docs/ui.md#交互细节).
+    if (!endRepeat && task.done_at !== null && completing && t.due?.repeat) return undoLastDone(t);
     if (completing && board().status(t) === "waiting") {
       const on = board().waitingOn(t);
       const waits = [on > 0 && tr("尚有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && startLabel(t.start!, t.start_time, new Date()),
@@ -105,8 +113,13 @@ export function useTaskActions(): RowActions & {
     // Done the last time, a repeating task is done for good (docs/design/repeat.md#重复).
     const last = repeating && board().task(t.id)?.done_at !== null;
     if (repeating && !last) {
-      marking.pop(t.id);
-      marking.flash(unlocked.map((x) => x.id));
+      // This time stays a moment, done, as a task done does, before the next takes its place.
+      marking.completed(
+        t.id,
+        unlocked.map((x) => x.id),
+        by,
+        { ...t, done_at: Date.now() },
+      );
       const text = [tr("下一次：{{v1}}", { v1: formatSpan(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
       return;
@@ -168,6 +181,7 @@ export function useTaskActions(): RowActions & {
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
     endRepeat: (t) => setDone(t, true),
+    undoLastDone,
 
     /** Gives the task up, asking first whether those after it still open go too: one change
      * (docs/design.md#放弃). */

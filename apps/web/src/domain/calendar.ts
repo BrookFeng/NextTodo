@@ -9,7 +9,7 @@ import type { Completion } from "../api/types/Completion";
 import type { Due } from "../api/types/Due";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
-import { type Board, cmp } from "./board";
+import { type Board, cmp, compareCompletion } from "./board";
 import { day, isoDate } from "./dates";
 import { daysBefore, movedOn, nextDue, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
@@ -232,6 +232,23 @@ export function doneByDay(board: Board, shown = (t: Task) => board.onCalendar(t)
     if (task && !record.deleted && shown(task) && !last.has(record)) add(days, record.done, { task, record });
   }
   return days;
+}
+
+/** What 已完成 lists (docs/design.md#已完成), by day, the latest first: what `doneByDay` has of the tasks `keep`
+ * lets through, and those of them given up, on the day they were; each day as `doneInOrder` has it. */
+export function endedByDay(board: Board, keep: (t: Task) => boolean): [string, DoneOn[]][] {
+  const days = doneByDay(board, keep);
+  for (const task of board.snapshot.tasks) if (task.dropped && task.done_at !== null && keep(task)) add(days, isoDate(new Date(task.done_at)), { task });
+  return [...days].sort(([a], [b]) => cmp(b, a)).map(([day, list]) => [day, doneInOrder(board, list)]);
+}
+
+/** What was done on a day as lists of it show it: the tasks, the latest ended first, then the times repeating
+ * ones were done, task by task in order, the latest first. */
+export function doneInOrder(board: Board, list: DoneOn[]): DoneOn[] {
+  const order = new Map(board.sort([...new Set(list.flatMap((d) => (d.record ? [d.task] : [])))]).map((t, i) => [t.id, i]));
+  return [...list].sort((a, b) =>
+    a.record && b.record ? order.get(a.task.id)! - order.get(b.task.id)! || compareCompletion(b.record, a.record) : a.record ? 1 : b.record ? -1 : b.task.done_at! - a.task.done_at!,
+  );
 }
 
 /** How deep a day is tinted for `n` things done: 0 for none, then 1, 2–3, 4–6, 7 and more. */

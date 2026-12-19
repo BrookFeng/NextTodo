@@ -20,6 +20,7 @@ export function Check({
   large,
   pop,
   left,
+  label,
   onToggle,
 }: {
   status: Status;
@@ -27,6 +28,8 @@ export function Check({
   large?: boolean;
   pop?: boolean;
   left?: number;
+  /** What it does, where not what ticking or unticking the task does. */
+  label?: string;
   /** None where the task can't be changed. */
   onToggle?: () => void;
 }) {
@@ -35,7 +38,7 @@ export function Check({
     <button
       className={look.className}
       style={left === undefined ? look.style : { ...look.style, left }}
-      aria-label={status === "done" || status === "dropped" ? tr("标为待办") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("标为完成")}
+      aria-label={label ?? (status === "done" || status === "dropped" ? tr("标为待办") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("标为完成"))}
       disabled={!onToggle}
       onClick={(e) => {
         e.stopPropagation();

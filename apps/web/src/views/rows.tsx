@@ -4,12 +4,15 @@ import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, Chevron
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
+import type { Completion } from "../api/types/Completion";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, type Dated, makes } from "../domain/board";
+import { completionKey } from "../domain/apply";
+import { lateness } from "../domain/calendar";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { readdable } from "../domain/jobs";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
@@ -17,7 +20,7 @@ import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
-import { useBuiltIn, useCommit, useCountdown, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
@@ -53,6 +56,8 @@ export interface RowActions {
   toggle(t: Task): void;
   /** Stops a repeating task so that it is done. */
   endRepeat(t: Task): void;
+  /** Takes back the last time a repeating task was done (docs/ui/dialogs.md, 撤销上一次完成). */
+  undoLastDone(t: Task): void;
   /** Moves a repeating task on to its next time without counting it done. */
   skip(t: Task): void;
   /** Pauses a repeating task, or takes it up again (docs/design/repeat.md#暂停). */
@@ -228,21 +233,29 @@ export function TaskRow({
   const inner = useRef<HTMLDivElement>(null);
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  const { menu, days, move, picker } = useTaskMenu(t, now, actions, { selected, path });
+  // A repeating task's time just done, lingering: its circle takes it back, where that can be done; all else
+  // is the task's as it is now (docs/ui.md#交互细节).
+  const { store } = useSession();
+  const undoes = marks.was.get(t.id) === t;
+  const live = board.task(t.id);
+  const acted = (undoes && live) || t;
+  const toggles = !viewing && (!undoes || (!!live && !!store.lastDone(live)));
+  const { menu, days, move, picker } = useTaskMenu(acted, now, actions, { selected, path });
   // A menu a swipe opened: the days to move it to, or all of it.
   const [held, setHeld] = useState<"days" | "menu" | null>(null);
   const shownMenu = held === "days" ? days : held === "menu" ? menu : null;
+  const fresh = t.done_at === null && marks.fresh.has(t.id);
   const act = (a: SwipeAction | null) => {
     // Not resuming a paused one, which the circle does.
-    if (a === "done") return t.paused ? null : () => actions.toggle(t);
-    if (a === "delete") return () => actions.remove(t);
+    if (a === "done") return t.paused || !toggles ? null : () => actions.toggle(t);
+    if (a === "delete") return () => actions.remove(acted);
     if (a === "reschedule") return days && (() => setHeld("days"));
     if (a === "move") return move;
     if (a === "more") return () => setHeld("menu");
     return null;
   };
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, note && "noted", doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, note && "noted", doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -282,7 +295,8 @@ export function TaskRow({
               color={color(t)}
               pop={marks.pop.has(t.id)}
               left={railX === undefined ? undefined : railX - 12}
-              onToggle={viewing ? undefined : () => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
+              label={undoes ? tr("撤销上一次完成") : undefined}
+              onToggle={toggles ? () => (choosing ? choice.tap(t.id, false) : actions.toggle(t)) : undefined}
             />
             {found?.list.length ? (
               <span className="task-col">
@@ -325,7 +339,8 @@ export function TaskRow({
 }
 
 /** A time a repeating task is due later, or was `done`: not a task to tick, but one to open; with its
- * folder's `path` in lists of tasks from many folders. */
+ * folder's `path` in lists of tasks from many folders. The last time done can be taken back by its circle,
+ * `onUndo`. */
 export function Occurrence({
   task,
   meta,
@@ -333,6 +348,7 @@ export function Occurrence({
   path,
   time,
   onOpen,
+  onUndo,
 }: {
   task: Task;
   meta: string;
@@ -340,17 +356,22 @@ export function Occurrence({
   path?: boolean;
   time?: string | null;
   onOpen(): void;
+  onUndo?: () => void;
 }) {
   const { board } = useView();
   const color = useTaskColor();
   const paths = useFolderPaths();
   const [titled, badges] = useRowBadges(task.id);
   return (
-    <div className={board.mine(task) ? "row task occurrence" : "row task occurrence theirs"} onClick={onOpen}>
+    <div className={["row task occurrence", done && "done", !board.mine(task) && "theirs"].filter(Boolean).join(" ")} onClick={onOpen}>
       <div className="row-inner">
-        <span {...tint(`check ${done ? "done" : "waiting"}`, color(task))} aria-hidden>
-          <Icon of={CheckIcon} size={15} width={2.6} />
-        </span>
+        {onUndo ? (
+          <Check status="done" color={color(task)} label={tr("撤销上一次完成")} onToggle={onUndo} />
+        ) : (
+          <span {...tint(`check ${done ? "done" : "waiting"}`, color(task))} aria-hidden>
+            <Icon of={CheckIcon} size={15} width={2.6} />
+          </span>
+        )}
         <button type="button" className="task-main">
           <span className="task-head">
             <span className="task-title">{task.title}</span>
@@ -366,6 +387,27 @@ export function Occurrence({
         {time && <span className="agenda-time">{time}</span>}
       </div>
     </div>
+  );
+}
+
+/** A time repeating task `task` was done, its `record`, in lists of what was done (docs/design.md#已完成): the
+ * nth time and how late, after the `time` of it where there is one. The latest is taken back by its circle,
+ * where that can be done. */
+export function TimeDoneRow({ task, record, time, actions }: { task: Task; record: Completion; time?: string; actions: RowActions }) {
+  const { board } = useView();
+  const { store } = useSession();
+  const values = { n: board.nth(record), v1: lateness(record) };
+  const made = board.editable(task.folder_id) ? store.lastDoneRecord(task) : undefined;
+  const latest = made !== undefined && completionKey(made) === completionKey(record);
+  return (
+    <Occurrence
+      path
+      done
+      task={task}
+      meta={time ? tr("{{time}} · 第 {{n}} 次 · {{v1}}", { time, ...values }) : tr("第 {{n}} 次 · {{v1}}", values)}
+      onOpen={() => actions.open(task)}
+      onUndo={latest ? () => actions.undoLastDone(task) : undefined}
+    />
   );
 }
 

@@ -1,9 +1,11 @@
 // Short-lived marks after completing a task: its check pops, it stays in place a moment before
 // folding away, and the tasks it unlocked flash.
 
-import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
+import { type ReactNode, createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
+import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Dated } from "../domain/board";
+import { useView } from "../session";
 import { pace } from "../theme";
 
 interface Marks {
@@ -12,19 +14,25 @@ interface Marks {
   /** Each with the deadline of a task after it that it was listed by in “接下来” (`Board.dueBy`):
    * once done it has none, and completing it may have fixed or ended those after it. */
   linger: ReadonlyMap<TaskId, Dated | undefined>;
+  /** Of those lingering, repeating ones: the time just done, as it was, shown in its place meanwhile, the next
+   * time once it has gone (docs/ui.md#交互细节). */
+  was: ReadonlyMap<TaskId, Task>;
   /** Lingering, now folding away. */
   leaving: Set<TaskId>;
+  /** The next time of a repeating task just done, fading in where it is. */
+  fresh: Set<TaskId>;
   flash: Set<TaskId>;
 }
 
 interface Marking {
   pop(id: TaskId): void;
-  completed(id: TaskId, unlocked: TaskId[], by: Dated | undefined): void;
+  /** `was`: a repeating task's time done, as it was. */
+  completed(id: TaskId, unlocked: TaskId[], by: Dated | undefined, was?: Task): void;
   /** Tasks just unlocked, by a repeating task moving on or by several completed at once. */
   flash(ids: TaskId[]): void;
 }
 
-const MarksContext = createContext<Marks>({ pop: new Set(), linger: new Map(), leaving: new Set(), flash: new Set() });
+const MarksContext = createContext<Marks>({ pop: new Set(), linger: new Map(), was: new Map(), leaving: new Set(), fresh: new Set(), flash: new Set() });
 const MarkingContext = createContext<Marking>(null!);
 
 export const useMarks = () => useContext(MarksContext);
@@ -35,14 +43,17 @@ export const useMarking = () => useContext(MarkingContext);
 export const LINGER_MS = 1200;
 /** As long as `.task.leaving` takes to fade and fold (styles/lists.css). */
 const LEAVE_MS = 400;
+/** As long as `.task.fresh` takes to fade in (styles/lists.css). */
+const FRESH_MS = 200;
 const FLASH_MS = 1700;
 /** As long as the longest of what ticking does takes (styles/themes.css), at NextTodo's own pace. */
 const POP_MS = 550;
 
 export function MarksProvider({ children }: { children: ReactNode }) {
-  const [marks, setMarks] = useState<Marks>({ pop: new Set(), linger: new Map(), leaving: new Set(), flash: new Set() });
-  const marking = useMemo<Marking>(() => {
-    const change = (key: "pop" | "leaving" | "flash", ids: TaskId[], add: boolean) =>
+  const { board } = useView();
+  const [marks, setMarks] = useState<Marks>({ pop: new Set(), linger: new Map(), was: new Map(), leaving: new Set(), fresh: new Set(), flash: new Set() });
+  const [marking, undone] = useMemo(() => {
+    const change = (key: "pop" | "leaving" | "fresh" | "flash", ids: TaskId[], add: boolean) =>
       setMarks((m) => {
         const set = new Set(m[key]);
         for (const id of ids) {
@@ -51,12 +62,15 @@ export function MarksProvider({ children }: { children: ReactNode }) {
         }
         return { ...m, [key]: set };
       });
-    const linger = (id: TaskId, add: boolean, by?: Dated) =>
+    const linger = (id: TaskId, add: boolean, by?: Dated, was?: Task) =>
       setMarks((m) => {
         const linger = new Map(m.linger);
+        const times = new Map(m.was);
         if (add) linger.set(id, by);
         else linger.delete(id);
-        return { ...m, linger };
+        if (add && was) times.set(id, was);
+        else times.delete(id);
+        return { ...m, linger, was: times };
       });
     /** The lingering tasks' timers. */
     const timers = new Map<TaskId, ReturnType<typeof setTimeout>[]>();
@@ -72,23 +86,42 @@ export function MarksProvider({ children }: { children: ReactNode }) {
       change("flash", ids, true);
       setTimeout(() => change("flash", ids, false), FLASH_MS);
     };
-    return {
+    const marking: Marking = {
       pop,
       flash,
-      completed(id, unlocked, by) {
+      completed(id, unlocked, by, was) {
         pop(id);
         // Completed again after an undo, it starts over.
         for (const t of timers.get(id) ?? []) clearTimeout(t);
         change("leaving", [id], false);
-        linger(id, true, by);
+        change("fresh", [id], false);
+        linger(id, true, by, was);
         timers.set(id, [
-          setTimeout(() => change("leaving", [id], true), LINGER_MS),
+          setTimeout(() => {
+            change("leaving", [id], true);
+            if (was) change("fresh", [id], true);
+          }, LINGER_MS),
           setTimeout(() => (timers.delete(id), linger(id, false), change("leaving", [id], false)), LINGER_MS + LEAVE_MS),
+          // In a folder it comes as the time done goes, in “接下来” once that has folded away.
+          ...(was ? [setTimeout(() => change("fresh", [id], false), LINGER_MS + LEAVE_MS + FRESH_MS)] : []),
         ]);
         flash(unlocked);
       },
     };
+    const undone = (id: TaskId) => {
+      for (const t of timers.get(id) ?? []) clearTimeout(t);
+      timers.delete(id);
+      linger(id, false);
+      change("leaving", [id], false);
+      change("fresh", [id], false);
+    };
+    return [marking, undone] as const;
   }, []);
+  // A time just done taken back while it lingers, by its undo, from the history or on another device: the
+  // task as it is again.
+  useLayoutEffect(() => {
+    for (const [id, was] of marks.was) if ((board.task(id)?.completions?.count ?? 0) <= (was.completions?.count ?? 0)) undone(id);
+  }, [board, marks.was, undone]);
   return (
     <MarkingContext value={marking}>
       <MarksContext value={marks}>{children}</MarksContext>

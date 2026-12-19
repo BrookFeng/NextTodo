@@ -137,6 +137,8 @@
 .task.leaving { overflow: hidden; animation: fold .4s var(--ease-move) forwards; }
 @keyframes fold { from { height: var(--h); } 40% { height: var(--h); opacity: 0; } to { height: 0; opacity: 0; } }
 .rail-list:has(.leaving) .rail { opacity: 0; }
+/* A repeating task's next time fades in where it is, as its time just done goes. */
+.task.fresh { animation: fade .2s var(--ease); }
 .rail path { fill: none; stroke: var(--rail); stroke-width: 2; stroke-linecap: round; }
 .rail path.live { stroke: color-mix(in srgb, var(--primary), transparent 35%); }
 .rail-note .row-inner { min-height: 44px; justify-content: space-between; font-size: 13px; color: var(--on-surface-variant); }

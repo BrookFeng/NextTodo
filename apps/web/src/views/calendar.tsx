@@ -6,7 +6,7 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useStat
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
-import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, lateness, overdue } from "../domain/calendar";
+import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
 import { day, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { openMain } from "../desktop";
@@ -33,7 +33,7 @@ import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./due";
 import { opensHere, useSelection } from "./nav";
-import { Occurrence, TaskRow } from "./rows";
+import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
 import { TimeGrid } from "./timegrid";
 import { tr } from "../i18n";
 
@@ -386,15 +386,17 @@ export function AgendaBody({ now }: { now: Date }) {
   const { board } = useView();
   const shows = useCalendarShows(board);
   const actions = useTaskActions();
-  const { linger, leaving } = useMarks();
-  const { overdue: late, days } = agenda(board, board.now.today, 7, shows);
+  const { linger, was, leaving } = useMarks();
+  const { overdue, days } = agenda(board, board.now.today, 7, shows);
   const today = day(board.now.today);
   const dateIn = (n: number) => isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n));
   const tomorrow = dateIn(1);
   const last = dateIn(6);
-  const groups = new Map(days);
+  // A repeating task's next time once its time just done has gone, which meanwhile is where it was.
+  const late = overdue.filter((t) => !was.has(t.id));
+  const groups = new Map(days.map(([date, due]) => [date, due.filter((o) => o.later || !was.has(o.task.id))]));
   for (const id of linger.keys()) {
-    const task = board.task(id);
+    const task = was.get(id) ?? board.task(id);
     if (!task?.due || task.done_at === null || !shows.task(task)) continue;
     const { date } = task.due;
     if (date < board.now.today) late.push(task);
@@ -506,7 +508,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
   const doneThen = done.filter((d) => !listed.has(key(d)));
   const row = (d: DoneOn) =>
     d.record ? (
-      <Occurrence path key={key(d)} done task={d.task} meta={tr("完成一次 · {{v1}}", { v1: lateness(d.record) })} onOpen={() => actions.open(d.task)} />
+      <TimeDoneRow key={key(d)} task={d.task} record={d.record} actions={actions} />
     ) : (
       <TaskRow key={key(d)} task={d.task} board={board} now={now} path theirs={!board.mine(d.task)} selected={selected === d.task.id} actions={actions} />
     );
