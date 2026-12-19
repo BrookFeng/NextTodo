@@ -413,9 +413,16 @@ text_enum!(
 );
 
 text_enum!(
-    /// Where a badge goes on a task's row: right after the title, rather than with the tags under it, where it may not
-    /// fit (docs/ui/plugins.md#小标签).
-    BadgePlace { Title = "title" }
+    /// Where a badge goes on a task's row, rather than with the tags under the title, where it may not fit: right after
+    /// the title, at the row's end, or in a strip under it (docs/ui/plugins.md#小标签).
+    BadgePlace { Title = "title", End = "end", Below = "below" }
+);
+
+text_type!(
+    /// How a plugin draws its badge, as HTML, kept as given and made safe as it is drawn
+    /// (docs/design/plugins/runtime.md#事项上的内容): up to 1 KB.
+    BadgeHtml,
+    |s| if !s.is_empty() && s.len() <= 1024 { Ok(s) } else { Err(tr!("小标签的 html 应为 1 到 1024 字节")) }
 );
 
 /// What a plugin puts on a task's row and in its details.
@@ -427,6 +434,9 @@ pub struct Badge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub place: Option<BadgePlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub html: Option<BadgeHtml>,
     /// What the task sorts by, the smallest first, where the user lists a folder by the plugin's badges
     /// (docs/design/plugins/runtime.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -445,6 +455,9 @@ pub struct PluginBadge {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub place: Option<BadgePlace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub html: Option<BadgeHtml>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub rank: Option<i32>,

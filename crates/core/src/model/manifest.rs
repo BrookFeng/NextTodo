@@ -270,7 +270,7 @@ pub(crate) fn is_yes(b: &bool) -> bool {
 }
 
 /// What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in
-/// the filters, and list a folder by their ranks, under the name `sort` in its sort menu.
+/// the filters, and list a folder by their ranks, under the name `sort` in its sort menu; and how their HTML looks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -281,6 +281,10 @@ pub struct BadgeUse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sort: Option<Localized>,
+    /// Its file in the package, up to 8 KB (docs/design/plugins/runtime.md#事项上的内容).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub css: Option<PackagePath>,
 }
 
 /// A plugin's `plugin.json`.
@@ -413,6 +417,9 @@ impl Manifest {
         if self.api.parts() < (1, 2) && self.badges.is_some() {
             return Err(tr!("用小标签筛选、排序的插件，接口版本须为 1.2 或更高"));
         }
+        if self.api.parts() < (1, 5) && self.badges.as_ref().is_some_and(|b| b.css.is_some()) {
+            return Err(tr!("给小标签样式表的插件，接口版本须为 1.5 或更高"));
+        }
         if self.api.parts() < (1, 2) && self.panels.iter().any(|p| p.at == PanelAt::Tray) {
             return Err(tr!("面板放在菜单栏小窗的插件，接口版本须为 1.2 或更高"));
         }
@@ -508,6 +515,7 @@ impl Manifest {
             .chain(&self.settings)
             .chain(&self.background)
             .chain(self.themes.iter().flat_map(PluginTheme::files))
+            .chain(self.badges.iter().flat_map(|b| &b.css))
     }
 
     /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site

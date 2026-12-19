@@ -996,8 +996,9 @@ class Applier {
         }
         const text = op.badge.text.trim();
         if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"));
-        const { place, rank } = op.badge;
-        const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(rank !== undefined && { rank }) };
+        const { place, html, rank } = op.badge;
+        if (html !== undefined && (!html || new TextEncoder().encode(html).length > 1024)) throw new Rejected("invalid", tr("小标签的 html 应为 1 到 1024 字节"));
+        const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color, ...(place && { place }), ...(html !== undefined && { html }), ...(rank !== undefined && { rank }) };
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
       }

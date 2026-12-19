@@ -1314,3 +1314,16 @@ table folders:
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
     , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show))), plugins TEXT CHECK (plugins IS NULL OR (access = 'hidden' AND plugins IN ('read', 'write')))) STRICT
+-- migration 86
+table plugin_badges:
+    CREATE TABLE "plugin_badges" (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        plugin_id TEXT NOT NULL,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        text TEXT NOT NULL,
+        color TEXT NOT NULL,
+        place TEXT CHECK (place IN ('title', 'end', 'below')),
+        rank INTEGER,
+        html TEXT,
+        PRIMARY KEY (owner_id, plugin_id, task_id)
+    ) STRICT, WITHOUT ROWID

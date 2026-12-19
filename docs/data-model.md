@@ -394,7 +394,8 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | task_id | TEXT → tasks | 和 `owner_id`、`plugin_id` 一起是主键：每个插件在每个事项上最多一个 |
 | text | TEXT | 文字，1 到 8 个字，一行 |
 | color | TEXT | `primary`、`error`、`warn`、`neutral` |
-| place | TEXT，可空 | 在事项行上的位置：`title` 紧跟标题；空是同标签一起，在标题下面 |
+| place | TEXT，可空 | 在事项行上的位置：`title` 紧跟标题，`end` 在行的最右边，`below` 在行下面一条；空是同标签一起，在标题下面 |
+| html | TEXT，可空 | 插件自己画的样子，最多 1024 字节，存的是给的原样，画的时候净化，见[事项上的内容](design/plugins/runtime.md#事项上的内容) |
 | rank | INTEGER，可空 | 用户按这个插件的小标签给文件夹排序时用的数，小的在前，空的排在后面，见[筛选和排序](design/plugins/runtime.md) |
 
 ### plugin_marks

@@ -69,6 +69,12 @@
 .task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color calc(.3s * var(--pace)); }
 /* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
 .title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
+/* A plugin's badge drawn as the HTML it gives (docs/design/plugins/runtime.md#事项上的内容): what is in it stays inside it,
+   a line tall at most on the row and three under it. */
+.badge-html { display: inline-block; max-width: 100%; max-height: 1.5em; vertical-align: middle; contain: layout paint; }
+.end-badges { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; }
+.below-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
+.below-badges > .badge-html { align-self: stretch; max-height: 4.5em; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
@@ -80,7 +86,8 @@
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
-.m-tag + .m-tag { margin-left: 4px; }
+:is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
+.below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
 .m-tag.fc { color: var(--fc-accent); }
 .badge-primary { --badge: var(--primary); }
 .badge-error { --badge: var(--error); }
@@ -369,6 +376,10 @@ label.row { cursor: pointer; }
 /* What is set for a task in its details, under its title (docs/ui.md#详情): the same chips, on as many
    lines as they take, taller for a finger; one of only a border sets what isn't yet. */
 .d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.d-chips > .badge-html { align-self: center; margin: 0; }
+/* Under the row there, on a line of its own here: its HTML across it. */
+.d-below { display: flex; flex-basis: 100%; min-width: 0; }
+.d-below > .badge-html { flex: 1; max-height: 4.5em; }
 .d-chips:empty { display: none; }
 .d-chips > :is(.set-chip, .tag-chip) { max-width: 100%; min-height: 32px; font-size: 14px; }
 .d-chips > .set-chip { gap: 5px; padding: 0 10px 0 8px; }

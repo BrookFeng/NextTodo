@@ -406,9 +406,22 @@ async fn badges_go_on_tasks_the_user_sees_and_with_them() {
     t.mutate(&s, json!([badge(&mine, json!({ "text": "🍅 3", "color": "primary" }))])).await;
     assert_eq!(t.snapshot(&s).await["plugin_badges"][0].get("place"), None);
     assert_eq!(
-        t.mutate(&s, json!([badge(&mine, json!({ "text": "x", "color": "warn", "place": "end" }))])).await.status,
+        t.mutate(&s, json!([badge(&mine, json!({ "text": "x", "color": "warn", "place": "middle" }))])).await.status,
         StatusCode::BAD_REQUEST
     );
+    // At the row's end or under it, drawn as the HTML it gives, kept as given.
+    let html = r#"<div class="bar"><div style="width: 40%"></div></div>"#;
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "2/5", "color": "primary", "place": "below", "html": html }))])).await;
+    assert_eq!(
+        t.snapshot(&s).await["plugin_badges"],
+        json!([{ "plugin": "file/pomodoro", "task": mine, "text": "2/5", "color": "primary", "place": "below", "html": html }])
+    );
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "▶", "color": "primary", "place": "end" }))])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_badges"][0]["place"], "end");
+    for html in ["", &"x".repeat(1025)] {
+        let r = t.mutate(&s, json!([badge(&mine, json!({ "text": "x", "color": "warn", "html": html }))])).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    }
     assert_eq!(t.mutate(&s, json!([badge(&theirs, json!({ "text": "x", "color": "warn" }))])).await.status, StatusCode::NOT_FOUND);
     assert_eq!(
         t.mutate(&s, json!([badge(&mine, json!({ "text": "九个字的小标签啊啊", "color": "warn" }))])).await.status,

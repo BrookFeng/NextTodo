@@ -18,6 +18,7 @@ import type { AiSettings } from "../api/types/AiSettings";
 import type { AiThinking } from "../api/types/AiThinking";
 import type { Applied } from "../api/types/Applied";
 import type { Badge } from "../api/types/Badge";
+import type { BadgePlace } from "../api/types/BadgePlace";
 import type { BadgeColor } from "../api/types/BadgeColor";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
@@ -83,6 +84,7 @@ import { can } from "./here";
 import { onDevice, onHere, pluginsHere } from "./on-device";
 import { DEVICE_DATA_MAX, deviceData } from "./device-data";
 import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
+import { onClicks, takeClicks } from "./badge-clicks";
 import { pausedNow, running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
@@ -367,17 +369,19 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
 const TICKS: readonly unknown[] = ["done", "unlock", "clear"] satisfies Tick[];
 
 const COLORS: BadgeColor[] = ["primary", "error", "warn", "neutral"];
+const PLACES: BadgePlace[] = ["title", "end", "below"];
 
-/** `v`, a badge as `nt.badges.set` takes it, its text left for the store to check as the server does. */
+/** `v`, a badge as `nt.badges.set` takes it, its text and HTML left for the store to check as the server does. */
 function badge(v: unknown): Badge | null {
   if (v === null) return null;
   const b = v as Partial<Record<keyof Badge, unknown>> | undefined;
   const color = COLORS.find((c) => c === b?.color);
-  const rank = b?.rank;
+  const place = PLACES.find((p) => p === b?.place);
+  const { html, rank } = b ?? {};
   const int32 = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31;
-  if (typeof b?.text !== "string" || !color || (b.place !== undefined && b.place !== "title") || (rank !== undefined && !int32(rank)))
-    throw new Refused("invalid", tr("小标签应为 {text, color, place?, rank?} 或 null，color 为 primary、error、warn、neutral 之一，place 只能是 title，rank 为整数"));
-  return { text: b.text, color, ...(b.place === "title" && { place: "title" }), ...(rank !== undefined && { rank: rank as number }) };
+  if (typeof b?.text !== "string" || !color || (b.place !== undefined && !place) || (html !== undefined && typeof html !== "string") || (rank !== undefined && !int32(rank)))
+    throw new Refused("invalid", tr("小标签应为 {text, color, place?, html?, rank?} 或 null，color 为 primary、error、warn、neutral 之一，place 为 title、end 或 below，html 为文字，rank 为整数"));
+  return { text: b.text, color, ...(place && { place }), ...(typeof html === "string" && { html }), ...(rank !== undefined && { rank: rank as number }) };
 }
 
 /** `v`, a notification's buttons: two at most, each `{action, title}`, its action 1 to 32 characters and given once,
@@ -803,7 +807,10 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         }
       }
       case "badges.list":
-        return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color, place }) => ({ task, badge: { text, color, ...(place && { place }) } }));
+        return store
+          .getView()
+          .board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id)
+          .map(({ task, text, color, place, html, rank }) => ({ task, badge: { text, color, ...(place && { place }), ...(html && { html }), ...(rank !== undefined && { rank }) } }));
       case "badges.set": {
         const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
         if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为事项 ID 和小标签，或一组 {事项 ID: 小标签}"));
@@ -1260,14 +1267,20 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   // after.
   const runs = useRef({ next: 0, answering: new Map<number, { run: Run; answered: (r: FrameRan) => void }>(), stopped: false });
   const stuck = useEffectEvent(() => onStuck());
-  // The taps on its notifications, to the background once loaded, between the actions it runs for agents.
+  // The taps on its notifications and the clicks on its badges, to the background once loaded, between the actions it
+  // runs for agents.
   const tellTaps = useEffectEvent(() => {
     if (at.place !== "background" || !ready || runs.current.answering.size || runs.current.stopped || !live()) return;
     for (const t of takeTaps(user.id, plugin.id, k.generation)) send({ nt: "event", event: "notification", value: { id: t.id, action: t.action } });
+    for (const c of takeClicks(user.id, plugin.id)) send({ nt: "event", event: "badge.action", value: c });
   });
   useEffect(() => {
     tellTaps();
-    return onTaps(user.id, tellTaps);
+    const [taps, clicks] = [onTaps(user.id, tellTaps), onClicks(user.id, tellTaps)];
+    return () => {
+      taps();
+      clicks();
+    };
   }, [ready, user.id]);
   const acts = at.place === "background" && !!m.agent?.actions.length;
   const [actions] = useState(() => m.agent?.actions ?? []);

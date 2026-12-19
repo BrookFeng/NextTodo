@@ -895,11 +895,11 @@ impl Cx<'_> {
                         self.delete_plugin_badge(b)?;
                     }
                 }
-                for (task, Badge { text, color, place, rank }) in previous.badges {
+                for (task, Badge { text, color, place, html, rank }) in previous.badges {
                     // On the tasks still there.
                     if store::sees_task(self.c, self.user, task)? {
                         let was = store::load_plugin_badge(self.c, self.user, plugin, task)?;
-                        self.put_plugin_badge(was, PluginBadge { plugin: plugin.clone(), task, text, color, place, rank })?;
+                        self.put_plugin_badge(was, PluginBadge { plugin: plugin.clone(), task, text, color, place, html, rank })?;
                     }
                 }
                 for m in store::marks_of(self.c, self.user, plugin)? {
@@ -978,13 +978,14 @@ impl Cx<'_> {
                 self.seen_task(*task)?;
                 let before = store::load_plugin_badge(self.c, self.user, plugin, *task)?;
                 match badge {
-                    Some(Badge { text, color, place, rank }) => {
+                    Some(Badge { text, color, place, html, rank }) => {
                         let after = PluginBadge {
                             plugin: plugin.clone(),
                             task: *task,
                             text: text.clone(),
                             color: *color,
                             place: *place,
+                            html: html.clone(),
                             rank: *rank,
                         };
                         self.put_plugin_badge(before, after)
@@ -1044,7 +1045,7 @@ impl Cx<'_> {
             data: store::data_of(self.c, self.user, id)?.into_iter().map(|d| (d.key, d.value)).collect(),
             badges: store::badges_of(self.c, self.user, id)?
                 .into_iter()
-                .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place, rank: b.rank }))
+                .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place, html: b.html, rank: b.rank }))
                 .collect(),
             marks: store::marks_of(self.c, self.user, id)?.into_iter().map(|m| (m.day, Mark { text: m.text, color: m.color })).collect(),
         })

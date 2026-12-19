@@ -61,7 +61,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `network`, `network_reason` | The sites it connects to (`["api.example.com", "*.example.org"]`, `["*"]` for any) and why, for the user to read |
 | `pages`, `views`, `panels`, `menus`, `dialogs`, `settings`, `background` | The pages of each extension point, see below |
 | `themes` | Themes, see [Themes](#themes) |
-| `badges` | Its badges to filter and sort by: `{filter, sort}`; with `filter: true` the filters of Next, the calendar and the recap get a group listing its badges; `sort` names an item in a folder's sort menu (`{"zh": "按象限", "en": "By quadrant"}`) that lists the folder on this device by the badges' `rank` (from API 1.2) |
+| `badges` | Its badges: `{filter, sort, css}`; with `filter: true` the filters of Next, the calendar and the recap get a group listing its badges; `sort` names an item in a folder's sort menu (`{"zh": "按象限", "en": "By quadrant"}`) that lists the folder on this device by the badges' `rank` (from API 1.2); `css` is a style sheet in the package, up to 8 KB, for the badges' HTML, see [Content on tasks](#content-on-tasks) (since 1.5) |
 | `agent` | What it tells agents and the actions it offers them, see [For agents](#for-agents) |
 
 A plugin installed from GitHub has the ID `owner/repository`; one installed from a file, `file/` and its English name made into lowercase letters, digits and hyphens (`file/api-test` for `API test`). In the plugin, use `nt.context.plugin` rather than putting it together yourself.
@@ -79,7 +79,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 | Panel | `panels: [{id, at, file}]`, `at` being `detail`, `next` or `tray` (since 1.2) | Under the description in a task's details, above the list in Next, or above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens) |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
 | Dialog | `dialogs: [{id, file}]` (since 1.2) | Opened by the plugin with `nt.ui.dialog`, over the whole window as NextTodo's dialogs are (a sheet from the bottom on phones); put forms here, not in half of the page |
-| Badge | `nt.badges.set(task ID, {text, color, place?})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo |
+| Badge | `nt.badges.set(task ID, {text, color, place?, html?})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo; with `html`, drawn as the plugin gives it |
 | Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar, up to 4 characters, drawn by NextTodo (from API 1.2) |
 | Settings | `settings: "settings.html"` | On the plugin's page in Settings → Plugins, and from Settings beside its pages' titles |
 | Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device (on a web page opened over plain HTTP, one in each tab); paused on phones while the app is in the background |
@@ -98,7 +98,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders. Since 1.2 also attachments (`attachment.update`, `attachment.delete`, with `attach`), the account's settings (`prefs.set`, with `settings`), sharing (`share.*`, with `share`) and AI's jobs (`ai_job.*`, with `ai` and `write`, and AI on on this device), which need these permissions in its own folders too; `share.*` goes on its own, straight to the server: it needs a connection and returns once the server has it, this device's data following as it syncs, and what this device hasn't synced yet (a folder just made, say) the server doesn't know |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
-| `nt.badges` | `set(task ID, {text, color, place?, rank?})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `place: "title"` puts it right after the title on the task's row, where a long title is cut short first (from API 1.2), and without it, it goes with the tags; `rank`, a 32-bit integer, negative too, is what the task sorts by where the user lists a folder by this plugin's badges, the smallest first, and orders the badges in the filters (from API 1.2); `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
+| `nt.badges` | `set(task ID, {text, color, place?, html?, rank?})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `place: "title"` puts it right after the title on the task's row, where a long title is cut short first (from API 1.2), `"end"` at the row's right end and `"below"` in a strip as wide as the row under it (since 1.5), and without it, it goes with the tags; `html` is how the plugin draws it, up to 1024 bytes, see [Content on tasks](#content-on-tasks) (since 1.5); `rank`, a 32-bit integer, negative too, is what the task sorts by where the user lists a folder by this plugin's badges, the smallest first, and orders the badges in the filters (from API 1.2); `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.marks` | `set(day, {text, color})` puts a mark on a day in the calendar, the day being `YYYY-MM-DD` and `color` as a badge's; `null` takes it off; `set({day: mark or null, …})` sets up to 1000 days at once; `list(from, to)` lists those it put on those days. 2000 days a plugin at most; a day with a tag's calendar mark or several plugins' shows one, the tag's first, then by the order the plugins were installed (from API 1.2) |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` sends a notification on this device when it is due, `cancel(id)` takes it back, `list()` gives those still scheduled (from API 1.2); needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `pickLook` the colour and icon dialog folders have (since 1.2), `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog (in one `dialog` opened, `close(result)` hands the result back), `onBack` registers a level to [go back](#going-back) from (since 1.2), `dialog(ID, {title, args})` opens a dialog of the plugin's own and gives what it hands back, `null` when it is dismissed, its arguments and result JSON of up to 100 KB each (since 1.2), `pickTime({at, value, optional})` NextTodo's time picker, giving `HH:MM`, starting at the next five minutes without a `value`, an empty string for “no time” with `optional`, or `null` when closed on the `value` it started from (since 1.2), `go(page, options)` opens “接下来” (`"next"`), the calendar on a day (`"calendar"`, `{date}`), “已完成” (`"done"`), the search with words filled in (`"search"`, `{text}`) or a plugin's page (`"page"`, `{id, plugin}`, its own without `plugin`), `quickAdd({text, folder})` opens quick add with the text filled in, adding to `folder` when given, `sound("done")` plays the sound of a task done, also `"unlock"` and `"clear"`, as the user's done sound and theme have them (these three since 1.5; `go` and `quickAdd` first close the panels the plugin is in, its dialogs and settings alike, and aren't for the background). A page has one picker, menu, `pickTime` or `dialog` open at a time: asking for another meanwhile gives `null` at once |
@@ -133,6 +133,41 @@ await nt.badges.set(badges);
 
 For working out "today", see [Pitfalls](#pitfalls).
 
+### Content on tasks
+
+A badge can carry some HTML (since 1.5), which a task's row and its details draw in place of its `text`: the progress of a checklist, the stage a task is at. Its look goes in a style sheet in the package, named in `plugin.json` as `"badges": {"css": "badges.css"}`, for all its badges, up to 8 KB. Give `text` all the same: screen readers, the phone widgets and the filters use it.
+
+```ts
+// A progress bar under the task's row, by the checklist in its description
+const badges: Record<TaskId, Badge | null> = {};
+for (const { task } of await nt.badges.list()) badges[task] = null;
+for (const t of (await nt.data()).tasks) {
+  const items = [...t.description.matchAll(/^\s*[-*] \[( |x)\]/gim)];
+  if (!items.length) continue;
+  const done = items.filter((m) => m[1] !== " ").length;
+  const width = Math.round((100 * done) / items.length);
+  badges[t.id] = { text: `${done}/${items.length}`, color: "primary", place: "below", html: `<div class="bar"><div style="width: ${width}%"></div></div>` };
+}
+await nt.badges.set(badges);
+```
+
+```css
+/* badges.css */
+.bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--nt-surface-high); overflow: hidden; }
+.bar > div { height: 100%; background: var(--nt-primary); }
+```
+
+- Each badge is drawn in a shadow root of its own, its styles reaching only what is inside; one on the row is at most a line of text tall, one `below` three, the rest cut off.
+- Only the tags that lay out text stay (`span`, `div`, `b`, `i`, `img`, `progress`, `meter` and the like), with `class`, `style` and `data-action`; scripts and all else go, and pictures can only be `data:image/` ones. Nothing in the styles loads anything from the web: of what has `url(`, only `data:` stays, and `@import`, `@font-face` and rules with `:host` go. The colours and fonts of the theme variables can be used, as `var(--nt-primary)`.
+- Clicks: elements with `data-action` can be clicked, the background hearing `badge.action` with `{task, action}`; a click elsewhere opens the task as before. It takes a background.
+
+```ts
+// The background: ▶ on the row starts a pomodoro for that task
+nt.on("badge.action", ({ task, action }) => {
+  if (action === "start") void start(task);
+});
+```
+
 ### Events
 
 | Event | Sent when | Heard by |
@@ -143,6 +178,7 @@ For working out "today", see [Pitfalls](#pitfalls).
 | `changed` | What it can read was changed, on whichever device and by whoever, once the server has it and this device has synced it, with `{tasks, folders, by}`: the IDs of the tasks and folders changed (deleted ones too), and `by` is `user` (the user, AI organizing too), `agent` (the user's agents and command line) or `member` (another member of a shared folder); not plugins' changes; with `read`, not with a scope. Since 1.2 | Pages running, the background too |
 | `notification` | The user tapped one of the plugin's notifications or a button on it, with `{id, action}`; see [Notifications](#notifications). Since 1.2 | The background |
 | `filter` | The filter of “接下来” or the calendar on this device changed, whoever changed it, with `{page, filter}` as `nt.filter.get` gives it; needs `read`, not with a scope. Since 1.5 | Pages running, the background too |
+| `badge.action` | The user clicked an element with `data-action` in a badge's HTML, with `{task, action}`; see [Content on tasks](#content-on-tasks). Since 1.5 | The background |
 
 Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint. `changed` comes once on each device open, and not for changes while the plugin wasn't running: to do something once for each change (syncing it to another service, say), set `one_device` and catch up from the data as it starts. When the whole copy is downloaded again (joining or leaving a shared folder, offline too long), changes don't come one by one as `changed`: the background loads again, and catches up as it starts.
 

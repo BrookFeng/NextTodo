@@ -1773,6 +1773,9 @@
         "color": {
           "$ref": "#/$defs/BadgeColor"
         },
+        "html": {
+          "$ref": "#/$defs/BadgeHtml"
+        },
         "place": {
           "$ref": "#/$defs/BadgePlace"
         },
@@ -1800,11 +1803,17 @@
         "neutral"
       ]
     },
+    "BadgeHtml": {
+      "type": "string",
+      "format": "BadgeHtml"
+    },
     "BadgePlace": {
-      "description": "Where a badge goes on a task's row: right after the title, rather than with the tags under it, where it may not\nfit (docs/ui/plugins.md#小标签).",
+      "description": "Where a badge goes on a task's row, rather than with the tags under the title, where it may not fit: right after\nthe title, at the row's end, or in a strip under it (docs/ui/plugins.md#小标签).",
       "type": "string",
       "enum": [
-        "title"
+        "title",
+        "end",
+        "below"
       ]
     },
     "BadgeText": {
@@ -1812,9 +1821,13 @@
       "format": "BadgeText"
     },
     "BadgeUse": {
-      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu.",
+      "description": "What the user can do in their own lists with a plugin's badges (docs/design/plugins/runtime.md): pick them in\nthe filters, and list a folder by their ranks, under the name `sort` in its sort menu; and how their HTML looks.",
       "type": "object",
       "properties": {
+        "css": {
+          "description": "Its file in the package, up to 8 KB (docs/design/plugins/runtime.md#事项上的内容).",
+          "$ref": "#/$defs/PackagePath"
+        },
         "filter": {
           "type": "boolean"
         },

@@ -1079,10 +1079,18 @@ pub fn delete_plugin_data(c: &Connection, owner: &str, d: &PluginData) -> rusqli
 }
 
 fn plugin_badge_row(r: &Row) -> rusqlite::Result<PluginBadge> {
-    Ok(PluginBadge { plugin: r.get(0)?, task: r.get(1)?, text: r.get(2)?, color: r.get(3)?, place: r.get(4)?, rank: r.get(5)? })
+    Ok(PluginBadge {
+        plugin: r.get(0)?,
+        task: r.get(1)?,
+        text: r.get(2)?,
+        color: r.get(3)?,
+        place: r.get(4)?,
+        html: r.get(5)?,
+        rank: r.get(6)?,
+    })
 }
 
-const BADGES: &str = "SELECT plugin_id, task_id, text, color, place, rank FROM plugin_badges";
+const BADGES: &str = "SELECT plugin_id, task_id, text, color, place, html, rank FROM plugin_badges";
 
 /// The user's plugins' badges, on whichever tasks.
 pub fn plugin_badges(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginBadge>> {
@@ -1093,9 +1101,9 @@ pub fn plugin_badges(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin
 pub fn task_badges(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<(String, PluginBadge)>> {
     all(
         c,
-        "SELECT plugin_id, task_id, text, color, place, rank, owner_id FROM plugin_badges WHERE task_id = ?1 ORDER BY owner_id, plugin_id",
+        "SELECT plugin_id, task_id, text, color, place, html, rank, owner_id FROM plugin_badges WHERE task_id = ?1 ORDER BY owner_id, plugin_id",
         [task],
-        |r| Ok((r.get(6)?, plugin_badge_row(r)?)),
+        |r| Ok((r.get(7)?, plugin_badge_row(r)?)),
     )
 }
 
@@ -1104,11 +1112,11 @@ pub fn subtree_badges(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<(Str
     all(
         c,
         &format!(
-            "{SUBTREE} SELECT plugin_id, task_id, text, color, place, rank, owner_id FROM plugin_badges
+            "{SUBTREE} SELECT plugin_id, task_id, text, color, place, html, rank, owner_id FROM plugin_badges
              WHERE task_id IN (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub)) ORDER BY task_id, owner_id, plugin_id"
         ),
         [id],
-        |r| Ok((r.get(6)?, plugin_badge_row(r)?)),
+        |r| Ok((r.get(7)?, plugin_badge_row(r)?)),
     )
 }
 
@@ -1128,9 +1136,9 @@ pub fn load_plugin_badge(c: &Connection, owner: &str, plugin: &PluginId, task: T
 
 pub fn put_plugin_badge(c: &Connection, owner: &str, b: &PluginBadge) -> rusqlite::Result<()> {
     c.execute(
-        "INSERT INTO plugin_badges (owner_id, plugin_id, task_id, text, color, place, rank) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-         ON CONFLICT (owner_id, plugin_id, task_id) DO UPDATE SET text = ?4, color = ?5, place = ?6, rank = ?7",
-        params![owner, b.plugin, b.task, b.text, b.color, b.place, b.rank],
+        "INSERT INTO plugin_badges (owner_id, plugin_id, task_id, text, color, place, html, rank) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (owner_id, plugin_id, task_id) DO UPDATE SET text = ?4, color = ?5, place = ?6, html = ?7, rank = ?8",
+        params![owner, b.plugin, b.task, b.text, b.color, b.place, b.html, b.rank],
     )?;
     Ok(())
 }

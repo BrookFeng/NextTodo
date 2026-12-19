@@ -148,11 +148,16 @@ export interface Mark {
 
 /** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. On the row it goes with
  * the tags, under the title, where it is left out when there is no room; with `place: "title"`, right after the title,
- * which is cut short first, the badges taking up to half the row. */
+ * which is cut short first, the badges taking up to half the row; with `"end"`, at the row's end, and with `"below"`, in
+ * a strip under it, since 1.5. */
 export interface Badge {
+  /** What it says, read out and in the widgets and filters, where `html` is drawn too. */
   text: string;
   color: BadgeColor;
   place?: BadgePlace;
+  /** How the plugin draws it, up to 1 KB of HTML with the package's `badges.css`: tags and styles that lay it out
+   * alone, the rest taken out; elements with `data-action` the background hears clicked, `badge.action`. Since 1.5. */
+  html?: string;
   /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
   rank?: number;
 }
@@ -228,6 +233,9 @@ export interface Events {
   /** This device's filter of `page` changed, by anyone, as `nt.filter.get` gives it; with `read`, not with a scope. Since
    * 1.5. */
   filter: { page: "next" | "calendar"; filter: Omit<Filter, "name"> };
+  /** An element with `data-action` clicked in its badge's HTML on task `task`, on this device: in the background alone.
+   * Since 1.5. */
+  "badge.action": { task: TaskId; action: string };
 }
 
 export interface Nt {

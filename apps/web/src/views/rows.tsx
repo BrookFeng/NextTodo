@@ -40,7 +40,7 @@ import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { pinching } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
-import { TitleBadges, useRowBadges } from "./badges";
+import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
 import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
@@ -217,8 +217,8 @@ export function TaskRow({
       </span>,
     );
   }
-  const [titled, badges] = useRowBadges(t.id);
-  if (t.tags?.length || badges.length) meta.push(<TagsMeta key="tags" tags={t.tags ?? []} badges={badges} />);
+  const badges = useRowBadges(t.id);
+  if (t.tags?.length || badges.tags.length) meta.push(<TagsMeta key="tags" tags={t.tags ?? []} badges={badges.tags} />);
   const row = useRef<HTMLDivElement>(null);
   // Folding from the height it has.
   useLayoutEffect(() => {
@@ -273,10 +273,11 @@ export function TaskRow({
             {at[0]}/{at[1]}
           </span>
         )}
-        <TitleBadges badges={titled} />
+        <TitleBadges badges={badges.title} />
       </span>
       {note && <span className="task-note">{note}</span>}
       {meta.length > 0 && <span className="task-meta">{meta}</span>}
+      <EdgeBadges badges={badges.below} at="below" />
     </button>
   );
   // The picker is not inside the row, where its clicks would also open the task.
@@ -312,6 +313,7 @@ export function TaskRow({
             ) : (
               main
             )}
+            <EdgeBadges badges={badges.end} at="end" />
             {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
             {/* After the avatars, for the times of a day to line up. */}
             {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
@@ -361,7 +363,7 @@ export function Occurrence({
   const { board } = useView();
   const color = useTaskColor();
   const paths = useFolderPaths();
-  const [titled, badges] = useRowBadges(task.id);
+  const badges = useRowBadges(task.id);
   return (
     <div className={["row task occurrence", done && "done", !board.mine(task) && "theirs"].filter(Boolean).join(" ")} onClick={onOpen}>
       <div className="row-inner">
@@ -375,14 +377,16 @@ export function Occurrence({
         <button type="button" className="task-main">
           <span className="task-head">
             <span className="task-title">{task.title}</span>
-            <TitleBadges badges={titled} />
+            <TitleBadges badges={badges.title} />
           </span>
           <span className="task-meta">
             {path && paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
             <span>{meta}</span>
-            {!!(task.tags?.length || badges.length) && <TagsMeta tags={task.tags ?? []} badges={badges} />}
+            {!!(task.tags?.length || badges.tags.length) && <TagsMeta tags={task.tags ?? []} badges={badges.tags} />}
           </span>
+          <EdgeBadges badges={badges.below} at="below" />
         </button>
+        <EdgeBadges badges={badges.end} at="end" />
         {task.assignees.length > 0 && <Avatars board={board} ids={task.assignees} size={22} max={3} />}
         {time && <span className="agenda-time">{time}</span>}
       </div>

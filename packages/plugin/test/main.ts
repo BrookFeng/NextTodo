@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -16,6 +16,7 @@ const off = [
   nt.on("changed", ({ tasks, folders, by }: Changed) => console.log(tasks.length, folders.length, by)),
   nt.on("notification", ({ id, action }) => console.log(id, action ?? "opened")),
   nt.on("filter", ({ page, filter }) => console.log(page, filter.tags)),
+  nt.on("badge.action", ({ task, action }: { task: TaskId; action: string }) => console.log(task, action)),
 ];
 
 async function draw() {
@@ -81,6 +82,7 @@ async function draw() {
   await nt.badges.set(Object.fromEntries(ready.map((t) => [t.id, badge])));
   if (ready[0]) await nt.badges.set(ready[0].id, null);
   if (ready[1]) await nt.badges.set(ready[1].id, { ...badge, place: "title", rank: 1 });
+  if (ready[2]) await nt.badges.set(ready[2].id, { ...badge, place: "below", html: '<div class="bar" data-action="open"></div>' });
   const shown: Badge[] = (await nt.badges.list()).filter(({ task }) => task !== ready[0]?.id).map(({ badge }) => badge);
   console.log(shown);
 

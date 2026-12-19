@@ -61,7 +61,7 @@
 | `network`、`network_reason` | 要连的网站（`["api.example.com", "*.example.org"]`，`["*"]` 是任意网站）和写给用户看的原因 |
 | `pages`、`views`、`panels`、`menus`、`dialogs`、`settings`、`background` | 各扩展点的页面，见下面 |
 | `themes` | 主题，见[主题](#主题) |
-| `badges` | 小标签用来筛选、排序：`{filter, sort}`，`filter: true` 时“接下来”、日历和回顾的筛选里多一组，列出它的小标签；`sort` 是文件夹排序菜单里这一项的名字（`{"zh": "按象限", "en": "By quadrant"}`），选了在这台设备上按小标签的 `rank` 排（接口 1.2 起） |
+| `badges` | 小标签：`{filter, sort, css}`，`filter: true` 时“接下来”、日历和回顾的筛选里多一组，列出它的小标签；`sort` 是文件夹排序菜单里这一项的名字（`{"zh": "按象限", "en": "By quadrant"}`），选了在这台设备上按小标签的 `rank` 排（接口 1.2 起）；`css` 是包里的一份样式表，最多 8 KB，给小标签的 HTML 用，见[事项上的内容](#事项上的内容)（1.5 起） |
 | `agent` | 写给 agent 的说明和动作，见[给 agent 用](#给-agent-用) |
 
 从 GitHub 安装的插件 ID 是 `所有者/仓库名`，从文件安装的是 `file/` 加英文名改写成的小写字母、数字和短横线（英文名 `API test` 是 `file/api-test`）。插件里用 `nt.context.plugin`，不自己拼。
@@ -79,7 +79,7 @@
 | 面板 | `panels: [{id, at, file}]`，`at` 是 `detail`、`next` 或 `tray`（1.2 起） | 事项详情里描述下面，“接下来”的列表上面，或桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载） |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
 | 对话框 | `dialogs: [{id, file}]`（1.2 起） | 插件用 `nt.ui.dialog` 打开，盖住整个窗口，同 NextTodo 的对话框（手机上是底部面板）；表单这类放进来，不放在页面的一半里 |
-| 小标签 | `nt.badges.set(事项 ID, {text, color, place?})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画 |
+| 小标签 | `nt.badges.set(事项 ID, {text, color, place?, html?})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画；给了 `html` 的画插件自己的样子 |
 | 日历上的标记 | `nt.marks.set(日子, {text, color})` | 日历里这一天的日期下面，最多 4 个字，由 NextTodo 画（接口 1.2 起） |
 | 设置页 | `settings: "settings.html"` | 设置“插件”里这个插件的详情页，和它的页面标题旁的“设置” |
 | 后台 | `background: "background.html"` | 不显示，NextTodo 开着时运行，每台设备上同时只在一个页面里（经 HTTP 打开的网页上每个标签页各运行一份）；手机上 App 退到后台时暂停 |
@@ -98,7 +98,7 @@
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹） |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
-| `nt.badges` | `set(事项 ID, {text, color, place?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），不给是同标签一起；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
+| `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
 | `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）或插件的页面（`"page"`，`{id, plugin}`，不写 `plugin` 是自己的），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题（这三个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
@@ -133,6 +133,41 @@ await nt.badges.set(badges);
 
 “今天”怎么算见[常见的坑](#常见的坑)。
 
+### 事项上的内容
+
+小标签可以带一段 HTML（1.5 起），事项的行上和详情里画它，不画 `text`：清单的进度条、到了哪个阶段这类。样子写在包里的一份样式表里，`plugin.json` 写 `"badges": {"css": "badges.css"}`，所有的小标签都用它，最多 8 KB。`text` 照样要给：读屏、手机的小组件和筛选用它。
+
+```ts
+// 按描述里的清单，在事项行下面画一条进度条
+const badges: Record<TaskId, Badge | null> = {};
+for (const { task } of await nt.badges.list()) badges[task] = null;
+for (const t of (await nt.data()).tasks) {
+  const items = [...t.description.matchAll(/^\s*[-*] \[( |x)\]/gim)];
+  if (!items.length) continue;
+  const done = items.filter((m) => m[1] !== " ").length;
+  const width = Math.round((100 * done) / items.length);
+  badges[t.id] = { text: `${done}/${items.length}`, color: "primary", place: "below", html: `<div class="bar"><div style="width: ${width}%"></div></div>` };
+}
+await nt.badges.set(badges);
+```
+
+```css
+/* badges.css */
+.bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--nt-surface-high); overflow: hidden; }
+.bar > div { height: 100%; background: var(--nt-primary); }
+```
+
+- 每个小标签画在自己的 shadow root 里，只管得到里面；行上的最高一行字，`below` 的最高三行字，超出的截掉。
+- 只留排版的标签（`span`、`div`、`b`、`i`、`img`、`progress`、`meter` 这类）和 `class`、`style`、`data-action`，脚本和别的去掉；图片只能是 `data:image/` 的。样式里不能从网上加载东西：带 `url(` 的只留 `data:` 的，`@import`、`@font-face` 和 `:host` 的规则去掉。能用主题变量里的颜色和字体，如 `var(--nt-primary)`。
+- 点：带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，点别处照旧打开事项。要有后台。
+
+```ts
+// 后台：点行上的 ▶ 开始这个事项的番茄钟
+nt.on("badge.action", ({ task, action }) => {
+  if (action === "start") void start(task);
+});
+```
+
 ### 事件
 
 | 事件 | 何时发出 | 谁收到 |
@@ -143,6 +178,7 @@ await nt.badges.set(badges);
 | `changed` | 读得到的数据被改了，不论在哪台设备上、由谁改的，服务端存下、这台设备同步到时发出，带着 `{tasks, folders, by}`：改了的事项和文件夹的 ID（删掉的也在），`by` 是 `user`（用户自己，AI 整理也算）、`agent`（用户的 agent 和命令行）或 `member`（共享文件夹里的别人）；插件做的不算；要 `read`，选了范围的收不到。1.2 起 | 运行中的页面，含后台 |
 | `notification` | 用户点了插件的通知或通知上的按钮，带着 `{id, action}`，见[通知](#通知)。1.2 起 | 后台 |
 | `filter` | 这台设备上“接下来”或日历的筛选变了，不论是谁改的，带着 `{page, filter}`，同 `nt.filter.get`；要 `read`，选了范围的收不到。1.5 起 | 运行中的页面，含后台 |
+| `badge.action` | 用户点了小标签的 HTML 里带 `data-action` 的元素，带着 `{task, action}`，见[事项上的内容](#事项上的内容)。1.5 起 | 后台 |
 
 `data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。`changed` 在每台开着的设备上各发一次，插件没运行时的也不补：要对每个改动做一件只该做一次的事（比如往别的服务同步），写 `one_device`，启动时先按数据补上。整份数据重新下载时（加入或退出共享、离线太久），不逐个发 `changed`，后台重新加载，同样在启动时补上。
 
