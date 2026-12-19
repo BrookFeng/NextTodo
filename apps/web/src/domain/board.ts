@@ -125,6 +125,9 @@ function toMake(t: Dated): string {
   return `${m.date} ${m.time ?? "24:00"}`;
 }
 
+/** Whether the tasks before both are to be done by `c` before `than`; of those at once, the first by ID. */
+const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
+
 export class Board {
   private readonly tasks = new Map<TaskId, Task>();
   /** By owner and number: `${owner}#${number}`. */
@@ -153,6 +156,7 @@ export class Board {
 
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
+  private firstAfterEnded?: Map<TaskId, Dated>;
   private chains?: Map<TaskId, TaskId>;
   private times?: Map<Completion, number>;
 
@@ -478,33 +482,43 @@ export class Board {
    * the task itself is due, or the task has no deadline; of those at once, the first by ID
    * (docs/design/dates.md#后续的截止). */
   dueBy(): ReadonlyMap<TaskId, Dated> {
-    if (!this.firstAfter) {
-      const first = new Map<TaskId, Dated>();
-      const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
-      // Those after a task before it.
-      for (const id of this.inOrder().reverse()) {
-        if (!this.holdsUp(this.tasks.get(id)!)) continue;
-        let soonest: Dated | undefined;
-        for (const a of this.dependents.get(id) ?? []) {
-          const after = this.tasks.get(a)!;
-          if (after.done_at !== null || after.paused) continue;
-          for (const c of [dated(after) ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
-        }
-        if (soonest) first.set(id, soonest);
-      }
-      for (const [id, s] of first) {
-        const own = deadline(this.tasks.get(id)!);
-        if (own !== null && own <= toMake(s)) first.delete(id);
-      }
-      this.firstAfter = first;
-    }
+    this.firstAfter ??= this.firstAfterOf(false);
     return this.firstAfter;
   }
 
-  /** The due date `t` is to make: that of the task after it it is to be done by first (`dueBy`), as `makes`
-   * has it, or else its own (docs/design/dates.md#后续的截止). */
+  /** The same for each task ended, as it was before: as though it and those ended after it were not. Where
+   * one shown among open ones stays (docs/ui/settings.md). */
+  endedBy(): ReadonlyMap<TaskId, Dated> {
+    this.firstAfterEnded ??= new Map([...this.firstAfterOf(true)].filter(([id]) => this.tasks.get(id)!.done_at !== null));
+    return this.firstAfterEnded;
+  }
+
+  /** `dueBy`, or with `asIf` as though no task were ended. */
+  private firstAfterOf(asIf: boolean): Map<TaskId, Dated> {
+    const first = new Map<TaskId, Dated>();
+    const counts = (t: Task) => (asIf && t.done_at !== null) || this.holdsUp(t);
+    // Those after a task before it.
+    for (const id of this.inOrder().reverse()) {
+      if (!counts(this.tasks.get(id)!)) continue;
+      let soonest: Dated | undefined;
+      for (const a of this.dependents.get(id) ?? []) {
+        const after = this.tasks.get(a)!;
+        if (after.paused || (!asIf && after.done_at !== null)) continue;
+        for (const c of [dated(after) ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
+      }
+      if (soonest) first.set(id, soonest);
+    }
+    for (const [id, s] of first) {
+      const own = deadline(this.tasks.get(id)!);
+      if (own !== null && own <= toMake(s)) first.delete(id);
+    }
+    return first;
+  }
+
+  /** The due date `t` is to make: that of the task after it it is to be done by first (`dueBy`; one ended,
+   * as it was, `endedBy`), as `makes` has it, or else its own (docs/design/dates.md#后续的截止). */
   making(t: Task): Due | null {
-    const s = this.dueBy().get(t.id);
+    const s = (t.done_at === null ? this.dueBy() : this.endedBy()).get(t.id);
     return s ? makes(s) : t.due;
   }
 
@@ -727,13 +741,14 @@ export class Board {
 
   /** Tasks with a due date first, earliest first (a date without a time counts as the end of that
    * day), then the rest in folder order and manual order; each by `by` it: its own deadline, or another
-   * task after it, whose deadline or span's start it is to make (`dueBy`). */
+   * task after it, whose deadline or span's start it is to make (`dueBy`). Of those at once, one ended,
+   * kept in its place among open ones (docs/ui/settings.md), goes before those after it. */
   byDue(list: Task[], by = (t: Task) => t): Task[] {
     const due = (t: Task) => {
       const s = by(t);
       return s === t ? deadline(t) : dated(s) ? toMake(s) : null;
     };
-    return list
+    const sorted = list
       .map((t) => ({ t, due: due(t), key: this.key(t) }))
       .sort((a, b) => {
         if (a.due !== b.due) {
@@ -742,8 +757,16 @@ export class Board {
           return cmp(a.due, b.due);
         }
         return compare(a.key, b.key);
-      })
-      .map(({ t }) => t);
+      });
+    const listed: Task[] = [];
+    for (let i = 0; i < sorted.length; ) {
+      let j = i + 1;
+      while (j < sorted.length && sorted[j].due === sorted[i].due) j++;
+      const run = sorted.slice(i, j).map(({ t }) => t);
+      listed.push(...(run.some((t) => t.done_at !== null) ? this.order(run, (t) => t.done_at === null) : run));
+      i = j;
+    }
+    return listed;
   }
 
   /** Tasks in folder order and manual order, ignoring dependencies. */
@@ -785,22 +808,12 @@ export class Board {
       }
     };
     // What it goes by before its manual order: the deadline it is to make, its start, or when it was made,
-    // latest first; one without a deadline or start after those with one.
-    // One finished, kept in its place while its chain goes on (docs/ui/settings.md), goes by those after it
-    // here or unfinished; filled from the last of a chain back.
-    const kept = new Map<TaskId, string | null>();
-    const making = (t: Task) => {
-      const s = this.dueBy().get(t.id);
+    // latest first; one without a deadline or start after those with one. One ended, among the open ones,
+    // as it was before it ended (`endedBy`).
+    const due = (t: Task): string | null => {
+      const s = (t.done_at === null ? this.dueBy() : this.endedBy()).get(t.id);
       return s ? toMake(s) : deadline(t);
     };
-    const due = (t: Task): string | null => (t.done_at === null ? making(t) : (kept.get(t.id) ?? null));
-    if (by === "due")
-      for (const id of this.inOrder().reverse()) {
-        const t = members.get(id);
-        if (!t || t.done_at === null) continue;
-        const dues = this.after(t).map((a) => (a.done_at === null || members.has(a.id) ? due(a) : null));
-        kept.set(id, dues.reduce((x, y) => (x === null || (y !== null && y < x) ? y : x), null));
-      }
     const lead = (t: Task): Lead => {
       const r = rank?.(t) ?? null;
       if (by === "due") return [r, due(t), 0];
@@ -833,16 +846,16 @@ export class Board {
   }
 }
 
-/** For a folder's ended tasks, most recently ended first, those staying in place among its open ones
- * (docs/ui/settings.md): the `keep` most recent besides those just ended, `lingering` a moment; with
- * `chains`, those in a chain with a task not ended, or lingering. And of them those folding away now, as
- * the `leaving` ones stop lingering. */
+/** Of ended tasks, most recently ended first, those staying in place among the open ones of a folder or
+ * “接下来” (docs/ui/settings.md): those just ended, `lingering` a moment, and the `keep` most recent besides
+ * them; with `chains`, those in a chain with a task not ended, or lingering. And of them those folding away
+ * now, as the `leaving` ones stop lingering. */
 export function keptEnded(board: Board, keep: number, chains: boolean, lingering: ReadonlySet<TaskId>, leaving: ReadonlySet<TaskId>) {
   const kept = (lingering: ReadonlySet<TaskId>) => {
     const going = new Set(chains ? board.snapshot.tasks.filter((t) => t.done_at === null || lingering.has(t.id)).map((t) => board.chainOf(t)) : []);
     return (ended: Task[]) => {
-      const count = keep + ended.filter((t) => lingering.has(t.id)).length;
-      return new Set(ended.filter((t, i) => i < count || going.has(board.chainOf(t))).map((t) => t.id));
+      const recent = new Set(ended.filter((t) => !lingering.has(t.id)).slice(0, keep).map((t) => t.id));
+      return new Set(ended.filter((t) => lingering.has(t.id) || recent.has(t.id) || going.has(board.chainOf(t))).map((t) => t.id));
     };
   };
   const now = kept(lingering);

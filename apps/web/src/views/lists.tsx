@@ -16,7 +16,7 @@ import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
-import { type NextFilter, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
+import { type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
@@ -90,6 +90,7 @@ function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, T
 export function NextBody({ now }: { now: Date }) {
   const { board } = useView();
   const { linger, was, leaving } = useMarks();
+  const prefs = usePrefs();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const filter = useFilter(board, "next");
@@ -100,19 +101,25 @@ export function NextBody({ now }: { now: Date }) {
   const ready = readyIn(board, filter).filter(madeWithin(board, within, now)).filter((t) => choice.on || !was.has(t.id));
   // Not while tasks are being chosen, which those done are not among.
   const lingering = choice.on ? [] : [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
+  // Those ended staying in place while their chains go on, as in a folder (docs/ui/settings.md), and of them
+  // and those just ended those folding away now; a repeating task's time just done goes as it came.
+  const keepChains = prefs.keep_chains === true && !choice.on;
+  const ended = [...lingering.filter((t) => !was.has(t.id)), ...(keepChains ? endedIn(board, filter).filter((t) => !linger.has(t.id) && madeWithin(board, within, now)(t)) : [])];
+  const kept = keptEnded(board, 0, keepChains, new Set(linger.keys()), leaving)(ended);
+  const staying = ended.filter((t) => kept.shown.has(t.id) && !linger.has(t.id));
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
-  // it was listed by.
-  const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.get(t.id));
+  // it was listed by; one staying, as before it ended.
+  const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.has(t.id) ? linger.get(t.id) : board.endedBy().get(t.id));
   const [byFolder] = useByFolder();
   const closed = useClosedGroups(board.me);
   const chains = useChains(board);
-  const listed = board.byDue([...ready, ...lingering], (t) => by(t) ?? t);
+  const listed = board.byDue([...ready, ...lingering, ...staying], (t) => by(t) ?? t);
   const kind = (t: Task): DueGroup => {
     const s = by(t);
     const due = s ? makes(s) : t.due;
     return due ? dueKind(due, now) : "none";
   };
-  const doneToday = useDoneToday(now, filter, byFolder || choice.on);
+  const doneToday = useDoneToday(now, filter, byFolder || choice.on, new Set(staying.map((t) => t.id)));
   const groups = byFolder
     ? inFolders(board, listed)
     : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
@@ -156,7 +163,7 @@ export function NextBody({ now }: { now: Date }) {
             {choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => setGroupClosed(board.me, g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
               <IntoGroup tasks={tasks}>
@@ -175,7 +182,7 @@ export function NextBody({ now }: { now: Date }) {
                         // Not in a desktop widget, which keeps to its view; nor one done a moment ago, lingering.
                         batchable={widgetLabel === null && t.done_at === null}
                         dueBy={by(t)}
-                        leaving={leaving.has(t.id) && t.done_at !== null}
+                        leaving={t.done_at !== null && (was.has(t.id) ? leaving.has(t.id) : kept.folding.has(t.id))}
                         selected={selected === t.id}
                         chain={follows ? { open: unfolded, toggle: () => chains.toggle(t) } : undefined}
                         actions={actions}
@@ -208,15 +215,15 @@ export function NextBody({ now }: { now: Date }) {
 
 /** What was done `now`'s day that “接下来” lists below “今天”, of what `filter` lets through, folded away unless
  * opened on this device (docs/design.md#接下来): as the calendar has it, but for what still lingers where it
- * was; none when `off`. */
-function useDoneToday(now: Date, filter: NextFilter, off: boolean) {
+ * was, and those ended `staying` there, the earlier times of one repeating aside; none when `off`. */
+function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: ReadonlySet<TaskId>) {
   const { board } = useView();
   const { linger } = useMarks();
   const [open, setOpen] = useKeptOn("nexttodo.todayDoneOpen");
   const listed = listedIn(board, filter);
   const keep = (t: Task) => board.mine(t) && board.shows(t.folder_id, "next") && listed(t);
   const today = off ? [] : (doneByDay(board, keep).get(isoDate(now)) ?? []);
-  return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id))), open, setOpen };
+  return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id) && !(staying.has(d.task.id) && !d.record))), open, setOpen };
 }
 
 /** The row folding away the tasks done, `label` saying how many, and them under it while it is `open`. */

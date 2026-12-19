@@ -218,6 +218,11 @@ export const listedIn =
 /** The ready tasks `filter` lets through to “接下来”. */
 export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter(listedIn(board, filter));
 
+/** The user's ended tasks `filter` would let through to “接下来”, but those in a plugin's folder that leaves
+ * them out of it, as `Board.next` has them. */
+export const endedIn = (board: Board, filter: NextFilter): Task[] =>
+  board.snapshot.tasks.filter((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "next")).filter(listedIn(board, filter));
+
 /** A filter saved, or a way's (views/Channels.tsx), as one to go by, its folders deleted or no longer
  * shared left out. */
 export const savedFilter = (board: Board, f: Omit<Filter, "name">): NextFilter =>

@@ -1690,7 +1690,7 @@
   "月": "Month",
   "月历": "Month",
   "有事项提醒": "Task reminders",
-  "有先后关系的一串事项全部结束前，已完成的不收起": "Tasks linked by dependencies stay in place, done, until all of them have ended",
+  "有先后关系的一串事项全部结束前，已完成的不收起，文件夹和“接下来”里都是": "Tasks linked by dependencies stay in place, done, until all of them have ended, in folders and in Next",
   "有新版本": "New version available",
   "有新版本 {{version}}，须确认后更新": "Version {{version}} needs your approval to update",
   "有新版本，确认后才会更新": "A new version is waiting: it updates once you confirm",

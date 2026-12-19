@@ -288,7 +288,7 @@ test("ended tasks stay in their folder's list while their chain goes on, and fol
   expect(kept(done, 2, true, ["send"], ["send"])).toEqual([["send", "plan", "draft"], ["draft"]]);
 });
 
-test("sorted by due, a finished task kept in its place goes by the deadlines of those it holds there", () => {
+test("sorted by due, a task ended among the open ones stays where it was before it ended", () => {
   const id = ids();
   const tasks = [
     { id: "a", key: "a0", done_at: 1 },
@@ -297,7 +297,20 @@ test("sorted by due, a finished task kept in its place goes by the deadlines of 
   ];
   const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["a", "b"]] }, id), { today: "2026-11-12" }, id("me"));
   expect(board.order(board.snapshot.tasks, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["a", "b", "c"]);
-  // Not through one finished elsewhere, which holds nothing here any more.
+  // By its own deadline, before those after it: not below another one due before them.
+  const own = (ended?: number) => {
+    const tasks = [
+      { id: "p", key: "a0" },
+      { id: "a", key: "a1", due: { date: "2026-11-16" }, ...(ended && { done_at: ended }) },
+      { id: "b", key: "a2", due: { date: "2026-11-18" } },
+      { id: "c", key: "a3", due: { date: "2026-11-20" } },
+    ];
+    const deps: [string, string][] = [["p", "a"], ["p", "b"], ["a", "c"]];
+    const board = new Board(snapshot({ name: "", folders: [], tasks, deps }, ids()), { today: "2026-11-12" }, id("me"));
+    return board.order(board.snapshot.tasks, (t) => t.done_at === null, "due").map((t) => t.title);
+  };
+  expect(own(5)).toEqual(own());
+  // Through one ended elsewhere too, by the deadline it went by before either ended; the one after it with it.
   const apart = [
     { id: "a", key: "a0", done_at: 1 },
     { id: "x", key: "a0", folder: "f", done_at: 2 },
@@ -307,13 +320,37 @@ test("sorted by due, a finished task kept in its place goes by the deadlines of 
   const deps: [string, string][] = [["a", "x"], ["x", "b"], ["a", "c"]];
   const other = new Board(snapshot({ name: "", folders: [{ id: "f", name: "f", key: "a0" }], tasks: apart, deps }, id), { today: "2026-11-12" }, id("me"));
   const root = other.snapshot.tasks.filter((t) => t.folder_id === null);
-  expect(other.order(root, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["b", "a", "c"]);
+  expect(other.order(root, (t) => t.done_at === null, "due").map((t) => t.title)).toEqual(["a", "c", "b"]);
+  // As “接下来” groups it.
+  expect(other.making(root.find((t) => t.title === "a")!)).toEqual({ date: "2026-11-13" });
+  // Through an open one to one ended after it, and on.
+  const through = [
+    { id: "a", key: "a0", done_at: 1 },
+    { id: "b", key: "a1" },
+    { id: "c", key: "a2", done_at: 2 },
+    { id: "d", key: "a3", due: { date: "2026-11-12" } },
+  ];
+  const deps2: [string, string][] = [["a", "b"], ["b", "c"], ["c", "d"]];
+  const far = new Board(snapshot({ name: "", folders: [], tasks: through, deps: deps2 }, ids()), { today: "2026-11-12" }, id("me"));
+  expect(far.making(far.snapshot.tasks.find((t) => t.title === "a")!)).toEqual({ date: "2026-11-12" });
   // However long the chain kept.
   const n = 5000;
   const chain = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, key: "a0", ...(i < n - 1 && { done_at: 1 }) }));
   const linked = Array.from({ length: n - 1 }, (_, i): [string, string] => [`t${i}`, `t${i + 1}`]);
   const long = new Board(snapshot({ name: "", folders: [], tasks: chain, deps: linked }, ids()), { today: "2026-11-12" }, id("me"));
   expect(long.order(long.snapshot.tasks, (t) => t.done_at === null, "due")).toHaveLength(n);
+});
+
+test("among those due at once, one ended, kept in its place, goes before those after it", () => {
+  const id = ids();
+  const tasks = [
+    { id: "b", key: "a0", due: { date: "2026-11-13" } },
+    { id: "a", key: "a1", done_at: 1 },
+    { id: "c", key: "a2", due: { date: "2026-11-13" } },
+  ];
+  const board = new Board(snapshot({ name: "", folders: [], tasks, deps: [["a", "b"]] }, id), { today: "2026-11-12" }, id("me"));
+  const by = (t: Task) => (t.done_at === null ? board.dueBy() : board.endedBy()).get(t.id) ?? t;
+  expect(board.byDue(board.snapshot.tasks, by).map((t) => t.title)).toEqual(["a", "b", "c"]);
 });
 
 test("by a plugin's ranks, the smallest first, those without last, ties by the folder's way, chains kept whole", () => {
