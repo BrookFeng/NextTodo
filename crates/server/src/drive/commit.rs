@@ -42,7 +42,8 @@ use crate::ai::settings::Synced;
 /// to the user's other devices; a completion may be deleted and restored, and the latest one undone; a
 /// plugin may be let into some folders alone, mark days in the calendar, and have a theme with a sound.
 /// 24: a due date may have the start of a span, `from`, and the default reminders those by it.
-pub(crate) const FORMAT: i64 = 24;
+/// 25: the settings that go with the account may give the root a name, colour and icon to show.
+pub(crate) const FORMAT: i64 = 25;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

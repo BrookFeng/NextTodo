@@ -1050,6 +1050,36 @@
             }
           ]
         },
+        "root_color": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FolderColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "root_icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FolderIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "root_name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "root_sort_by": {
           "anyOf": [
             {

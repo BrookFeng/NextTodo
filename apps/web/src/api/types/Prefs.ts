@@ -4,9 +4,12 @@ import type { AddTo } from "./AddTo.js";
 import type { AiPictures } from "./AiPictures.js";
 import type { DefaultReminders } from "./DefaultReminders.js";
 import type { Filters } from "./Filters.js";
+import type { FolderColor } from "./FolderColor.js";
+import type { FolderIcon } from "./FolderIcon.js";
 import type { FolderId } from "./FolderId.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
+import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
 import type { Region } from "./Region.js";
@@ -74,6 +77,20 @@ new_tasks?: NewTasks,
  * How the root lists its tasks, as a folder's `sort_by`.
  */
 root_sort_by?: SortBy, 
+/**
+ * The root's name as the interface shows it, `根目录` unless set: not a path, nor what AI or agents are told
+ * (docs/ui.md#文件夹的颜色和图标).
+ */
+root_name?: Name, 
+/**
+ * The colour of the root's icon, which its tasks don't take: a folder's goes to those inside it, the
+ * root's would to all.
+ */
+root_color?: FolderColor, 
+/**
+ * The root's icon, its own unless set.
+ */
+root_icon?: FolderIcon, 
 /**
  * The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
  * (docs/design.md#接下来).

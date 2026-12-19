@@ -203,6 +203,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
 function Backups() {
   const { goingAsNow } = useSession();
   const { confirm, snack } = useFeedback();
+  const { board } = useView();
   const undo = useUndo();
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState<string | null>(null);
@@ -224,7 +225,7 @@ function Backups() {
     const current = goingAsNow();
     try {
       const backup = await readBackup(file);
-      const body = tr("备份中的文件夹和事项将加入该账号的根目录，原有数据不变，导入后可撤销。");
+      const body = tr("备份中的文件夹和事项将加入该账号的“{{root}}”，原有数据不变，导入后可撤销。", { root: board.folderName(null) });
       if (!(await confirm({ title: tr("导入备份？"), body, ok: tr("导入") }))) return;
       setImporting(tr("正在上传"));
       uploaded = await uploadBackup(backup, (done, all) => setImporting(tr("已上传 {{done}}/{{all}}", { done, all })), current);

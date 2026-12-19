@@ -58,7 +58,7 @@ import type { Board } from "../domain/board";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { BLUE, FOLDER_COLORS, OWN_PALETTE, type FolderPalette, folderColor, folderColors, hexOfColor } from "../domain/folder-color";
 import { useTaskColorsOn } from "../prefs";
-import { useCommit, useUndo, useView } from "../session";
+import { useCommit, useSetPrefs, useUndo, useView } from "../session";
 import { useFolderPalette } from "../theme";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
@@ -119,9 +119,11 @@ const GLYPHS = new Map(ICONS.map(([key, icon]) => [key, icon]));
 /** Whether `code` is an icon folders can have, of this version. */
 export const isFolderIcon = (code: string): code is FolderIcon => GLYPHS.has(code as FolderIcon);
 
-/** The icon of a folder that looks as `look` says, `shared` with others or not. */
-const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
-  (look.icon && GLYPHS.get(look.icon)) || (shared ? FolderUsers : FolderDefault);
+/** The icon of a folder that looks as `look` says, `plain` the one it has unless it does. */
+const glyph = (look: Pick<Folder, "icon">, plain: LucideIcon): LucideIcon => (look.icon && GLYPHS.get(look.icon)) || plain;
+
+/** The icon a folder has unless one is chosen: a folder, with two people when it is shared. */
+const plainIcon = (shared: boolean) => (shared ? FolderUsers : FolderDefault);
 
 /** The colour of a task's marks (docs/ui.md#事项的颜色): its folder's, unless the settings say not, or
  * the theme's. */
@@ -132,24 +134,30 @@ export function useTaskColor(): (t: Task) => Hex | null {
   return (t) => (on ? folderColor(board, t.folder_id, palette) : null);
 }
 
+/** How the root looks, as the user's settings have it (docs/ui.md#文件夹的颜色和图标). */
+const rootLook = (board: Board): Look => ({ color: board.snapshot.prefs?.root_color ?? null, icon: board.snapshot.prefs?.root_icon ?? null });
+
+/** How folder `f` looks, or the root. */
+const lookOf = (board: Board, f: FolderId | null): Partial<Look> | undefined => (f ? board.folder(f) : rootLook(board));
+
 /** What gives an element of `className` folder `f`'s colour, as `palette` has the presets. */
 const folderTint = (board: Board, f: FolderId | null, className: string, palette: FolderPalette) => {
-  const color = f ? board.folder(f)?.color : null;
+  const color = lookOf(board, f)?.color;
   return tint(className, color ? hexOfColor(color, palette) : null);
 };
 
-/** The icon folder `f` shows: the one chosen, else a folder, with two people when it is shared; the
+/** The icon folder `f` shows: the one chosen, else a folder, with two people when it is shared, or the
  * root's own. */
 const folderIcon = (board: Board, f: FolderId | null): LucideIcon => {
-  if (!f) return FolderRoot;
-  const folder = board.folder(f);
-  return folder ? glyph(folder, board.sharedRoot(f) === f) : FolderDefault;
+  const look = lookOf(board, f);
+  if (!look) return FolderDefault;
+  return glyph({ icon: look.icon ?? null }, f ? plainIcon(board.sharedRoot(f) === f) : FolderRoot);
 };
 
 /** Whether folder `f` has a colour or icon chosen. */
 export const styled = (board: Board, f: FolderId | null): boolean => {
-  const folder = f ? board.folder(f) : undefined;
-  return !!((folder?.color && hexOfColor(folder.color, OWN_PALETTE)) || folder?.icon);
+  const look = lookOf(board, f);
+  return !!((look?.color && hexOfColor(look.color, OWN_PALETTE)) || look?.icon);
 };
 
 /** Folder `f`'s icon in its colour, or the root's. */
@@ -197,16 +205,30 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
     const r = commit([{ op: "folder.update", id: f.id, ...(color !== f.color && { color }), ...(icon !== f.icon && { icon }) }]);
     if (r) snack({ text: tr("已修改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
-  return <LookDialog name={f.name} look={f} shared={board.sharedRoot(f.id) === f.id} onSave={save} onClose={onClose} />;
+  return <LookDialog name={f.name} look={f} plain={plainIcon(board.sharedRoot(f.id) === f.id)} onSave={save} onClose={onClose} />;
+}
+
+/** The dialog choosing the root's colour and icon, which the account's settings keep and its tasks don't take
+ * (docs/ui.md#文件夹的颜色和图标): settings, not undone. */
+export function RootLookDialog({ board, onClose }: { board: Board; onClose(): void }) {
+  const setPrefs = useSetPrefs();
+  const { snack } = useFeedback();
+  const look = rootLook(board);
+  const name = board.folderName(null);
+  const save = ({ color, icon }: Look) => {
+    onClose();
+    if (color === look.color && icon === look.icon) return;
+    if (setPrefs({ ...(color !== look.color && { root_color: color }), ...(icon !== look.icon && { root_icon: icon }) })) snack(tr("已修改“{{name}}”的颜色和图标", { name }));
+  };
+  return <LookDialog name={name} look={look} plain={FolderRoot} onSave={save} onClose={onClose} />;
 }
 
 /** A colour and an icon, as folders have them. */
 export type Look = { color: FolderColor | null; icon: FolderIcon | null };
 
 /** The dialog that chooses a colour and an icon for `name`, from `look`, as folders have them, for a folder or a
- * plugin (`nt.ui.pickLook`): `onSave` given them, `onClose` cancelled. `shared`, its default icon is a shared
- * folder's. */
-export function LookDialog({ name, look, shared = false, onSave, onClose }: { name: string; look: Look; shared?: boolean; onSave(look: Look): void; onClose(): void }) {
+ * plugin (`nt.ui.pickLook`): `onSave` given them, `onClose` cancelled. `plain`, the icon it has unless one is chosen. */
+export function LookDialog({ name, look, plain = FolderDefault, onSave, onClose }: { name: string; look: Look; plain?: LucideIcon; onSave(look: Look): void; onClose(): void }) {
   const [picked, setPicked] = useState<Partial<Look>>({});
   const color = picked.color === undefined ? look.color : picked.color;
   const icon = picked.icon === undefined ? look.icon : picked.icon;
@@ -240,7 +262,7 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
     >
       <div className="look-preview">
         <span {...tint("folder-glyph", hex)}>
-          <Icon of={glyph({ icon }, shared)} size={28} />
+          <Icon of={glyph({ icon }, plain)} size={28} />
         </span>
         <span className="truncate">{name}</span>
       </div>
@@ -273,7 +295,7 @@ export function LookDialog({ name, look, shared = false, onSave, onClose }: { na
       )}
       <h2 className="look-title">{tr("图标")}</h2>
       <div className="look-icons">
-        {iconChoice(null, tr("默认"), shared ? FolderUsers : FolderDefault)}
+        {iconChoice(null, tr("默认"), plain)}
         {ICONS.map(([key, face, name]) => iconChoice(key, name, face))}
       </div>
     </Modal>

@@ -115,6 +115,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`；同一个改动里的几项按新建的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |
 | `root_sort_by` | 根目录里事项的[排序方式](design.md#排序)，取值同文件夹的 [`sort_by`](data-model.md#folders) | 没有：自定义 |
+| `root_name`、`root_color`、`root_icon` | 根目录在界面上显示的名字、颜色和图标，写法同文件夹的 [`name`、`color`、`icon`](data-model.md#folders)；只是显示，路径还是 `/`，见[文件夹的颜色和图标](ui.md#文件夹的颜色和图标) | 没有：“根目录”和它自己的图标 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |

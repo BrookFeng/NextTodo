@@ -1098,12 +1098,56 @@ fn folder_id(b: &Board, path: &str, root: fn() -> String) -> Result<FolderId, Ap
     find_folder(b, path)?.ok_or_else(|| ApiError::invalid(root(), None))
 }
 
+/// A change of the account's settings that sets only the `field`s given.
+macro_rules! prefs_set {
+    ($($field:ident: $value:expr),+ $(,)?) => {{
+        let mut op = Op::PrefsSet {
+            language: None,
+            reminders: None,
+            accent: None,
+            theme: None,
+            plugin_theme: None,
+            week_start: None,
+            time_grid: None,
+            holidays: None,
+            holiday_region: None,
+            lunar: None,
+            task_colors: None,
+            countdown: None,
+            countdown_all: None,
+            keep_done: None,
+            keep_chains: None,
+            add_to: None,
+            new_tasks: None,
+            root_sort_by: None,
+            root_name: None,
+            root_color: None,
+            root_icon: None,
+            hidden_from_next: None,
+            calendar_only_mine: None,
+            tidy_prompts: None,
+            ai_pictures: None,
+            tag_styles: None,
+            filters: None,
+            time_zone: None,
+            system_language: None,
+            if_unset: false,
+        };
+        $(
+            let value = $value;
+            if let Op::PrefsSet { $field: slot, .. } = &mut op {
+                *slot = value;
+            }
+        )+
+        op
+    }};
+}
+
 pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
     let invalid = |m: String| ApiError::invalid(m, Some("name".into()));
     let op = match (a.folder, a.attachment) {
-        (Some(folder), None) => {
-            let id = folder_id(w.board, &folder, || tr!("根目录不能改名"))?;
-            Op::FolderUpdate {
+        (Some(folder), None) => match find_folder(w.board, &folder)? {
+            Some(id) => Op::FolderUpdate {
                 id,
                 name: Some(Name::try_from(a.name).map_err(invalid)?),
                 parent_id: None,
@@ -1113,8 +1157,10 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 icon: None,
                 description: None,
                 show: None,
-            }
-        }
+            },
+            // Only the name the interface shows (docs/ui.md#文件夹的颜色和图标); none is its own again.
+            None => prefs_set!(root_name: Some((!a.name.trim().is_empty()).then(|| Name::try_from(a.name)).transpose().map_err(invalid)?)),
+        },
         (None, Some(id)) => {
             Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None, job_id: None }
         }
@@ -1201,19 +1247,22 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
     if a.color.is_none() && a.icon.is_none() {
         return Err(ApiError::invalid(tr!("color 和 icon 至少指定一个"), None));
     }
-    let id = folder_id(w.board, &a.folder, || tr!("根目录不能设颜色和图标"))?;
-    Ok(vec![Op::FolderUpdate {
-        id,
-        name: None,
-        parent_id: None,
-        sort_key: None,
-        sort_by: None,
-        color: a.color,
-        icon: a.icon,
-        description: None,
-        show: None,
-    }]
-    .into())
+    let op = match find_folder(w.board, &a.folder)? {
+        Some(id) => Op::FolderUpdate {
+            id,
+            name: None,
+            parent_id: None,
+            sort_key: None,
+            sort_by: None,
+            color: a.color,
+            icon: a.icon,
+            description: None,
+            show: None,
+        },
+        // The root's go with the account's settings, its colour on its icon alone (docs/ui.md#文件夹的颜色和图标).
+        None => prefs_set!(root_color: a.color, root_icon: a.icon),
+    };
+    Ok(vec![op].into())
 }
 
 /// Sets how a folder lists its tasks (docs/design.md#排序); the root's goes with the account's settings.
@@ -1231,35 +1280,7 @@ pub fn sort(w: &WriteCx, a: SortArgs) -> Result<Write, ApiError> {
             description: None,
             show: None,
         },
-        None => Op::PrefsSet {
-            language: None,
-            reminders: None,
-            accent: None,
-            theme: None,
-            plugin_theme: None,
-            week_start: None,
-            time_grid: None,
-            holidays: None,
-            holiday_region: None,
-            lunar: None,
-            task_colors: None,
-            countdown: None,
-            countdown_all: None,
-            keep_done: None,
-            keep_chains: None,
-            add_to: None,
-            new_tasks: None,
-            root_sort_by: Some(by),
-            hidden_from_next: None,
-            calendar_only_mine: None,
-            tidy_prompts: None,
-            ai_pictures: None,
-            tag_styles: None,
-            filters: None,
-            time_zone: None,
-            system_language: None,
-            if_unset: false,
-        },
+        None => prefs_set!(root_sort_by: Some(by)),
     };
     Ok(vec![op].into())
 }
@@ -1306,35 +1327,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
         if let Some(place) = &place {
             tag_styles = tag_styles.placed(name, place).map_err(invalid)?;
         }
-        ops.push(Op::PrefsSet {
-            language: None,
-            reminders: None,
-            accent: None,
-            theme: None,
-            plugin_theme: None,
-            week_start: None,
-            time_grid: None,
-            holidays: None,
-            holiday_region: None,
-            lunar: None,
-            task_colors: None,
-            countdown: None,
-            countdown_all: None,
-            keep_done: None,
-            keep_chains: None,
-            add_to: None,
-            new_tasks: None,
-            root_sort_by: None,
-            hidden_from_next: None,
-            calendar_only_mine: None,
-            tidy_prompts: None,
-            ai_pictures: None,
-            tag_styles: Some(Some(tag_styles)),
-            filters: None,
-            time_zone: None,
-            system_language: None,
-            if_unset: false,
-        });
+        ops.push(prefs_set!(tag_styles: Some(Some(tag_styles))));
     }
     Ok(ops.into())
 }
@@ -1436,35 +1429,22 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.hidden_from_next.map(|paths| paths.map(|ps| ps.iter().map(folder).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     let calendar_only_mine =
         a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
-    Ok(vec![Op::PrefsSet {
+    Ok(vec![prefs_set!(
         language: a.language,
-        reminders,
-        accent: None,
-        theme: None,
-        plugin_theme: None,
+        reminders: reminders,
         week_start: a.week_start.map(Some),
-        time_grid: None,
-        holidays: None,
         holiday_region: a.holiday_region,
-        lunar: None,
-        task_colors: None,
-        countdown: None,
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),
         keep_chains: a.keep_chains.map(Some),
-        add_to,
+        add_to: add_to,
         new_tasks: a.new_tasks.map(Some),
-        root_sort_by: None,
-        hidden_from_next,
-        calendar_only_mine,
+        hidden_from_next: hidden_from_next,
+        calendar_only_mine: calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
         ai_pictures: a.ai_pictures.map(Some),
-        tag_styles: None,
-        filters,
-        time_zone: None,
-        system_language: None,
-        if_unset: false,
-    }]
+        filters: filters,
+    )]
     .into())
 }
 

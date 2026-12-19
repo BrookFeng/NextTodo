@@ -508,6 +508,18 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]
+        root_name: Option<Option<Name>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        root_color: Option<Option<FolderColor>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        root_icon: Option<Option<FolderIcon>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
         hidden_from_next: Option<Option<Vec<FolderId>>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]

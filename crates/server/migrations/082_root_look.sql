@@ -1,0 +1,2 @@
+-- The settings that go with the account may give the root a name, colour and icon to show (docs/ui.md#文件夹的颜色和图标).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with them.

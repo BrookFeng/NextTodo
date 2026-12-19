@@ -521,7 +521,7 @@ pub struct SortArgs {
 
 #[derive(Args)]
 pub struct RenameArgs {
-    #[arg(value_name = tr!("文件夹或附件 ID"), help = tr!("文件夹路径；带 --attachment 时是附件 ID"))]
+    #[arg(value_name = tr!("文件夹或附件 ID"), help = tr!("文件夹路径，/ 是根目录（只改界面上显示的名字，空的改回默认）；带 --attachment 时是附件 ID"))]
     pub target: String,
     pub name: String,
     #[arg(long, help = tr!("为附件改名"))]
@@ -560,6 +560,7 @@ pub struct TagArgs {
 
 #[derive(Args)]
 pub struct StyleArgs {
+    #[arg(help = tr!("文件夹路径，/ 是根目录（颜色只用在它的图标上）"))]
     pub folder: String,
     #[arg(
         long,

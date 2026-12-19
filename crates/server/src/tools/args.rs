@@ -454,11 +454,11 @@ impl From<SortChoice> for Option<SortBy> {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RenameArgs {
-    #[schemars(description = "文件夹路径；与 attachment 必须提供且仅提供一个")]
+    #[schemars(description = "文件夹路径，/ 即根目录（只改界面上显示的名字，路径仍是 /）；与 attachment 必须提供且仅提供一个")]
     pub folder: Option<String>,
     #[schemars(with = "Option<String>", description = "附件 ID（见 show）；与 folder 必须提供且仅提供一个")]
     pub attachment: Option<AttachmentId>,
-    #[schemars(description = "新名称，不能包含 / 和 \\")]
+    #[schemars(description = "新名称，不能包含 / 和 \\；根目录的为空字符串时改回默认")]
     pub name: String,
 }
 
@@ -517,7 +517,7 @@ pub struct MoveArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct StyleArgs {
-    #[schemars(description = "文件夹路径")]
+    #[schemars(description = "文件夹路径，/ 即根目录（颜色只用在根目录的图标上）")]
     pub folder: String,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(

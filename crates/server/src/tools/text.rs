@@ -244,6 +244,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             }
         ),
         tr!("根目录的排序方式：{{by}}", by = sort_by(p.root_sort_by)),
+        tr!("根目录在界面上显示为：{{name}}", name = p.root_name.as_ref().map_or_else(|| tr!("根目录"), |n| n.as_str().to_owned())),
         tr!("不在“接下来”中显示的文件夹：{{folders}}", folders = none_or(hidden.clone(), tr!("、"))),
         tr!("日历中仅列出我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
@@ -270,6 +271,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
         "root_sort_by": p.root_sort_by,
+        "root_name": p.root_name,
+        "root_color": p.root_color,
+        "root_icon": p.root_icon,
         "hidden_from_next": hidden,
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::{BadgeText, DefaultReminders, FolderColor, FolderId, JobText, PlaceId, PluginId, SortBy, Tag, line};
+use super::{BadgeText, DefaultReminders, FolderColor, FolderIcon, FolderId, JobText, Name, PlaceId, PluginId, SortBy, Tag, line};
 use crate::holidays::Region;
 use crate::{i18n, tr};
 
@@ -78,6 +78,20 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub root_sort_by: Option<SortBy>,
+    /// The root's name as the interface shows it, `根目录` unless set: not a path, nor what AI or agents are told
+    /// (docs/ui.md#文件夹的颜色和图标).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub root_name: Option<Name>,
+    /// The colour of the root's icon, which its tasks don't take: a folder's goes to those inside it, the
+    /// root's would to all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub root_color: Option<FolderColor>,
+    /// The root's icon, its own unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub root_icon: Option<FolderIcon>,
     /// The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
     /// (docs/design.md#接下来).
     #[serde(default, skip_serializing_if = "Option::is_none")]

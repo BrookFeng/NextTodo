@@ -192,11 +192,30 @@ async fn a_folder_takes_a_colour_and_an_icon_that_copies_keep() {
     // A colour of one's own, in either case, is kept in lower case.
     t.ok(&s, "style", json!({ "folder": "/学习", "color": "#3478F6" })).await;
     assert_eq!(looks(t.ok(&s, "tree", json!({})).await["data"].clone())[1].1, json!("#3478f6"));
-    let mut bad = vec![json!({ "folder": "/学习" }), json!({ "folder": "/", "icon": "book" })];
+    let mut bad = vec![json!({ "folder": "/学习" })];
     bad.extend(["black", "3478f6", "#3478f", "#3478f60", "#34g8f6", "#+478f6"].map(|c| json!({ "folder": "/学习", "color": c })));
     for bad in bad {
         assert_eq!(t.tool(&s, "style", bad.clone()).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn the_root_takes_a_name_colour_and_icon_to_show_its_path_and_what_agents_read_staying() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "rename", json!({ "folder": "/", "name": "家" })).await;
+    t.ok(&s, "style", json!({ "folder": "/", "color": "green", "icon": "house" })).await;
+    let prefs = t.snapshot(&s).await["prefs"].clone();
+    assert_eq!((&prefs["root_name"], &prefs["root_color"], &prefs["root_icon"]), (&json!("家"), &json!("green"), &json!("house")));
+    assert!(text(&t.ok(&s, "prefs", json!({})).await).contains("根目录在界面上显示为：家"));
+    let root = t.ok(&s, "tree", json!({})).await["data"][0].clone();
+    assert_eq!((&root["path"], &root["name"], root.get("color")), (&json!("/"), &json!("/"), None));
+    // As folders are named, and back to its own with none.
+    assert_eq!(t.tool(&s, "rename", json!({ "folder": "/", "name": "家/里" })).await.status, StatusCode::BAD_REQUEST);
+    t.ok(&s, "rename", json!({ "folder": "/", "name": "" })).await;
+    t.ok(&s, "style", json!({ "folder": "/", "icon": null })).await;
+    let prefs = t.snapshot(&s).await["prefs"].clone();
+    assert_eq!((prefs.get("root_name"), &prefs["root_color"], prefs.get("root_icon")), (None, &json!("green"), None));
 }
 
 #[tokio::test]

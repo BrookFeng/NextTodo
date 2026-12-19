@@ -203,7 +203,7 @@ lunar?: boolean | null, task_colors?: boolean | null,
 /**
  * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
  */
-countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

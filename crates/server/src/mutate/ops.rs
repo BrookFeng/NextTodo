@@ -630,6 +630,9 @@ impl Cx<'_> {
                 add_to,
                 new_tasks,
                 root_sort_by,
+                root_name,
+                root_color,
+                root_icon,
                 hidden_from_next,
                 calendar_only_mine,
                 tidy_prompts,
@@ -662,6 +665,9 @@ impl Cx<'_> {
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.new_tasks, new_tasks, *if_unset);
                 set(&mut p.root_sort_by, root_sort_by, *if_unset);
+                set(&mut p.root_name, root_name, *if_unset);
+                set(&mut p.root_color, root_color, *if_unset);
+                set(&mut p.root_icon, root_icon, *if_unset);
                 set(&mut p.hidden_from_next, hidden_from_next, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);

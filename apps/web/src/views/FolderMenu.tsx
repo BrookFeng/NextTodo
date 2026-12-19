@@ -17,7 +17,7 @@ import { copyFolder, copyName, copyPlace } from "../domain/copy";
 import { useKeptOn } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey, sortOp } from "../domain/reorder";
-import { checkFolderName, checkJobText } from "../domain/text";
+import { type Checked, checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -28,7 +28,7 @@ import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
 import { useAiNote } from "./AiNotes";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
 import { useBatch } from "./batch";
-import { FolderLookDialog } from "./folder-look";
+import { FolderLookDialog, RootLookDialog } from "./folder-look";
 import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
@@ -295,7 +295,24 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
       </>
     );
     const create = { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) };
-    return { menu: (batch) => [create, ...(batch ? [] : either()), ...noting, ...(batch ? [batch] : []), ...attaching], tidy: tidying, editable: true, panel };
+    // Only the name and look the interface shows (docs/ui.md#文件夹的颜色和图标): none is its own again.
+    const renameRoot = async () => {
+      const was = board.folderName(null);
+      const check = (s: string): Checked => (s.trim() ? checkFolderName(s) : { ok: true, value: "" });
+      const name = await prompt({ title: tr("重命名根目录"), label: tr("名称"), value: was, ok: tr("保存"), check });
+      if (name !== null && name !== was) setPrefs({ root_name: name && name !== tr("根目录") ? name : null });
+    };
+    const looks = [
+      { icon: Pencil, label: tr("重命名"), onSelect: renameRoot },
+      { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
+    ];
+    const rootPanel = (
+      <>
+        {panel}
+        {styling && <RootLookDialog board={board} onClose={() => setStyling(false)} />}
+      </>
+    );
+    return { menu: (batch) => [create, ...(batch ? [] : either()), ...noting, ...(batch ? [batch] : []), ...attaching, ...looks], tidy: tidying, editable: true, panel: rootPanel };
   }
   const f = board.folder(folder);
   if (!f) return null;

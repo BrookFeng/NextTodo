@@ -663,9 +663,9 @@ export class Board {
     return this.path(f).map((id, i) => [id, `${i ? "" : theirs}${this.folders.get(id)!.name}`]);
   }
 
-  /** A folder's name, or `根目录`. */
+  /** A folder's name, or the root's as the user named it to see, `根目录` unless they did. */
   folderName(f: FolderId | null): string {
-    return f ? this.folders.get(f)!.name : tr("根目录");
+    return f ? this.folders.get(f)!.name : (this.snapshot.prefs?.root_name ?? tr("根目录"));
   }
 
   /** The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`. */

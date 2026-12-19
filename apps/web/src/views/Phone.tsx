@@ -3,6 +3,7 @@
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
+import type { Board } from "../domain/board";
 import { formatToday } from "../domain/dates";
 import { useBuiltIn, useConnection, useView } from "../session";
 import { useBack } from "../ui/back";
@@ -330,12 +331,15 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
 }
 
 /** The attachments of a folder, or the root's (docs/ui/attachments.md#附件页). */
+/** The root's page on a phone, the 文件夹 tab's: named after the tab unless the user named the root to see. */
+const rootTitle = (board: Board) => board.snapshot.prefs?.root_name ?? tr("文件夹");
+
 function AttachmentsScreen({ folder, anim }: { folder: FolderId | null; anim: string }) {
   const { board } = useView();
   const [kind, setKind] = useState<AttachmentKind>("all");
   const title = tr("附件");
   return (
-    <Screen title={title} nav={<Back to={folderUrl(folder)} label={folder ? board.folderName(folder) : tr("文件夹")} />} anim={anim}>
+    <Screen title={title} nav={<Back to={folderUrl(folder)} label={folder ? board.folderName(folder) : rootTitle(board)} />} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
       </div>
@@ -381,9 +385,9 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
     if (request) setQuery("");
   }
   const f = folder ? board.folder(folder)! : null;
-  const title = f ? f.name : tr("文件夹");
+  const title = f ? f.name : rootTitle(board);
   // A view's levels, the way back first, under the folder's own title.
-  const nav = f && (levels ? <BackButton label={levelNames(title, levels).at(-2)!} onClick={() => levels.back()} /> : <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : tr("文件夹")} />);
+  const nav = f && (levels ? <BackButton label={levelNames(title, levels).at(-2)!} onClick={() => levels.back()} /> : <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : rootTitle(board)} />);
   const batch = useBatch();
   const graph = f !== null && view === "graph";
   const plugin = typeof view === "string" ? null : view;
