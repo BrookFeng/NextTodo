@@ -485,7 +485,7 @@ The files are named by ID, without their original names or extensions, which liv
 
 ### Completing a task on the computer makes no sound {#done-sound}
 
-The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Lists and adding" on the computer. Tasks completed from notifications, reminder cards and widgets make no sound.
+The sound when done is off by default, and set on each device: turned on on the phone, it also needs picking under "Sound when done" in "Settings → Lists and adding" on the computer. Tasks completed from notifications, or from widgets on the phone, make no sound; nor do those completed on a reminder card while "Theme sound" is chosen.
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 

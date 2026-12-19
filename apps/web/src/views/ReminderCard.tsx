@@ -9,6 +9,7 @@ import type { DeviceReminder } from "../api/types/DeviceReminder";
 import { type OnCard, type Reminder, isNotice, ready, reminderCard, starts } from "../desktop";
 import { REMIND_UNITS, hoursText, minutesText, startLabel, upperFirst } from "../domain/dates";
 import { tr } from "../i18n";
+import { playDone } from "../ui/sounds";
 import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
@@ -138,7 +139,12 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
   const task = r.task === null ? null : r;
   const done = leaving?.later === null;
   const can = task !== null && ready(task, now) && !leaving;
-  const complete = () => task && onLeave(task, null);
+  // As the tick is drawn. The theme's sounds are not had here: the card loads no plugins.
+  const complete = () => {
+    if (!task) return;
+    playDone({});
+    onLeave(task, null);
+  };
   const said = meta(r, now);
   const swap = snoozing === null ? "" : " rc-swap";
   return (
