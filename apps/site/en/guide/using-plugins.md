@@ -30,7 +30,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 ## Where plugins show up
 
-<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under Plugins in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
+<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under More in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
 
 | What a plugin adds | Where |
 |---|---|
