@@ -164,6 +164,13 @@ const nt: Nt = {
         told();
       };
     },
+    go: (...to) => call("ui.go", ...to),
+    quickAdd: (options) => call("ui.quickAdd", options),
+    sound: (sound) => call("ui.sound", sound),
+  },
+  filter: {
+    get: (page) => call("filter.get", page),
+    set: (page, filter) => call("filter.set", page, filter),
   },
   actions: {
     handle: (id, handler) => void handlers.set(id, handler),

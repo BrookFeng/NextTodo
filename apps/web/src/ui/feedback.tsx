@@ -478,8 +478,14 @@ function FieldInput({ label, value = "", placeholder, select, hint, first, text,
 
 /** How many panels are shown. */
 let modals = 0;
-/** How many panels one is in. */
-const InModals = createContext(0);
+/** How each of the panels one is in closes, the outermost first. */
+const InModals = createContext<(() => void)[]>([]);
+
+/** Closes the panels this is in, the innermost first: as what is in them opens a page they would cover. */
+export function useCloseModals() {
+  const within = useContext(InModals);
+  return () => [...within].reverse().forEach((close) => close());
+}
 
 /** A panel for choosing or settings: a bottom sheet on phones, a centred card on desktops. Back goes
  * to `onBack` when given, such as the page the panel came from, otherwise closes it. `focus` is what
@@ -509,14 +515,19 @@ export function Modal({
   // Shown in place of another, as one page of the settings for the next, the panel stays put and its
   // content moves on, or back to the first page. Not over those it is in, as a plugin's dialog opens one of its own.
   const within = useContext(InModals);
-  const [replacing] = useState(() => modals > within);
+  const [replacing] = useState(() => modals > within.length);
   const { own, back } = useFocusBack(replacing);
   useLayoutEffect(() => {
     modals++;
     return () => void modals--;
   }, []);
-  useLeave([scrim, panel], () => modals > within);
+  useLeave([scrim, panel], () => modals > within.length);
   useBack("dialog", onBack ?? onClose);
+  const closing = useRef(onClose);
+  useEffect(() => {
+    closing.current = onClose;
+  });
+  const inside = useMemo(() => [...within, () => closing.current()], [within]);
   return (
     <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal container={root}>
@@ -554,7 +565,7 @@ export function Modal({
             </Tip>
           </div>
           <div className="modal-body">
-            <InModals.Provider value={within + 1}>{children}</InModals.Provider>
+            <InModals.Provider value={inside}>{children}</InModals.Provider>
           </div>
           {footer && <div className="actions modal-foot">{footer}</div>}
         </Dialog.Content>

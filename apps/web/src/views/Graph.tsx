@@ -23,6 +23,7 @@ import {
 import "./graph.css";
 import { Check as CheckIcon, Link } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -92,8 +93,10 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const [sub, setSub] = useKeptOn(SHOW_SUB);
   const [picked, setPicked] = useState<TaskId | null>(null);
   const [connect, setConnect] = useState<{ from: TaskId | null } | null>(null);
-  // Linking stops if the folder is shared with the user only to view from now on.
-  if (viewing && connect) setConnect(null);
+  // Linking stops if the folder is shared with the user only to view from now on, and as quick add is asked for
+  // (`?add`), which it hides.
+  const [params] = useSearchParams();
+  if ((viewing || params.has("add")) && connect) setConnect(null);
   useBack("panel", connect ? () => setConnect(null) : null);
   // Esc too, on desktops, once no dialog or menu takes it, nor a field such as the title being edited.
   const linking = connect !== null;

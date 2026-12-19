@@ -2,7 +2,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import type { Nt } from "./api";
 import client from "./client.ts?script";
-import { readOps, readValue } from "./ops";
+import { readFilter, readOps, readValue } from "./ops";
 
 /** The `nt` the script NextTodo puts in a plugin's frame makes, the time being `now`. */
 function frame(now: number): Nt {
@@ -98,6 +98,15 @@ describe("what a plugin hands nt.apply", () => {
       { from: "done", moved_from: "2026-12-10" },
     ])
       expect(await ok(r), JSON.stringify(r)).toBe(false);
+  });
+
+  it("takes for nt.filter.set a saved filter's parts, but not its name, nor tags written otherwise than kept", async () => {
+    const ok = async (f: object) => (await readFilter(f)).ok;
+    expect(await ok({})).toBe(true);
+    expect(await ok({ folders: [null, folder], except_folders: [folder], tags: ["早上"], badges: { "file/quadrants": ["重要"] } })).toBe(true);
+    expect(await ok({ name: "早上", tags: ["早上"] })).toBe(false);
+    expect(await ok({ tags: ["#早上"] })).toBe(false);
+    expect(await ok({ folders: ["工作"] })).toBe(false);
   });
 
   it("leaves the standard formats to other checks, such as of an action's params", async () => {

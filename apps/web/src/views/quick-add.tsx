@@ -27,7 +27,7 @@ import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, use
 import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { type Dropped, addOps, draggingFiles, dropped, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
-import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
+import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, quickAddPlace, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
@@ -53,10 +53,6 @@ import { tr } from "../i18n";
 /** What the bar sent: a task, `long` when its text was too long for a title and went into its description
  * whole; or an AI job. */
 export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; long: boolean; job?: never } | { job: AiJobId; task?: never });
-
-/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
- * for what is next, which adds to a folder picked beside it. */
-export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
 
 /** Puts what another app shared (`takeShared`), or on the desktop what the user agreed to add from the
  * clipboard (docs/desktop.md#剪贴板里的事项), into the add box at `place`: the text after what it has, and

@@ -3,6 +3,7 @@
 // writes.
 
 import type { Schema, Validator } from "@cfworker/json-schema";
+import type { Filter } from "../api/types/Filter";
 import type { Permission } from "../api/types/Permission";
 import { MAX_OPS } from "../domain/apply";
 import { type Checked, checkDate, checkDescription, checkFolderName, checkTag, checkTime, checkTitle } from "../domain/text";
@@ -81,9 +82,20 @@ export function readValue<T>(type: "Due" | "Repeat", v: unknown): Promise<ReadVa
   return readers.then((r) => r.value(type, v) as ReadValue<T>);
 }
 
+/** `v`, what a plugin handed `nt.filter.set`, as a saved filter without its name, or why not. */
+export function readFilter(v: unknown): Promise<ReadValue<Omit<Filter, "name">>> {
+  readers ??= load();
+  return readers.then((r) => r.value(UNNAMED, v) as ReadValue<Omit<Filter, "name">>);
+}
+
+/** `Filter` but its name, in the schema. */
+const UNNAMED = "UnnamedFilter";
+
 async function load(): Promise<Readers> {
   const [{ Validator, format }, { default: raw }] = await Promise.all([import("@cfworker/json-schema"), import("../api/types/Op.schema.json?raw")]);
   const { oneOf, $defs }: OpSchema = JSON.parse(raw);
+  const filter = $defs.Filter as Schema & { properties: Record<string, Schema> };
+  $defs[UNNAMED] = { ...filter, properties: Object.fromEntries(Object.entries(filter.properties).filter(([k]) => k !== "name")), required: [] };
   const schemas = new Map<string, Validator>(oneOf.map((s) => [s.properties.op.const, new Validator({ ...s, $defs }, "2020-12")]));
   // What was wrong with the text last found wrong, as the app says it. Text the server would clean up, a
   // tag given with its `#` say, is turned down for what it is to be: else the server keeps other than

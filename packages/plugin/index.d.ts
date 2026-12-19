@@ -15,6 +15,7 @@ export type { AttachmentId } from "./types/api/types/AttachmentId.js";
 export type { Completion } from "./types/api/types/Completion.js";
 export type { Dependency } from "./types/api/types/Dependency.js";
 export type { Due } from "./types/api/types/Due.js";
+export type { Filter } from "./types/api/types/Filter.js";
 export type { Folder } from "./types/api/types/Folder.js";
 export type { FolderColor } from "./types/api/types/FolderColor.js";
 export type { FolderIcon } from "./types/api/types/FolderIcon.js";

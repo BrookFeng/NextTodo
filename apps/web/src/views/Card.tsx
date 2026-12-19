@@ -11,7 +11,8 @@ import { type Session, useBuiltIn, useConnection, useSession, useView } from "..
 import { useBack } from "../ui/back";
 import { forUser, goneFromSight, useFeedback } from "../ui/feedback";
 import { choosingFiles, useKeepFiles } from "./attachments";
-import { QuickAdd, type Sent, quickAddPlace, takeSharedInto } from "./quick-add";
+import { QuickAdd, type Sent, takeSharedInto } from "./quick-add";
+import { quickAddPlace } from "../sync/drafts";
 import { tr } from "../i18n";
 
 /** The height the bar last had, which the sheet keeps from when the page shows until the bar is drawn: index.html

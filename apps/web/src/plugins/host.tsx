@@ -8,7 +8,7 @@ import { Select as Choice, Popover } from "radix-ui";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { ApiError, api, app, fetchExport } from "../api/http";
-import { inPanel } from "../desktop";
+import { inPanel, openMain } from "../desktop";
 import { localAiConfig, serverInUse } from "../ai";
 import { noteAsked } from "../ai-notices";
 import type { AiAnswer } from "../api/types/AiAnswer";
@@ -54,13 +54,16 @@ import { exclusive } from "../sync/locks";
 import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
+import { type Tick, playDone } from "../ui/sounds";
+import { addToDraft, quickAddPlace } from "../sync/drafts";
+import { filterOf, keptFilter, savedFilter, setFilter, useFilter } from "../next-filter";
 import { copyText } from "../ui/clipboard";
 import { SelectMenu } from "../ui/controls";
-import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
+import { Modal, RootContext, forUser, useCloseModals, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { pickFiles, saveFile } from "../views/attachments";
 import { AI_ACTOR } from "../domain/jobs";
-import { folderUrl, useSelection } from "../views/nav";
+import { calendarOn, folderUrl, pluginPageUrl, searchUrl, useSelection } from "../views/nav";
 import { DatePicker, FolderPicker, TaskPicker } from "../views/pickers";
 import { type Look, LookDialog, isFolderIcon } from "../views/folder-look";
 import { TimeMenu } from "../views/due";
@@ -73,14 +76,14 @@ import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { type TaskEvent, onTaskEvents } from "./events";
-import { NEEDS, type Needed, readOps, readValue } from "./ops";
+import { NEEDS, type Needed, readFilter, readOps, readValue } from "./ops";
 import { signIn } from "./auth";
 import { type Served, devFile, useServed } from "./dev";
 import { can } from "./here";
-import { onDevice, onHere } from "./on-device";
+import { onDevice, onHere, pluginsHere } from "./on-device";
 import { DEVICE_DATA_MAX, deviceData } from "./device-data";
 import { MOST, cancel, onTaps, schedule, scheduled, takeTaps } from "./notices";
-import { running } from "./safety";
+import { pausedNow, running } from "./safety";
 import { type FrameRan, serve } from "./actions";
 
 /** Where in a plugin a frame shows: the place, and the id in plugin.json of its page, view, panel, menu item or
@@ -336,6 +339,32 @@ async function asked<T>(what: string, answer: Promise<T>): Promise<T> {
     throw new Refused(e.status === 400 ? "invalid" : e.status === 404 ? "not_found" : "failed", forUser(what, e));
   }
 }
+
+/** The address of NextTodo's page `to` of `nt.ui.go`, on what `how` says, here; `self` the plugin asking. */
+function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string {
+  const on = (how ?? {}) as Partial<Record<"date" | "text" | "id" | "plugin", unknown>>;
+  switch (to) {
+    case "next":
+      return "/";
+    case "done":
+      return "/done";
+    case "calendar":
+      if (!onHere(board, "calendar")) throw new Refused("not_found", tr("这台设备上没有启用日历"));
+      return on.date === undefined ? "/calendar" : calendarOn(checked(on.date, checkDate));
+    case "search":
+      return searchUrl(on.text === undefined || on.text === "" ? "" : text(on.text, 200));
+    case "page": {
+      const [id, of] = [text(on.id, 100), on.plugin === undefined ? self : text(on.plugin, 200)];
+      if (!pluginsHere(board, pausedNow()).some((p) => p.id === of && p.package!.manifest.pages?.some((page) => page.id === id)))
+        throw new Refused("not_found", tr("这台设备上没有这个插件页面"));
+      return pluginPageUrl(of, id);
+    }
+    default:
+      throw new Refused("invalid", tr("页面应为 next、calendar、done、search 或 page"));
+  }
+}
+
+const TICKS: readonly unknown[] = ["done", "unlock", "clear"] satisfies Tick[];
 
 const COLORS: BadgeColor[] = ["primary", "error", "warn", "neutral"];
 
@@ -662,6 +691,15 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   // The data as it is when asked, a change just taken in from another page with it (events.ts).
   const kept = () => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id);
   const here = () => deviceData(user.id, plugin.id, k.generation);
+  // The menu bar panel's pages are its own: NextTodo's are in the main window. Each time anew, for the page to show over
+  // a search (views/Desktop.tsx), as what the panel opens does; the panels the frame is in closed first, which would
+  // cover it: its own dialogs, a menu item's, its settings.
+  const closeModals = useCloseModals();
+  const opening = (path: string) => {
+    closeModals();
+    if (inPanel) void openMain(path);
+    else navigate(path, { state: { opened: Date.now() } });
+  };
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     const run = inRun.current;
     switch (call) {
@@ -926,6 +964,34 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       case "ui.close":
         if (!onClose) throw new Refused("unsupported", tr("仅对话框可关闭自身"));
         return onClose(args[0] === undefined ? undefined : given(args[0]));
+      case "ui.go":
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开页面"));
+        return opening(pageAt(store.getView().board, args[0], args[1], plugin.id));
+      case "ui.quickAdd": {
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开快速添加"));
+        const how = args[0] as { text?: unknown; folder?: unknown } | null;
+        const words = how?.text === undefined || how.text === "" ? "" : text(how.text, 10_000);
+        const folder = how?.folder === undefined || how.folder === null ? how?.folder : text(how.folder, 36);
+        const b = store.getView().board;
+        if (folder && !(b.hasFolder(folder) && b.shows(folder, "tree"))) throw new Refused("not_found", tr("文件夹不存在"));
+        if (folder !== undefined && !b.editable(folder)) throw new Refused("forbidden", tr("只读的文件夹中不能添加事项"));
+        addToDraft(user.id, quickAddPlace(folder), words);
+        return opening(`${folder === undefined ? "/" : folderUrl(folder)}?add`);
+      }
+      case "ui.sound":
+        if (!TICKS.includes(args[0])) throw new Refused("invalid", tr("音效应为 done、unlock 或 clear"));
+        return playDone({ [args[0] as Tick]: true });
+      case "filter.get":
+      case "filter.set": {
+        if (!may("read") || plugin.scope) throw new Refused("forbidden", tr("插件无读写筛选的权限"));
+        const page = args[0];
+        if (page !== "next" && page !== "calendar") throw new Refused("invalid", tr("页面应为 next 或 calendar"));
+        if (call === "filter.get") return keptFilter(filterOf(store.getView().board, page));
+        const read = await readFilter(args[1]);
+        if (!read.ok) throw new Refused("invalid", read.message);
+        if (!live()) return;
+        return setFilter(user.id, page, { badges: undefined, except_badges: undefined, ...savedFilter(store.getView().board, read.value) });
+      }
       case "format.date":
         return dateOf(day(checked(args[0], checkDate)), new Date());
       case "format.due":
@@ -1328,6 +1394,18 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   useEffect(() => {
     if (hears) return onTaskEvents(store, user.id, tell);
   }, [hears, store, user.id]);
+  // This device's filters, told as they change to those that may read them (`nt.filter`).
+  const nextFiltered = JSON.stringify(keptFilter(useFilter(board, "next")));
+  const calendarFiltered = JSON.stringify(keptFilter(useFilter(board, "calendar")));
+  const toldFilters = useRef({ next: nextFiltered, calendar: calendarFiltered });
+  const tellFilter = useEffectEvent((page: "next" | "calendar") => {
+    if (hears && live()) send({ nt: "event", event: "filter", value: { page, filter: keptFilter(filterOf(store.getView().board, page)) } });
+  });
+  useEffect(() => {
+    const now = { next: nextFiltered, calendar: calendarFiltered };
+    for (const page of ["next", "calendar"] as const) if (now[page] !== toldFilters.current[page]) tellFilter(page);
+    toldFilters.current = now;
+  }, [nextFiltered, calendarFiltered]);
   // Each change but plugins', by what it changed of what it read before these changes or reads after them.
   const heard = useEffectEvent((entries: LogEntry[], before: Base, after: Base) => {
     if (!live()) return;

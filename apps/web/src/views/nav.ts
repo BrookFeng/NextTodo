@@ -97,6 +97,15 @@ export const addedAt = (location: string) => location.match(/^\/added\/([^/]+)$/
 
 export const folderUrl = (id: string | null) => (id ? `/folders/${id}` : "/folders");
 
+/** The search, with `text` in its field: on a phone over the root's list, on a computer in the sidebar. */
+export const searchUrl = (text = "") => `/folders?search=${encodeURIComponent(text)}`;
+
+/** Where the calendar's view is kept on this device (views/calendar.tsx). */
+export const CALENDAR_VIEW = "nexttodo.calendarView";
+
+/** The calendar on day `date`, in the view it shows, as it takes a link (`?view=&on=`). */
+export const calendarOn = (date: string) => `/calendar?view=${localStorage.getItem(CALENDAR_VIEW) ?? "month"}&on=${date}`;
+
 /** The page of a folder's attachments, or the root's (docs/ui/attachments.md#附件页): the root's not under
  * `/folders`, where it would read as a folder's page. */
 export const attachmentsUrl = (folder: FolderId | null) => (folder ? `/folders/${folder}/attachments` : "/attachments");

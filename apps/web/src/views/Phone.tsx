@@ -28,7 +28,7 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { addedAt, attachmentsAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
@@ -259,7 +259,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
         <h1 className="large-title">{tr("接下来")}</h1>
         {!batch.on && <span className="hero-actions">
           <Tip label={tr("搜索")}>
-            <button className="icon-btn" onClick={() => navigate("/folders?search")}>
+            <button className="icon-btn" onClick={() => navigate(searchUrl())}>
               <Icon of={Search} />
             </button>
           </Tip>
@@ -360,18 +360,29 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   const [levels, setLevels] = useState<Levels | null>(null);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
+  // Quick add asked for at the root (`?add`, a plugin's `nt.ui.quickAdd`) ends a search there, which hides it.
+  const [params] = useSearchParams();
+  if (folder === null && params.has("add") && (query || focused)) {
+    setQuery("");
+    setFocused(false);
+  }
   const searching = folder === null && (focused || query !== "");
   useEffect(() => {
     onSearching(searching);
     return () => onSearching(false);
   }, [searching, onSearching]);
-  // From the search button of “接下来”: on Android with the keyboard up, which focusing alone does not bring.
+  // From the search button of “接下来”, or a plugin's `nt.ui.go` with the words to search: on Android with the
+  // keyboard up, which focusing alone does not bring.
   const field = useRef<HTMLInputElement>(null);
-  const [params] = useSearchParams();
   const [location, navigate] = useLocation();
-  const toSearch = params.has("search");
+  const toSearch = params.get("search");
+  const [took, setTook] = useState<string | null>(null);
+  if (toSearch !== took) {
+    setTook(toSearch);
+    if (toSearch) setQuery(toSearch);
+  }
   useEffect(() => {
-    if (!toSearch) return;
+    if (toSearch === null) return;
     field.current?.focus();
     if (app === "android") void NextTodo.showKeyboard();
     navigate(location, { replace: true });

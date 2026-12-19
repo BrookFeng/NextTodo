@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginOp, Prefs, Repeat, Task } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -15,6 +15,7 @@ const off = [
   nt.on("task.deleted", (t) => console.log(t.id)),
   nt.on("changed", ({ tasks, folders, by }: Changed) => console.log(tasks.length, folders.length, by)),
   nt.on("notification", ({ id, action }) => console.log(id, action ?? "opened")),
+  nt.on("filter", ({ page, filter }) => console.log(page, filter.tags)),
 ];
 
 async function draw() {
@@ -121,6 +122,14 @@ async function draw() {
   const edited: Json | null = await nt.ui.dialog("edit", { title: "编辑", args: { day } });
   const at: string | null = await nt.ui.pickTime({ at: document.body, value: "08:30", optional: true });
   console.log(edited, at, nt.context.args);
+  const filtered: Omit<Filter, "name"> = await nt.filter.get("next");
+  await nt.filter.set("calendar", { ...filtered, tags: ["早上"], except_folders: [] });
+  await nt.ui.go("calendar", { date: "2026-12-21" });
+  await nt.ui.go("search", { text: "报告" });
+  await nt.ui.go("page", { id: "stats", plugin: "file/habits" });
+  await nt.ui.go("done");
+  await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
+  await nt.ui.sound("unlock");
   await nt.ui.close({ saved: true });
   await nt.ui.close();
 }

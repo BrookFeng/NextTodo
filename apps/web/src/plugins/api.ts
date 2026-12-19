@@ -13,6 +13,7 @@ import type { BadgePlace } from "../api/types/BadgePlace.js";
 import type { Completion } from "../api/types/Completion.js";
 import type { Dependency } from "../api/types/Dependency.js";
 import type { Due } from "../api/types/Due.js";
+import type { Filter } from "../api/types/Filter.js";
 import type { Folder } from "../api/types/Folder.js";
 import type { FolderColor } from "../api/types/FolderColor.js";
 import type { FolderIcon } from "../api/types/FolderIcon.js";
@@ -102,6 +103,10 @@ export interface Changed {
   folders: FolderId[];
   by: "user" | "agent" | "member";
 }
+
+/** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
+ * words in its field; a page of a plugin running here, this one's without `plugin`. */
+export type GoTo = ["next"] | ["calendar", { date?: string }?] | ["done"] | ["search", { text?: string }?] | ["page", { id: string; plugin?: PluginId }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
  * a working day made up for one. Each as far as the tables go. */
@@ -220,6 +225,9 @@ export interface Events {
   /** Its notification `id` tapped on this device, on button `action` or itself (`null`): in the background alone. Since
    * 1.2. */
   notification: { id: string; action: string | null };
+  /** This device's filter of `page` changed, by anyone, as `nt.filter.get` gives it; with `read`, not with a scope. Since
+   * 1.5. */
+  filter: { page: "next" | "calendar"; filter: Omit<Filter, "name"> };
 }
 
 export interface Nt {
@@ -303,6 +311,26 @@ export interface Nt {
      * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;
+    /** Opens NextTodo's page, as its own buttons do, closing the panels the plugin is in, its dialogs and settings: in
+     * the main window from the menu bar panel; not in the background. `not_found` for the calendar turned off here or a
+     * page not running here. Since 1.5. */
+    go(...to: GoTo): Promise<void>;
+    /** Opens quick add with `text` after what is typed in it: “接下来”'s, or with `folder` that folder's, `null` the
+     * root, adding to it; one only to view is `forbidden`. As `go`, in the main window from the menu bar panel, not in
+     * the background. Since 1.5. */
+    quickAdd(options: { text?: string; folder?: FolderId | null }): Promise<void>;
+    /** Plays NextTodo's sound of a task done, of one that unlocks others or of the last of “接下来” done, as the user
+     * chose the done sound and the theme's sounds: none with the done sound off. Since 1.5. */
+    sound(sound: "done" | "unlock" | "clear"): Promise<void>;
+  };
+  /** This device's filters of “接下来” and the calendar (docs/ui/next.md#接下来的筛选), as a saved filter is without
+   * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree
+   * and the badges of plugins not filtering by them here do nothing, and `get` leaves them out. With `read`, not with a
+   * scope. Since 1.5. */
+  filter: {
+    get(page: "next" | "calendar"): Promise<Omit<Filter, "name">>;
+    /** Takes the place of the whole filter, as the user picking it in the filter dialog does. */
+    set(page: "next" | "calendar", filter: Omit<Filter, "name">): Promise<void>;
   };
   /** The actions in plugin.json's `agent` that agents run, handled in the background (docs/design/plugins/agent.md);
    * since 1.1. */

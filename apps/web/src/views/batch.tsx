@@ -4,7 +4,7 @@
 
 import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearchParams } from "wouter";
 import { inPanel } from "../desktop";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
@@ -75,8 +75,10 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   const { store } = useSession();
   const place = chosen && placeAt(chosen.at);
   const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && place !== "next" && !store.getView().board.editable(place));
-  // The tasks a snackbar's 查看 lists cover the panel's page, not leaving it (docs/desktop.md#菜单栏小窗).
-  const left = chosen !== null && chosen.at !== location && !(inPanel && addedAt(location) !== undefined);
+  // The tasks a snackbar's 查看 lists cover the panel's page, not leaving it (docs/desktop.md#菜单栏小窗). Quick add asked
+  // for (`?add`), which choosing hides, ends it too.
+  const [params] = useSearchParams();
+  const left = chosen !== null && ((chosen.at !== location && !(inPanel && addedAt(location) !== undefined)) || params.has("add"));
   if (left || viewing) setChosen(null);
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {

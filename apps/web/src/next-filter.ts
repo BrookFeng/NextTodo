@@ -168,7 +168,10 @@ const parsed = (k: Kept): NextFilter => ({
   ...(k.except_badges !== null && { except_badges: JSON.parse(k.except_badges) as BadgePicks }),
 });
 
-export const nextFilter = (board: Board) => live(board, parsed(stored("next", board.me)), pausedNow());
+/** `page`'s filter, read once. */
+export const filterOf = (board: Board, page: FilterPage) => live(board, parsed(stored(page, board.me)), pausedNow());
+
+export const nextFilter = (board: Board) => filterOf(board, "next");
 
 /** What an Android widget lists, `chosen` as `chosenFilter` gives it; all of them without
  * (docs/android/widgets.md#小组件的设置). */

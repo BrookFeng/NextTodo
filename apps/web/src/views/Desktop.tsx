@@ -2,7 +2,7 @@
 // open task's details on the right.
 
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, PanelLeft, RefreshCw } from "lucide-react";
-import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
@@ -106,6 +106,23 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   useEffect(() => {
     if (opened && history.state?.opened === opened) history.replaceState({ ...history.state, opened: undefined }, "");
   }, [opened]);
+  // A search the address asks for (`searchUrl`), a plugin's `nt.ui.go`: its words in the sidebar's field, focused. After
+  // `opened`, which such a link has too and which would clear them.
+  const field = useRef<HTMLInputElement>(null);
+  const searched = params.get("search");
+  const [took, setTook] = useState<string | null>(null);
+  if (searched !== took) {
+    setTook(searched);
+    if (searched !== null) setQuery(searched);
+  }
+  const tookSearch = useEffectEvent(() => {
+    batch.end();
+    field.current?.focus();
+    navigate(location, { replace: true });
+  });
+  useEffect(() => {
+    if (searched !== null) tookSearch();
+  }, [searched]);
   // And a task to show, on its folder's: each time it is asked, a search made while it waits staying.
   const request = useRevealRequest();
   const [asked, setAsked] = useState(request);
@@ -274,7 +291,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
       onTransitionEnd={(e) => (e.target === e.currentTarget || e.target === pane.current) && !open && setShown(null)}
     >
-      <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} />
+      <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} field={field} />
       <main
         className={`main${batch.on ? " choosing" : ""}`}
         inert={covering}
@@ -405,7 +422,7 @@ function Page(p: {
 }
 
 /** `at`, where the middle column is: a folder, a page of NextTodo's own, or the address of a plugin's page. */
-function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void }) {
+function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void; field: RefObject<HTMLInputElement | null> }) {
   const { board } = useView();
   const calendar = useBuiltIn("calendar");
   const pages = useShownPages();
@@ -479,7 +496,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
         </div>
         <label className="search">
           <Icon of={Search} size={18} />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
+          <input ref={field} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
         </label>
         <div className="sb-scroll" ref={scroll}>
           <button className={`sb-item${at === "next" ? " on" : ""}`} onClick={() => go("/")}>

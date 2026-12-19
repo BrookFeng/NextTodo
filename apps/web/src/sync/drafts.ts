@@ -75,7 +75,18 @@ function write(userId: string, d: Drafts) {
   else localStorage.setItem(PREFIX + userId, JSON.stringify(d));
 }
 
+/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
+ * for what is next, which adds to a folder picked beside it. */
+export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
+
 export const draft = (userId: string, place: string) => read(userId).text[place] ?? "";
+
+/** Puts `text` after the draft at `place`, for the add box there to show it at once: a plugin's
+ * `nt.ui.quickAdd`. */
+export function addToDraft(userId: string, place: string, text: string) {
+  keepDraft(userId, place, [draft(userId, place), text].filter(Boolean).join(" "));
+  changes.dispatchEvent(new Event("change"));
+}
 
 export function keepDraft(userId: string, place: string, text: string) {
   const d = read(userId);

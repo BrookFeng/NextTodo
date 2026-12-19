@@ -32,7 +32,7 @@ import { useMarks } from "./marks";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./due";
-import { opensHere, useSelection } from "./nav";
+import { CALENDAR_VIEW, opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
 import { TimeGrid } from "./timegrid";
 import { tr } from "../i18n";
@@ -40,7 +40,6 @@ import { tr } from "../i18n";
 const VIEWS = ["month", "week", "year", "time"] as const;
 export type CalendarView = (typeof VIEWS)[number];
 
-const VIEW_KEY = "nexttodo.calendarView";
 const TITLES_KEY = "nexttodo.monthTitles";
 
 /** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device;
@@ -53,7 +52,7 @@ export function useMonthTitles(): [boolean, (on: boolean) => void] {
 
 /** Which of a month, a week, a year or the time grid the calendar shows, remembered on this device
  * under `key`, the panel's apart; the week once the time grid is turned off. */
-export function useCalendarView(key = VIEW_KEY): [CalendarView, (v: CalendarView) => void] {
+export function useCalendarView(key = CALENDAR_VIEW): [CalendarView, (v: CalendarView) => void] {
   const [view, keep] = useKept(key);
   const grid = useTimeGridOn();
   return [view === "time" && !grid ? "week" : ((view as CalendarView | null) ?? "month"), keep];
