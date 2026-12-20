@@ -297,6 +297,7 @@ pub fn show(card: &WebviewWindow) -> tauri::Result<()> {
     if shown {
         return Ok(());
     }
+    tracing::info!(window = card.label(), "shown");
     // By Win32, as tao's show takes the focus; its page told, as seen::show does.
     #[cfg(windows)]
     {
@@ -376,6 +377,7 @@ fn slide(card: WebviewWindow) {
 }
 
 fn destroy(card: &WebviewWindow) {
+    tracing::info!(window = card.label(), "closed");
     if let Err(e) = card.destroy() {
         tracing::warn!("reminder card not closed: {e}");
     }

@@ -8,6 +8,7 @@ import type { PluginId } from "../api/types/PluginId";
 import type { ServerMessage } from "../api/types/ServerMessage";
 import { onServing, runAction, serving } from "../plugins/actions";
 import { tr } from "../i18n";
+import { appLog } from "../app-log";
 import * as older from "./older";
 import type { Store } from "./store";
 
@@ -49,6 +50,12 @@ export class Socket {
   /** The page put away or frozen: it runs nothing then, though its connection may stay open, the browser
    * answering the server's pings. */
   private away = false;
+  /** For the log: the failures since the last connection, losing it the first, since when there is none (the
+   * page started, or it was lost), and the reason last logged of this time without, the server not reached as
+   * `null`. */
+  private tries = 0;
+  private since = Date.now();
+  private logged: number | null | undefined;
 
   constructor(
     private readonly store: Store,
@@ -86,7 +93,7 @@ export class Socket {
     clearTimeout(this.timer);
     const ws = this.ws;
     this.ws = null;
-    this.synced = false;
+    this.unsync();
     ws?.close();
     this.connect();
   }
@@ -133,9 +140,24 @@ export class Socket {
       },
       () => {
         this.waiting = false;
+        this.failed(null);
         this.retryLater();
       },
     );
+  }
+
+  /** Not connected from now, for the log since when, should it have been. */
+  private unsync() {
+    if (this.synced) this.since = Date.now();
+    this.synced = false;
+  }
+
+  /** A try failed, or the connection was lost, for `code` (the connection's, `null`: the server not reached). */
+  private failed(code: number | null) {
+    this.tries++;
+    if (code === this.logged) return;
+    this.logged = code;
+    appLog({ kind: "offline", code });
   }
 
   private open() {
@@ -152,11 +174,12 @@ export class Socket {
       this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
     };
     ws.onmessage = (e: { data: string }) => this.handle(JSON.parse(e.data) as ServerMessage);
-    ws.onclose = () => {
+    ws.onclose = (e?: { code: number }) => {
       clearTimeout(opening);
       if (this.ws !== ws) return;
+      if (!this.stopped) this.failed(e?.code ?? null);
       this.ws = null;
-      this.synced = false;
+      this.unsync();
       // Closed by `stop`, it was not lost.
       if (opened || !this.opts.relocate || this.stopped) return this.retryLater();
       this.waiting = true;
@@ -188,6 +211,9 @@ export class Socket {
           // ids, so a change that did arrive before is not applied twice.
           this.synced = true;
           this.retry = FIRST_RETRY;
+          appLog({ kind: "online", tries: this.tries, offline_s: Math.round((Date.now() - this.since) / 1000) });
+          this.tries = 0;
+          this.logged = undefined;
           this.opts.status("online");
           this.store.connected();
           this.serve();
@@ -203,7 +229,7 @@ export class Socket {
         // The server closes the connection; reconnect from the new copy at once.
         this.ws?.close();
         this.ws = null;
-        this.synced = false;
+        this.unsync();
         this.resyncing = true;
         this.opts
           .resync()

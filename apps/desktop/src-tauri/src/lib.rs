@@ -444,6 +444,8 @@ pub fn run() {
             reveal::pick_paths,
             reveal::reveal,
             log::show_log,
+            log::page_log,
+            log::watch::page_alive,
             #[cfg(target_os = "macos")]
             reveal::dragged_paths,
             safety::watch_page,
@@ -501,6 +503,7 @@ pub fn run() {
                 seen::tell(&app.get_webview_window(label).expect("just made"))?;
             }
             widget::start(app.handle());
+            log::started(app.handle());
             tray(app.handle())?;
             // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
             #[cfg(not(windows))]
@@ -571,6 +574,7 @@ pub fn run() {
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
+                WindowEvent::Destroyed => log::watch::gone(window.label()),
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
                 WindowEvent::Focused(true) => {
                     #[cfg(not(target_os = "linux"))]

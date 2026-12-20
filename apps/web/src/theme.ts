@@ -5,6 +5,7 @@
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
+import type { Backdrop } from "./api/types/Backdrop";
 import type { Density } from "./api/types/Density";
 import type { GraphEdges } from "./api/types/GraphEdges";
 import type { PlaceId } from "./api/types/PlaceId";
@@ -24,6 +25,7 @@ import { keptPicture } from "./backdrop";
 import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
 import { NextTodo } from "./native";
+import { appLog } from "./app-log";
 
 export type Scheme = "system" | "light" | "dark";
 
@@ -88,8 +90,6 @@ let shownDark = wantsDark();
  * filled black (the colour schemes differ). */
 export const isDark = () => shownDark;
 
-/** What is behind the glass: a gradient of the accent, a picture, or in the desktop app the desktop. */
-export type Backdrop = "gradient" | "picture" | "desktop";
 
 /** The glass theme's look on this device (docs/ui/themes.md#玻璃): what is behind it, and when the picture
  * was `picked`, for each window to read it anew; how much its cards blur what is behind them and how
@@ -348,6 +348,15 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
   return Object.keys(made);
 }
 
+let lookLogged = "";
+/** The look in the desktop app's log, once each as it changes: the main window's, the same in every window. */
+function logLook(theme: Theme, dark: boolean, g: Glass | undefined) {
+  const look = { kind: "look", theme, plugin_theme: pluginLook() !== null, dark, glass: g ? { backdrop: kindHere(g), blur: g.blur } : null } as const;
+  if (JSON.stringify(look) === lookLogged) return;
+  lookLogged = JSON.stringify(look);
+  appLog(look);
+}
+
 export function applyTheme() {
   const root = document.documentElement;
   const [a, t, night] = [accent(), theme(), wantsDark()];
@@ -358,6 +367,7 @@ export function applyTheme() {
   // The tab bar as the plugin's theme has it, or glass's as set.
   const bar = pluginLook()?.style?.bar?.look;
   root.toggleAttribute("data-floating", bar ? bar === "floating" : g?.floating === true);
+  if (app === "desktop" && !inPanel && !inReminderCard) logLook(t, night, g);
   const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
   if (through !== showing) {
     showing = through;

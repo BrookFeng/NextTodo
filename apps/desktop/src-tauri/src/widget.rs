@@ -228,6 +228,7 @@ pub async fn close_widget(widget: WebviewWindow) -> Result<(), String> {
         return Err(tr!("这不是桌面小组件"));
     }
     forget(app, widget.label())?;
+    tracing::info!(window = widget.label(), "closed");
     widget.destroy().map_err(|e| for_user(&tr!("关闭桌面小组件"), &e))?;
     changed(app, Some(widget.label()))
 }
@@ -349,6 +350,7 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
         widget.destroy()?;
         return Err(e);
     }
+    tracing::info!(window = label, "opened");
     Ok(())
 }
 

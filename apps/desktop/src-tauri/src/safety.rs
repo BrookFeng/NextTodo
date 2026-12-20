@@ -99,7 +99,11 @@ fn ask(app: &AppHandle) {
                 answered(&app, &label, &page);
             }
         });
-        noted |= w.answered.elapsed() > STUCK && stuck.insert(w.page.clone());
+        let found = w.answered.elapsed() > STUCK && stuck.insert(w.page.clone());
+        if found {
+            tracing::warn!(window = window.label(), "a page running plugins found stuck: they pause at the next start");
+        }
+        noted |= found;
         true
     });
     if noted && let Err(e) = safety.write(stuck) {

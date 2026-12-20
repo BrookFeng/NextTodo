@@ -4,6 +4,7 @@
 
 import { useEffect } from "react";
 import { ApiError } from "../api/http";
+import { logFailure } from "../app-log";
 import { useCopy } from "./clipboard";
 import { saidToUser, useFeedback } from "./feedback";
 import { tr } from "../i18n";
@@ -16,7 +17,11 @@ const untold: unknown[] = [];
 /** Starts listening. An error event without an error, such as the ResizeObserver's notice or one from
  * a script of another origin, has nothing to tell. */
 export function listenForFailures() {
-  const failed = (e: unknown) => (tell ? tell(e) : untold.push(e));
+  const failed = (e: unknown) => {
+    logFailure(e);
+    if (tell) tell(e);
+    else untold.push(e);
+  };
   addEventListener("unhandledrejection", (e) => failed(e.reason));
   addEventListener("error", (e) => e.error != null && failed(e.error));
 }

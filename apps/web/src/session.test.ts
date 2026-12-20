@@ -489,6 +489,7 @@ test("signing out in the desktop app goes on when the reminders can't be cleared
   const u = user(40);
   vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop" }));
   vi.doMock("./desktop", () => ({ inPanel: false, inWidget: false, inReminderCard: false, widgetLabel: null, desktopWidget: { list: async () => ({ labels: [] }) }, watch: () => () => Promise.reject(new Error("磁盘已满")) }));
+  vi.doMock("./app-log", () => ({ appLog() {} }));
   try {
     const a = await signIn(u);
     const failed: unknown[] = [];
@@ -498,6 +499,7 @@ test("signing out in the desktop app goes on when the reminders can't be cleared
   } finally {
     vi.doUnmock("./api/http");
     vi.doUnmock("./desktop");
+    vi.doUnmock("./app-log");
   }
 });
 
@@ -507,11 +509,13 @@ async function signInLocal(u: User) {
   vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop", connectedLocally: () => true }));
   let settled!: Promise<void>;
   vi.doMock("./desktop", () => ({ inPanel: false, inWidget: false, inReminderCard: false, widgetLabel: null, desktopWidget: { list: async () => ({ labels: [] }) }, watch: (_: unknown, _notices: unknown, s: Promise<void>) => ((settled = s), () => Promise.resolve()) }));
+  vi.doMock("./app-log", () => ({ appLog() {} }));
   try {
     await signIn(u);
   } finally {
     vi.doUnmock("./api/http");
     vi.doUnmock("./desktop");
+    vi.doUnmock("./app-log");
   }
   const handing = { now: false };
   void settled.then(() => (handing.now = true));

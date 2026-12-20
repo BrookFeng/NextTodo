@@ -17,8 +17,8 @@ import type { Picks } from "../domain/theme-options";
 import { keep } from "../kept";
 import { type Accent, type Preset, backdrop, corners, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
 import type { AppIcon, IconBase, IconColour } from "../mobile";
+import type { Backdrop } from "../api/types/Backdrop";
 import {
-  type Backdrop,
   type PluginLook,
   type Scheme,
   setGlass,

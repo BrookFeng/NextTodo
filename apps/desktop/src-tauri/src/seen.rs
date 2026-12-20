@@ -9,6 +9,9 @@ use tauri::WebviewWindow;
 
 /// Shows `window`, and tells its page.
 pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+    if !window.is_visible()? {
+        tracing::info!(window = window.label(), "shown");
+    }
     window.show()?;
     #[cfg(windows)]
     tell(window)?;
@@ -17,6 +20,9 @@ pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
 
 /// Hides `window`, and tells its page.
 pub fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_visible()? {
+        tracing::info!(window = window.label(), "hidden");
+    }
     window.hide()?;
     #[cfg(windows)]
     tell(window)?;

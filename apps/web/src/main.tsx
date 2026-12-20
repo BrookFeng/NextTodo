@@ -18,6 +18,7 @@ import { onAccountElsewhere } from "./session";
 import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
+import { startAppLog } from "./app-log";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
 import { ringsByKeys } from "./ui/focus";
@@ -39,6 +40,7 @@ import { startSafety } from "./plugins/safety";
 // What fails to load from here on, the app shows, not index.html.
 document.documentElement.dataset.running = "";
 listenForFailures();
+startAppLog();
 arrive();
 if (phoneApp) void NextTodo.setLanguage({ language });
 if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);

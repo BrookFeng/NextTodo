@@ -653,6 +653,9 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                 }
             }
         };
+        if at_edge(&label) != state.is_some() {
+            tracing::info!(window = label, at_edge = state.is_some(), "docking changed");
+        }
         mark(&AT_EDGE, &label, state.is_some());
         if let Some(state) = state {
             docked.insert(label, state);
