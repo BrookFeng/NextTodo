@@ -7,7 +7,7 @@ import type { Enabled } from "./api/types/Enabled";
 import type { Op } from "./api/types/Op";
 import type { Plugin } from "./api/types/Plugin";
 import type { Board } from "./domain/board";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 
 vi.mock("./server-update", () => ({ devicesKept: () => "all", onServerVersions: () => () => {} }));
 

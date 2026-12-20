@@ -3,7 +3,7 @@ import { app, inCard, webLocal } from "./api/http";
 import { watchOldDigest } from "./builtins";
 import { watchDevices } from "./devices";
 import * as local from "./local";
-import { Session } from "./session";
+import { Session } from "./signed-in";
 import { Root } from "./ui/Root";
 import { forUser } from "./ui/feedback";
 import { inPanel } from "./desktop";

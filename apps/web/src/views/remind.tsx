@@ -31,7 +31,7 @@ import type { TaskFields } from "../domain/apply";
 import { type Timing, reminderLabels } from "../domain/reminders";
 import { MultiSelect, Seg, Select, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
-import { Calendar, Controls, TimeRow } from "./due";
+import { Calendar, Controls, TimeRow } from "./day-time";
 import { tr } from "../i18n";
 
 /** A task's reminders of each kind, as they are kept (`inOrder`, `startInOrder`, `timesInOrder`): by the due

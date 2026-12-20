@@ -9,7 +9,7 @@ import { builtInOn, covers, enabling, turned } from "./domain/plugins";
 import { prefsOf, regionOf } from "./prefs";
 import { dailyDigest, setDailyDigest } from "./remind-settings";
 import { devicesKept, onServerVersions } from "./server-update";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 
 /** Whether built-in plugin `b` is on on this device. */
 export const builtInHere = (board: Board, b: BuiltIn): boolean =>

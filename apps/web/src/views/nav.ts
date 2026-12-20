@@ -15,7 +15,6 @@ import { keepAdded } from "../added";
 import { pluginsHere } from "../plugins/on-device";
 import { pausedNow } from "../plugins/safety";
 import { inWidget, openMain } from "../desktop";
-import { useView } from "../session";
 import { scale } from "../zoom";
 
 /** A section of the settings, a page of its own (views/Settings.tsx). */
@@ -139,8 +138,7 @@ const shown = () => history.replaceState({ ...history.state, reveal: undefined }
 
 /** The task to show in `folder`'s list or graph, and the call to say it has been. Moved away or
  * deleted meanwhile, on another device say, there is none to show. */
-export function useShowing(folder: FolderId | null): [Task | null, () => void] {
-  const { board } = useView();
+export function useShowing(board: Board, folder: FolderId | null): [Task | null, () => void] {
   const id = useRevealRequest()?.reveal ?? null;
   const t = id === null ? undefined : board.task(id);
   const gone = id !== null && t?.folder_id !== folder;

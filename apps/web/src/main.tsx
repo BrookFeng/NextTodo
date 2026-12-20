@@ -14,7 +14,7 @@ import { loadMode } from "./local";
 import { startLock } from "./lock";
 import { NextTodo, invoke } from "./native";
 import { loadAccounts } from "./accounts";
-import { onAccountElsewhere } from "./session";
+import { onAccountElsewhere } from "./signed-in";
 import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";

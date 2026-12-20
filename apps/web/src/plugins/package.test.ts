@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ApiError } from "../api/http";
-import type { Session } from "../session";
+import type { Session } from "../signed-in";
 import { readPackage } from "./package";
 
 /** A session offline, its package requests answered by hand, and how to have it reach the server again. */

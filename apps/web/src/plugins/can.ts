@@ -1,0 +1,24 @@
+// What plugins can do on this device, `nt.context.can` (docs/design/plugins/runtime.md#这台设备); the app's own
+// notifications go by it too (ai-notices.ts).
+
+import { app, desktopOs, phoneApp } from "../api/http";
+
+export const can = {
+  notify: phoneApp || app === "desktop",
+  // On computers, the reminder card has them, notifications their 打开 alone (docs/desktop.md#弹窗提醒), and Linux
+  // no card; HarmonyOS's are the calendar's.
+  notifyActions: app === "android" || app === "ios" || (app === "desktop" && desktopOs !== "Linux"),
+  // Phones' apps can't come to the front by themselves, nor can Linux's windows under Wayland.
+  notifyWindow: app === "desktop" && desktopOs !== "Linux",
+  // Android's WebView never lets a page read it, its native part does; ArkWeb's and WebKitGTK's ask nobody, nor do
+  // the apps.
+  paste: app === "android" || (app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "clipboard" in navigator && "readText" in navigator.clipboard),
+  // Android's WebView and ArkWeb have no Web Share: their native parts.
+  share: app === "android" || app === "harmony" || "share" in navigator,
+  // WebKit has none: iOS's native part; ArkWeb's is not known to work. A computer has nothing to vibrate.
+  vibrate: app === "ios" || app === "harmony" || (app !== "desktop" && "vibrate" in navigator),
+  keepAwake: "wakeLock" in navigator,
+  // iOS's and HarmonyOS's native parts, iOS's WebKit asking again each time the app starts; the computers' WebViews
+  // give a page none.
+  location: app === "ios" || app === "harmony" || (app !== "desktop" && "geolocation" in navigator && isSecureContext),
+};

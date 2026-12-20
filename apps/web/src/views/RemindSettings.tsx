@@ -32,7 +32,7 @@ import {
 import { MultiSelect, Seg, Select, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ChannelRows } from "./Channels";
-import { TimeRow } from "./due";
+import { TimeRow } from "./day-time";
 import { useRemindBefore, useRemindOn } from "./remind";
 import { tr } from "../i18n";
 import type { Counts } from "../domain/badge";

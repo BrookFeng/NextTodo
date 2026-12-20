@@ -75,7 +75,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const { board } = useView();
   const { flash } = useMarks();
   const marking = useMarking();
-  const [showing, revealed] = useShowing(folder);
+  const [showing, revealed] = useShowing(board, folder);
   const batch = useBatch();
   const actions = useTaskActions();
   const color = useTaskColor();

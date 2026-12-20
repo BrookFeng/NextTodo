@@ -4,7 +4,7 @@
 import { webLocal } from "./api/http";
 import { language } from "./i18n";
 import { newer } from "./updates";
-import { signedInBefore } from "./session";
+import { signedInBefore } from "./signed-in";
 
 /** The kinds and areas each changelog has its changes under, in their order: the same in both, place by place. */
 export const HEADINGS = {

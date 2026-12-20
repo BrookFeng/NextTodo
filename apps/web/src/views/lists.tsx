@@ -330,7 +330,7 @@ function useUnfolding(held: ReturnType<typeof useHeld>) {
 export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date }) {
   const { board } = useView();
   const marking = useMarking();
-  const [showing, revealed] = useShowing(folder);
+  const [showing, revealed] = useShowing(board, folder);
   const { selected } = useSelection();
   const actions = useTaskActions();
   const [doneOpen, setDoneOpen] = useState(false);

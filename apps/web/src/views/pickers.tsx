@@ -14,7 +14,7 @@ import { Modal } from "../ui/feedback";
 import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
-import { Calendar } from "./due";
+import { Calendar } from "./day-time";
 import { FolderGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
 import { tr } from "../i18n";

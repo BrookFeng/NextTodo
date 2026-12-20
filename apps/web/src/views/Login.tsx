@@ -9,7 +9,7 @@ import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
 import * as local from "../local";
 import { MIN_SERVER, heardFrom, tooOld, tooOldText } from "../server-update";
-import type { Session } from "../session";
+import type { Session } from "../signed-in";
 import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";

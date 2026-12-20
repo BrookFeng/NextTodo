@@ -13,7 +13,7 @@ import type { Board } from "./domain/board";
 import { type LanguageSetting, keepLanguage, language, languageOf, systemLanguage } from "./i18n";
 import { reloadWhenIdle } from "./reload";
 import { keep, onKept, useKept, useKeptOn } from "./kept";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 
 /** Where this device keeps how it looks, each once it has its own: not where pages of the versions in
  * which the look went with the account, still open, keep it as the account's changes. */

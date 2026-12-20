@@ -1,7 +1,7 @@
 // The community's plugins that run on this device (docs/design/plugins.md#启用和设备): installed, turned on
 // here, asking for a version of the API this NextTodo has; none while loading them is paused.
 
-import { app, desktopOs, inCard, phoneApp } from "../api/http";
+import { inCard } from "../api/http";
 import { inPanel, inReminderCard, inWidget } from "../desktop";
 import type { FolderId } from "../api/types/FolderId";
 import type { Page } from "../api/types/Page";
@@ -13,6 +13,7 @@ import { useView } from "../session";
 import { useInSight } from "../ui/hooks";
 import { pluginPageUrl, pluginUrl } from "../views/nav";
 import { said } from "../views/plugin-switches";
+import { can } from "./can";
 import { type Tap, kept, onNotices, tap } from "./notices";
 import { onDevice, pluginsHere } from "./on-device";
 import { onPaused, pausedHere, usePaused } from "./safety";
@@ -58,27 +59,6 @@ export function usePluginViews(folder: FolderId | null): PluginPageOf[] {
 export function usePluginPages(): PluginPageOf[] {
   return useRunning().flatMap((plugin) => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page })));
 }
-
-/** What plugins can do on this device, `nt.context.can` (docs/design/plugins/runtime.md#这台设备). */
-export const can = {
-  notify: phoneApp || app === "desktop",
-  // On computers, the reminder card has them, notifications their 打开 alone (docs/desktop.md#弹窗提醒), and Linux
-  // no card; HarmonyOS's are the calendar's.
-  notifyActions: app === "android" || app === "ios" || (app === "desktop" && desktopOs !== "Linux"),
-  // Phones' apps can't come to the front by themselves, nor can Linux's windows under Wayland.
-  notifyWindow: app === "desktop" && desktopOs !== "Linux",
-  // Android's WebView never lets a page read it, its native part does; ArkWeb's and WebKitGTK's ask nobody, nor do
-  // the apps.
-  paste: app === "android" || (app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "clipboard" in navigator && "readText" in navigator.clipboard),
-  // Android's WebView and ArkWeb have no Web Share: their native parts.
-  share: app === "android" || app === "harmony" || "share" in navigator,
-  // WebKit has none: iOS's native part; ArkWeb's is not known to work. A computer has nothing to vibrate.
-  vibrate: app === "ios" || app === "harmony" || (app !== "desktop" && "vibrate" in navigator),
-  keepAwake: "wakeLock" in navigator,
-  // iOS's and HarmonyOS's native parts, iOS's WebKit asking again each time the app starts; the computers' WebViews
-  // give a page none.
-  location: app === "ios" || app === "harmony" || (app !== "desktop" && "geolocation" in navigator && isSecureContext),
-};
 
 /** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content

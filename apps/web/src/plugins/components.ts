@@ -703,7 +703,7 @@ class NtTime extends HTMLElement {
 }
 customElements.define("nt-time", NtTime);
 
-/** The height of a wheel's row, as NextTodo's (due.tsx's `ROW`). */
+/** The height of a wheel's row, as NextTodo's (day-time.tsx's `ROW`). */
 const ROW = 40;
 
 /** One of its `option`s, by `value`, on a wheel as those of NextTodo's time menu: the one scrolled into the band across

@@ -22,7 +22,7 @@ import { zoneHere } from "../prefs";
 import { useSession, useView } from "../session";
 import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
-import { TimeRow } from "./due";
+import { TimeRow } from "./day-time";
 import { FilterPanel } from "./filter";
 import { channelUrl, settingsUrl } from "./nav";
 

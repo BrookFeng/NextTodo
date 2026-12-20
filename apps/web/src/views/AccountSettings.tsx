@@ -27,7 +27,7 @@ import { tr } from "../i18n";
 export function Account({ onSignOut }: { onSignOut(): void }) {
   const session = useSession();
   // The session's, also as changed on another device: the session takes that up from the copy before the
-  // copy draws this page again (session.tsx). Changed here, it is set to draw the page again.
+  // copy draws this page again (signed-in.ts). Changed here, it is set to draw the page again.
   const user = session.user;
   const [, drawn] = useState(user);
   const [error, failed] = useFailure();

@@ -7,7 +7,7 @@ import { openDB } from "idb";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Device } from "./api/types/Device";
 import type { User } from "./api/types/User";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 
 vi.stubGlobal("location", { protocol: "http:", host: "localhost" });
 vi.stubGlobal("document", { documentElement: {}, visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
@@ -109,7 +109,7 @@ const user = (n: number): User => ({ id: `019a4b2c-0000-7000-8000-0000000000${St
 /** The app as a new tab loads it. */
 async function tab() {
   vi.resetModules();
-  return (await import("./session")).Session;
+  return (await import("./signed-in")).Session;
 }
 
 /** Signs in as `u` in a new tab, and makes a change there that the server has not confirmed. */

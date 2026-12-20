@@ -14,7 +14,7 @@ import type { DriveConfig } from "./api/types/DriveConfig";
 import type { DriveTurnOn } from "./api/types/DriveTurnOn";
 import type { User } from "./api/types/User";
 import { isoDate } from "./domain/dates";
-import { Session } from "./session";
+import { Session } from "./signed-in";
 import { forgetSynced, unsent, unsentOfOthers } from "./sync/persist";
 import type { Store } from "./sync/store";
 import { UserError, language, sentences, tr } from "./i18n";

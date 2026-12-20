@@ -6,9 +6,9 @@ import type { Task } from "./api/types/Task";
 import { aiNotices, aiTap, noteAsked, tellEnded } from "./ai-notices";
 
 // A phone, whose notifications have buttons.
-vi.mock(import("./plugins/here"), async (original) => {
-  const here = await original();
-  return { ...here, can: { ...here.can, notify: true, notifyActions: true } };
+vi.mock(import("./plugins/can"), async (original) => {
+  const { can } = await original();
+  return { can: { ...can, notify: true, notifyActions: true } };
 });
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";

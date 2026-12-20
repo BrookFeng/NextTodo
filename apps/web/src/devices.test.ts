@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Device } from "./api/types/Device";
 import type { Op } from "./api/types/Op";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("document", { documentElement: {}, activeElement: null, addEventListener: () => {} });

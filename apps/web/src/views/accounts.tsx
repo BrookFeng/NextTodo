@@ -8,7 +8,7 @@ import { checkAccountName } from "../domain/text";
 import { tr } from "../i18n";
 import * as local from "../local";
 import { NextTodo } from "../native";
-import { Session } from "../session";
+import { Session } from "../signed-in";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon, Plus } from "../ui/icons";
 import { type MenuItem, MenuButton } from "../ui/menu";

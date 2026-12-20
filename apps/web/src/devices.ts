@@ -12,7 +12,7 @@ import type { Op } from "./api/types/Op";
 import { isLocked, lockFrom, onLock, privacyLock, unlock } from "./lock";
 import { invoke } from "./native";
 import { devicesKept, onServerVersions } from "./server-update";
-import type { Session } from "./session";
+import type { Session } from "./signed-in";
 import type { Store } from "./sync/store";
 
 /** As `UNLOCK_WITHIN_MS` in crates/core/src/model/device.rs: an unlock not done by then is not done. */

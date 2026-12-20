@@ -10,7 +10,7 @@ import { useWeekStart } from "../session";
 import { Modal } from "../ui/feedback";
 import { CalendarDays, Today } from "../ui/icons";
 import type { MenuItem } from "../ui/menu";
-import { Calendar } from "./due";
+import { Calendar } from "./day-time";
 import { tr } from "../i18n";
 
 /** “12月14日 周一”. */

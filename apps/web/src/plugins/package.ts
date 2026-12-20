@@ -3,7 +3,7 @@
 
 import { ApiError } from "../api/http";
 import type { FileId } from "../api/types/FileId";
-import type { Session } from "../session";
+import type { Session } from "../signed-in";
 import type { Files } from "../sync/files";
 
 /** The files in `zip`, by their paths, each on its own: one handed to a frame takes nothing else along. */

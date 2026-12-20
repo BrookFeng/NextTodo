@@ -10,12 +10,15 @@
 | `src/domain/` | 派生状态和排序（`board.ts`，与 `crates/core/src/board.rs` 一致）、本地应用操作（`apply.ts`）、关系图和轨道画哪些事项和依赖（`graph.ts`）、日期显示（`dates.ts`）、文本校验（`text.ts`，与服务端规则一致） |
 | `src/sync/` | 本地副本和待发队列（`store.ts`）、WebSocket 连接（`socket.ts`）、IndexedDB 持久化（`persist.ts`）、附件的文件和上传（`files.ts`）、快速添加的草稿（`drafts.ts`） |
 | `src/attach.ts` | 添加附件：起名字、压缩图片、引用的写法 |
-| `src/session.tsx` | 登录状态：启动时先用本机数据，再向服务端确认；本地副本和连接的创建 |
+| `src/signed-in.ts` | 登录状态：启动时先用本机数据，再向服务端确认；本地副本和连接的创建 |
+| `src/session.ts` | 页面用的登录状态：读数据、做改动的 hook（`useView`、`useCommit` 等） |
 | `src/local.ts` | [本机模式](local.md)，App 的和[应用页的](local/web.md)：打开服务端，进入和离开，备份和恢复 |
 | `src/browser/` | 应用页的本机模式：入口 `main.ts`（只在构建应用页时用），服务端所在的 Worker（`worker.ts`，wasm 由 `scripts/wasm.sh` 构建到 `wasm/`）和页面与它的往来（`link.ts`），数据放得可不可靠（`place.ts`），备份和提醒（`backup.ts`） |
 | `src/ui/` | 通用组件：图标、勾选圈、分段控件、底部面板、弹窗和对话框、提示条、没人处理的错误的提示（`failures.tsx`）、Markdown 描述 |
 | `src/views/` | 页面：登录、手机和电脑两种布局、接下来、文件夹、关系图（`Graph.tsx`，布局在 `graph-layout.ts`）、搜索、详情、设置、各种选择面板 |
 | `src/index.css`、`src/styles/` | 样式：`index.css` 引入 Tailwind 和 `styles/`，并用 `@theme inline` 定义颜色工具类；`styles/` 里按界面的部分各一个文件，都放在 `components` 层，按引入的先后层叠 |
+
+模块之间的引用不成环：环上总有一个模块先于它引用的模块运行，它在顶层读到的还没定义，页面就打不开（`Cannot access … before initialization`），类型检查和测试都看不出来。`pnpm check` 用 `scripts/cycles.js` 查，`import type` 不算。所以页面用的 hook 放在 `session.ts`，不和引用了大半个应用的 `signed-in.ts` 放在一起。
 
 技术选型见[总体设计](design.md#技术栈)；路由用 wouter，IndexedDB 用 idb，顺序键用 fractional-indexing，ID 用 uuid（v7）。
 
@@ -219,7 +222,7 @@ ESLint 拦下两种吞掉错误的写法：
 |---|---|
 | 安装依赖 | `pnpm install` |
 | 开发 | `pnpm dev` |
-| 检查和测试 | `pnpm check`（类型检查、ESLint、英文译文齐不齐、Vitest） |
+| 检查和测试 | `pnpm check`（类型检查、ESLint、英文译文齐不齐、模块有没有循环引用、Vitest） |
 | 提取要翻译的文案 | `pnpm i18n`（见[语言](design/languages.md#实现)） |
 | 构建 | `pnpm build` |
 | 重新生成类型 | `pnpm gen`（运行 Rust 的导出测试） |
