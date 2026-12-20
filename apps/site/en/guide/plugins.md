@@ -10,7 +10,7 @@ You can make a plugin without writing code, with an AI tool that edits files on 
 
 1. Give it the address of this page and say what you want, such as "a panel to keep track of the water I drink each day". All it needs to know is here, and the full types are in `@nexttodo/plugin`.
 2. Have it build the plugin (`npm run build`), then choose the `dist/plugin.zip` it makes in Settings → Plugins → Add plugin → Install from file to try it.
-3. Have it run `npm run dev` and leave it running, then turn on [developer mode](#dev-mode). From then on, tell it what to change if you want something different: a few seconds after it changes the code, NextTodo shows the change, with nothing to build or install each time. Phones have no developer mode: build and install after every change.
+3. Have it run `npm run dev` and leave it running, then turn on [developer mode](#dev-mode). From then on, tell it what to change if you want something different: a few seconds after it changes the code, NextTodo shows the change, with nothing to build or install each time. Phones have no developer mode: see [Trying it on a phone](#on-a-phone).
 4. To share it, have it publish the plugin on GitHub as in [Publishing](#publishing), then open a pull request to the community list: a request for the list's repository to take the entry you added. Once it is merged, others find your plugin under Add plugin.
 
 The template's `AGENTS.md` has it read this page first and, where the NextTodo command line is installed, run `nexttodo skill install` once: that gives it the skill for writing plugins, so later sessions know where all this is. [Connect agents](./agent) installs the command line.
@@ -41,7 +41,11 @@ No need to build and install after every change: in developer mode NextTodo take
 | “Due today” isn't installed from a file | It isn't installed yet, or came from GitHub: `npm run build`, then install it from the file |
 | The theme didn't pass the check, so the installed version is used | Fix the theme for the reason given |
 
-The preview covers pages, views, panels, dialogs, the background and themes, on this device only; turn developer mode off or stop `npm run dev` and the installed version is back. After changing anything else in `plugin.json` (the name, permissions, sites, or adding a page or another extension point), run `npm run build` and install from the file again. `npm run dev` only lets programs on this computer connect, so NextTodo must run on the same computer: the desktop app, or the web version opened in this computer's browser. Phones have no developer mode: build and install from the file after every change.
+The preview covers pages, views, panels, dialogs, the background and themes, on this device only; turn developer mode off or stop `npm run dev` and the installed version is back. After changing anything else in `plugin.json` (the name, permissions, sites, or adding a page or another extension point), run `npm run build` and install from the file again. `npm run dev` only lets programs on this computer connect, so NextTodo must run on the same computer: the desktop app, or the web version opened in this computer's browser.
+
+### Trying it on a phone {#on-a-phone}
+
+Phones have no developer mode, and there is no need to copy the file to the phone each time: with the phone connected to a server, sign the [command line](agent.md#cli) on your computer in to the same account; after each change, run `npm run build` and then `nexttodo install dist/plugin.zip`. The plugin syncs to the phone with the account: open its page again to see the new build. The version number needn't change: installing the same version again replaces it. When an AI tool writes the plugin, have it run both steps itself. A phone in local mode can only install from the file.
 
 ## plugin.json
 
