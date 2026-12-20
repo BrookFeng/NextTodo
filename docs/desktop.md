@@ -30,6 +30,7 @@
 - 窗口隐藏、最小化时，页面知道自己在后台（`document.hidden`），同浏览器里切走的标签页：回到前台时重连、重新交接提醒、登记[时区](design/push.md#什么时候发)和[语言](design/languages.md#用哪种)都靠它。WebKit 自己跟着窗口；Windows 的 WebView2 不跟着，外壳在显示、隐藏、最小化和还原窗口时告诉它（`SetIsVisible`，`src/seen.rs`），不然页面一直以为在前台；同时请它看不见时尽量少占内存（`MemoryUsageTargetLevel` 设为低，显示时设回正常）：预先建好藏着的[菜单栏小窗](#菜单栏小窗)、关掉的主窗口把能换出的内存换出去，页面照常运行，用到的再调回来。提醒卡片不经 tao 显示（不抢焦点），显示后也这样告诉它。
 - 窗口隐藏后网页照常运行（`backgroundThrottling: "disabled"`）。macOS 的 WebKit 默认在页面隐藏几分钟后挂起它，同步和提醒的交接就停了；这个设置要 macOS 14，所以最低支持 macOS 14。Tauri 的这个设置在 Windows 上不起作用：WebView2 被告知隐藏后（见上一条）把页面的定时器放慢到每秒一次，隐藏 5 分钟后每分钟一次，隐私锁到时也就晚锁、晚把提醒换成不显示内容，所以每个窗口都带 WebView2 的参数 `--disable-background-timer-throttling`（WebView2 要求同一个 App 的窗口参数相同，Tauri 默认的那几个也照样带上）。
 - Windows 上各窗口（主窗口、菜单栏小窗、桌面小组件、提醒卡片）的页面同站，带参数 `--process-per-site`（同上）让 WebView2 尽量把它们合进一个进程，同样的脚本编译结果、样式和字体缓存不再各存一份。小窗启动时就建好，不带这个参数时实测和主窗口各用一个进程，多占一整份。代价是这几个窗口共用一个主线程，一个忙时别的要等；进程崩溃时一起受影响。
+- WebView2 的进程出问题时，外壳按 WebView2 的要求接着处理（`ProcessFailed`，`src/processes.rs`），不然页面停在“此页存在问题”，或窗口空着、App 照常在托盘里，再打开也不回来（Windows 11 虚拟机里结束这些进程实测）：页面的进程结束或卡住不响应时，各窗口的页面重新加载（插件页面单独的进程结束时，它所在的页面也重新加载），同 macOS 上 WebKit 的页面进程没了（`on_web_content_process_terminate`），开着插件页面的记下它，见[安全模式](design/plugins/fallback.md#出错和安全模式)；WebView2 自己的主进程结束时，所有页面跟着没了，App 重新启动。GPU 和辅助进程由 WebView2 自己重启。每次都写进[日志](#日志)。
 - 菜单栏或托盘图标：左键点一下弹出[菜单栏小窗](#菜单栏小窗)，再点一下收起，设置里可以改成打开主窗口，Windows 上双击打开主窗口（[点击图标](#点击图标)）；右键菜单有“快速添加”（弹出小窗，输入框获得焦点）、“打开 NextTodo”“锁定”“退出”，[提醒卡片](#弹窗提醒)上有没处理的提醒时最上面还有“查看提醒（2）”。“锁定”立即打开[隐私锁](design.md#隐私锁)，没开隐私锁时打开主窗口的隐私锁设置。macOS 用单色模板图，随菜单栏深浅变化；Windows 和 Linux 用 App 图标。Linux 上点图标只弹出菜单，见 [Linux](#linux)。
 - 全局快捷键：默认不设，用户在设置里自己选一个，见[小窗快捷键](#小窗快捷键)。设了以后在任何应用里按下都能弹出菜单栏小窗，输入框获得焦点；小窗开着时再按收起。
 - 要开新窗口的链接（描述里的链接都是）交给系统，用默认的浏览器、邮件 App 或能打开它的应用打开；哪些能开、要不要先确认由页面定，见[界面](ui.md#其他)。描述里链接到这台电脑上的路径的，网页部分不当链接打开，交给 Rust 的 `reveal`：macOS 用 `open -R`、Windows 用 `explorer /select,`，在访达、资源管理器里选中它；Linux 用 `xdg-open` 打开它所在的文件夹（它是文件夹就打开它）。描述是谁都能写的内容，所以只显示、从不打开或运行，见[界面](ui.md#组件)。“链接电脑上的文件”由 `pick_paths` 打开系统选文件或文件夹的窗口（挂在发出请求的窗口上），返回选中的路径，页面写成链接。为了接住这类请求，主窗口在 `tauri.conf.json` 里设为 `create: false`，由 Rust 按这份配置创建；小窗也由 Rust 创建。
@@ -308,6 +309,12 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 | AppImage 的根证书 | 包里的 GnuTLS 只认 Debian 系的根证书文件 `/etc/ssl/certs/ca-certificates.crt`，没有环境变量能改。Fedora、openSUSE 没有这个文件，WebView 验证不了任何证书，同步连不上 HTTPS 的服务器；HTTP 插件的请求不受影响，登录照常。这两个发行版用 rpm |
 | 换用安装包 | AppImage 自带的 WebKitGTK 可能比系统的旧，打不开新版写下的页面数据（IndexedDB）：用过 deb 再换 AppImage，页面会停在“打开本机数据失败”。退出后删掉数据目录（`~/.local/share/cn.juniexd.nexttodo`）下的 `databases/` 再打开就好，连服务器时没同步上去的改动随之丢失。反过来换没有问题 |
 
+## 日志
+
+- 外壳把日志同时写到标准错误和日志文件夹里的 `nexttodo.log`（Tauri 的 `app_log_dir`：Windows 的 `%LOCALAPPDATA%\<identifier>\logs`、macOS 的 `~/Library/Logs/<identifier>`、Linux 的 `~/.local/share/<identifier>/logs`）：正式版没有控制台，出了问题（卡住、闪退、窗口空了）用户发这个文件就能查。几次运行接着写在这一个文件里，出了事、App 自己重启后，两次都在里面；启动时已超过 2 MB 的先改名为 `nexttodo.1.log` 留着，再新写一份。一份最多 4 MB，写不下的整条不写。文件里只有 info 及以上，不跟 `RUST_LOG`：低于它时用到的库会把交给它的内容也记下（比如 MCP 工具的参数和结果），标准错误照 `RUST_LOG`。
+- 设置“关于”里“运行日志”一行，小字“App 出问题时，反馈时附上文件夹里的日志文件”，“显示”在资源管理器或访达里选中 `nexttodo.log`：有 `nexttodo.1.log` 的一起附上，出事那次正好让文件超过 2 MB 时，它在挪开的那一份里。
+- 写什么：启动时的版本和系统，警告和错误，WebView2 进程出的问题（哪个窗口、哪种进程、原因和退出码），panic 的位置和线程（消息只写代码里写死的，运行时拼出来的可能带用户写的内容）。不写事项标题、描述、令牌和请求的内容，同[出问题能查清](../AGENTS.md)。
+
 ## 测试
 
 提醒时间的计算和 Android 共用，已有 Vitest；交接时保留哪些提醒有 Rust 单元测试，由根目录的 `check.sh` 运行。外壳在本机实际操作验证：登录、同步、关窗口后继续同步、提醒到点弹出、开机自启开关、退出登录后提醒清空、更新。
@@ -315,7 +322,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 Windows 版在 Windows 11 虚拟机（ARM 版，x64 模拟运行）里验证过：登录、同步、关窗口后隐藏、托盘图标和菜单、提醒弹出和点击打开（弹窗上、通知中心里、App 退出后在通知中心里）、开机自启开关、只运行一个实例、更新。调试时：
 
 - 操作页面：启动前设环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`，在虚拟机里经 CDP（`http://127.0.0.1:9222/json`）连接。
-- 查看日志和 panic：正式版没有控制台窗口，从命令行启动 `nexttodo-desktop.exe`，把标准错误重定向到文件。
+- 查看日志和 panic：见[日志](#日志)；要看更细的，从命令行启动 `nexttodo-desktop.exe`、设 `RUST_LOG=debug`，把标准错误重定向到文件。
 - 测试提醒：要用安装包。弹出提醒和点开链接都靠安装时建的快捷方式和登记的链接，直接运行构建目录里的 `.exe` 不弹提醒。测试包打包时换一个 identifier（`--config '{"identifier":"cn.juniexd.nexttodo.wintest"}'`），提醒和正式版的分开；链接 `nexttodo://` 只有一个，装了测试包就归测试包，卸载时删掉，同一台电脑上还要用正式版的提醒就重装正式版。
 - 测试更新：用本机的 `http` 服务器就行，更新插件允许 `http` 的更新地址，见[直接用 HTTP](design.md#直接用-http)。
 

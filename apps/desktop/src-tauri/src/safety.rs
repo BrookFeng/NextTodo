@@ -123,8 +123,8 @@ fn answered(app: &AppHandle, label: &str, page: &str) {
 }
 
 /// The renderer of the page of window `label` went, which a plugin taking its memory may have brought about:
-/// noted before the page loads again, as the system has it do (macOS).
-#[cfg(target_os = "macos")]
+/// noted before the page loads again.
+#[cfg(any(target_os = "macos", windows))]
 pub fn gone(app: &AppHandle, label: &str) {
     let safety = app.state::<Safety>();
     let mut pages = safety.pages.lock().unwrap();

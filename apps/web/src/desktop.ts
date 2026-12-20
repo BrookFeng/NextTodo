@@ -302,6 +302,9 @@ export const savingBack = {
 /** Shows a path on this computer, written in a description, selected in the file manager. */
 export const reveal = (written: string) => invoke<void>("reveal", { written });
 
+/** Shows the app's log in Explorer or the Finder, to send along when the app failed (docs/desktop.md#日志). */
+export const showLog = () => invoke<void>("show_log");
+
 /** The files, or the folders, the user picks to link to in a description; none when they cancel. */
 export const pickPaths = (folders: boolean) => invoke<string[]>("pick_paths", { folders });
 

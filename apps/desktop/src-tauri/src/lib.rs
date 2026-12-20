@@ -15,8 +15,11 @@ mod frame;
 mod lan;
 mod language;
 mod local;
+mod log;
 mod main_window;
 mod panel;
+#[cfg(windows)]
+mod processes;
 #[cfg(target_os = "linux")]
 mod proxy;
 mod reminders;
@@ -30,7 +33,6 @@ mod widget;
 #[cfg(target_os = "macos")]
 mod window_buttons;
 
-use std::io::IsTerminal;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use nexttodo_core::tr;
@@ -45,7 +47,6 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
 #[cfg(not(windows))]
 use tauri_plugin_notification::{Action, ActionType, NotificationExt};
-use tracing_subscriber::EnvFilter;
 
 /// Started at login: in the menu bar only, without the window.
 const HIDDEN: &str = "--hidden";
@@ -347,11 +348,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn run() {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
+    log::start();
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
     let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -373,6 +370,9 @@ pub fn run() {
             tracing::warn!("reloading a page whose renderer went: {e}");
         }
     });
+    // On Windows as WebView2 tells it, with more to come back from (src/processes.rs).
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri::plugin::Builder::<tauri::Wry>::new("processes").on_webview_ready(processes::watch).build());
     builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
@@ -443,6 +443,7 @@ pub fn run() {
             attachments::save_attachment,
             reveal::pick_paths,
             reveal::reveal,
+            log::show_log,
             #[cfg(target_os = "macos")]
             reveal::dragged_paths,
             safety::watch_page,
@@ -470,6 +471,7 @@ pub fn run() {
             widget::widget_dock
         ])
         .setup(|app| {
+            log::open(app.handle());
             attachments::start(app.handle());
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
