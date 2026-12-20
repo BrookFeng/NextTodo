@@ -88,11 +88,11 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void regist
 
 /** What the app needs before it shows. */
 async function start() {
-  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts()]);
+  // Side by side: as a phone app starts, each call to the native side waits up to some 100 ms for its answer.
+  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts(), startSafety()]);
   if (app) await (phoneApp ? mobile : desktop).listen();
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);
-  await startSafety();
 }
 
 const root = createRoot(document.getElementById("app")!);

@@ -59,12 +59,13 @@ export async function loadServer() {
   // Kept as before it was one entry, an entry each, by the desktop app; the phone apps move it as they start
   // (docs/android.md#连接服务器). Not the computer, which may be another session's. The address goes last: what is
   // left of them after an interruption goes next time.
-  const [token, url] = await Promise.all(["token", "server"].map(async (key) => (await Preferences.get({ key })).value ?? undefined));
+  const before = async (key: string) => (await Preferences.get({ key })).value ?? undefined;
+  const [token, url, found] = await Promise.all([before("token"), before("server"), kept()]);
   if (url !== undefined) {
     await change((k) => (k ? null : { server: url, token }));
     for (const key of ["token", "computer", "server"]) await Preferences.remove({ key });
   }
-  const k = await kept();
+  const k = url === undefined ? found : await kept();
   Object.assign(server, { url: k?.server ?? "", token: k?.token, computer: k?.computer });
 }
 
