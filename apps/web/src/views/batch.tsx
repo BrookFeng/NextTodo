@@ -2,7 +2,7 @@
 // then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
 // change that one undo takes back.
 
-import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { inPanel } from "../desktop";
@@ -14,7 +14,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
 import { isoDate } from "../domain/dates";
-import { lastTime, occurrence, resumeOp } from "../domain/repeat";
+import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
@@ -257,6 +257,24 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     marking.flash(board().next().flatMap((t) => (readyBefore.has(t.id) ? [] : [t.id])));
     done(r, on ? tr("已暂停 {{count}} 项", { count: going.length }) : tr("已恢复 {{count}} 项", { count: going.length }));
   };
+  const skipping = (t: Task) => !t.paused && skippable(t, isoDate(new Date()));
+  /** Moves each on past its time due now, as one alone is (docs/design/repeat.md#重复): days missed and not to be made up. */
+  const skip = async () => {
+    const todo = chosen.filter(skipping);
+    if (!fits(todo.length)) return;
+    const asked = { title: tr("跳过 {{count}} 项的这一次？", { count: todo.length }), body: tr("按重复的规则顺延到下一次，不算完成，可撤销。"), ok: tr("跳过") };
+    const was = new Map(todo.map((t) => [t.id, t]));
+    if (!(await confirm(asked))) return;
+    const today = isoDate(new Date());
+    // Done or moved on elsewhere meanwhile, the time asked about is gone: not the next one too.
+    const ops = still(todo).flatMap((t) => (t.paused || !sameDue(t, was.get(t.id)!) ? [] : (skipOp(t, today) ?? [])));
+    if (!ops.length) return end();
+    const readyBefore = new Set(board().next().map((t) => t.id));
+    const r = commit(ops);
+    if (!r) return;
+    marking.flash(board().next().flatMap((t) => (readyBefore.has(t.id) ? [] : [t.id])));
+    done(r, tr("已跳过 {{count}} 项", { count: ops.length }));
+  };
   /** To `date`, each as one alone is (docs/ui.md#事项菜单), but those repeating until before it. */
   const reschedule = (date: string) => {
     if (!fits(open.length)) return;
@@ -360,6 +378,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         disabled: none,
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
+          ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
           ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },

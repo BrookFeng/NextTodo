@@ -16,7 +16,7 @@ import { aiReady } from "../ai";
 import { follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
-import { movedOn, nextStart, occurrence, resumeOp, skipTo } from "../domain/repeat";
+import { occurrence, resumeOp, skipOp } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -258,12 +258,11 @@ export function useTaskActions(): RowActions & {
 
     skip(task) {
       const t = board().task(task.id);
-      const due = t?.due;
-      const next = due && skipTo(due, isoDate(new Date()));
-      if (!t || !due || !next) return;
-      const moved = movedOn(due, next);
+      const op = t && skipOp(t, isoDate(new Date()));
+      if (!op?.due) return;
+      const moved = op.due;
       const readyBefore = new Set(board().next().map((x) => x.id));
-      const r = commit([{ op: "task.update", id: t.id, due: moved, ...(t.start && { start: nextStart(due, t.start, t.start_time, next) }) }]);
+      const r = commit([op]);
       if (!r) return;
       // Skipped while its time had begun, the tasks after it can start, as when it is done.
       const unlocked = board()

@@ -177,6 +177,14 @@ export function resumeOp(t: Task, today: string): Extract<Op, { op: "task.update
 /** Whether a task can skip to its next time `today`: it repeats, is to do, and this isn't the last time. */
 export const skippable = (t: Task, today: string) => t.done_at === null && t.due !== null && skipTo(t.due, today) !== null;
 
+/** The change skipping task `t`'s time due now, `today`, the start moved on with it; none when that is its last time
+ * (docs/design/repeat.md#重复). */
+export function skipOp(t: Task, today: string): Extract<Op, { op: "task.update" }> | null {
+  const next = t.due && skipTo(t.due, today);
+  if (!t.due || !next) return null;
+  return { op: "task.update", id: t.id, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
+}
+
 /** The time a task is due now, should it repeat, as `Task::occurrence` in Rust has it. */
 export const occurrence = (t: Task): Occurrence | undefined => (t.due?.repeat ? { due: t.due.date, completions: t.completions?.count ?? 0 } : undefined);
 
