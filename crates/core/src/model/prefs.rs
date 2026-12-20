@@ -411,6 +411,10 @@ pub enum TagPlace {
 
 const MAX_TAG_STYLES: usize = 200;
 
+/// The tag every account starts with, for the tasks the user marks important (docs/design/tags.md#星标); also
+/// in crates/server/migrations/088_star_tag.sql and apps/web/src/domain/tags.ts.
+pub const STAR: &str = "⭐";
+
 /// The tags the user has styled, each once.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<TagStyle>")]
@@ -418,6 +422,11 @@ const MAX_TAG_STYLES: usize = 200;
 pub struct TagStyles(Vec<TagStyle>);
 
 impl TagStyles {
+    /// A new account's: the star alone.
+    pub fn new_account() -> TagStyles {
+        TagStyles(vec![TagStyle::bare(&Tag::try_from(STAR.to_owned()).expect("a tag"))])
+    }
+
     pub fn get(&self) -> &[TagStyle] {
         &self.0
     }

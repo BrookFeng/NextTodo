@@ -510,7 +510,15 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 
 ### Swiping a task does nothing {#swipe}
 
-By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, More or Delete.
+By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, More or Delete.
+
+### I turned a plugin off on one device and it's still on on the others {#plugin-per-device}
+
+Plugins are turned on and off per device: off on your phone is off on that phone only, still on on your tablet and computer, as some plugins suit only some devices. To turn it off elsewhere too, change it under "Enabled" on the plugin's page, or turn it off on that device. A plugin's settings and data are the same on every device, and sync as you change them.
+
+### Can a description link to an Obsidian note? {#app-links}
+
+Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste it into the description, or write `[note name](obsidian://…)`. Tapping it asks "Open this link in another app?" first, then hands it to Obsidian. Links to other apps work the same way. Files and folders on a computer: in the desktop app, tap "Link files on this computer" in a task's details; those picked are written into the description as paths, and clicking one shows it in Explorer or the Finder.
 
 ### Can I keep notes and memos? {#notes}
 

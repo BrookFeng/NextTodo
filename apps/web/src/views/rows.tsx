@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -18,6 +18,7 @@ import { readdable } from "../domain/jobs";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
+import { STAR } from "../domain/tags";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
@@ -42,7 +43,7 @@ import { pinching } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
-import { TagsMeta } from "./tags";
+import { TagsMeta, useHasStar } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
@@ -65,6 +66,8 @@ export interface RowActions {
   resume(t: Task): void;
   /** Gives it up (docs/design.md#放弃). */
   drop(t: Task): void;
+  /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
+  star(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
   reschedule(t: Task, date: string, time?: string | null): void;
@@ -233,6 +236,8 @@ export function TaskRow({
   const inner = useRef<HTMLDivElement>(null);
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
+  const hasStar = useHasStar();
+  const starred = !!t.tags?.includes(STAR);
   // A repeating task's time just done, lingering: its circle takes it back, where that can be done; all else
   // is the task's as it is now (docs/ui.md#交互细节).
   const { store } = useSession();
@@ -251,6 +256,7 @@ export function TaskRow({
     if (a === "delete") return () => actions.remove(acted);
     if (a === "reschedule") return days && (() => setHeld("days"));
     if (a === "move") return move;
+    if (a === "star") return hasStar ? () => actions.star(acted) : null;
     if (a === "more") return () => setHeld("menu");
     return null;
   };
@@ -286,8 +292,8 @@ export function TaskRow({
       <ContextMenu items={menu} off={choosing}>
         <div ref={row} className={cls} data-task={t.id} onClick={tap}>
           <div className="swipe-bg">
-            <span className={right ?? undefined}>{right && <SwipeLabel action={right} />}</span>
-            <span className={left ?? undefined}>{left && <SwipeLabel action={left} />}</span>
+            <span className={right ?? undefined}>{right && <SwipeLabel action={right} starred={starred} />}</span>
+            <span className={left ?? undefined}>{left && <SwipeLabel action={left} starred={starred} />}</span>
           </div>
           {shownMenu && <OpenMenu items={shownMenu} onClose={() => setHeld(null)} />}
           <div className="row-inner" ref={inner}>
@@ -424,6 +430,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
+  const hasStar = useHasStar();
   const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
@@ -445,6 +452,9 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
+    ...(hasStar
+      ? [t.tags?.includes(STAR) ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) }]
+      : []),
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
     ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
@@ -465,7 +475,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
  * swiped by mistake (docs/ui.md#交互细节). */
-export const SWIPE_ACTIONS = ["done", "reschedule", "move", "more", "delete"] as const;
+export const SWIPE_ACTIONS = ["done", "reschedule", "move", "star", "more", "delete"] as const;
 export type SwipeAction = (typeof SWIPE_ACTIONS)[number];
 export function useSwipeAction(side: "left" | "right"): [SwipeAction | null, (a: SwipeAction | null) => void] {
   const [kept, keep] = useKept(side === "left" ? "nexttodo.swipeLeft" : "nexttodo.swipeRight");
@@ -477,12 +487,13 @@ export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
   done: [CheckIcon, tr("完成")],
   reschedule: [CalendarArrowRight, tr("改期")],
   move: [FolderInput, tr("移动到")],
+  star: [Star, tr("标星")],
   more: [Ellipsis, tr("更多")],
   delete: [Trash2, tr("删除")],
 };
 
-function SwipeLabel({ action }: { action: SwipeAction }) {
-  const [icon, label] = SWIPES[action];
+function SwipeLabel({ action, starred }: { action: SwipeAction; starred: boolean }) {
+  const [icon, label] = action === "star" && starred ? [StarOff, tr("取消标星")] : SWIPES[action];
   return (
     <>
       <Icon of={icon} size={18} />

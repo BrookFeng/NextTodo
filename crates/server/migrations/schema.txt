@@ -1340,3 +1340,4 @@ table plugin_cards:
         html TEXT,
         PRIMARY KEY (owner_id, plugin_id, name)
     ) STRICT, WITHOUT ROWID
+-- migration 88

@@ -100,6 +100,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/085_folder_plugins.sql"),
     include_str!("../migrations/086_badge_html.sql"),
     include_str!("../migrations/087_plugin_cards.sql"),
+    include_str!("../migrations/088_star_tag.sql"),
 ];
 
 #[derive(Clone)]
@@ -500,5 +501,52 @@ mod tests {
         let mut q = c.prepare("SELECT reminders FROM tasks ORDER BY number").unwrap();
         let reminders: Vec<Option<String>> = q.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap();
         assert_eq!(reminders, [Some(r#"[{"before":60}]"#.to_owned()), None]);
+    }
+
+    #[test]
+    fn every_account_gets_the_star_unless_it_has_one_or_no_room() {
+        let mut c = Connection::open_in_memory().unwrap();
+        let at = MIGRATIONS.iter().position(|m| m.contains("json_object('name', '⭐')")).unwrap();
+        for sql in &MIGRATIONS[..at] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", i64::try_from(at).unwrap()).unwrap();
+        let full =
+            serde_json::json!({ "tag_styles": (0..200).map(|i| serde_json::json!({ "name": format!("t{i}") })).collect::<Vec<_>>() });
+        let users = [
+            ("none", "{}".to_owned()),
+            ("some", r##"{"accent":"#336699","tag_styles":[{"name":"早上","group":"时间"}]}"##.to_owned()),
+            ("styled", r#"{"tag_styles":[{"name":"⭐","color":"red"}]}"#.to_owned()),
+            ("on-a-task", "{}".to_owned()),
+            ("full", full.to_string()),
+            ("shared-with", "{}".to_owned()),
+            ("unset", r#"{"tag_styles":null}"#.to_owned()),
+        ];
+        for (id, prefs) in &users {
+            c.execute(
+                "INSERT INTO users (id, username, display_name, password_hash, created_at, prefs) VALUES (?1, ?1, ?1, 'x', 0, ?2)",
+                rusqlite::params![id, prefs],
+            )
+            .unwrap();
+        }
+        c.execute_batch(
+            r#"INSERT INTO tasks (id, owner_id, number, title, sort_key, created_at, updated_at, tags) VALUES ('a', 'on-a-task', 1, 'a', 'a0', 0, 0, '["⭐️"]');
+               INSERT INTO folders (id, owner_id, name, sort_key, created_at, updated_at) VALUES ('f', 'full', 'f', 'a0', 0, 0), ('g', 'full', 'g', 'a0', 0, 0);
+               UPDATE folders SET parent_id = 'f' WHERE id = 'g';
+               INSERT INTO members (folder_id, user_id) VALUES ('f', 'shared-with');
+               INSERT INTO tasks (id, owner_id, folder_id, number, title, sort_key, created_at, updated_at, tags) VALUES ('b', 'full', 'g', 1, 'b', 'a0', 0, 0, '["⭐"]');"#,
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let prefs = |id: &str| c.query_row("SELECT prefs FROM users WHERE id = ?1", [id], |r| r.get::<_, String>(0)).unwrap();
+        assert_eq!(prefs("none"), r#"{"tag_styles":[{"name":"⭐"}]}"#);
+        assert_eq!(prefs("some"), r##"{"accent":"#336699","tag_styles":[{"name":"早上","group":"时间"},{"name":"⭐"}]}"##);
+        assert_eq!(prefs("unset"), r#"{"tag_styles":[{"name":"⭐"}]}"#);
+        for (id, before) in &users[2..6] {
+            assert_eq!(&prefs(id), before, "{id}");
+        }
+        for (id, _) in &users {
+            serde_json::from_str::<nexttodo_core::model::Prefs>(&prefs(id)).unwrap();
+        }
     }
 }

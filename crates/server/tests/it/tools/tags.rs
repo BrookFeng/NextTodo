@@ -11,6 +11,8 @@ use crate::common::TestApp;
 async fn tags_go_on_in_order_and_come_off_and_tasks_are_found_by_them() {
     let t = TestApp::new();
     let s = t.admin().await;
+    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
+    t.ok(&s, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&s, "add", json!({ "title": "买牛奶", "tags": ["#早上", "出门"] })).await;
     t.ok(&s, "add", json!({ "title": "打电话给妈妈" })).await;
     let tags = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"]["tags"].clone();
@@ -51,6 +53,8 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     let t = TestApp::new();
     let alice = t.admin().await;
     let bob = t.user(&alice, "bob").await;
+    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
+    t.ok(&bob, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&alice, "add", json!({ "title": "买瓷砖", "folder": "/装修", "tags": ["早上"] })).await;
     t.ok(&alice, "share", json!({ "folder": "/装修", "users": ["bob"], "view": true })).await;
     t.ok(&bob, "add", json!({ "title": "跑步", "tags": ["早上", "运动"] })).await;
@@ -130,6 +134,8 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
 async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
     let t = TestApp::new();
     let alice = t.admin().await;
+    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
+    t.ok(&alice, "tag", json!({ "name": "⭐", "delete": true })).await;
     let listed = async || t.ok(&alice, "tags", json!({})).await["data"]["tags"].clone();
     t.ok(&alice, "tag", json!({ "name": "纪念日" })).await;
     assert_eq!(listed().await, json!([{ "name": "纪念日", "open": 0, "all": 0 }]));
@@ -147,6 +153,8 @@ async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
 async fn tags_go_into_groups_and_in_order_and_keep_their_place_as_they_change() {
     let t = TestApp::new();
     let alice = t.admin().await;
+    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
+    t.ok(&alice, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上", "出门", "生日"] })).await;
     let order = async || {
         let prefs = t.ok(&alice, "prefs", json!({})).await;

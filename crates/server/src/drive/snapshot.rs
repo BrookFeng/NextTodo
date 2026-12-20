@@ -290,7 +290,13 @@ mod tests {
             old.execute_batch(sql).unwrap();
         }
         old.pragma_update(None, "user_version", 29).unwrap();
-        let user = crate::auth::create_user(&old, "local", "本机", "", false, 1).unwrap();
+        // As that version made the user, before there were settings.
+        let user = uuid::Uuid::now_v7().to_string();
+        old.execute(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES (?1, 'local', '本机', '', 1)",
+            [&user],
+        )
+        .unwrap();
         let id = nexttodo_core::model::AiJobId(uuid::Uuid::now_v7());
         let task = uuid::Uuid::now_v7();
         let suggestions = |done: serde_json::Value| {

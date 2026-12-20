@@ -13,6 +13,7 @@ import type { Opened } from "../api/types/Opened";
 import type { PluginId } from "../api/types/PluginId";
 import cases from "../../../../fixtures/apply.json";
 import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastDone, lastKeys, localOf } from "./apply";
+import { STAR } from "./tags";
 
 // The local times of the cases are UTC's, as the server's tests take them.
 process.env.TZ = "UTC";
@@ -117,7 +118,8 @@ function given(c: Given): Data {
     })),
     shares: (c.shares ?? []).map(([folder_id, owner, members, viewers = []]) => ({ folder_id, owner, members: members.toSorted(), viewers: viewers.toSorted() })),
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
-    prefs: {},
+    // A new account's, as the server makes it.
+    prefs: { tag_styles: [{ name: STAR }] },
     devices: [],
     plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });

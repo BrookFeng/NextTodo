@@ -129,6 +129,10 @@ export type TagUse = { name: Tag; all: number; open: number };
 /** The user's tags (docs/design/tags.md#标签是什么): those on `tasks`, the ones they see, and those
  * `styles` has, the most used first, as the `tags` tool lists them; each with how many tasks have it,
  * and how many of those are open. */
+/** The tag every account starts with, for the tasks the user marks important (docs/design/tags.md#星标), as
+ * `STAR` in crates/core/src/model/prefs.rs. */
+export const STAR: Tag = "⭐";
+
 export function tagsOf(tasks: readonly Task[], styles: readonly TagStyle[]): TagUse[] {
   const uses = new Map<Tag, TagUse>(styles.map((s) => [s.name, { name: s.name, all: 0, open: 0 }]));
   for (const t of tasks)

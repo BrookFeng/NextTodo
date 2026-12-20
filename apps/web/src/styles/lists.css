@@ -39,7 +39,7 @@
 .row.swiping .swipe-bg { color: var(--surface); }
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }
-.row.swiping .swipe-bg .reschedule { background: var(--warn); }
+.row.swiping .swipe-bg :is(.reschedule, .star) { background: var(--warn); }
 .row.swiping .swipe-bg :is(.move, .more) { background: var(--outline); }
 .row.swiping .row-inner { transition: none; }
 
