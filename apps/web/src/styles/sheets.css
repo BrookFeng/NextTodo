@@ -36,6 +36,7 @@
 .d-title button { text-align: left; }
 /* In a narrow column the parts go on to another line whole; a long `@alice#42` breaks anywhere. */
 .d-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.d-status .d-reschedule { min-height: 0; padding: 2px 6px; margin: -2px -6px; font-size: 13px; font-weight: 500; color: var(--primary); border-radius: 6px; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
 .pill:is(.waiting, .paused) { background: var(--surface-highest); color: var(--on-surface-variant); }

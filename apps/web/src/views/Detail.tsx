@@ -24,6 +24,8 @@ import { useWide } from "../ui/hooks";
 import { Icon, Plus, X } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useDays } from "./reschedule";
+import { MenuButton } from "../ui/menu";
 import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";
 import { Calendar as DatePicker, DatesEditor, TimeRow } from "./due";
 import { useTaskColor } from "./folder-look";
@@ -74,6 +76,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const t = board.task(id);
   const { pop, was, leaving } = useMarks();
   const actions = useTaskActions();
+  // Overdue, its days are a tap away (docs/ui.md#详情), as in its menu.
+  const dates = useDays(isoDate(now), (date) => t && actions.reschedule(t, date), t?.due?.date);
   const ai = useBuiltIn("ai");
   const color = useTaskColor();
   const commit = useCommit();
@@ -189,6 +193,11 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
             {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
+            {countdown && !viewing && dueClass(t, now) === "overdue" && (
+              <MenuButton className="text-btn d-reschedule" items={dates.items} align="start">
+                {tr("改期")}
+              </MenuButton>
+            )}
             {t.due?.repeat && today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
@@ -300,6 +309,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onClose={() => setPanel(null)}
         />
       )}
+      {dates.dialog}
       {panel === "tags" && <TagPicker tasks={[t]} onTag={(name, on) => !!update(on ? { tag: [name] } : { untag: [name] })} onClose={() => setPanel(null)} />}
       {panel === "assignees" && shared && (
         <AssigneePicker
