@@ -18,7 +18,9 @@ import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { CLIPBOARD_OFFERS, offersClipboard } from "./clipboard-offers";
 import { FolderPicker } from "./pickers";
-import { SWIPES, SWIPE_ACTIONS, type SwipeAction, useSwipeAction } from "./rows";
+import type { SwipeAction } from "../plugins/api";
+import { SWIPE_ACTIONS, useSwipeAction } from "../ui/swipe";
+import { SWIPES } from "./rows";
 import { tr } from "../i18n";
 
 /** How the lists keep what is done and what one marked done sounds like, where quick add puts a task and where new tasks go in a list, whether

@@ -168,6 +168,10 @@ const nt: Nt = {
     go: (...to) => call("ui.go", ...to),
     quickAdd: (options) => call("ui.quickAdd", options),
     sound: (sound) => call("ui.sound", sound),
+    swipe: (task, side, { at }) => {
+      const { x, y, width, height } = at.getBoundingClientRect();
+      return call("ui.swipe", task, side, { at: { x, y, width, height } });
+    },
   },
   filter: {
     get: (page) => call("filter.get", page),

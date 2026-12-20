@@ -1,7 +1,8 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
 import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
 import type { Completion } from "../api/types/Completion";
@@ -22,13 +23,13 @@ import { STAR } from "../domain/tags";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
-import { Tip, useFeedback } from "../ui/feedback";
+import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
-import { useKept } from "../kept";
+import type { SwipeAction } from "../plugins/api";
 import { useBadgeSorts } from "./badge-sort";
 import { useChoice } from "./batch";
 import { inPlace, nearest, useRowDrag } from "./drag";
@@ -39,7 +40,7 @@ import { FolderPicker } from "./pickers";
 import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
-import { pinching } from "../ui/swipe";
+import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
@@ -473,14 +474,34 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   return { menu, days: open ? dates.items : null, move: listed ? move : null, picker };
 }
 
-/** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
- * swiped by mistake (docs/ui.md#交互细节). */
-export const SWIPE_ACTIONS = ["done", "reschedule", "move", "star", "more", "delete"] as const;
-export type SwipeAction = (typeof SWIPE_ACTIONS)[number];
-export function useSwipeAction(side: "left" | "right"): [SwipeAction | null, (a: SwipeAction | null) => void] {
-  const [kept, keep] = useKept(side === "left" ? "nexttodo.swipeLeft" : "nexttodo.swipeRight");
-  return [SWIPE_ACTIONS.find((a) => a === kept) ?? null, (a) => keep(a ?? "none")];
+/** What a swipe on task `task`'s row in a plugin's frame opens (plugins/host.tsx, `ui.swipe`): the days to move it to or
+ * its menu, hung under `at` on the page as the frame's dropdowns are, or the folder picker; with the dialogs they open. */
+function SwipedMenu({ task, how, at, actions }: { task: Task; how: "reschedule" | "move" | "more"; at: { x: number; y: number; width: number; height: number }; actions: RowActions }) {
+  const root = useContext(RootContext);
+  const { menu, days, move, picker } = useTaskMenu(task, new Date(), actions, { path: true });
+  const [held, setHeld] = useState(how !== "move");
+  useEffect(() => {
+    if (how === "move") move?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
+  }, []);
+  const items = how === "reschedule" ? days : menu;
+  return (
+    <>
+      {held &&
+        items &&
+        createPortal(
+          <div className="choose-at" style={{ left: at.x, top: at.y, width: at.width, height: at.height }}>
+            <OpenMenu items={items} onClose={() => setHeld(false)} />
+          </div>,
+          root ?? document.body,
+        )}
+      {picker}
+    </>
+  );
 }
+
+/** `SwipedMenu` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
+export const swipedMenu = ({ n, ...swiped }: Parameters<typeof SwipedMenu>[0] & { n: number }) => <SwipedMenu key={n} {...swiped} />;
 
 /** Each swipe's icon and name, as under the row swiped and in the settings. */
 export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {

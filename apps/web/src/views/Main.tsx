@@ -29,6 +29,7 @@ import { keepTap, noticeTap } from "../plugins/here";
 import { useDev } from "../plugins/dev";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
+import { SwipedMenus } from "../plugins/host";
 import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
@@ -39,6 +40,7 @@ import { Desktop } from "./Desktop";
 import { UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
+import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
@@ -84,32 +86,34 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   if (plugin) return <Redirect to={pluginStart(session.store.getView().board, plugin)} replace />;
   return (
     <SessionContext value={session}>
-      <MarksProvider>
-        <Root className={className} outside={outside}>
-          <Banners>
-            {webLocal && <WebBanners />}
-            <PluginsPaused />
-          </Banners>
-          {inPanel || inCard ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
-          {!inPanel && !inCard && <PluginBackgrounds />}
-          <Events onSignedOut={onSignedOut} />
-          {/* The main window's, done once; the card hands AI jobs over itself. */}
-          {!inPanel && !inCard && (
-            <>
-              <OpenHome />
-              <LocalRunner />
-              <Tidied />
-              <Updates />
-              {app === "desktop" && <SaveBack />}
-              {offersClipboard && <ClipboardOffers />}
-              <WhatsNew outside={outside} />
-              <Waiting />
-              {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
-            </>
-          )}
-          <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
-        </Root>
-      </MarksProvider>
+      <SwipedMenus value={swipedMenu}>
+        <MarksProvider>
+          <Root className={className} outside={outside}>
+            <Banners>
+              {webLocal && <WebBanners />}
+              <PluginsPaused />
+            </Banners>
+            {inPanel || inCard ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
+            {!inPanel && !inCard && <PluginBackgrounds />}
+            <Events onSignedOut={onSignedOut} />
+            {/* The main window's, done once; the card hands AI jobs over itself. */}
+            {!inPanel && !inCard && (
+              <>
+                <OpenHome />
+                <LocalRunner />
+                <Tidied />
+                <Updates />
+                {app === "desktop" && <SaveBack />}
+                {offersClipboard && <ClipboardOffers />}
+                <WhatsNew outside={outside} />
+                <Waiting />
+                {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
+              </>
+            )}
+            <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
+          </Root>
+        </MarksProvider>
+      </SwipedMenus>
     </SessionContext>
   );
 }

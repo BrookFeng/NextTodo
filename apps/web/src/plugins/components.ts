@@ -2,7 +2,7 @@
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
-import type { Data, Nt, PluginCard } from "./api";
+import type { Data, Nt, PluginCard, SwipeAction } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
 declare const nt: Nt;
@@ -37,6 +37,7 @@ const ICONS: Record<string, string> = {
   "chevron-down": '<path d="m6 9 6 6 6-6"/>',
   "chevron-up": '<path d="m18 15-6-6-6 6"/>',
   "chevrons-up-down": '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
+  "calendar-arrow-right": '<path d="M16 2v3"/><path d="m18 21 3-3h-6"/><path d="M21 12.34V5a2 2 0 00-2-2H5a2 2 0 00-2 2v14a2 2 0 002 2h7.35"/><path d="m21 18-3-3"/><path d="M3 9h18"/><path d="M8 2v3"/>',
   "calendar": '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   "timer": '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
@@ -49,6 +50,7 @@ const ICONS: Record<string, string> = {
   "trash-2": '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   "pencil": '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>',
   "star": '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/>',
+  "star-off": '<path d="m10.344 4.688 1.181-2.393a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.237 3.152"/><path d="m17.945 17.945.43 2.505a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a8 8 0 0 0 .4-.099"/><path d="m2 2 20 20"/>',
   "heart": '<path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>',
   "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
   "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
@@ -60,6 +62,7 @@ const ICONS: Record<string, string> = {
   "trophy": '<path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/>',
   "coffee": '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/>',
   "book-open": '<path d="M12 5v16"/><path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z"/>',
+  "folder-input": '<path d="M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1"/><path d="M2 13h10"/><path d="m9 16 3-3-3-3"/>',
   "folder": '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   "tag": '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
   "search": '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
@@ -812,22 +815,57 @@ nt.on("data", () => {
   for (const row of shownTasks) void row.draw();
 });
 
-/** A task's row, as NextTodo's lists show it: its state, title and deadline; opened in NextTodo when
- * clicked. With `read`. */
+/** Whether more than one finger has been on the screen since the first of those on it touched it, anywhere in the frame:
+ * a pinch, which swipes no task row (ui/swipe.ts `watchPinches`). */
+let fingers = false;
+addEventListener("touchstart", (e) => void (fingers = e.touches.length > 1), { capture: true, passive: true });
+const pinching = (e: PointerEvent) => e.pointerType === "touch" && fingers;
+
+// Drawn anew as the swipes set on this device change.
+nt.on("context", () => {
+  for (const row of shownTasks) void row.draw();
+});
+
+/** Under a task row swiped, what a swipe each way does, as in NextTodo's lists: its icon, its name in Chinese and in
+ * English, and its colour. */
+const SWIPES: Record<SwipeAction, [string, string, string, string]> = {
+  done: ["check", "完成", "Done", "var(--nt-primary)"],
+  reschedule: ["calendar-arrow-right", "改期", "Reschedule", "var(--nt-warn)"],
+  move: ["folder-input", "移动到", "Move to", "var(--nt-outline)"],
+  star: ["star", "标星", "Star", "var(--nt-warn)"],
+  more: ["ellipsis", "更多", "More", "var(--nt-outline)"],
+  delete: ["trash-2", "删除", "Delete", "var(--nt-error)"],
+};
+
+/** How far a row is swiped for it to do what that side does. */
+const SWIPED_PX = 90;
+
+/** A task's row, as NextTodo's lists show it: its state, title and deadline; opened in NextTodo when clicked. With
+ * `swipe`, swiped as the lists' rows are, by a finger or a pen, as set on this device (`nt.context.swipe`): NextTodo
+ * does it (`nt.ui.swipe`). With `read`. */
 class NtTask extends HTMLElement {
-  static observedAttributes = ["task"];
+  static observedAttributes = ["task", "swipe"];
   #root: ShadowRoot | undefined;
+  /** Which ways it swipes now, as drawn. */
+  #sides = { left: false, right: false };
+  /** The finger or pen on it, on the row of `task`, once sideways `active`. */
+  #press: { id: number; task: string | null; x: number; y: number; dx: number; active: boolean } | null = null;
+  /** Whether a swipe just ended, which is then not also a click. */
+  #swiped = false;
   connectedCallback() {
     shownTasks.add(this);
     if (!this.#root) {
       this.#root = shadow(this);
-      this.addEventListener("click", () => void nt.ui.open(this.getAttribute("task") ?? ""));
+      this.addEventListener("click", () => this.#swiped || void nt.ui.open(this.getAttribute("task") ?? ""));
+      this.#swipes();
     }
     // What changed while it was out of the page passed it by.
     void this.draw();
   }
   disconnectedCallback() {
     shownTasks.delete(this);
+    // Its pointer's capture lost with it, what it was swiped to is not done: drawn as it was once back.
+    this.#press = null;
   }
   attributeChangedCallback() {
     void this.draw();
@@ -838,20 +876,88 @@ class NtTask extends HTMLElement {
     const t = (await (data ??= nt.data())).tasks.find((t) => t.id === id);
     const paused = t?.status === "paused";
     const due = paused ? (nt.context.language === "en" ? "Paused" : "已暂停") : t?.due ? await nt.format.due(t.due) : "";
+    // As a row in the lists: not done paused, nor moved to another day once done.
+    const can = (a: SwipeAction | null) => !!t && this.hasAttribute("swipe") && !!a && !(a === "done" && paused) && !(a === "reschedule" && t.done_at !== null);
+    const { left, right } = nt.context.swipe;
+    this.#sides = { left: can(left), right: can(right) };
+    const under = (a: SwipeAction | null, on: boolean) => {
+      if (!a || !on) return "<span></span>";
+      const [icon, zh, en, color] = a === "star" && t?.tags?.includes("⭐") ? ["star-off", "取消标星", "Unstar", SWIPES.star[3]] : SWIPES[a];
+      return `<span style="background: ${color}">${svg(icon, 18)}${text(nt.context.language === "en" ? en : zh)}</span>`;
+    };
     this.#root.innerHTML = `<style>
-      :host { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
+      :host { position: relative; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
       ${COMMON}
       :host(:active) { background: var(--nt-press); }
+      :host([swipe]) { overflow: hidden; touch-action: pan-y pinch-zoom; }
       .check { flex: none; display: grid; place-items: center; place-content: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
       .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }
       .due { font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
+      /* Under it while swiped, the left half what a swipe to the right does, the right half the other. */
+      .under { position: absolute; inset: 0; display: none; font-size: 14px; font-weight: 600; color: var(--nt-surface); }
+      .under span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
+      .under span + span { flex-direction: row-reverse; }
+      .moves { position: relative; transition: transform .25s cubic-bezier(.2, .9, .25, 1); }
+      .face { position: absolute; inset: 0; display: none; background: linear-gradient(var(--nt-group), var(--nt-group)), var(--nt-surface); }
+      .swiping:is(.under, .face) { display: flex; }
+      .moves.swiping { transition: none; }
+      @media (prefers-reduced-motion: reduce) { .moves { transition: none; } }
     </style>${
       t
-        ? `<span class="check ${t.status}">${paused ? svg("pause", 12, 2.6) : svg(t.status === "dropped" ? "x" : "check", 15, 2.6)}</span><span class="title">${text(t.title)}</span><span class="due">${text(due)}</span>`
+        ? `<span class="under">${under(right, this.#sides.right)}${under(left, this.#sides.left)}</span><span class="face moves"></span>` +
+          `<span class="check moves ${t.status}">${paused ? svg("pause", 12, 2.6) : svg(t.status === "dropped" ? "x" : "check", 15, 2.6)}</span><span class="title moves">${text(t.title)}</span><span class="due moves">${text(due)}</span>`
         : ""
     }`;
+  }
+  /** Follows one finger, or pen, sideways once it goes so, where there is something to do that way; a second finger
+   * anywhere, a pinch, takes it back. Up and down the page scrolls. */
+  #swipes() {
+    /** Moves it `dx` sideways, what is under it showing; back in place with none. */
+    const slide = (dx: number | null) => {
+      for (const el of this.#root!.querySelectorAll<HTMLElement>(".under, .moves")) {
+        el.classList.toggle("swiping", dx !== null);
+        if (el.classList.contains("moves")) el.style.transform = dx ? `translateX(${dx}px)` : "";
+      }
+    };
+    /** Ends the swipe of `e`'s pointer, doing what it is swiped to if `done`. */
+    const end = (e: PointerEvent, done: boolean) => {
+      const ended = this.#press;
+      if (ended?.id !== e.pointerId) return;
+      this.#press = null;
+      if (!ended.active) return;
+      this.#swiped = true;
+      setTimeout(() => (this.#swiped = false), 50);
+      slide(null);
+      // Not on another task the row was given meanwhile.
+      if (done && !pinching(e) && Math.abs(ended.dx) > SWIPED_PX && ended.task === this.getAttribute("task"))
+        void nt.ui.swipe(ended.task ?? "", ended.dx > 0 ? "right" : "left", { at: this });
+    };
+    this.addEventListener("pointerdown", (e) => {
+      if (!this.#press?.active && e.pointerType !== "mouse" && e.isPrimary && this.hasAttribute("swipe")) this.#press = { id: e.pointerId, task: this.getAttribute("task"), x: e.clientX, y: e.clientY, dx: 0, active: false };
+    });
+    this.addEventListener("pointermove", (e) => {
+      const s = this.#press;
+      if (s?.id !== e.pointerId) return;
+      if (pinching(e)) return end(e, false);
+      let dx = e.clientX - s.x;
+      if (!s.active) {
+        const dy = e.clientY - s.y;
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (this.#press = null);
+        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+        // Nothing that way: a swipe there is no swipe.
+        if (!(dx > 0 ? this.#sides.right : this.#sides.left)) return void (this.#press = null);
+        s.active = true;
+        this.setPointerCapture(e.pointerId);
+      }
+      // Not over to the side that does nothing.
+      if (!(dx > 0 ? this.#sides.right : this.#sides.left)) dx = 0;
+      s.dx = dx;
+      slide(dx);
+    });
+    this.addEventListener("pointerup", (e) => end(e, true));
+    this.addEventListener("pointercancel", (e) => end(e, false));
   }
 }
 customElements.define("nt-task", NtTask);

@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, Task, TaskId } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -139,6 +139,8 @@ async function draw() {
   await nt.ui.go("plugin", { id: "file/habits" });
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
+  const swipes: SwipeAction | null = nt.context.swipe.left ?? nt.context.swipe.right;
+  if (ready[0] && swipes) await nt.ui.swipe(ready[0].id, nt.context.swipe.left ? "left" : "right", { at: document.body });
   await nt.ui.sound("unlock");
   await nt.ui.close({ saved: true });
   await nt.ui.close();

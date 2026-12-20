@@ -36,6 +36,7 @@ export type Call =
   | "ui.go"
   | "ui.quickAdd"
   | "ui.sound"
+  | "ui.swipe"
   | "filter.get"
   | "filter.set"
   | "format.date"

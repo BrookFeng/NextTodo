@@ -2,7 +2,7 @@
 // NextTodo in a sandbox, its calls answered as its permissions allow. Which plugin and place a message is
 // from is the frame it came from, never what it says.
 
-import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Select as Choice, Popover } from "radix-ui";
 import { v7 as uuidv7 } from "uuid";
@@ -73,7 +73,11 @@ import { TimeMenu } from "../views/due";
 import { parseHex } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { ABOUT, said, useTurn } from "../views/plugin-switches";
-import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type PluginCard, type View } from "./api";
+import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type PluginCard, type SwipeAction, type View } from "./api";
+import type { swipedMenu } from "../views/rows";
+import { useTaskActions } from "../views/actions";
+import { useHasStar } from "../views/tags";
+import { useSwipeAction } from "../ui/swipe";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { packageFiles, readPackage } from "./package";
@@ -544,15 +548,21 @@ interface Run {
 
 const CODES: readonly string[] = ["forbidden", "invalid", "not_found", "conflict"] satisfies ErrorCode[];
 
-/** Where a frame is and what it runs on now, as it is told. */
-function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json | undefined): Context {
+/** Where a frame is and what it runs on now, as it is told; whether its plugin `writes`. */
+function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json | undefined, writes: boolean): Context {
   const { user } = useSession();
   const wide = useWide();
   const base = useTheme();
   const controls = useControls();
   const motion = useMotion();
   const dark = useDark();
-  return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can };
+  const [left] = useSwipeAction("left");
+  const [right] = useSwipeAction("right");
+  const star = useHasStar();
+  // All but the task's menu change it.
+  const may = (a: SwipeAction | null) => (a === "more" || (writes && (a !== "star" || star)) ? a : null);
+  const swipe = { left: may(left), right: may(right) };
+  return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }
 
 /** A plugin's levels to go back from (docs/design/plugins/runtime.md): their titles, the latest last, and going back `n` of
@@ -615,7 +625,9 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   const [doc, setDoc] = useState<string | null>(null);
   const [tall, setTall] = useState(0);
   const [levels, setLevels] = useState<(string | null)[]>([]);
-  const context = useFrameContext(plugin.id, at, on, opened);
+  const context = useFrameContext(plugin.id, at, on, opened, !!m.permissions?.includes("write"));
+  const taskActions = useTaskActions();
+  const menus = useContext(SwipedMenus);
   // With the package and scope it rendered with alone: once the data has others for it, the frame does no more and hears
   // no more, till it loads anew with them (PluginFrame's key). Nor once another tab signs in as someone else or locks
   // NextTodo, before this one has caught up: what the server answers then is no longer this user's to show.
@@ -663,6 +675,9 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   const [choosing, setChoosing] = useState<Choosing | null>(null);
   // NextTodo's time menu the frame waits on, for `nt.ui.pickTime`.
   const [timing, setTiming] = useState<Timing | null>(null);
+  // What a swipe on a task row in it opened, the latest: the days to move it to, its menu or the folder picker.
+  const [swiped, setSwiped] = useState<Swiping | null>(null);
+  const swipes = useRef(0);
   // A dialog of the plugin's it opened, waiting on what it closes with.
   const [dialog, setDialog] = useState<{ id: string; title: string; args?: Json; done(result: Json | null): void } | null>(null);
   // One of those panels, dialogs and menus at a time: asking for another while one is open gets `null` at once.
@@ -1044,6 +1059,24 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
         const into = folder === undefined && !onHere(b, "next") ? null : folder;
         addToDraft(user.id, quickAddPlace(into), words);
         return opening(`${into === undefined ? "/" : folderUrl(into)}?add`);
+      }
+      case "ui.swipe": {
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法滑动事项"));
+        const id = text(args[0], 36);
+        const side = args[1];
+        if (side !== "left" && side !== "right") throw new Refused("invalid", tr("方向应为 left 或 right"));
+        const box = placed((args[2] as { at?: unknown } | null)?.at, frame.current!.getBoundingClientRect());
+        const t = board.task(id);
+        if (!t || !seenBy(all, plugin.id, may("read"), plugin.scope).tasks.some((s) => s.id === id)) throw new Refused("not_found", tr("事项不存在"));
+        const how = context.swipe[side];
+        if (!how) return;
+        if (how !== "more" && !board.editable(t.folder_id)) return snack(board.viewed(t.folder_id) ? tr("只能查看插件的文件夹，不能修改") : tr("只能查看该共享文件夹，不能修改"));
+        // As a row in the lists swipes: not done paused, nor moved to another day once done.
+        if (how === "done") return t.paused ? undefined : taskActions.toggle(t);
+        if (how === "delete") return taskActions.remove(t);
+        if (how === "star") return taskActions.star(t);
+        if ((how === "reschedule" && t.done_at !== null) || (how === "move" && !board.shows(t.folder_id, "tree"))) return;
+        return setSwiped({ task: id, how, at: box, n: ++swipes.current });
       }
       case "ui.sound":
         if (!TICKS.includes(args[0])) throw new Refused("invalid", tr("音效应为 done、unlock 或 clear"));
@@ -1525,6 +1558,8 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   }, [at.place, reading, all, board, plugin.id, plugin.scope]);
 
   const reached = plugin.scope && reach(all, plugin);
+  // As it is now, its menu too; gone, none.
+  const swipedTask = swiped && board.task(swiped.task);
   return (
     <>
       <iframe
@@ -1543,9 +1578,23 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       {choosing && <Choose {...choosing} />}
       {timing && <PickTime {...timing} />}
       {dialog && <PluginDialog plugin={plugin} on={on} {...dialog} />}
+      {swiped && swipedTask && menus?.({ ...swiped, task: swipedTask, actions: taskActions })}
     </>
   );
 }
+
+/** What a swipe on task `task`'s row in a frame opened, `n` the frame's swipes so far: the days to move it to or its
+ * menu, under `at` on the page; or the folder picker. */
+interface Swiping {
+  task: TaskId;
+  how: "reschedule" | "move" | "more";
+  at: Box;
+  n: number;
+}
+
+/** The lists' menus a swipe on a task row in a frame opens (views/rows.tsx), given above every frame by the app: they hold
+ * the plugins' menu items, whose dialogs are frames. */
+export const SwipedMenus = createContext<typeof swipedMenu | null>(null);
 
 /** NextTodo's dropdown, a `Select`'s menu, under `at` on the page; `value` ticked. What it hangs from is
  * in the app's outer element, out of any screen's transform, which `fixed` would be placed in. The choice is
