@@ -24,6 +24,7 @@ import { busy } from "./reload";
 import { typing } from "./ui/typing";
 import { signedIn } from "./plugins/auth";
 import type { Scheme } from "./theme";
+import { movedFromCard } from "./domain/reschedule";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
@@ -32,8 +33,12 @@ const SETTLE_MS = 2000;
 /** A daily digest as the app takes it, of no task. */
 type Digest = { at: number; title: string; body: string; task: null };
 
-/** What the app shows, on the reminder card too: a task's reminder, as the phones take it, or a digest. */
-export type Reminder = DeviceReminder | Digest;
+/** A task's reminder as the app takes it: as the phones do, and whether the card moves it to tomorrow, which a
+ * hidden one still waiting can, though not be done. */
+export type TaskReminder = DeviceReminder & { movable: boolean };
+
+/** What the app shows, on the reminder card too: a task's reminder or a digest. */
+export type Reminder = TaskReminder | Digest;
 
 /** What is on the reminder card: a reminder, or a plugin's notification (docs/desktop.md#弹窗提醒). */
 export type OnCard = Reminder | DeviceNotice;
@@ -62,7 +67,7 @@ const doneFromCard = (r: DeviceReminder): Op[] => [{ op: "task.update", id: r.ta
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
  * those missed meanwhile (docs/desktop.md#提醒). Asked anew as one comes due, hands them over once it has
  * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Tasks done
- * on the reminder card are marked done by `commit`; the buttons of the plugins' notifications clicked there go to
+ * or moved to another day on the reminder card are changed by `commit`; the buttons of the plugins' notifications clicked there go to
  * `notices.tap`, by the links they would open. Returns how to stop and clear them. */
 export function watch(
   store: Store,
@@ -84,8 +89,11 @@ export function watch(
     const locked = isLocked();
     const says = telling(locked);
     const now = new Date();
-    const told = (r: DeviceReminder): DeviceReminder =>
-      says === "hidden" ? { ...r, completable: !locked && ready(r, now), ...(locked && { occurrence: undefined }), waiting: 0, start: null } : r;
+    const told = (r: DeviceReminder): TaskReminder => ({
+      ...r,
+      movable: !locked && r.completable,
+      ...(says === "hidden" && { completable: !locked && ready(r, now), ...(locked && { occurrence: undefined }), waiting: 0, start: null }),
+    });
     const time = digestTime(board);
     const list: Reminder[] = [
       ...deviceReminders(board, says).map(told),
@@ -139,6 +147,19 @@ export function watch(
       }
     })
     .catch(failed);
+  const moved = getCurrentWindow()
+    .listen<{ reminder: DeviceReminder; date: string }>("move-reminder", ({ payload: { reminder, date } }) => {
+      // As the server has it now: the copy here may have fallen behind, as while the computer slept.
+      caughtUp()
+        .catch(failed)
+        .then(() => {
+          if (stopped) return;
+          const ops = movedFromCard(store.getView().board, reminder.task, reminder.occurrence, date);
+          if (ops.length) commit(ops);
+        })
+        .catch(failed);
+    })
+    .catch(failed);
   // Seen or put off on the card, for the other devices to follow (docs/design/dates.md#提醒).
   const handled = getCurrentWindow()
     .listen<{ task: TaskId; at: number; until: number | null }>("reminder-handled", ({ payload: { task, at, until } }) => {
@@ -180,6 +201,7 @@ export function watch(
     (await unlisten)?.();
     (await asked)?.();
     (await completed)?.();
+    (await moved)?.();
     (await handled)?.();
     (await tapped)?.();
     // Those due but not shown yet go too.
@@ -217,7 +239,8 @@ export async function showDesktop(scheme: Scheme | undefined) {
 export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
 
 /** The reminder card's (docs/desktop.md#弹窗提醒): what is on it, which its page is told has changed, and
- * what is done with each, which takes it off: a plugin's notification's button `tap`ped, its plugin's background
+ * what is done with each, which takes it off, a task done or `move`d to another day by the main window's page: a
+ * plugin's notification's button `tap`ped, its plugin's background
  * hears of it. Placed `height` high once drawn, it shows; closed, the tray keeps what is on it. */
 export const reminderCard = {
   list: () => invoke<OnCard[]>("reminder_cards"),
@@ -227,6 +250,7 @@ export const reminderCard = {
   dismiss: (c: OnCard) => (isNotice(c) ? invoke<void>("dismiss_notice", { key: c.key, made: c.made }) : invoke<void>("dismiss_card", { task: c.task, at: c.at })),
   complete: (r: DeviceReminder) => invoke<void>("complete_card", { task: r.task, at: r.at }),
   snooze: (r: DeviceReminder, until: number) => invoke<void>("snooze_card", { task: r.task, at: r.at, until }),
+  move: (r: DeviceReminder, date: string) => invoke<void>("move_card", { task: r.task, at: r.at, date }),
   open: (c: OnCard) => (isNotice(c) ? invoke<void>("open_notice", { key: c.key, made: c.made }) : invoke<void>("open_card", { task: c.task, at: c.at })),
   tap: (n: DeviceNotice, action: number) => invoke<void>("tap_notice", { key: n.key, made: n.made, action }),
 };

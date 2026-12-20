@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
-import { Board } from "../domain/board";
-import { pastUntil, rescheduled } from "./reschedule";
+import { Board } from "./board";
+import { movedFromCard, pastUntil, rescheduled } from "./reschedule";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const ID = "019a4b2c-0000-7000-8000-000000000001";
@@ -30,9 +30,12 @@ const task = (extra: Partial<Task>): Task => ({
 /** The change moving `t` to `date`, at `time` or none if given, makes, on a board whose new due dates get a
  * reminder the day before. */
 function moved(t: Task, date: string, time?: string | null) {
+  return rescheduled(boardOf(t), t, date, time);
+}
+
+function boardOf(t: Task) {
   const prefs = { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "20:00" }] } };
-  const board = new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-12-13" }, ME);
-  return rescheduled(board, t, date, time);
+  return new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-12-13" }, ME);
 }
 
 test("moving keeps the time and the reminders, and takes the start along", () => {
@@ -88,4 +91,12 @@ test("a span moves whole, its length kept across midnight, and follows the due d
   const meeting = task({ due: { date: "2026-12-10", time: "15:00", from: { date: "2026-12-10", time: "14:00" } } });
   expect(moved(meeting, "2026-12-10", null)).toEqual({ op: "task.update", id: ID, due: { date: "2026-12-10" } });
   expect(moved(night, "2026-12-11", null)).toMatchObject({ due: { date: "2026-12-11", from: { date: "2026-12-10" } } });
+});
+
+test("the reminder card moves the time it reminded of, not the next one, should that one be done meanwhile", () => {
+  const t = task({ due: { date: "2026-12-17", repeat: { every: 1, unit: "week", from: "due" } }, completions: { count: 3, last: "2026-12-10" } });
+  const board = boardOf(t);
+  expect(movedFromCard(board, ID, { due: "2026-12-17", completions: 3 }, "2026-12-14")).toMatchObject([{ due: { date: "2026-12-14" } }]);
+  expect(movedFromCard(board, ID, { due: "2026-12-10", completions: 2 }, "2026-12-14")).toEqual([]);
+  expect(() => movedFromCard(boardOf(task({ due: { date: "2026-12-13", repeat: { every: 1, unit: "day", from: "due", until: "2026-12-13" } } })), ID, undefined, "2026-12-14")).toThrow("重复到不能早于截止");
 });

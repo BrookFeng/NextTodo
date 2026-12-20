@@ -147,6 +147,12 @@
 .rc-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-right: 8px; }
 .rc-gap { flex: 1; }
 .rc-snooze { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 0 8px 0 4px; }
+/* 改期到明天, past a line under the choices: a row as a menu's, with the day on its right. */
+.rc-moves { margin: 12px 8px 0 0; padding-top: 8px; border-top: 1px solid var(--outline-variant); }
+.rc-move { display: flex; align-items: center; gap: 12px; width: 100%; height: 44px; padding: 0 12px 0 10px; border-radius: 10px; font-size: 15px; color: var(--on-surface); transition: background-color .15s; }
+.rc-move:hover { background: var(--press); }
+.rc-move svg { color: var(--on-surface-variant); }
+.rc-day { font-size: 13px; color: var(--on-surface-variant); }
 .rc-amount { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 0 8px 0 4px; }
 /* Another reminder after the first slides in from the right; on the same one, what takes the place of what
    was there fades in: the snooze choices, the circle and the back button. The card is as high as it at once. */

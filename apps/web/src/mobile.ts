@@ -11,6 +11,9 @@ import type { Language } from "./api/types/Language";
 import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
+import type { Occurrence } from "./api/types/Occurrence";
+import type { Op } from "./api/types/Op";
+import type { TaskId } from "./api/types/TaskId";
 import type { Tag } from "./api/types/Tag";
 import type { Theme } from "./api/types/Theme";
 import type { Scheme } from "./theme";
@@ -44,6 +47,7 @@ import { countdownTags, markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { installedName } from "./views/plugin-switches";
+import { movedFromCard } from "./domain/reschedule";
 import { type FolderPicks, type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { onTaskColors, prefsOf, taskColorsOn, weekStartOf } from "./prefs";
 import { builtInHere, digestTime, markedRegion } from "./builtins";
@@ -216,6 +220,10 @@ export interface NextTodoPlugin {
   installApp(o: { url: string; elsewhere?: string }): Promise<{ started: boolean; elsewhere?: boolean }>;
   /** Follows `installApp`'s download: the `percent` come, as it grows, should the size be known. */
   addListener(event: "installProgress", f: (e: { percent?: number }) => void): Promise<PluginListenerHandle>;
+  /** On Android, the reminder card's “改期到明天”, which it leaves to the app's page: `task`, of the time
+   * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
+   * before the page listened come once it does. */
+  addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;
@@ -687,9 +695,17 @@ export interface Notices {
 /** Keeps the reminders, the plugins' `notices`, and on Android and HarmonyOS the widgets and the calendar, in
  * step with the local copy of `user`'s data, also when the app comes back to the front: the time has moved on,
  * and the permissions may have changed.
- * Takes in the changes made by the widget and reminders meanwhile. An update that fails is reported to
- * `failed`; the next change tries again. Returns how to stop and clear them. */
-export function watch(store: Store, user: string, notices: Notices, failed: (e: unknown) => void): () => Promise<void> {
+ * Takes in the changes made by the widget and reminders meanwhile, and on Android `commit`s the tasks Android's
+ * reminder card moves once `caughtUp`. An update that fails is reported to `failed`; the next change tries
+ * again. Returns how to stop and clear them. */
+export function watch(
+  store: Store,
+  user: string,
+  notices: Notices,
+  caughtUp: () => Promise<void>,
+  commit: (ops: Op[]) => void,
+  failed: (e: unknown) => void,
+): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // What the widgets were last given to write with the days: from which day, and whether marking days off.
   let labelled: string | undefined;
@@ -804,6 +820,21 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
   const unlooked = widgetsHere ? onTaskColors(changed) : () => {};
   const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
+  // The quick add card's page is not the app's, which the reminder card hands its tasks to move.
+  const moving =
+    app === "android" && !inCard
+      ? NextTodo.addListener("moved", ({ task, occurrence, date }) => {
+          // As the server has it now: the copy here is from before the app was last closed, or in the background.
+          caughtUp()
+            .catch(failed)
+            .then(() => {
+              if (stopped) return;
+              const ops = movedFromCard(store.getView().board, task, occurrence, date);
+              if (ops.length) commit(ops);
+            })
+            .catch(failed);
+        }).catch(failed)
+      : undefined;
   if (app === "android" || app === "harmony") writeCalendar = calendar;
   updateNow = waiting;
   updateWidgets = changed;
@@ -820,6 +851,7 @@ export function watch(store: Store, user: string, notices: Notices, failed: (e: 
     unlooked();
     unnoticed();
     document.removeEventListener("visibilitychange", shown);
+    await (await moving)?.remove();
     clearTimeout(timer);
     stopped = true;
     clearTimeout(recount);

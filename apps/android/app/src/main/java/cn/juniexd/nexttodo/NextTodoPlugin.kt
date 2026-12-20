@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -51,6 +52,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.cert.CertificateException
+import java.time.LocalDate
 import java.util.UUID
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +71,12 @@ private val installingLock = Any()
 /** Whether the APKs earlier runs of the app downloaded have gone. This run's stay: an installer may
  * not have read them yet. */
 private var cleared = false
+
+/** The app's own page while it is there, AppActivity's and not the quick add card's: the reminder card hands it the
+ * tasks it moves, kept here until there is one. */
+private var appPage: NextTodoPlugin? = null
+private val moves = mutableListOf<JSObject>()
+private val movesLock = Any()
 
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
@@ -826,6 +834,35 @@ class NextTodoPlugin : Plugin() {
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
+        if (activity is AppActivity) synchronized(movesLock) {
+            appPage = this
+            for (move in moves) notifyListeners(MOVED, move, true)
+            moves.clear()
+        }
+    }
+
+    override fun handleOnDestroy() {
+        synchronized(movesLock) { if (appPage === this) appPage = null }
+        super.handleOnDestroy()
+    }
+
+    companion object {
+        private const val MOVED = "moved"
+
+        /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
+         * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page
+         * running, the app opens at the task, its page then moving it. */
+        fun move(context: Context, task: String, occurrence: Occurrence?, date: LocalDate) {
+            val move = JSObject().put("task", task).put("date", date.toString()).put("occurrence", occurrence?.json())
+            val running = synchronized(movesLock) {
+                val page = appPage
+                if (page != null) page.notifyListeners(MOVED, move, true) else moves += move
+                page != null
+            }
+            if (!running) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://task/$task"), context, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
     }
 
     /** The app's page, by the id `page` it goes by, watched from now on for getting stuck (`Safety`). */

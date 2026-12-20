@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -79,7 +80,10 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
 import cn.juniexd.nexttodo.Language
+import cn.juniexd.nexttodo.NextTodoPlugin
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.dateOf
+import cn.juniexd.nexttodo.formatDate
 import cn.juniexd.nexttodo.ui.LocalPalette
 import cn.juniexd.nexttodo.ui.NextTodoTheme
 import java.time.LocalDate
@@ -180,6 +184,10 @@ object Card {
                                 snooze(context, c, it)
                                 next(c)
                             },
+                            move = {
+                                move(context, c)
+                                next(c)
+                            }.takeIf { c.completable },
                             dismiss = {
                                 dismiss(context, c)
                                 next(c)
@@ -253,6 +261,13 @@ object Card {
     fun dismiss(context: Context, r: Reminder) {
         Reminders.dismiss(context, r)
         background.launch { Changes.handle(context, r, null) }
+    }
+
+    /** Moves `r`'s task to be due tomorrow, by the app's page, which has the rules (docs/android/reminders.md#弹窗提醒);
+     * the reminder handled here, as with “知道了”, the list the page hands over next being without it. */
+    fun move(context: Context, r: Reminder) {
+        Reminders.dismiss(context, r)
+        NextTodoPlugin.move(context, r.task, r.occurrence, LocalDate.now().plusDays(1))
     }
 
     /** Marks `r`'s task done, as the notification's “完成” does. */
@@ -334,6 +349,10 @@ class SnoozeActivity : ComponentActivity() {
                         Card.snooze(applicationContext, r, it)
                         finish()
                     },
+                    move = {
+                        Card.move(applicationContext, r)
+                        finish()
+                    }.takeIf { r.completable },
                     dismiss = {
                         Card.dismiss(applicationContext, r)
                         finish()
@@ -369,8 +388,8 @@ private fun <S> AnimatedContentTransitionScope<S>.swap(): ContentTransform =
     fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) using SizeTransform { _, _ -> snap() }
 
 /** The card for `r` as of `now`, `more` behind it: “完成” or, for one that waits, “打开”, and “稍后提醒”,
- * whose options it can open at (`snoozeFirst`). `close` takes the card away, `dismiss` the reminder and
- * its notification, `next` goes on to the next. */
+ * whose options it can open at (`snoozeFirst`), with `move` below them should its task be one to move.
+ * `close` takes the card away, `dismiss` the reminder and its notification, `next` goes on to the next. */
 @Composable
 private fun ReminderCard(
     r: Reminder,
@@ -381,6 +400,7 @@ private fun ReminderCard(
     open: () -> Unit,
     complete: () -> Unit,
     snooze: (until: Long) -> Unit,
+    move: (() -> Unit)?,
     dismiss: () -> Unit,
     next: () -> Unit,
 ) {
@@ -436,7 +456,7 @@ private fun ReminderCard(
             // The card grows or shrinks to what takes the place of what was there.
             AnimatedContent(snoozing, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "actions") { s ->
                 if (s) {
-                    SnoozeOptions(snooze)
+                    SnoozeOptions(snooze, move)
                     return@AnimatedContent
                 }
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
@@ -506,10 +526,11 @@ private fun Check(ready: Boolean, done: Boolean, modifier: Modifier) {
     }
 }
 
-/** How long to put a reminder off: the usual choices, 09:00 tomorrow, or a number of minutes or hours, up to a day. */
+/** How long to put a reminder off: the usual choices, 09:00 tomorrow, or a number of minutes or hours, up to a day;
+ * below the choices, past a line, `move` to tomorrow, with the day on the right, as on the desktop's card. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SnoozeOptions(snooze: (until: Long) -> Unit) {
+private fun SnoozeOptions(snooze: (until: Long) -> Unit, move: (() -> Unit)?) {
     var custom by remember { mutableStateOf(false) }
     var hours by remember { mutableStateOf(false) }
     var minutes by remember { mutableIntStateOf(10) }
@@ -527,6 +548,7 @@ private fun SnoozeOptions(snooze: (until: Long) -> Unit) {
                 }
                 FilledTonalButton({ custom = true }) { Text(stringResource(R.string.custom)) }
             }
+            if (move != null) MoveRow(move)
             return@AnimatedContent
         }
         Column {
@@ -539,6 +561,25 @@ private fun SnoozeOptions(snooze: (until: Long) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
                 Button({ later(if (hours) hourCount * 60 else minutes) }) { Text(stringResource(R.string.ok)) }
             }
+        }
+    }
+}
+
+/** “改期到明天”, a row as the app's menus have, past a line. */
+@Composable
+private fun MoveRow(move: () -> Unit) {
+    val context = LocalContext.current
+    val (today, tomorrow) = LocalDate.now().let { it to it.plusDays(1) }
+    Column(Modifier.padding(top = 12.dp, end = 8.dp)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            Modifier.padding(top = 8.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = move).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_calendar_arrow_right), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.move_tomorrow), Modifier.weight(1f), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text("${context.dateOf(tomorrow, today)} ${context.formatDate("EEE", tomorrow)}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

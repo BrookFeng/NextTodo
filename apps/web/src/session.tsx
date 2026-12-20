@@ -251,18 +251,18 @@ export class Session {
         };
       },
     };
+    // Done or moved on the reminder card, as when ticked or moved here.
+    const commit = (ops: Op[]) => {
+      const made = this.store.commit(ops);
+      madeByUser(this.store, user.id, made.id, made.effects);
+    };
+    const caughtUp = () => {
+      this.socket.reconnect();
+      return this.settled();
+    };
     // The main window hands the desktop app the reminders, not the panel too.
-    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, failed);
+    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, caughtUp, commit, failed);
     else if (app === "desktop" && !desktop.inPanel) {
-      const caughtUp = () => {
-        this.socket.reconnect();
-        return this.settled();
-      };
-      // Done on the reminder card, as when ticked here.
-      const commit = (ops: Op[]) => {
-        const made = this.store.commit(ops);
-        madeByUser(this.store, user.id, made.id, made.effects);
-      };
       // A button of a plugin's notification clicked on the reminder card, as tapped on a phone's.
       const tap = (link: string) => {
         const t = noticeTap(new URL(link).searchParams);

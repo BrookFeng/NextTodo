@@ -46,6 +46,8 @@ const FRESH_WAIT_LOCAL: Duration = Duration::from_secs(15);
 
 /// What has the main window's page mark a task done from the card, its page having no copy of the data.
 const COMPLETE: &str = "complete-reminder";
+/// And move it to another day.
+const MOVE: &str = "move-reminder";
 /// Tells the main window's page a reminder on the card was seen or put off, for the user's other devices to
 /// follow (docs/design/dates.md#提醒).
 const HANDLED: &str = "reminder-handled";
@@ -694,6 +696,16 @@ pub fn complete_card(app: AppHandle, task: String, at: i64) {
     handle(&app, Some(&task), at, |_, r| {
         if let Err(e) = app.emit_to("main", COMPLETE, r) {
             tracing::warn!("task not marked done from the reminder card: {e}");
+        }
+    });
+}
+
+/// Moves the reminder's task to be due on `date`, by the main window's page, as `complete_card` does.
+#[tauri::command]
+pub fn move_card(app: AppHandle, task: String, at: i64, date: String) {
+    handle(&app, Some(&task), at, |_, r| {
+        if let Err(e) = app.emit_to("main", MOVE, serde_json::json!({ "reminder": r, "date": date })) {
+            tracing::warn!("task not moved from the reminder card: {e}");
         }
     });
 }

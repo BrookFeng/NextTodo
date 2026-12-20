@@ -414,6 +414,7 @@ pub fn run() {
             reminders::dismiss_card,
             reminders::complete_card,
             reminders::snooze_card,
+            reminders::move_card,
             reminders::open_card,
             reminders::dismiss_notice,
             reminders::open_notice,

@@ -3,11 +3,11 @@
 // time, the others behind them, as on Android's card. The page has no copy of the data: what is on the card
 // comes from the app, and what is done with each goes back to it, a task done by the main window's page.
 
-import { AlarmClock, ArrowLeft } from "lucide-react";
+import { AlarmClock, ArrowLeft, CalendarArrowRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { DeviceReminder } from "../api/types/DeviceReminder";
-import { type OnCard, type Reminder, isNotice, ready, reminderCard, starts } from "../desktop";
-import { REMIND_UNITS, hoursText, minutesText, startLabel, upperFirst } from "../domain/dates";
+import { type OnCard, type Reminder, type TaskReminder, isNotice, ready, reminderCard, starts } from "../desktop";
+import { REMIND_UNITS, hoursText, isoDate, minutesText, startLabel, upperFirst } from "../domain/dates";
+import { plus } from "../domain/repeat";
 import { tr } from "../i18n";
 import { playDone } from "../ui/sounds";
 import type { DeviceNotice } from "../plugins/here";
@@ -15,6 +15,7 @@ import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
 import { Icon, X } from "../ui/icons";
 import { LINGER_MS } from "./marks";
+import { dayLabel } from "./reschedule";
 
 /** Which it is, for what is on the card to tell them apart: which of a task's reminders, or which plugin's
  * notification as scheduled. */
@@ -34,8 +35,14 @@ type Later = number | "tomorrow";
 const until = (later: Later, now: Date) =>
   later === "tomorrow" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).getTime() : now.getTime() + later * 60_000;
 
-/** How a reminder handled here goes: done, or put off; `told`, once the app has been told. */
-type Leaving = { r: DeviceReminder; later: Later | null; told: boolean };
+/** How a reminder handled here goes: its task done or moved to tomorrow, or it put off. */
+type How = "done" | "moved" | Later;
+
+/** A reminder handled here, and `told`, once the app has been told. */
+type Leaving = { r: TaskReminder; how: How; told: boolean };
+
+/** The day after `now`'s. */
+const tomorrow = (now: Date) => plus(isoDate(now), 1);
 
 export function ReminderCard() {
   const atOnce = useCardsAtOnce();
@@ -69,17 +76,18 @@ export function ReminderCard() {
   }, []);
   const listed = (r: OnCard) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
   // Told the app once its moment is over, whether its card is shown then or not.
-  const leave = useCallback((r: DeviceReminder, later: Later | null) => {
-    const l: Leaving = { r, later, told: false };
+  const leave = useCallback((r: TaskReminder, how: How) => {
+    const l: Leaving = { r, how, told: false };
     // As chosen, not as the moment ends: tomorrow may be another day by then.
-    const at = later === null ? null : until(later, new Date());
+    const now = new Date();
+    const date = tomorrow(now);
     setLeaving((ls) => [...ls.filter((o) => keyOf(o.r) !== keyOf(r)), l]);
     setTimeout(() => {
       // Taken off meanwhile, as when put off elsewhere too, it is gone at once: the app tells of no change for
       // what it no longer has, and it may come again, put off.
       const there = latest.current?.some((o) => keyOf(o) === keyOf(r)) ?? false;
       setLeaving((ls) => (there ? ls.map((o) => (o === l ? { ...l, told: true } : o)) : ls.filter((o) => o !== l)));
-      void (at === null ? reminderCard.complete(r) : reminderCard.snooze(r, at));
+      void (how === "done" ? reminderCard.complete(r) : how === "moved" ? reminderCard.move(r, date) : reminderCard.snooze(r, until(how, now)));
     }, LINGER_MS);
   }, []);
   const staying = leaving.filter((l) => !l.told || listed(l.r));
@@ -132,18 +140,18 @@ export function ReminderCard() {
 /** The card for `r`, `more` behind the stack, sliding in if it is `next` after the first; `leaving` while it
  * stays its moment, done or put off. Its × closes the whole stack: not `closable` while one on it stays,
  * which would not be told the app. */
-function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: DeviceReminder, later: Later | null): void }) {
+function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: TaskReminder, how: How): void }) {
   // Whether the choices to put it off are shown, and whether that has changed since it came.
   const [snoozing, setSnoozing] = useState<boolean | null>(null);
   const now = new Date();
   const task = r.task === null ? null : r;
-  const done = leaving?.later === null;
+  const done = leaving?.how === "done";
   const can = task !== null && ready(task, now) && !leaving;
   // As the tick is drawn. The theme's sounds are not had here: the card loads no plugins.
   const complete = () => {
     if (!task) return;
     playDone({});
-    onLeave(task, null);
+    onLeave(task, "done");
   };
   const said = meta(r, now);
   const swap = snoozing === null ? "" : " rc-swap";
@@ -171,15 +179,17 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
           <Icon of={X} />
         </button>
       </div>
-      {leaving && leaving.later !== null ? (
+      {leaving && leaving.how !== "done" ? (
         <p className="rc-later rc-swap">
-          <Icon of={AlarmClock} size={18} />
-          {leaving.later === "tomorrow"
-            ? tr("明天 09:00 再提醒")
-            : tr("{{time}}后再提醒", { time: leaving.later < 60 ? minutesText(leaving.later) : hoursText(leaving.later / 60) })}
+          <Icon of={leaving.how === "moved" ? CalendarArrowRight : AlarmClock} size={18} />
+          {leaving.how === "moved"
+            ? tr("已改期到明天")
+            : leaving.how === "tomorrow"
+              ? tr("明天 09:00 再提醒")
+              : tr("{{time}}后再提醒", { time: leaving.how < 60 ? minutesText(leaving.how) : hoursText(leaving.how / 60) })}
         </p>
       ) : snoozing && task ? (
-        <Snooze onSnooze={(later) => onLeave(task, later)} />
+        <Snooze onSnooze={(later) => onLeave(task, later)} moved={task.movable ? tomorrow(now) : undefined} onMove={() => onLeave(task, "moved")} />
       ) : (
         <div className={`rc-actions${swap}`}>
           <button className="text-btn" disabled={leaving !== null} onClick={() => void reminderCard.dismiss(r)}>
@@ -245,26 +255,39 @@ function NoticeCard({ n, more, next, closable }: { n: DeviceNotice; more: number
 }
 
 /** How long to put it off: the usual choices, or a number of minutes or hours, up to a day, as on Android
- * (docs/android/reminders.md#稍后提醒); the steppers' buttons only, as the card takes no typing. */
-function Snooze({ onSnooze }: { onSnooze(later: Later): void }) {
+ * (docs/android/reminders.md#稍后提醒); the steppers' buttons only, as the card takes no typing. Below the choices,
+ * moving the task to the day it can be `moved` to, should it be one that can be. */
+function Snooze({ onSnooze, moved, onMove }: { onSnooze(later: Later): void; moved?: string; onMove(): void }) {
   const [custom, setCustom] = useState(false);
   const [unit, setUnit] = useState<"minute" | "hour">("minute");
   const [minutes, setMinutes] = useState(10);
   const [hours, setHours] = useState(2);
   if (!custom)
     return (
-      <div key="choices" className="rc-snooze rc-swap">
-        {[15, 30, 60, 180].map((m) => (
-          <button key={m} className="tonal-btn" onClick={() => onSnooze(m)}>
-            {m < 60 ? minutesText(m) : hoursText(m / 60)}
+      <div key="choices" className="rc-swap">
+        <div className="rc-snooze">
+          {[15, 30, 60, 180].map((m) => (
+            <button key={m} className="tonal-btn" onClick={() => onSnooze(m)}>
+              {m < 60 ? minutesText(m) : hoursText(m / 60)}
+            </button>
+          ))}
+          <button className="tonal-btn" onClick={() => onSnooze("tomorrow")}>
+            {tr("明天 09:00")}
           </button>
-        ))}
-        <button className="tonal-btn" onClick={() => onSnooze("tomorrow")}>
-          {tr("明天 09:00")}
-        </button>
-        <button className="tonal-btn" onClick={() => setCustom(true)}>
-          {tr("自定义")}
-        </button>
+          <button className="tonal-btn" onClick={() => setCustom(true)}>
+            {tr("自定义")}
+          </button>
+        </div>
+        {moved && (
+          <div className="rc-moves">
+            <button className="rc-move" onClick={onMove}>
+              <Icon of={CalendarArrowRight} size={20} />
+              {tr("改期到明天")}
+              <span className="rc-gap" />
+              <span className="rc-day">{dayLabel(moved)}</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   return (
