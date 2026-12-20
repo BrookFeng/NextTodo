@@ -1461,7 +1461,7 @@
   "提醒一直响铃和振动，直到查看或处理": "Reminders ring and vibrate until seen or handled",
   "提醒最多 {{MAX_REMINDERS}} 个": "Up to {{MAX_REMINDERS}} reminders",
   "提醒写入系统日历，由日历弹出": "Reminders are written to the system calendar, which shows them",
-  "提醒按闹钟排定，更准时；状态栏可能显示闹钟图标": "Reminders are set as alarms, more likely to come on time; the status bar may show an alarm icon",
+  "提醒按闹钟排定，更准时，响法不变；状态栏可能显示闹钟图标": "Reminders are set as alarms, more likely to come on time, sounding as before; the status bar may show an alarm icon",
   "提醒方式": "How to remind",
   "提醒时同时发送邮件，供无法接收通知的设备使用": "Also sends an email on time, for devices that miss notifications",
   "提醒时同时通过以下方式发送，供无法接收通知的设备使用。": "Also reminds you these ways on time, for devices that miss notifications.",
