@@ -40,6 +40,7 @@ import { addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
+import { drawDownTo } from "./lists";
 import { useMarking } from "./marks";
 import { assignable } from "./share";
 import { type Chip, NewTaskPage, SetChips } from "./new-task";
@@ -72,6 +73,7 @@ export async function takeSharedInto(user: string, place: string, aiOn: boolean,
 /** Task `id`'s row or block, out of sight on the page, above the list's top or `under` the bar floating
  * over it: scrolled into the middle and flashed. */
 function bringIn(id: TaskId, under: HTMLElement | null, flash: (ids: TaskId[]) => void) {
+  drawDownTo(id);
   const el = document.querySelector(`[data-task="${id}"]`);
   if (!el) return;
   const box = el.getBoundingClientRect();

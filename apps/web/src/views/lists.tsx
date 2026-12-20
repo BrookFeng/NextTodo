@@ -2,6 +2,7 @@
 
 import { ChevronRight, ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { Op } from "../api/types/Op";
@@ -88,6 +89,12 @@ function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, T
   return board.everyFolder().filter((f) => of.has(f)).map((f) => [`folder:${f ?? "root"}`, board.place(f), "", of.get(f)!]);
 }
 
+const drawers = new Set<(id: TaskId) => void>();
+
+/** Draws the rows of “接下来” down to task `id`'s, to be brought into sight: the rest of a long list is drawn as it
+ * is scrolled to. */
+export const drawDownTo = (id: TaskId) => drawers.forEach((draw) => draw(id));
+
 /** Tasks that can be done now, grouped by when they are due, or by folder. */
 export function NextBody({ now }: { now: Date }) {
   const { board } = useView();
@@ -126,8 +133,28 @@ export function NextBody({ now }: { now: Date }) {
     ? inFolders(board, listed)
     : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
   const empty = !groups.some(([, , , tasks]) => tasks.length > 0);
-  // Chosen all, or a group at once (docs/ui/batch.md), as unfolded.
-  useListed(groups.flatMap(([g, , , tasks]) => (closed.has(g) ? [] : tasks)));
+  // Drawn so far: the groups, with their rows, up to `shown` of them in all.
+  const [shown, setShown] = useState(ROWS_AT_ONCE);
+  const drawn: [(typeof groups)[number], Task[]][] = [];
+  let left = shown;
+  for (const group of groups) {
+    if (left <= 0) break;
+    const rows = closed.has(group[0]) ? group[3] : group[3].slice(0, left);
+    if (!closed.has(group[0])) left -= rows.length;
+    drawn.push([group, rows]);
+  }
+  const more = drawn.length < groups.length || drawn.some(([group, rows]) => rows.length < group[3].length);
+  const unfolded = groups.flatMap(([g, , , tasks]) => (closed.has(g) ? [] : tasks));
+  // Chosen all, or a group at once (docs/ui/batch.md), as unfolded, drawn yet or not.
+  useListed(unfolded);
+  useEffect(() => {
+    const draw = (id: TaskId) => {
+      const at = unfolded.findIndex((t) => t.id === id);
+      if (at >= shown) flushSync(() => setShown(at + ROWS_AT_ONCE));
+    };
+    drawers.add(draw);
+    return () => void drawers.delete(draw);
+  });
   // Every job not done yet, wherever it was submitted.
   const jobs = board.snapshot.ai_jobs;
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
@@ -158,7 +185,7 @@ export function NextBody({ now }: { now: Date }) {
           </button>
         </div>
       )}
-      {groups.map(([g, label, cls, tasks]) => {
+      {drawn.map(([[g, label, cls, tasks], rows]) => {
         const open = !closed.has(g);
         return (
           <section key={g}>
@@ -168,8 +195,8 @@ export function NextBody({ now }: { now: Date }) {
               <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
-              <NextGroup listed={listed} tasks={tasks} by={(t) => by(t) ?? t}>
-                {tasks.map((t) => {
+              <NextGroup listed={listed} tasks={rows} by={(t) => by(t) ?? t}>
+                {rows.map((t) => {
                   const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
                   const unfolded = follows && chains.open.has(t.id);
                   return (
@@ -195,7 +222,7 @@ export function NextBody({ now }: { now: Date }) {
                     </Fragment>
                   );
                 })}
-                {g === "today" && doneToday.done.length > 0 && (
+                {g === "today" && rows.length === tasks.length && doneToday.done.length > 0 && (
                   <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
                     {doneToday.done.map((d) =>
                       d.record ? (
@@ -211,6 +238,7 @@ export function NextBody({ now }: { now: Date }) {
           </section>
         );
       })}
+      {more && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
     </>
   );
 }
@@ -574,6 +602,9 @@ function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Tas
 /** How many days 已完成 shows at first, and more each time its end comes near: years of them take a while to
  * show. */
 const DAYS_AT_ONCE = 30;
+/** How many rows “接下来” and a search's results draw at first, and more each time their end comes near: thousands at
+ * once took seconds on a phone (docs/web.md#长列表). */
+const ROWS_AT_ONCE = 100;
 
 /** The user's ended tasks from every folder and the times repeating ones were done, by the day, the latest
  * first: on each, the tasks, the latest ended first, then the times. */
@@ -628,6 +659,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const { selected } = useSelection();
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
+  const [shown, setShown] = useState(ROWS_AT_ONCE);
   const q = searching(query);
   const hits = board
     .sort(board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree") && finds(q, t, board.attachments(t.id))))
@@ -643,7 +675,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
     <>
       <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
       <IntoGroup tasks={hits}>
-        {hits.map((t) => (
+        {hits.slice(0, shown).map((t) => (
           <TaskRow
             key={t.id}
             task={t}
@@ -656,6 +688,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
           />
         ))}
       </IntoGroup>
+      {hits.length > shown && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
       {attachment.viewer}
     </>
   );

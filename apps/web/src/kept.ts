@@ -3,17 +3,21 @@
 import { useSyncExternalStore } from "react";
 
 const listeners = new Set<(key: string | null) => void>();
+/** Whether the window is heard for the others' changes: once for all the listeners, which a long list's rows are
+ * thousands of (docs/web.md#长列表). */
+let hearing = false;
 
 /** Calls `l` with the key as anything kept on this device changes, here or in another window, `null`
  * when everything was cleared; returns how to stop. */
 export function onKept(l: (key: string | null) => void): () => void {
-  const other = (e: StorageEvent) => l(e.key);
+  if (!hearing) {
+    hearing = true;
+    addEventListener("storage", (e) => {
+      for (const f of listeners) f(e.key);
+    });
+  }
   listeners.add(l);
-  addEventListener("storage", other);
-  return () => {
-    listeners.delete(l);
-    removeEventListener("storage", other);
-  };
+  return () => listeners.delete(l);
 }
 
 /** Keeps `v` under `key`, or nothing for `null`, telling this window; the others hear by `storage`. */

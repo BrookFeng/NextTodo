@@ -2,10 +2,12 @@
 // only where it helps, on text.
 
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
-import { ContextMenu as Context, DropdownMenu } from "radix-ui";
+import { DropdownMenu, Slot } from "radix-ui";
 import { Fragment, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useBack } from "./back";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
+import { useFocusBack } from "./focus";
 import { Back, Ellipsis, Icon } from "./icons";
 
 /** Something to do, or a page of more: choosing it shows `items` in the menu's place, under a way back
@@ -27,17 +29,10 @@ export type MenuItem = {
   row?: boolean;
 } & ({ onSelect(): void; items?: never } | { items: MenuItem[]; onSelect?: never });
 
-/** The parts of Radix's context menu or dropdown menu, which are alike but each its own. */
-interface Kit {
-  Item: typeof DropdownMenu.Item;
-  Group: typeof DropdownMenu.Group;
-  Separator: typeof DropdownMenu.Separator;
-}
-const CONTEXT: Kit = { Item: Context.Item, Group: Context.Group, Separator: Context.Separator };
-const DROPDOWN: Kit = { Item: DropdownMenu.Item, Group: DropdownMenu.Group, Separator: DropdownMenu.Separator };
+const { Item, Group, Separator } = DropdownMenu;
 
 /** `items` as a menu shows them, the row of icons first; or the page of one of them, the way back above it. */
-function Items({ kit: { Item, Group, Separator }, items }: { kit: Kit; items: MenuItem[] }) {
+function Items({ items }: { items: MenuItem[] }) {
   // By its label, which is the menu's own: the page of one gone meanwhile, as 改期 of a task done elsewhere, is left.
   const [at, setAt] = useState<string | null>(null);
   const page = items.find((item) => item.label === at && item.items);
@@ -101,32 +96,34 @@ function Items({ kit: { Item, Group, Separator }, items }: { kit: Kit; items: Me
   );
 }
 
-/** Right-clicking `children` opens a menu of `items`. Only with a mouse, also on a computer with a
- * touch screen: a long press of a finger or pen picks a row up to drag it. */
-/** `off`: right-clicking does what it does elsewhere, as while tasks are being chosen. */
+/** A place on the page a menu hangs from: a box, or a point right-clicked, of no size. */
+export type Rect = { x: number; y: number; width: number; height: number };
+
+/** Props for an element right-clicking which calls `open` with the point. Only with a mouse, also on a computer with a
+ * touch screen: a long press of a finger or pen picks a row up to drag it, and the browser's menu that comes of one
+ * opens nothing; with the menu key too. Of one inside another, the inner opens. `off`: right-clicking does what it
+ * does elsewhere, as while tasks are being chosen. */
+export function useRightClick(open: (at: Rect) => void, off?: boolean) {
+  const touched = useRef(false);
+  return {
+    onPointerDown: (e: React.PointerEvent) => void (touched.current = e.pointerType !== "mouse"),
+    onKeyDown: () => void (touched.current = false),
+    onContextMenu: (e: React.MouseEvent) => {
+      if (off || touched.current || e.defaultPrevented) return;
+      e.preventDefault();
+      open({ x: e.clientX, y: e.clientY, width: 0, height: 0 });
+    },
+  };
+}
+
+/** Right-clicking `children` opens a menu of `items`, as `useRightClick` has it. */
 export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?: boolean; children: ReactElement }) {
-  const root = useContext(RootContext);
-  const safe = useContext(SafeAreaContext);
-  // Radix opens the menu on a long press itself, and on the browser's menu that comes of one. Off
-  // from a touch on, which also stops the long press begun (Radix 2.4); on again for a mouse, or for
-  // the menu key.
-  const [touched, setTouched] = useState(false);
+  const [at, setAt] = useState<Rect | null>(null);
   return (
-    <Context.Root>
-      <Context.Trigger
-        asChild
-        disabled={touched || off}
-        onPointerDown={(e) => setTouched(e.pointerType !== "mouse")}
-        onKeyDown={() => setTouched(false)}
-      >
-        {children}
-      </Context.Trigger>
-      <Context.Portal container={root}>
-        <Context.Content className="menu" collisionBoundary={safe}>
-          <Items kit={CONTEXT} items={items} />
-        </Context.Content>
-      </Context.Portal>
-    </Context.Root>
+    <>
+      <Slot.Root {...useRightClick(setAt, off)}>{children}</Slot.Root>
+      {at && <OpenMenu items={items} at={at} onClose={() => setAt(null)} />}
+    </>
   );
 }
 
@@ -202,7 +199,7 @@ export function MenuButton({
           // that opens on a click.
           onClick={(e) => e.stopPropagation()}
         >
-          <Items kit={DROPDOWN} items={items} />
+          <Items items={items} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
@@ -210,31 +207,35 @@ export function MenuButton({
 }
 
 /** A menu of `items` opened by something other than a button of its own, as a row's swipe: below the
- * end of what holds it, which places it. */
-export function OpenMenu({ items, onClose }: { items: MenuItem[]; onClose(): void }) {
+ * end of what holds it, which places it; or of box `at` on the page, from the point right-clicked on down
+ * as context menus are. */
+export function OpenMenu({ items, at, onClose }: { items: MenuItem[]; at?: Rect; onClose(): void }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   useBack("dialog", onClose);
-  return (
+  const { back } = useFocusBack();
+  const point = !!at && !at.width && !at.height;
+  const menu = (
     <DropdownMenu.Root open onOpenChange={(open) => !open && onClose()}>
       <DropdownMenu.Trigger asChild>
-        <span className="menu-anchor" />
+        <span className={point ? "menu-anchor at-point" : "menu-anchor"} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content
           className="menu"
           collisionBoundary={safe}
-          align="end"
-          sideOffset={4}
+          align={point ? "start" : "end"}
+          sideOffset={point ? 2 : 4}
           // Not to the anchor, which is not to be focused.
-          onCloseAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={back}
           onClick={(e) => e.stopPropagation()}
         >
-          <Items kit={DROPDOWN} items={items} />
+          <Items items={items} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
+  return at ? createPortal(<div className="choose-at" style={{ left: at.x, top: at.y, width: at.width, height: at.height }}>{menu}</div>, root ?? document.body) : menu;
 }
 
 /** Whether `target` is in the text selected, which the browser's menu copies. */

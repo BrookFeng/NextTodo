@@ -1,7 +1,7 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
 import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -23,12 +23,12 @@ import { STAR } from "../domain/tags";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
-import { RootContext, Tip, useFeedback } from "../ui/feedback";
+import { Tip, useFeedback } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
-import { ContextMenu, type MenuItem, OpenMenu } from "../ui/menu";
+import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
 import { useBadgeSorts } from "./badge-sort";
 import { useChoice } from "./batch";
@@ -246,21 +246,23 @@ export function TaskRow({
   const live = board.task(t.id);
   const acted = (undoes && live) || t;
   const toggles = !viewing && (!undoes || (!!live && !!store.lastDone(live)));
-  const { menu, days, move, picker } = useTaskMenu(acted, now, actions, { selected, path });
-  // A menu a swipe opened: the days to move it to, or all of it.
-  const [held, setHeld] = useState<"days" | "menu" | null>(null);
-  const shownMenu = held === "days" ? days : held === "menu" ? menu : null;
+  // Its menu, built only once it is opened, by a right click or a swipe: thousands of rows each building theirs as they
+  // drew made long lists slow (docs/web.md#长列表).
+  const [opened, setOpened] = useState<{ how: Opening; at: Rect | Element; n: number } | null>(null);
+  const open = (how: Opening, at: Rect | Element) => setOpened((o) => ({ how, at, n: (o?.n ?? 0) + 1 }));
+  const can = opens(board, acted);
   const fresh = t.done_at === null && marks.fresh.has(t.id);
-  const act = (a: SwipeAction | null) => {
+  const act = (a: SwipeAction | null): Swiped | null => {
     // Not resuming a paused one, which the circle does.
     if (a === "done") return t.paused || !toggles ? null : () => actions.toggle(t);
     if (a === "delete") return () => actions.remove(acted);
-    if (a === "reschedule") return days && (() => setHeld("days"));
-    if (a === "move") return move;
+    if (a === "reschedule") return can.days ? (row) => open("reschedule", row) : null;
+    if (a === "move") return can.move ? (row) => open("move", row) : null;
     if (a === "star") return hasStar ? () => actions.star(acted) : null;
-    if (a === "more") return () => setHeld("menu");
+    if (a === "more") return (row) => open("more", row);
     return null;
   };
+  const rightClick = useRightClick((at) => open("more", at), choosing);
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
   const cls = ["row", "task", status, note && "noted", doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
@@ -287,62 +289,59 @@ export function TaskRow({
       <EdgeBadges badges={badges.below} at="below" />
     </button>
   );
-  // The picker is not inside the row, where its clicks would also open the task.
+  // The menu is not inside the row, where its clicks and its dialogs' would also open the task.
   return (
     <>
-      <ContextMenu items={menu} off={choosing}>
-        <div ref={row} className={cls} data-task={t.id} onClick={tap}>
-          <div className="swipe-bg">
-            <span className={right ?? undefined}>{right && <SwipeLabel action={right} starred={starred} />}</span>
-            <span className={left ?? undefined}>{left && <SwipeLabel action={left} starred={starred} />}</span>
-          </div>
-          {shownMenu && <OpenMenu items={shownMenu} onClose={() => setHeld(null)} />}
-          <div className="row-inner" ref={inner}>
-            <Check
-              status={status}
-              color={color(t)}
-              pop={marks.pop.has(t.id)}
-              left={railX === undefined ? undefined : railX - 12}
-              label={undoes ? tr("撤销上一次完成") : undefined}
-              onToggle={toggles ? () => (choosing ? choice.tap(t.id, false) : actions.toggle(t)) : undefined}
-            />
-            {found?.list.length ? (
-              <span className="task-col">
-                {main}
-                {/* Its own clicks open an attachment, not the task. */}
-                <span className="task-found" onClick={(e) => (e.target as Element).closest(".ref-chip") && e.stopPropagation()}>
-                  {found.list.slice(0, FOUND_SHOWN).map((a) => (
-                    <AttachmentChip key={a.id} a={a} onOpen={found.open} />
-                  ))}
-                  {found.list.length > FOUND_SHOWN && <span>{tr("等 {{count}} 个", { count: found.list.length })}</span>}
-                </span>
-              </span>
-            ) : (
-              main
-            )}
-            <EdgeBadges badges={badges.end} at="end" />
-            {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
-            {/* After the avatars, for the times of a day to line up. */}
-            {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
-            {chain && !choosing && (
-              <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
-                <button
-                  type="button"
-                  className={`icon-btn sm chain-btn${chain.open ? " open" : ""}`}
-                  aria-expanded={chain.open}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (!swiped.current) chain.toggle();
-                  }}
-                >
-                  <Icon of={ChevronDown} size={18} />
-                </button>
-              </Tip>
-            )}
-          </div>
+      <div ref={row} className={cls} data-task={t.id} onClick={tap} {...rightClick}>
+        <div className="swipe-bg">
+          <span className={right ?? undefined}>{right && <SwipeLabel action={right} starred={starred} />}</span>
+          <span className={left ?? undefined}>{left && <SwipeLabel action={left} starred={starred} />}</span>
         </div>
-      </ContextMenu>
-      {picker}
+        <div className="row-inner" ref={inner}>
+          <Check
+            status={status}
+            color={color(t)}
+            pop={marks.pop.has(t.id)}
+            left={railX === undefined ? undefined : railX - 12}
+            label={undoes ? tr("撤销上一次完成") : undefined}
+            onToggle={toggles ? () => (choosing ? choice.tap(t.id, false) : actions.toggle(t)) : undefined}
+          />
+          {found?.list.length ? (
+            <span className="task-col">
+              {main}
+              {/* Its own clicks open an attachment, not the task. */}
+              <span className="task-found" onClick={(e) => (e.target as Element).closest(".ref-chip") && e.stopPropagation()}>
+                {found.list.slice(0, FOUND_SHOWN).map((a) => (
+                  <AttachmentChip key={a.id} a={a} onOpen={found.open} />
+                ))}
+                {found.list.length > FOUND_SHOWN && <span>{tr("等 {{count}} 个", { count: found.list.length })}</span>}
+              </span>
+            </span>
+          ) : (
+            main
+          )}
+          <EdgeBadges badges={badges.end} at="end" />
+          {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
+          {/* After the avatars, for the times of a day to line up. */}
+          {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
+          {chain && !choosing && (
+            <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
+              <button
+                type="button"
+                className={`icon-btn sm chain-btn${chain.open ? " open" : ""}`}
+                aria-expanded={chain.open}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (!swiped.current) chain.toggle();
+                }}
+              >
+                <Icon of={ChevronDown} size={18} />
+              </button>
+            </Tip>
+          )}
+        </div>
+      </div>
+      {opened && <TaskMenuAt key={opened.n} task={acted} now={now} actions={actions} selected={selected} path={path} how={opened.how} at={opened.at} />}
     </>
   );
 }
@@ -471,37 +470,58 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
       {plugins.dialog}
     </>
   );
-  return { menu, days: open ? dates.items : null, move: listed ? move : null, picker };
+  const can = opens(board, t);
+  return { menu, days: can.days ? dates.items : null, move: can.move ? move : null, picker };
 }
 
-/** What a swipe on task `task`'s row in a plugin's frame opens (plugins/host.tsx, `ui.swipe`): the days to move it to or
- * its menu, hung under `at` on the page as the frame's dropdowns are, or the folder picker; with the dialogs they open. */
-function SwipedMenu({ task, how, at, actions }: { task: Task; how: "reschedule" | "move" | "more"; at: { x: number; y: number; width: number; height: number }; actions: RowActions }) {
-  const root = useContext(RootContext);
-  const { menu, days, move, picker } = useTaskMenu(task, new Date(), actions, { path: true });
+/** What a task's menu opens on besides its menu, as a swipe opens it: the days to move it to. */
+type Opening = "reschedule" | "move" | "more";
+
+/** What a task's menu has that a swipe can open by itself: the days to move it to, while it is open; the folder
+ * picker, while it is in the folder tree. Neither in a folder only viewed. */
+function opens(board: Board, t: Task) {
+  const editable = board.editable(t.folder_id);
+  return { days: editable && t.done_at === null, move: editable && board.shows(t.folder_id, "tree") };
+}
+
+/** Task `task`'s menu as `how` opens it, built only now: the days to move it to or all of it, hung `at` a point
+ * right-clicked or a box on the page, as of a row in a plugin's frame, or in a row; or the folder picker. With the
+ * dialogs they open, which it stays for once the menu closes. */
+function TaskMenuAt({
+  task,
+  now = new Date(),
+  actions,
+  selected,
+  path = true,
+  how,
+  at,
+}: {
+  task: Task;
+  now?: Date;
+  actions: RowActions;
+  selected?: boolean;
+  path?: boolean;
+  how: Opening;
+  at: Rect | Element;
+}) {
+  const { menu, days, move, picker } = useTaskMenu(task, now, actions, { selected, path });
   const [held, setHeld] = useState(how !== "move");
   useEffect(() => {
     if (how === "move") move?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
   }, []);
   const items = how === "reschedule" ? days : menu;
+  const shown = held && items && (at instanceof Element ? createPortal(<OpenMenu items={items} onClose={() => setHeld(false)} />, at) : <OpenMenu items={items} at={at} onClose={() => setHeld(false)} />);
   return (
     <>
-      {held &&
-        items &&
-        createPortal(
-          <div className="choose-at" style={{ left: at.x, top: at.y, width: at.width, height: at.height }}>
-            <OpenMenu items={items} onClose={() => setHeld(false)} />
-          </div>,
-          root ?? document.body,
-        )}
+      {shown}
       {picker}
     </>
   );
 }
 
-/** `SwipedMenu` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
-export const swipedMenu = ({ n, ...swiped }: Parameters<typeof SwipedMenu>[0] & { n: number }) => <SwipedMenu key={n} {...swiped} />;
+/** `TaskMenuAt` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
+export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} {...swiped} />;
 
 /** Each swipe's icon and name, as under the row swiped and in the settings. */
 export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
@@ -523,13 +543,16 @@ function SwipeLabel({ action, starred }: { action: SwipeAction; starred: boolean
   );
 }
 
+/** What a swipe does, told the row swiped. */
+type Swiped = (row: Element) => void;
+
 /** A swipe past 90px to the left or the right does what is given for that side; none on a side without.
  * One finger, or pen, at a time: once sideways, that one; a second finger down, none, a pinch, which takes
  * it back as if the browser had taken the touch.
  * Returns whether a swipe just ended, which is then not also a tap. Taken, a swipe goes no further: not
  * also the calendar's page turning under it (`useSwipeTurn`), which goes by the same moves and so finds
  * it sideways at the same one, after the row. */
-function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: (() => void) | null; right: (() => void) | null } | null) {
+function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: Swiped | null; right: Swiped | null } | null) {
   const swiped = useRef(false);
   const latest = useRef(sides);
   useEffect(() => {
@@ -581,7 +604,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       setTimeout(() => (swiped.current = false), 50);
       row.classList.remove("swiping");
       el.style.transform = "";
-      if (e.type === "pointerup" && !pinching(e) && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
+      if (e.type === "pointerup" && !pinching(e) && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.(row);
     };
     row.addEventListener("pointerdown", start);
     row.addEventListener("pointermove", move);

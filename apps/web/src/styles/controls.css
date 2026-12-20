@@ -162,6 +162,11 @@
 .menu-item[data-disabled] { color: var(--outline); cursor: default; }
 /* Where a menu opened by a swipe hangs from: the row's end, below it. */
 .menu-anchor { position: absolute; right: 16px; bottom: 0; }
+/* At a point right-clicked, the menu from it on down. */
+.menu-anchor.at-point { right: auto; bottom: auto; left: 0; top: 0; }
+/* What a menu or dropdown opened from elsewhere hangs from, unseen: a plugin's element (nt.ui.choose), a point
+   right-clicked. */
+.choose-at { position: fixed; opacity: 0; pointer-events: none; }
 .menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: var(--text-weight); }
 .menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which

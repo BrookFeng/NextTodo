@@ -57,6 +57,7 @@ import { exclusive } from "../sync/locks";
 import { onThemeChange, useControls, useDark, useMotion, useTheme } from "../theme";
 import { onThemeFonts, themeFonts } from "./theme";
 import { useBack } from "../ui/back";
+import type { Rect } from "../ui/menu";
 import { type Tick, playDone } from "../ui/sounds";
 import { addToDraft, quickAddPlace } from "../sync/drafts";
 import { filterOf, keptFilter, savedFilter, setFilter, useFilter } from "../next-filter";
@@ -273,25 +274,18 @@ function options(v: unknown): [string, string][] {
 }
 
 /** Where on the page a frame's element is, `v` where in the frame. */
-function placed(v: unknown, frame: DOMRect): Box {
-  const r = v as Partial<Record<keyof Box, unknown>> | null;
+function placed(v: unknown, frame: DOMRect): Rect {
+  const r = v as Partial<Record<keyof Rect, unknown>> | null;
   const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height];
   if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) throw new Refused("invalid", tr("at 应为插件中的一个元素"));
   return { x: frame.x + (x as number), y: frame.y + (y as number), width: width as number, height: height as number };
-}
-
-interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 /** What `nt.ui.choose` asked of frame `frame`, `done` told the choice. */
 interface Choosing {
   items: [string, string][];
   value?: string;
-  at: Box;
+  at: Rect;
   frame: HTMLIFrameElement;
   done(chosen: string | null): void;
 }
@@ -301,7 +295,7 @@ interface Choosing {
 interface Timing {
   value: string;
   optional: boolean;
-  at: Box;
+  at: Rect;
   frame: HTMLIFrameElement;
   done(time: string | null): void;
 }
@@ -1588,7 +1582,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
 interface Swiping {
   task: TaskId;
   how: "reschedule" | "move" | "more";
-  at: Box;
+  at: Rect;
   n: number;
 }
 

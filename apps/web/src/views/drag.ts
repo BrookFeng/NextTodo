@@ -269,6 +269,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       frame: number;
       /** The heights of the list and its rows as measured, which the places go by. */
       sizes: Map<Element, number>;
+      /** Whether rows were drawn after the last since: past the end of those it began with is no place in the list. */
+      appended: boolean;
     } | null = null;
 
     // The other rows make way where the row may go, or stay put while it is over a folder, out of the list, or
@@ -373,6 +375,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
           ghost,
           frame: 0,
           sizes: new Map([el, ...all].map((r) => [r, r.getBoundingClientRect().height])),
+          appended: false,
         };
         for (const r of l.sizes.keys()) resized.observe(r, { box: "border-box" });
         row.dataset.lifted = "";
@@ -387,7 +390,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         layout();
       },
       end(drop) {
-        const { row, rows, from, target, into, ghost, frame, sizes } = l!;
+        const { row, rows, from, target, into, ghost, frame, sizes, appended } = l!;
         l = null;
         resized.disconnect();
         // Grown or shrunk just now, before the observer could tell: no drop either.
@@ -399,12 +402,20 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         light(into, null);
         el.classList.remove("reordering");
         for (const r of rows) r.style.transform = "";
-        if (!drop || grew) return;
+        if (!drop || grew || (appended && target === rows.length)) return;
         if (into) latest.current.into(from, intoOf(into));
         else if (target !== from) latest.current.drop(from, target);
       },
     });
-    const rowsChanged = new MutationObserver(() => drags.cancel());
+    const rowsChanged = new MutationObserver((changes) => {
+      // Rows drawn after the last, the next batch of a long list (lists.tsx): it goes on among those it began with.
+      if (l && changes.every((c) => !c.removedNodes.length && !c.nextSibling)) {
+        l.sizes.set(el, el.getBoundingClientRect().height);
+        l.appended = true;
+        return;
+      }
+      drags.cancel();
+    });
     rowsChanged.observe(el, { childList: true });
     const resized = new ResizeObserver((sized) => {
       if (sized.some((e) => Math.abs(e.borderBoxSize[0].blockSize - l!.sizes.get(e.target)!) > 0.5)) drags.cancel();
