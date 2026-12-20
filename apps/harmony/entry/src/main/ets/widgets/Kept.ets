@@ -227,6 +227,8 @@ export interface AppKept {
   plugins?: string[];
   /** The plugins on the device, whose cards the “插件卡片” cards show and fetch. */
   cardPlugins?: string[];
+  /** Each card's name the app gave it, by its id, its title (docs/android/widgets.md#小组件的设置); none for its kind's. */
+  names?: Record<string, string>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from

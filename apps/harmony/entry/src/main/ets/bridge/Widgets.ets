@@ -21,12 +21,14 @@ import { words } from './Words';
 class PlacedWidget {
   id: string;
   kind: string;
+  name?: string;
   filter?: string;
   card?: Picked;
 
-  constructor(id: string, kind: string, filter?: string, card?: Picked) {
+  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked) {
     this.id = id;
     this.kind = kind;
+    this.name = name;
     this.filter = filter;
     this.card = card;
   }
@@ -43,7 +45,7 @@ class PlacedWidgets {
 /** The cards on the home screen, in the order they were put there, each with what it lists. */
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
-  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
+  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
 }
@@ -63,6 +65,27 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
     };
   });
   // Its title may change.
+  await draw([id]);
+  return undefined;
+}
+
+/** Gives the card `id` the name `name`, none for its kind's (docs/android/widgets.md#小组件的设置). */
+export async function setWidgetName(args: Args): Promise<undefined> {
+  const id = `${args['id']}`;
+  const name = args['name'] as string | undefined;
+  updateApp((k) => {
+    const was = k.names ?? {};
+    const names: Record<string, string> = {};
+    for (const other of Object.keys(was)) {
+      if (other !== id) {
+        names[other] = was[other];
+      }
+    }
+    if (name !== undefined) {
+      names[id] = name;
+    }
+    k.names = names;
+  });
   await draw([id]);
   return undefined;
 }
@@ -133,13 +156,19 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     // Those of cards gone go.
     const filters: Record<string, Chosen> = {};
     const picked: Record<string, Picked> = {};
+    const names: Record<string, string> = {};
     for (const id of ids) {
       const shows = k.picked?.[id];
       if (shows !== undefined) {
         picked[id] = shows;
       }
+      const name = k.names?.[id];
+      if (name !== undefined) {
+        names[id] = name;
+      }
     }
     k.picked = picked;
+    k.names = names;
     const listing = ids.filter((id) => card(id)?.kind !== 'card');
     for (const id of listing) {
       const chosen = k.filters[id];

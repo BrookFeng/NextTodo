@@ -82,7 +82,7 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
 
-    /** The name of its one folder, by no tags: the widget's title then. */
+    /** The name of its one folder, by no tags: the widget's title then, unless it has a name (`Widget.title`). */
     val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
 
     companion object {
@@ -134,7 +134,7 @@ data class Countdown(val all: Boolean, val tags: Set<String>) {
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`), and `within` as
+ * alone moves on. Its `title` as `Widget.title` has it, and `within` as
  * the filter has it. */
 data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
 
@@ -166,6 +166,14 @@ object Widget {
     private const val INHERITS = "inherits"
 
     fun inherits(prefs: SharedPreferences) = prefs.getBoolean(INHERITS, false)
+
+    /** The name the app gave the widget, none for its kind's (docs/android/widgets.md#小组件的设置). */
+    private const val NAME = "name"
+
+    fun name(prefs: SharedPreferences): String? = prefs.getString(NAME, null)
+
+    /** The widget's title: its name, or else the folder it lists, should it list one (`Filter.folder`); none for its kind's. */
+    fun title(prefs: SharedPreferences): String? = name(prefs) ?: Filter.read(prefs).folder
 
     private const val TASKS = "tasks"
 
@@ -327,6 +335,13 @@ object Widget {
 
     /** Has the widget `id` list what `chosen` lets through, its fetches asking for `filter`: the list it
      * has is of what it listed before, and the next replaces it, the app's or the one fetched at once. */
+    /** Gives the widget `id` the name `name`, none for its kind's, its title on the home screen. */
+    suspend fun rename(context: Context, id: Int, name: String?) {
+        writing.withLock { of(context, id).edit().apply { if (name == null) remove(NAME) else putString(NAME, name) }.apply() }
+        NextWidget().updateAll(context)
+        Agenda.redraw(context, anyway = true)
+    }
+
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
         writing.withLock { filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS)).apply() }
         started(context)
@@ -429,7 +444,7 @@ object Widget {
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
         val filter = Filter.read(prefs)
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), filter.folder, filter.within)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), filter.within)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again

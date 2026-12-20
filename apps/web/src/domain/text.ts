@@ -171,6 +171,9 @@ export const checkConfigName = (s: string) => line(s, tr("名字"), 20);
 /** A quick instruction's name, on its chip. */
 export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 
+/** A widget's name, its title on the home screen (docs/android/widgets.md#小组件的设置): none for its kind's. */
+export const checkWidgetName = (s: string): Checked => (asLine(s) ? line(s, tr("名字"), 20) : { ok: true, value: "" });
+
 /** A saved filter's name, on its chip. */
 export const checkFilterName = (s: string) => line(s, tr("名字"), 20);
 

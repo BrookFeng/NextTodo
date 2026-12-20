@@ -182,6 +182,7 @@ export function watch(
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
+      localStorage.removeItem(widgetNameKey(removed));
       localStorage.removeItem(widgetThroughKey(removed));
       localStorage.removeItem(widgetLockedKey(removed));
       widgetRemoved(removed);
@@ -417,6 +418,8 @@ declare global {
 }
 
 export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
+/** The name given the widget `label`, kept while it has one (widget.ts). */
+export const widgetNameKey = (label: string) => `nexttodo.widgetName.${label}`;
 /** Kept while the pointer goes through the widget `label` (widget.ts). */
 export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${label}`;
 /** Kept while the widget `label` is locked in place (widget.ts). */

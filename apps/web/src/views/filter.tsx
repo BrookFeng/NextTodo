@@ -112,6 +112,7 @@ export function FilterPanel({
   byBadges = false,
   within,
   besides,
+  head,
   onClose,
 }: {
   filter: NextFilter;
@@ -120,6 +121,8 @@ export function FilterPanel({
   byBadges?: boolean;
   within?: { value: Within | undefined; set(to: Within | undefined): void };
   besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
+  /** What goes above it all: a widget's name. */
+  head?: ReactNode;
   onClose(): void;
 }) {
   const { board } = useView();
@@ -219,6 +222,7 @@ export function FilterPanel({
   const among = (list: readonly (FolderId | null)[]) => (f: FolderId | null) => f !== null && list.includes(f);
   return (
     <Modal title={tr("筛选")} onClose={onClose}>
+      {head}
       {within && (
         <div className="field">
           <span>{tr("截止")}</span>

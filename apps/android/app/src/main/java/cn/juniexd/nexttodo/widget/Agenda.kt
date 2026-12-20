@@ -319,7 +319,7 @@ object Agenda {
         // The first `MOST` tasks, and the days they are on.
         var left = MOST
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Filter.read(prefs).folder)
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Widget.title(prefs))
     }
 
     /** What the “一周” widget `id` shows now. */
@@ -327,7 +327,7 @@ object Agenda {
         val prefs = Widget.of(context, id)
         val ticked = Widget.ticked(context, id)
         val ended = ended(prefs)
-        return week(context, kept(prefs, ticked.map { it.entry }), ended, marked(prefs, ended, marks(prefs(context))), pluginMarks(prefs), ticked, Filter.read(prefs).folder)
+        return week(context, kept(prefs, ticked.map { it.entry }), ended, marked(prefs, ended, marks(prefs(context))), pluginMarks(prefs), ticked, Widget.title(prefs))
     }
 
     /** What a “一周” widget shows now of what is `stored` and has `ended`, the tags `marked` and the plugins' marks, with the tasks `ticked` off and

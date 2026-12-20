@@ -334,8 +334,8 @@ class NextTodoPlugin : Plugin() {
         JSObject()
     }
 
-    /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, filter?,
-     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `filter` what it
+    /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
+     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, and `card` the one a card widget shows, `{plugin, name}`, once picked
      * (docs/android/widgets.md#小组件的设置). */
@@ -354,7 +354,7 @@ class NextTodoPlugin : Plugin() {
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
-                JSONObject().put("id", id).put("kind", kind).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
+                JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
             },
         )
         call.resolve(JSObject().put("widgets", widgets))
@@ -369,6 +369,17 @@ class NextTodoPlugin : Plugin() {
         val filter = Filter.of(call.data)
         work(call, R.string.setting_widget_filter) {
             Widget.choose(context, id, chosen, filter)
+            JSObject()
+        }
+    }
+
+    /** Gives the widget `id` the name `name`, none for its kind's (docs/android/widgets.md#小组件的设置). */
+    @PluginMethod
+    fun setWidgetName(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val name = call.getString("name")
+        work(call, R.string.naming_widget) {
+            Widget.rename(context, id, name)
             JSObject()
         }
     }

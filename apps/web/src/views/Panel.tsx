@@ -6,6 +6,7 @@ import { type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Redirect, useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
+import type { Board } from "../domain/board";
 import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
@@ -34,7 +35,7 @@ import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
 import { tr } from "../i18n";
-import { useDesktopLook, useDragRegion, useThroughHere } from "../widget";
+import { useDesktopLook, useDragRegion, useNameHere, useThroughHere } from "../widget";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
@@ -89,13 +90,31 @@ export function PanelPageIcon({ path }: { path: string }) {
   return <FolderGlyph board={board} id={folder && board.inTree(folder) ? folder : null} />;
 }
 
+/** The folder the page at `path` shows, the root for `/folders`; `undefined` for any other page. */
+function shownFolder(board: Board, path: string): FolderId | null | undefined {
+  const folder = folderPage(path);
+  return path === "/folders" ? null : folder && board.inTree(folder) ? folder : undefined;
+}
+
 export function PanelPageName({ path }: { path: string }) {
   const { board } = useView();
   const available = useAvailable();
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return p.name;
-  const folder = folderPage(path);
-  return path === "/folders" || (folder && board.inTree(folder)) ? <FolderName board={board} id={folder} /> : PAGES[0].name;
+  const folder = shownFolder(board, path);
+  return folder === undefined ? PAGES[0].name : <FolderName board={board} id={folder} />;
+}
+
+/** The name of the page at `path` as text, as `PanelPageName` has it but for who shared its folder. */
+export function usePageTitle(): (path: string) => string {
+  const { board } = useView();
+  const available = useAvailable();
+  return (path) => {
+    const p = PAGES.find((p) => p.path === available(path));
+    if (p) return p.name;
+    const folder = shownFolder(board, path);
+    return folder === undefined ? PAGES[0].name : board.folderName(folder);
+  };
 }
 
 export function Panel() {
@@ -326,6 +345,7 @@ function Pages({ path }: { path: string }) {
   const { snack } = useFeedback();
   const available = useAvailable();
   const [menu, setMenu] = useState(false);
+  const named = useNameHere();
   const tap = useTapOpens(() => setMenu(true));
   const item = (to: string, icon: ReactNode, name: ReactNode, depth = 0) => (
     <DropdownMenu.Item key={to} className="menu-item" style={{ paddingLeft: 12 + depth * 16 }} onSelect={() => navigate(to)}>
@@ -354,9 +374,7 @@ function Pages({ path }: { path: string }) {
   return (
     <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
       <DropdownMenu.Trigger className="panel-pages" {...tap.trigger}>
-        <span className="truncate">
-          <PanelPageName path={path} />
-        </span>
+        <span className="truncate">{named ?? <PanelPageName path={path} />}</span>
         <Icon of={ChevronDown} size={18} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>

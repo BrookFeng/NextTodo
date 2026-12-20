@@ -150,6 +150,9 @@ export interface NextTodoPlugin {
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
    * asking for it as `serverFilter` does. */
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
+  /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
+   * (docs/android/widgets.md#小组件的设置). */
+  setWidgetName(o: { id: PlacedWidget["id"]; name?: string }): Promise<void>;
   /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
   setWidgetCard(o: { id: PlacedWidget["id"]; plugin: PluginId; name: string }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), and the cards, `cards` as JSON (`widgetCards`),
@@ -392,6 +395,8 @@ export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
   id: number | string;
   kind: WidgetKind;
+  /** The name it was given, none for its kind's. */
+  name?: string;
   filter?: string;
   /** The card a “插件卡片” widget shows, once picked. */
   card?: { plugin: PluginId; name: string };

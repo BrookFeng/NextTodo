@@ -5,7 +5,7 @@
 
 import { useSyncExternalStore } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { inWidget, widgetLabel, widgetLockedKey, widgetThroughKey } from "./desktop";
+import { inWidget, widgetLabel, widgetLockedKey, widgetNameKey, widgetThroughKey } from "./desktop";
 import type { WidgetDue, WidgetFolders, WidgetLook } from "./domain/widget-look";
 import { keep, onKept } from "./kept";
 import { invoke } from "./native";
@@ -56,6 +56,16 @@ export function useThrough(label: string): [boolean, (on: boolean) => void] {
 
 /** Whether the pointer goes through this window, a widget set so. */
 export const useThroughHere = () => useSyncExternalStore(onKept, () => widgetLabel !== null && localStorage.getItem(widgetThroughKey(widgetLabel)) !== null);
+
+/** The name given the widget `label` in the main window's settings, kept on this computer, and how to give another, none for
+ * its view's (docs/desktop.md#桌面小组件). */
+export function useWidgetName(label: string): [string | null, (to: string | undefined) => void] {
+  const key = widgetNameKey(label);
+  return [useSyncExternalStore(onKept, () => localStorage.getItem(key)), (to) => keep(key, to ?? null)];
+}
+
+/** This window's name, a widget given one. */
+export const useNameHere = () => useSyncExternalStore(onKept, () => (widgetLabel === null ? null : localStorage.getItem(widgetNameKey(widgetLabel))));
 
 /** Whether the widget `label` stays where it is and as large, set in the main window's settings and kept on this
  * computer (docs/desktop.md#桌面小组件). */
