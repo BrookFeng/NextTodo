@@ -184,10 +184,6 @@ export function QuickAdd({
   const { user } = useSession();
   const place = quickAddPlace(folder, on);
   const [title, setTitle] = useState(() => draft(user.id, place));
-  const edit = (text: string) => {
-    setTitle(text);
-    keepDraft(user.id, place, text);
-  };
   // What is set for the task besides its title (docs/ui.md#其他), kept with the text.
   const [set, setSet] = useState(() => setting(user.id, place));
   const keepSet = (s: Setting) => setSet(keepSetting(user.id, place, s));
@@ -280,6 +276,16 @@ export function QuickAdd({
   const filter = useFilter(board, page);
   // Under a filter by tags, written in to start with, for a task added to show (docs/design/tags.md#加标签).
   const prefill = folder === undefined && !inCard ? filter.tags.map((g) => `#${g} `).join("") : "";
+  const edit = (text: string) => {
+    setTitle(text);
+    keepDraft(user.id, place, text);
+    // Times left as words, and a due cleared, are about the text then: deleted and written again, a time is read
+    // again, rather than the box going on ignoring it unseen.
+    const cleared = text === "" || text === prefill;
+    const plain = cleared ? [] : (set.plain ?? []).filter((w) => text.includes(w));
+    const due = cleared && set.due === null && !set.due_after ? undefined : set.due;
+    if (plain.length !== (set.plain?.length ?? 0) || due !== set.due) keepSet({ ...set, plain, due });
+  };
   const [picking, setPicking] = useState(false);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
