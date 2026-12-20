@@ -315,7 +315,7 @@ export function useTaskActions(): RowActions & {
       }
       const t = board().task(task.id);
       if (!t || !readdable(board(), t)) return;
-      const text = checkJobText(readdText(t));
+      const text = checkJobText(readdText(t, isoDate(new Date())));
       if (!text.ok) return snack(text.error);
       const r = commit(readdOps(board(), t, uuidv7(), text.value, new Date()));
       if (!r) return;

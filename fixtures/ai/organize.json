@@ -190,6 +190,72 @@
     "expect": { "tasks": [1, 1], "facts": [["考勤"], ["行政"]], "repeat": [["考勤", "2026-11-04 17:00 ~workdays"]] }
   },
   {
+    "id": "repeat-sixdays",
+    "note": "单休的上班日：周一到周六，跳过放假",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "我们公司单休，每个上班日下午 6 点前把日报发到群里" },
+    "expect": { "tasks": [1, 1], "facts": [["日报"], ["群"]], "repeat": [["日报", "2026-11-04 18:00 ~sixdays"]] }
+  },
+  {
+    "id": "repeat-restdays",
+    "note": "休息日：周末和放假，补班的除外；下一次是周六",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每个休息日早上去公园跑 5 公里，放假的日子也算" },
+    "expect": { "tasks": [1, 1], "facts": [["跑"], ["5 公里", "5公里", "五公里"]], "repeat": [["跑", "2026-11-07 ~restdays"]] }
+  },
+  {
+    "id": "repeat-weekend-literal",
+    "note": "说的是周末，照字面每周六日",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每个周末晚上给爸妈打视频电话" },
+    "expect": { "tasks": [1, 1], "facts": [["爸妈", "父母"], ["视频"]], "repeat": [["视频", "2026-11-07 ~1w:6,7"]] }
+  },
+  {
+    "id": "repeat-alternate-midweek",
+    "note": "大小周，这周是小周：从今天起",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "我们是大小周，这周是小周。每个上班日下班前填工时表" },
+    "expect": { "tasks": [1, 1], "facts": [["工时"]], "repeat": [["工时", "2026-11-04 ~smallweek"]] }
+  },
+  {
+    "id": "repeat-alternate-sunday",
+    "note": "周日说这周是大周：下一次在下周一，那一周是小周",
+    "input": { "local_time": "2026-11-08 20:00 星期日", "folder": "/工作", "open_tasks": [], "text": "公司大小周，这周是大周，每个上班日早上 9 点前打卡" },
+    "expect": { "tasks": [1, 1], "facts": [["打卡"]], "repeat": [["打卡", "2026-11-09 09:00 ~smallweek"]] }
+  },
+  {
+    "id": "repeat-shift",
+    "note": "做二休二，明天是第一个班",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "我做二休二，明天开始上班，每个班早上 8 点交接班记录" },
+    "expect": { "tasks": [1, 1], "facts": [["交接"]], "repeat": [["交接", "2026-11-05 08:00 ~2on2off"]] }
+  },
+  {
+    "id": "repeat-shift-started",
+    "note": "做三休一，昨天是这一轮的第一个班，今天晚上的还没写",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "我们三班倒，做三休一，昨天是这一轮的第一个班。每个班晚上 8 点下班时写交班记录" },
+    "expect": { "tasks": [1, 1], "facts": [["交班"]], "repeat": [["交班", "2026-11-04 20:00 ~4d:1,2,4"]] }
+  },
+  {
+    "id": "repeat-shift-next",
+    "note": "做一休二，昨天上过班：下一个班是后天之后",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "我做一休二，上一个班是昨天。每个班早上 7 点前到岗签到" },
+    "expect": { "tasks": [1, 1], "facts": [["签到"]], "repeat": [["签到", "2026-11-06 07:00 ~1on2off"]] }
+  },
+  {
+    "id": "repeat-skip-holidays",
+    "note": "每天但放假的日子不做，周末照常",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "每天早上 7 点背 30 个单词，放假那天就歇一歇" },
+    "expect": { "tasks": [1, 1], "facts": [["单词"], ["30"]], "repeat": [["单词", "2026-11-05 07:00 ~1d-holidays"]] }
+  },
+  {
+    "id": "repeat-skip-holidays-weekly",
+    "note": "每周几，碰上放假不做",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每周二、四晚上 8 点上钢琴课，碰上放假就不上" },
+    "expect": { "tasks": [1, 1], "facts": [["钢琴"]], "repeat": [["钢琴", "2026-11-05 20:00 ~1w:2,4-holidays"]] }
+  },
+  {
+    "id": "repeat-no-skip",
+    "note": "说了放假也照做：每天",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每天晚上 9 点吃降压药，节假日也不能停" },
+    "expect": { "tasks": [1, 1], "facts": [["降压药"]], "repeat": [["降压药", "2026-11-04 21:00 ~1d"]] }
+  },
+  {
     "id": "repeat-monthly",
     "note": "每月几号，数字原样",
     "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每月15号交房租2800，直接转给房东" },
@@ -807,6 +873,24 @@
     "note": "重新添加：从完成那天算的重复和标签",
     "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "换净水器滤芯\n\n原来设好的：截止：2026-11-10；重复：每 30 天，下一次从完成那天算；标签：#家务", "tags": ["家务", "出门"] },
     "expect": { "tasks": [1, 1], "facts": [["滤芯"]], "repeat": [["滤芯", "2026-11-10 ~30d/done"]], "tags": [["滤芯", ["家务"]]] }
+  },
+  {
+    "id": "readd-alternate",
+    "note": "重新添加：大小周照这一周是大周还是小周",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "填工时表\n\n原来设好的：截止：2026-11-04 18:00；重复：大小周，本周是小周" },
+    "expect": { "tasks": [1, 1], "facts": [["工时"]], "repeat": [["工时", "2026-11-04 18:00 ~smallweek"]] }
+  },
+  {
+    "id": "readd-shift",
+    "note": "重新添加：轮班照从哪天算第 1 天",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "写交班记录\n\n原来设好的：截止：2026-11-05 20:00；重复：4 天一轮的第 1、2 天，从 2026-11-04 算第 1 天" },
+    "expect": { "tasks": [1, 1], "facts": [["交班"]], "repeat": [["交班", "2026-11-05 20:00 ~4d:1,4"]] }
+  },
+  {
+    "id": "readd-skip-holidays",
+    "note": "重新添加：跳过放假",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "背 30 个单词\n\n原来设好的：截止：2026-11-05 07:00；重复：每天，跳过放假" },
+    "expect": { "tasks": [1, 1], "facts": [["单词"]], "repeat": [["单词", "2026-11-05 07:00 ~1d-holidays"]] }
   },
   {
     "id": "readd-weekdays",

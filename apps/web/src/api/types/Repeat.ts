@@ -11,7 +11,8 @@ import type { RepeatUnit } from "./RepeatUnit.js";
 export type Repeat = { every: Every, unit: RepeatUnit, from: RepeatFrom, 
 /**
  * A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,
- * 1–31, when not just the due date's; a lunar one's always, 1–30.
+ * 1–31, when not just the due date's; a lunar one's always, 1–30; a shift's days of its cycle,
+ * 1 to `every`.
  */
 days?: Array<number>, 
 /**
@@ -19,10 +20,23 @@ days?: Array<number>,
  */
 lunar?: boolean, 
 /**
- * Whether one every week, Monday to Friday, goes by a region's days off: 每个法定工作日.
+ * Whether one every week goes by a region's days off, on `days` 1–5 每个法定工作日, 1–6 单休 or with
+ * `big_week` 大小周, 6 and 7 休息日.
  */
 legal?: boolean, 
 /**
- * Whose, when not mainland China's.
+ * A 大小周's Monday of a week with Saturday worked, which every other week has too.
+ */
+big_week?: Date, 
+/**
+ * A shift's (轮班): the day its first cycle of `every` days starts.
+ */
+cycle_from?: Date, 
+/**
+ * Whether a daily or weekly one skips a time falling on a region's day off (跳过放假).
+ */
+skip_holidays?: boolean, 
+/**
+ * Whose days off, `legal` or `skip_holidays`, when not mainland China's.
  */
 region?: Region, until?: Date, moved_from?: Date, };

@@ -101,6 +101,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/086_badge_html.sql"),
     include_str!("../migrations/087_plugin_cards.sql"),
     include_str!("../migrations/088_star_tag.sql"),
+    include_str!("../migrations/089_repeat_kinds.sql"),
 ];
 
 #[derive(Clone)]
@@ -181,15 +182,21 @@ impl Db {
     }
 }
 
-/// Brings the database up to this version, all in one transaction.
+/// Brings the database up to this version, all in one transaction. With foreign keys off meanwhile, as a table made
+/// again is dropped (SQLite's way to change a table, https://sqlite.org/lang_altertable.html#otheralter): with them
+/// on, that would delete the rows referring to it. They are checked before it commits.
 pub(crate) fn migrate(conn: &mut Connection) -> anyhow::Result<()> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    let keys: bool = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
     let tx = conn.transaction()?;
     for sql in pending(version)? {
         tx.execute_batch(sql)?;
     }
+    anyhow::ensure!(!tx.prepare("PRAGMA foreign_key_check")?.exists([])?, "a migration left rows referring to none");
     tx.pragma_update(None, "user_version", i64::try_from(MIGRATIONS.len())?)?;
     tx.commit()?;
+    conn.pragma_update(None, "foreign_keys", keys)?;
     Ok(())
 }
 
@@ -481,6 +488,46 @@ mod tests {
             std::fs::write(&part, text.clone() + &made[kept.len()..].concat()).unwrap();
             std::fs::rename(&part, &path).unwrap();
         }
+    }
+
+    #[test]
+    fn tasks_made_again_keep_their_rows_and_what_refers_to_them() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        let at = MIGRATIONS.iter().position(|m| m.contains("CREATE TABLE tasks_new")).unwrap();
+        for sql in &MIGRATIONS[..at] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", i64::try_from(at).unwrap()).unwrap();
+        c.execute_batch(
+            "INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES ('u', 'u', 'u', 'x', 0);
+             INSERT INTO tasks (id, owner_id, number, title, due_date, sort_key, created_at, updated_at, repeat_every, repeat_unit,
+                 repeat_from, repeat_days, repeat_legal, repeat_region, completion_count, last_completed)
+             VALUES ('a', 'u', 1, 'a', '2026-12-21', 'a0', 0, 0, 1, 'week', 'due', 31, 1, 'HK', 2, '2026-12-18'),
+                 ('b', 'u', 2, 'b', NULL, 'a1', 0, 0, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL);
+             INSERT INTO dependencies (before_id, after_id, owner_id, created_at) VALUES ('a', 'b', 'u', 0);
+             INSERT INTO completions (task_id, due_date, again, done_on) VALUES ('a', '2026-12-18', 0, '2026-12-18');",
+        )
+        .unwrap();
+        let rows = |c: &Connection| {
+            let mut q = c.prepare("SELECT * FROM tasks ORDER BY number").unwrap();
+            let n = q.column_count();
+            q.query_map([], |r| (0..n).map(|i| r.get::<_, rusqlite::types::Value>(i)).collect::<Result<Vec<_>, _>>())
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        let before = rows(&c);
+        migrate(&mut c).unwrap();
+        let count = |table: &str| c.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((count("dependencies"), count("completions")), (1, 1));
+        // The columns as they were, and the new ones at the end unset.
+        let after = rows(&c);
+        assert_eq!(after.iter().map(|r| r[..before[0].len()].to_vec()).collect::<Vec<_>>(), before);
+        assert!(c.pragma_query_value(None, "foreign_keys", |r| r.get::<_, bool>(0)).unwrap());
+        // What a deletion takes with it, as before.
+        c.execute("DELETE FROM tasks WHERE id = 'a'", []).unwrap();
+        assert_eq!((count("dependencies"), count("completions")), (0, 0));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 
 use crate::holidays::{Holiday, Region};
 use crate::lunar;
-use crate::model::{Date, Period, Repeat, RepeatFrom, days_in_month};
+use crate::model::{Date, Period, Repeat, RepeatFrom, Workweek, days_in_month};
 
 impl Repeat {
     /// The due date a paused task due `due` is taken up again with `today` (docs/design/repeat.md#暂停):
@@ -28,12 +28,23 @@ impl Repeat {
     /// before it. Moved this time only, it steps on from the
     /// day it was moved from, past `due`. None when that was the last time: the next
     /// is after `until`, past the year 9999, which dates don't go beyond, or past the lunar calendar's
-    /// table for a repeat by it.
+    /// table for a repeat by it. One skipping days off goes on past those it falls on.
     pub fn next(&self, due: &Date, today: &Date) -> Option<Date> {
+        let mut next = self.stepped(due, today)?;
+        if let Some(region) = self.period.skips() {
+            while next.holiday_in(region) == Some(Holiday::Off) {
+                next = self.stepped(&next, &next)?;
+            }
+        }
+        self.until.as_ref().is_none_or(|until| &next <= until).then_some(next)
+    }
+
+    /// `next`, days off or not and until whenever.
+    fn stepped(&self, due: &Date, today: &Date) -> Option<Date> {
         let (y, m, d) = parts(match self.from {
             RepeatFrom::Due => self.moved_from.as_ref().unwrap_or(due),
             // Done early, the first of the days from today on may be this very time again.
-            RepeatFrom::Done if !matches!(self.period, Period::Day | Period::Week(None) | Period::Month(None)) => today.max(due),
+            RepeatFrom::Done if !matches!(self.period, Period::Day(_) | Period::Week(None, _) | Period::Month(None)) => today.max(due),
             RepeatFrom::Done => today,
         });
         let start = day_number((y, m, d));
@@ -50,23 +61,28 @@ impl Repeat {
         };
         // A step on from the start, as many as it takes to reach today.
         let stepped = |step: &dyn Fn(u32) -> i64| (1..).map(step).find(|&n| n >= today);
-        let next = match self.period {
-            Period::Day => stepped(&|k| start + i64::from(k * every)),
-            Period::Week(None) => stepped(&|k| start + i64::from(7 * k * every)),
+        let next = match &self.period {
+            Period::Day(_) => stepped(&|k| start + i64::from(k * every)),
+            Period::Week(None, _) => stepped(&|k| start + i64::from(7 * k * every)),
             // The end of a month stays the end of the month, the 28th or the 31st.
             Period::Month(None) => stepped(&|k| in_month(k * every, if d == days_in_month(y, m) { 31 } else { d })),
-            Period::Week(Some(days)) => {
+            &Period::Week(Some(days), _) => {
                 // 1970-01-01 was a Thursday.
                 let monday = start - (start + 3).rem_euclid(7);
                 (0..)
                     .flat_map(|w: i64| (0..7).filter(move |&i| days.has(i)).map(move |i| monday + 7 * w * i64::from(every) + i64::from(i)))
                     .find(|&n| n > start && n >= today)
             }
-            Period::Month(Some(days)) => (0..)
+            &Period::Month(Some(days)) => (0..)
                 .flat_map(|k: u32| (1..=31).filter(move |&d| days.has(d)).map(move |d| in_month(k * every, d)))
                 .find(|&n| n > start && n >= today),
-            Period::LegalWorkdays(region) => (start + 1..).find(|&n| n >= today && legal_workday(n, region)),
-            Period::LunarMonth(days) => {
+            Period::Legal(region, week) => (start + 1..).find(|&n| n >= today && on_workweek(n, *region, week)),
+            Period::Shift(days, first) => {
+                let first = day_number(parts(first));
+                (start + 1..)
+                    .find(|&n| n >= today && days.has(u32::try_from((n - first).rem_euclid(i64::from(every))).expect("under 31") + 1))
+            }
+            &Period::LunarMonth(days) => {
                 let month = lunar::Month::of(start)?;
                 (0..)
                     .map_while(|k: u32| month.on(k * every, every.is_multiple_of(12)))
@@ -75,7 +91,7 @@ impl Repeat {
             }
         };
         let (y, m, d) = civil(next?);
-        Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok().filter(|next| self.until.as_ref().is_none_or(|until| next <= until))
+        Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok()
     }
 }
 
@@ -100,6 +116,12 @@ impl Date {
         Date::try_from(format!("{y:04}-{m:02}-{d:02}")).expect("a date from 0000-01-01")
     }
 
+    /// Its day of the week, 0 for Monday to 6 for Sunday.
+    pub fn weekday(&self) -> u32 {
+        // 1970-01-01 was a Thursday.
+        u32::try_from((day_number(parts(self)) + 3).rem_euclid(7)).expect("0 to 6")
+    }
+
     /// How many days this is after `other`; before it, less than 0.
     pub fn days_after(&self, other: &Date) -> i64 {
         day_number(parts(self)) - day_number(parts(other))
@@ -112,16 +134,25 @@ impl Date {
     }
 }
 
-/// Whether day `n` is worked in `region`: Monday to Friday unless it is a day off, or in mainland
-/// China, a weekend day worked to make up for one. Past the table, Monday to Friday.
-fn legal_workday(n: i64, region: Region) -> bool {
+/// Whether day `n` is one of `week` in `region`: one of its days of the week unless it is a day off, or a weekend day
+/// worked to make up for one; for the days of rest, the other way round. Past the table, by the days of the week.
+fn on_workweek(n: i64, region: Region, week: &Workweek) -> bool {
     let (y, m, d) = civil(n);
-    match Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok().and_then(|d| d.holiday_in(region)) {
+    let worked = match Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok().and_then(|d| d.holiday_in(region)) {
         Some(Holiday::Off) => false,
         Some(Holiday::Work) => true,
-        // 1970-01-01 was a Thursday.
-        None => (n + 3).rem_euclid(7) < 5,
-    }
+        None => {
+            // 1970-01-01 was a Thursday.
+            let weekday = u32::try_from((n + 3).rem_euclid(7)).expect("0 to 6");
+            match week {
+                Workweek::Five | Workweek::Rest => weekday < 5,
+                Workweek::Six => weekday < 6,
+                // Saturday in a long week: one an even number of weeks from the one given.
+                Workweek::Alternate(monday) => weekday < 5 || (weekday == 5 && (n - 5 - day_number(parts(monday))).rem_euclid(14) == 0),
+            }
+        }
+    };
+    worked != (*week == Workweek::Rest)
 }
 
 /// Year, month and day of a date, which is valid.

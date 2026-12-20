@@ -192,6 +192,24 @@
     "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 18:00 ~workdays"]] }
   },
   {
+    "id": "skip-holidays",
+    "note": "放假那天不做：跳过放假，别的照旧",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学习", "request": "背单词放假那天就不用做了", "subfolders": [], "open_tasks": [{ "number": 1, "title": "背单词", "due": "2026-11-10 07:00", "repeat": "1d" }], "done_tasks": [], "looks": [{ "folder": "/学习" }] },
+    "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 07:00 ~1d-holidays"]] }
+  },
+  {
+    "id": "sixdays",
+    "note": "单休的上班日",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/工作", "request": "“写日报”改成单休的每个上班日", "subfolders": [], "open_tasks": [{ "number": 1, "title": "写日报", "due": "2026-11-10 18:00" }], "done_tasks": [], "looks": [{ "folder": "/工作" }] },
+    "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 18:00 ~sixdays"]] }
+  },
+  {
+    "id": "shift",
+    "note": "改成轮班，明天是第一个班",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/工作", "request": "巡检改成做二休二，明天是第一个班", "subfolders": [], "open_tasks": [{ "number": 1, "title": "巡检设备", "due": "2026-11-09 09:00", "repeat": "1d" }], "done_tasks": [], "looks": [{ "folder": "/工作" }] },
+    "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 09:00 ~2on2off"]] }
+  },
+  {
     "id": "some-weekdays",
     "note": "按周几重复：每周一三五，每两周的周六",
     "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/生活", "request": "健身改成每周一三五，打扫卫生改成每两周的周六", "subfolders": [], "open_tasks": [{ "number": 1, "title": "健身", "due": "2026-11-09 19:00", "repeat": "1w" }, { "number": 2, "title": "打扫卫生", "due": "2026-11-14" }, { "number": 3, "title": "买菜" }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },

@@ -15,8 +15,8 @@ use clap::Parser;
 use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
-    AiJob, AiPictures, AttachmentId, CompletionMark, Date, Due, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion, TaskId, Time,
-    days_in_month,
+    AiJob, AiPictures, AttachmentId, CompletionMark, Date, Due, Monthdays, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion,
+    TaskId, Time, days_in_month,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_server::ai::llm::{Api, Config, Format, Http, Picture, Prompt, Thinking};
@@ -767,7 +767,8 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
 /// after `~` as the model writes it (`1w:1,3,5` on some days), `/done` when counted from the day it is
 /// done, `..2026-12-19` when it ends; empty for none. Written one way whichever way it was put: a
 /// reminder in minutes before the time it goes by, by the day (`!1d20:00`) only on a date alone; a repeat
-/// on the due date's own weekday or day of the month alone without it, where that comes to the same.
+/// on the due date's own weekday or day of the month alone without it, where that comes to the same; a
+/// shift's days counted from the due date.
 fn due_text(d: Option<&Due>) -> String {
     let Some(d) = d else { return String::new() };
     let mut s = due_typed(d);
@@ -785,18 +786,26 @@ fn due_text(d: Option<&Due>) -> String {
         let day: u8 = date[8..10].parse().expect("a day");
         // Its own weekday or day of the month alone, counted from the due date, falls on the dates
         // none would. Not from the 28th to the 30th: `1m` keeps to the month's ends once it is at one.
-        let plain = match r.period {
-            Period::Week(Some(days)) if r.from == RepeatFrom::Due && Vec::from(days) == [weekday] => Some(Period::Week(None)),
+        let plain = match &r.period {
+            Period::Week(Some(days), skip) if r.from == RepeatFrom::Due && Vec::from(*days) == [weekday] => Some(Period::Week(None, *skip)),
             Period::Month(Some(days))
                 if r.from == RepeatFrom::Due
-                    && (Vec::from(days) == [day] && day <= 27 || Vec::from(days) == [31] && u32::from(day) == days_in_month(y, m)) =>
+                    && (Vec::from(*days) == [day] && day <= 27 || Vec::from(*days) == [31] && u32::from(day) == days_in_month(y, m)) =>
             {
                 Some(Period::Month(None))
             }
+            // The same days of the cycle counted from the due date.
+            Period::Shift(days, from) => {
+                let every = i64::from(r.every.get());
+                let on = d.date.days_after(from).rem_euclid(every);
+                let days =
+                    Vec::from(*days).into_iter().map(|day| u8::try_from((i64::from(day) - 1 - on).rem_euclid(every) + 1).expect("1–31"));
+                Some(Period::Shift(Monthdays::try_from(days.collect::<Vec<_>>()).expect("days of the cycle"), d.date.clone()))
+            }
             _ => None,
         };
-        let r = &Repeat { period: plain.unwrap_or(r.period), ..r.clone() };
-        s += &format!(" ~{}{}", tidy::repeat_text(r), if r.from == RepeatFrom::Done { "/done" } else { "" });
+        let r = &Repeat { period: plain.unwrap_or(r.period.clone()), ..r.clone() };
+        s += &format!(" ~{}{}", tidy::repeat_text(r, &d.date, &d.date), if r.from == RepeatFrom::Done { "/done" } else { "" });
         if let Some(until) = &r.until {
             s += &format!("..{}", until.as_str());
         }

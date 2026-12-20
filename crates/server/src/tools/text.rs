@@ -5,7 +5,7 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FolderId, Language, Manifest,
     NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag,
-    TagStyle, Task, Time, WeekStart, Weekdays,
+    TagStyle, Task, Time, WeekStart, Weekdays, Workweek,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -391,13 +391,13 @@ pub fn deadline(t: &Task) -> Option<String> {
     }
 }
 
-/// `每天`, `每 2 周`, `每个工作日`, `每个法定工作日`, `每 2 周的周二、四`, `每月 1、15 号`, `每月 15 号、最后一天`, `每年`, `每 3 个月，从完成那天算`,
+/// `每天`, `每 2 周`, `每个工作日`, `每个法定工作日`, `单休（香港）`, `4 天一轮的第 1、2 天`, `每天，跳过放假`, `每 2 周的周二、四`, `每月 1、15 号`, `每月 15 号、最后一天`, `每年`, `每 3 个月，从完成那天算`,
 /// `每天，到 2026-12-19`; by the lunar calendar, `农历每月初一、十五`, `每年农历八月十五`, its month that of
 /// the task `due`. The web app's `repeatLabel` has them so too, but for the last day.
 pub fn repeat(r: &Repeat, due: &Date) -> String {
-    let every = match (r.every.get(), r.period) {
+    let every = match (r.every.get(), &r.period) {
         (n, Period::LunarMonth(days)) => {
-            let days: Vec<String> = Vec::from(days).into_iter().map(|d| lunar::day_name(d.into())).collect();
+            let days: Vec<String> = Vec::from(*days).into_iter().map(|d| lunar::day_name(d.into())).collect();
             let days = days.join(&tr!("、"));
             let month = || lunar::month_name(due.lunar().expect("a lunar repeat's due date is in the table").month);
             match n {
@@ -407,16 +407,27 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
                 n => tr!("农历每 {{count}} 个月的{{days}}", count = n, days = days),
             }
         }
-        (1, Period::Week(Some(Weekdays::WORKDAYS))) => tr!("每个工作日"),
-        (_, Period::LegalWorkdays(Region::CHINA)) => tr!("每个法定工作日"),
-        (_, Period::LegalWorkdays(region)) => tr!("每个法定工作日（{{region}}）", region = region.name()),
-        (n, Period::Week(Some(days))) => {
+        (1, Period::Week(Some(Weekdays::WORKDAYS), _)) => tr!("每个工作日"),
+        (_, Period::Legal(region, week)) => {
+            let name = match week {
+                Workweek::Five => tr!("每个法定工作日"),
+                Workweek::Six => tr!("单休"),
+                Workweek::Rest => tr!("休息日"),
+                Workweek::Alternate(_) => tr!("大小周"),
+            };
+            if *region == Region::CHINA { name } else { tr!("{{v1}}（{{v2}}）", v1 = name, v2 = region.name()) }
+        }
+        (n, Period::Shift(days, _)) => {
+            let days = Vec::from(*days).iter().map(u8::to_string).collect::<Vec<_>>().join(&tr!("、"));
+            tr!("{{count}} 天一轮的第 {{days}} 天", count = n, days = days)
+        }
+        (n, Period::Week(Some(days), _)) => {
             let names = (0..7).filter(|&i| days.has(i)).map(i18n::weekday).collect::<Vec<_>>().join(&tr!("、"));
             if n == 1 { tr!("每周{{names}}", names = names) } else { tr!("每 {{count}} 周的周{{names}}", count = n, names = names) }
         }
         (n, Period::Month(Some(days))) => {
             // The 31st is the last day of every month.
-            let (last, days): (Vec<u8>, Vec<u8>) = Vec::from(days).into_iter().partition(|&d| d == 31);
+            let (last, days): (Vec<u8>, Vec<u8>) = Vec::from(*days).into_iter().partition(|&d| d == 31);
             let days = days.iter().map(u8::to_string).collect::<Vec<_>>().join(&tr!("、"));
             match (n, days.is_empty(), last.is_empty()) {
                 (1, true, _) => tr!("每月最后一天"),
@@ -429,12 +440,17 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
         }
         (12, Period::Month(None)) => tr!("每年"),
         (n, Period::Month(None)) if n % 12 == 0 => tr!("每 {{count}} 年", count = n / 12),
-        (1, Period::Day) => tr!("每天"),
-        (1, Period::Week(None)) => tr!("每周"),
+        (1, Period::Day(_)) => tr!("每天"),
+        (1, Period::Week(None, _)) => tr!("每周"),
         (1, Period::Month(None)) => tr!("每月"),
-        (n, Period::Day) => tr!("每 {{count}} 天", count = n),
-        (n, Period::Week(None)) => tr!("每 {{count}} 周", count = n),
+        (n, Period::Day(_)) => tr!("每 {{count}} 天", count = n),
+        (n, Period::Week(None, _)) => tr!("每 {{count}} 周", count = n),
         (n, Period::Month(None)) => tr!("每 {{count}} 个月", count = n),
+    };
+    let every = match r.period.skips() {
+        None => every,
+        Some(Region::CHINA) => tr!("{{repeat}}，跳过放假", repeat = every),
+        Some(region) => tr!("{{repeat}}，跳过放假（{{region}}）", repeat = every, region = region.name()),
     };
     let every = match r.from {
         RepeatFrom::Due => every,

@@ -49,7 +49,9 @@ use crate::ai::settings::Synced;
 /// 28: a plugin may open its hidden folder to other plugins, `plugins`.
 /// 29: a plugin's badge may go at the end of a task's row or under it, and have HTML, `html`.
 /// 30: a plugin may put up cards for other plugins to show, `plugin.card`.
-pub(crate) const FORMAT: i64 = 30;
+/// 31: a repeat may go by 单休, 休息日 or 大小周 (`days` and `big_week` with `legal`), be a shift, `cycle_from`, or
+/// skip the days off, `skip_holidays`.
+pub(crate) const FORMAT: i64 = 31;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

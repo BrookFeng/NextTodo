@@ -365,6 +365,79 @@ async fn every_statutory_working_day_skips_the_days_off_and_takes_the_weekends_w
 }
 
 #[tokio::test]
+async fn the_other_repeats_by_days_off_shifts_and_skipping_days_off_move_on_by_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let today = "2026-11-04";
+    // Each typed, as stored, as shown, and where done it moves on to.
+    let kinds = [
+        (
+            "sixdays",
+            "2026-11-06",
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true }),
+            "单休",
+            "2026-11-07",
+        ),
+        (
+            "restdays",
+            "2026-11-08",
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [6, 7], "legal": true }),
+            "休息日",
+            "2026-11-14",
+        ),
+        // This week, from Monday 2026-11-02, is a long one; next week, a short one, has no Saturday.
+        (
+            "bigweek",
+            "2026-11-13",
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true, "big_week": "2026-11-02" }),
+            "大小周",
+            "2026-11-16",
+        ),
+        (
+            "2on2off",
+            "2026-11-06",
+            json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-11-06" }),
+            "4 天一轮的第 1、2 天",
+            "2026-11-07",
+        ),
+        (
+            "2on2off@2026-11-05",
+            "2026-11-06",
+            json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-11-05" }),
+            "4 天一轮的第 1、2 天",
+            "2026-11-09",
+        ),
+        // 春节 2027 is off from 2027-02-05 to 02-13 (crates/core/src/holidays.json); the weekend in it too.
+        (
+            "1d-holidays",
+            "2027-02-04",
+            json!({ "every": 1, "unit": "day", "from": "due", "skip_holidays": true }),
+            "每天，跳过放假",
+            "2027-02-14",
+        ),
+    ];
+    for (n, (typed, due, stored, label, next)) in kinds.into_iter().enumerate() {
+        t.ok(&s, "add", json!({ "title": typed, "due": due, "repeat": typed, "today": today })).await;
+        let shown = t.ok(&s, "show", json!({ "task": n + 1 })).await;
+        assert_eq!(shown["data"]["due"]["repeat"], stored, "{typed}");
+        assert!(text(&shown).contains(&format!("截止：{due}，{label}")), "{}", text(&shown));
+        let done = t.ok(&s, "done", json!({ "tasks": [n + 1], "today": due })).await;
+        assert!(text(&done).starts_with(&format!("顺延 #{} {typed} → {next}", n + 1)), "{}", text(&done));
+    }
+
+    // Set by Hong Kong's days off, it keeps to them when written again after the settings changed, as tidying
+    // copies what it was shown: there 2027-02-06 is off and 02-07 not, while mainland China is off to 02-13.
+    t.ok(&s, "set_prefs", json!({ "holiday_region": "HK" })).await;
+    t.ok(&s, "add", json!({ "title": "香港", "due": "2027-02-05", "repeat": "1d-holidays", "today": today })).await;
+    t.ok(&s, "set_prefs", json!({ "holiday_region": null })).await;
+    t.ok(&s, "edit", json!({ "task": 7, "repeat": "1d-holidays", "repeat_until": "2027-03-01", "today": today })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 7 })).await;
+    assert_eq!(shown["data"]["due"]["repeat"]["region"], "HK", "{}", text(&shown));
+    let done = t.ok(&s, "done", json!({ "tasks": [7], "today": "2027-02-05" })).await;
+    assert!(text(&done).starts_with("顺延 #7 香港 → 2027-02-07"), "{}", text(&done));
+}
+
+#[tokio::test]
 async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
     let t = TestApp::new();
     let s = t.admin().await;

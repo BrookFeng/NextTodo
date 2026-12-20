@@ -3,9 +3,12 @@
 // writes.
 
 import type { Schema, Validator } from "@cfworker/json-schema";
+import type { Due } from "../api/types/Due";
 import type { Filter } from "../api/types/Filter";
 import type { Permission } from "../api/types/Permission";
+import type { Repeat } from "../api/types/Repeat";
 import { MAX_OPS } from "../domain/apply";
+import { mondayOf } from "../domain/repeat";
 import { type Checked, checkDate, checkDescription, checkFolderName, checkTag, checkTime, checkTitle } from "../domain/text";
 import { tr } from "../i18n";
 import type { PluginOp } from "./api";
@@ -63,6 +66,15 @@ const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
 const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("")}…` : s);
 
 const invalid = (message: string): Read => ({ ok: false, code: "invalid", message });
+
+/** What the schema can't say of a repeat and `Repeat::try_from` checks: a shift's days are in its cycle, a 大小周's big
+ * week is given by its Monday. */
+const misfit = (r: Repeat | undefined) =>
+  r?.cycle_from && r.days?.some((d) => d > r.every)
+    ? tr("轮班的第几天应在 1 到一轮的天数之间")
+    : r?.big_week && mondayOf(r.big_week) !== r.big_week
+      ? tr("大小周的大周应写那一周的周一")
+      : null;
 
 type Readers = { ops(ops: unknown): Read; value(type: string, v: unknown): ReadValue<unknown> };
 
@@ -140,7 +152,9 @@ async function load(): Promise<Readers> {
     if (!schema) values.set(type, (schema = new Validator({ $ref: `#/$defs/${type}`, $defs }, "2020-12")));
     why = "";
     const { valid, errors } = validate(schema, v);
-    return valid ? { ok: true, value: v } : { ok: false, message: wrong(errors) };
+    if (!valid) return { ok: false, message: wrong(errors) };
+    const m = misfit(type === "Repeat" ? (v as Repeat) : type === "Due" ? (v as Due).repeat : undefined);
+    return m ? { ok: false, message: m } : { ok: true, value: v };
   };
   const ops = (ops: unknown): Read => {
     if (!Array.isArray(ops)) return invalid(tr("应为一组操作"));
@@ -153,7 +167,8 @@ async function load(): Promise<Readers> {
       if (!(name in NEEDS)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
       const { valid, errors } = validate(schema, op);
-      if (!valid) return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: wrong(errors) }));
+      const m = valid ? misfit((op as { due?: Due | null }).due?.repeat) : null;
+      if (!valid || m) return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: m ? `due.repeat ${m}` : wrong(errors) }));
     }
     // As the schemas have just found them.
     return { ok: true, ops: list as PluginOp[] };

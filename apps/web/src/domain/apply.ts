@@ -2277,4 +2277,7 @@ export function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 }
 
+/** Whether two repeats go by the same rule, wherever this time was moved. */
+export const sameRule = (a: Repeat | undefined, b: Repeat | undefined) => same(a && { ...a, moved_from: undefined }, b && { ...b, moved_from: undefined });
+
 const sorted = (_: string, v: unknown) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => cmp(x, y))) : v);

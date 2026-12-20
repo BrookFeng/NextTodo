@@ -10,6 +10,7 @@ use nexttodo_core::i18n;
 use nexttodo_core::model::{
     AiJob, CompletionMark, Date, DefaultReminders, Description, Due, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language,
     MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
+    Workweek,
 };
 use nexttodo_core::ops::MAX_OPS;
 use nexttodo_core::tr;
@@ -22,8 +23,8 @@ use super::llm::Prompt;
 use super::organize::{chat, descriptions, unwrap};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{
-    DueText, EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, by_remind_text, due_after_text,
-    due_typed, remind_text, task_ref,
+    ALTERNATE, DueText, EditArgs, PeriodText, PlanRef, RemindText, RepeatText, SKIP, TaskRef, WORKWEEKS, WhenText, by_remind_text,
+    due_after_text, due_typed, remind_text, task_ref,
 };
 use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, when};
 
@@ -43,7 +44,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 - request：用户这次的要求；
 - subfolders：这个文件夹下的子文件夹，可以把事项移进去；
 - looks：能改颜色和图标的文件夹，即这个文件夹和子文件夹，根目录和别人共享给我的文件夹本身除外；color、icon 是现在的，没写的是默认的；
-- open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是可做时间，没到这时事项不出现在“接下来”里；due 是截止时间，有时段的写成开始和截止用 - 隔开，如 "2026-12-21 14:00-15:00"、"2026-12-21 - 2026-12-23"，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；from 开头的按时段的开始算，如 "from 30" 是开始前 30 分钟；start 开头的按可做时间算，如 "start 30" 是可做时间前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末）；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；tags 是它的标签；description_omitted 为 true 的事项描述太长，没有发来；
+- open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是可做时间，没到这时事项不出现在“接下来”里；due 是截止时间，有时段的写成开始和截止用 - 隔开，如 "2026-12-21 14:00-15:00"、"2026-12-21 - 2026-12-23"，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；from 开头的按时段的开始算，如 "from 30" 是开始前 30 分钟；start 开头的按可做时间算，如 "start 30" 是可做时间前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末），sixdays 是单休的上班日（周一到周六，跳过放假、算上补班），restdays 是休息日（周六日和放假，补班的除外），bigweek、smallweek 是大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，跳过放假、算上补班），local_time 这一周是大周的写 bigweek、是小周的写 smallweek；轮班按做几天、休几天写，如 2on2off 做二休二、1on2off 做一休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是一轮的第一个班的，在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03；不是连着做的，写几天一轮的 d，冒号后写每一轮的第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按天、按周的在最后加 -holidays 是跳过放假（周末照常），如 1d-holidays、1w:1,3,5-holidays；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；tags 是它的标签；description_omitted 为 true 的事项描述太长，没有发来；
 - subfolder_tasks：子文件夹里未完成的事项，写法同 open_tasks，另有 folder，是它所在文件夹的完整路径；子文件夹里没有时不发；
 - done_tasks：最近完成的事项，只有编号和标题，子文件夹里的另有 folder。
 
@@ -163,7 +164,7 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
             if let Some(d) = &t.due {
                 v["due"] = due_typed(d).into();
                 if let Some(r) = &d.repeat {
-                    v["repeat"] = repeat_text(r).into();
+                    v["repeat"] = repeat_text(r, &d.date, &now.today).into();
                     if r.from == RepeatFrom::Done {
                         v["repeat_from"] = "done".into();
                     }
@@ -300,17 +301,38 @@ fn with_references(was: &Description, new: Description) -> Result<Description, S
     Description::try_from(format!("{}{gap}{}", text.trim_end(), missing.join(" ")))
 }
 
-/// `1d`, `2w`, `3m`, `1w:1,3,5`, `1m:1,15`, `12lm:15`, `workdays`, as the tools take a repeat.
-pub fn repeat_text(r: &Repeat) -> String {
-    let (unit, days) = match r.period {
-        Period::LegalWorkdays(_) => return LEGAL_WORKDAYS.to_owned(),
-        Period::Day => ("d", None),
-        Period::Week(days) => ("w", days.map(Vec::from)),
-        Period::Month(days) => ("m", days.map(Vec::from)),
-        Period::LunarMonth(days) => ("lm", Some(Vec::from(days))),
+/// `1d`, `2w`, `3m`, `1w:1,3,5`, `1m:1,15`, `12lm:15`, `workdays`, `bigweek`, `2on2off`, `4d:1,3`, `1d-holidays`, as the
+/// tools take a repeat of a task due `due`, `today`.
+pub fn repeat_text(r: &Repeat, due: &Date, today: &Date) -> String {
+    let skip = if r.period.skips().is_some() { SKIP } else { "" };
+    let (unit, days) = match &r.period {
+        Period::Legal(_, Workweek::Alternate(monday)) => {
+            let big = today.minus(today.weekday()).days_after(monday).rem_euclid(14) == 0;
+            return ALTERNATE.iter().find(|(_, b)| *b == big).expect("both").0.to_owned();
+        }
+        Period::Legal(_, week) => return WORKWEEKS.iter().find(|(_, w)| w == week).expect("all three").0.to_owned(),
+        Period::Shift(days, from) => {
+            let days = Vec::from(*days);
+            let from = if from == due { String::new() } else { format!("@{}", from.as_str()) };
+            let on = u8::try_from(days.len()).expect("up to 31");
+            return if days == (1..=on).collect::<Vec<_>>() {
+                format!("{on}on{}off{from}", r.every.get() - u32::from(on))
+            } else {
+                format!("{}d:{}{from}", r.every.get(), listed(&days))
+            };
+        }
+        Period::Day(_) => ("d", None),
+        Period::Week(days, _) => ("w", days.map(Vec::from)),
+        Period::Month(days) => ("m", (*days).map(Vec::from)),
+        Period::LunarMonth(days) => ("lm", Some(Vec::from(*days))),
     };
-    let days = days.map(|d| format!(":{}", d.iter().map(u8::to_string).collect::<Vec<_>>().join(",")));
-    format!("{}{unit}{}", r.every.get(), days.unwrap_or_default())
+    let days = days.map(|d| format!(":{}", listed(&d))).unwrap_or_default();
+    format!("{}{unit}{days}{skip}", r.every.get())
+}
+
+/// `1,3,5`.
+fn listed(days: &[u8]) -> String {
+    days.iter().map(u8::to_string).collect::<Vec<_>>().join(",")
 }
 
 #[derive(Deserialize)]
@@ -418,7 +440,7 @@ impl Suggested {
         self.start = later.start.or(self.start.take());
         self.due = later.due.or(self.due.take());
         self.remind = later.remind.or(self.remind.take());
-        self.repeat = later.repeat.or(self.repeat);
+        self.repeat = later.repeat.or(self.repeat.take());
         self.repeat_from = later.repeat_from.or(self.repeat_from);
         self.repeat_until = later.repeat_until.or(self.repeat_until.take());
         self.clear.extend(later.clear);
@@ -658,7 +680,13 @@ impl Reading<'_> {
         let (due, from, start) =
             (s.due.as_ref().map(DueText::timed), s.due.as_ref().and_then(DueText::span), s.start.as_ref().map(|w| w.time.is_some()));
         let remind = s.remind.unwrap_or_else(|| defaults_for(self.shown.reminders.as_ref(), due, from, start));
-        let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until, region: self.shown.snap.prefs.region() };
+        let repeat = RepeatGiven {
+            rule: s.repeat,
+            from: s.repeat_from,
+            until: s.repeat_until,
+            region: self.shown.snap.prefs.region(),
+            today: self.shown.now.today.clone(),
+        };
         let failed = |e: ApiError| tr!("新事项“{{title}}”：{{problem}}", title = title.as_str(), problem = e.describe());
         let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
         let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
@@ -751,7 +779,7 @@ impl Reading<'_> {
                         && (s.repeat.is_some() || s.repeat_from.is_some() || s.repeat_until.is_some() || clear(Setting::RepeatUntil)) =>
                 {
                     (
-                        Some(s.repeat.unwrap_or(RepeatText { every: r.every, period: PeriodText::Is(r.period) })),
+                        Some(s.repeat.unwrap_or(RepeatText { every: r.every, period: PeriodText::Is(r.period.clone()) })),
                         s.repeat_from.or(Some(r.from)),
                         if clear(Setting::RepeatUntil) { None } else { s.repeat_until.or_else(|| r.until.clone()) },
                     )

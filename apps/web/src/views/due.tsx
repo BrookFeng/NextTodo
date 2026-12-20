@@ -12,10 +12,25 @@ import type { Task } from "../api/types/Task";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { day, follow, formatDue, inOrder, isoDate, minutesOf, nthWeekdayCircle, nthWeekdayLong, startInOrder, startLabel, timeAt, upperFirst } from "../domain/dates";
-import { dueAfterOn, type TaskFields } from "../domain/apply";
+import { dueAfterOn, sameRule, type TaskFields } from "../domain/apply";
 import type { Timing } from "../domain/reminders";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import { WORKDAYS, daysBefore, firstPicked, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
+import {
+  WORKDAYS,
+  WORKWEEK_DAYS,
+  type Workweek,
+  daysBefore,
+  firstOnShift,
+  firstPicked,
+  longWeek,
+  mondayOf,
+  nextDue,
+  periodLabel,
+  plus,
+  usual,
+  workweekLabel,
+  workweekOf,
+} from "../domain/repeat";
 import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
@@ -26,6 +41,7 @@ import { useNow } from "../ui/hooks";
 import { useReveal } from "../ui/reveal";
 import { Icon } from "../ui/icons";
 import { useMarkedRegion } from "./daynote";
+import { regionName } from "../domain/holidays";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { Reminders } from "./remind";
 import { tr } from "../i18n";
@@ -36,17 +52,6 @@ const units = (n: number): [RepeatUnit, string][] => [
   ["week", tr("周", { count: n })],
   ["month", tr("个月", { count: n })],
 ];
-
-/** Whether two repeats go by the same rule, wherever this time was moved. */
-const sameRule = (a: Repeat, b: Repeat) =>
-  a.every === b.every &&
-  a.unit === b.unit &&
-  a.from === b.from &&
-  a.days?.join() === b.days?.join() &&
-  !a.lunar === !b.lunar &&
-  !a.legal === !b.legal &&
-  a.region === b.region &&
-  a.until === b.until;
 
 /** Whether what the dialog makes is what the task has, whatever order its fields were written in. */
 function same(a: unknown, b: unknown): boolean {
@@ -123,8 +128,16 @@ export function DatesEditor(props: {
   const [time, setTime] = useState(timing ? (timing.time ?? "") : (adding?.time ?? ""));
   const was = t.due?.repeat;
   // One of the units, every one of them; a year, every 12 months; or every so many of a unit.
-  const [kind, setKind] = useState<RepeatUnit | "year" | "custom" | "off">(
-    !was ? "off" : was.every === 1 ? was.unit : was.every === 12 && was.unit === "month" && (!was.days || was.lunar) ? "year" : "custom",
+  const [kind, setKind] = useState<RepeatUnit | "year" | "shift" | "custom" | "off">(
+    !was
+      ? "off"
+      : was.cycle_from
+        ? "shift"
+        : was.every === 1
+          ? was.unit
+          : was.every === 12 && was.unit === "month" && (!was.days || was.lunar)
+            ? "year"
+            : "custom",
   );
   const [every, setEvery] = useState(was?.every ?? 2);
   const [unit, setUnit] = useState<RepeatUnit>(was?.unit ?? "day");
@@ -134,9 +147,19 @@ export function DatesEditor(props: {
   // due date's lunar day.
   const [days, setDays] = useState(was?.days ?? null);
   const [lunar, setLunar] = useState(was?.lunar ?? false);
-  // Every statutory working day: weekly, Monday to Friday, by the days off of a region, the one the task
-  // has, or once it is picked, the one the settings have (docs/design/repeat.md#其他地区).
+  // By the days off of a region, 每个法定工作日, 单休, 休息日 or 大小周: weekly, by the region the task has, or once it is
+  // picked, the one the settings have (docs/design/repeat.md#其他地区).
   const [legal, setLegal] = useState<Region | null>(was?.legal ? (was.region ?? "CN") : null);
+  const [workweek, setWorkweek] = useState<Workweek>((was && workweekOf(was)) ?? "five");
+  // 大小周: whether this week is a long one; its Monday the task's as long as that stays so.
+  const today = isoDate(now);
+  const [long, setLong] = useState(!was?.big_week || longWeek(was.big_week, today));
+  const bigWeek = was?.big_week && longWeek(was.big_week, today) === long ? was.big_week : plus(mondayOf(today), long ? 0 : -7);
+  // 轮班: a cycle of so many days, on some of them, from a day, the due date as it is picked.
+  const [cycle, setCycle] = useState(was?.cycle_from ? was.every : 4);
+  const [cycleFrom, setCycleFrom] = useState(was?.cycle_from ?? date);
+  // 跳过放假, by the days off of the region the task has, or once it is turned on, the one the settings have.
+  const [skip, setSkip] = useState<Region | null>(was?.skip_holidays ? (was.region ?? "CN") : null);
   // The last day it falls on, or none: on and on.
   const [until, setUntil] = useState(was?.until ?? null);
   const on = kind === "custom" ? unit : kind;
@@ -146,16 +169,21 @@ export function DatesEditor(props: {
   const [settings, reveal] = useReveal<HTMLDivElement>((fold) => fold.previousElementSibling);
   const lunarDay = lunarDate(date);
   const dayOf = (d: string) => (lunar ? (lunarDate(d)?.day ?? 1) : on === "week" ? ((day(d).getDay() + 6) % 7) + 1 : day(d).getDate());
-  const picked = lunar ? (days ?? [dayOf(date)]) : (on === "week" || on === "month") && days ? days : undefined;
+  const picked = lunar ? (days ?? [dayOf(date)]) : (on === "week" || on === "month" || on === "shift") && days ? days : undefined;
+  const skippable = !legal && !lunar && (on === "day" || on === "week");
+  const region = legal ?? (skippable ? skip : null);
   const repeat: Repeat | null =
     kind === "off"
       ? null
       : {
-          ...(kind === "custom" ? { every, unit } : kind === "year" ? { every: 12, unit: "month" } : { every: 1, unit: kind }),
+          ...(kind === "custom" ? { every, unit } : kind === "year" ? { every: 12, unit: "month" } : kind === "shift" ? { every: cycle, unit: "day" } : { every: 1, unit: kind }),
           from,
           ...(picked && { days: picked }),
           ...(lunar && { lunar }),
-          ...(legal && { legal: true, ...(legal !== "CN" && { region: legal }) }),
+          ...(legal && { legal: true, ...(workweek === "alternate" && { big_week: bigWeek }) }),
+          ...(kind === "shift" && { cycle_from: cycleFrom }),
+          ...(skippable && skip && { skip_holidays: true }),
+          ...(region && region !== "CN" && { region }),
           ...(until && { until }),
         };
   // The day the repeat goes by: the one this time was moved from, while the date and the rule are as they were.
@@ -165,14 +193,21 @@ export function DatesEditor(props: {
     setDays(picked);
     setDate(firstPicked(date, weekly, picked) ?? date);
   };
+  const shift = (picked: number[], every: number, first: string) => {
+    setDays(picked);
+    setCycle(every);
+    setCycleFrom(first);
+    setDate(firstOnShift(date, first, every, picked));
+  };
   // Days picked are a menu item of their own, named by them as 每个工作日 is: picking any other item is
   // then a change, all the menu reports, and starts over without them.
   const workdays = repeat?.every === 1 && repeat.unit === "week" && repeat.days?.join() === WORKDAYS.join();
-  const named = repeat?.days && !workdays ? repeatLabel(repeat, ruled) : null;
-  const menu = legal ? "legal" : workdays ? "workdays" : named ? "days" : kind;
+  const named = repeat?.days && !workdays && !legal && kind !== "shift" ? periodLabel(repeat, ruled) : null;
+  const menu = legal ? workweek : workdays ? "workdays" : named ? "days" : kind;
   // Offered where the days off are marked, or kept as the task has it (docs/design/repeat.md#节日和放假).
   const marked = useMarkedRegion();
   const legalRegion = legal ?? marked;
+  const skipRegion = skip ?? marked;
   // Likewise by the lunar calendar (docs/design/plugins.md#内置插件).
   const lunarOffered = useBuiltIn("lunar") || !!was?.lunar;
 
@@ -385,11 +420,19 @@ export function DatesEditor(props: {
               ["off", endedAs ? tr("{{endedAs}}的事项不能重复", { endedAs }) : tr("不重复")],
               ["day", tr("每天")],
               ["workdays", tr("每个工作日")],
-              ...(legalRegion ? [["legal", legalLabel(legalRegion)] satisfies [typeof menu, string]] : []),
+              ...(legalRegion
+                ? ([
+                    ["five", workweekLabel("five", legalRegion)],
+                    ["six", workweekLabel("six", legalRegion), tr("周一到周六")],
+                    ["rest", workweekLabel("rest", legalRegion), tr("周末和放假")],
+                    ["alternate", workweekLabel("alternate", legalRegion), tr("两周一轮")],
+                  ] satisfies [typeof menu, string, string?][])
+                : []),
               ["week", tr("每周")],
               ...(named ? [["days", named] satisfies [typeof menu, string]] : []),
               ["month", tr("每月")],
               ["year", tr("每年")],
+              ["shift", tr("轮班"), tr("几天一轮")],
               ["custom", tr("自定义")],
             ]}
             value={menu}
@@ -397,11 +440,14 @@ export function DatesEditor(props: {
             onChange={(k) => {
               // For the type: "days" is listed only while it is the value, which isn't picked anew.
               if (k === "days") return;
-              setKind(k === "workdays" || k === "legal" ? "week" : k);
+              const week = k in WORKWEEK_DAYS ? (k as Workweek) : null;
+              setKind(k === "workdays" || week ? "week" : (k as Exclude<typeof k, Workweek | "workdays">));
               if (k === "workdays") pick(WORKDAYS, true);
-              else setDays(k === "legal" ? WORKDAYS : null);
+              else if (k === "shift") shift([1, 2], 4, date);
+              else setDays(week ? WORKWEEK_DAYS[week] : null);
               setLunar(false);
-              setLegal(k === "legal" ? (legalRegion ?? null) : null);
+              setLegal(week ? (legalRegion ?? null) : null);
+              if (week) setWorkweek(week);
               reveal();
             }}
           />
@@ -429,10 +475,52 @@ export function DatesEditor(props: {
                 />
               </Controls>
             )}
+            {kind === "shift" && (
+              <>
+                <Controls name={tr("几天一轮")}>
+                  <Stepper
+                    label={tr("几天一轮")}
+                    min={2}
+                    max={31}
+                    value={cycle}
+                    onChange={(n) => {
+                      const kept = shownDays.filter((d) => d <= n);
+                      shift(kept.length ? kept : [1], n, cycleFrom);
+                    }}
+                  />
+                </Controls>
+                <Controls name={tr("第几天")}>
+                  <Days label={tr("第几天")} texts={CYCLE_DAYS.slice(0, cycle)} name={(t) => tr("第 {{t}} 天", { t })} value={shownDays} onChange={(d) => shift(d, cycle, cycleFrom)} />
+                </Controls>
+                <DateRow name={tr("从哪天算第 1 天")} value={cycleFrom} onChange={(d) => shift(shownDays, cycle, d)} />
+              </>
+            )}
+            {legal && workweek === "alternate" && (
+              <Controls name={tr("本周是")}>
+                <Seg<"long" | "short">
+                  label={tr("本周是")}
+                  small
+                  items={[
+                    ["long", tr("大周")],
+                    ["short", tr("小周")],
+                  ]}
+                  value={long ? "long" : "short"}
+                  onChange={(v) => setLong(v === "long")}
+                />
+              </Controls>
+            )}
             {on === "week" && !legal && (
               <Controls name={tr("周几")}>
                 <Days label={tr("周几")} texts={WEEKDAYS.map(nthWeekdayCircle)} name={(_, i) => nthWeekdayLong(i)} value={shownDays} onChange={(d) => pick(d, true)} />
               </Controls>
+            )}
+            {skippable && skipRegion && (
+              <Switch
+                label={skipRegion === "CN" ? tr("跳过放假") : tr("{{v1}}（{{v2}}）", { v1: tr("跳过放假"), v2: regionName(skipRegion) })}
+                sub={tr("落在放假的日子时推到下一次，周末不算")}
+                on={skip !== null}
+                onChange={(to) => setSkip(to ? skipRegion : null)}
+              />
             )}
             {monthly && lunarOffered && (
               <Switch
@@ -471,7 +559,7 @@ export function DatesEditor(props: {
                 />
               </Controls>
             )}
-            {repeat && <UntilRow value={until} min={date} onChange={setUntil} />}
+            {repeat && <DateRow name={tr("重复到")} value={until} min={date} none={tr("永不结束")} onChange={setUntil} />}
           </Fold>
         )}
       </div>
@@ -600,7 +688,8 @@ export function DatesEditor(props: {
 }
 
 /** The last day a repeat falls on, not before `min`, the due date; or none, on and on. */
-function UntilRow({ value, min, onChange }: { value: string | null; min: string; onChange(until: string | null): void }) {
+/** A row named `name` with the day picked on its right, from `min` on if given; `none` the text for none, picked too. */
+function DateRow<T extends string | null>({ name, value, min, none, onChange }: { name: string; value: T; min?: string; none?: string; onChange(day: string | T): void }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const now = useNow();
@@ -617,17 +706,19 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
     <Popover.Root open={open} onOpenChange={setOpen} modal>
       <Popover.Trigger className="row pick">
         <div className="row-inner">
-          {tr("重复到")}
-          <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : tr("永不结束")}</span>
+          {name}
+          <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : none}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
       <Popover.Portal container={root}>
         <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionBoundary={safe} collisionPadding={8} onOpenAutoFocus={show}>
           <Calendar value={value ?? ""} min={min} onChange={onChange} onPicked={() => setOpen(false)} />
-          <button className="menu-item" onClick={() => (onChange(null), setOpen(false))}>
-            {tr("永不结束")}
-          </button>
+          {none && (
+            <button className="menu-item" onClick={() => (onChange(null as T), setOpen(false))}>
+              {none}
+            </button>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
@@ -637,6 +728,7 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
 /** The 1st to the 30th; the 31st is the last day of every month. */
 const MONTHDAYS = Array.from({ length: 30 }, (_, i) => String(i + 1));
 const LUNAR_DAYS = Array.from({ length: 30 }, (_, i) => dayName(i + 1));
+const CYCLE_DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1));
 
 /** The days a repeat falls on, seven a line: Monday 1 to Sunday 7, the 1st to the 30th and the last, or 初一 to 三十
  * of a `lunar` month. `texts` are on the buttons, `name` says them in full. The last one picked stays. */

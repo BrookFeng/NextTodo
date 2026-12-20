@@ -6,12 +6,13 @@ import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { split } from "../attach";
+import { prefsOf, regionOf } from "../prefs";
 import { tr } from "../i18n";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { newTaskKeys } from "./apply";
 import { type Board, cmp } from "./board";
 import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dates";
-import { WORKDAYS, repeatLabel } from "./repeat";
+import { WORKDAYS, longWeek, periodLabel, skipping } from "./repeat";
 import { cutTitle } from "./text";
 
 /** Who the server's changes for AI jobs are by, as kept (`ACTOR` in crates/server/src/ai/mod.rs). */
@@ -50,20 +51,25 @@ export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
 }
 
 /** Whether task `t` can go back to AI add as a job (docs/ai.md#重新添加): open, and with nothing the job's text
- * can't carry, which would be lost: links, records of its times done, people it is assigned to, a pause. */
+ * can't carry, which would be lost: links, records of its times done, people it is assigned to, a pause, days off of
+ * a region other than the one a repeat made of the text goes by. */
 export const readdable = (board: Board, t: Task) =>
   t.done_at === null &&
   !t.paused &&
   !t.due_after &&
   !t.due?.repeat?.moved_from &&
+  !(
+    (t.due?.repeat?.legal || t.due?.repeat?.skip_holidays) &&
+    (t.due.repeat.region ?? "CN") !== regionOf(prefsOf(board))
+  ) &&
   t.assignees.length === 0 &&
   board.before(t).length === 0 &&
   board.after(t).length === 0 &&
   board.completionsOf(t) === undefined;
 
-/** The text task `t` goes back to AI add with: its title, its description, and when it can be done from and is
+/** The text task `t` goes back to AI add with `today`: its title, its description, and when it can be done from and is
  * due, its span with it, its reminders, how it repeats and its tags, in a line, for the model to read as it reads the rest. */
-export function readdText(t: Task): string {
+export function readdText(t: Task, today: string): string {
   const at = (date: string, time?: string) => (time ? `${date} ${time}` : date);
   const { due } = t;
   const r = due?.repeat;
@@ -77,8 +83,16 @@ export function readdText(t: Task): string {
   // A span as the model is told to write it in the due date (crates/server/src/tools/args.rs).
   const f = due?.from;
   const span = due && f && (f.date === due.date ? `${at(f.date, f.time)}-${due.time}` : `${at(f.date, f.time)} - ${at(due.date, due.time)}`);
-  // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off.
-  const every = due && r && (r.unit === "week" && !r.legal && r.every === 1 && r.days?.join() === WORKDAYS.join() ? tr("每周一到周五") : repeatLabel(r, due.date));
+  // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off; a
+  // 大小周 and a shift with where they are in their weeks and days.
+  const label = due && r && (r.unit === "week" && !r.legal && r.every === 1 && r.days?.join() === WORKDAYS.join() ? tr("每周一到周五") : periodLabel(r, due.date));
+  const placed =
+    label && r?.big_week
+      ? tr("{{repeat}}，本周是{{week}}", { repeat: label, week: longWeek(r.big_week, today) ? tr("大周") : tr("小周") })
+      : label && r?.cycle_from
+        ? tr("{{repeat}}，从 {{date}} 算第 1 天", { repeat: label, date: r.cycle_from })
+        : label;
+  const every = placed && skipping(r!, placed);
   const repeat = every && (r?.until ? tr("{{repeat}}，到{{until}}", { repeat: every, until: r.until }) : every);
   const facts = [
     t.start && tr("可做时间：{{when}}", { when: at(t.start, t.start_time) }),

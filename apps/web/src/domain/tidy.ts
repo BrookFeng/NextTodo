@@ -16,7 +16,7 @@ import type { Suggestion } from "../api/types/Suggestion";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { dueAfter, newKeys, same, type TaskFields } from "./apply";
+import { dueAfter, newKeys, same, sameRule, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, formatSpan, fromRemindLabel, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange, sortOp } from "./reorder";
@@ -65,14 +65,7 @@ const sameDue = (a: Due | null, b: Due | null) =>
   a?.time === b?.time &&
   same(a?.from, b?.from) &&
   JSON.stringify(a?.reminders) === JSON.stringify(b?.reminders) &&
-  a?.repeat?.every === b?.repeat?.every &&
-  a?.repeat?.unit === b?.repeat?.unit &&
-  a?.repeat?.from === b?.repeat?.from &&
-  a?.repeat?.days?.join() === b?.repeat?.days?.join() &&
-  !a?.repeat?.lunar === !b?.repeat?.lunar &&
-  !a?.repeat?.legal === !b?.repeat?.legal &&
-  a?.repeat?.region === b?.repeat?.region &&
-  a?.repeat?.until === b?.repeat?.until;
+  sameRule(a?.repeat, b?.repeat);
 
 /** The same start date and time, none being as many as unset. */
 type Starting = { start?: string | null; start_time?: string | null };

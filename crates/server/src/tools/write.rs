@@ -451,7 +451,13 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             Some((date, time)) => (Some(date), time),
             None => (None, None),
         };
-        let repeat = RepeatGiven { rule: repeat_text, from: repeat_from, until: repeat_until, region: b.prefs().region() };
+        let repeat = RepeatGiven {
+            rule: repeat_text,
+            from: repeat_from,
+            until: repeat_until,
+            region: b.prefs().region(),
+            today: b.now().today.clone(),
+        };
         let remind = remind.unwrap_or_else(|| {
             let due = due_text.as_ref().map(DueText::timed).or(due_after.as_ref().map(|a| a.time.is_some()));
             let from = due_text.as_ref().and_then(DueText::span);
@@ -639,10 +645,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
     let said = a.due.as_ref().and_then(|d| d.as_ref()?.due.lunar_day());
     // One due some days after its prerequisites has the date they gave it as its due date, not its own.
     let current = t.due.as_ref().filter(|_| t.due_after.is_none());
-    let days = match a.repeat {
-        Some(Some(RepeatText { every, period: PeriodText::Is(period) })) => lunar_days(every, period),
+    let days = match &a.repeat {
+        Some(Some(RepeatText { every, period: PeriodText::Is(period) })) => lunar_days(*every, period),
         Some(_) => None,
-        None => current.and_then(|c| c.repeat.as_ref()).and_then(|r| lunar_days(r.every, r.period)),
+        None => current.and_then(|c| c.repeat.as_ref()).and_then(|r| lunar_days(r.every, &r.period)),
     };
     let (starts, start_time) = match &start {
         Some(start) => (start.as_ref().map(|(date, _)| date), start.as_ref().and_then(|(_, time)| time.as_ref())),
@@ -705,7 +711,15 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
             Some(at) => at.as_ref().map(|d| (&d.date, said)),
             None => current.map(|c| (&c.date, None)),
         };
-        let given = RepeatGiven { rule: a.repeat.flatten(), from: a.repeat_from, until: a.repeat_until, region: b.prefs().region() };
+        // A repeat by days off given again goes by the region the task has kept, as the settings were when it was set.
+        let kept = current.and_then(|c| c.repeat.as_ref()).and_then(|r| r.period.region());
+        let given = RepeatGiven {
+            rule: a.repeat.flatten(),
+            from: a.repeat_from,
+            until: a.repeat_until,
+            region: kept.unwrap_or_else(|| b.prefs().region()),
+            today: b.now().today.clone(),
+        };
         Some(repeat(given, date)?)
     } else {
         None

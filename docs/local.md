@@ -282,6 +282,7 @@ local/
 - 格式 28：插件可以把隐藏的文件夹[开放给别的插件](design/plugins/folders.md#开放给别的插件)，文件夹多了 `plugins`。数据库升到版本 85，文件夹记下开放给别的插件做什么（`folders.plugins`）。
 - 格式 29：插件的小标签可以放在[事项行的最右边和下面](design/plugins/runtime.md#事项上的内容)（`place` 多了 `end`、`below`），可以带 HTML `html`。数据库升到版本 86，小标签记下 HTML（`plugin_badges.html`）。
 - 格式 30：插件可以发布[卡片](design/plugins/runtime.md#卡片)，改动多了 `plugin.card`，变化多了 `plugin_card`。数据库升到版本 87，记下插件的卡片（`plugin_cards`）。
+- 格式 31：[重复](design/repeat.md#重复)多了单休、休息日和大小周（`legal` 时的 `days`，大小周的 `big_week`）、轮班（`cycle_from`）和跳过放假（`skip_holidays`）。数据库升到版本 89，事项多了这三项的列。
 
 ## 不做
 

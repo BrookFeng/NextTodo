@@ -4,7 +4,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     Date, DefaultReminders, Due, DueAfter, DueFrom, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat,
-    RepeatFrom, Time, follow,
+    RepeatFrom, Time, Workweek, follow,
 };
 use nexttodo_core::tr;
 
@@ -37,9 +37,9 @@ pub(crate) fn when_due(d: DueText, now: &Now, monthly: Option<Monthly>) -> Resul
 }
 
 /// The days of every lunar month a repeat goes on, if that is what it does.
-pub(super) fn lunar_days(every: Every, period: Period) -> Option<Monthdays> {
+pub(super) fn lunar_days(every: Every, period: &Period) -> Option<Monthdays> {
     match period {
-        Period::LunarMonth(days) if every.get() == 1 => Some(days),
+        Period::LunarMonth(days) if every.get() == 1 => Some(*days),
         _ => None,
     }
 }
@@ -100,8 +100,10 @@ pub(crate) struct RepeatGiven {
     pub rule: Option<RepeatText>,
     pub from: Option<RepeatFrom>,
     pub until: Option<Date>,
-    /// The account's, for 每个法定工作日.
+    /// The account's, for the repeats by its days off.
     pub region: Region,
+    /// For a 大小周 by whether this week is a long one.
+    pub today: Date,
 }
 
 /// A new task's due date as a plan gives it: a date, or some days after its prerequisites are done.
@@ -118,9 +120,9 @@ pub(crate) fn new_due(
         return Err(no_span());
     }
     let said = due_text.as_ref().and_then(|d| d.due.lunar_day());
-    let days = repeat_given.rule.and_then(|r| match r.period {
+    let days = repeat_given.rule.as_ref().and_then(|r| match &r.period {
         PeriodText::Is(period) => lunar_days(r.every, period),
-        PeriodText::LunarDueDay | PeriodText::LegalWorkdays => None,
+        _ => None,
     });
     let monthly = days.map(|days| Monthly { days, start });
     let due_at = due_text.map(|d| when_due(d, now, monthly)).transpose()?;
@@ -184,16 +186,24 @@ pub(super) fn repeating_after() -> ApiError {
 /// The repeat given, from the due date and on and on unless said, of a task due on `due`, a date and
 /// the day of the lunar month it was given as, if it was: 三十 in a month of 29 days is still 三十.
 pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> Result<Option<Repeat>, ApiError> {
-    let RepeatGiven { rule, from, until, region } = given;
+    let RepeatGiven { rule, from, until, region, today } = given;
     let r = match (rule, from, &until) {
         (None, Some(_), _) => return Err(ApiError::invalid(tr!("repeat_from 只能与 repeat 一起指定"), Some("repeat_from".into()))),
         (None, _, Some(_)) => return Err(ApiError::invalid(tr!("repeat_until 只能与 repeat 一起指定"), Some("repeat_until".into()))),
         (None, None, None) => return Ok(None),
         (Some(r), ..) => r,
     };
+    let due_date = || due.map(|(date, _)| date.clone()).ok_or_else(no_due_to_repeat);
     let period = match r.period {
         PeriodText::Is(period) => period,
-        PeriodText::LegalWorkdays => Period::LegalWorkdays(region),
+        PeriodText::DaySkipping => Period::Day(Some(region)),
+        PeriodText::WeekSkipping(days) => Period::Week(days, Some(region)),
+        PeriodText::Legal(week) => Period::Legal(region, week),
+        PeriodText::Alternate(big) => {
+            let monday = today.minus(today.weekday());
+            Period::Legal(region, Workweek::Alternate(if big { monday } else { monday.minus(7) }))
+        }
+        PeriodText::Shift(days) => Period::Shift(days, due_date()?),
         PeriodText::LunarDueDay => {
             let (date, said) = due.ok_or_else(no_due_to_repeat)?;
             let off = || ApiError::invalid(Misfit::OffTable.to_string(), Some("repeat".into()));
@@ -205,4 +215,69 @@ pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> R
         }
     };
     Ok(Some(Repeat { every: r.every, period, from: from.unwrap_or(RepeatFrom::Due), until, moved_from: None }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn given(typed: &str, today: &Date) -> Result<RepeatGiven, String> {
+        Ok(RepeatGiven {
+            rule: Some(RepeatText::try_from(typed.to_owned())?),
+            from: None,
+            until: None,
+            region: Region::CHINA,
+            today: today.clone(),
+        })
+    }
+
+    /// Tidying shows a model its tasks' repeats as typed, and takes back what it copies of them (docs/ai.md#整理文件夹).
+    #[test]
+    fn a_repeat_reads_back_as_it_was_typed() {
+        let [due, today] = ["2026-11-05", "2026-11-04"].map(|d| Date::try_from(d.to_owned()).unwrap());
+        for typed in [
+            "1d",
+            "2w",
+            "1w:1,3,5",
+            "1m:1,15",
+            "12lm:15",
+            "workdays",
+            "sixdays",
+            "restdays",
+            "bigweek",
+            "smallweek",
+            "2on2off",
+            "3on1off@2026-11-03",
+            "4d:1,3",
+            "6d:2,3,5@2026-11-01",
+            "1d-holidays",
+            "2d-holidays",
+            "1w:1,3,5-holidays",
+        ] {
+            let r = repeat(given(typed, &today).unwrap(), Some((&due, None))).unwrap().unwrap();
+            assert_eq!(crate::ai::tidy::repeat_text(&r, &due, &today), typed);
+        }
+        // Next week this one's long weeks are the other ones.
+        let r = repeat(given("bigweek", &today).unwrap(), Some((&due, None))).unwrap().unwrap();
+        assert_eq!(crate::ai::tidy::repeat_text(&r, &due, &today.plus(7)), "smallweek");
+    }
+
+    #[test]
+    fn a_repeat_typed_wrong_says_so() {
+        let today = Date::try_from("2026-11-04".to_owned()).unwrap();
+        for typed in [
+            "4d:1,5",
+            "1d:1",
+            "40on2off",
+            "0on2off",
+            "2on2off-holidays",
+            "1m-holidays",
+            "1ly-holidays",
+            "workdays-holidays",
+            "1w@2026-11-03",
+            "2on2off@11-03",
+        ] {
+            assert!(given(typed, &today).is_err(), "{typed}");
+        }
+    }
 }

@@ -100,10 +100,13 @@
 | repeat_unit | TEXT，可空 | `day`、`week` 或 `month` |
 | repeat_from | TEXT，可空 | 下一次从哪天算：`due`（截止日期）或 `done`（完成那天） |
 | repeat_days | INTEGER，可空 | 按周重复在周几，按位存：周一是 1，周二是 2，……，周日是 64；只能在 `repeat_unit` 为 `week` 时设置，空表示截止日期那天 |
-| repeat_monthdays | INTEGER，可空 | 按月重复在几号，按位存：1 号是 1，2 号是 2，3 号是 4，……，31 号是 2³⁰；只能在 `repeat_unit` 为 `month` 时设置，空表示截止日期那天 |
+| repeat_monthdays | INTEGER，可空 | 按月重复在几号，按位存：1 号是 1，2 号是 2，3 号是 4，……，31 号是 2³⁰；只能在 `repeat_unit` 为 `month`（或轮班）时设置，空表示截止日期那天 |
 | repeat_lunar | INTEGER | 按[农历](design/repeat.md#重复)重复为 1，否则为 0；为 1 时 `repeat_unit` 是 `month`，`repeat_monthdays` 不为空，只到 30 号（初一到三十） |
-| repeat_legal | INTEGER | [每个法定工作日](design/repeat.md#重复)为 1，否则为 0；为 1 时 `repeat_every` 是 1，`repeat_unit` 是 `week`，`repeat_days` 是周一到周五 |
-| repeat_region | TEXT，可空 | 每个法定工作日按哪个[地区](design/repeat.md#其他地区)的放假，地区代码，空是中国大陆；只能在 `repeat_legal` 为 1 时设置 |
+| repeat_legal | INTEGER | [按放假的重复](design/repeat.md#重复)为 1，否则为 0；为 1 时 `repeat_every` 是 1，`repeat_unit` 是 `week`，`repeat_days` 是周一到周五（每个法定工作日）、周一到周六（单休，有 `repeat_big_week` 时是大小周）或周六日（休息日） |
+| repeat_big_week | TEXT，可空 | 大小周的一个大周的周一，`YYYY-MM-DD`；只能在 `repeat_legal` 为 1、`repeat_days` 是周一到周六时设置 |
+| repeat_cycle_from | TEXT，可空 | 轮班从哪天算第 1 天，`YYYY-MM-DD`；设了时 `repeat_unit` 是 `day`，`repeat_every` 是一轮的天数（2–31），`repeat_monthdays` 是一轮里的第几天，按位存同几号，不按农历 |
+| repeat_skip_holidays | INTEGER | 按天、按周的重复[跳过放假](design/repeat.md#重复)为 1，否则为 0 |
+| repeat_region | TEXT，可空 | 按哪个[地区](design/repeat.md#其他地区)的放假，地区代码，空是中国大陆；只能在 `repeat_legal` 或 `repeat_skip_holidays` 为 1 时设置 |
 | repeat_until | TEXT，可空 | [重复到](design/repeat.md#重复)哪天（含这天），空表示一直重复；只能在有重复时设置，不早于 `due_date` |
 | paused | INTEGER | [暂停](design/repeat.md#暂停)了为 1，否则为 0；为 1 时要有重复、没结束 |
 | repeat_moved_from | TEXT，可空 | [仅修改本次](design/repeat.md#重复)时这一次原来的截止日期，下一次从它往后推；只能在 `repeat_from` 为 `due` 时设置 |

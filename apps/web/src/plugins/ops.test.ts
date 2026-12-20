@@ -80,9 +80,25 @@ describe("what a plugin hands nt.apply", () => {
 
   it("turns down repeats the server would not read, which would reckon days without end", async () => {
     const repeat = (r: object) => ({ every: 1, unit: "week", from: "due", ...r });
-    const ok = async (r: object) => (await readValue("Repeat", repeat(r))).ok && (await readOps([{ op: "task.update", id: task, due: { date: "2026-12-14", repeat: repeat(r) } }])).ok;
-    for (const r of [{ days: [1, 3, 5] }, { days: [1, 2, 3, 4, 5], legal: true, region: "HK" }, { days: [5, 4, 3, 2, 1, 1], legal: true }, { unit: "month", days: [1], lunar: true }, { unit: "month", days: [31] }, { moved_from: "2026-12-10" }])
-      expect(await ok(r), JSON.stringify(r)).toBe(true);
+    const read = async (r: object) => [
+      (await readValue("Repeat", repeat(r))).ok,
+      (await readOps([{ op: "task.update", id: task, due: { date: "2026-12-14", repeat: repeat(r) } }])).ok,
+    ];
+    for (const r of [
+      { days: [1, 3, 5] },
+      { days: [1, 2, 3, 4, 5], legal: true, region: "HK" },
+      { days: [5, 4, 3, 2, 1, 1], legal: true },
+      { days: [1, 2, 3, 4, 5, 6], legal: true },
+      { days: [1, 2, 3, 4, 5, 6], legal: true, big_week: "2026-11-02" },
+      { days: [6, 7], legal: true },
+      { unit: "day", every: 4, days: [1, 2], cycle_from: "2026-11-05" },
+      { unit: "day", skip_holidays: true, region: "HK" },
+      { days: [1, 3, 5], skip_holidays: true },
+      { unit: "month", days: [1], lunar: true },
+      { unit: "month", days: [31] },
+      { moved_from: "2026-12-10" },
+    ])
+      expect(await read(r), JSON.stringify(r)).toEqual([true, true]);
     for (const r of [
       { every: 0 },
       { days: [] },
@@ -92,12 +108,21 @@ describe("what a plugin hands nt.apply", () => {
       { unit: "month", lunar: true },
       { unit: "month", days: [31], lunar: true },
       { days: [1, 2], legal: true },
-      { days: [1, 2, 3, 4, 5, 6], legal: true },
+      { days: [1, 2, 3, 4, 5, 6, 7], legal: true },
       { days: [1, 2, 3, 4, 5], every: 2, legal: true },
+      { days: [1, 2, 3, 4, 5], legal: true, big_week: "2026-11-02" },
+      { days: [1, 2, 3, 4, 5, 6], big_week: "2026-11-02" },
+      { days: [1, 2, 3, 4, 5, 6], legal: true, big_week: "2026-11-03" },
+      { days: [6, 7], legal: true, skip_holidays: true },
+      { unit: "day", every: 4, days: [1, 2] },
+      { unit: "day", every: 40, days: [1], cycle_from: "2026-11-05" },
+      { unit: "day", every: 4, days: [5], cycle_from: "2026-11-05" },
+      { unit: "day", every: 4, days: [1, 2], cycle_from: "2026-11-05", skip_holidays: true },
+      { unit: "month", skip_holidays: true },
       { region: "HK" },
       { from: "done", moved_from: "2026-12-10" },
     ])
-      expect(await ok(r), JSON.stringify(r)).toBe(false);
+      expect(await read(r), JSON.stringify(r)).toEqual([false, false]);
   });
 
   it("takes for nt.filter.set a saved filter's parts, but not its name, nor tags written otherwise than kept", async () => {

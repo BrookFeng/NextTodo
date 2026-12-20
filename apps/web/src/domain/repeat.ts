@@ -23,15 +23,33 @@ const daysIn = (y: number, m: number) => utc(y, m + 1, 0).getUTCDate();
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 const iso = (t: Date) => `${pad(t.getUTCFullYear(), 4)}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 
-/** Whether `day` is worked in `region`: Monday to Friday unless it is a day off, or in mainland China, a
- * weekend day worked to make up for one. Past the table, Monday to Friday. */
-function legalWorkday(day: Date, region: Region): boolean {
-  const h = holidayIn(iso(day), region);
-  return h ? h === "work" : day.getUTCDay() % 6 !== 0;
+/** The repeats by a region's days off (docs/design/repeat.md#重复): 每个法定工作日, 单休, 休息日 and 大小周. */
+export type Workweek = "five" | "six" | "rest" | "alternate";
+
+/** Monday to Friday, as `Repeat.days` has them, and the days of the others by days off. */
+export const WORKDAYS = [1, 2, 3, 4, 5];
+export const WORKWEEK_DAYS: Record<Workweek, number[]> = { five: WORKDAYS, six: [1, 2, 3, 4, 5, 6], rest: [6, 7], alternate: [1, 2, 3, 4, 5, 6] };
+
+/** Which of them `r` is, if one: by its days whatever their order, as a plugin may write them. */
+export function workweekOf(r: Repeat): Workweek | null {
+  if (!r.legal) return null;
+  if (r.big_week) return "alternate";
+  const days = new Set(r.days);
+  return days.has(6) ? (days.has(1) ? "six" : "rest") : "five";
 }
 
-/** Monday to Friday, as `Repeat.days` has them. */
-export const WORKDAYS = [1, 2, 3, 4, 5];
+/** Whether `day` is one of `r`'s, by its region's days off: one of its days of the week unless a day off, or a weekend
+ * day worked to make up for one; for the days of rest, the other way round. Past the table, by the days of the week.
+ * As `on_workweek` in Rust. */
+function onWorkweek(day: Date, r: Repeat): boolean {
+  const week = workweekOf(r);
+  const h = holidayIn(iso(day), r.region ?? "CN");
+  const weekday = (day.getUTCDay() + 6) % 7;
+  // Saturday in a long week: one an even number of weeks from the one given.
+  const longWeek = week === "six" || (week === "alternate" && (((Math.round((day.getTime() - utcDay(r.big_week!)) / DAY) - 5) % 14) + 14) % 14 === 0);
+  const worked = h ? h === "work" : weekday < 5 || (weekday === 5 && longWeek);
+  return worked !== (week === "rest");
+}
 
 /** The due date after `due`, the task done `today` (both `YYYY-MM-DD`): a step on from the start,
  * or as many as it takes to reach today, so that the times missed are made up for at once and today's
@@ -42,6 +60,13 @@ export const WORKDAYS = [1, 2, 3, 4, 5];
  * time: the next is after `until`, past the year 9999, which dates don't go beyond, or past the lunar
  * calendar's table for a repeat by it. As `Repeat::next` in Rust. */
 export function nextDue(r: Repeat, due: string, today: string): string | null {
+  let next = stepped(r, due, today);
+  while (next && r.skip_holidays && holidayIn(next, r.region ?? "CN") === "off") next = stepped(r, next, next);
+  return next && !(r.until && next > r.until) ? next : null;
+}
+
+/** `nextDue`, days off or not and until whenever. */
+function stepped(r: Repeat, due: string, today: string): string | null {
   // Done early, the first of the days from today on may be this very time again.
   const from = r.from === "due" ? (r.moved_from ?? due) : (r.days || r.legal) && due > today ? due : today;
   const [y, m, d] = from.split("-").map(Number);
@@ -60,7 +85,7 @@ export function nextDue(r: Repeat, due: string, today: string): string | null {
   const startTime = utc(y, m, d).getTime();
   // After the start, and today or later.
   const counts = (day: Date) => day.getTime() > startTime && day.getTime() >= todayTime;
-  const stepped = () => {
+  const steppedOn = () => {
     let k = 1;
     while (step(k).getTime() < todayTime) k++;
     return step(k);
@@ -91,24 +116,31 @@ export function nextDue(r: Repeat, due: string, today: string): string | null {
       }
     }
   };
-  const onLegalWorkdays = () => {
+  const onWorkweekDays = () => {
     for (let i = 1; ; i++) {
       const day = utc(y, m, d + i);
-      if (counts(day) && legalWorkday(day, r.region ?? "CN")) return day;
+      if (counts(day) && onWorkweek(day, r)) return day;
+    }
+  };
+  const onShift = (days: number[], first: string) => {
+    for (let i = 1; ; i++) {
+      const day = utc(y, m, d + i);
+      const n = Math.round((day.getTime() - utcDay(first)) / DAY);
+      if (counts(day) && days.includes((((n % r.every) + r.every) % r.every) + 1)) return day;
     }
   };
   const next = r.legal
-    ? onLegalWorkdays()
-    : !r.days
-      ? stepped()
-      : r.lunar
-        ? onLunarDays(r.days)
-        : r.unit === "week"
-          ? onWeekdays(r.days)
-          : onMonthdays(r.days);
-  if (!next) return null;
-  const date = iso(next);
-  return next.getUTCFullYear() > 9999 || (r.until && date > r.until) ? null : date;
+    ? onWorkweekDays()
+    : r.cycle_from
+      ? onShift(r.days!, r.cycle_from)
+      : !r.days
+        ? steppedOn()
+        : r.lunar
+          ? onLunarDays(r.days)
+          : r.unit === "week"
+            ? onWeekdays(r.days)
+            : onMonthdays(r.days);
+  return next && next.getUTCFullYear() <= 9999 ? iso(next) : null;
 }
 
 /** The day the time due `due` is in its repeat: the one it was moved from this time only, else its
@@ -219,13 +251,38 @@ export function firstPicked(date: string, weekly: boolean, days: number[]): stri
   return null;
 }
 
-/** 每个法定工作日 by `region`'s days off, which it names when not mainland China's. */
-export const legalLabel = (region: Region) => (region === "CN" ? tr("每个法定工作日") : tr("每个法定工作日（{{region}}）", { region: regionName(region) }));
+/** The first day from `date` on that a shift (轮班) of `every` days from `first` is on, `days` of each. */
+export function firstOnShift(date: string, first: string, every: number, days: number[]): string {
+  const n = daysBefore(first, date);
+  const k = Array.from({ length: every }, (_, i) => i).find((i) => days.includes((((n + i) % every) + every) % every + 1))!;
+  return plus(date, k);
+}
 
-/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每个法定工作日（香港）`, `每 2 周的周二、四`, `每月 1、15 号`, `每月 15 号、最后一天`, `每年`; by the lunar
- * calendar `农历每月初一、十五`, `每年农历八月十五`, its month that of the task `due`. As the command
- * line has them too. */
-export function repeatLabel(r: Repeat, due: string): string {
+/** One of the repeats by days off, by `region`'s, which it names when not mainland China's. */
+export function workweekLabel(week: Workweek, region: Region): string {
+  const name = { five: tr("每个法定工作日"), six: tr("单休"), rest: tr("休息日"), alternate: tr("大小周") }[week];
+  return region === "CN" ? name : tr("{{v1}}（{{v2}}）", { v1: name, v2: regionName(region) });
+}
+
+/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `单休（香港）`, `4 天一轮的第 1、2 天`, `每天，跳过放假`, `每 2 周的周二、四`,
+ * `每月 1、15 号`, `每月 15 号、最后一天`, `每年`; by the lunar calendar `农历每月初一、十五`, `每年农历八月十五`, its month that of
+ * the task `due`. As the command line has them too. */
+export const repeatLabel = (r: Repeat, due: string) => skipping(r, periodLabel(r, due));
+
+/** `label`, of `r`, saying it skips the days off if it does. */
+export function skipping(r: Repeat, label: string): string {
+  if (!r.skip_holidays) return label;
+  return r.region ? tr("{{repeat}}，跳过放假（{{region}}）", { repeat: label, region: regionName(r.region) }) : tr("{{repeat}}，跳过放假", { repeat: label });
+}
+
+/** The Monday of `date`'s week. */
+export const mondayOf = (date: string) => plus(date, -((new Date(utcDay(date)).getUTCDay() + 6) % 7));
+
+/** Whether the week of `date` is a long one of a 大小周 with the long week of Monday `bigWeek`. */
+export const longWeek = (bigWeek: string, date: string) => ((daysBefore(bigWeek, mondayOf(date)) % 14) + 14) % 14 === 0;
+
+/** `repeatLabel` but for skipping the days off. */
+export function periodLabel(r: Repeat, due: string): string {
   if (r.days && r.lunar) {
     const days = r.days.map(dayName).join(tr("、"));
     // Picked past the table in the editor, which says so before it is saved.
@@ -235,7 +292,8 @@ export function repeatLabel(r: Repeat, due: string): string {
     if (r.every === 12) return tr("每年农历{{month}}{{days}}", { month, days });
     return r.every % 12 === 0 ? tr("每 {{count}} 年的农历{{month}}{{days}}", { count: r.every / 12, month, days }) : tr("农历每 {{count}} 个月的{{days}}", { count: r.every, days });
   }
-  if (r.legal) return legalLabel(r.region ?? "CN");
+  if (r.legal) return workweekLabel(workweekOf(r)!, r.region ?? "CN");
+  if (r.cycle_from) return tr("{{count}} 天一轮的第 {{days}} 天", { count: r.every, days: r.days!.join(tr("、")) });
   if (r.days && r.unit === "week") {
     if (r.every === 1 && r.days.join() === WORKDAYS.join()) return tr("每个工作日");
     const names = r.days.map((d) => nthWeekday(d - 1)).join(tr("、"));
