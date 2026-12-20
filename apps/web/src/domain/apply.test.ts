@@ -51,6 +51,22 @@ test("new things go last, and names stay unique among siblings", () => {
   expect(() => apply(d, [{ op: "folder.create", id: id(4), name: "工作" }], cx)).toThrow("同一层级已有名为“工作”的文件夹");
 });
 
+test("tasks moved in with no place go where new ones do, in the order moved", () => {
+  const d = empty();
+  run(d, 110, [
+    { op: "folder.create", id: id(1), name: "工作" },
+    { op: "task.create", id: id(2), title: "在里面", folder_id: id(1) },
+    { op: "task.create", id: id(3), title: "一" },
+    { op: "task.create", id: id(4), title: "二" },
+    { op: "task.create", id: id(5), title: "三" },
+  ]);
+  const inside = () => [...d.tasks.values()].filter((t) => t.folder_id === id(1)).sort((a, b) => (a.sort_key < b.sort_key ? -1 : 1)).map((t) => t.title);
+  run(d, 111, [{ op: "task.update", id: id(3), folder_id: id(1) }, { op: "task.update", id: id(4), folder_id: id(1) }]);
+  expect(inside()).toEqual(["一", "二", "在里面"]);
+  run(d, 112, [{ op: "prefs.set", new_tasks: "bottom" }, { op: "task.update", id: id(5), folder_id: id(1) }]);
+  expect(inside()).toEqual(["一", "二", "在里面", "三"]);
+});
+
 test("a failed mutation leaves nothing behind", () => {
   const d = empty();
   run(d, 101, [

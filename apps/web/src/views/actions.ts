@@ -8,7 +8,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
-import { lastKey, newTaskKeys } from "../domain/apply";
+import { newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { checkJobText } from "../domain/text";
@@ -274,14 +274,9 @@ export function useTaskActions(): RowActions & {
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
-    /** Moves `t` to the end of `folder`. */
+    /** Moves `t` into `folder`, where new tasks go there. */
     move(t: Task, folder: FolderId | null) {
-      const sort_key = lastKey(
-        board()
-          .contents(folder)
-          .map((x) => x.sort_key),
-      );
-      const r = commit([{ op: "task.update", id: t.id, folder_id: folder, sort_key }]);
+      const r = commit([{ op: "task.update", id: t.id, folder_id: folder }]);
       if (r) snack({ text: tr("已移至“{{v1}}”{{v2}}", { v1: board().folderName(folder), v2: lost(r.effects) }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 

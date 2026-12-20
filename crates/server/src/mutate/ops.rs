@@ -269,6 +269,10 @@ impl Cx<'_> {
                 }
                 if let Some(k) = sort_key {
                     t.sort_key = k.clone();
+                } else if t.folder_id != before.folder_id {
+                    // Moved in with no place given, it goes where a new task there would.
+                    let target = self.owner_in(t.folder_id)?;
+                    t.sort_key = self.new_task_key(&target, t.folder_id)?;
                 }
                 if !assign.is_empty() || !unassign.is_empty() {
                     let target = if t.folder_id == before.folder_id { owner.clone() } else { self.owner_in(t.folder_id)? };

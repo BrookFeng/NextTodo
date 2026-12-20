@@ -386,7 +386,10 @@ class Applier {
     ops: Op[],
   ) {
     for (const op of ops) {
-      if (op.op === "task.create" && op.sort_key === undefined) this.unplaced.set(op.folder_id ?? null, (this.unplaced.get(op.folder_id ?? null) ?? 0) + 1);
+      // Moved ones too, as mutate/mod.rs counts them.
+      if ((op.op === "task.create" || (op.op === "task.update" && op.folder_id !== undefined)) && op.sort_key === undefined) {
+        this.unplaced.set(op.folder_id ?? null, (this.unplaced.get(op.folder_id ?? null) ?? 0) + 1);
+      }
     }
   }
 
@@ -538,6 +541,10 @@ class Applier {
           t.paused = op.paused || undefined;
         }
         if (op.sort_key !== undefined) t.sort_key = op.sort_key;
+        // Moved in with no place given, it goes where a new task there would, as in mutate/ops.rs.
+        else if (t.folder_id !== before.folder_id) {
+          t.sort_key = this.newTaskKey(t.folder_id, [...this.d.tasks.values()].filter((x) => x.folder_id === t.folder_id).map((x) => x.sort_key));
+        }
         if (op.assign?.length || op.unassign?.length) {
           if (t.folder_id !== before.folder_id && t.folder_id) this.folder(t.folder_id);
           checkAssignees(this.space(t.folder_id), op.assign ?? []);

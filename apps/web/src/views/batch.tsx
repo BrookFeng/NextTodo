@@ -12,7 +12,7 @@ import type { Op } from "../api/types/Op";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { MAX_OPS, lastKeys } from "../domain/apply";
+import { MAX_OPS } from "../domain/apply";
 import { isoDate } from "../domain/dates";
 import { lastTime, occurrence, resumeOp } from "../domain/repeat";
 import { useCommit, useSession, useUndo, useView } from "../session";
@@ -297,14 +297,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const going = chosen.filter((t) => t.folder_id !== folder);
     if (!going.length) return end();
     if (!fits(going.length)) return;
-    // Last there, in the order they were listed.
-    const keys = lastKeys(
-      board()
-        .contents(folder)
-        .map((t) => t.sort_key),
-      going.length,
-    );
-    const r = commit(going.map((t, i): Op => ({ op: "task.update", id: t.id, folder_id: folder, sort_key: keys[i] })));
+    // Where new tasks go there, in the order they were listed.
+    const r = commit(going.map((t): Op => ({ op: "task.update", id: t.id, folder_id: folder })));
     if (r) done(r, tr("已将 {{count}} 项移至“{{v1}}”{{v2}}", { count: going.length, v1: board().folderName(folder), v2: lost(r.effects) }));
   };
 

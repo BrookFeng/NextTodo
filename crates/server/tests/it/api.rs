@@ -237,6 +237,32 @@ async fn new_tasks_go_first_or_last_as_the_user_has_them() {
 }
 
 #[tokio::test]
+async fn tasks_moved_in_with_no_place_go_where_new_ones_do() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let (f, a, b, c) = (id(), id(), id(), id());
+    let ops = json!([
+        { "op": "folder.create", "id": f, "name": "工作" },
+        { "op": "task.create", "id": id(), "title": "在里面", "folder_id": f },
+        { "op": "task.create", "id": a, "title": "一" },
+        { "op": "task.create", "id": b, "title": "二" },
+        { "op": "task.create", "id": c, "title": "三" },
+    ]);
+    assert_eq!(t.mutate(&s, ops).await.status, StatusCode::OK);
+    let inside = |snap: Value| {
+        let mut tasks: Vec<_> = snap["tasks"].as_array().unwrap().iter().filter(|x| x["folder_id"] == json!(f)).cloned().collect();
+        tasks.sort_by_key(|x| x["sort_key"].as_str().unwrap().to_owned());
+        tasks.iter().map(|x| x["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let ops = json!([{ "op": "task.update", "id": a, "folder_id": f }, { "op": "task.update", "id": b, "folder_id": f }]);
+    assert_eq!(t.mutate(&s, ops).await.status, StatusCode::OK);
+    assert_eq!(inside(t.snapshot(&s).await), ["一", "二", "在里面"]);
+    let ops = json!([{ "op": "prefs.set", "new_tasks": "bottom" }, { "op": "task.update", "id": c, "folder_id": f }]);
+    assert_eq!(t.mutate(&s, ops).await.status, StatusCode::OK);
+    assert_eq!(inside(t.snapshot(&s).await), ["一", "二", "在里面", "三"]);
+}
+
+#[tokio::test]
 async fn cycles_are_rejected_and_nothing_is_applied() {
     let t = TestApp::new();
     let s = t.admin().await;

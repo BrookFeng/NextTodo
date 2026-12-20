@@ -154,7 +154,8 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     }
     let mut cx = Cx::new(c, actor, now);
     for op in ops {
-        if let Op::TaskCreate { folder_id, sort_key: None, .. } = op {
+        // Moved ones too, whether or not they move: those that don't leave a key unused.
+        if let Op::TaskCreate { folder_id, sort_key: None, .. } | Op::TaskUpdate { folder_id: Some(folder_id), sort_key: None, .. } = op {
             *cx.unplaced.entry(*folder_id).or_default() += 1;
         }
     }

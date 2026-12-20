@@ -342,18 +342,25 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
     arranged = done.keys;
     unsorted = done.list !== list && board.sortBy(j.folder_id) !== undefined;
   }
-  // The new tasks go before or after the folder's others as they are then, rearranged and moved in.
+  // Those moved in go where new tasks go, in the order moved (docs/ui/settings.md, 新事项的位置); the new tasks
+  // before or after the folder's others as they are then, rearranged and moved in.
   const rekeyed = new Map(arranged.map((k) => [k.id, k.sort_key]));
-  const staying = board.snapshot.tasks.filter((t) => {
-    const to = updates.get(t.id)?.folder_id;
-    return !removed.has(t.id) && (to === undefined ? t.folder_id : to) === j.folder_id;
-  });
-  const keys = newKeys(staying.map((t) => rekeyed.get(t.id) ?? t.sort_key), creates.length, board.snapshot.prefs);
+  const movedIn = [...updates].filter(([id, f]) => f.folder_id === j.folder_id && board.task(id)?.folder_id !== j.folder_id).map(([id]) => id);
+  const staying = board.snapshot.tasks
+    .filter((t) => {
+      const to = updates.get(t.id)?.folder_id;
+      return !removed.has(t.id) && t.folder_id === j.folder_id && (to === undefined || to === j.folder_id);
+    })
+    .map((t) => rekeyed.get(t.id) ?? t.sort_key);
+  const inKeys = newKeys(staying, movedIn.length, board.snapshot.prefs);
+  const placed = new Map(movedIn.map((id, i) => [id, inKeys[i]]));
+  const keys = newKeys([...staying, ...inKeys], creates.length, board.snapshot.prefs);
   const out: Op[] = [
     ...creates.map((c, i) => ({ ...c, sort_key: keys[i] })),
     ...[...updates].map(([id, { done_at, today: doneOn, ...f }]): Op => {
       const due = f.due === undefined ? board.task(id)?.due : f.due;
-      return { op: "task.update", id, ...f, ...(f.done && due?.repeat ? { today: doneOn ?? today } : { done_at }) };
+      const at = placed.get(id);
+      return { op: "task.update", id, ...f, ...(at && { sort_key: at }), ...(f.done && due?.repeat ? { today: doneOn ?? today } : { done_at }) };
     }),
     ...[...removed].map((id): Op => ({ op: "task.delete", id })),
     // Taken away before others are added: turned round, a link would otherwise close a cycle.
