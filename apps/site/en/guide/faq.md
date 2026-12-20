@@ -190,6 +190,10 @@ Most likely it has a start time. Tasks whose start time hasn't come aren't in Ne
 
 To note only when something must be done by, a due time is enough. A start time means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Start time](./basics#start-time).
 
+### I only want a task to show on a day, at no set time {#on-a-day}
+
+Pick only a date for its start, no time: from midnight that day it is in Next, to do when you have time. If you just want it done today, a due date of today with no time works too: it is in the "Today" group.
+
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
 A repeating task stays in Next with its next due date. To keep it out until it's close, tap "+" then "Start" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, the start moves with it; see [Start time](./basics#start-time).
@@ -317,11 +321,11 @@ Used on the device, the app reaches the model itself; connected to a server, the
 
 ## Moving in and adding
 
-### How do I bring over tasks from TickTick or a calendar app? {#import}
+### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
 
 They can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
 
-With many tasks from years of use, export a CSV file from TickTick on the web, then hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time.
+With many tasks from years of use, export a CSV file from TickTick on the web, then hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time. To connect it, tap "Copy the connect message" in "Settings → Agents" and send it to the agent: the code is in that message. Then tell it "Import the tasks in this file into NextTodo, a folder for each list, leaving out those already done".
 
 From Outlook, Google Calendar and others that export .ics files, open the exported file in a text editor and copy its contents to AI a part at a time: up to 10,000 characters each time, in several goes for many events. Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them over.
 
