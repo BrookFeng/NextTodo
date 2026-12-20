@@ -3,6 +3,6 @@ import type { PromptName } from "./PromptName.js";
 import type { PromptText } from "./PromptText.js";
 
 /**
- * A request for a tidying kept to be put in by its name.
+ * A request for a tidying or a recap's report kept to be put in by its name.
  */
-export type TidyPrompt = { name: PromptName, text: PromptText, };
+export type QuickPrompt = { name: PromptName, text: PromptText, };

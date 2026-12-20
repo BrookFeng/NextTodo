@@ -1,28 +1,34 @@
-// Quick instructions for tidying: requests kept in the account, put in by their names, and the pages
-// that change them (docs/ai.md#整理文件夹).
+// Quick instructions for tidying and for a recap's report: requests kept in the account, put in by their
+// names, and the pages that change them (docs/ai.md#整理文件夹, docs/ai.md#回顾总结).
 
 import { ChevronRight, Pencil } from "lucide-react";
 import { useId, useState } from "react";
-import type { TidyPrompt } from "../api/types/TidyPrompt";
-import builtIn from "../../../../crates/core/src/model/tidy-prompts.json";
-import { MAX_TIDY_PROMPTS, blank, checkPromptName, checkPromptText } from "../domain/text";
+import type { QuickPrompt } from "../api/types/QuickPrompt";
+import tidy from "../../../../crates/core/src/model/tidy-prompts.json";
+import recap from "../../../../crates/core/src/model/recap-prompts.json";
+import { MAX_QUICK_PROMPTS, blank, checkPromptName, checkPromptText } from "../domain/text";
 import { usePrefs, useSetPrefs } from "../session";
 import { Modal } from "../ui/feedback";
 import { Icon, Plus } from "../ui/icons";
 import { language, tr } from "../i18n";
 
-/** The user's quick instructions, or until they change them, the one the app comes with, in the
- * interface's language. */
-const useTidyPrompts = (): TidyPrompt[] => usePrefs().tidy_prompts ?? builtIn[language];
+/** Which of the account's settings has the quick instructions. */
+export type PromptKind = "tidy_prompts" | "recap_prompts";
 
-const sameList = (a: TidyPrompt[], b: TidyPrompt[]) => a.length === b.length && a.every((p, i) => p.name === b[i].name && p.text === b[i].text);
+const BUILT_IN = { tidy_prompts: tidy, recap_prompts: recap };
+
+/** The user's quick instructions of `kind`, or until they change them, those the app comes with, in the
+ * interface's language. */
+const usePrompts = (kind: PromptKind): QuickPrompt[] => usePrefs()[kind] ?? BUILT_IN[kind][language];
+
+const sameList = (a: QuickPrompt[], b: QuickPrompt[]) => a.length === b.length && a.every((p, i) => p.name === b[i].name && p.text === b[i].text);
 
 /** `text` with what `p` asks put in: on a line of its own after what is there. */
-export const withPrompt = (text: string, p: TidyPrompt) => (blank(text) ? p.text : `${text}${text.endsWith("\n") ? "" : "\n"}${p.text}`);
+export const withPrompt = (text: string, p: QuickPrompt) => (blank(text) ? p.text : `${text}${text.endsWith("\n") ? "" : "\n"}${p.text}`);
 
 /** The chips under the request, one for each quick instruction, then the one that edits them. */
-export function TidyPromptChips({ onPick, onEdit }: { onPick(p: TidyPrompt): void; onEdit(): void }) {
-  const prompts = useTidyPrompts();
+export function PromptChips({ kind, onPick, onEdit }: { kind: PromptKind; onPick(p: QuickPrompt): void; onEdit(): void }) {
+  const prompts = usePrompts(kind);
   return (
     <div className="prompt-chips">
       {prompts.map((p, i) => (
@@ -40,24 +46,24 @@ export function TidyPromptChips({ onPick, onEdit }: { onPick(p: TidyPrompt): voi
 
 /** The quick instructions, a row each to change one, and a row to add one; `onBack` is back to the
  * request, kept as it was. */
-export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose(): void }) {
-  const prompts = useTidyPrompts();
+export function PromptList({ kind, onBack, onClose }: { kind: PromptKind; onBack(): void; onClose(): void }) {
+  const prompts = usePrompts(kind);
   const setPrefs = useSetPrefs();
   // The one being changed, by where it was in the list as it was then; or a new one.
-  const [editing, setEditing] = useState<{ at: number; list: TidyPrompt[] } | "new" | null>(null);
+  const [editing, setEditing] = useState<{ at: number; list: QuickPrompt[] } | "new" | null>(null);
   if (editing !== null) {
     const opened = editing === "new" ? undefined : editing;
     // Keeps the list `to` makes of the latest, or says why not: changed since, on another device say,
     // the one opened may have moved or gone.
-    const put = (to: (list: TidyPrompt[]) => TidyPrompt[]) => {
+    const put = (to: (list: QuickPrompt[]) => QuickPrompt[]) => {
       if (opened && !sameList(opened.list, prompts)) return tr("快捷指令已被修改，请返回重新选择");
       const list = to(prompts);
-      if (list.length > MAX_TIDY_PROMPTS) return tr("快捷指令最多 {{MAX_TIDY_PROMPTS}} 条", { MAX_TIDY_PROMPTS });
-      if (setPrefs({ tidy_prompts: list })) setEditing(null);
+      if (list.length > MAX_QUICK_PROMPTS) return tr("快捷指令最多 {{MAX_QUICK_PROMPTS}} 条", { MAX_QUICK_PROMPTS });
+      if (setPrefs({ [kind]: list })) setEditing(null);
       return "";
     };
     return (
-      <TidyPromptEditor
+      <PromptEditor
         was={opened && opened.list[opened.at]}
         onSave={(p) => put((list) => (opened ? list.map((q, i) => (i === opened.at ? p : q)) : [...list, p]))}
         onDelete={() => put((list) => list.filter((_, i) => i !== opened!.at))}
@@ -102,16 +108,16 @@ export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose():
   );
 }
 
-function TidyPromptEditor({
+function PromptEditor({
   was,
   onSave,
   onDelete,
   onBack,
   onClose,
 }: {
-  was?: TidyPrompt;
+  was?: QuickPrompt;
   /** Each says why it could not, if it could not; empty when it has said so itself. */
-  onSave(p: TidyPrompt): string;
+  onSave(p: QuickPrompt): string;
   onDelete(): string;
   onBack(): void;
   onClose(): void;

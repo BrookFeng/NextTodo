@@ -1,7 +1,9 @@
 // How AI organizing went, told in a notification as a job asked for on this device ends while the app is out of sight
-// (docs/ai.md#整理请求): kept on this device for each account, handed to it with the plugins' (plugins/here.ts).
+// (docs/ai.md#整理请求), and a recap's report (docs/ui/recap.md#ai-总结): kept on this device for each account, handed
+// to it with the plugins' (plugins/here.ts).
 
 import { app } from "./api/http";
+import type { AiJob } from "./api/types/AiJob";
 import type { AiJobId } from "./api/types/AiJobId";
 import type { Effect } from "./api/types/Effect";
 import type { LogEntry } from "./api/types/LogEntry";
@@ -12,7 +14,8 @@ import { can } from "./plugins/can";
 import type { DeviceNotice } from "./plugins/here";
 import { nextMade } from "./plugins/notices";
 import { AI_ACTOR } from "./domain/jobs";
-import { addedUrl } from "./views/nav";
+import { daysName } from "./domain/recap";
+import { addedUrl, reportUrl } from "./views/nav";
 
 const ASKED = "ai-asked:";
 const PREFIX = "ai-notices:";
@@ -44,37 +47,44 @@ const save = (user: string, list: Notice[]) => keep(PREFIX + user, list.length ?
 
 const addedTitle = (count: number) => tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where: "", count, v1: "" });
 
-/** Watches the jobs to organize that `effects`, of a change made on this device, put in line: asked for, or again. */
+/** Watches the jobs to organize, and the reports, that `effects`, of a change made on this device, put in line: asked
+ * for, or again. */
 export function noteAsked(user: string, effects: Effect[]) {
-  if (!shownHere) return;
-  const jobs = effects.flatMap((e) => (e.kind === "ai_job" && e.after?.kind === "organize" && e.after.state === "waiting" ? [e.after.id] : []));
+  const jobs = effects.flatMap((e) => (e.kind === "ai_job" && e.after?.kind !== "tidy" && e.after?.state === "waiting" ? [e.after.id] : []));
   if (jobs.length) keep(ASKED + user, JSON.stringify([...asked(user).filter((j) => !jobs.includes(j)), ...jobs].slice(-KEEP)));
 }
 
-/** Of the jobs asked for here, those `entries`, the user's just arrived, end by adding tasks or failing: each told
- * once, by whichever window hears of it first; in a notification where the app is `away` there, else by the
- * snackbar of what arrived. */
-export function tellEnded(user: string, entries: LogEntry[], away: boolean) {
+/** Of the jobs asked for here, those `entries`, the user's just arrived, end by adding tasks, writing the report or
+ * failing: each told once, by whichever window hears of it first; in a notification where the app is `away` there,
+ * else by the snackbar of what arrived, which tells of the reports returned. Not on the web, nor on HarmonyOS, where
+ * nothing is told out of sight, but the reports. */
+export function tellEnded(user: string, entries: LogEntry[], away: boolean): AiJob[] {
+  const reports: AiJob[] = [];
   for (const e of entries) {
     if (e.user !== user || e.actor !== AI_ACTOR || e.plugin) continue;
     const created = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after] : []));
     for (const x of e.effects) {
-      // Ended: gone with the tasks it added, or failed, then with some added only where it left a part to tidy.
-      if (x.kind !== "ai_job" || !x.before || (x.after && x.after.state !== "failed")) continue;
+      // Ended: gone with the tasks it added, or failed, then with some added only where it left a part to tidy; or a
+      // report written.
+      if (x.kind !== "ai_job" || !x.before || (x.after && x.after.state !== "failed" && !(x.after.kind === "recap" && x.after.state === "ready"))) continue;
       const job = x.before.id;
       const watched = asked(user);
       if (!watched.includes(job)) continue;
       keep(ASKED + user, watched.length > 1 ? JSON.stringify(watched.filter((j) => j !== job)) : null);
-      if (!away) continue;
+      const report = x.after?.kind === "recap" ? x.after : null;
+      if (report && !away) reports.push(report);
+      if (!away || !shownHere) continue;
       const ids = created.map((t) => t.id);
       const names = created.slice(0, NAMED).map((t) => t.title).join(tr("、"));
-      const told: Omit<Notice, "job" | "at" | "made"> =
-        x.after && !ids.length
+      const told: Omit<Notice, "job" | "at" | "made"> = report
+        ? { title: report.state === "ready" ? tr("AI 总结已生成") : tr("AI 总结失败"), body: daysName(report.recap!, new Date()), page: reportUrl(report) }
+        : x.after && !ids.length
           ? { title: tr("AI 整理失败"), body: x.after.error ?? "", page: "/" }
           : { title: addedTitle(ids.length), body: ids.length > NAMED ? `${names}…` : names, page: ids.length === 1 ? `/?open=${ids[0]}` : ids.length ? addedUrl(user, e.id, ids) : "/", added: { count: ids.length, change: e.id } };
       save(user, [...kept(user), { job, at: Date.now(), made: nextMade(), ...told }]);
     }
   }
+  return reports;
 }
 
 /** The notifications for the device to show, as `deviceNotices` gives the plugins': `hidden`, without what was added

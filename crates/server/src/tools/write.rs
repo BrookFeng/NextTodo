@@ -1152,6 +1152,7 @@ macro_rules! prefs_set {
             hidden_from_next: None,
             calendar_only_mine: None,
             tidy_prompts: None,
+            recap_prompts: None,
             ai_pictures: None,
             tag_styles: None,
             filters: None,

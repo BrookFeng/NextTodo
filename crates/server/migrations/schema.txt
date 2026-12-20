@@ -1417,3 +1417,42 @@ table tasks:
         ),
         UNIQUE (owner_id, number)
     ) STRICT
+-- migration 90
+table ai_jobs:
+    CREATE TABLE "ai_jobs" (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        folder_id TEXT REFERENCES folders (id) ON DELETE CASCADE CHECK (folder_id IS NULL OR kind <> 'recap'),
+        kind TEXT NOT NULL CHECK (kind IN ('organize', 'tidy', 'recap')),
+        text TEXT NOT NULL,
+        local_time TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'failed', 'ready')),
+        error TEXT CHECK ((error IS NOT NULL) = (state = 'failed')),
+        suggestions TEXT CHECK ((suggestions IS NOT NULL) = (state = 'ready') AND (kind <> 'recap' OR suggestions = '[]')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        run TEXT,
+        reminders TEXT CHECK (reminders IS NULL OR json_valid(reminders)),
+        day TEXT CHECK (day IS NULL OR kind = 'organize'),
+        time TEXT CHECK (time IS NULL OR day IS NOT NULL),
+        apply INTEGER NOT NULL DEFAULT 0 CHECK (apply IN (0, 1) AND (apply = 0 OR kind = 'tidy')),
+        to_tidy INTEGER NOT NULL DEFAULT 0 CHECK (to_tidy IN (0, 1) AND (to_tidy = 0 OR (kind = 'organize' AND state = 'failed'))),
+        recap TEXT CHECK ((recap IS NOT NULL) = (kind = 'recap') AND (recap IS NULL OR json_valid(recap))),
+        report TEXT CHECK ((report IS NOT NULL) = (state = 'ready' AND kind = 'recap'))
+    ) STRICT
+table ai_usage:
+    CREATE TABLE "ai_usage" (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('organize', 'tidy', 'recap', 'test', 'plugin')),
+        plugin TEXT CHECK ((plugin IS NOT NULL) = (kind = 'plugin')),
+        model TEXT NOT NULL,
+        error TEXT,
+        input_tokens INTEGER,
+        cached_tokens INTEGER,
+        output_tokens INTEGER,
+        reasoning_tokens INTEGER,
+        first_ms INTEGER,
+        total_ms INTEGER NOT NULL
+    ) STRICT

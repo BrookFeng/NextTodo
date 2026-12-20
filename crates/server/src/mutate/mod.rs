@@ -334,6 +334,32 @@ pub fn job_change(
     Ok(Some((after, cx.done)))
 }
 
+/// Puts `report` on recap job `id` as written, in the caller's transaction, in place of those asked for before on the
+/// same days, written or not (docs/ai.md#回顾总结): what that did. Nothing when the job is gone or no longer being
+/// written.
+pub fn report_written(c: &Connection, actor: &Actor, id: AiJobId, report: String, now: i64) -> Result<Option<Done>, ApiError> {
+    let Some(before) = store::load_job(c, actor.user, id)? else { return Ok(None) };
+    if before.state != JobState::Running {
+        return Ok(None);
+    }
+    let days = before.recap.as_ref().map(|o| (&o.from, &o.to));
+    let older: Vec<AiJob> = store::recap_jobs(c, actor.user)?
+        .into_iter()
+        .filter(|j| j.created_at < before.created_at && j.recap.as_ref().map(|o| (&o.from, &o.to)) == days)
+        .collect();
+    let mut cx = Cx::new(c, actor, now);
+    // No suggestions, an empty list, which apps not updated yet read on every job ready.
+    cx.update_job(
+        before.clone(),
+        AiJob { state: JobState::Ready, suggestions: Some(Vec::new()), report: Some(report), ..before },
+        actor.user,
+    )?;
+    for j in older {
+        cx.delete_job(j, actor.user)?;
+    }
+    Ok(Some(cx.done))
+}
+
 /// Puts the user's plugin `after` in place of `before`, then runs `ops` on it, in the caller's transaction, as
 /// the daily check of plugins' updates does: what that did, in one change.
 pub fn plugin_checked(c: &Connection, actor: &Actor, before: Plugin, after: Plugin, ops: &[Op], now: i64) -> Result<Done, ApiError> {

@@ -7,12 +7,14 @@ import type { JobKind } from "./JobKind.js";
 import type { JobState } from "./JobState.js";
 import type { JobText } from "./JobText.js";
 import type { LocalTime } from "./LocalTime.js";
+import type { RecapOf } from "./RecapOf.js";
 import type { Suggestion } from "./Suggestion.js";
 import type { Time } from "./Time.js";
 
 /**
  * Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come;
- * or to tidy the folder's open tasks, which stays with its suggestions until they are taken.
+ * or to tidy the folder's open tasks, which stays with its suggestions until they are taken; or a
+ * request for a report on some days, which stays with the report.
  */
 export type AiJob = { id: AiJobId, folder_id: FolderId | null, 
 /**
@@ -29,7 +31,7 @@ reminders?: DefaultReminders, state: JobState,
  */
 error: string | null, 
 /**
- * Only when ready.
+ * Only when ready; none for a recap, as an empty list.
  */
 suggestions: Array<Suggestion> | null, created_at: number, updated_at: number, day?: Date, time?: Time, 
 /**
@@ -41,4 +43,12 @@ apply?: boolean,
  * Organizing left what of the text asks to change tasks there are, which it doesn't do: that is
  * the text now, failed with why, for tidying the folder (docs/ai.md#添加).
  */
-to_tidy?: boolean, };
+to_tidy?: boolean, 
+/**
+ * Only a recap's.
+ */
+recap?: RecapOf, 
+/**
+ * A recap's, in Markdown, once ready.
+ */
+report?: string, };

@@ -275,15 +275,15 @@
 
 ### ai_jobs
 
-[AI 整理](ai.md)的请求。整理成功时请求删除，整理出的事项随之添加；[整理文件夹](ai.md#整理文件夹)完成时请求留下，带着建议，等用户应用或放弃。
+[AI 整理](ai.md)的请求。整理成功时请求删除，整理出的事项随之添加；[整理文件夹](ai.md#整理文件夹)完成时请求留下，带着建议，等用户应用或放弃；[回顾总结](ai.md#回顾总结)完成时留下，带着报告，用户删除才没有。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | id | TEXT PK | 客户端生成 |
 | owner_id | TEXT → users | |
 | folder_id | TEXT → folders，可空 | 整理出的事项放进这里，或要整理的就是这里的事项；空表示根目录；删除文件夹时级联删除 |
-| kind | TEXT | `organize`（整理请求）或 `tidy`（整理文件夹） |
-| text | TEXT | 原文，或整理文件夹的要求；1–10000 字；除换行和制表符外不含控制字符 |
+| kind | TEXT | `organize`（整理请求）、`tidy`（整理文件夹）或 `recap`（回顾总结） |
+| text | TEXT | 原文，或整理文件夹、回顾总结的要求（回顾总结的可以为空）；1–10000 字；除换行和制表符外不含控制字符 |
 | local_time | TEXT | 提交时的本地时间，如 `2026-11-04 16:30 星期三`，单行，最长 40 字 |
 | day / time | TEXT，可空 | 提交时在日历里选中的日期、钟点，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
@@ -291,7 +291,9 @@
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
 | state | TEXT | `waiting`（等待）、`running`（整理中）、`failed`（失败）或 `ready`（整理文件夹的建议待确认） |
 | error | TEXT，可空 | 失败的原因，只在 `failed` 时有 |
-| suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有 |
+| suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有；`recap` 的是空数组：还没升级的 App 读每个 `ready` 的请求的建议，没有就出错 |
+| recap | TEXT，可空 | 回顾总结的范围，JSON `{from, to, filter?}`，只用于 `recap`，见[接口](ai.md#接口) |
+| report | TEXT，可空 | 回顾总结的报告（Markdown），只在 `recap` 的 `ready` 时有 |
 | run | TEXT，可空 | 借网盘同步时正在整理的这一轮：开始那次改动的 ID，只在 `running` 时有，见[运行](local/drive.md#运行) |
 | created_at / updated_at | INTEGER | |
 

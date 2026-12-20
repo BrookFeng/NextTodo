@@ -42,6 +42,8 @@ import type { Occurrence } from "./Occurrence.js";
 import type { Opened } from "./Opened.js";
 import type { PluginId } from "./PluginId.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
+import type { QuickPrompts } from "./QuickPrompts.js";
+import type { RecapOf } from "./RecapOf.js";
 import type { Region } from "./Region.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
@@ -53,7 +55,6 @@ import type { Tag } from "./Tag.js";
 import type { TagStyles } from "./TagStyles.js";
 import type { TaskId } from "./TaskId.js";
 import type { Theme } from "./Theme.js";
-import type { TidyPrompts } from "./TidyPrompts.js";
 import type { Time } from "./Time.js";
 import type { TimeZone } from "./TimeZone.js";
 import type { Title } from "./Title.js";
@@ -177,7 +178,11 @@ reminders?: DefaultReminders, day?: Date, time?: Time,
 /**
  * A tidying's suggestions to be taken as they come.
  */
-apply?: boolean, } | { "op": "ai_job.retry", id: AiJobId, text?: JobText, 
+apply?: boolean, 
+/**
+ * What a recap's report goes over; only a recap's, which has it.
+ */
+recap?: RecapOf, } | { "op": "ai_job.retry", id: AiJobId, text?: JobText, 
 /**
  * `null` is the root.
  */
@@ -214,7 +219,7 @@ lunar?: boolean | null, task_colors?: boolean | null,
 /**
  * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
  */
-countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: QuickPrompts | null, recap_prompts?: QuickPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

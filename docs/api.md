@@ -123,6 +123,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设；新账号是 `[{"name": "⭐"}]`，见[星标](design/tags.md#星标) | `[]` |
 | `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)），三样至少有一样 | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
+| `recap_prompts` | “AI 总结”的[快捷指令](ai.md#回顾总结)，同 `tidy_prompts` | 自带的四条 |
 | `ai_pictures` | AI 整理[识别过的图片](ai.md#附件)整理后留不留：`keep`、`drop`，`auto` 由模型判断 | `auto` |
 
 ## 共享

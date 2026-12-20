@@ -20,6 +20,10 @@ export const AI_ACTOR = "AI 整理";
 
 export const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
 
+/** Whether a job shows in “接下来” and its folder's list: not a recap's report, which the recap shows
+ * (docs/ai.md#回顾总结). */
+export const inLists = (j: AiJob) => j.kind !== "recap";
+
 /** A job's files, in the order they were added. */
 export const filesOf = (j: AiJob, board: Board) => board.snapshot.attachments.filter((a) => a.job_id === j.id).sort((a, b) => cmp(a.id, b.id));
 

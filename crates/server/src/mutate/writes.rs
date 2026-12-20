@@ -411,7 +411,7 @@ impl Cx<'_> {
     fn drop_job(&mut self, j: AiJob, owner: &str) -> Result<(), ApiError> {
         match j.kind {
             JobKind::Organize => self.update_job(j.clone(), AiJob { folder_id: None, ..j }, owner),
-            JobKind::Tidy => self.delete_job(j, owner),
+            JobKind::Tidy | JobKind::Recap => self.delete_job(j, owner),
         }
     }
 

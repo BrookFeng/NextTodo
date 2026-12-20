@@ -46,7 +46,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
-import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginStart, pluginUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, addedUrl, opensHere, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -197,8 +197,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         const recent = entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse();
         // How AI organizing asked for here went, from the windows that hand the device its notifications, not the
         // computer's panels: in one, out of sight. Android's quick add card shows nothing of what arrives.
-        if (!inPanel) tellEnded(session.user.id, recent, inCard || document.visibilityState !== "visible" || !document.hasFocus());
+        const reports = inPanel ? [] : tellEnded(session.user.id, recent, inCard || document.visibilityState !== "visible" || !document.hasFocus());
         if (inCard) return;
+        const report = reports.at(-1);
+        if (report) return snack({ text: report.state === "ready" ? tr("AI 总结已生成") : tr("AI 总结失败"), action: tr("查看"), onAction: () => navigate(reportUrl(report)), news: true });
         const plugins = recent.map((e) => (e.user === board.me && e.actor === UPDATE_ACTOR ? updated(e, board) : null));
         // The latest worth telling.
         for (const [i, e] of recent.entries()) {

@@ -4,6 +4,7 @@
 // else's, is 0 until the server's copy arrives. Sharing and leaving a folder go to the server
 // directly (`views/share.tsx`), as the people to add are only known there.
 
+import { RECAP_DAYS } from "./recap";
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { AiJob } from "../api/types/AiJob";
 import type { AiJobId } from "../api/types/AiJobId";
@@ -732,6 +733,8 @@ class Applier {
         if (this.d.jobs.has(op.id)) throw new Rejected("conflict", tr("请求 ID 已存在"));
         const folder = op.folder_id ?? null;
         if (folder) this.folder(folder);
+        const of = op.recap;
+        if (of && (Date.parse(of.to) - Date.parse(of.from)) / 86_400_000 >= RECAP_DAYS) throw new Rejected("invalid", tr("回顾总结最多 366 天"));
         this.createJob({
           id: op.id,
           folder_id: folder,
@@ -742,6 +745,7 @@ class Applier {
           ...(op.time && { time: op.time }),
           ...(op.apply && { apply: true }),
           ...(op.reminders && { reminders: op.reminders }),
+          ...(of && { recap: of }),
           state: "waiting",
           error: null,
           suggestions: null,
@@ -802,6 +806,7 @@ class Applier {
           hidden_from_next: to(was.hidden_from_next, op.hidden_from_next),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
+          recap_prompts: to(was.recap_prompts, op.recap_prompts),
           ai_pictures: to(was.ai_pictures, op.ai_pictures),
           tag_styles: to(was.tag_styles, op.tag_styles),
           filters: to(was.filters, op.filters),

@@ -560,5 +560,22 @@ label.row { cursor: pointer; }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* The AI's report on the days shown (docs/ui/recap.md#ai-总结), above what is listed: 8 lines of its Markdown till
+   unfolded, fading out where they are cut. */
+.recap-report { margin-top: 4px; margin-bottom: 16px; }
+.recap-report-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; color: var(--primary); }
+.recap-report:is(.waiting, .running) .recap-report-head > svg { animation: spin 1s linear infinite; }
+.recap-report.failed .recap-report-head { color: var(--error); }
+.recap-report-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+.recap-report:is(.waiting, .running) { padding-bottom: 12px; }
+.recap-report:is(.waiting, .running) .recap-report-name { font-weight: 400; color: var(--on-surface-variant); }
+.recap-report-at { font-size: 13px; color: var(--on-surface-variant); }
+.recap-report-error { margin: 6px 16px 0; font-size: 14px; color: var(--on-surface-variant); }
+.recap-report .md { cursor: auto; padding-top: 8px; }
+.recap-report .folded .md { max-height: calc(8px + 13.2em); overflow: hidden; }
+.recap-report .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+.recap-report > .desc-fold { margin: 0 16px; }
+.recap-report-actions { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 16px 12px; }
+.recap-report-actions .text-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
 /* A count by its icon in a line of small print (plugins' downloads and stars), not broken across lines. */
 .count { display: inline-flex; align-items: center; gap: 2px; vertical-align: bottom; white-space: nowrap; }

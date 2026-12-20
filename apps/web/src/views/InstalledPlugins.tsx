@@ -1,7 +1,7 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { CalendarCheck, ChartColumn, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
+import { CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
 import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
@@ -32,7 +32,7 @@ import { introductionOf } from "../plugins/readme";
 import { useRunning } from "../plugins/here";
 import { supports } from "../plugins/on-device";
 import { useSession, useView } from "../session";
-import { Fold, FoldTitle } from "../ui/fold";
+import { Cut, Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
@@ -693,30 +693,11 @@ function ScreenshotViewer({ file, paths, name, start, onClose }: { file: FileId;
 
 /** A README, its first 4 lines till unfolded; not kept unfolded. */
 function Readme({ source, base }: { source: string; base?: Base }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [long, setLong] = useState(false);
-  const [open, setOpen] = useState(false);
-  // Measured cut short as it is drawn now: once its Markdown has come, and as wide as the page is.
-  useLayoutEffect(() => {
-    if (open) return;
-    const md = box.current!.firstElementChild!;
-    const measure = () => setLong(md.scrollHeight > md.clientHeight);
-    measure();
-    const resized = new ResizeObserver(measure);
-    resized.observe(md);
-    return () => resized.disconnect();
-  }, [source, open]);
   return (
     <div className="group plugin-readme">
-      <div ref={box} className={open ? undefined : long ? "folded cut" : "folded"}>
+      <Cut source={source}>
         <Notes source={source} base={base} />
-      </div>
-      {long && (
-        <button type="button" className="desc-fold" onClick={() => setOpen(!open)}>
-          {open ? tr("收起") : tr("展开")}
-          <Icon of={open ? ChevronUp : ChevronDown} size={16} />
-        </button>
-      )}
+      </Cut>
     </div>
   );
 }

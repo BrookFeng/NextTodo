@@ -11,8 +11,8 @@ use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
     DeviceApp, DeviceId, DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor,
     FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
-    Occurrence, Opened, PluginId, PluginThemeId, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag, TagStyles, TaskId, Theme,
-    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
+    Occurrence, Opened, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag,
+    TagStyles, TaskId, Theme, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -389,6 +389,10 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         apply: bool,
+        /// What a recap's report goes over; only a recap's, which has it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        recap: Option<RecapOf>,
     },
     /// Puts a failed job, or a tidying with suggestions, back in the queue, with its text or folder
     /// changed if given.
@@ -537,7 +541,11 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]
-        tidy_prompts: Option<Option<TidyPrompts>>,
+        tidy_prompts: Option<Option<QuickPrompts>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        recap_prompts: Option<Option<QuickPrompts>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]

@@ -750,6 +750,10 @@
           "type": "string",
           "const": "ai_job.create"
         },
+        "recap": {
+          "description": "What a recap's report goes over; only a recap's, which has it.",
+          "$ref": "#/$defs/RecapOf"
+        },
         "reminders": {
           "description": "The device's own (docs/ai.md#提示词和结果).",
           "$ref": "#/$defs/DefaultReminders"
@@ -1055,6 +1059,16 @@
             }
           ]
         },
+        "recap_prompts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuickPrompts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reminders": {
           "anyOf": [
             {
@@ -1145,7 +1159,7 @@
         "tidy_prompts": {
           "anyOf": [
             {
-              "$ref": "#/$defs/TidyPrompts"
+              "$ref": "#/$defs/QuickPrompts"
             },
             {
               "type": "null"
@@ -2496,6 +2510,11 @@
           "description": "Suggesting changes to the folder's open tasks, the text saying what to look for.",
           "type": "string",
           "const": "tidy"
+        },
+        {
+          "description": "Writing a report on some days in the recap (docs/ai.md#回顾总结), the text saying what of.",
+          "type": "string",
+          "const": "recap"
         }
       ]
     },
@@ -2876,6 +2895,62 @@
         "location"
       ]
     },
+    "Picks": {
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones with any of `tags`, any when none is,\nand with any of the `badges` of each plugin given; but none with any of `except_tags` or\n`except_badges`.",
+      "type": "object",
+      "properties": {
+        "badges": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
+        "except_badges": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
+        "except_folders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FolderId"
+          }
+        },
+        "except_tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FolderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "PlaceId": {
       "type": "string",
       "format": "PlaceId"
@@ -3119,6 +3194,30 @@
       "type": "string",
       "format": "PromptText"
     },
+    "QuickPrompt": {
+      "description": "A request for a tidying or a recap's report kept to be put in by its name.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/PromptName"
+        },
+        "text": {
+          "$ref": "#/$defs/PromptText"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "text"
+      ]
+    },
+    "QuickPrompts": {
+      "description": "The user's quick instructions of one kind, in the order shown; none at all once they have deleted each.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/QuickPrompt"
+      }
+    },
     "Radius": {
       "description": "How round the corners are, in pixels: of the cards up to 28, of the controls up to 20, which is round at\nthe ends, and of the dialogs up to 32.",
       "type": "object",
@@ -3143,6 +3242,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "RecapOf": {
+      "description": "What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those\nthe recap's filter on the device that asked lets through.",
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Picks"
+        },
+        "from": {
+          "$ref": "#/$defs/Date"
+        },
+        "to": {
+          "$ref": "#/$defs/Date"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ]
     },
     "Region": {
       "description": "Where calendars mark the days off (docs/design/repeat.md#其他地区): mainland China, by the State\nCouncil's notices, or one of the regions in `regions.json`, by its code.",
@@ -4081,30 +4200,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "TidyPrompt": {
-      "description": "A request for a tidying kept to be put in by its name.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/PromptName"
-        },
-        "text": {
-          "$ref": "#/$defs/PromptText"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "text"
-      ]
-    },
-    "TidyPrompts": {
-      "description": "The user's quick instructions, in the order shown; none at all once they have deleted each.",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/TidyPrompt"
-      }
     },
     "Time": {
       "type": "string",

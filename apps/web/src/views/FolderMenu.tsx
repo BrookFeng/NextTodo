@@ -32,7 +32,7 @@ import { FolderLookDialog, RootLookDialog } from "./folder-look";
 import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
-import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
+import { PromptChips, PromptList, withPrompt } from "./quick-prompts";
 import { tr } from "../i18n";
 import { inPanel } from "../desktop";
 import { usePluginMenu } from "./plugin-menus";
@@ -185,7 +185,7 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
     onClose();
   };
   const form = useId();
-  if (editing) return <TidyPromptList onBack={() => setEditing(false)} onClose={onClose} />;
+  if (editing) return <PromptList kind="tidy_prompts" onBack={() => setEditing(false)} onClose={onClose} />;
   return (
     <Modal
       title={tr("AI 整理事项")}
@@ -230,7 +230,7 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
             <span className="hint">{tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}</span>
           )}
         </label>
-        <TidyPromptChips onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
+        <PromptChips kind="tidy_prompts" onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
         <label className="field field-switch">
           <span>
             {tr("整理完直接应用")}

@@ -16,8 +16,7 @@ use serde::{Deserialize, Serialize};
 
 const FOLDER_COLUMNS: &str =
     "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show, plugins";
-const JOB_COLUMNS: &str =
-    "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
+const JOB_COLUMNS: &str = "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy, recap, report";
 /// Attachments, with what their files are.
 const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at, a.file_id FROM attachments a JOIN files f ON f.id = a.file_id";
@@ -190,6 +189,8 @@ fn job_row(r: &Row) -> rusqlite::Result<AiJob> {
             .map_err(|e| rusqlite::Error::FromSqlConversionFailure(10, rusqlite::types::Type::Text, Box::new(e)))?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        recap: r.get::<_, Option<String>>(15)?.map(|s| json(15, &s)).transpose()?,
+        report: r.get(16)?,
     })
 }
 
@@ -829,6 +830,29 @@ pub fn load_job(c: &Connection, owner: &str, id: AiJobId) -> rusqlite::Result<Op
     c.query_row(&format!("SELECT {JOB_COLUMNS} FROM ai_jobs WHERE id = ?1 AND owner_id = ?2"), params![id, owner], job_row).optional()
 }
 
+/// Each time the change log, as user `user` sees it, has a task not repeating moved to be due later: the
+/// task, when, and the day it was due before and after (docs/ai.md#回顾总结). Oldest first; none from past
+/// the log's retention.
+pub fn postponements(c: &Connection, user: &str) -> rusqlite::Result<Vec<(TaskId, i64, Date, Date)>> {
+    c.prepare(
+        "SELECT json_extract(e.value, '$.after.id'), m.created_at, json_extract(e.value, '$.before.due.date'), json_extract(e.value, '$.after.due.date')
+         FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
+         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND json_extract(e.value, '$.kind') = 'task'
+           AND json_extract(e.value, '$.after.due.date') > json_extract(e.value, '$.before.due.date')
+           AND json_extract(e.value, '$.before.due.repeat') IS NULL AND json_extract(e.value, '$.after.due.repeat') IS NULL
+         ORDER BY d.seq",
+    )?
+    .query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    .collect()
+}
+
+/// The user's recaps' reports, those being written too.
+pub fn recap_jobs(c: &Connection, owner: &str) -> rusqlite::Result<Vec<AiJob>> {
+    c.prepare_cached(&format!("SELECT {JOB_COLUMNS} FROM ai_jobs WHERE owner_id = ?1 AND kind = 'recap'"))?
+        .query_map([owner], job_row)?
+        .collect()
+}
+
 pub fn job_id_taken(c: &Connection, id: AiJobId) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?1)", [id], |r| r.get(0))
 }
@@ -836,7 +860,7 @@ pub fn job_id_taken(c: &Connection, id: AiJobId) -> rusqlite::Result<bool> {
 pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
         &format!(
-            "INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+            "INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"
         ),
         params![
             owner,
@@ -854,7 +878,9 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
             j.day,
             j.time,
             j.apply,
-            j.to_tidy
+            j.to_tidy,
+            j.recap.as_ref().map(|r| serde_json::to_string(r).expect("a recap's days serialize")),
+            j.report
         ],
     )?;
     Ok(())
@@ -862,8 +888,8 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
 
 pub fn update_job(c: &Connection, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8, to_tidy = ?9 WHERE id = ?1",
-        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j), j.to_tidy],
+        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8, to_tidy = ?9, report = ?10 WHERE id = ?1",
+        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j), j.to_tidy, j.report],
     )?;
     Ok(())
 }

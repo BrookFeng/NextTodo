@@ -7,8 +7,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, Due, DueAfter, Every, FileName, FilterName,
-    FolderColor, FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, PluginId, Remind, RemindBefore, RemindOn,
-    RepeatFrom, SortBy, Tag, TagGroup, TidyPrompts, Time, Title, WeekStart, Weekdays, Workweek, shift_days,
+    FolderColor, FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, PluginId, QuickPrompts, Remind, RemindBefore,
+    RemindOn, RepeatFrom, SortBy, Tag, TagGroup, Time, Title, WeekStart, Weekdays, Workweek, shift_days,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -630,7 +630,7 @@ pub struct SetPrefsArgs {
         with = "Option<Vec<TidyPromptInput>>",
         description = "“AI 整理事项”中的快捷指令，按显示顺序，整体替换原有的，最多 50 条；[] 表示全部清空；null 恢复为自带的“整理标题和描述”；未提供则不修改"
     )]
-    pub tidy_prompts: Option<Option<TidyPrompts>>,
+    pub tidy_prompts: Option<Option<QuickPrompts>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(description = "保存的筛选，按显示顺序，整体替换原有的，最多 20 个；[] 或 null 表示全部清空；未提供则不修改")]
     pub filters: Option<Option<Vec<FilterArg>>>,
@@ -696,7 +696,7 @@ pub struct TagArgs {
     pub delete: bool,
 }
 
-/// What a quick instruction looks like to an agent; it is read as `TidyPrompts`, which checks it.
+/// What a quick instruction looks like to an agent; it is read as `QuickPrompts`, which checks it.
 #[derive(JsonSchema)]
 #[expect(dead_code, reason = "only its schema is used")]
 pub struct TidyPromptInput {

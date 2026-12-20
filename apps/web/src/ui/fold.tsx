@@ -1,8 +1,9 @@
 // What unfolds into place and folds away: the completed tasks at the bottom of a folder, the folders
-// in the tree (docs/ui.md#交互细节).
+// in the tree (docs/ui.md#交互细节); Markdown cut short till unfolded.
 
-import { ChevronDown } from "lucide-react";
-import { type HTMLAttributes, type ReactNode, type Ref, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { type HTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
+import { tr } from "../i18n";
 import { Icon } from "./icons";
 
 type State = "open" | "opening" | "closing" | "closed";
@@ -47,5 +48,46 @@ export function FoldTitle({
       </button>
       {menu}
     </Heading>
+  );
+}
+
+/** `children`, a block of Markdown (`.md`), cut short to the height the page's style gives it in `.folded`, fading out
+ * in `.cut` where it is cut, till “展开” under it unfolds it, or `unfolded` turns true; not kept unfolded. Measured
+ * again as `source`, what it shows, changes. */
+export function Cut({ source, unfolded = false, children }: { source: string; unfolded?: boolean; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  // Unfolded as it comes, it can be folded: measured once it is.
+  const [long, setLong] = useState(unfolded);
+  const [open, setOpen] = useState(unfolded);
+  const [asked, setAsked] = useState(unfolded);
+  if (unfolded !== asked) {
+    setAsked(unfolded);
+    if (unfolded) {
+      setOpen(true);
+      setLong(true);
+    }
+  }
+  // Measured cut short as it is drawn now: once its Markdown has come, and as wide as the page is.
+  useLayoutEffect(() => {
+    if (open) return;
+    const md = box.current!.firstElementChild!;
+    const measure = () => setLong(md.scrollHeight > md.clientHeight);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(md);
+    return () => resized.disconnect();
+  }, [source, open]);
+  return (
+    <>
+      <div ref={box} className={open ? undefined : long ? "folded cut" : "folded"}>
+        {children}
+      </div>
+      {long && (
+        <button type="button" className="desc-fold" onClick={() => setOpen(!open)}>
+          {open ? tr("收起") : tr("展开")}
+          <Icon of={open ? ChevronUp : ChevronDown} size={16} />
+        </button>
+      )}
+    </>
   );
 }

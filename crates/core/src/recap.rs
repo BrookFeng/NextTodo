@@ -3,9 +3,12 @@
 
 use std::collections::HashMap;
 
-use crate::board::Board;
+use crate::board::{Board, Now};
 use crate::calendar::ending_record;
 use crate::model::{Date, FolderId, Show, Task};
+
+/// The most days a recap goes over, from its first to its last: a year's.
+pub const RECAP_DAYS: i64 = 366;
 
 /// A task done over the days: `count` times, the last on `last`.
 pub struct Recapped<'a> {
@@ -23,6 +26,13 @@ pub struct Recap<'a> {
 
 /// What the user did of the tasks `keep` lets through from `from` to `to`, both in: those not repeating by the
 /// day `day_of` puts the time they were done on, those repeating by the times done; not those given up.
+/// Whether task `t`'s due date has gone by at `now`: an earlier day, or today at a time now past.
+pub fn past_due(t: &Task, now: &Now) -> bool {
+    t.due.as_ref().is_some_and(|d| {
+        d.date < now.today || (d.date == now.today && d.at.as_ref().zip(now.time.as_ref()).is_some_and(|(at, time)| at.time <= *time))
+    })
+}
+
 pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> Date, keep: impl Fn(&Task) -> bool) -> Recap<'a> {
     let within = |d: &Date| (from..=to).contains(&d);
     let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && keep(t);
@@ -53,15 +63,9 @@ pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> 
         .map(|(task, list)| Recapped { task, count: list.len(), last: list.into_iter().max().expect("done once at least") })
         .collect();
     done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), rank[&d.task.id]));
-    let now = b.now();
-    let past = |t: &Task| {
-        t.due.as_ref().is_some_and(|d| {
-            d.date < now.today || (d.date == now.today && d.at.as_ref().zip(now.time.as_ref()).is_some_and(|(at, time)| at.time <= *time))
-        })
-    };
     let mut overdue: Vec<&'a Task> = b
         .tasks()
-        .filter(|t| t.done_at.is_none() && !t.paused && t.due.as_ref().is_some_and(|d| within(&d.date)) && past(t) && kept(t))
+        .filter(|t| t.done_at.is_none() && !t.paused && t.due.as_ref().is_some_and(|d| within(&d.date)) && past_due(t, b.now()) && kept(t))
         .collect();
     b.by_due(&mut overdue);
     Recap { done, overdue }
