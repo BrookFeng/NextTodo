@@ -128,6 +128,8 @@ pub enum Command {
     Export(ExportArgs),
     #[command(about = tr!("将备份文件（本机模式的备份，或导出的文件）导入该账号，原有的数据不变"))]
     Import(ImportArgs),
+    #[command(about = tr!("将日历订阅的内容导出为 .ics 文件，写到标准输出，如 nexttodo ics > nexttodo.ics"))]
+    Ics,
     #[command(about = tr!("按计划批量新建文件夹、事项和依赖"), after_help = tr!("计划的格式：
 
 folder: /工作/网站改版   # 放入的文件夹，默认根目录；不存在时一并新建

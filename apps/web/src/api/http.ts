@@ -304,8 +304,14 @@ export async function fetchScreenshot(plugin: string, stop: AbortSignal): Promis
 
 /** The user's own data as a backup (docs/local/backup.md#导出), as of `today` here: the file, and the name
  * the server gives it. */
-export async function fetchExport(today: string): Promise<{ name: string; file: Blob }> {
-  const { answer, headers } = await bulk("GET", `/api/v1/export?today=${today}`, new AbortController().signal, EXPORT_TIMEOUT_MS);
+export const fetchExport = (today: string) => fetchNamed(`/api/v1/export?today=${today}`, EXPORT_TIMEOUT_MS);
+
+/** The calendar the subscription links give, as a file (docs/design/ical.md#导出), named as of `today` here. */
+export const fetchCalendar = (today: string) => fetchNamed(`/api/v1/calendar.ics?today=${today}`, TIMEOUT_MS);
+
+/** The file at `path`, and the name the server gives it. */
+async function fetchNamed(path: string, timeoutMs: number): Promise<{ name: string; file: Blob }> {
+  const { answer, headers } = await bulk("GET", path, new AbortController().signal, timeoutMs);
   const name = headers.get("Content-Disposition")?.split("filename*=UTF-8''")[1];
   if (!name) throw new UserError(tr("服务器回复缺少文件名"));
   return { name: decodeURIComponent(name), file: answer };

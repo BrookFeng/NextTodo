@@ -46,16 +46,14 @@ export type PluginAt = { id: BuiltInPlugin | PluginId | "add"; title: string } |
 const isBuiltIn = (id: string): id is BuiltInPlugin => Object.hasOwn(ABOUT, id);
 
 /** Those this device has a use for: the daily summary in the apps, which notify; the system calendar in the
- * Android and HarmonyOS apps; the privacy lock in the browser and the desktop app; the calendar to subscribe
- * to where there is a server, or the desktop app's own in local mode; reminders by email and the like where
- * there is a server. */
+ * Android and HarmonyOS apps; the privacy lock in the browser and the desktop app; reminders by email and
+ * the like where there is a server. */
 export function useBuiltIns(): BuiltInPlugin[] {
   const inLocal = local.inLocalMode();
   const has: Partial<Record<BuiltInPlugin, boolean>> = {
     daily_summary: app !== null,
     system_calendar: app === "android" || app === "harmony",
     privacy_lock: app === null || app === "desktop",
-    ical: !inLocal || app === "desktop",
     push: !inLocal,
   };
   return (Object.keys(ABOUT) as BuiltInPlugin[]).filter((p) => has[p] ?? true);

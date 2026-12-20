@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
 import type { ChannelKind } from "../api/types/ChannelKind";
-import { app, desktopOs, phoneApp, webLocal } from "../api/http";
+import { app, desktopOs, phoneApp, serverUrl, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
@@ -19,9 +19,9 @@ import { AiPage, useAiSummary } from "./AiSettings";
 import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
 import { ChannelPage, channelAt, channelTitle } from "./Channels";
-import { CalendarLinks } from "./ical";
+import { IcalSettings } from "./ical";
 import { widgetsHere } from "../mobile";
-import { LanCalendarLinks } from "./lan";
+import { LanIcalSettings } from "./lan";
 import { RemindSettings } from "./RemindSettings";
 import { syncLine, useDriveSync } from "./DriveSync";
 import { LockPage } from "./Lock";
@@ -96,9 +96,9 @@ function useSections(): SettingsSection[][] {
   const locks = usePrivacyLock() !== null || devices?.some((d) => d.id !== me && lockable(d, user.local));
   const groups: SettingsSection[][] = [
     [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
-    // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
-    // calendar to subscribe to everywhere (docs/design/ical.md).
-    ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
+    // Widgets and the system's settings only in the apps, the web has the browser's; the calendar to look at
+    // elsewhere everywhere (docs/design/ical.md).
+    ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
   ];
   groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
@@ -257,7 +257,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     widget: () => <WidgetSettings />,
     system: () => (
       <>
-        {builtInHere(board, "ical") && (local.inLocalMode() ? app === "desktop" && <LanCalendarLinks /> : <CalendarLinks />)}
+        {builtInHere(board, "ical") && (!local.inLocalMode() ? <IcalSettings base={serverUrl() || location.origin} /> : app === "desktop" ? <LanIcalSettings /> : <IcalSettings base={null} />)}
         {app === "android" || app === "harmony" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),

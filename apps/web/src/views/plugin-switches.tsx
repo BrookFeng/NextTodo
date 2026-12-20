@@ -39,7 +39,7 @@ export const ABOUT: Record<BuiltInPlugin, [string, string]> = {
   recap: [tr("回顾"), tr("在“已完成”页回顾一段时间里完成和逾期的事项，可复制为文字或让 AI 总结")],
   system_calendar: [tr("写入系统日历"), tr("在系统日历中查看带截止时间的事项")],
   privacy_lock: [tr("隐私锁"), tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")],
-  ical: [tr("日历订阅"), tr("在其他日历应用中订阅事项")],
+  ical: [tr("日历订阅"), tr("在其他日历应用中订阅事项，或导出为 .ics 文件")],
   push: [tr("邮件和推送"), tr("通过邮件、QQ 和群机器人发送提醒")],
 };
 

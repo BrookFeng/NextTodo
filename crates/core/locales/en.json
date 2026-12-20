@@ -696,6 +696,7 @@
   "将备份文件（本机模式的备份，或导出的文件）导入该账号，原有的数据不变": "Add a backup file (local mode's backup, or an exported file) to this account, leaving its data as it is",
   "将描述中恰好出现一次的原文替换为新文，可指定多次": "Replace old text that appears exactly once in the description with new text; can be given more than once",
   "将插件退回上一个版本，数据恢复到更新前": "Roll a plugin back to its previous version, its data back to before the update",
+  "将日历订阅的内容导出为 .ics 文件，写到标准输出，如 nexttodo ics > nexttodo.ics": "Write what the calendar subscription gives as an .ics file to standard output, e.g. nexttodo ics > nexttodo.ics",
   "将自己的文件夹共享给他人，或添加成员、修改成员的权限": "Share your folder with others, or add members and change their access",
   "将该账号自身的数据下载为备份文件：可在本机模式中恢复，也可导入其他账号": "Download this account's own data as a backup file: it can be restored in local mode, or imported into another account",
   "小寒": "Minor Cold",

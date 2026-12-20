@@ -1,7 +1,7 @@
 //! The calendar to subscribe to (docs/design/ical.md): what is due, as iCalendar (RFC 5545) events,
-//! read with the secret of a `calendar` token in the path.
+//! read with the secret of a `calendar` token in the path; or the same as a file, exported.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use nexttodo_core::board::{Board, Now};
@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 use nexttodo_core::model::{BuiltIn, Completion, Date, Due, Enabled, Task, TaskId, Time};
 use nexttodo_core::tr;
 
+use crate::auth::Auth;
 use crate::error::ApiError;
 use crate::{AppState, auth, store};
 
@@ -35,6 +36,33 @@ pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Resul
         })
         .await?;
     Ok(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], body))
+}
+
+#[derive(serde::Deserialize)]
+pub struct ExportQuery {
+    /// The day on the device, for the file's name.
+    today: Option<Date>,
+}
+
+/// The calendar the links give, as a file to keep or take to another calendar (docs/design/ical.md#导出); the plugin
+/// on or not, as an export.
+pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<ExportQuery>) -> Result<impl IntoResponse, ApiError> {
+    let now = st.clock.now();
+    let body = st
+        .db
+        .call(move |c| {
+            let snap = store::shown(c, &auth.user_id)?;
+            Ok(calendar(&Board::new(&snap, Now::utc(now), &auth.user_id), now))
+        })
+        .await?;
+    let name = format!("NextTodo-{}.ics", q.today.unwrap_or_else(|| Date::utc(now)).as_str());
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/calendar; charset=utf-8".to_owned()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''{name}")),
+        ],
+        body,
+    ))
 }
 
 /// The calendar as of `now`, milliseconds since 1970-01-01.

@@ -9,7 +9,7 @@ mod mcp;
 mod server;
 
 use crate::args::*;
-use crate::files::{attach, download, export, import, install};
+use crate::files::{attach, download, export, ics, import, install};
 use crate::mcp::mcp;
 use crate::server::{Call, Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
@@ -535,6 +535,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
         Command::Export(ExportArgs { file }) => export(file, j.json),
         Command::Import(ImportArgs { file }) => import(&file, j),
+        Command::Ics => ics(),
         Command::Mv(MvArgs { items: mut list }) => {
             let to = list.pop().expect("at least two arguments");
             let (tasks, folders) = items(&list);

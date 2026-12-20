@@ -299,6 +299,7 @@ pub fn app(state: AppState) -> Router {
         .route("/plugins/manifest", post(plugins::manifest))
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
+        .route("/calendar.ics", get(ical::export).layer(page_cors()))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))
         .route("/attachments/{id}", get(attachments::get_attachment_file))
         .route("/settings", get(settings::get_settings).put(settings::put_settings))
