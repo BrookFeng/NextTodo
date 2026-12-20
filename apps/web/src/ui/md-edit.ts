@@ -1,0 +1,191 @@
+// The box a description is written in (docs/ui.md#其他), as NextTodo's own (description-box.tsx) and plugins'
+// `nt-editor` have it: as tall as what is written in it, the line with the cursor in sight, and what the keys and the
+// buttons below it do. Of no framework: plugins' frames load it too.
+
+import { type Edit, type ListKind, continueList, indentList, toggleList } from "./md-lists";
+
+/** Makes `box` as tall as what is written in it, measured on `copy`, as wide: the box itself, cut short to
+ * be measured, would cut short what scrolls around it, which would jump. */
+export function fit(box: HTMLTextAreaElement, copy: HTMLTextAreaElement) {
+  copy.value = box.value;
+  box.style.height = `${copy.scrollHeight}px`;
+}
+
+/** Scrolls what `box` is in, as little as it takes, to bring the line with the cursor in sight: `copy`,
+ * measured up to the cursor, is put on that line for it. */
+export function reveal(box: HTMLTextAreaElement, copy: HTMLTextAreaElement) {
+  const { lineHeight, paddingBottom } = getComputedStyle(box);
+  const line = parseFloat(lineHeight);
+  copy.value = box.value.slice(0, box.selectionEnd);
+  copy.style.top = `${box.offsetTop + copy.scrollHeight - parseFloat(paddingBottom) - line}px`;
+  copy.style.height = `${line}px`;
+  copy.scrollIntoView({ block: "nearest" });
+  copy.style.height = "";
+}
+
+/** Makes `e` in `area` through the browser, heard as typing is (`input`, by React too). */
+function apply(area: HTMLTextAreaElement, e: Edit) {
+  area.focus();
+  area.setSelectionRange(e.from, e.to);
+  if (e.text) document.execCommand("insertText", false, e.text);
+  else if (e.from < e.to) document.execCommand("delete");
+  area.setSelectionRange(...e.select);
+}
+
+type Snapshot = { text: string; select: [number, number] };
+
+/** Typing, which goes into one step of undo while it keeps on in one place without a pause. */
+const TYPING = /^(insertText|deleteContentBackward|deleteContentForward)$/;
+const PAUSE = 1000;
+
+/** What the keys and the buttons below `area` do to what is written in it, until `stop`: Enter going on with a list,
+ * Tab moving items, and undo and redo of the box's own, by the button and the keys, as the document's would take back
+ * what was typed in other boxes too, as a task's title. `undoable` hears whether there is anything to undo. */
+export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => void) {
+  const past: Snapshot[] = [];
+  const future: Snapshot[] = [];
+  const now = (): Snapshot => ({ text: area.value, select: [area.selectionStart, area.selectionEnd] });
+  // The text as its last change here left it: one changed from elsewhere since, as an attachment's
+  // reference put in, is a step too.
+  let seen = now();
+  // When typing last went into the step on top, and whether it put in or took out; -Infinity when
+  // the next starts a step.
+  let typed = -Infinity;
+  let kind = "";
+  // What it was before an input method began composing, while it does.
+  let composed: Snapshot | null = null;
+  // While it changes the text itself, which is no step of the user's.
+  let quiet = false;
+  const step = (s: Snapshot) => {
+    past.push(s);
+    future.length = 0;
+    undoable(true);
+  };
+  // Ends what an input method composes, a step once it has put something in: as it finishes, or
+  // before a button or undo changes the text under it.
+  const settle = () => {
+    if (composed && area.value !== composed.text && past.at(-1)?.text !== composed.text) step(composed);
+    composed = null;
+  };
+  const sync = () => {
+    if (area.value === seen.text) return;
+    step(seen);
+    seen = now();
+    typed = -Infinity;
+  };
+  const record = () => {
+    sync();
+    if (past.at(-1)?.text !== area.value) step(now());
+  };
+  const edit = (e: Edit) => {
+    settle();
+    sync();
+    if (area.value.slice(e.from, e.to) === e.text) return area.setSelectionRange(...e.select);
+    record();
+    quiet = true;
+    apply(area, e);
+    quiet = false;
+    seen = now();
+    typed = -Infinity;
+  };
+  const restore = (from: Snapshot[], to: Snapshot[]) => {
+    settle();
+    sync();
+    const s = from.pop();
+    if (!s) return;
+    to.push(now());
+    quiet = true;
+    apply(area, { from: 0, to: area.value.length, text: s.text, select: s.select });
+    quiet = false;
+    seen = now();
+    typed = -Infinity;
+    undoable(past.length > 0);
+  };
+  const indent = (by: 1 | -1) => {
+    const next = indentList(area.value, area.selectionStart, area.selectionEnd, by);
+    if (next) edit(next);
+    return !!next;
+  };
+  const before = (e: InputEvent) => {
+    if (quiet) return;
+    // By the line break Enter would make, which Enter only confirming what an input method was
+    // composing doesn't.
+    if ((e.inputType === "insertLineBreak" || e.inputType === "insertParagraph") && area.selectionStart === area.selectionEnd) {
+      const next = continueList(area.value, area.selectionStart);
+      if (next) {
+        e.preventDefault();
+        return edit(next);
+      }
+    }
+    // What an input method composes is one step, from where it started.
+    if (e.isComposing || e.inputType === "insertCompositionText") return;
+    const typing = TYPING.test(e.inputType);
+    const was = kind;
+    kind = e.inputType.slice(0, 6);
+    const moved = area.selectionStart !== seen.select[0] || area.selectionEnd !== seen.select[1];
+    if (!typing || moved || e.timeStamp - typed > PAUSE || kind !== was) record();
+    else sync();
+    typed = typing ? e.timeStamp : -Infinity;
+  };
+  const composing = () => {
+    sync();
+    composed = now();
+  };
+  const composedDone = () => {
+    settle();
+    typed = -Infinity;
+  };
+  const changed = () => {
+    seen = now();
+  };
+  const keys = (e: KeyboardEvent) => {
+    // Tab moves items in a level, and with Shift out; elsewhere, and where they can't move, it moves
+    // the focus, as it does: it never keeps it in the box.
+    if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) {
+      if (indent(e.shiftKey ? -1 : 1)) e.preventDefault();
+      return;
+    }
+    const key = e.key.toLowerCase();
+    const undo = (e.metaKey || e.ctrlKey) && !e.altKey && key === "z";
+    if (!undo && !(e.ctrlKey && !e.metaKey && key === "y")) return;
+    e.preventDefault();
+    if (undo && !e.shiftKey) restore(past, future);
+    else restore(future, past);
+  };
+  // The browser's own undo, from its menu, goes to whichever box was edited last: while this one has
+  // the focus, it is this one's.
+  const history = (e: InputEvent) => {
+    if ((e.inputType !== "historyUndo" && e.inputType !== "historyRedo") || !area.matches(":focus")) return;
+    e.preventDefault();
+    if (e.inputType === "historyUndo") restore(past, future);
+    else restore(future, past);
+  };
+  area.addEventListener("beforeinput", before);
+  area.addEventListener("compositionstart", composing);
+  area.addEventListener("compositionend", composedDone);
+  area.addEventListener("input", changed);
+  area.addEventListener("keydown", keys);
+  document.addEventListener("beforeinput", history, true);
+  return {
+    /** After whatever changed the text from elsewhere. */
+    sync,
+    list: (kind: ListKind) => edit(toggleList(area.value, area.selectionStart, area.selectionEnd, kind)),
+    indent,
+    /** `text` in place of what is selected, the cursor after it. */
+    insert: (text: string) => {
+      const from = area.selectionStart;
+      edit({ from, to: area.selectionEnd, text, select: [from + text.length, from + text.length] });
+    },
+    undo: () => restore(past, future),
+    stop() {
+      area.removeEventListener("beforeinput", before);
+      area.removeEventListener("compositionstart", composing);
+      area.removeEventListener("compositionend", composedDone);
+      area.removeEventListener("input", changed);
+      area.removeEventListener("keydown", keys);
+      document.removeEventListener("beforeinput", history, true);
+    },
+  };
+}
+
+export type Editing = ReturnType<typeof editing>;

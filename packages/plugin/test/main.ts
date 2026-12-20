@@ -124,6 +124,12 @@ async function draw() {
   const html: string = await nt.format.markdown("**粗体**");
   console.log(html);
   notes.addEventListener("change", (e) => console.log((e as CustomEvent<{ text: string }>).detail.text));
+  const editor = document.querySelector("nt-editor") as HTMLElement & { value: string; insert(text: string): void };
+  editor.value = notes.getAttribute("text") ?? "";
+  editor.addEventListener("input", () => notes.setAttribute("text", editor.value));
+  editor.addEventListener("tool", (e) => {
+    if ((e as CustomEvent<{ name: string }>).detail.name === "quote") editor.insert("[引用](https://example.com)");
+  });
   const sure: boolean = await nt.ui.confirm("打开主页？");
   if (sure) await nt.ui.openUrl("https://example.com");
   const drop: () => void = nt.ui.onBack(() => console.log("返回"), { title: "详情" });

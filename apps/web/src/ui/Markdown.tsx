@@ -13,15 +13,7 @@ import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
 import { positions } from "./md-caret";
-
-const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
-
-/** The source with the checklist item on `line` (1-based) ticked or unticked. */
-function toggleLine(source: string, line: number): string {
-  const lines = source.split("\n");
-  lines[line - 1] = lines[line - 1].replace(TASK, (_, open, mark, close) => `${open}${mark === " " ? "x" : " "}${close}`);
-  return lines.join("\n");
-}
+import { toggleTick } from "./md-lists";
 
 /** Whether a checklist item is ticked: its box, first in it, or in its first paragraph where blank lines
  * part the items. */
@@ -217,7 +209,7 @@ export function Description({
                 // The box ticks it, and the margin beside its words; the words are for editing, as the rest.
                 if (!onChange || !(e.target instanceof Element && (e.target.closest(".box") || beside(e)))) return;
                 e.stopPropagation();
-                onChange(toggleLine(source, line));
+                onChange(toggleTick(source, line));
               }}
             >
               {own(children)}

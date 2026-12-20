@@ -1,28 +1,12 @@
 // The box a description is written in, a task's, a new one's or a folder's: as tall as what is written in
 // it, the line with the cursor in sight as it is written, and the list buttons below it.
 
-import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { ListIndentDecrease, ListIndentIncrease, ListOrdered, type LucideIcon, SquareCheck } from "lucide-react";
+import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../i18n";
-import { ListButtons } from "./md-lists";
-
-/** Makes `box` as tall as what is written in it, measured on `copy`, as wide: the box itself, cut short to
- * be measured, would cut short what scrolls around it, which would jump. */
-function fit(box: HTMLTextAreaElement, copy: HTMLTextAreaElement) {
-  copy.value = box.value;
-  box.style.height = `${copy.scrollHeight}px`;
-}
-
-/** Scrolls what `box` is in, as little as it takes, to bring the line with the cursor in sight: `copy`,
- * measured up to the cursor, is put on that line for it. */
-function reveal(box: HTMLTextAreaElement, copy: HTMLTextAreaElement) {
-  const { lineHeight, paddingBottom } = getComputedStyle(box);
-  const line = parseFloat(lineHeight);
-  copy.value = box.value.slice(0, box.selectionEnd);
-  copy.style.top = `${box.offsetTop + copy.scrollHeight - parseFloat(paddingBottom) - line}px`;
-  copy.style.height = `${line}px`;
-  copy.scrollIntoView({ block: "nearest" });
-  copy.style.height = "";
-}
+import { Tip } from "./feedback";
+import { BulletList, Icon, Undo2 } from "./icons";
+import { type Editing, editing, fit, reveal } from "./md-edit";
 
 /** The box and the list buttons below it, in a group with `writing`. Opens `initial` tall, as what it
  * takes the place of, until fitted: what scrolls around it is not cut short meanwhile. With `start`,
@@ -90,5 +74,42 @@ export function DescriptionBox({
       <textarea ref={copy} className="md-edit md-copy" />
       <ListButtons key={version} area={area} onDone={onDone} />
     </>
+  );
+}
+
+/** The buttons below the box, which leave the focus, and the keyboard, where they are; and what the keys do in it
+ * (`editing`). 完成, with `onDone`, ends the writing. */
+function ListButtons({ area, onDone }: { area: RefObject<HTMLTextAreaElement | null>; onDone?: () => void }) {
+  const [undoable, setUndoable] = useState(false);
+  const act = useRef<Editing>(null);
+  useEffect(() => {
+    act.current = editing(area.current!, setUndoable);
+    return act.current.stop;
+  }, [area]);
+  // After whatever changed the text from elsewhere.
+  useEffect(() => act.current!.sync());
+  const button = (label: string, icon: LucideIcon, onClick: () => void, disabled = false) => (
+    <Tip label={label}>
+      <button type="button" className="icon-btn" disabled={disabled} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+        <Icon of={icon} />
+      </button>
+    </Tip>
+  );
+  return (
+    <div className="md-tools">
+      {button(tr("清单"), SquareCheck, () => act.current!.list("check"))}
+      {button(tr("列表"), BulletList, () => act.current!.list("bullet"))}
+      {button(tr("编号"), ListOrdered, () => act.current!.list("number"))}
+      {button(tr("减少缩进"), ListIndentDecrease, () => act.current!.indent(-1))}
+      {button(tr("增加缩进"), ListIndentIncrease, () => act.current!.indent(1))}
+      <span className="md-end">
+        {button(tr("撤销"), Undo2, () => act.current!.undo(), !undoable)}
+        {onDone && (
+          <button type="button" className="text-btn" onMouseDown={(e) => e.preventDefault()} onClick={onDone}>
+            {tr("完成")}
+          </button>
+        )}
+      </span>
+    </div>
   );
 }

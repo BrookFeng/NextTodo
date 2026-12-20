@@ -172,7 +172,7 @@ ESLint 拦下两种吞掉错误的写法：
 
 最低支持 Chromium 99，其余按 Vite 默认的 Baseline Widely Available（Safari 16.4、Firefox 114）。Chromium 放低到 99 是为了没有谷歌服务的华为手机：App 的页面跑在系统的 WebView 里，这些手机用华为自己的 WebView，不随 Google Play 更新，华为 WebView 14 报的内核版本是 Chrome 99。
 
-- 语法和 CSS 由构建按这些目标转换（`vite.config.ts` 的 `build.target`），比如媒体查询的范围写法。
+- 语法和 CSS 由构建按这些目标转换（`vite.config.ts` 的 `BROWSERS`，插件框里 NextTodo 放的脚本也是），比如媒体查询的范围写法。
 - 浏览器自带的方法转换不了，用了 Chromium 99 没有的就会出错。TypeScript 的 `lib` 是 ES2023，更新的方法通不过类型检查；ES2023 给数组加的 `toSorted` 等方法和常见的较新 DOM 方法，由 ESLint 的 `no-restricted-properties` 拦下，清单在 `eslint.config.js`。其他较新的接口，用之前查 MDN 的兼容表，没有的先判断再用。
 - ARIA 写成属性，用 `setAttribute("aria-pressed", …)`：Firefox 119 起才把 `el.ariaPressed` 这类写法变成 `aria-*` 属性，之前的只是普通的 JS 属性，读屏看不到。ESLint 的 `no-restricted-syntax` 拦下 `el.aria…`。
 - 跟着视口变的高度不直接写 `dvh`，写成 `calc(100 * var(--dvh))`：`--dvh` 是 `1dvh`，没有 `dvh` 的内核里是 `1vh`。同一属性先写 `vh` 再写 `dvh` 的回退不管用：构建压缩 CSS 时 Tailwind 按 Chrome 111 优化，会删掉前一条；含 `var()` 的值在旧内核里也不会退回前一条，而是整条失效。

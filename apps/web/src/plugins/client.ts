@@ -1,6 +1,6 @@
 // Runs in a plugin's frame, put there by NextTodo before the plugin's own scripts: makes the global `nt`
 // (api.ts) of the messages to and from NextTodo (protocol.ts). Built into a script of its own
-// (vite.config.ts, `?script`), so it imports types only.
+// (vite.config.ts, `?script`).
 
 import type { Events, Nt } from "./api";
 import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";

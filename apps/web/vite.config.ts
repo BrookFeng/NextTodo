@@ -3,12 +3,17 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { type Plugin, transformWithOxc } from "vite";
+import { rolldown } from "rolldown";
+import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 
 const server = "http://127.0.0.1:8080";
+
+/** Vite's default, Baseline Widely Available, with Chromium 99 for 111: the WebView of Huawei phones without
+ * Google's services (docs/web.md#浏览器). */
+const BROWSERS = ["chrome99", "edge111", "firefox114", "safari16.4", "ios16.4"];
 
 const git = (...args: string[]) => execFileSync("git", ["-C", "../..", ...args], { encoding: "utf8" }).trim();
 /** The build the Android app's web updates go by: the commit it is built from. */
@@ -44,19 +49,21 @@ function webJson(): Plugin {
   };
 }
 
-/** `import code from "./x.ts?script"`: the module as the code of a script of its own, its types taken
- * out; so it imports types only. What NextTodo puts in plugins' frames (src/plugins/client.ts): in a
- * function, so that its names are not in the scope the plugin's own scripts share. */
+/** `import code from "./x.ts?script"`: the module, with what it imports, as the code of a script of its own. What
+ * NextTodo puts in plugins' frames (src/plugins/client.ts, components.ts): in a function, so that its names are not in
+ * the scope the plugin's own scripts share; of the app's own modules alone, which every frame carries. */
 function script(): Plugin {
   return {
     name: "script",
     async load(id) {
       if (!id.endsWith("?script")) return;
-      const file = id.slice(0, -"?script".length);
-      // What is left of a module that imports types only.
-      const code = (await transformWithOxc(readFileSync(file, "utf8"), file, { lang: "ts" })).code.replace(/^export \{\};?$/m, "");
-      if (/^\s*(import|export)\b/m.test(code)) this.error(`${file} 只能导入类型`);
-      return `export default ${JSON.stringify(`(() => {\n${code}})();\n`)};`;
+      const bundle = await rolldown({ input: id.slice(0, -"?script".length), transform: { target: BROWSERS } });
+      const [chunk] = (await bundle.generate({ format: "iife" })).output;
+      await bundle.close();
+      const library = chunk.moduleIds.find((file) => file.includes("/node_modules/"));
+      if (library) this.error(`${id} 带上了 ${library}：插件框里的脚本只能导入不依赖库的模块`);
+      for (const file of chunk.moduleIds) this.addWatchFile(file);
+      return `export default ${JSON.stringify(chunk.code)};`;
     },
   };
 }
@@ -123,9 +130,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     build: {
-      // Vite's default, Baseline Widely Available, with Chromium 99 for 111: the WebView of Huawei phones
-      // without Google's services (docs/web.md#浏览器).
-      target: ["chrome99", "edge111", "firefox114", "safari16.4", "ios16.4"],
+      target: BROWSERS,
       outDir: appPage ? "dist-app" : "dist",
     },
     worker: { format: "es" },

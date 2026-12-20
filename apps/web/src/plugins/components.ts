@@ -2,6 +2,8 @@
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
+import { type Editing, editing, fit, reveal } from "../ui/md-edit";
+import { toggleTick } from "../ui/md-lists";
 import type { Data, Nt, PluginCard, SwipeAction } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
@@ -55,6 +57,11 @@ const ICONS: Record<string, string> = {
   "flag": '<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>',
   "bell": '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
   "list": '<path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/>',
+  "list-ordered": '<path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/>',
+  "list-indent-decrease": '<path d="M21 5H11"/><path d="M21 12H11"/><path d="M21 19H11"/><path d="m7 8-4 4 4 4"/>',
+  "list-indent-increase": '<path d="M21 5H11"/><path d="M21 12H11"/><path d="M21 19H11"/><path d="m3 8 4 4-4 4"/>',
+  "square-check": '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="m16 9-5.5 5.5L8 12"/>',
+  "undo-2": '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/>',
   "layout-grid": '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   "chart-column": '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
   "target": '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
@@ -288,10 +295,10 @@ class NtCard extends HTMLElement {
       :host { display: block; margin-inline: var(--nt-card-margin); }
       ${COMMON}
       .label { overflow-wrap: anywhere; }
-      .card { overflow: hidden; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
+      .card { overflow: clip; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       :host(:first-child) .apart { margin-top: 0; }
-      ::slotted(nt-row) { background-color: transparent; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+      ::slotted(:is(nt-row, nt-editor)) { background-color: transparent; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
     </style><div class="label"></div><div class="card"><slot></slot></div><div class="note"><slot name="note"></slot></div>`;
     const note = this.#root.querySelector<HTMLElement>(".note")!;
     const slot = note.querySelector("slot")!;
@@ -1039,9 +1046,6 @@ class NtPluginCard extends HTMLElement {
 }
 customElements.define("nt-plugin-card", NtPluginCard);
 
-/** A checklist item's line, as ui/Markdown.tsx ticks it: this frame can't load its code. */
-const ITEM = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
-
 /** Markdown, a description say, as NextTodo shows it (`nt.format.markdown`): its `text`. Links open with
  * `nt.ui.openUrl`. With `checkable`, a box clicked ticks its item: the element takes the text so changed
  * and says so with a `change` event, `detail.text`, for the plugin to save. */
@@ -1065,12 +1069,9 @@ class NtMarkdown extends HTMLElement {
       const item = box?.closest<HTMLElement>("li.ck");
       // While another text is on its way, what is shown has the old one's lines.
       if (!box || !item || !this.hasAttribute("checkable") || this.getAttribute("text") !== this.#shown) return;
-      const lines = this.#shown.split("\n");
-      const n = Number(item.dataset.line) - 1;
-      lines[n] = lines[n].replace(ITEM, (_, open: string, mark: string, close: string) => `${open}${mark === " " ? "x" : " "}${close}`);
       // Ticked at once, and ready for the next click before the text comes back drawn.
       box.dataset.checked = String(item.classList.toggle("on"));
-      this.#shown = lines.join("\n");
+      this.#shown = toggleTick(this.#shown, Number(item.dataset.line));
       this.setAttribute("text", this.#shown);
       this.dispatchEvent(new CustomEvent("change", { detail: { text: this.#shown } }));
     });
@@ -1117,10 +1118,173 @@ class NtMarkdown extends HTMLElement {
 }
 customElements.define("nt-markdown", NtMarkdown);
 
+/** `nt-editor`'s row without `tools`, as a description's. */
+const TOOLS = "check bullet number outdent indent | undo";
+/** NextTodo's buttons in the row: icon, name, name in English. */
+const OWN_TOOLS: Record<string, [string, string, string]> = {
+  check: ["square-check", "清单", "Checklist"],
+  bullet: ["list", "列表", "List"],
+  number: ["list-ordered", "编号", "Numbered"],
+  outdent: ["list-indent-decrease", "减少缩进", "Decrease indent"],
+  indent: ["list-indent-increase", "增加缩进", "Increase indent"],
+  undo: ["undo-2", "撤销", "Undo"],
+};
+
+/** The box a task's description is written in, as NextTodo's own is (ui/md-edit.ts): its `value`; `insert`, text
+ * put in at the cursor as a step of undo; and below it the row of `tools`, NextTodo's buttons and the plugin's, of
+ * which a `tool` event tells. */
+class NtEditor extends HTMLElement {
+  static observedAttributes = ["value", "placeholder", "aria-label", "tools"];
+  static #connected = new Set<NtEditor>();
+  static {
+    // Fitted again as its text is drawn anew without a change of width: in another look or the theme's fonts, once
+    // client.ts has them in, or a font loaded as it is first used.
+    const refit = () => NtEditor.#connected.forEach((e) => fit(e.#box, e.#copy));
+    addEventListener("message", (e) => {
+      const { nt } = e.data as ToFrame;
+      if (e.source === parent && (nt === "look" || nt === "fonts")) void document.fonts.ready.then(refit);
+    });
+    document.fonts.addEventListener("loadingdone", refit);
+  }
+  #root = shadow(this, { delegatesFocus: true });
+  #box: HTMLTextAreaElement;
+  #copy: HTMLTextAreaElement;
+  #tools: HTMLElement;
+  #editing: Editing | null = null;
+  #undoable = false;
+  #sized = new ResizeObserver(() => fit(this.#box, this.#copy));
+  constructor() {
+    super();
+    this.#root.innerHTML = `<style>
+      ${COMMON}
+      :host { display: block; background-color: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge); overflow: clip;
+        -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
+      .editor { position: relative; }
+      .box { display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; background: none; }
+      .box::placeholder { color: var(--nt-outline); }
+      /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor for
+         that to be scrolled into sight above the row. Of no height of its own, which the box's measured rule has. */
+      .editor .box.copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; scroll-margin-bottom: calc(var(--tool) + 1px); }
+      .tools { display: flex; padding: 0 6px; border-top: .5px solid var(--nt-outline-variant); background-color: var(--nt-group); }
+      .tools[hidden] { display: none; }
+      :host(:focus-within) .tools { position: sticky; bottom: 0; }
+      .end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+      button { display: grid; place-items: center; min-width: var(--tool); height: var(--tool); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+      .own { padding: 0 6px; }
+      .own ::slotted(:not(nt-icon)) { padding-inline: 6px; }
+      button:disabled { opacity: .38; cursor: default; }
+      button:not(:disabled):active { background-color: var(--nt-press); }
+      @media (hover: hover) { @supports (color: color-mix(in srgb, red, red)) { button:not(:disabled):hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 8%, transparent); } } }
+      button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
+    </style><div class="editor"><textarea class="box"></textarea><textarea class="box copy" tabindex="-1" aria-hidden="true"></textarea><div class="tools"></div></div>`;
+    [this.#box, this.#copy] = this.#root.querySelectorAll("textarea");
+    this.#tools = this.#root.querySelector(".tools")!;
+    this.#box.addEventListener("input", () => {
+      fit(this.#box, this.#copy);
+      // Once the edit has put the cursor where it goes, as a button does after putting the text in.
+      queueMicrotask(() => reveal(this.#box, this.#copy));
+    });
+    this.#box.addEventListener("change", () => this.dispatchEvent(new Event("change", { bubbles: true })));
+    // The buttons leave the focus, and the keyboard, where they are.
+    this.#tools.addEventListener("mousedown", (e) => e.preventDefault());
+    this.#draw();
+  }
+  get value() {
+    return this.#box.value;
+  }
+  /** A text of its own: undo starts again from it. */
+  set value(text: string) {
+    this.#box.value = text;
+    if (this.#editing) this.#start();
+    if (this.isConnected) fit(this.#box, this.#copy);
+  }
+  insert(text: string) {
+    this.#editing!.insert(text);
+  }
+  connectedCallback() {
+    this.#start();
+    this.#sized.observe(this.#copy);
+    NtEditor.#connected.add(this);
+  }
+  disconnectedCallback() {
+    this.#editing!.stop();
+    this.#editing = null;
+    this.#sized.disconnect();
+    NtEditor.#connected.delete(this);
+  }
+  attributeChangedCallback(name: string, _: string | null, value: string | null) {
+    if (name === "value") this.value = value ?? "";
+    else if (name === "placeholder") this.#box.placeholder = value ?? "";
+    else if (name === "aria-label") aria(this.#box, "label", value);
+    else this.#draw();
+  }
+  #start() {
+    this.#editing?.stop();
+    this.#editing = editing(this.#box, (can) => this.#canUndo(can));
+    this.#canUndo(false);
+  }
+  #canUndo(can: boolean) {
+    this.#undoable = can;
+    const undo = this.#tools.querySelector<HTMLButtonElement>("[data-tool=undo]");
+    if (undo) undo.disabled = !can;
+  }
+  #act(name: string) {
+    const e = this.#editing!;
+    if (name === "check" || name === "bullet" || name === "number") e.list(name);
+    else if (name === "outdent" || name === "indent") e.indent(name === "indent" ? 1 : -1);
+    else if (name === "undo") e.undo();
+    else if (name === "done") {
+      this.#box.blur();
+      this.dispatchEvent(new Event("done"));
+    } else this.dispatchEvent(new CustomEvent("tool", { detail: { name } }));
+  }
+  #draw() {
+    const en = nt.context.language === "en";
+    const button = (name: string) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.tool = name;
+      const own = Object.hasOwn(OWN_TOOLS, name) ? OWN_TOOLS[name] : null;
+      if (own) {
+        b.className = "tool";
+        b.innerHTML = svg(own[0], 20);
+        b.title = en ? own[2] : own[1];
+        aria(b, "label", b.title);
+        b.disabled = name === "undo" && !this.#undoable;
+      } else if (name === "done") {
+        b.className = "done";
+        b.textContent = en ? "Done" : "完成";
+      } else {
+        // What is on it is the plugin's, in the slot of its name; it says what the button is called.
+        b.className = "tool own";
+        const slot = document.createElement("slot");
+        slot.name = name;
+        slot.addEventListener("slotchange", () => {
+          const label = slot.assignedElements()[0]?.getAttribute("aria-label") ?? null;
+          b.title = label ?? "";
+          aria(b, "label", label);
+        });
+        b.append(slot);
+      }
+      b.addEventListener("click", () => this.#act(name));
+      return b;
+    };
+    const names = (part = "") => part.split(/\s+/).filter(Boolean);
+    const [left, right] = (this.getAttribute("tools") ?? TOOLS).split("|");
+    const end = document.createElement("span");
+    end.className = "end";
+    end.append(...names(right).map(button));
+    this.#tools.replaceChildren(...names(left).map(button), end);
+    this.#tools.hidden = !names(left).length && !names(right).length;
+  }
+}
+customElements.define("nt-editor", NtEditor);
+
 declare global {
   interface HTMLElementTagNameMap {
     "nt-task": NtTask;
     "nt-plugin-card": NtPluginCard;
     "nt-markdown": NtMarkdown;
+    "nt-editor": NtEditor;
   }
 }

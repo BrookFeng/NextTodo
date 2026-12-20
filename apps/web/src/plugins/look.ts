@@ -42,7 +42,8 @@ ${STATUSES.map((s) => `<button class="check ${s}"><svg class="lucide" stroke-wid
 <div class="group"><div class="row task done"><div class="row-inner"><span class="task-title">A</span></div></div></div>
 <div class="group tasks"><div class="row task"><div class="row-inner">A</div></div><div class="row task pressed"><div class="row-inner">A</div></div></div>
 ${BADGES.map((c) => `<span class="m-tag badge-${c}">A</span>`).join("")}
-<svg class="lucide" stroke-width="1.8"></svg>`;
+<svg class="lucide" stroke-width="1.8"></svg>
+<div class="group writing"><textarea class="md-edit"></textarea><div class="md-tools"><button class="icon-btn">A</button><button class="text-btn">A</button></div></div>`;
 
 /** Measured on one side or corner: alike all round on the samples. */
 const SIDE: Record<string, string> = {
@@ -90,6 +91,10 @@ const PARTS: Part[] = [
   [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
   [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
   [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
+  [".editor .box", ".md-edit", ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "padding-top", "padding-right", "padding-bottom", "padding-left", "min-height"]],
+  [".editor .tool", ".md-tools .icon-btn", ["border-radius", "color", ...MOTION]],
+  [".editor .done", ".md-tools .text-btn", ["padding-left", "padding-right", "border-radius", "color", "font-size", "font-weight", ...MOTION]],
+  [".editor .own", ".md-tools .text-btn", ["font-size", "font-weight"]],
   ...BADGES.flatMap((c): Part[] => [
     [`.badge.${c}`, `.m-tag.badge-${c}`, ["color", "background-color"]],
     [`.badge.${c}::before`, `.m-tag.badge-${c}::before`, ["content", "background-color", "opacity", "box-shadow"]],
@@ -161,6 +166,8 @@ export function look(place: Place, panel?: Element): Look {
   parts.push(`.label { padding-inline: ${left(".group-title")}px; }`, `.note { padding-inline: ${left(".group-note")}px; }`);
   // The segmented control's mark as wide as an option, across the room on its sides.
   parts.push(`.seg::before { width: calc((100% - 2 * ${read(".seg::before").left}) / var(--n)); }`);
+  // How tall the buttons below a description are, for a finger or a mouse.
+  parts.push(`.editor { --tool: ${read(".md-tools .icon-btn").height}; }`);
   // The tasks each a card, in a card of tasks alone, as the theme's rows have them: apart by the bands NextTodo's
   // keep clear above and below each, as tall as they leave them, never less than a finger takes.
   if (document.documentElement.dataset.rows === "cards") {
@@ -175,7 +182,7 @@ export function look(place: Place, panel?: Element): Look {
   }
   // What is pressed swelling, with the glass's controls.
   const [swell, wide] = [css.getPropertyValue("--swell").trim(), css.getPropertyValue("--swell-wide").trim()];
-  if (swell) parts.push(`.switch:not(:disabled):active { scale: ${swell}; }`, `.press:not(:disabled):active { scale: ${wide}; }`);
+  if (swell) parts.push(`:is(.switch, .editor .tool):not(:disabled):active { scale: ${swell}; }`, `.press:not(:disabled):active { scale: ${wide}; }`);
   samples.remove();
   let room = "";
   if (place === "panel" && panel) {
