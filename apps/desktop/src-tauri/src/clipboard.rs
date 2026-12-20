@@ -25,11 +25,13 @@ impl Marked {
     }
 }
 
-/// On macOS its change count, which the system doesn't tell the user of reading; on Windows its text.
+/// Its change count on macOS, its sequence number on Windows: told without reading it, which on macOS the
+/// system would tell the user of, and on Windows waits for the app that copied, should it hand the text over
+/// only when asked.
 #[cfg(target_os = "macos")]
 type Mark = isize;
 #[cfg(windows)]
-type Mark = Option<String>;
+type Mark = u32;
 
 /// What was copied, for the page: its text, which it looks for a date or time in; or, on macOS, where
 /// reading it would have the system ask the user, that the system takes it for an event, as of the change
@@ -47,15 +49,14 @@ pub enum Offer {
 }
 
 #[tauri::command]
-pub fn clipboard_mark(marked: State<'_, Marked>) -> Result<(), String> {
-    *marked.0.lock().unwrap() = Some(mark()?);
-    Ok(())
+pub fn clipboard_mark(marked: State<'_, Marked>) {
+    *marked.0.lock().unwrap() = Some(mark());
 }
 
 /// What was copied since the mark, once: it is marked again.
 #[tauri::command]
 pub async fn clipboard_offer(marked: State<'_, Marked>) -> Result<Option<Offer>, String> {
-    let now = mark()?;
+    let now = mark();
     if !marked.renew(&now) {
         return Ok(None);
     }
@@ -63,25 +64,29 @@ pub async fn clipboard_offer(marked: State<'_, Marked>) -> Result<Option<Offer>,
 }
 
 #[cfg(windows)]
-fn mark() -> Result<Mark, String> {
-    match arboard::Clipboard::new().and_then(|mut c| c.get_text()) {
-        Ok(text) => Ok(Some(text)),
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one takes nothing")]
+fn mark() -> Mark {
+    // SAFETY: a number the system keeps, read on any thread.
+    unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() }
+}
+
+/// Read on a thread of its own: not the window's, which every window shares, nor the async runtime's.
+#[cfg(windows)]
+async fn offer(_: Mark) -> Result<Option<Offer>, String> {
+    let read = tauri::async_runtime::spawn_blocking(|| arboard::Clipboard::new().and_then(|mut c| c.get_text()));
+    match read.await.map_err(|e| for_user(&tr!("读取剪贴板"), &e))? {
+        Ok(text) => Ok(Some(Offer::Text { text })),
         Err(arboard::Error::ContentNotAvailable) => Ok(None),
         Err(e) => Err(for_user(&tr!("读取剪贴板"), &e)),
     }
-}
-
-#[cfg(windows)]
-async fn offer(now: Mark) -> Result<Option<Offer>, String> {
-    Ok(now.map(|text| Offer::Text { text }))
 }
 
 #[cfg(target_os = "macos")]
 use objc2_app_kit::NSPasteboard;
 
 #[cfg(target_os = "macos")]
-fn mark() -> Result<Mark, String> {
-    Ok(NSPasteboard::generalPasteboard().changeCount())
+fn mark() -> Mark {
+    NSPasteboard::generalPasteboard().changeCount()
 }
 
 /// Read only where the system doesn't ask the user: before macOS 15.4, or allowed always.
