@@ -87,6 +87,8 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
    https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
    ```
 
+   手机连不上 GitHub、你用的服务器能连上的，改填 `<服务器地址>/app/github/sidestore.json`（如 `https://todo.example.com/app/github/sidestore.json`），安装和更新都经服务器下载。
+
 3. 在这个软件源里找到 NextTodo，点击安装。
 4. 打开 NextTodo，[选择用法](./#modes)。
 
@@ -278,9 +280,9 @@ Android 和电脑上的 App 会自己检查更新：
 - **连接服务器时**：App 从服务器获取更新，服务器升级后随之更新。Android 平时只更新界面部分，下次打开时生效，需要换安装包时会提示；电脑上在后台下载，提示“重启”后生效。
 - **在本机使用时**：App 从 GitHub 获取更新（GitHub 慢时自动改从国内镜像下载），有新版本时会提示：Android 每个新版本都要点“下载安装”换安装包，电脑上同样在后台下载、提示“重启”。
 
-Linux 上的 App 不管哪种用法，都从 GitHub 获取更新（GitHub 慢时同样改从国内镜像下载）。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
+Linux 上的 App 也是这样，连接服务器时最多更新到服务器的版本。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
-iOS 的 App 不能自己更新：有新版本时会提示，到 SideStore 的“My Apps”页更新。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
+iOS 的 App 不能自己更新：有新版本时会提示（连接服务器时同样最多到服务器的版本），到 SideStore 的“My Apps”页更新。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
 
 应用页和用 HTTPS 打开的网页版会自己检查新版本，在后台下载，底部提示“正在下载新版本，完成后自动刷新”；下载完后，等你离开输入框、关掉弹窗、改动都存好，自动刷新。添加到主屏幕的也一样。[直接用 HTTP](./server#http) 打开的网页版，刷新页面就是新版本。
 

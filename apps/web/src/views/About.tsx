@@ -25,6 +25,7 @@ export function useUpdateNextTodo(): () => void {
   const [, navigate] = useLocation();
   const session = useSession();
   const worker = useWorker();
+  const server = useServerVersions()?.server ?? null;
   const { snack } = useFeedback();
   return () => {
     // A web page without a service worker, over plain HTTP, has nothing to check with: it loads again, the server's
@@ -34,7 +35,7 @@ export function useUpdateNextTodo(): () => void {
     if (reload && session.connection !== "online") return snack(tr("无法连接服务器，请检查网络后重试"));
     navigate(settingsUrl("about"));
     if (reload) return void reloadWhenIdle(session.store);
-    void check({ local: session.user.local, now: true });
+    void check({ local: session.user.local, server, now: true });
   };
 }
 
@@ -63,7 +64,7 @@ export function About() {
       <div className="group">
         {app || worker ? (
           // Checks at once, however lately it did.
-          <button className="row" onClick={() => void check({ local: user.local, now: true })}>
+          <button className="row" onClick={() => void check({ local: user.local, server: server?.server ?? null, now: true })}>
             <div className="row-inner">
               <span className="folder-main">
                 <span>{app ? tr("App 版本") : tr("网页版本")}</span>

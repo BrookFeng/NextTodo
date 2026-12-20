@@ -1,5 +1,5 @@
-//! Updates from the server the app is signed in to, or in local mode and on Linux from the latest
-//! release, on GitHub or its mirror: a newer version is downloaded, and runs from the next start. See
+//! Updates from the server the app is signed in to, or as the page asks from the latest release, on
+//! GitHub or its mirror: a newer version is downloaded, and runs from the next start. See
 //! docs/desktop.md#更新, docs/local.md#更新 and docs/design/updates.md#下载源.
 
 use std::sync::Mutex;

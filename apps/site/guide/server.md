@@ -198,6 +198,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -205,7 +206,7 @@ server {
 }
 ```
 
-`client_max_body_size` 让附件能上传（最大 20 MB，Nginx 默认只收 1 MB），`proxy_set_header Host` 传原来的 `Host`，后三行开启 WebSocket。改完运行 `sudo nginx -s reload`（OpenResty 是 `sudo openresty -s reload`）。
+`client_max_body_size` 让附件能上传（最大 20 MB，Nginx 默认只收 1 MB），`proxy_set_header Host` 传原来的 `Host`，`X-Forwarded-Proto` 告诉 NextTodo 用的是 HTTPS（iPhone 经服务器下载安装包时要用），后三行开启 WebSocket。改完运行 `sudo nginx -s reload`（OpenResty 是 `sudo openresty -s reload`）。
 
 ### 面板和 NAS 自带的反向代理
 

@@ -254,17 +254,18 @@ function Updates() {
   const pending = usePending();
   const download = useDownload();
   const { local } = useSession().user;
+  const server = useServerVersions()?.server ?? null;
   useEffect(() => {
-    const shown = () => document.visibilityState === "visible" && void check({ local });
-    void check({ local });
+    const shown = () => document.visibilityState === "visible" && void check({ local, server });
+    void check({ local, server });
     document.addEventListener("visibilitychange", shown);
     // The desktop app may stay open, or in the menu bar or tray, for days.
-    const timer = setInterval(() => void check({ local }), EVERY_MS);
+    const timer = setInterval(() => void check({ local, server }), EVERY_MS);
     return () => {
       document.removeEventListener("visibilitychange", shown);
       clearInterval(timer);
     };
-  }, [local]);
+  }, [local, server]);
   useEffect(() => {
     if (pending?.kind === "apk") {
       const downloading = () => snack({ text: tr("正在下载 {{version}}…", { version: pending.version }), action: tr("查看"), onAction: () => navigate(settingsUrl("about")), news: true });

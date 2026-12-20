@@ -135,10 +135,19 @@ const installed = (w: ServiceWorker) =>
 /** Whether the user signed in is the `local` one of a device in local mode, this one or one connected
  * to (docs/local/lan.md), which has no updates to give: as the latest check was told. */
 let local = false;
+/** The version of the server signed in to, as last heard (server-update.ts); null before. */
+let server: string | null = null;
 
-/** Where updates come from: the server signed in to, or the latest release (`GITHUB`). A server has no iOS app, and SideStore
- * knows one source only; nor a HarmonyOS one, nor a Linux one, too big for its image (docs/design/updates.md). */
-const source = () => (local || app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux") ? GITHUB : serverUrl());
+/** The first version of the server to pass on the files of its release to the apps that don't find theirs in its image:
+ * iOS's, HarmonyOS's and Linux's (docs/design/updates.md#经服务器取-release-的文件). */
+const RELEASE_FILES = "1.1.1127";
+
+/** Where updates come from: the server signed in to, or the latest release (`GITHUB`) in local mode, and for the apps
+ * not in a server's image while it is older than `RELEASE_FILES` or not heard yet. */
+function source() {
+  const elsewhere = app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux");
+  return local || (elsewhere && (server === null || newer(RELEASE_FILES, server))) ? GITHUB : serverUrl();
+}
 
 /** The JSON at `url`, failing as `check` tells of it. */
 async function fetchJson<T>(url: string): Promise<T> {
@@ -160,14 +169,17 @@ let checking = false;
 /** Whether a check was asked for while one was under way, after signing in to another server say. */
 let again = false;
 
-/** Looks for updates, unless it did lately and the user did not ask (`now`). One that fails, offline
- * say, is tried again the next time. With a desktop version downloaded already, it would only
+/** Looks for updates, unless it did lately and the user did not ask (`now`) and the server, of version `server`, is
+ * the one it was then. One that fails, offline say, is tried again the next time. With a desktop version downloaded already, it would only
  * download that again: the app still runs the one before. One check at a time, of one place: the app
  * has one web build and one version to install at a time, wherever they come from; one asked for
  * meanwhile comes after. */
-export async function check({ local: signedInLocal, now = false }: { local: boolean; now?: boolean }) {
+export async function check({ local: signedInLocal, server: version, now = false }: { local: boolean; server: string | null; now?: boolean }) {
   if (!app && !worker) return;
   local = signedInLocal;
+  // Upgraded: it has another release to give.
+  if (server !== null && version !== server) checked = 0;
+  server = version;
   if (checking) {
     again = true;
     return;
@@ -176,25 +188,28 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
     from = source();
     checked = 0;
     staged = false;
-    if (pending?.kind === "apk") set(null);
+    // What another place offered: the version downloaded already is the one the app restarts into.
+    if (pending && pending.kind !== "restart") set(null);
   }
   if ((!now && Date.now() - checked < EVERY_MS) || pending?.kind === "restart") return;
   checking = true;
+  const against = server;
   told();
   // Each on its own: a web build that fails to download does not keep back an APK that fixes it. In
   // local mode the web app comes with the APK only.
   const web = () => (from === GITHUB ? [] : [NextTodo.updateWeb({ server: from }).then((r) => (staged ||= !!r.staged))]);
   const jobs: Promise<unknown>[] =
-    app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : app === "harmony" ? [checkHarmony()] : app === "desktop" ? [checkDesktop(from)] : [checkWorker(worker!)];
+    app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore(from)] : app === "harmony" ? [checkHarmony(from)] : app === "desktop" ? [checkDesktop(from)] : [checkWorker(worker!)];
   const failed = (await Promise.allSettled(jobs)).filter((r) => r.status === "rejected");
   checking = false;
   for (const f of failed) console.warn("update check failed", f.reason);
-  if (!failed.length) checked = Date.now();
+  // Not when the server was upgraded meanwhile, which has another release to give.
+  if (!failed.length && server === against) checked = Date.now();
   lastChecked = { at: Date.now(), failure: failed.length ? failureOf(failed[0].reason) : null, staged, server: !!app && from !== GITHUB };
   told();
   if (again) {
     again = false;
-    return check({ local });
+    return check({ local, server });
   }
 }
 
@@ -210,22 +225,28 @@ async function checkApk(of: string) {
   set(offered ? { kind: "apk", version: apk.versionName, url: new URL(apk.url, `${of}/`).href } : null);
 }
 
-/** Tells of the version SideStore's source in the latest release lists when it is newer: its only one. */
-async function checkSideStore() {
-  const listed = await latestFile("sidestore.json", fetchJson<{ apps: { versions: { version: string; buildVersion: string }[] }[] }>);
+/** Tells of the version SideStore's source lists when it is newer: its only one, in the latest release's or the server's. */
+async function checkSideStore(of: string) {
+  type Source = { apps: { versions: { version: string; buildVersion: string }[] }[] };
+  const listed = of === GITHUB ? await latestFile("sidestore.json", fetchJson<Source>) : await fetchJson<Source>(`${of}/app/github/sidestore.json`);
   const [{ version, buildVersion }] = listed.apps[0].versions;
-  set(Number(buildVersion) > (await NextTodo.appInfo()).native ? { kind: "sidestore", version } : null);
+  const offered = Number(buildVersion) > (await NextTodo.appInfo()).native;
+  if (of !== source()) return;
+  set(offered ? { kind: "sidestore", version } : null);
 }
 
-/** Tells of the HarmonyOS app's version in the latest release when it is newer. By native HTTP: the
- * releases' downloads allow no other origin, and there no plugin takes the page's `fetch` over. */
-async function checkHarmony() {
-  const { version, versionCode } = await latestFile("harmony.json", async (url): Promise<{ version: string; versionCode: number }> => {
+/** Tells of the HarmonyOS app's version in the latest release, or the server's, when it is newer. By native HTTP: the
+ * releases' downloads allow no other origin, nor a server's files, and there no plugin takes the page's `fetch` over. */
+async function checkHarmony(of: string) {
+  const read = async (url: string): Promise<{ version: string; versionCode: number }> => {
     const res = await CapacitorHttp.request({ url, method: "GET" }).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
     if (res.status !== 200) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
     return JSON.parse(res.data);
-  });
-  set(versionCode > (await NextTodo.appInfo()).native ? { kind: "sideload", version } : null);
+  };
+  const { version, versionCode } = of === GITHUB ? await latestFile("harmony.json", read) : await read(`${of}/app/github/harmony.json`);
+  const offered = versionCode > (await NextTodo.appInfo()).native;
+  if (of !== source()) return;
+  set(offered ? { kind: "sideload", version } : null);
 }
 
 /** Downloads the web app's new version when the service worker `r` has one, which takes over once
@@ -237,9 +258,9 @@ async function checkWorker(r: ServiceWorkerRegistration) {
 }
 
 /** Downloads the desktop version `of` gives when it is newer: the latest release's from the place it
- * comes from faster. */
+ * comes from faster; a server's Linux one from its release, which it passes on. */
 async function checkDesktop(of: string) {
-  const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/desktop.json` };
+  const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/${desktopOs === "Linux" ? "github/" : ""}desktop.json` };
   const downloading = new Channel(track);
   // Its messages may come after the answer.
   const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from, progress: downloading }).finally(() => ((downloading.onmessage = () => {}), track(null)));

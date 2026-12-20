@@ -33,6 +33,8 @@ pub mod plugins;
 pub mod push;
 #[cfg(feature = "mail")]
 pub mod qq;
+#[cfg(not(target_family = "wasm"))]
+pub mod release_files;
 pub mod reminders;
 pub mod rt;
 pub mod runs;
@@ -392,10 +394,13 @@ pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
 /// Adds the web app's files from `dir`, using the compressed copies made at build time. Page
 /// addresses (no file extension in the last segment, outside `/cli/`) get `index.html`, so the app's
 /// own routes work when opened directly; a missing file is a 404, and unknown `/api` and `/mcp` paths
-/// answer in JSON.
+/// answer in JSON. Under `/app/github/`, the files of this version's release the apps take from here
+/// (`release_files`).
 pub fn with_web(router: Router, dir: &Path) -> Router {
     let files = ServeDir::new(dir).precompressed_br().precompressed_gzip();
-    router.fallback_service(Router::new().fallback(move |req: Request| web(files.clone(), req)).layer(middleware::from_fn(in_language)))
+    router
+        .merge(Router::new().route("/app/github/{file}", get(release_files::get)).layer(middleware::from_fn(in_language)))
+        .fallback_service(Router::new().fallback(move |req: Request| web(files.clone(), req)).layer(middleware::from_fn(in_language)))
 }
 
 #[cfg(not(target_family = "wasm"))]

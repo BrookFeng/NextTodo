@@ -226,7 +226,7 @@ async function poll(of: string) {
           if (versions?.of === of) versions = { ...versions, server };
           setUpgrading({ of, state: "upgraded", version: before.version });
           // Upgraded from its admin's settings: a server, not local mode.
-          if (app) await check({ local: false, now: true });
+          if (app) await check({ local: false, server, now: true });
           else setTimeout(() => location.reload(), 2000);
         } else if (server !== null) {
           setUpgrading({ of, state: "failed", version: before.version, message: tr("升级到 {{version}} 失败：新版本未能启用，服务器仍是 {{server}}，原因见服务器的日志（docker compose logs）", { version: before.version, server }) });

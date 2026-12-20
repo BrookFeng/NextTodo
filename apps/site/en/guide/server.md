@@ -198,6 +198,7 @@ server {
     location / {
         proxy_pass http://127.0.0.1:8080;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -205,7 +206,7 @@ server {
 }
 ```
 
-`client_max_body_size` lets attachments upload (up to 20 MB, while Nginx accepts only 1 MB by default), `proxy_set_header Host` passes on the original `Host`, and the last three lines turn on WebSocket. Then run `sudo nginx -s reload` (`sudo openresty -s reload` for OpenResty).
+`client_max_body_size` lets attachments upload (up to 20 MB, while Nginx accepts only 1 MB by default), `proxy_set_header Host` passes on the original `Host`, `X-Forwarded-Proto` tells NextTodo it is HTTPS (for iPhones downloading the app through the server), and the last three lines turn on WebSocket. Then run `sudo nginx -s reload` (`sudo openresty -s reload` for OpenResty).
 
 ### Panels' and NAS's own reverse proxies
 

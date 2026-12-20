@@ -87,6 +87,8 @@ NextTodo isn't on the App Store; install it with [SideStore](https://sidestore.i
    https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
    ```
 
+   If the phone can't reach GitHub but your server can, add `<server address>/app/github/sidestore.json` instead (such as `https://todo.example.com/app/github/sidestore.json`), to install and update through the server.
+
 3. Find NextTodo in this source and install it.
 4. Open NextTodo and [choose how to use it](./#modes).
 
@@ -278,9 +280,9 @@ The Android and computer apps check for updates themselves:
 - **Connected to a server**: the app updates from the server, following it as it upgrades. Android usually updates only the interface part, taking effect the next time it opens, and tells you when a new installer is needed; computers download in the background and ask you to "Restart".
 - **Used on the device**: the app updates from GitHub (from a mirror in China when GitHub is slow) and tells you of a new version: on Android, tap "Download and install" for each new installer; computers download in the background and ask you to "Restart" too.
 
-The Linux app updates from GitHub either way (from the same mirror when GitHub is slow). The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
+So does the Linux app, going no further than the server's version when connected to one. The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
 
-The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps". The HarmonyOS app only tells you too: download the new installer and install it again with the same tool and account; your data stays.
+The iOS app can't update itself: it tells you of a new version (connected to a server, no further than the server's), to update on SideStore's "My Apps". The HarmonyOS app only tells you too: download the new installer and install it again with the same tool and account; your data stays.
 
 The app page and the web version opened over HTTPS check for new versions themselves and download them in the background, saying "Downloading the new version; the page reloads when it's done" at the bottom; once done, they reload after you leave the input box, close dialogs and your changes are saved. Added to the home screen, they do the same. The web version opened over [plain HTTP](./server#http) is the new version as soon as you refresh.
 

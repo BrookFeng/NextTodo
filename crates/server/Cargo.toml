@@ -32,7 +32,8 @@ chacha20poly1305 = "0.11.0"
 axum = { version = "0.8.9", default-features = false, features = ["json", "query", "form", "matched-path", "original-uri", "macros"] }
 # For upgrading from the settings (src/upgrade.rs): the image's layers are gzipped tar files.
 flate2 = "1.1.10"
-http-body-util = "0.1.5"
+# The release's files passed on as they come (src/release_files.rs).
+http-body-util = { version = "0.1.5", features = ["channel"] }
 mime_guess = "2.0.5"
 hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"], optional = true }
 # With its own time zone database: the image has none.
