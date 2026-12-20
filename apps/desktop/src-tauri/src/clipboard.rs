@@ -104,11 +104,14 @@ async fn offer(now: Mark) -> Result<Option<Offer>, String> {
 }
 
 /// The text the user agreed to add, read now: the system may ask them to allow it. None when it isn't
-/// there, or not as of the change count `change` they were asked about.
+/// there, or not as of the change count `change` they were asked about. Read on a thread of its own, as on
+/// Windows: the app that copied it may hand it over only when asked.
 #[cfg(target_os = "macos")]
 #[tauri::command]
-pub fn clipboard_text(change: isize) -> Option<String> {
-    (NSPasteboard::generalPasteboard().changeCount() == change).then(text).flatten()
+pub async fn clipboard_text(change: isize) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || (NSPasteboard::generalPasteboard().changeCount() == change).then(text).flatten())
+        .await
+        .map_err(|e| for_user(&tr!("读取剪贴板"), &e))
 }
 
 /// Whether the system takes what is on it for an event, without reading it.

@@ -89,7 +89,8 @@ struct Watch {
 /// The account, and where it is, whose page saves a file back: `accountKey` in apps/web/src/accounts.ts.
 type Account = String;
 
-/// The files opened, by whose and which attachment's each is.
+/// The files opened, by whose and which attachment's each is. Held while a file is written or read whole:
+/// the commands taking it run off the thread every window shares (`async`).
 #[derive(Default)]
 pub struct Watching(Mutex<HashMap<(Account, AttachmentId), Watch>>);
 
@@ -315,7 +316,7 @@ pub async fn read_opened(app: AppHandle, watching: State<'_, Watching>, account:
 
 /// File `id` of `account` opened, as it was read, is saved back as `file`: what is changed next goes in
 /// its place.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn saved_back(app: AppHandle, watching: State<'_, Watching>, account: Account, id: AttachmentId, file: FileId) -> Result<(), String> {
     let dir = dir(&app).map_err(|e| e.to_string())?;
     let key = (account, id);
@@ -336,7 +337,7 @@ pub struct Stopped {
 
 /// The file of `account` opened that is to go into `file`'s place is not saved back: what is in it stays
 /// here, for the user to keep elsewhere.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn stop_saving_back(app: AppHandle, watching: State<'_, Watching>, account: Account, file: FileId) -> Result<Option<Stopped>, String> {
     let dir = dir(&app).map_err(|e| e.to_string())?;
     let mut watching = watching.0.lock().unwrap();
@@ -363,7 +364,7 @@ pub async fn reveal_opened(app: AppHandle, watching: State<'_, Watching>, accoun
 
 /// The page is ready to hear of files changed: of those it was told of, again, a page before it having
 /// gone without saving them back.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn listening_for_opened(watching: State<'_, Watching>) {
     for w in watching.0.lock().unwrap().values_mut() {
         w.told = None;

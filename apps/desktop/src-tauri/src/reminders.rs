@@ -162,6 +162,9 @@ struct Queue {
     /// Whether they show on the reminder card rather than as notifications (docs/desktop.md#弹窗提醒).
     card: bool,
     cards: Cards,
+    /// Come due and not on the card: shown as notifications one by one, with the queue let go (`start`). Till
+    /// then they go as handed over, as the card's do: hidden once locked, gone once signed out.
+    told: Vec<OnCard>,
     /// Closed with ×: the card shows again as another comes, or from the tray.
     away: bool,
     /// Whether the card rings as it next shows: one has come since it last did.
@@ -245,7 +248,8 @@ impl Queue {
             OnCard::Reminder(r) => handed(&r).map(OnCard::Reminder),
             notice => Some(notice),
         };
-        self.cards.shown = if card { shown.into_iter().filter_map(on_card).collect() } else { Vec::new() };
+        self.cards.shown = if card { shown.into_iter().filter_map(&on_card).collect() } else { Vec::new() };
+        self.told = std::mem::take(&mut self.told).into_iter().filter_map(on_card).collect();
         let snoozed = std::mem::take(&mut self.cards.snoozed);
         self.cards.snoozed = snoozed.into_iter().filter_map(|s| Some(Snoozed { reminder: handed(&s.reminder)?, ..s })).collect();
         self.card = card;
@@ -255,6 +259,8 @@ impl Queue {
         let (put_off, reminders): (Vec<_>, Vec<_>) = reminders.into_iter().partition(|r| r.until.is_some_and(|until| until > now));
         for r in put_off {
             let until = r.until.expect("partitioned");
+            // Not shown yet either: as off the card. Come due again meanwhile, it may be waiting anew.
+            self.told.retain(|c| !c.reminder().is_some_and(|c| c.task == r.task && c.at <= r.at));
             if self.cards.snoozed.iter().any(|s| s.reminder.is(r.task.as_deref(), r.at) && s.until == until) {
                 continue;
             }
@@ -283,7 +289,8 @@ impl Queue {
             OnCard::Notice(n) => notices.list.iter().find(|h| h.key == n.key && h.made == n.made).cloned().map(OnCard::Notice),
             reminder => Some(reminder),
         };
-        self.cards.shown = shown.into_iter().filter_map(handed).collect();
+        self.cards.shown = shown.into_iter().filter_map(&handed).collect();
+        self.told = std::mem::take(&mut self.told).into_iter().filter_map(handed).collect();
         self.notices = Notices { list: kept_notices(&self.notices, notices.list, self.looked, now), made: notices.made };
     }
 
@@ -366,15 +373,6 @@ impl Queue {
 #[cfg(not(target_os = "linux"))]
 fn window_page(noticed: &[Notice], now: i64) -> Option<&str> {
     noticed.iter().filter(|n| n.at > now - WINDOW_LATE_MS && n.window.is_some()).max_by_key(|n| n.at).and_then(|n| n.window.as_deref())
-}
-
-/// Shows `r`, come due: on the card, or as a notification.
-fn remind(app: &AppHandle, queue: &mut Queue, r: &Reminder) {
-    if !queue.on_card(r)
-        && let Err(e) = notify(app, r)
-    {
-        tracing::warn!("reminder not shown: {e}");
-    }
 }
 
 /// What was kept in `file`, `T`'s default when there is nothing or it can't be read.
@@ -590,6 +588,7 @@ pub fn clear_reminders(app: AppHandle, state: State<Reminders>, made: i64) -> Re
     queue.notices = Notices { list: Vec::new(), made };
     queue.again.clear();
     queue.cards = Cards::default();
+    queue.told.clear();
     queue.keep_cards();
     queue.update(&app);
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
@@ -836,28 +835,34 @@ pub fn start(app: AppHandle) {
             let (snoozed, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut queue.cards.snoozed).into_iter().partition(|s| s.until <= now);
             queue.cards.snoozed = rest;
             let came = !due.is_empty() || !again.is_empty() || !snoozed.is_empty();
-            // The oldest first, for a task's reminder come anew to take the place of its own put off or come
-            // again, should they come at once. Come again, a reminder put off comes again as one come anew does.
-            for s in snoozed {
-                remind(&app, &mut queue, &s.reminder);
+            // On the card, or else as notifications. The oldest first, for a task's reminder come anew to take the
+            // place of its own put off or come again, should they come at once. Come again, a reminder put off
+            // comes again as one come anew does.
+            let remind = |queue: &mut Queue, r: &Reminder| {
+                if !queue.on_card(r) {
+                    queue.told.push(OnCard::Reminder(r.clone()));
+                }
+            };
+            for s in &snoozed {
+                remind(&mut queue, &s.reminder);
                 queue.shown(&s.reminder, 0, now);
             }
-            for a in again {
-                remind(&app, &mut queue, &a.reminder);
+            for a in &again {
+                remind(&mut queue, &a.reminder);
                 queue.shown(&a.reminder, a.n, now);
             }
-            for r in due {
-                remind(&app, &mut queue, &r);
+            for r in &due {
+                remind(&mut queue, r);
                 if r.task.is_some() {
-                    queue.shown(&r, 0, now);
+                    queue.shown(r, 0, now);
                 }
             }
             let mut carded = false;
             for n in noticed.iter().filter(|n| n.at > now - CATCH_UP_MS) {
                 if queue.notice_on_card(n) {
                     carded = true;
-                } else if let Err(e) = notify_notice(&app, n) {
-                    tracing::warn!("plugin's notification not shown: {e}");
+                } else {
+                    queue.told.push(OnCard::Notice(n.clone()));
                 }
             }
             if came || carded {
@@ -869,6 +874,22 @@ pub fn start(app: AppHandle) {
             if let Some(page) = window_page(&noticed, now) {
                 crate::bring_main(&app, page.trim_start_matches(PAGE_LINK).to_owned());
             }
+            // With the queue let go: showing one may keep the system a while, and the pages' calls wait for the
+            // queue, the main window's on the thread every window shares.
+            while !queue.told.is_empty() {
+                let next = queue.told.remove(0);
+                drop(queue);
+                let shown = match &next {
+                    OnCard::Reminder(r) => notify(&app, r),
+                    OnCard::Notice(n) => notify_notice(&app, n),
+                };
+                if let Err(e) = shown {
+                    tracing::warn!("notification not shown: {e}");
+                }
+                queue = state.queue.lock().expect("never poisoned");
+            }
+            // As of now: handed over meanwhile, some may have come due already.
+            let now = now_ms();
             let next = queue
                 .list
                 .iter()
@@ -878,7 +899,7 @@ pub fn start(app: AppHandle) {
                 .chain(queue.cards.snoozed.iter().map(|s| s.until))
                 .min();
             let most = if queue.held { LOOK_HELD } else { LOOK_AGAIN };
-            let wait = next.map_or(most, |at| most.min(Duration::from_millis((at - now) as u64)));
+            let wait = next.map_or(most, |at| most.min(Duration::from_millis((at - now).max(0) as u64)));
             queue = state.changed.wait_timeout(queue, wait).expect("never poisoned").0;
         }
     });
@@ -915,6 +936,44 @@ mod tests {
             reminder("to-come", 300),
         ];
         assert_eq!(tasks(kept(&list, handed, 100, 200)), ["missed", "to-come"]);
+    }
+
+    #[test]
+    fn notifications_waiting_to_be_shown_go_as_handed_over() {
+        let mut queue = Queue {
+            told: vec![
+                OnCard::Reminder(reminder("kept", 100)),
+                OnCard::Reminder(reminder("done", 100)),
+                OnCard::Notice(notice("n", 100, 1)),
+            ],
+            ..Queue::default()
+        };
+        // Locked, say, while the first was being shown: the page hands them over with their titles hidden.
+        queue.hand(vec![Reminder { title: "hidden".into(), ..reminder("kept", 100) }], None, false, 200);
+        queue.take_notices(Notices { list: vec![Notice { title: "hidden".into(), ..notice("n", 100, 1) }], made: 1 }, 200);
+        let titles: Vec<_> = queue
+            .told
+            .iter()
+            .map(|c| match c {
+                OnCard::Reminder(r) => r.title.as_str(),
+                OnCard::Notice(n) => n.title.as_str(),
+            })
+            .collect();
+        assert_eq!(titles, ["hidden", "hidden"]);
+    }
+
+    #[test]
+    fn a_notification_waiting_to_be_shown_goes_once_put_off_elsewhere() {
+        let put_off = |r: Reminder| Reminder { until: Some(5000), ..r };
+        for handed in [vec![put_off(reminder("a", 100))], vec![reminder("a", 100), put_off(reminder("a", 200))]] {
+            let mut queue = Queue { told: vec![OnCard::Reminder(reminder("a", 100))], ..Queue::default() };
+            queue.hand(handed.clone(), None, false, 300);
+            assert!(queue.told.is_empty(), "{:?}", handed.iter().map(|r| r.at).collect::<Vec<_>>());
+            // Handed over so again, as each change does.
+            queue.told.push(OnCard::Reminder(reminder("a", 100)));
+            queue.hand(handed, None, false, 300);
+            assert!(queue.told.is_empty());
+        }
     }
 
     fn notice(key: &str, at: i64, made: i64) -> Notice {
