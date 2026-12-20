@@ -61,7 +61,7 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
 /// done, or failed on the drive's side, and maybe done.
 pub(crate) fn refused(status: u16) -> Failed {
     match status {
-        401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查用户名、密码或密钥；坚果云须填写应用密码，而非登录密码")),
+        401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查用户名和密码；坚果云须填写应用密码，而非登录密码")),
         // S3 says so of a wrong key too, Jianguoyun once the month's upload allowance is used up, and Qiniu
         // of most files from an account not yet verified.
         403 => Failed::Unsent(tr!(

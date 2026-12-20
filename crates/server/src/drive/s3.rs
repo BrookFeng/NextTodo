@@ -17,8 +17,17 @@ use sha2::{Digest, Sha256};
 use ureq::http::{Request, Response};
 use uuid::Uuid;
 
-use super::http::{self, encode, refused, transport};
+use super::http::{self, encode, transport};
 use super::remote::{Created, Failed, Remote};
+
+/// What a bucket refusing a request with `status` means: a wrong key is a 401 at some (Qiniu).
+fn refused(status: u16) -> Failed {
+    if status == 401 {
+        Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key"))
+    } else {
+        http::refused(status)
+    }
+}
 
 pub(crate) struct S3 {
     agent: ureq::Agent,
