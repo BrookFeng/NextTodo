@@ -81,7 +81,12 @@ export const motion = (): Theme => pluginLook()?.style?.motion?.look ?? controls
 /** How much longer than NextTodo's own the motion of dialogs, menus, markers and switches takes, with `look`. */
 const paceOf = (look: PluginLook | null) => 100 / (look?.style?.motion?.speed ?? 100);
 export const pace = () => paceOf(pluginLook());
-export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
+const wantsDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
+let shownDark = wantsDark();
+/** Whether NextTodo is drawn dark: as its styles are, which all told of the look go by. Not the system's at once: a
+ * switch there is drawn with the cross-fade, later, and a frame told dark under a page drawn light has its canvas
+ * filled black (the colour schemes differ). */
+export const isDark = () => shownDark;
 
 /** What is behind the glass: a gradient of the accent, a picture, or in the desktop app the desktop. */
 export type Backdrop = "gradient" | "picture" | "desktop";
@@ -345,7 +350,8 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
 
 export function applyTheme() {
   const root = document.documentElement;
-  const [a, t, night] = [accent(), theme(), isDark()];
+  const [a, t, night] = [accent(), theme(), wantsDark()];
+  shownDark = night;
   const g = t === "glass" ? glass() : undefined;
   if (g?.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
   applied = dress(root, a, t, night, g, applied);
