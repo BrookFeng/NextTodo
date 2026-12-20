@@ -1,7 +1,7 @@
 # 运行
 
 - 插件的每个页面、视图、面板、对话框和后台是一个 iframe，`sandbox="allow-scripts"`，不给 `allow-same-origin`、`allow-popups`、`allow-forms`、`allow-top-navigation`：和 NextTodo 不同源，开不了新窗口，提交不了表单，也跳不走主页面。NextTodo 把它的 HTML 文件连同接口脚本、主题变量、组件和内容安全策略放进 `srcdoc`，不从网上加载。后台的 iframe 不显示，每个插件最多一个。
-- 联网按权限：没要 `network` 的，内容安全策略不放行任何连接；要了的，`connect-src` 和 `img-src` 只放行 `network` 写明的网站。跨域按浏览器的规则，对方网站要允许（CORS），NextTodo 不替插件转发。主页面的内容安全策略用 `frame-src` 只放行插件的 `srcdoc`，插件的 frame 跳不到别的网址；各端的原生跳转处理不把子 frame 的跳转交给系统浏览器和别的 App，见下一条。要打开网页的用 `nt.ui.openUrl`。
+- 联网按权限：没要 `network` 的，内容安全策略不放行任何连接；要了的，`connect-src`、`img-src` 和 `media-src`（声音和视频，接口 1.5 起）只放行 `network` 写明的网站。跨域按浏览器的规则，对方网站要允许（CORS），NextTodo 不替插件转发。主页面的内容安全策略用 `frame-src` 只放行插件的 `srcdoc`，插件的 frame 跳不到别的网址；各端的原生跳转处理不把子 frame 的跳转交给系统浏览器和别的 App，见下一条。要打开网页的用 `nt.ui.openUrl`。
 - 拦不全的：WebRTC、DNS 预取这类隐蔽的办法，各端的 WebView 拦不全。所以 NextTodo 不说没要联网的插件“不能联网”，安装时写明读到的内容不能保证不被传出去，见[权限](permissions.md)。
 - 原生桥只认 NextTodo 自己的页面：插件的 frame 调不到原生功能，跳不走，也打开不了别的 App。各端这样做，都实测过，没实测的那一端不运行社区插件：
   - Android：Capacitor 的消息通道只认主 frame（App 要求 WebView 99 以上，这个通道一定有）。它往每个 frame 里都放的 Cookie 接口，App 在页面加载前去掉，页面用不到；HTTP 接口只能问原生 HTTP 开没开，留着。主页面经 Capacitor 的 HTTP 代理连没有 HTTPS 的服务器，代理不看请求来自哪个 frame、写的是哪个网站的地址，转发到哪里都行，App 只放过带着主页面来源（`Referer`）的请求：插件的 frame 来源不透明，发出的请求不带它。子 frame 跳往不是网页的地址（`mailto:`、App 的链接）时 Android 也问 App，Capacitor 会交给能打开它的 App，现在子 frame 的这种跳转一律拦下。

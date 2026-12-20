@@ -494,6 +494,7 @@ nt.actions.handle("books", async () =>
 ## 页面怎么写
 
 - 脚本、样式和图片都打进页面（`npm run build` 会做），不从网上加载脚本。
+- 声音：包里的音效打进页面（`npm run build` 会把 `import` 进来的音频变成 `data:`），或者用 Web Audio 合成；要了 `network` 的，也能播写明的网站上的音频和视频（`<audio src="https://…">`，1.5 起）。页面关掉时声音也停。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（看 `e.isComposing`，别打断输入法）。
 - 界面用 NextTodo 放入页面的组件，外观和操作同 NextTodo 一致，跟着用户当前的主题画（圆角、边和投影、勾选框和开关的样子），按下、悬停和切换的动效也同 NextTodo，不用按主题分别写。普通的 `input`、`textarea` 也已是 NextTodo 的样式，普通的 `button` 有 NextTodo 主要按钮的颜色和圆角，没有边和投影，自己画格子、圆圈时换个底色就行，要和 NextTodo 一样的按钮用 `<nt-button>`；下拉框用 `<nt-select>`，普通的 `select` 打开的是系统的列表。
 

@@ -204,7 +204,8 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
     let page = r#"<script type="module">nt.data().then(() => nt.apply([])); nt.on(`task.created`, f); nt.notify.cancel("x");
         fetch("https://api.example.com/v1"); window.fetch(`https://cdn.example.org/${x}`); prefetch("https://no.example.net");
         new WebSocket('ws://live.example.com'); fetch(`https://${host}/x`); fetch(url)</script>
-        <img src="https://img.example.org/a.png"><img src="pic.png"><img src="data:image/png;base64,AAAA">"#;
+        <img src="https://img.example.org/a.png"><img src="pic.png"><img src="data:image/png;base64,AAAA">
+        <audio src="https://music.example.net/a.mp3"></audio><video><source src="clip.mp4"></video>"#;
     let reading = POMODORO.replace(
         r#""screens":["phone"],"#,
         r#""screens":["phone"],"permissions":["read","network"],"network":["*.example.org"],"network_reason":{"zh":"取图","en":"Pictures"},"#,
@@ -213,9 +214,11 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
         said_of(&reading, page),
         [
             "timer.html 引用了 pic.png：每个页面须自成一体，脚本、样式和图片须打包进页面",
+            "timer.html 引用了 clip.mp4：每个页面须自成一体，脚本、样式和图片须打包进页面",
             "timer.html 使用了 nt.apply：须在 plugin.json 的 permissions 中添加 write",
             "timer.html 使用了 nt.notify：须在 plugin.json 的 permissions 中添加 notify",
             "timer.html 连接 api.example.com：须在 plugin.json 的 network 中添加该网站",
+            "timer.html 连接 music.example.net：须在 plugin.json 的 network 中添加该网站",
             "timer.html 连接 ws://live.example.com：插件仅可使用 HTTPS 连接",
         ]
     );

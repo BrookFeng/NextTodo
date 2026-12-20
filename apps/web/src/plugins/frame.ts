@@ -10,7 +10,7 @@ import type { Look, Start } from "./protocol";
 /** What a frame may load from the sites a plugin connects to: all of them for `*`, over HTTPS. */
 const sources = (network: string[]) => (network.includes("*") ? ["https:", "wss:"] : network.flatMap((site) => [`https://${site}`, `wss://${site}`]));
 
-/** Its own scripts and styles, written in it; connections and pictures only to the sites it says, with
+/** Its own scripts and styles, written in it; connections, pictures, sound and video only to the sites it says, with
  * `network` (none without). */
 export function policy(network: string[]): string {
   const sites = sources(network).join(" ");
@@ -21,7 +21,7 @@ export function policy(network: string[]): string {
     `connect-src ${sites || "'none'"}`,
     `img-src data: blob: ${sites}`.trim(),
     "font-src data:",
-    "media-src data: blob:",
+    `media-src data: blob: ${sites}`.trim(),
   ].join("; ");
 }
 

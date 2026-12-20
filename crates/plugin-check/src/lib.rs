@@ -418,8 +418,11 @@ fn in_comment(html: &str, at: usize) -> bool {
     html[..at].rfind("<!--").is_some_and(|open| !html[open..at].contains("-->"))
 }
 
+/// The elements whose `src` a page shows, as its frame loads them: from the sites in `network` only.
+const MEDIA: [&str; 4] = ["img", "audio", "video", "source"];
+
 /// What page `html` loads that is not in it: its scripts' `src`, its stylesheets' `href`, the modules it
-/// imports from the web, and its pictures in the package.
+/// imports from the web, and its pictures, sound and video in the package.
 fn loaded(html: &str) -> Vec<String> {
     // Lowercase in ASCII only, so that what is found in it is at the same place in `html`.
     let lower = html.to_ascii_lowercase();
@@ -438,7 +441,9 @@ fn loaded(html: &str) -> Vec<String> {
             }
         }
     }
-    found.extend(attributes(html, &lower, "img", "src").into_iter().filter(|src| !web(src)).map(str::to_owned));
+    for tag in MEDIA {
+        found.extend(attributes(html, &lower, tag, "src").into_iter().filter(|src| !web(src)).map(str::to_owned));
+    }
     found
 }
 
@@ -484,11 +489,11 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
 }
 
 /// The addresses page `html` connects to that plugin `m` can't, which its frame blocks
-/// (apps/web/src/plugins/frame.ts): of `fetch`, `WebSocket`, `EventSource` and pictures, as written in it.
+/// (apps/web/src/plugins/frame.ts): of `fetch`, `WebSocket`, `EventSource`, pictures, sound and video, as written in it.
 /// Each with its host when it is over HTTPS to a site `network` doesn't name, without when not over HTTPS.
 fn unreachable(m: &Manifest, html: &str) -> BTreeSet<(String, Option<String>)> {
     let lower = html.to_ascii_lowercase();
-    let mut urls: Vec<&str> = attributes(html, &lower, "img", "src").into_iter().filter(|src| web(src)).collect();
+    let mut urls: Vec<&str> = MEDIA.iter().flat_map(|tag| attributes(html, &lower, tag, "src")).filter(|src| web(src)).collect();
     for call in ["fetch(", "websocket(", "eventsource("] {
         for (at, _) in lower.match_indices(call) {
             if lower[..at].ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$') {
