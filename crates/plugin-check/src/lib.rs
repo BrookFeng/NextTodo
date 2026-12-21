@@ -9,6 +9,7 @@ use nexttodo_core::model::{
     API_VERSION, ApiVersion, Asks, Language, Localized, MAX_FILE_SIZE, Manifest, PackagePath, Permission, PluginTheme,
 };
 use nexttodo_core::tr;
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -274,9 +275,50 @@ const NAME_EN: usize = 30;
 const DESCRIPTION_ZH: usize = 40;
 const DESCRIPTION_EN: usize = 120;
 
-/// What package `u`'s README.md lacks, and its README.en.md where it has one (docs/design/plugins/develop.md#开发规范):
-/// a paragraph first, which the details page shows the start of; the sections on how to use the plugin, and on its
-/// settings and permissions where it has them.
+/// The commands a README for users has no need of: building and releasing go in DEVELOPMENT.md.
+const COMMANDS: [&str; 5] = ["npm", "pnpm", "yarn", "npx", "git"];
+
+/// The sections of a README for users, in either language, all the details page shows of those after the first.
+const SECTIONS: [&str; 8] = ["怎么用", "设置", "权限", "常见问题", "How to use", "Settings", "Permissions", "FAQ"];
+
+/// The `##` sections of Markdown `text`, by their headings' words, as the details page reads them: those not in a
+/// quote, list or footnote; and its code, inline and in blocks.
+fn sections_and_code(text: &str) -> (Vec<String>, Vec<String>) {
+    let (mut sections, mut code) = (Vec::new(), Vec::new());
+    let (mut heading, mut block): (Option<String>, Option<String>) = (None, None);
+    let mut nested = 0;
+    let gfm = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    for event in Parser::new_ext(text, gfm) {
+        match event {
+            Event::Start(Tag::BlockQuote(_) | Tag::List(_) | Tag::FootnoteDefinition(_)) => nested += 1,
+            Event::End(TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::FootnoteDefinition) => nested -= 1,
+            Event::Start(Tag::Heading { level: HeadingLevel::H2, .. }) if nested == 0 => heading = Some(String::new()),
+            Event::End(TagEnd::Heading(HeadingLevel::H2)) => sections.extend(heading.take().map(|h| h.trim().to_owned())),
+            Event::Start(Tag::CodeBlock(_)) => block = Some(String::new()),
+            Event::End(TagEnd::CodeBlock) => code.extend(block.take()),
+            Event::Text(t) => {
+                if let Some(b) = &mut block {
+                    b.push_str(&t);
+                } else if let Some(h) = &mut heading {
+                    h.push_str(&t);
+                }
+            }
+            Event::Code(c) => {
+                if let Some(h) = &mut heading {
+                    h.push_str(&c);
+                }
+                code.push(c.into_string());
+            }
+            _ => {}
+        }
+    }
+    (sections, code)
+}
+
+/// What package `u`'s README.md lacks or has too much of, and its README.en.md where it has one
+/// (docs/design/plugins/develop.md#开发规范): a paragraph first, which the details page shows the start of; the
+/// sections on how to use the plugin, and on its settings and permissions where it has them; no sections but those
+/// and the FAQ, which are all the details page shows, and no commands for developers in its code.
 fn readmes(u: &Unpacked) -> Vec<String> {
     let m = &u.manifest;
     let mut said = Vec::new();
@@ -295,7 +337,8 @@ fn readmes(u: &Unpacked) -> Vec<String> {
         if lines.iter().find(|l| !l.starts_with("# ") && !languages(l)).is_none_or(|l| l.starts_with('#')) {
             said.push(tr!("{{file}} 开头要有一段话写清插件做什么：详情页先显示开头几行", file = file));
         }
-        let has = |heading: &str| lines.iter().any(|l| l.strip_prefix("## ").is_some_and(|h| h.trim_end_matches('#').trim() == heading));
+        let (headings, code) = sections_and_code(&text);
+        let has = |heading: &str| headings.iter().any(|h| h == heading);
         if !has(usage) {
             said.push(tr!("{{file}} 缺少“## {{heading}}”一节：写从哪里打开、几步用起来", file = file, heading = usage));
         }
@@ -304,6 +347,29 @@ fn readmes(u: &Unpacked) -> Vec<String> {
         }
         if !m.permissions.is_empty() && !has(permissions) {
             said.push(tr!("{{file}} 缺少“## {{heading}}”一节：写每个权限拿来做什么", file = file, heading = permissions));
+        }
+        for heading in headings.iter().filter(|h| !SECTIONS.contains(&h.as_str())) {
+            said.push(tr!(
+                "{{file}} 的“## {{heading}}”一节详情页不显示：README 只写给用户，写给开发者的放进 DEVELOPMENT.md",
+                file = file,
+                heading = heading
+            ));
+        }
+        // A command in code, `npm install` or a line of a code block, not git or npm said in a sentence.
+        let command = code
+            .iter()
+            .flat_map(|c| {
+                let words: Vec<&str> = c.split_whitespace().map(|w| w.trim_matches(|c: char| c.is_ascii_punctuation())).collect();
+                words.array_windows().find(|[c, w]| COMMANDS.contains(c) && w.starts_with(|c: char| c.is_ascii_lowercase())).copied()
+            })
+            .next();
+        if let Some([command, what]) = command {
+            said.push(tr!(
+                "{{file}} 里有“{{command}} {{what}}”这样的命令：README 只写给用户，怎么构建、发布写在 DEVELOPMENT.md",
+                file = file,
+                command = command,
+                what = what
+            ));
         }
     }
     said

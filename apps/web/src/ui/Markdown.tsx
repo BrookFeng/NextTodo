@@ -42,8 +42,8 @@ function beside(e: MouseEvent<HTMLLIElement>) {
   );
 }
 
-/** Of the syntax tree, what turning line breaks into breaks needs. */
-type Node = { type: string; value?: string; children?: Node[] };
+/** Of the syntax tree, what the plugins here need. */
+type Node = { type: string; value?: string; alt?: string; depth?: number; children?: Node[] };
 
 /** Line endings, as Markdown has them. */
 const LINE = /\r\n?|\n/;
@@ -59,6 +59,19 @@ export function breaks() {
   };
   return (tree: Node) => void within(tree);
 }
+
+/** What comes before a document's sections, its sections `shown`, by their headings' words, and the definitions of
+ * links and footnotes, which anywhere may refer to. */
+const sectioned = (shown: ReadonlySet<string>) => () => (tree: Node) => {
+  // As the check tool reads them (crates/plugin-check): a picture by its alt text, HTML not at all.
+  const words = (node: Node): string =>
+    node.type === "html" ? "" : node.type === "image" || node.type === "imageReference" ? (node.alt ?? "") : (node.value ?? node.children?.map(words).join("") ?? "");
+  let kept = true;
+  tree.children = tree.children!.filter((node) => {
+    if (node.type === "heading" && node.depth === 2) kept = shown.has(words(node).trim());
+    return kept || node.type === "definition" || node.type === "footnoteDefinition";
+  });
+};
 
 const REFERENCE = "attachment:";
 
@@ -143,6 +156,7 @@ export function Description({
   onAttachment,
   onPath,
   base,
+  sections,
 }: {
   source: string;
   /** The task's; none for a folder's, which refers to none (docs/ui.md#文件夹的描述). */
@@ -153,6 +167,8 @@ export function Description({
   /** A path on a computer clicked (docs/desktop.md). */
   onPath(written: string): void;
   base?: Base;
+  /** Only those of its sections, as a plugin's README shows; all of it without. */
+  sections?: ReadonlySet<string>;
 }) {
   const feedback = useFeedback();
   // Web pages and mail open outside the app as links. Paths on a computer, and links to other apps once the
@@ -190,7 +206,7 @@ export function Description({
   };
   return (
     <Markdown
-      remarkPlugins={[remarkGfm, breaks]}
+      remarkPlugins={sections ? [remarkGfm, breaks, sectioned(sections)] : [remarkGfm, breaks]}
       rehypePlugins={[positions]}
       urlTransform={urlsFrom(base)}
       components={{

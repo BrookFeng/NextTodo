@@ -340,7 +340,7 @@ fn a_plugin_has_a_screenshot_or_more_in_png_jpeg_or_webp_of_1_mb_at_most() {
 }
 
 #[test]
-fn a_readme_starts_with_what_the_plugin_does_and_has_the_sections_it_needs() {
+fn a_readme_starts_with_what_the_plugin_does_and_has_the_sections_for_users_only() {
     let asking = POMODORO.replace(r#""screens":["phone"],"#, r#""screens":["phone"],"permissions":["read"],"settings":"timer.html","#);
     let with = |manifest: &str, files: &[(&str, &str)]| {
         let mut all: Vec<(&str, &[u8])> =
@@ -367,6 +367,34 @@ fn a_readme_starts_with_what_the_plugin_does_and_has_the_sections_it_needs() {
         with(&asking, &[("README.md", README), ("README.en.md", english)]),
         ["README.en.md 缺少“## Permissions”一节：写每个权限拿来做什么"]
     );
+    let answered = format!("{README}\n## 常见问题\n\n没有声音？看看系统音量。\n");
+    assert_eq!(with(&asking, &[("README.md", &answered)]), Vec::<String>::new());
+    let developing = format!("{README}\n## 开发\n\n```sh\n## 先装依赖\nnpm install\n```\n\n用 `git push` 发布。\n");
+    assert_eq!(
+        with(&asking, &[("README.md", &developing)]),
+        [
+            "README.md 的“## 开发”一节详情页不显示：README 只写给用户，写给开发者的放进 DEVELOPMENT.md",
+            "README.md 里有“npm install”这样的命令：README 只写给用户，怎么构建、发布写在 DEVELOPMENT.md",
+        ]
+    );
+    // Said in sentences, not commands; a `##` line in code, not a section; the other language's names show too.
+    let fine = format!(
+        "{README}\n## 常见问题\n\n用 git 记下改动的人，npm 包装不了它。Works with git and npm. 支持 npm registry 上的包。\n\n    ## 示例\n\n````md\n```\n## 示例\n```\n````\n\n## `How to use`\n\n见上。\n\n## How to **use**\n\n## [FAQ](#faq)\n\n- Supported tools:\n    Works with git and npm.\n- 示例：\n  ```text\n  ## 开发\n  ```\n\nWorks with git and npm.\n\n## [常见问题][faq]\n\n> ## 注意\n> 先打开通知。\n\n## <a id=\"usage\"></a>怎么用\n\n[faq]: https://example.com/help\n"
+    );
+    assert_eq!(with(&asking, &[("README.md", &fine)]), Vec::<String>::new());
+    for code in
+        ["```sh\nnpx nexttodo-plugin check\n```", "    npx nexttodo-plugin check", "- 装上：\n  ```\n  npx nexttodo-plugin check\n  ```"]
+    {
+        let coded = format!("{README}\n## 常见问题\n\n装不上？\n\n{code}\n\n## 开发\n");
+        assert_eq!(
+            with(&asking, &[("README.md", &coded)]),
+            [
+                "README.md 的“## 开发”一节详情页不显示：README 只写给用户，写给开发者的放进 DEVELOPMENT.md",
+                "README.md 里有“npx nexttodo-plugin”这样的命令：README 只写给用户，怎么构建、发布写在 DEVELOPMENT.md",
+            ],
+            "{code}"
+        );
+    }
 }
 
 #[test]

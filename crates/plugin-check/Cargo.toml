@@ -13,6 +13,8 @@ doctest = false
 nexttodo-core = { path = "../core" }
 # The deflate of `zip`: its default backend, plain Rust, which builds for WebAssembly too.
 flate2 = "1.1.10"
+# Reading a README as Markdown, its sections and code as the details page shows them.
+pulldown-cmark = { version = "0.13.6", default-features = false }
 serde_json = "1.0.154"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 

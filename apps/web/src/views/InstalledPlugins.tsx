@@ -28,7 +28,7 @@ import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
 import { usePackageImage, usePackageText } from "../plugins/host";
-import { introductionOf } from "../plugins/readme";
+import { USER_SECTIONS, introductionOf } from "../plugins/readme";
 import { useRunning } from "../plugins/here";
 import { supports } from "../plugins/on-device";
 import { useSession, useView } from "../session";
@@ -598,12 +598,12 @@ function Link({ href, label, value }: { href: string; label: string; value?: str
 
 /** A release's notes or a README, Markdown as a task's description is; links and pictures written without an
  * address relative to `base`. */
-function Notes({ source, base }: { source: string; base?: Base }) {
+function Notes({ source, base, sections }: { source: string; base?: Base; sections?: ReadonlySet<string> }) {
   const { snack } = useFeedback();
   return (
     <div className="md">
       <Suspense>
-        <Description source={source} base={base} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
+        <Description source={source} base={base} sections={sections} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
       </Suspense>
     </div>
   );
@@ -696,7 +696,7 @@ function Readme({ source, base }: { source: string; base?: Base }) {
   return (
     <div className="group plugin-readme">
       <Cut source={source}>
-        <Notes source={source} base={base} />
+        <Notes source={source} base={base} sections={USER_SECTIONS} />
       </Cut>
     </div>
   );

@@ -2,6 +2,9 @@
 // titled with the plugin's name, and already show the README in the interface's language.
 
 const TITLE = /^ {0,3}#[ \t]/;
+/** The sections of a README for users, in either language, all its details show of those after the first
+ * (docs/design/plugins/develop.md#开发规范). */
+export const USER_SECTIONS: ReadonlySet<string> = new Set(["怎么用", "设置", "权限", "常见问题", "How to use", "Settings", "Permissions", "FAQ"]);
 /** A line of links only to the README in other languages, as `[English](README.en.md)`. */
 const LANGUAGES = /^ {0,3}(?:\[[^\]]*\]\(\.?\/?README(?:\.[\w-]+)?\.md\)[ \t|·/]*)+$/;
 
