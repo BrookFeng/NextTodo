@@ -122,10 +122,13 @@ export function DatesEditor(props: {
   const given = { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
 
   const [dueOn, setDueOn] = useState(timing !== null || opened === "due");
-  const [date, setDate] = useState(() => {
+  // The day picked on the calendar, or the due date as it was: days a rule picks move the due date to the first of
+  // them from it, not from where an earlier rule moved it (docs/ui/dialogs.md).
+  const [anchor, setAnchor] = useState(() => {
     const today = isoDate(new Date());
     return t.due?.date ?? adding?.day ?? (t.start && t.start > today ? t.start : today);
   });
+  const [date, setDate] = useState(anchor);
   const [after, setAfter] = useState(t.due_after !== undefined);
   const [afterDays, setAfterDays] = useState(t.due_after?.days ?? 7);
   // The calendar's time for one being added only while it has no due: one set without a time keeps none.
@@ -197,7 +200,7 @@ export function DatesEditor(props: {
         : monthly
           ? (days ?? (nth ? [dayOf(date)] : undefined))
           : undefined;
-  const shiftFrom = cycleFrom ?? date;
+  const shiftFrom = cycleFrom ?? anchor;
   // The task's own first week of the turn while it turns as before, for the same rule to stay the same.
   const first = was?.weeks && was.every === n ? was.cycle_from! : monday;
   const repeat: Repeat | null =
@@ -220,22 +223,22 @@ export function DatesEditor(props: {
   const shownDays = days ?? [dayOf(ruled)];
   const pick = (picked: number[], weekly: boolean) => {
     setDays(picked);
-    setDate(firstPicked(date, weekly, picked));
+    setDate(firstPicked(anchor, weekly, picked));
   };
   const turn = (picked: number[][]) => {
     setWeeks(picked);
-    setDate(firstInTurn(date, monday, picked));
+    setDate(firstInTurn(anchor, monday, picked));
   };
   const shift = (picked: number[], every: number, first: string) => {
     setDays(picked);
     setEvery(every);
     setCycleFrom(first);
-    setDate(firstOnShift(date, first, every, picked));
+    setDate(firstOnShift(anchor, first, every, picked));
   };
   const nths = (picked: number[], weekdays: number[]) => {
     setNth(picked);
     setDays(weekdays);
-    setDate(firstNth(date, picked, weekdays));
+    setDate(firstNth(anchor, picked, weekdays));
   };
   // Days picked, by days off or not, are a menu item of their own, named by them as 每个工作日 is: picking any other
   // item is then a change, all the menu reports, and starts over without them.
@@ -256,6 +259,7 @@ export function DatesEditor(props: {
     setLunar(false);
     setLegal(null);
     setCycleFrom(null);
+    setDate(anchor);
     reveal();
   };
   const presets: [string, () => void][] = [
@@ -267,7 +271,7 @@ export function DatesEditor(props: {
           [tr("休息日"), () => (preset(1, WEEKEND), setLegal(legalRegion))],
         ] satisfies [string, () => void][])
       : []),
-    [tr("做二休二"), () => (restart("custom"), setUnit("day"), shift([1, 2], 4, date))],
+    [tr("做二休二"), () => (restart("custom"), setUnit("day"), shift([1, 2], 4, anchor))],
   ];
   function preset(weeks: number, weekdays: number[] | null) {
     restart("custom");
@@ -469,6 +473,7 @@ export function DatesEditor(props: {
           value={dueOn ? date : ""}
           min={startOn ? startDate : undefined}
           onChange={(d) => {
+            setAnchor(d);
             setDate(d);
             if (!dueOn) dueAt(true, time);
           }}
@@ -526,11 +531,16 @@ export function DatesEditor(props: {
                       setEvery(v);
                       const kept = weeks && resized(weeks, v);
                       if (kept && v >= 2 && v <= 4) turn(kept);
-                      else setWeeks(kept);
-                      // A shift's days past its new cycle go; none left, its first.
-                      if (unit === "day" && days && cycles(v)) {
+                      else {
+                        setWeeks(kept);
+                        // Weeks in turn no longer in force: the due date goes by the days left, from the day picked.
+                        if (weeks) setDate(days ? firstPicked(anchor, true, days) : anchor);
+                      }
+                      // A shift's days past its new cycle go; none left, its first. No longer a shift, the day picked.
+                      if (unit === "day" && days) {
                         const kept = days.filter((d) => d <= v);
-                        shift(kept.length ? kept : [1], v, shiftFrom);
+                        if (cycles(v)) shift(kept.length ? kept : [1], v, shiftFrom);
+                        else setDate(anchor);
                       }
                     }}
                   />
@@ -598,6 +608,7 @@ export function DatesEditor(props: {
                   setLunar(to);
                   setDays(null);
                   setNth(null);
+                  setDate(anchor);
                   reveal();
                 }}
               />
@@ -613,10 +624,11 @@ export function DatesEditor(props: {
                   ]}
                   value={nth ? "nth" : "days"}
                   onChange={(by) => {
-                    if (by === "nth") nths([nthOf(date)], [weekday(date)]);
+                    if (by === "nth") nths([nthOf(anchor)], [weekday(anchor)]);
                     else {
                       setNth(null);
                       setDays(null);
+                      setDate(anchor);
                     }
                     reveal();
                   }}
