@@ -1031,7 +1031,7 @@ class Applier {
       case "plugin.badge": {
         this.installed(op.plugin, op.generation);
         // Their own, as seeing the task is enough.
-        if (!this.d.tasks.has(op.task)) throw new Rejected("not_found", tr("事项不存在"));
+        if (!this.seenTask(op.task)) throw new Rejected("not_found", tr("事项不存在"));
         const was = this.d.badges.get(badgeKey(op.plugin, op.task));
         if (!op.badge) {
           if (was) this.push({ kind: "plugin_badge", before: was, after: null });
@@ -1083,7 +1083,7 @@ class Applier {
       }
       case "reminder.handle": {
         if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"));
-        const t = this.d.tasks.get(op.task);
+        const t = this.seenTask(op.task);
         if (!t) throw new Rejected("not_found", tr("事项不存在"));
         // Ended, it has none to handle, nor once reopened.
         if (t.done_at !== null) return;
@@ -1283,7 +1283,7 @@ class Applier {
   }
 
   private attachment(id: AttachmentId): Attachment {
-    const a = this.seenAttachment(id);
+    const a = this.visibleAttachment(id);
     if (!a) throw new Rejected("not_found", tr("附件不存在"));
     return a;
   }
@@ -1668,25 +1668,32 @@ class Applier {
 
   /** As `Cx::visible_task`: task `id`, unless it is gone or in a plugin's hidden folder this change doesn't see;
    * in one the user can only view, turned down. */
-  private seenTask(id: TaskId): Task | undefined {
+  private visibleTask(id: TaskId): Task | undefined {
     const t = this.d.tasks.get(id);
     if (!t || this.barred(t.folder_id) === "hidden") return;
     this.space(t.folder_id);
     return t;
   }
 
-  /** As `Cx::visible_folder`: folder `id`, as `seenTask` has tasks. */
-  private seenFolder(id: FolderId): Folder | undefined {
+  /** As `Cx::seen_task`: task `id`, unless it is gone or in a plugin's hidden folder this change doesn't see; be it
+   * where the user can only view it, for what is the user's own about it. */
+  private seenTask(id: TaskId): Task | undefined {
+    const t = this.d.tasks.get(id);
+    return t && this.barred(t.folder_id) !== "hidden" ? t : undefined;
+  }
+
+  /** As `Cx::visible_folder`: folder `id`, as `visibleTask` has tasks. */
+  private visibleFolder(id: FolderId): Folder | undefined {
     const f = this.d.folders.get(id);
     if (!f || this.barred(id) === "hidden") return;
     this.space(id);
     return f;
   }
 
-  /** As `Cx::visible_attachment`: attachment `id`, as `seenTask` has its task. */
-  private seenAttachment(id: AttachmentId): Attachment | undefined {
+  /** As `Cx::visible_attachment`: attachment `id`, as `visibleTask` has its task. */
+  private visibleAttachment(id: AttachmentId): Attachment | undefined {
     const a = this.d.attachments.get(id);
-    return a && (a.task_id === null ? this.d.jobs.has(a.job_id!) : this.seenTask(a.task_id)) ? a : undefined;
+    return a && (a.task_id === null ? this.d.jobs.has(a.job_id!) : this.visibleTask(a.task_id)) ? a : undefined;
   }
 
   private undo(id: MutationId) {
@@ -1725,7 +1732,7 @@ class Applier {
       if (e.kind === "folder") {
         if (!e.before) {
           const id = e.after!.id;
-          if (this.seenFolder(id)) {
+          if (this.visibleFolder(id)) {
             if (onlyFoldersOf(id, new Set([id]))) this.deleteFolder(id);
             else made.push(id);
           }
@@ -1739,7 +1746,7 @@ class Applier {
           }
           this.createFolder({ ...this.unclaimed(f), updated_at: now });
         } else {
-          const cur = this.seenFolder(e.before.id);
+          const cur = this.visibleFolder(e.before.id);
           if (cur) {
             const restored = restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]);
             // Where it shows, which its plugin set, while it is as that left it: not one made again with its ID
@@ -1750,7 +1757,7 @@ class Applier {
         }
       } else if (e.kind === "task") {
         if (!e.before) {
-          if (this.seenTask(e.after!.id)) this.deleteTask(e.after!.id);
+          if (this.visibleTask(e.after!.id)) this.deleteTask(e.after!.id);
         } else if (!e.after) {
           const t = e.before;
           if (this.d.tasks.has(t.id)) continue;
@@ -1760,7 +1767,7 @@ class Applier {
           counted.add(t.id);
           this.createTask({ ...t, updated_at: now, updated_by: this.cx.me, updated_via: null });
         } else {
-          const cur = this.seenTask(e.before.id);
+          const cur = this.visibleTask(e.before.id);
           const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "starred", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
           const { before, after } = e;
           // A date correction may reschedule a repeat even when its summary stays the same.
@@ -1804,7 +1811,7 @@ class Applier {
         }
       } else if (e.kind === "attachment") {
         if (!e.before) {
-          const cur = this.seenAttachment(e.after!.id);
+          const cur = this.visibleAttachment(e.after!.id);
           if (cur) this.deleteAttachment(cur);
         } else if (!e.after) {
           const a = e.before;
@@ -1815,7 +1822,7 @@ class Applier {
           }
           this.createAttachment(a);
         } else {
-          const cur = this.seenAttachment(e.before.id);
+          const cur = this.visibleAttachment(e.before.id);
           // What it belongs to is one thing, in two fields, as the server has it.
           const moved = e.before.task_id !== e.after.task_id || e.before.job_id !== e.after.job_id;
           const holder = moved ? { task_id: e.before.task_id, job_id: e.before.job_id } : {};
@@ -1878,25 +1885,25 @@ class Applier {
         // Where the user had put a task deleted comes back with it; put there anew, it stays as the user's other
         // settings do.
         const was = e.before;
-        if (was && !e.after && this.seenTask(was.task) && !this.d.nextOrder.has(was.task)) this.push({ kind: "next_order", before: null, after: was });
+        if (was && !e.after && this.visibleTask(was.task) && !this.d.nextOrder.has(was.task)) this.push({ kind: "next_order", before: null, after: was });
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));
         if (!e.before) {
           const added = e.after!;
           const replaced = completionReplacement(effects[i - 1], e);
           if (replaced) skip = i - 1;
-          if (cur && this.seenTask(cur.task_id)) {
+          if (cur && this.visibleTask(cur.task_id)) {
             if (!madeTasks.has(cur.task_id) && !sameRecord(cur, added)) throw new Rejected("conflict", tr("该完成记录此后又被修改，请先撤销之后的改动"));
             this.deleteCompletion(cur);
             if (replaced) this.recordCompletion(replaced);
           }
-        } else if (!cur && counted.has(e.before.task_id) && this.seenTask(e.before.task_id)) this.recordCompletion(e.before);
+        } else if (!cur && counted.has(e.before.task_id) && this.visibleTask(e.before.task_id)) this.recordCompletion(e.before);
       } else if (!e.before) {
         const dep = this.d.deps.get(depKey(e.after!.before, e.after!.after));
-        if (dep && this.seenTask(dep.before)) this.deleteDependency(dep);
+        if (dep && this.visibleTask(dep.before)) this.deleteDependency(dep);
       } else if (!e.after) {
         const dep = e.before;
-        if (!this.seenTask(dep.before) || !this.seenTask(dep.after)) {
+        if (!this.visibleTask(dep.before) || !this.visibleTask(dep.after)) {
           throw new Rejected("not_found", tr("待恢复的依赖所关联的事项已删除"));
         }
         // Moved apart since, they can't be linked again.

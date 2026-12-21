@@ -237,7 +237,7 @@ function misplaced(page: Page) {
       if (r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1)) found.push(`${el.getAttribute("role") ?? "dialog"} out of the window: ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`);
     }
     for (const el of document.querySelectorAll<HTMLElement>('button, [role="button"], a[href], [role="menuitem"], [role="tab"], input, textarea, select')) {
-      if (!el.getBoundingClientRect().width || el.closest("[aria-hidden=true]") || (el instanceof HTMLInputElement && el.type === "hidden")) continue;
+      if (!el.getBoundingClientRect().width || !el.checkVisibility({ visibilityProperty: true }) || el.closest("[aria-hidden=true]") || (el instanceof HTMLInputElement && el.type === "hidden")) continue;
       const labelled = el.getAttribute("aria-labelledby")?.split(" ").some((id) => document.getElementById(id)?.textContent?.trim());
       const named = labelled || [el.getAttribute("aria-label"), el.textContent, el.title, el.getAttribute("placeholder")].some((s) => s?.trim()) || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
       if (!named) found.push(`no name: ${el.outerHTML.slice(0, 160)}`);
