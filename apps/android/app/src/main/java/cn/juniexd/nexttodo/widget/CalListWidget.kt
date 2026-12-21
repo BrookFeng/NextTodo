@@ -183,21 +183,21 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: A
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
         arrow(R.drawable.ic_widget_chevron_right, 1)
-        // "今" replaces 今天. A fixed square touch target keeps the press background square and small.
-        Box(GlanceModifier.padding(start = 12.dp)) {
+        // The empty stretch between the month and the buttons opens the app, as asked.
+        Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
+        // Buttons, right-aligned to the calendar's last ("日") column and shifted 2dp right. 今 sits to the
+        // left of refresh, with the same (zero) gap that refresh↔add share, no separate padding.
+        Row(GlanceModifier.padding(end = (-2f).dp), verticalAlignment = Alignment.CenterVertically) {
+            // "今": same box and glyph height as refresh (32dp box, 18sp ≈ the 18dp refresh icon), in the
+            // widget's own text colour, with the same square press background as the date cells.
             Box(
-                GlanceModifier.size(24.dp).clickable(actionRunCallback<CalThisMonthAction>(), R.drawable.widget_ripple_square),
+                GlanceModifier.size(32.dp).clickable(actionRunCallback<CalThisMonthAction>(), R.drawable.widget_ripple_square),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("今", style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
+                Text("今", style = TextStyle(color = colors.text, fontSize = 18.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
             }
-        }
-        // The empty stretch between 今天 and the buttons opens the app, as asked.
-        Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
-        // Buttons, right-aligned to the calendar's last ("日") column. The refresh is 80% the add size.
-        Row(verticalAlignment = Alignment.CenterVertically) {
             if (look.refresh) {
-                Box(GlanceModifier.size(32.dp).clickable(refresh), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.size(32.dp).clickable(refresh, R.drawable.widget_ripple_square), contentAlignment = Alignment.Center) {
                     Image(
                         ImageProvider(R.drawable.ic_widget_refresh),
                         context.getString(R.string.refresh),
@@ -207,7 +207,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: A
                 }
             }
             if (look.add) {
-                Box(GlanceModifier.size(32.dp).clickable(add), contentAlignment = Alignment.Center) {
+                Box(GlanceModifier.size(32.dp).clickable(add, R.drawable.widget_ripple_square), contentAlignment = Alignment.Center) {
                     Image(
                         ImageProvider(R.drawable.ic_add),
                         context.getString(R.string.add_task),
@@ -314,17 +314,19 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                // Show every day number, including those spilling in from adjacent months.
-                                Text(
-                                    "${date.dayOfMonth}",
-                                    style = TextStyle(
-                                        color = if (chosen || isToday) colors.onPrimary else colors.text,
-                                        fontSize = 11.sp * scale,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = colors.font,
-                                    ),
-                                    maxLines = 1,
-                                )
+                                // Hide day numbers outside the current month, keeping the cell for the grid.
+                                if (inMonth) {
+                                    Text(
+                                        "${date.dayOfMonth}",
+                                        style = TextStyle(
+                                            color = if (chosen || isToday) colors.onPrimary else colors.text,
+                                            fontSize = 11.sp * scale,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = colors.font,
+                                        ),
+                                        maxLines = 1,
+                                    )
+                                }
                                 // 补班/休假 corner mark: top-right of the square, the day's own text colour.
                                 if (inMonth && holiday != null) {
                                     val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
