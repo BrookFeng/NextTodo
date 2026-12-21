@@ -90,7 +90,7 @@ class CalListWidget : GlanceAppWidget() {
 internal val CAL_PICKED = stringPreferencesKey("cal_picked")
 private val CAL_TURNED_ON = stringPreferencesKey("cal_turned_on")
 private val CAL_TURNED_BY = intPreferencesKey("cal_turned_by")
-private val CAL_MONTHS = -1..2
+private val CAL_MONTHS = -12..12
 
 internal val CalDayKey = ActionParameters.Key<String>("cal_day")
 private val CalByKey = ActionParameters.Key<Int>("cal_by")
@@ -124,8 +124,8 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
         val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (by == 0) today else first
         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
             // Left: the list of the picked day's tasks. Both halves share the width equally.
-            // Shifted up 2dp and right 1dp so the last row's circle clears the card's rounded bottom.
-            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 1.3f.dp, end = 4.dp, top = (-2.5f).dp)) {
+            // Shifted up and right so the last row's circle clears the card's rounded bottom.
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 3.8f.dp, end = 4.dp, top = (-4.5f).dp)) {
                 val overdue = if (day == today) week.overdue else emptyList()
                 val entries = (overdue + week.due[day].orEmpty()).take(CAL_MOST)
                 if (entries.isEmpty()) {
@@ -141,7 +141,8 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
                 }
             }
             // Right: the month calendar, the same width as the list. No divider between the halves.
-            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 4.dp)) {
+            // Shifted up 1.3dp and left 1.3dp relative to the list.
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 2.7f.dp, top = (-1.3f).dp)) {
                 CalMonth(context, week, first, day, today, scale)
             }
         }
@@ -176,7 +177,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
     }
     Row(GlanceModifier.fillMaxWidth().height(38.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         arrow(R.drawable.ic_widget_chevron_left, -1)
-        Box(GlanceModifier.clickable(calendar), contentAlignment = Alignment.CenterStart) {
+        Box(GlanceModifier.padding(horizontal = 4.dp).clickable(calendar), contentAlignment = Alignment.CenterStart) {
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
         arrow(R.drawable.ic_widget_chevron_right, 1)
@@ -193,8 +194,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
                         ImageProvider(R.drawable.ic_widget_refresh),
                         context.getString(R.string.refresh),
                         modifier = GlanceModifier.size(18.dp),
-                        alpha = colors.iconAlpha,
-                        colorFilter = ColorFilter.tint(colors.icon),
+                        colorFilter = ColorFilter.tint(colors.text),
                     )
                 }
             }
