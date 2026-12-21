@@ -47,7 +47,7 @@ jobs:
         run: cargo install cargo-ndk --locked
 
       # 网页端本机模式用的 WASM：worker.ts 静态引用它，必须先生成。
-      # SQLite 的 C 代码需要 LLVM 的 clang（系统 clang 即可）。
+      # SQLite 的 C 代码需要 LLVM 的 clang 与 llvm-ar。
       - name: 安装 LLVM 与 wasm-bindgen-cli
         run: |
           sudo apt-get update
@@ -55,9 +55,12 @@ jobs:
           cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - name: 生成网页端 WASM
         working-directory: apps/web
-        env:
-          LLVM: /usr/lib/llvm-18
-        run: ./scripts/wasm.sh
+        run: |
+          CLANG=$(command -v clang)
+          LLVM_DIR=$(dirname "$(dirname "$CLANG")")
+          echo "LLVM=$LLVM_DIR"
+          test -x "$LLVM_DIR/bin/llvm-ar" || { echo "llvm-ar 不在 $LLVM_DIR/bin"; ls -d /usr/lib/llvm-*; exit 1; }
+          LLVM="$LLVM_DIR" ./scripts/wasm.sh
 
       - name: 安装前端依赖
         run: pnpm install --frozen-lockfile
