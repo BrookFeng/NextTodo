@@ -2,13 +2,14 @@
 // names, and the pages that change them (docs/ai.md#整理文件夹, docs/ai.md#回顾总结).
 
 import { ChevronRight, Pencil } from "lucide-react";
-import { useId, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { QuickPrompt } from "../api/types/QuickPrompt";
 import tidy from "../../../../crates/core/src/model/tidy-prompts.json";
 import recap from "../../../../crates/core/src/model/recap-prompts.json";
-import { MAX_QUICK_PROMPTS, blank, checkPromptName, checkPromptText } from "../domain/text";
+import { MAX_QUICK_PROMPTS, checkPromptName, checkPromptText } from "../domain/text";
 import { usePrefs, useSetPrefs } from "../session";
 import { Modal } from "../ui/feedback";
+import { type Editing, editing } from "../ui/md-edit";
 import { Icon, Plus } from "../ui/icons";
 import { language, tr } from "../i18n";
 
@@ -23,16 +24,20 @@ const usePrompts = (kind: PromptKind): QuickPrompt[] => usePrefs()[kind] ?? BUIL
 
 const sameList = (a: QuickPrompt[], b: QuickPrompt[]) => a.length === b.length && a.every((p, i) => p.name === b[i].name && p.text === b[i].text);
 
-/** `text` with what `p` asks put in: on a line of its own after what is there. */
-export const withPrompt = (text: string, p: QuickPrompt) => (blank(text) ? p.text : `${text}${text.endsWith("\n") ? "" : "\n"}${p.text}`);
-
-/** The chips under the request, one for each quick instruction, then the one that edits them. */
-export function PromptChips({ kind, onPick, onEdit }: { kind: PromptKind; onPick(p: QuickPrompt): void; onEdit(): void }) {
+/** The chips under the request in `box`, one for each quick instruction, then the one that edits them. A chip puts
+ * its instruction in place of what is written, which undo brings back. */
+export function PromptChips({ kind, box, onEdit }: { kind: PromptKind; box: RefObject<HTMLTextAreaElement | null>; onEdit(): void }) {
   const prompts = usePrompts(kind);
+  // The box's own undo, as the description's: WebKit's takes back what was typed before with the instruction.
+  const act = useRef<Editing>(null);
+  useEffect(() => {
+    act.current = editing(box.current!, () => {});
+    return act.current.stop;
+  }, [box]);
   return (
     <div className="prompt-chips">
       {prompts.map((p, i) => (
-        <button key={i} type="button" className="chip" onClick={() => onPick(p)}>
+        <button key={i} type="button" className="chip" onClick={() => act.current!.replace(p.text)}>
           {p.name}
         </button>
       ))}

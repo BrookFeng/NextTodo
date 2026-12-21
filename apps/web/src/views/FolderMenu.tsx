@@ -32,7 +32,7 @@ import { FolderLookDialog, RootLookDialog } from "./folder-look";
 import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
-import { PromptChips, PromptList, withPrompt } from "./quick-prompts";
+import { PromptChips, PromptList } from "./quick-prompts";
 import { tr } from "../i18n";
 import { inPanel } from "../desktop";
 import { usePluginMenu } from "./plugin-menus";
@@ -230,7 +230,7 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
             <span className="hint">{tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}</span>
           )}
         </label>
-        <PromptChips kind="tidy_prompts" onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
+        <PromptChips kind="tidy_prompts" box={area} onEdit={() => setEditing(true)} />
         <label className="field field-switch">
           <span>
             {tr("整理完直接应用")}

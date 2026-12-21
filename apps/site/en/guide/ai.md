@@ -108,7 +108,7 @@ Assignees aren't changed. Tasks in subfolders count too: say "move everything ov
 AI only suggests by default, changing things once you confirm; or choose to apply when it's done.
 
 1. Tap the magic wand "AI organize" before "…" next to the folder's title (or right-click the folder on a computer and choose it).
-2. Write what you want, like "book the hotel before the flights", "push the report back to next Friday" or "merge duplicate tasks"; or tap a quick prompt below the box, like the built-in "Clean up titles and descriptions"; tap several in a row to combine them. Tap "Edit" at the end to rename, change or delete them, or add your own; quick prompts follow your account, the same on every device. Enter makes a new line; tap "Organize" to send. In the web version and the computer apps, the send key works too, as in the section above.
+2. Write what you want, like "book the hotel before the flights", "push the report back to next Friday" or "merge duplicate tasks"; or tap a quick prompt below the box, like the built-in "Clean up titles and descriptions", which puts its text in the box in place of what is there; Ctrl+Z (⌘Z on a Mac) brings that back. Tap "Edit" at the end to rename, change or delete them, or add your own; quick prompts follow your account, the same on every device. Enter makes a new line; tap "Organize" to send. In the web version and the computer apps, the send key works too, as in the section above.
 3. When it's done, the top of the list shows "N suggestions to review". Tap it:
    - Each task starts with AI's reason, with a checkbox for each change below; new tasks and reordering each have a group of their own.
    - Uncheck the changes you don't want, and tap "Apply N changes". They can be undone.

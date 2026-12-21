@@ -24,7 +24,7 @@ import { pictureOf } from "../ui/picture";
 import { saveFile } from "./attachments";
 import { useShowPath } from "./detail-text";
 import { settingsUrl } from "./nav";
-import { PromptChips, PromptList, withPrompt } from "./quick-prompts";
+import { PromptChips, PromptList } from "./quick-prompts";
 
 /** The latest report asked for on the days from `from` to `to`. */
 export const reportOn = (board: Board, from: string, to: string): AiJob | undefined =>
@@ -133,7 +133,7 @@ function ReportRequest({ title, narrowed, initial, onSubmit, onClose }: { title:
             <span className="hint">{tr("把这段时间的事项发给模型，在后台生成")}</span>
           )}
         </label>
-        <PromptChips kind="recap_prompts" onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
+        <PromptChips kind="recap_prompts" box={area} onEdit={() => setEditing(true)} />
       </form>
     </Modal>
   );
