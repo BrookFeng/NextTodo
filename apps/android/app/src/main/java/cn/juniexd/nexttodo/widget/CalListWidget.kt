@@ -8,7 +8,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -70,10 +69,12 @@ class CalListWidget : GlanceAppWidget() {
         provideContent {
             val week by changes.collectAsState(first)
             val picked = currentState(CAL_PICKED)?.let(LocalDate::parse)
-            val turned = currentState(CAL_TURNED_ON) == week.now.toLocalDate().toString()
-            val by = if (turned) currentState(CAL_TURNED_BY) ?: 0 else 0
+            val today = week.now.toLocalDate()
+            val turned = currentState(CAL_TURNED_ON) == today.toString()
+            // Store the absolute month shown, not a bounded offset, so the arrows never hit a limit.
+            val shown = if (turned) currentState(CAL_TURNED_MONTH)?.let(LocalDate::parse) ?: today.withDayOfMonth(1) else today.withDayOfMonth(1)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) {
-                CalListContent(week.speaking, week, picked, by)
+                CalListContent(week.speaking, week, picked, shown)
             }
         }
     }
@@ -81,7 +82,7 @@ class CalListWidget : GlanceAppWidget() {
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
         CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) {
-            CalListContent(week.speaking, week, null, 0)
+            CalListContent(week.speaking, week, null, week.now.toLocalDate().withDayOfMonth(1))
         }
     }
 }
@@ -89,11 +90,11 @@ class CalListWidget : GlanceAppWidget() {
 /** The day picked on the calendar, and the month the arrows turned to, in this widget's own state. */
 internal val CAL_PICKED = stringPreferencesKey("cal_picked")
 private val CAL_TURNED_ON = stringPreferencesKey("cal_turned_on")
-private val CAL_TURNED_BY = intPreferencesKey("cal_turned_by")
-private val CAL_MONTHS = -12..12
+/** The absolute first day of the month on show, e.g. 2028-01-01. No range, so turning is unbounded. */
+private val CAL_TURNED_MONTH = stringPreferencesKey("cal_turned_month")
 
 internal val CalDayKey = ActionParameters.Key<String>("cal_day")
-private val CalByKey = ActionParameters.Key<Int>("cal_by")
+private val CalMonthKey = ActionParameters.Key<String>("cal_month")
 
 /** How many tasks the list shows, so the calendar and the list stay within the launcher's view budget. */
 private const val CAL_MOST = 8
@@ -103,25 +104,25 @@ private const val CAL_DOT_DP = 4
 private const val CAL_HOLIDAY_DP = 5
 
 @Composable
-private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by: Int) {
+private fun CalListContent(context: Context, week: Week, picked: LocalDate?, first: LocalDate) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
     val scale = look.scale
     val colors = LocalColors.current
-    val first = today.withDayOfMonth(1).plusMonths(by.toLong())
-    val calendar = open(context, "nexttodo://calendar/month/${if (by == 0) today else first}")
+    val atThisMonth = first.year == today.year && first.month == today.month
+    val calendar = open(context, "nexttodo://calendar/month/${if (atThisMonth) today else first}")
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, (picked ?: today).toString()))
     val refresh = actionRunCallback<AgendaRefreshAction>()
 
     Card {
-        CalHeader(context, week, first, by, refresh, add)
+        CalHeader(context, week, first, refresh, add)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
         }
         // The picked day only while it is in the month on show; otherwise today, or the month's first.
-        val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (by == 0) today else first
+        val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (atThisMonth) today else first
         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
             // Left: the list of the picked day's tasks. Both halves share the width equally.
             // Shifted up and right so the last row's circle clears the card's rounded bottom.
@@ -153,36 +154,38 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
  * are filled triangles drawn as images, at a fixed size independent of the device's font, aligned to the
  * month text by vertical centring. */
 @Composable
-private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, refresh: Action, add: Action) {
+private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: Action, add: Action) {
     val look = week.look
     val colors = LocalColors.current
     val scale = look.scale
-    val calendar = open(context, "nexttodo://calendar/month/${if (by == 0) week.now.toLocalDate() else first}")
+    val calendar = open(context, "nexttodo://calendar/month/${first}")
     // Fixed height so a third-party font on the device cannot change the arrows' size.
     val arrowBox = 20.dp
     val arrowIcon = 13.dp
     val arrow = @Composable { icon: Int, step: Int ->
-        val turns = by + step in CAL_MONTHS
+        // Pass the absolute target month; no range limit, so turning never stops at a boundary.
+        val target = first.plusMonths(step.toLong()).withDayOfMonth(1).toString()
         Box(
-            GlanceModifier.size(arrowBox).clickable(if (turns) actionRunCallback<CalTurnMonthAction>(actionParametersOf(CalByKey to step)) else calendar),
+            GlanceModifier.size(arrowBox).clickable(actionRunCallback<CalTurnMonthAction>(actionParametersOf(CalMonthKey to target))),
             contentAlignment = Alignment.Center,
         ) {
             Image(
                 ImageProvider(icon),
                 null,
                 modifier = GlanceModifier.size(arrowIcon),
-                colorFilter = ColorFilter.tint(if (turns) colors.text else colors.done),
+                colorFilter = ColorFilter.tint(colors.text),
             )
         }
     }
     Row(GlanceModifier.fillMaxWidth().height(38.dp * scale), verticalAlignment = Alignment.CenterVertically) {
         arrow(R.drawable.ic_widget_chevron_left, -1)
-        Box(GlanceModifier.padding(horizontal = 4.dp).clickable(calendar), contentAlignment = Alignment.CenterStart) {
+        Box(GlanceModifier.padding(horizontal = 8.dp).clickable(calendar), contentAlignment = Alignment.CenterStart) {
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
         arrow(R.drawable.ic_widget_chevron_right, 1)
-        Box(GlanceModifier.width(30.dp).fillMaxHeight().clickable(actionRunCallback<CalThisMonthAction>()), contentAlignment = Alignment.Center) {
-            Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
+        // "今" replaces 今天, with two more spaces after the right arrow.
+        Box(GlanceModifier.padding(start = 12.dp).fillMaxHeight().clickable(actionRunCallback<CalThisMonthAction>()), contentAlignment = Alignment.CenterStart) {
+            Text("今", style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
         }
         // The empty stretch between 今天 and the buttons opens the app, as asked.
         Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
@@ -345,15 +348,16 @@ class CalPickDayAction : ActionCallback {
 
 class CalTurnMonthAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val target = parameters[CalMonthKey]!!
         updateAppWidgetState(context, glanceId) {
             val today = LocalDate.now().toString()
-            val by = ((if (it[CAL_TURNED_ON] == today) it[CAL_TURNED_BY] ?: 0 else 0) + parameters[CalByKey]!!).coerceIn(CAL_MONTHS)
-            if (by == 0) {
+            val thisMonth = LocalDate.parse(target).withDayOfMonth(1) == LocalDate.now().withDayOfMonth(1)
+            if (thisMonth) {
                 it.remove(CAL_TURNED_ON)
-                it.remove(CAL_TURNED_BY)
+                it.remove(CAL_TURNED_MONTH)
             } else {
                 it[CAL_TURNED_ON] = today
-                it[CAL_TURNED_BY] = by
+                it[CAL_TURNED_MONTH] = target
             }
         }
         CalListWidget().update(context, glanceId)
@@ -365,7 +369,7 @@ class CalThisMonthAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         updateAppWidgetState(context, glanceId) {
             it.remove(CAL_TURNED_ON)
-            it.remove(CAL_TURNED_BY)
+            it.remove(CAL_TURNED_MONTH)
             it.remove(CAL_PICKED)
         }
         CalListWidget().update(context, glanceId)
