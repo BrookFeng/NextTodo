@@ -71,7 +71,7 @@ To see how many tokens you've used: the "Usage" group on the same page has the c
 2. Write what you need to do, as it comes to you, as long as you like. Enter makes a new line by default.
 3. Tap the send button. In the web version and the computer apps, Ctrl + Enter (⌘ + Enter on macOS) sends too; to send with Enter, set "Send key" to "Enter" in "Settings → Lists and adding", and Shift + Enter makes a new line.
 
-No need to wait once sent: an "AI at work" row appears at the top of the list, turning into tasks when done, and the bar says how many were added. If you don't like them, tap "Undo": the text is still there, to change and try again.
+No need to wait once sent: an "AI at work" row appears at the top of the list, turning into tasks when done, and the bar says how many were added. If you don't like them, tap "Undo": the text is still there, to change and try again. If you switched to another app after sending (say, from the quick add window), this device sends a system notification when it's done, saying what was added; the web and HarmonyOS have no such notification.
 
 Tasks go in the folder of the add box. When the text says which folder ("put it in Work"), or a task clearly belongs in another folder, AI puts it there, and the bar says which folders.
 

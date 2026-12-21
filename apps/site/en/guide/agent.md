@@ -48,7 +48,7 @@ If it doesn't, you installed the command line another way before, and the termin
 1. To see which one it uses, run `which -a nexttodo` on macOS and Linux, or `where.exe nexttodo` on Windows (in PowerShell or the Command Prompt): it's the first line.
 2. Once you're sure it's a NextTodo command line you installed yourself (with `cargo install` or the install script, say), uninstall or delete it the way you installed it. On macOS you can also put `/usr/local/bin` before its folder in your shell's config file.
 
-The command line updates with the app. On macOS, move the app into the "Applications" folder first; see [Download and install](./install#macos).
+The command line updates with the app. When the NextTodo skill an agent has installed differs from the one the new version brings, the command line and MCP tell it to run `nexttodo skill install`, to use what's new. On macOS, move the app into the "Applications" folder first; see [Download and install](./install#macos).
 
 **With the install script (macOS and Linux)**: run this in a terminal:
 

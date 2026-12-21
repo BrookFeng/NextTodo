@@ -2,7 +2,7 @@
 
 Plugins add features to NextTodo, such as a Pomodoro timer or habits. Plugins are installed on your account: install one on a device and all your devices have it, along with the data it keeps. You choose which devices it is on.
 
-Built-in features such as the calendar, the Chinese calendar, holidays, countdowns and AI are plugins too, turned on and off in Settings → Plugins.
+Built-in features such as Next, the calendar, the Chinese calendar, holidays, countdowns, AI and Recap are plugins too, turned on and off in Settings → Plugins. If you don't use Next, turn it off on this device alone, and the app opens on the first page of the bottom bar.
 
 ## Add a plugin
 
@@ -36,7 +36,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 |---|---|
 | Pages | On a computer, under More in the sidebar, below Calendar; on a phone, under More in the bottom bar: a tap opens the page you used last; tap again or press and hold for a grid of your pages, which you can drag to reorder. Reorder them in Settings → Plugins → Pages too, or hide them there to leave them out of the sidebar and the grid; there you can also drag a page onto the bottom bar (the sidebar on a computer), and order Next, Calendar, Folders and Settings |
 | Folder views | In the List and Graph switch on a folder's page |
-| Panels | At the top of Next, or under the description in a task's details |
+| Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Menu items | In tasks' and folders' menus; on a phone, under "…" at the top right of a task's details |
 | Badges | On tasks' rows and in their details |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
