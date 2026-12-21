@@ -27,6 +27,7 @@ import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
+import cn.juniexd.nexttodo.widget.CalListWidgetReceiver
 import cn.juniexd.nexttodo.widget.CardWidgetReceiver
 import cn.juniexd.nexttodo.widget.Cards
 import cn.juniexd.nexttodo.widget.Countdown
@@ -347,6 +348,9 @@ class NextTodoPlugin : Plugin() {
             "week" to WeekWidgetReceiver::class.java,
             "timeline" to TimelineWidgetReceiver::class.java,
             "month" to MonthWidgetReceiver::class.java,
+            // The calendar+list widget lists the same agenda data as the other non-"next" widgets.
+            // Reported as "month" so the app's WidgetKind needs no change: it is an agenda-list widget.
+            "month" to CalListWidgetReceiver::class.java,
             "card" to CardWidgetReceiver::class.java,
         )
         val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }

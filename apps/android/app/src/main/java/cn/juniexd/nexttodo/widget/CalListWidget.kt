@@ -99,9 +99,6 @@ private val CalByKey = ActionParameters.Key<Int>("cal_by")
 /** How many tasks the list shows, so the calendar and the list stay within the launcher's view budget. */
 private const val CAL_MOST = 8
 
-/** The width of the calendar half: seven columns. */
-private val CAL_WEEK_WIDTH = 112.dp
-
 @Composable
 private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by: Int) {
     val now = week.now
@@ -123,7 +120,7 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
         // The picked day only while it is in the month on show; otherwise today, or the month's first.
         val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (by == 0) today else first
         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
-            // Left: the list of the picked day's tasks.
+            // Left: the list of the picked day's tasks. Both halves share the width equally.
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(end = 4.dp)) {
                 val overdue = if (day == today) week.overdue else emptyList()
                 val entries = (overdue + week.due[day].orEmpty()).take(CAL_MOST)
@@ -140,52 +137,91 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
                 }
             }
             Box(GlanceModifier.width(1.dp).fillMaxHeight().background(colors.divider)) {}
-            // Right: the month calendar.
-            Column(GlanceModifier.width(CAL_WEEK_WIDTH).fillMaxHeight()) {
+            // Right: the month calendar, the same width as the list.
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 4.dp)) {
                 CalMonth(context, week, first, day, today, scale)
             }
         }
     }
 }
 
-/** The header: `‹ month ›`, 今 back to today, and the refresh and add buttons the look has. */
+/** The header: `‹ month ›`, 今 back to today, and the refresh and add buttons the look has. The arrows
+ * are filled triangles drawn as images, at a fixed size independent of the device's font, aligned to the
+ * month text by vertical centring. */
 @Composable
 private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, refresh: Action, add: Action) {
     val look = week.look
     val colors = LocalColors.current
     val scale = look.scale
     val calendar = open(context, "nexttodo://calendar/month/${if (by == 0) week.now.toLocalDate() else first}")
-    val arrow = @Composable { label: String, step: Int, start: Boolean ->
+    // Fixed height so a third-party font on the device cannot change the arrows' size.
+    val arrowBox = 20.dp
+    val arrowIcon = 13.dp
+    val arrow = @Composable { icon: Int, step: Int ->
         val turns = by + step in CAL_MONTHS
         Box(
-            GlanceModifier.width(if (start) 26.dp else 24.dp).fillMaxHeight().clickable(if (turns) actionRunCallback<CalTurnMonthAction>(actionParametersOf(CalByKey to step)) else calendar),
+            GlanceModifier.size(arrowBox).clickable(if (turns) actionRunCallback<CalTurnMonthAction>(actionParametersOf(CalByKey to step)) else calendar),
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale, fontFamily = colors.font))
+            Image(
+                ImageProvider(icon),
+                null,
+                GlanceModifier.size(arrowIcon),
+                colorFilter = ColorFilter.tint(if (turns) colors.text else colors.done),
+            )
         }
     }
     Row(GlanceModifier.fillMaxWidth().height(38.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-        arrow("‹", -1, true)
+        arrow(R.drawable.ic_widget_chevron_left, -1)
         Box(GlanceModifier.clickable(calendar), contentAlignment = Alignment.CenterStart) {
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
-        arrow("›", 1, false)
+        arrow(R.drawable.ic_widget_chevron_right, 1)
         Box(GlanceModifier.width(30.dp).fillMaxHeight().clickable(actionRunCallback<CalThisMonthAction>()), contentAlignment = Alignment.Center) {
             Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
         }
         Spacer(GlanceModifier.defaultWeight())
-        Buttons(context, look, refresh, add, 2.dp, 2.dp)
+        // Buttons, right-aligned to the calendar's last ("日") column. The refresh is 80% the add size.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (look.refresh) {
+                Box(GlanceModifier.size(32.dp).clickable(refresh), contentAlignment = Alignment.Center) {
+                    Image(
+                        ImageProvider(R.drawable.ic_widget_refresh),
+                        context.getString(R.string.refresh),
+                        GlanceModifier.size(18.dp),
+                        alpha = colors.iconAlpha,
+                        colorFilter = ColorFilter.tint(colors.icon),
+                    )
+                }
+            }
+            if (look.add) {
+                Box(GlanceModifier.size(32.dp).clickable(add), contentAlignment = Alignment.Center) {
+                    Image(
+                        ImageProvider(R.drawable.ic_add),
+                        context.getString(R.string.add_task),
+                        GlanceModifier.size(22.dp),
+                        colorFilter = ColorFilter.tint(colors.icon),
+                    )
+                }
+            }
+        }
     }
 }
 
-/** A task on the picked day: a circle to complete it, the title, and its time on the right. The time is
- * written in the widget's own text colour, as asked. */
+/** A task on the picked day: a small circle to complete it, the title, and its time on the right. The
+ * circle is the height of the title text, with two spaces after it; rows are tighter than the stock
+ * widget. The time is written in the widget's own text colour, as asked. */
 @Composable
 private fun CalEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
+    // Circle as tall as the 13sp title (~15dp); two spaces of gap after it.
+    val circle = 15.dp
+    val gap = 14.dp
+    val indent = circle + gap
+    val rowPad = 3.dp * scale // 60% of the stock 5.dp
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(end = 4.dp).clickable(open(context, "nexttodo://task/${entry.id}"))) {
-            if (!first) Divider(CIRCLE)
+            if (!first) Divider(indent)
             val title = TextStyle(
                 color = if (ticked) colors.done else colors.text,
                 fontSize = 13.sp * scale,
@@ -194,18 +230,32 @@ private fun CalEntry(context: Context, entry: Entry, first: Boolean, ticked: Boo
             )
             val time = entry.due.timeLabel(context, now)
             val timeStyle = TextStyle(color = colors.text, fontSize = 11.sp * scale, fontFamily = colors.font)
-            Row(GlanceModifier.fillMaxWidth().padding(start = CIRCLE, top = 5.dp * scale, bottom = 5.dp * scale), verticalAlignment = Alignment.CenterVertically) {
+            Row(GlanceModifier.fillMaxWidth().padding(start = indent, top = rowPad, bottom = rowPad), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
                 if (time != null) Text(time, GlanceModifier.padding(start = 4.dp), style = timeStyle, maxLines = 1)
             }
         }
         val todo = entry.ready && !entry.later
-        if (todo && entry.editable) {
-            CompositionLocalProvider(LocalColors provides colors) { Tick(context, entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
-        } else {
-            val (circle, tint) = if (todo) R.drawable.ic_widget_check to colors.mark(entry.folder).first else R.drawable.ic_widget_dashed to colors.rail
-            Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {
-                Image(ImageProvider(circle), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
+        val (circleIcon, circleTint) = when {
+            ticked -> R.drawable.ic_widget_dot to colors.mark(entry.folder).first
+            todo -> R.drawable.ic_widget_check to colors.mark(entry.folder).first
+            else -> R.drawable.ic_widget_dashed to colors.rail
+        }
+        val completeParams = listOfNotNull(
+            TaskKey to entry.id,
+            TitleKey to entry.title,
+            entry.occurrence?.let { OccurrenceKey to it.json().toString() },
+        )
+        val circleAction = if (todo && entry.editable) actionRunCallback<CompleteAction>(actionParametersOf(*completeParams.toTypedArray())) else open(context, "nexttodo://task/${entry.id}")
+        Box(GlanceModifier.size(circle).clickable(circleAction), contentAlignment = Alignment.Center) {
+            Image(
+                ImageProvider(circleIcon),
+                if (ticked) context.getString(R.string.done) else context.getString(R.string.mark_done),
+                GlanceModifier.size(circle),
+                colorFilter = ColorFilter.tint(circleTint),
+            )
+            if (ticked) {
+                Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.size(circle).padding(3.dp), colorFilter = ColorFilter.tint(colors.mark(entry.folder).second))
             }
         }
     }
@@ -243,18 +293,21 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                             GlanceModifier.size(16.dp).background(if (chosen || isToday) colors.primary else colors.none).padding(2.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(
-                                "${date.dayOfMonth}",
-                                style = TextStyle(
-                                    color = if (chosen || isToday) colors.onPrimary else if (inMonth) colors.text else colors.done,
-                                    fontSize = 10.sp * scale,
-                                    fontWeight = if (inMonth) FontWeight.Bold else colors.medium,
-                                    fontFamily = colors.font,
-                                ),
-                                maxLines = 1,
-                            )
+                            // Hide days outside the current month, keeping their cell for the grid.
+                            if (inMonth) {
+                                Text(
+                                    "${date.dayOfMonth}",
+                                    style = TextStyle(
+                                        color = if (chosen || isToday) colors.onPrimary else colors.text,
+                                        fontSize = 10.sp * scale,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = colors.font,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
                         }
-                        if (hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(3.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
+                        if (inMonth && hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(3.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
                     }
                 }
             }
