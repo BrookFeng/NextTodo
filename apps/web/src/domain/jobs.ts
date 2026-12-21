@@ -12,7 +12,7 @@ import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { newTaskKeys } from "./apply";
 import { type Board, cmp } from "./board";
 import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dates";
-import { WORKDAYS, longWeek, periodLabel, skipping } from "./repeat";
+import { WORKDAYS, legalName, repeatLabel, turnOf } from "./repeat";
 import { cutTitle } from "./text";
 
 /** Who the server's changes for AI jobs are by, as kept (`ACTOR` in crates/server/src/ai/mod.rs). */
@@ -62,10 +62,7 @@ export const readdable = (board: Board, t: Task) =>
   !t.paused &&
   !t.due_after &&
   !t.due?.repeat?.moved_from &&
-  !(
-    (t.due?.repeat?.legal || t.due?.repeat?.skip_holidays) &&
-    (t.due.repeat.region ?? "CN") !== regionOf(prefsOf(board))
-  ) &&
+  !(t.due?.repeat?.legal && (t.due.repeat.region ?? "CN") !== regionOf(prefsOf(board))) &&
   t.assignees.length === 0 &&
   board.before(t).length === 0 &&
   board.after(t).length === 0 &&
@@ -87,17 +84,19 @@ export function readdText(t: Task, today: string): string {
   // A span as the model is told to write it in the due date (crates/server/src/tools/args.rs).
   const f = due?.from;
   const span = due && f && (f.date === due.date ? `${at(f.date, f.time)}-${due.time}` : `${at(f.date, f.time)} - ${at(due.date, due.time)}`);
-  // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off; a
-  // 大小周 and a shift with where they are in their weeks and days.
-  const label = due && r && (r.unit === "week" && !r.legal && r.every === 1 && r.days?.join() === WORKDAYS.join() ? tr("每周一到周五") : periodLabel(r, due.date));
+  // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off; weeks
+  // in turn from this week, a 大小周 with which this week is, and a shift with where it is in its days.
+  const label = due && r && (r.unit === "week" && !r.legal && r.every === 1 && r.days?.join() === WORKDAYS.join() ? tr("每周一到周五") : repeatLabel(r, r.weeks ? today : due.date));
+  const thisWeek = r?.weeks?.[turnOf(r.cycle_from!, today, r.every)];
   const placed =
-    label && r?.big_week
-      ? tr("{{repeat}}，本周是{{week}}", { repeat: label, week: longWeek(r.big_week, today) ? tr("大周") : tr("小周") })
+    label && thisWeek
+      ? legalName(r!)
+        ? tr("{{repeat}}，本周是{{week}}", { repeat: label, week: thisWeek.length === 6 ? tr("大周") : tr("小周") })
+        : tr("{{repeat}}，从本周起", { repeat: label })
       : label && r?.cycle_from
         ? tr("{{repeat}}，从 {{date}} 算第 1 天", { repeat: label, date: r.cycle_from })
         : label;
-  const every = placed && skipping(r!, placed);
-  const repeat = every && (r?.until ? tr("{{repeat}}，到{{until}}", { repeat: every, until: r.until }) : every);
+  const repeat = placed && (r?.until ? tr("{{repeat}}，到{{until}}", { repeat: placed, until: r.until }) : placed);
   const facts = [
     t.start && tr("可做时间：{{when}}", { when: at(t.start, t.start_time) }),
     due && tr("截止：{{when}}", { when: span || at(due.date, due.time) }),

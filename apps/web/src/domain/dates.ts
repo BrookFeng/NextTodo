@@ -86,8 +86,12 @@ export const nthWeekdayLong = (i: number) => WEEK_LONG[(i + 1) % 7];
 export const weekdayLong = (d: Date) => WEEK_LONG[d.getDay()];
 
 const monthShort = format({ month: "short" });
+const monthFull = format({ month: "long" });
 const monthLong = format({ year: "numeric", month: "long" });
 const yearLong = format({ year: "numeric" });
+
+/** Month `month`, 1–12, as a yearly repeat names it: `五月`, `May`. As `i18n::month` in Rust. */
+export const monthOfYear = (month: number) => monthFull(new Date(2000, month - 1, 1));
 
 /** A month in a year's calendar: `12月`, `Dec`. */
 export const monthName = (month: number) => monthShort(new Date(2000, month, 1));

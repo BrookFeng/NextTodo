@@ -53,7 +53,10 @@ use crate::ai::settings::Synced;
 /// skip the days off, `skip_holidays`.
 /// 32: an AI job may write a report on some days of the recap, `kind` `recap` with `recap` and `report`; the
 /// account's settings have `recap_prompts`.
-pub(crate) const FORMAT: i64 = 32;
+/// 33: a repeat on some days of the week may go by the days off (`legal`) with any of them and every so many weeks,
+/// take 2–4 weeks in turn (`weeks` and `cycle_from`), or fall on the nth days of the week of a month (`nth`); `big_week`
+/// and `skip_holidays` are gone.
+pub(crate) const FORMAT: i64 = 33;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

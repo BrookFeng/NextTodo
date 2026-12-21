@@ -10,7 +10,7 @@ use std::sync::{LazyLock, RwLock};
 use icu_calendar::Gregorian;
 use icu_datetime::FixedCalendarDateTimeFormatter;
 use icu_datetime::fieldsets::enums::DateFieldSet;
-use icu_datetime::fieldsets::{E, MD, YMD};
+use icu_datetime::fieldsets::{E, M, MD, YMD};
 use icu_datetime::input::Date as Day;
 use icu_datetime::pattern::{DateTimePattern, FixedCalendarDateTimeNames, WeekdayNameLength};
 use icu_locale_core::Locale;
@@ -132,6 +132,12 @@ pub fn date(date: &Date, this_year: u32) -> String {
 /// The day of the week of `date`, in the language spoken: `周五`, `Fri`.
 pub fn weekday_of(date: &Date) -> String {
     FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), E::short()).expect("compiled in").format(&day(date)).to_string()
+}
+
+/// Month `m`, 1–12, in the language spoken: `五月`, `May`.
+pub fn month(m: u32) -> String {
+    let day = Day::try_new_gregorian(2023, u8::try_from(m).expect("1–12"), 1).expect("a date");
+    FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), M::long()).expect("compiled in").format(&day).to_string()
 }
 
 /// Day `i` of a week from Monday, 0–6, in the language spoken, by the shortest names that tell the

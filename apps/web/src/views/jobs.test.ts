@@ -41,8 +41,8 @@ test.each([
 });
 
 test.each([
-  { repeat: { skip_holidays: true, region: "HK" }, region: undefined, readdable: false },
-  { repeat: { skip_holidays: true, region: "HK" }, region: "HK", readdable: true },
+  { repeat: { legal: true, days: [1, 3], region: "HK" }, region: undefined, readdable: false },
+  { repeat: { legal: true, days: [1, 3], region: "HK" }, region: "HK", readdable: true },
   { repeat: { legal: true, days: [1, 2, 3, 4, 5] }, region: "HK", readdable: false },
   { repeat: { legal: true, days: [1, 2, 3, 4, 5] }, region: undefined, readdable: true },
   { repeat: { days: [1, 3] }, region: "HK", readdable: true },

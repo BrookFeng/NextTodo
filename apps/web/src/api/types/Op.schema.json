@@ -3333,16 +3333,12 @@
       "description": "A repeating task stays open: done, its due date moves on, until the last time (docs/design/repeat.md#重复).",
       "type": "object",
       "properties": {
-        "big_week": {
-          "description": "A 大小周's Monday of a week with Saturday worked, which every other week has too.",
-          "$ref": "#/$defs/Date"
-        },
         "cycle_from": {
-          "description": "A shift's (轮班): the day its first cycle of `every` days starts.",
+          "description": "A shift's (轮班): the day its first cycle of `every` days starts; one with `weeks`: a day of the first of them.",
           "$ref": "#/$defs/Date"
         },
         "days": {
-          "description": "A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,\n1–31, when not just the due date's; a lunar one's always, 1–30; a shift's days of its cycle,\n1 to `every`.",
+          "description": "A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,\n1–31, when not just the due date's; with `nth`, its days of the week; a lunar one's always, 1–30; a shift's\ndays of its cycle, 1 to `every`.",
           "type": "array",
           "items": {
             "type": "integer",
@@ -3359,7 +3355,7 @@
           "$ref": "#/$defs/RepeatFrom"
         },
         "legal": {
-          "description": "Whether one every week goes by a region's days off, on `days` 1–5 每个法定工作日, 1–6 单休 or with\n`big_week` 大小周, 6 and 7 休息日.",
+          "description": "Whether one on some days of the week goes by a region's days off (按调休): a day off counts as a weekend day,\na weekend day worked as a weekday.",
           "type": "boolean"
         },
         "lunar": {
@@ -3369,19 +3365,42 @@
         "moved_from": {
           "$ref": "#/$defs/Date"
         },
-        "region": {
-          "description": "Whose days off, `legal` or `skip_holidays`, when not mainland China's.",
-          "$ref": "#/$defs/Region"
+        "nth": {
+          "description": "A monthly one's weeks of the month for its days of the week, `days`: the first to the fourth, 1–4, or the last, -1.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int8",
+            "maximum": 4,
+            "minimum": -1
+          },
+          "minItems": 1
         },
-        "skip_holidays": {
-          "description": "Whether a daily or weekly one skips a time falling on a region's day off (跳过放假).",
-          "type": "boolean"
+        "region": {
+          "description": "Whose days off `legal` goes by, when not mainland China's.",
+          "$ref": "#/$defs/Region"
         },
         "unit": {
           "$ref": "#/$defs/RepeatUnit"
         },
         "until": {
           "$ref": "#/$defs/Date"
+        },
+        "weeks": {
+          "description": "One every 2–4 weeks: the days of the week of each of them in turn, the first the week of `cycle_from`; some may\nhave none, not all.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 7,
+              "minimum": 1
+            },
+            "maxItems": 7
+          },
+          "maxItems": 4,
+          "minItems": 2
         }
       },
       "additionalProperties": false,
@@ -3400,7 +3419,8 @@
                 "items": {
                   "maximum": 7
                 }
-              }
+              },
+              "nth": false
             }
           }
         },
@@ -3422,6 +3442,7 @@
                   "maximum": 30
                 }
               },
+              "nth": false,
               "unit": {
                 "const": "month"
               }
@@ -3444,137 +3465,104 @@
           },
           "then": {
             "properties": {
-              "cycle_from": false,
-              "days": {
-                "oneOf": [
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 1
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 2
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 3
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 4
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 5
-                        }
-                      }
-                    ],
-                    "items": {
-                      "maximum": 5
-                    }
-                  },
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 1
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 2
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 3
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 4
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 5
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 6
-                        }
-                      }
-                    ],
-                    "items": {
-                      "maximum": 6
-                    }
-                  },
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 6
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 7
-                        }
-                      }
-                    ],
-                    "items": {
-                      "minimum": 6
-                    }
-                  }
-                ]
-              },
-              "every": {
-                "const": 1
-              },
-              "lunar": {
-                "const": false
-              },
-              "skip_holidays": {
-                "const": false
-              },
               "unit": {
                 "const": "week"
               }
             },
-            "required": [
-              "days"
+            "anyOf": [
+              {
+                "required": [
+                  "days"
+                ]
+              },
+              {
+                "required": [
+                  "weeks"
+                ]
+              }
             ]
           }
         },
         {
           "if": {
             "required": [
-              "big_week"
+              "weeks"
             ]
           },
           "then": {
             "properties": {
-              "days": {
-                "contains": {
-                  "const": 6
-                },
-                "items": {
-                  "maximum": 6
+              "days": false,
+              "unit": {
+                "const": "week"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "every": {
+                    "const": 2
+                  },
+                  "weeks": {
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
                 }
               },
-              "legal": {
-                "const": true
+              {
+                "properties": {
+                  "every": {
+                    "const": 3
+                  },
+                  "weeks": {
+                    "maxItems": 3,
+                    "minItems": 3
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "every": {
+                    "const": 4
+                  },
+                  "weeks": {
+                    "maxItems": 4,
+                    "minItems": 4
+                  }
+                }
+              }
+            ],
+            "required": [
+              "cycle_from"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "nth"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cycle_from": false,
+              "days": {
+                "items": {
+                  "maximum": 7
+                }
+              },
+              "nth": {
+                "items": {
+                  "not": {
+                    "const": 0
+                  }
+                }
+              },
+              "unit": {
+                "const": "month"
               }
             },
             "required": [
-              "legal"
+              "days"
             ]
           }
         },
@@ -3599,46 +3587,38 @@
             ]
           },
           "then": {
-            "properties": {
-              "every": {
-                "maximum": 31,
-                "minimum": 2
+            "anyOf": [
+              {
+                "properties": {
+                  "every": {
+                    "maximum": 31,
+                    "minimum": 2
+                  },
+                  "legal": {
+                    "const": false
+                  },
+                  "lunar": {
+                    "const": false
+                  },
+                  "unit": {
+                    "const": "day"
+                  }
+                },
+                "required": [
+                  "days"
+                ]
               },
-              "lunar": {
-                "const": false
-              },
-              "skip_holidays": {
-                "const": false
-              },
-              "unit": {
-                "const": "day"
-              }
-            },
-            "required": [
-              "days"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "skip_holidays": {
-                "const": true
-              }
-            },
-            "required": [
-              "skip_holidays"
-            ]
-          },
-          "then": {
-            "properties": {
-              "unit": {
-                "enum": [
-                  "day",
-                  "week"
+              {
+                "properties": {
+                  "unit": {
+                    "const": "week"
+                  }
+                },
+                "required": [
+                  "weeks"
                 ]
               }
-            }
+            ]
           }
         },
         {
@@ -3648,27 +3628,13 @@
             ]
           },
           "then": {
-            "anyOf": [
-              {
-                "properties": {
-                  "legal": {
-                    "const": true
-                  }
-                },
-                "required": [
-                  "legal"
-                ]
-              },
-              {
-                "properties": {
-                  "skip_holidays": {
-                    "const": true
-                  }
-                },
-                "required": [
-                  "skip_holidays"
-                ]
+            "properties": {
+              "legal": {
+                "const": true
               }
+            },
+            "required": [
+              "legal"
             ]
           }
         },

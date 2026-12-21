@@ -51,43 +51,36 @@ impl std::fmt::Display for Misfit {
     }
 }
 
-/// What `every` counts: days; weeks, on some days of the week or the due date's; months, on some days
-/// of the month or the due date's; lunar months, always on some days of them, the 1st to the 30th. A
-/// year is 12 months. Daily and weekly ones may skip the days a region has off (跳过放假). Or every week
-/// by a region's public holidays, `Workweek`; or a cycle of `every` days, 2–31, on some days of it (轮班),
-/// the first cycle starting on the date.
+/// What `every` counts (docs/design/repeat.md#重复): days, or a cycle of `every` of them, 2–31, on some days of it (轮班),
+/// the first cycle starting on the date; weeks, on the due date's day of the week or on some, or 2–4 of them in turn on
+/// some days of each, the first the week of the date; months, on some days of the month or the due date's, or on some
+/// days of the week of some weeks of it; lunar months, always on some days of them, the 1st to the 30th. A year is 12
+/// months. Weekly ones on some days may go by a region's public holidays (按调休).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Period {
-    Day(Option<Region>),
-    Week(Option<Weekdays>, Option<Region>),
-    Month(Option<Monthdays>),
-    LunarMonth(Monthdays),
-    Legal(Region, Workweek),
+    Day,
     Shift(Monthdays, Date),
+    Week(Option<(Weekdays, Option<Region>)>),
+    Turns(Turns, Date, Option<Region>),
+    Month(Option<Monthdays>),
+    Nth(Nths, Weekdays),
+    LunarMonth(Monthdays),
 }
 
 impl Period {
     pub fn unit(&self) -> RepeatUnit {
         match self {
-            Period::Day(_) | Period::Shift(..) => RepeatUnit::Day,
-            Period::Week(..) | Period::Legal(..) => RepeatUnit::Week,
-            Period::Month(_) | Period::LunarMonth(_) => RepeatUnit::Month,
+            Period::Day | Period::Shift(..) => RepeatUnit::Day,
+            Period::Week(_) | Period::Turns(..) => RepeatUnit::Week,
+            Period::Month(_) | Period::Nth(..) | Period::LunarMonth(_) => RepeatUnit::Month,
         }
     }
 
-    /// The region whose days off it skips: a daily or weekly one's that does.
-    pub fn skips(&self) -> Option<Region> {
-        match self {
-            Period::Day(skip) | Period::Week(_, skip) => *skip,
-            _ => None,
-        }
-    }
-
-    /// The region whose days off it goes by, or skips.
+    /// The region whose days off it goes by (按调休).
     pub fn region(&self) -> Option<Region> {
         match self {
-            Period::Legal(region, _) => Some(*region),
-            _ => self.skips(),
+            Period::Week(Some((_, region))) | Period::Turns(_, _, region) => *region,
+            _ => None,
         }
     }
 }
@@ -103,29 +96,75 @@ pub fn shift_days(every: Every, days: Vec<u8>) -> Result<Monthdays, String> {
     Monthdays::try_from(days)
 }
 
-/// The days a repeat by a region's public holidays falls on (docs/design/repeat.md#重复): those of a week it has,
-/// the days off taken out and the weekend days worked to make up for them put in; or the other way round, for
-/// the days of rest.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Workweek {
-    /// Monday to Friday: 每个法定工作日.
-    Five,
-    /// Monday to Saturday: 单休.
-    Six,
-    /// Saturday and Sunday and the days off: 休息日.
-    Rest,
-    /// Monday to Saturday one week, Monday to Friday the next: 大小周, the date the Monday of a long one.
-    Alternate(Date),
+/// The days of the week of each of 2–4 weeks in turn, some of them none but not all: seven bits a week, the first
+/// week's lowest, Monday the lowest of each.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turns(u32);
+
+impl Turns {
+    /// `weeks`, Monday 1 to Sunday 7, one list for each of `every` weeks.
+    pub fn new(every: Every, weeks: Vec<Vec<u8>>) -> Result<Self, String> {
+        if !(2..=4).contains(&every.get()) || u32::try_from(weeks.len()) != Ok(every.get()) {
+            return Err(tr!("每一周分开选周几的，应每 2–4 周，几周就写几组周几"));
+        }
+        if weeks.iter().flatten().any(|d| !(1..=7).contains(d)) {
+            return Err(tr!("重复的周几应为 1–7（周一到周日）"));
+        }
+        let bits =
+            weeks.iter().enumerate().fold(0, |bits, (w, days)| days.iter().fold(bits, |bits, d| bits | 1 << (7 * w + usize::from(d - 1))));
+        if bits == 0 {
+            return Err(tr!("重复的周几至少选一天"));
+        }
+        Ok(Turns(bits))
+    }
+
+    /// The days of the week `w` weeks on in the turn, as bits.
+    pub fn week(self, w: u32) -> u8 {
+        u8::try_from(self.0 >> (7 * w) & 0b111_1111).expect("seven bits")
+    }
+
+    /// As bits, seven a week, the first week's Monday the lowest.
+    pub fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// Its days, as `RepeatFields` has them: for each of `every` weeks.
+    pub fn weeks(self, every: Every) -> Vec<Vec<u8>> {
+        (0..every.get()).map(|w| (1..=7).filter(|&d| self.week(w) & 1 << (d - 1) != 0).collect()).collect()
+    }
 }
 
-impl Workweek {
-    /// Its days of the week, as `RepeatFields` has them.
-    pub fn days(&self) -> Weekdays {
-        match self {
-            Workweek::Five => Weekdays::WORKDAYS,
-            Workweek::Six | Workweek::Alternate(_) => Weekdays::SIX_DAYS,
-            Workweek::Rest => Weekdays::WEEKEND,
+/// Which of the days of the week of a month a monthly repeat falls on: the first to the fourth, or the last. In JSON 1–4
+/// and -1; as bits the first the lowest, the last the fifth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nths(u8);
+
+impl Nths {
+    /// Whether it has the `n`th, 1–4, or the last for 5.
+    pub fn has(self, n: u32) -> bool {
+        self.0 & 1 << (n - 1) != 0
+    }
+}
+
+impl TryFrom<Vec<i8>> for Nths {
+    type Error = String;
+
+    fn try_from(nth: Vec<i8>) -> Result<Self, Self::Error> {
+        let bit = |n: i8| match n {
+            1..=4 => Ok(1 << (n - 1)),
+            -1 => Ok(1 << 4),
+            _ => Err(tr!("第几个周几应为 1–4 或 -1（最后一个）")),
+        };
+        if nth.is_empty() {
+            return Err(tr!("第几个周几至少选一个"));
         }
+        nth.into_iter().try_fold(0, |bits, n| Ok(bits | bit(n)?)).map(Nths)
+    }
+}
+
+impl From<Nths> for Vec<i8> {
+    fn from(n: Nths) -> Vec<i8> {
+        (1..=4i8).filter(|&i| n.has(u32::from(i.unsigned_abs()))).chain(n.has(5).then_some(-1)).collect()
     }
 }
 
@@ -135,76 +174,51 @@ impl Workweek {
 #[serde(deny_unknown_fields)]
 #[ts(rename = "RepeatFields")]
 #[schemars(extend("allOf" = [
-    { "if": { "properties": { "unit": { "const": "week" } } }, "then": { "properties": { "days": { "items": { "maximum": 7 } } } } },
+    {
+        "if": { "properties": { "unit": { "const": "week" } } },
+        "then": { "properties": { "days": { "items": { "maximum": 7 } }, "nth": false } }
+    },
     {
         "if": { "properties": { "lunar": { "const": true } }, "required": ["lunar"] },
-        "then": { "properties": { "unit": { "const": "month" }, "days": { "items": { "maximum": 30 } } }, "required": ["days"] }
+        "then": { "properties": { "unit": { "const": "month" }, "days": { "items": { "maximum": 30 } }, "nth": false }, "required": ["days"] }
     },
     {
         "if": { "properties": { "legal": { "const": true } }, "required": ["legal"] },
+        "then": { "properties": { "unit": { "const": "week" } }, "anyOf": [{ "required": ["days"] }, { "required": ["weeks"] }] }
+    },
+    {
+        "if": { "required": ["weeks"] },
         "then": {
-            "properties": {
-                "unit": { "const": "week" },
-                "every": { "const": 1 },
-                "lunar": { "const": false },
-                "skip_holidays": { "const": false },
-                "cycle_from": false,
-                "days": {
-                    "oneOf": [
-                        {
-                            "items": { "maximum": 5 },
-                            "allOf": [
-                                { "contains": { "const": 1 } }, { "contains": { "const": 2 } }, { "contains": { "const": 3 } },
-                                { "contains": { "const": 4 } }, { "contains": { "const": 5 } }
-                            ]
-                        },
-                        {
-                            "items": { "maximum": 6 },
-                            "allOf": [
-                                { "contains": { "const": 1 } }, { "contains": { "const": 2 } }, { "contains": { "const": 3 } },
-                                { "contains": { "const": 4 } }, { "contains": { "const": 5 } }, { "contains": { "const": 6 } }
-                            ]
-                        },
-                        { "items": { "minimum": 6 }, "allOf": [{ "contains": { "const": 6 } }, { "contains": { "const": 7 } }] }
-                    ]
-                }
-            },
-            "required": ["days"]
+            "properties": { "unit": { "const": "week" }, "days": false },
+            "required": ["cycle_from"],
+            "oneOf": [
+                { "properties": { "every": { "const": 2 }, "weeks": { "minItems": 2, "maxItems": 2 } } },
+                { "properties": { "every": { "const": 3 }, "weeks": { "minItems": 3, "maxItems": 3 } } },
+                { "properties": { "every": { "const": 4 }, "weeks": { "minItems": 4, "maxItems": 4 } } }
+            ]
         }
     },
     {
-        "if": { "required": ["big_week"] },
+        "if": { "required": ["nth"] },
         "then": {
-            "properties": { "legal": { "const": true }, "days": { "items": { "maximum": 6 }, "contains": { "const": 6 } } },
-            "required": ["legal"]
+            "properties": { "unit": { "const": "month" }, "days": { "items": { "maximum": 7 } }, "nth": { "items": { "not": { "const": 0 } } }, "cycle_from": false },
+            "required": ["days"]
         }
     },
     {
         "if": { "required": ["cycle_from"] },
         "then": {
-            "properties": {
-                "unit": { "const": "day" },
-                "every": { "minimum": 2, "maximum": 31 },
-                "lunar": { "const": false },
-                "skip_holidays": { "const": false }
-            },
-            "required": ["days"]
+            "anyOf": [
+                {
+                    "properties": { "unit": { "const": "day" }, "every": { "minimum": 2, "maximum": 31 }, "lunar": { "const": false }, "legal": { "const": false } },
+                    "required": ["days"]
+                },
+                { "properties": { "unit": { "const": "week" } }, "required": ["weeks"] }
+            ]
         },
         "else": { "if": { "properties": { "unit": { "const": "day" } } }, "then": { "properties": { "days": false } } }
     },
-    {
-        "if": { "properties": { "skip_holidays": { "const": true } }, "required": ["skip_holidays"] },
-        "then": { "properties": { "unit": { "enum": ["day", "week"] } } }
-    },
-    {
-        "if": { "required": ["region"] },
-        "then": {
-            "anyOf": [
-                { "properties": { "legal": { "const": true } }, "required": ["legal"] },
-                { "properties": { "skip_holidays": { "const": true } }, "required": ["skip_holidays"] }
-            ]
-        }
-    },
+    { "if": { "required": ["region"] }, "then": { "properties": { "legal": { "const": true } }, "required": ["legal"] } },
     { "if": { "required": ["moved_from"] }, "then": { "properties": { "from": { "const": "due" } } } }
 ]))]
 pub struct RepeatFields {
@@ -212,34 +226,37 @@ pub struct RepeatFields {
     unit: RepeatUnit,
     from: RepeatFrom,
     /// A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,
-    /// 1–31, when not just the due date's; a lunar one's always, 1–30; a shift's days of its cycle,
-    /// 1 to `every`.
+    /// 1–31, when not just the due date's; with `nth`, its days of the week; a lunar one's always, 1–30; a shift's
+    /// days of its cycle, 1 to `every`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     #[schemars(length(min = 1), inner(range(min = 1, max = 31)))]
     days: Option<Vec<u8>>,
+    /// One every 2–4 weeks: the days of the week of each of them in turn, the first the week of `cycle_from`; some may
+    /// have none, not all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[schemars(length(min = 2, max = 4), inner(length(max = 7), inner(range(min = 1, max = 7))))]
+    weeks: Option<Vec<Vec<u8>>>,
+    /// A monthly one's weeks of the month for its days of the week, `days`: the first to the fourth, 1–4, or the last, -1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[schemars(length(min = 1), inner(range(min = -1, max = 4)))]
+    nth: Option<Vec<i8>>,
     /// Whether a monthly one goes by the lunar calendar.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     lunar: bool,
-    /// Whether one every week goes by a region's days off, on `days` 1–5 每个法定工作日, 1–6 单休 or with
-    /// `big_week` 大小周, 6 and 7 休息日.
+    /// Whether one on some days of the week goes by a region's days off (按调休): a day off counts as a weekend day,
+    /// a weekend day worked as a weekday.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     legal: bool,
-    /// A 大小周's Monday of a week with Saturday worked, which every other week has too.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    big_week: Option<Date>,
-    /// A shift's (轮班): the day its first cycle of `every` days starts.
+    /// A shift's (轮班): the day its first cycle of `every` days starts; one with `weeks`: a day of the first of them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     cycle_from: Option<Date>,
-    /// Whether a daily or weekly one skips a time falling on a region's day off (跳过放假).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(as = "Option<bool>", optional)]
-    skip_holidays: bool,
-    /// Whose days off, `legal` or `skip_holidays`, when not mainland China's.
+    /// Whose days off `legal` goes by, when not mainland China's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     region: Option<Region>,
@@ -258,46 +275,32 @@ impl TryFrom<RepeatFields> for Repeat {
         if f.moved_from.is_some() && f.from == RepeatFrom::Done {
             return Err(tr!("按完成日期重复的事项不支持仅修改本次"));
         }
-        if f.region.is_some() && !f.legal && !f.skip_holidays {
-            return Err(tr!("仅按放假的重复和跳过放假的可指定地区"));
+        if f.region.is_some() && !f.legal {
+            return Err(tr!("仅按调休的重复可指定地区"));
         }
-        if f.big_week.is_some() && !f.legal {
-            return Err(tr!("仅“大小周”可指定大周"));
+        let by = f.legal.then(|| f.region.unwrap_or(Region::CHINA));
+        if f.legal && (f.unit != RepeatUnit::Week || (f.days.is_none() && f.weeks.is_none())) {
+            return Err(tr!("仅选了周几的按周重复可按调休"));
         }
-        let region = f.region.unwrap_or(Region::CHINA);
-        let period = if f.legal {
-            if f.unit != RepeatUnit::Week || f.every.get() != 1 || f.lunar || f.skip_holidays || f.cycle_from.is_some() {
-                return Err(tr!("按放假的重复（每个法定工作日、单休、休息日、大小周）只能整体使用，不能自选星期、每隔几周或按农历"));
+        let period = match (f.unit, f.days, f.weeks, f.nth, f.lunar, f.cycle_from) {
+            (RepeatUnit::Day, None, None, None, false, None) => Period::Day,
+            (RepeatUnit::Day, Some(days), None, None, false, Some(start)) => Period::Shift(shift_days(f.every, days)?, start),
+            (RepeatUnit::Day, None, None, None, false, Some(_)) => return Err(tr!("轮班须选择一轮里的第几天")),
+            (RepeatUnit::Day, Some(_), None, None, false, None) => return Err(tr!("按天重复不能选择星期或日期，轮班须写从哪天算起")),
+            (RepeatUnit::Week, days, None, None, false, None) => {
+                Period::Week(days.map(|d| Ok::<_, String>((Weekdays::try_from(d)?, by))).transpose()?)
             }
-            let days = f.days.map(Weekdays::try_from).transpose()?;
-            Period::Legal(
-                region,
-                match (days, f.big_week) {
-                    (Some(Weekdays::WORKDAYS), None) => Workweek::Five,
-                    (Some(Weekdays::SIX_DAYS), None) => Workweek::Six,
-                    (Some(Weekdays::WEEKEND), None) => Workweek::Rest,
-                    (Some(Weekdays::SIX_DAYS), Some(monday)) if monday.weekday() == 0 => Workweek::Alternate(monday),
-                    (Some(Weekdays::SIX_DAYS), Some(_)) => return Err(tr!("大小周的大周应写那一周的周一")),
-                    _ => return Err(tr!("按放假的重复的周几应为 1–5（每个法定工作日）、1–6（单休、大小周）或 6、7（休息日）")),
-                },
-            )
-        } else if let Some(start) = f.cycle_from {
-            if f.unit != RepeatUnit::Day || f.lunar || f.skip_holidays {
-                return Err(tr!("轮班应按天，不按农历、不跳过放假"));
-            }
-            Period::Shift(shift_days(f.every, f.days.ok_or_else(|| tr!("轮班须选择一轮里的第几天"))?)?, start)
-        } else {
-            let skip = f.skip_holidays.then_some(region);
-            match (f.unit, f.days, f.lunar) {
-                (RepeatUnit::Day, Some(_), _) => return Err(tr!("按天重复不能选择星期或日期，轮班须写从哪天算起")),
-                (RepeatUnit::Day | RepeatUnit::Week, _, true) => return Err(tr!("仅按月重复可按农历")),
-                (RepeatUnit::Month, ..) if f.skip_holidays => return Err(tr!("仅按天、按周的重复可跳过放假")),
-                (RepeatUnit::Day, None, false) => Period::Day(skip),
-                (RepeatUnit::Week, days, false) => Period::Week(days.map(Weekdays::try_from).transpose()?, skip),
-                (RepeatUnit::Month, days, false) => Period::Month(days.map(Monthdays::try_from).transpose()?),
-                (RepeatUnit::Month, Some(days), true) => Period::LunarMonth(Monthdays::lunar(days)?),
-                (RepeatUnit::Month, None, true) => return Err(tr!("按农历重复须选择日期（初一到三十）")),
-            }
+            (RepeatUnit::Week, None, Some(weeks), None, false, Some(start)) => Period::Turns(Turns::new(f.every, weeks)?, start, by),
+            (RepeatUnit::Week, None, Some(_), None, false, None) => return Err(tr!("每一周分开选周几的须写从哪天算第一周")),
+            (RepeatUnit::Month, days, None, None, false, None) => Period::Month(days.map(Monthdays::try_from).transpose()?),
+            (RepeatUnit::Month, Some(days), None, Some(nth), false, None) => Period::Nth(Nths::try_from(nth)?, Weekdays::try_from(days)?),
+            (RepeatUnit::Month, None, None, Some(_), false, None) => return Err(tr!("第几个周几须选择周几")),
+            (RepeatUnit::Month, Some(days), None, None, true, None) => Period::LunarMonth(Monthdays::lunar(days)?),
+            (RepeatUnit::Month, None, None, None, true, None) => return Err(tr!("按农历重复须选择日期（初一到三十）")),
+            (_, _, _, _, true, _) => return Err(tr!("仅按月重复可按农历，按农历的不能选第几个周几")),
+            (_, _, Some(_), ..) => return Err(tr!("仅按周重复可每一周分开选周几，分开选的不写 days")),
+            (_, _, _, Some(_), ..) => return Err(tr!("仅按月重复可选第几个周几")),
+            (..) => return Err(tr!("仅轮班和每一周分开选周几的可写从哪天算起")),
         };
         Ok(Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from })
     }
@@ -306,32 +309,27 @@ impl TryFrom<RepeatFields> for Repeat {
 impl From<Repeat> for RepeatFields {
     fn from(r: Repeat) -> Self {
         let unit = r.period.unit();
-        let skips = r.period.skips();
-        let (days, lunar, legal, big_week, cycle_from) = match r.period {
-            Period::Day(_) => (None, false, None, None, None),
-            Period::Week(days, _) => (days.map(Vec::from), false, None, None, None),
-            Period::Month(days) => (days.map(Vec::from), false, None, None, None),
-            Period::LunarMonth(days) => (Some(Vec::from(days)), true, None, None, None),
-            Period::Legal(region, week) => {
-                let big_week = match &week {
-                    Workweek::Alternate(monday) => Some(monday.clone()),
-                    _ => None,
-                };
-                (Some(Vec::from(week.days())), false, Some(region), big_week, None)
-            }
-            Period::Shift(days, start) => (Some(Vec::from(days)), false, None, None, Some(start)),
+        let region = r.period.region();
+        let (days, weeks, nth, lunar, cycle_from) = match r.period {
+            Period::Day => (None, None, None, false, None),
+            Period::Shift(days, start) => (Some(Vec::from(days)), None, None, false, Some(start)),
+            Period::Week(days) => (days.map(|(d, _)| Vec::from(d)), None, None, false, None),
+            Period::Turns(turns, start, _) => (None, Some(turns.weeks(r.every)), None, false, Some(start)),
+            Period::Month(days) => (days.map(Vec::from), None, None, false, None),
+            Period::Nth(nth, days) => (Some(Vec::from(days)), None, Some(Vec::from(nth)), false, None),
+            Period::LunarMonth(days) => (Some(Vec::from(days)), None, None, true, None),
         };
         RepeatFields {
             every: r.every,
             unit,
             from: r.from,
             days,
+            weeks,
+            nth,
             lunar,
-            legal: legal.is_some(),
-            big_week,
+            legal: region.is_some(),
             cycle_from,
-            skip_holidays: skips.is_some(),
-            region: legal.or(skips).filter(|&r| r != Region::CHINA),
+            region: region.filter(|&r| r != Region::CHINA),
             until: r.until,
             moved_from: r.moved_from,
         }
@@ -427,6 +425,11 @@ impl Weekdays {
     /// Whether it has the day `i` days after Monday.
     pub fn has(self, i: u32) -> bool {
         self.0 & 1 << i != 0
+    }
+
+    /// As bits, Monday the lowest.
+    pub fn bits(self) -> u8 {
+        self.0
     }
 }
 
@@ -535,6 +538,35 @@ impl rusqlite::ToSql for Monthdays {
     }
 }
 
+/// Stored as bits, seven a week, the first week's Monday the lowest.
+#[cfg(feature = "sql")]
+impl rusqlite::types::FromSql for Turns {
+    fn column_result(v: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        match u32::column_result(v)? {
+            bits @ 1..=0xfff_ffff => Ok(Turns(bits)),
+            bits => Err(rusqlite::types::FromSqlError::OutOfRange(bits.into())),
+        }
+    }
+}
+
+/// Stored as bits, the first the lowest, the last the fifth.
+#[cfg(feature = "sql")]
+impl rusqlite::types::FromSql for Nths {
+    fn column_result(v: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        match u8::column_result(v)? {
+            bits @ 1..=0b1_1111 => Ok(Nths(bits)),
+            bits => Err(rusqlite::types::FromSqlError::OutOfRange(bits.into())),
+        }
+    }
+}
+
+#[cfg(feature = "sql")]
+impl rusqlite::ToSql for Nths {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(self.0.into())
+    }
+}
+
 #[cfg(feature = "sql")]
 impl rusqlite::types::FromSql for Every {
     fn column_result(v: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
@@ -552,79 +584,88 @@ impl rusqlite::ToSql for Every {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::{from_value, json, to_value};
+    use serde_json::{Value, from_value, json, to_value};
+
+    fn repeat(written: &Value) -> Result<Repeat, serde_json::Error> {
+        from_value::<Repeat>(written.clone())
+    }
 
     #[test]
-    fn every_statutory_working_day_is_monday_to_friday_every_week() {
+    fn every_statutory_working_day_keeps_the_form_older_versions_know() {
         let workdays = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true });
-        let r = from_value::<Repeat>(workdays.clone()).unwrap();
-        assert_eq!((r.period.clone(), to_value(&r).unwrap()), (Period::Legal(Region::CHINA, Workweek::Five), workdays));
+        let r = repeat(&workdays).unwrap();
+        assert_eq!((r.period.clone(), to_value(&r).unwrap()), (Period::Week(Some((Weekdays::WORKDAYS, Some(Region::CHINA)))), workdays));
         let hong_kong = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "region": "HK" });
-        let r = from_value::<Repeat>(hong_kong.clone()).unwrap();
         let hk = Region::try_from("HK".to_owned()).unwrap();
-        assert_eq!((r.period.clone(), to_value(&r).unwrap()), (Period::Legal(hk, Workweek::Five), hong_kong));
-        for wrong in [
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "region": "HK" }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "region": "XX" }),
-            json!({ "every": 2, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 3, 5], "legal": true }),
-            json!({ "every": 1, "unit": "week", "from": "due", "legal": true }),
-            json!({ "every": 1, "unit": "month", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true }),
-        ] {
-            assert!(from_value::<Repeat>(wrong.clone()).is_err(), "{wrong}");
-        }
-        // Not written for the others: servers from before it refuse what they don't know.
-        let plain = from_value::<Repeat>(json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5] })).unwrap();
+        assert_eq!(repeat(&hong_kong).unwrap().period.region(), Some(hk));
+        assert_eq!(to_value(repeat(&hong_kong).unwrap()).unwrap(), hong_kong);
+        // Not written for others: servers from before refuse what they don't know.
+        let plain = repeat(&json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5] })).unwrap();
         assert_eq!(to_value(plain).unwrap().get("legal"), None);
     }
 
     #[test]
-    fn the_other_kinds_by_days_off_and_shifts_and_skipping_days_off_are_kept_as_written() {
+    fn the_kinds_are_kept_as_written() {
         let monday = || Date::try_from("2026-12-21".to_owned()).unwrap();
+        let days = |d: Vec<u8>| Weekdays::try_from(d).unwrap();
         for (written, period) in [
             (
-                json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true }),
-                Period::Legal(Region::CHINA, Workweek::Six),
+                json!({ "every": 2, "unit": "week", "from": "done", "days": [1, 3], "legal": true }),
+                Period::Week(Some((days(vec![1, 3]), Some(Region::CHINA)))),
             ),
             (
-                json!({ "every": 1, "unit": "week", "from": "due", "days": [6, 7], "legal": true }),
-                Period::Legal(Region::CHINA, Workweek::Rest),
+                json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]], "legal": true, "cycle_from": "2026-12-21" }),
+                Period::Turns(Turns((31 << 7) | 63), monday(), Some(Region::CHINA)),
             ),
             (
-                json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true, "big_week": "2026-12-21" }),
-                Period::Legal(Region::CHINA, Workweek::Alternate(monday())),
+                json!({ "every": 3, "unit": "week", "from": "due", "weeks": [[1], [], [7]], "cycle_from": "2026-12-21" }),
+                Period::Turns(Turns(1 | 0b100_0000 << 14), monday(), None),
+            ),
+            (
+                json!({ "every": 1, "unit": "month", "from": "due", "days": [2, 5], "nth": [1, 3, -1] }),
+                Period::Nth(Nths(0b1_0101), days(vec![2, 5])),
             ),
             (
                 json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-12-21" }),
                 Period::Shift(Monthdays::try_from(vec![1, 2]).unwrap(), monday()),
             ),
-            (json!({ "every": 1, "unit": "day", "from": "due", "skip_holidays": true }), Period::Day(Some(Region::CHINA))),
-            (
-                json!({ "every": 2, "unit": "week", "from": "done", "days": [1, 3], "skip_holidays": true, "region": "HK" }),
-                Period::Week(Some(Weekdays::try_from(vec![1, 3]).unwrap()), Some(Region::try_from("HK".to_owned()).unwrap())),
-            ),
         ] {
-            let r = from_value::<Repeat>(written.clone()).unwrap();
+            let r = repeat(&written).unwrap();
             assert_eq!((r.period.clone(), to_value(&r).unwrap()), (period, written));
         }
         for wrong in [
-            // Not a Monday.
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true, "big_week": "2026-12-22" }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "big_week": "2026-12-21" }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "big_week": "2026-12-21" }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 6], "legal": true }),
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "skip_holidays": true }),
+            // 按调休 only on some days of the week, and a region only with it.
+            json!({ "every": 1, "unit": "week", "from": "due", "legal": true }),
+            json!({ "every": 1, "unit": "day", "from": "due", "legal": true }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [1], "legal": true }),
+            json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-12-21", "legal": true }),
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "region": "HK" }),
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "region": "XX" }),
+            // Weeks in turn: as many as `every`, 2–4, from a day, some day in them, and no `days` beside.
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1], [2], [3]], "cycle_from": "2026-12-21" }),
+            json!({ "every": 5, "unit": "week", "from": "due", "weeks": [[1], [], [], [], []], "cycle_from": "2026-12-21" }),
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[], []], "cycle_from": "2026-12-21" }),
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1], [8]], "cycle_from": "2026-12-21" }),
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1], [2]] }),
+            json!({ "every": 2, "unit": "week", "from": "due", "days": [1], "weeks": [[1], [2]], "cycle_from": "2026-12-21" }),
+            json!({ "every": 2, "unit": "month", "from": "due", "weeks": [[1], [2]], "cycle_from": "2026-12-21" }),
+            json!({ "every": 2, "unit": "week", "from": "due", "days": [1], "cycle_from": "2026-12-21" }),
+            // The nth days of the week of a month: some of the first to the fourth and the last, of some days.
+            json!({ "every": 1, "unit": "month", "from": "due", "nth": [1] }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [1], "nth": [] }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [1], "nth": [0] }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [1], "nth": [5] }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [8], "nth": [1] }),
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1], "nth": [1] }),
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [1], "nth": [1], "lunar": true }),
             // A shift's days past its cycle, a cycle too short or long, or none of its days.
             json!({ "every": 4, "unit": "day", "from": "due", "days": [5], "cycle_from": "2026-12-21" }),
             json!({ "every": 1, "unit": "day", "from": "due", "days": [1], "cycle_from": "2026-12-21" }),
             json!({ "every": 32, "unit": "day", "from": "due", "days": [1], "cycle_from": "2026-12-21" }),
             json!({ "every": 4, "unit": "day", "from": "due", "cycle_from": "2026-12-21" }),
             json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2] }),
-            json!({ "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-12-21", "skip_holidays": true }),
-            json!({ "every": 1, "unit": "month", "from": "due", "skip_holidays": true }),
-            json!({ "every": 1, "unit": "day", "from": "due", "region": "HK" }),
         ] {
-            assert!(from_value::<Repeat>(wrong.clone()).is_err(), "{wrong}");
+            assert!(repeat(&wrong).is_err(), "{wrong}");
         }
     }
 }

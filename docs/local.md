@@ -284,6 +284,7 @@ local/
 - 格式 30：插件可以发布[卡片](design/plugins/runtime.md#卡片)，改动多了 `plugin.card`，变化多了 `plugin_card`。数据库升到版本 87，记下插件的卡片（`plugin_cards`）。
 - 格式 31：[重复](design/repeat.md#重复)多了单休、休息日和大小周（`legal` 时的 `days`，大小周的 `big_week`）、轮班（`cycle_from`）和跳过放假（`skip_holidays`）。数据库升到版本 89，事项多了这三项的列。
 - 格式 32：AI 整理请求可以是[回顾总结](ai.md#回顾总结)（`kind` 为 `recap`，带 `recap`，完成后有 `report`），跟着账号的设置多了 `recap_prompts`。数据库升到版本 90，请求记下这两项（`ai_jobs.recap`、`ai_jobs.report`）。
+- 格式 33：[重复](design/repeat.md#重复)按周的选了周几就能[按调休](design/repeat.md#重复)（`legal`，周几和每几周不限），每 2–4 周可以每一周分开选周几（`weeks`、`cycle_from`），按月的可以选第几个周几（`nth`）；去掉了格式 31 的 `big_week` 和 `skip_holidays`。数据库升到版本 91，事项多了 `repeat_nth`，去掉了那两项的列。
 
 ## 不做
 

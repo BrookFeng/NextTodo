@@ -7,8 +7,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, Due, DueAfter, Every, FileName, FilterName,
-    FolderColor, FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Period, PluginId, QuickPrompts, Remind, RemindBefore,
-    RemindOn, RepeatFrom, SortBy, Tag, TagGroup, Time, Title, WeekStart, Weekdays, Workweek, shift_days,
+    FolderColor, FolderIcon, KeepDone, Language, MediaType, Monthdays, NewTasks, Nths, Period, PluginId, QuickPrompts, Remind,
+    RemindBefore, RemindOn, RepeatFrom, SortBy, Tag, TagGroup, Time, Title, Turns, WeekStart, Weekdays, shift_days,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -224,7 +224,7 @@ mod about {
     pub const DUE: &str = "截止时间：2026-11-20 或 2026-11-20 18:00。占一段时间的写成时段，开始和截止用 - 隔开：2026-12-21 14:00-15:00（同一天）、2026-12-21 22:00 - 2026-12-22 02:00（跨天）、2026-12-01 - 2026-12-15（只有日期的几天）；两头都有时刻或都只有日期，开始早于截止；时段不挡可做，日历按它画。农历写作 农历八月十五、农历腊月廿三 18:00，取今天起最近的那一天（小月没有三十时取当月最后一天，除夕写作农历腊月三十），不写月份的 农历初一 取今天起的第一个初一；搭配按农历每月日期的重复（如 1lm:1,15）时，从所写的月份起（未写月份或写的是本月时，从当前起）、不早于可做时间，取这几天中最先到的一天；须指定第一次的日期时写公历日期";
     pub const DUE_AFTER: &str = "代替 due：前置（after）全部完成后多长时间内截止，30d（天）、2w（周）或 3d 18:00，从前置全部完成的当天起算，0d 即当天。用于期限从另一件事完成时起算的事项，如拿到发票后 30 天内报销；设置时前置已全部完成或无前置的，从今天起算；可做时间更晚时从可做时间起算。remind 照常提供，不能与 repeat 同时使用，不能带时段";
     pub const REMIND: &str = "提醒，一个或多个（列表）：提前时长写作 \"30m\"、\"2h\"、\"1d\"、\"1w\" 或分钟数，0 即截止时，须有带具体时刻的截止时间（截止仅有日期时，整天的如 \"1d\"、0 表示提前相应天数的 09:00）；\"09:00\" 是截止当天的时刻，\"1d 20:00\" 是提前 1 天的 20:00，截止仅有日期时也可设；按时段的开始计算的在前面加 from，如 \"from 15m\"、\"from 0\"，须有时段；按可做时间计算的在前面加 start，如 \"start 30m\"、\"start 0\"，须有可做时间；在某一时刻提醒一次的写日期和时刻，如 \"2026-12-15 10:00\"，没有截止时间也可设。如 [\"30m\", \"1d 20:00\"]。不写时，有截止、时段、可做时间的带上用户设的默认提醒；[] 表示不要提醒";
-    pub const REPEAT: &str = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可在冒号后写星期（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假，包含补班的周末），用户说“每个工作日”时一般指它；sixdays 单休的上班日（周一到周六，跳过放假，包含补班），restdays 休息日（周六日和放假，补班的除外），bigweek、smallweek 大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，跳过放假，包含补班）：本周是大周写 bigweek，是小周写 smallweek；这些按设置里节假日选的地区算；轮班写做几天休几天，2on2off 做二休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是第一个班时在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03，不是连着做的写几天一轮和第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按天、按周的在最后加 -holidays 跳过放假（周末照常），如 1d-holidays、1w:1,3,5-holidays；按月的可在冒号后写日期（1–31，没有该日的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可在冒号后写日期（1–30，即初一到三十），不写时取截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；须有截止时间，按截止那天算（跨夜的时段按结束那天）。完成时截止时间顺延到下一次，时段的开始和可做时间随之顺延，事项不会真正完成（repeat_until 当天及之前的最后一次除外）";
+    pub const REPEAT: &str = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可在冒号后写星期（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；每 2–4 周、每一周不同的用 / 隔开，本周在前，如 2w:1,3/2,4（本周一三、下周二四，单双周）；按周的在最后加 -holidays 按调休：放假的日子当周末、补班的日子当工作日，所以周六日都选了的放假也做、周一到周五都选了的补班也做，如 1w:1,3,5-holidays（放假那天不做）；workdays 每个法定工作日（即 1w:1,2,3,4,5-holidays：跳过放假，包含补班的周末），用户说“每个工作日”时一般指它；sixdays 单休的上班日（1w:1,2,3,4,5,6-holidays），restdays 休息日（1w:6,7-holidays：周六日和放假，补班的除外），bigweek、smallweek 大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，按调休）：本周是大周写 bigweek，是小周写 smallweek；按调休的按设置里节假日选的地区算；轮班写做几天休几天，2on2off 做二休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是第一个班时在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03，不是连着做的写几天一轮和第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按月的可在冒号后写日期（1–31，没有该日的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，或写第几个周几（1–4 是第一到第四个，-1 是最后一个，周几写 mo、tu、we、th、fr、sa、su），1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二、1y:2su 每年截止那个月的第二个周日；按农历的在单位前加 l，可在冒号后写日期（1–30，即初一到三十），不写时取截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；须有截止时间，按截止那天算（跨夜的时段按结束那天）。完成时截止时间顺延到下一次，时段的开始和可做时间随之顺延，事项不会真正完成（repeat_until 当天及之前的最后一次除外）";
     pub const REPEAT_FROM: &str = "下一次的起算日期：due 按截止日期（默认），done 按完成当天；仅能与 repeat 一起提供";
     pub const TAGS: &str =
         "标签，如 [\"早上\", \"电话\"]：不含空格、# 和逗号，不能全是数字，最多 20 字；每个事项最多 10 个。用户已有的标签见 tags";
@@ -312,7 +312,7 @@ pub struct EditArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
-        description = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可在冒号后写星期（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假，包含补班的周末），用户说“每个工作日”时一般指它；sixdays 单休的上班日（周一到周六，跳过放假，包含补班），restdays 休息日（周六日和放假，补班的除外），bigweek、smallweek 大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，跳过放假，包含补班）：本周是大周写 bigweek，是小周写 smallweek；这些按设置里节假日选的地区算；轮班写做几天休几天，2on2off 做二休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是第一个班时在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03，不是连着做的写几天一轮和第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按天、按周的在最后加 -holidays 跳过放假（周末照常），如 1d-holidays、1w:1,3,5-holidays；按月的可在冒号后写日期（1–31，没有该日的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可在冒号后写日期（1–30，即初一到三十），不写时取截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；null 取消重复。仅修改截止时间时重复保留"
+        description = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可在冒号后写星期（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；每 2–4 周、每一周不同的用 / 隔开，本周在前，如 2w:1,3/2,4（本周一三、下周二四，单双周）；按周的在最后加 -holidays 按调休：放假的日子当周末、补班的日子当工作日，所以周六日都选了的放假也做、周一到周五都选了的补班也做，如 1w:1,3,5-holidays（放假那天不做）；workdays 每个法定工作日（即 1w:1,2,3,4,5-holidays：跳过放假，包含补班的周末），用户说“每个工作日”时一般指它；sixdays 单休的上班日（1w:1,2,3,4,5,6-holidays），restdays 休息日（1w:6,7-holidays：周六日和放假，补班的除外），bigweek、smallweek 大小周的上班日（大周周一到周六、小周周一到周五，两周一轮，按调休）：本周是大周写 bigweek，是小周写 smallweek；按调休的按设置里节假日选的地区算；轮班写做几天休几天，2on2off 做二休二、3on1off 做三休一，从截止那天算这一轮的第一个班，截止那天不是第一个班时在后面加 @ 和这一轮第一个班的日期，如 3on1off@2026-11-03，不是连着做的写几天一轮和第几天，如 4d:1,3（4 天一轮的第 1、3 天）；按月的可在冒号后写日期（1–31，没有该日的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，或写第几个周几（1–4 是第一到第四个，-1 是最后一个，周几写 mo、tu、we、th、fr、sa、su），1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二、1y:2su 每年截止那个月的第二个周日；按农历的在单位前加 l，可在冒号后写日期（1–30，即初一到三十），不写时取截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；null 取消重复。仅修改截止时间时重复保留"
     )]
     pub repeat: Option<Option<RepeatText>>,
     #[schemars(with = "Option<String>", description = about::REPEAT_FROM)]
@@ -1303,19 +1303,22 @@ fn minutes(s: &str) -> Option<u32> {
     (number.is_none() && !s.trim().is_empty()).then_some(total)
 }
 
-/// How the repeats by a region's days off are typed (docs/design/repeat.md#重复): 每个法定工作日, 单休, 休息日; and
+/// How weekly repeats by a region's days off are typed (docs/design/repeat.md#重复): 每个法定工作日, 单休, 休息日; and
 /// 大小周, this week a long one or a short one.
-pub const WORKWEEKS: [(&str, Workweek); 3] = [("workdays", Workweek::Five), ("sixdays", Workweek::Six), ("restdays", Workweek::Rest)];
+pub const WORKWEEKS: [(&str, Weekdays); 3] =
+    [("workdays", Weekdays::WORKDAYS), ("sixdays", Weekdays::SIX_DAYS), ("restdays", Weekdays::WEEKEND)];
 pub const ALTERNATE: [(&str, bool); 2] = [("bigweek", true), ("smallweek", false)];
-/// After a daily or weekly repeat, for it to skip the days off: `1d-holidays`.
-pub const SKIP: &str = "-holidays";
+/// After a weekly repeat, for it to go by the days off (按调休): `1w:1,3,5-holidays`.
+pub const BY_DAYS_OFF: &str = "-holidays";
+/// The days of the week, Monday first, as the nth of a month are typed: `1m:-1fr`, the last Friday.
+pub const WEEKDAY_CODES: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
 
-/// A repeat as typed: `1d`, `2w`, `3m`, `1y` (12 months); weekly on some days, Monday 1 to Sunday 7,
-/// `1w:1,3,5`; monthly on some days of the month, `1m:1,15`; by the lunar calendar on some days, 1–30,
-/// `1lm:1,15`, `1ly:15`, or on the due date's, `1ly`; by the days off, `WORKWEEKS` and `ALTERNATE`; a shift
-/// on some days of a cycle of days, from the due date or the date after `@`, `4d:1,3`, `4d:1,3@2026-12-19`, or so many
-/// days on and so many off, `2on2off`;
-/// daily or weekly ones skipping the days off with `SKIP` after them.
+/// A repeat as typed: `1d`, `2w`, `3m`, `1y` (12 months); weekly on some days, Monday 1 to Sunday 7, `1w:1,3,5`, or every
+/// 2–4 weeks on some of each in turn, this week first, `2w:1,3/2,4`; by the days off with `BY_DAYS_OFF` after them, or
+/// as `WORKWEEKS` and `ALTERNATE`; monthly on some days of the month, `1m:1,15`, or the nth days of the week of a month,
+/// 1–4 or -1 for the last before a day in `WEEKDAY_CODES`, `1m:-1fr`, `1y:2su`; by the lunar calendar on some days, 1–30,
+/// `1lm:1,15`, `1ly:15`, or on the due date's, `1ly`; a shift on some days of a cycle of days, from the due date or the
+/// date after `@`, `4d:1,3`, `4d:1,3@2026-12-19`, or so many days on and so many off, `2on2off`.
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "String")]
 pub struct RepeatText {
@@ -1323,19 +1326,17 @@ pub struct RepeatText {
     pub period: PeriodText,
 }
 
-/// What a repeat goes by: as typed, or by what is known only with the due date and the region set in the settings.
+/// What a repeat goes by: as typed, or by what is known only with the due date, today and the region set in the
+/// settings.
 #[derive(Clone)]
 pub enum PeriodText {
     Is(Period),
     /// By the lunar calendar on the due date's day in it.
     LunarDueDay,
-    /// Every day or week, on some days of it if given, skipping the region's days off.
-    DaySkipping,
-    WeekSkipping(Option<Weekdays>),
-    /// By the region's days off.
-    Legal(Workweek),
-    /// 大小周, this week a long one if `true`.
-    Alternate(bool),
+    /// Weekly by the region's days off, on some days or the due date's.
+    ByDaysOff(Option<Weekdays>),
+    /// Weeks in turn, the first this week; by the region's days off if `true`.
+    Turns(Turns, bool),
     /// A shift from the due date.
     Shift(Monthdays),
 }
@@ -1346,68 +1347,105 @@ impl TryFrom<String> for RepeatText {
     fn try_from(s: String) -> Result<Self, String> {
         let wrong = || {
             tr!(
-                "重复“{{s}}”格式错误，应为间隔数加单位，如 1d、2w、3m、1y；按周的可在冒号后写星期，如 1w:1,3,5；按月的可写日期，如 1m:1,15；按农历的在单位前加 l，可写日期，如 1ly、1lm:1,15；轮班写做几天休几天，如 2on2off，不是连着做的写几天一轮和第几天，如 4d:1,3；按天、按周的加 -holidays 跳过放假，如 1d-holidays；按放假的写 workdays、sixdays、restdays、bigweek 或 smallweek",
+                "重复“{{s}}”格式错误，应为间隔数加单位，如 1d、2w、3m、1y；按周的可在冒号后写星期，如 1w:1,3,5，每 2–4 周的可用 / 分开每一周，如 2w:1,3/2,4；按月的可写日期，如 1m:1,15，或第几个周几，如 1m:-1fr；按农历的在单位前加 l，可写日期，如 1ly、1lm:1,15；轮班写做几天休几天，如 2on2off，不是连着做的写几天一轮和第几天，如 4d:1,3；按周的加 -holidays 按调休，如 1w:1,3,5-holidays，也可写 workdays、sixdays、restdays、bigweek 或 smallweek",
                 s = s
             )
         };
         let once = |period| Ok(RepeatText { every: Every::try_from(1)?, period });
         let typed = s.trim();
-        if let Some((_, week)) = WORKWEEKS.iter().find(|(name, _)| *name == typed) {
-            return once(PeriodText::Legal(week.clone()));
+        if let Some((_, days)) = WORKWEEKS.iter().find(|(name, _)| *name == typed) {
+            return once(PeriodText::ByDaysOff(Some(*days)));
         }
         if let Some((_, big)) = ALTERNATE.iter().find(|(name, _)| *name == typed) {
-            return once(PeriodText::Alternate(*big));
+            let (long, short) = (Vec::from(Weekdays::SIX_DAYS), Vec::from(Weekdays::WORKDAYS));
+            let every = Every::try_from(2)?;
+            let turns = Turns::new(every, if *big { vec![long, short] } else { vec![short, long] })?;
+            return Ok(RepeatText { every, period: PeriodText::Turns(turns, true) });
         }
-        let (typed, skip) = typed.strip_suffix(SKIP).map_or((typed, false), |t| (t, true));
+        let (typed, by_days_off) = typed.strip_suffix(BY_DAYS_OFF).map_or((typed, false), |t| (t, true));
         let (typed, from) = match typed.split_once('@') {
             Some((t, from)) => (t, Some(Date::try_from(from.to_owned()).map_err(|_| wrong())?)),
             None => (typed, None),
         };
+        let numbers =
+            |list: &str| -> Result<Vec<u8>, String> { list.split(',').map(|d| d.trim().parse::<u8>().map_err(|_| wrong())).collect() };
         // `2on2off`: so many days on, from the first of a cycle, then so many off.
         let on_off = typed
             .strip_suffix("off")
             .and_then(|t| t.split_once("on"))
             .and_then(|(on, off)| Some((on.parse::<u8>().ok()?, off.parse::<u8>().ok()?)));
-        let (n, unit, lunar, days) = match on_off {
-            Some((on, off)) => (u32::from(on) + u32::from(off), 'd', false, Some((1..=on).collect())),
+        let (n, unit, lunar, list) = match on_off {
+            Some((on, off)) => {
+                (u32::from(on) + u32::from(off), 'd', false, Some((1..=on).map(|d| d.to_string()).collect::<Vec<_>>().join(",")))
+            }
             None => {
-                let (interval, days) = typed.split_once(':').map_or((typed, None), |(i, d)| (i, Some(d)));
+                let (interval, list) = typed.split_once(':').map_or((typed, None), |(i, d)| (i, Some(d.to_owned())));
                 let Some(unit) = interval.chars().last() else { return Err(wrong()) };
                 let n = &interval[..interval.len() - unit.len_utf8()];
                 let (n, lunar) = n.strip_suffix('l').map_or((n, false), |n| (n, true));
-                let days = days
-                    .map(|d| d.split(',').map(|d| d.trim().parse::<u8>().map_err(|_| wrong())).collect::<Result<Vec<_>, _>>())
-                    .transpose()?;
-                (n.parse().map_err(|_| wrong())?, unit, lunar, days)
+                (n.parse().map_err(|_| wrong())?, unit, lunar, list)
             }
         };
-        let lunar_on = |days: Option<Vec<u8>>| -> Result<PeriodText, String> {
-            Ok(match days {
-                Some(days) => PeriodText::Is(Period::LunarMonth(Monthdays::lunar(days)?)),
+        let every = |n: u32| Every::try_from(n);
+        let lunar_on = |list: Option<String>| -> Result<PeriodText, String> {
+            Ok(match list {
+                Some(list) => PeriodText::Is(Period::LunarMonth(Monthdays::lunar(numbers(&list)?)?)),
                 None => PeriodText::LunarDueDay,
             })
         };
-        let (n, period) = match (unit, days, lunar, skip, from) {
-            ('d', None, false, false, None) => (n, PeriodText::Is(Period::Day(None))),
-            ('d', None, false, true, None) => (n, PeriodText::DaySkipping),
-            ('d', Some(days), false, false, from) => {
-                let days = shift_days(n.try_into()?, days)?;
+        let (n, period) = match (unit, list, lunar, by_days_off, from) {
+            (_, _, _, true, _) if unit != 'w' => return Err(tr!("仅按周的重复可按调休（-holidays）")),
+            ('d', None, false, false, None) => (n, PeriodText::Is(Period::Day)),
+            ('d', Some(list), false, false, from) => {
+                let days = shift_days(every(n)?, numbers(&list)?)?;
                 (n, from.map_or(PeriodText::Shift(days), |from| PeriodText::Is(Period::Shift(days, from))))
             }
-            ('d', Some(_), false, true, _) => return Err(tr!("轮班不跳过放假：放假照样上班")),
-            ('w', days, false, skip, None) => {
-                let days = days.map(Weekdays::try_from).transpose()?;
-                (n, if skip { PeriodText::WeekSkipping(days) } else { PeriodText::Is(Period::Week(days, None)) })
+            ('w', None, false, by, None) => (n, if by { PeriodText::ByDaysOff(None) } else { PeriodText::Is(Period::Week(None)) }),
+            ('w', Some(list), false, by, None) if list.contains('/') => {
+                let weeks = list.split('/').map(|w| if w.trim().is_empty() { Ok(vec![]) } else { numbers(w) }).collect::<Result<_, _>>()?;
+                (n, PeriodText::Turns(Turns::new(every(n)?, weeks)?, by))
             }
-            ('m' | 'y', _, _, true, None) => return Err(tr!("仅按天、按周的重复可跳过放假")),
-            ('m', days, false, false, None) => (n, PeriodText::Is(Period::Month(days.map(Monthdays::try_from).transpose()?))),
+            ('w', Some(list), false, by, None) => {
+                let days = Weekdays::try_from(numbers(&list)?)?;
+                (n, if by { PeriodText::ByDaysOff(Some(days)) } else { PeriodText::Is(Period::Week(Some((days, None)))) })
+            }
+            ('m' | 'y', Some(list), false, false, None) if list.chars().any(|c| c.is_ascii_alphabetic()) => {
+                let (nths, days) = nth_days(&list).ok_or_else(wrong)??;
+                (if unit == 'y' { n.saturating_mul(12) } else { n }, PeriodText::Is(Period::Nth(nths, days)))
+            }
+            ('m', list, false, false, None) => {
+                (n, PeriodText::Is(Period::Month(list.map(|l| Monthdays::try_from(numbers(&l)?)).transpose()?)))
+            }
             ('y', None, false, false, None) => (n.saturating_mul(12), PeriodText::Is(Period::Month(None))),
-            ('m', days, true, false, None) => (n, lunar_on(days)?),
-            ('y', days, true, false, None) => (n.saturating_mul(12), lunar_on(days)?),
+            ('m', list, true, false, None) => (n, lunar_on(list)?),
+            ('y', list, true, false, None) => (n.saturating_mul(12), lunar_on(list)?),
             _ => return Err(wrong()),
         };
-        Ok(RepeatText { every: n.try_into()?, period })
+        Ok(RepeatText { every: every(n)?, period })
     }
+}
+
+/// The nth days of the week of a month as typed, `-1fr`, `1tu,3tu`: none when an item isn't one, or an error when they
+/// aren't the same nths of each day.
+fn nth_days(list: &str) -> Option<Result<(Nths, Weekdays), String>> {
+    let items = list
+        .split(',')
+        .map(|item| {
+            let item = item.trim().to_ascii_lowercase();
+            let (n, code) = item.split_at_checked(item.len().checked_sub(2)?)?;
+            Some((n.parse::<i8>().ok()?, u8::try_from(WEEKDAY_CODES.iter().position(|c| *c == code)? + 1).expect("1–7")))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut nths: Vec<i8> = items.iter().map(|&(n, _)| n).collect();
+    let mut days: Vec<u8> = items.iter().map(|&(_, d)| d).collect();
+    nths.sort_unstable();
+    nths.dedup();
+    days.sort_unstable();
+    days.dedup();
+    if nths.len() * days.len() != items.iter().collect::<std::collections::BTreeSet<_>>().len() {
+        return Some(Err(tr!("第几个周几须每个周几都取同样的第几个，如 1tu,3tu,1th,3th；不同的分成几个事项")));
+    }
+    Some(Nths::try_from(nths).and_then(|nths| Ok((nths, Weekdays::try_from(days)?))))
 }
 
 /// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
