@@ -166,7 +166,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
             Image(
                 ImageProvider(icon),
                 null,
-                GlanceModifier.size(arrowIcon),
+                modifier = GlanceModifier.size(arrowIcon),
                 colorFilter = ColorFilter.tint(if (turns) colors.text else colors.done),
             )
         }
@@ -188,7 +188,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
                     Image(
                         ImageProvider(R.drawable.ic_widget_refresh),
                         context.getString(R.string.refresh),
-                        GlanceModifier.size(18.dp),
+                        modifier = GlanceModifier.size(18.dp),
                         alpha = colors.iconAlpha,
                         colorFilter = ColorFilter.tint(colors.icon),
                     )
@@ -199,7 +199,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
                     Image(
                         ImageProvider(R.drawable.ic_add),
                         context.getString(R.string.add_task),
-                        GlanceModifier.size(22.dp),
+                        modifier = GlanceModifier.size(22.dp),
                         colorFilter = ColorFilter.tint(colors.icon),
                     )
                 }
@@ -251,11 +251,11 @@ private fun CalEntry(context: Context, entry: Entry, first: Boolean, ticked: Boo
             Image(
                 ImageProvider(circleIcon),
                 if (ticked) context.getString(R.string.done) else context.getString(R.string.mark_done),
-                GlanceModifier.size(circle),
+                modifier = GlanceModifier.size(circle),
                 colorFilter = ColorFilter.tint(circleTint),
             )
             if (ticked) {
-                Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.size(circle).padding(3.dp), colorFilter = ColorFilter.tint(colors.mark(entry.folder).second))
+                Image(ImageProvider(R.drawable.ic_widget_tick), null, modifier = GlanceModifier.size(circle).padding(3.dp), colorFilter = ColorFilter.tint(colors.mark(entry.folder).second))
             }
         }
     }
@@ -307,7 +307,7 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                                 )
                             }
                         }
-                        if (inMonth && hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(3.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
+                        if (inMonth && hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, modifier = GlanceModifier.size(3.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
                     }
                 }
             }
