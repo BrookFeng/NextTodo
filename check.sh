@@ -9,7 +9,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 # `./check.sh release`, before asking to release: on a clean tree, with the packages deploy/build.sh installs,
-# and the commit they pass on goes to target/checked, which deploy/build.sh doesn't check again. Not on every
+# the app page built as well, and the commit they pass on goes to target/checked, which deploy/build.sh doesn't check again. Not on every
 # run: installing rewrites node_modules under what other sessions are running.
 commit=
 case "$*" in
@@ -214,6 +214,14 @@ fi
 if (( !failed )) && ! (cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts) > "$tmp/sync.log" 2>&1; then
   echo "==== 同步的随机测试没通过 ====" >&2
   cat "$tmp/sync.log" >&2
+  failed=1
+fi
+# Before a release, the app page too, as deploy/site.sh --app builds it once the release is out, where a failure
+# (the server's WASM grown past what is precached) would show too late. After the others: it rewrites that WASM,
+# which the web app's type check reads.
+if (( !failed )) && [[ -n $commit ]] && ! (apps/web/scripts/wasm.sh && cd apps/web && pnpm exec vite build --mode app) > "$tmp/app.log" 2>&1; then
+  echo "==== 网页本机版没构建成 ====" >&2
+  cat "$tmp/app.log" >&2
   failed=1
 fi
 if (( !failed )) && [[ -n $commit ]]; then
