@@ -32,7 +32,6 @@ jobs:
           cache: pnpm
 
       # ubuntu-latest 已预装 Android SDK（$ANDROID_HOME）。
-      # 直接用预装的 sdkmanager 接受许可并安装所需组件，不经第三方 action。
       - name: 配置 Android SDK（许可 + platform 36 / build-tools / NDK）
         run: |
           SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
@@ -40,12 +39,25 @@ jobs:
           yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
           "$SDKMGR" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
 
-      - name: 安装 Rust（aarch64 target）与 cargo-ndk
+      - name: 安装 Rust（Android + WASM targets）与 cargo-ndk
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android,wasm32-unknown-unknown
       - name: 安装 cargo-ndk
         run: cargo install cargo-ndk --locked
+
+      # 网页端本机模式用的 WASM：worker.ts 静态引用它，必须先生成。
+      # SQLite 的 C 代码需要 LLVM 的 clang（系统 clang 即可）。
+      - name: 安装 LLVM 与 wasm-bindgen-cli
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang llvm
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: 生成网页端 WASM
+        working-directory: apps/web
+        env:
+          LLVM: /usr/lib/llvm-18
+        run: ./scripts/wasm.sh
 
       - name: 安装前端依赖
         run: pnpm install --frozen-lockfile
