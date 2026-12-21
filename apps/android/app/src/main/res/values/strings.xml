@@ -18,6 +18,8 @@
     <string name="timeline_widget_description">The week\'s tasks hour by hour; tap an empty slot to add one at that hour</string>
     <string name="month_widget_name">Month</string>
     <string name="month_widget_description">What\'s due each day, month by month</string>
+    <string name="cal_list_widget_name">Calendar + List</string>
+    <string name="cal_list_widget_description">A month calendar and the picked day\'s tasks side by side; tap a day to see its tasks</string>
     <string name="card_widget_name">Plugin card</string>
     <string name="card_widget_description">A card a plugin puts up, such as today\'s focus or habits</string>
     <string name="quick_add">Quick add</string>
