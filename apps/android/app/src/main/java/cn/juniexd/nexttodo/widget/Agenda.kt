@@ -137,7 +137,7 @@ object Agenda {
 
     /** The widgets of its data on the home screen, “日程”, “一周”, “时间轴” and “月历”. */
     fun ids(context: Context) =
-        listOf(AgendaWidgetReceiver::class.java, WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java).flatMap { Widget.ids(context, it) }
+        listOf(AgendaWidgetReceiver::class.java, WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java, CalListWidgetReceiver::class.java).flatMap { Widget.ids(context, it) }
 
     fun placed(context: Context) = ids(context).isNotEmpty()
 
@@ -166,6 +166,7 @@ object Agenda {
         WeekWidget().updateAll(context)
         TimelineWidget().updateAll(context)
         MonthWidget().updateAll(context)
+        CalListWidget().updateAll(context)
     }
 
     /** Draws the widgets again at `at`, when what they show of the time comes to be otherwise, offline
