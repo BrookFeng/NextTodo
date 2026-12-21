@@ -1,6 +1,7 @@
 // Where plugins are turned on (docs/design/plugins.md#启用和设备), as crates/core/src/model/plugin.rs has it, and what each sees and changes of the user's todos.
 
 import type { AttachmentId } from "../api/types/AttachmentId";
+import { BUILT_INS } from "../api/types/BUILT_INS";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Device } from "../api/types/Device";
 import type { DeviceId } from "../api/types/DeviceId";
@@ -44,22 +45,6 @@ export const outOfTree = (f: Folder) => !!f.plugin && !showsIn(f.plugin, "tree")
 
 /** As `Folder::named_among`: the plugin among whose folders `f`'s name is to be unique, "" for the user's. */
 export const namedAmong = (f: Folder) => (f.plugin && !showsIn(f.plugin, "tree") ? f.plugin.id : "");
-
-/** Where each built-in plugin is on until the user says otherwise, as `BuiltIn::default_on`; those the
- * server runs are on for all devices or none (`BuiltIn::on_server`). In the order the 插件 page lists them. */
-export const BUILT_INS: Record<BuiltIn, { on: Enabled; server?: true }> = {
-  next: { on: "all" },
-  calendar: { on: "all" },
-  lunar: { on: "all" },
-  holidays: { on: "all" },
-  countdown: { on: "none" },
-  ai: { on: "all" },
-  daily_summary: { on: "none" },
-  attachments: { on: "all" },
-  recap: { on: "all" },
-  ical: { on: "all", server: true },
-  push: { on: "all", server: true },
-};
 
 /** Where a plugin is turned on once installed, unless said, as `Manifest::default_on`: on the devices it is
  * made for; nowhere when it should be on one alone, not knowing which. */

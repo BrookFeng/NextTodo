@@ -22,6 +22,7 @@ import type { Mutation } from "../api/types/Mutation";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Person } from "../api/types/Person";
+import { BUILT_INS } from "../api/types/BUILT_INS";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Enabled } from "../api/types/Enabled";
 import type { FileId } from "../api/types/FileId";
@@ -50,7 +51,7 @@ import { copyName } from "./copy";
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { barredTo, BUILT_INS, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn, showsIn } from "./plugins";
+import { barredTo, builtIn, defaultOn, fenced, namedAmong, outOfTree, placesIn, showsIn } from "./plugins";
 import { moveTo, movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
