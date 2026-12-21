@@ -266,6 +266,7 @@ object Widget {
         TimelineWidget().updateAll(context)
         MonthWidget().updateAll(context)
         CardWidget().updateAll(context)
+        CalListWidget().updateAll(context)
         setPreviews(context)
     }
 
@@ -283,7 +284,7 @@ object Widget {
             afterPageStart()
             previewing.withLock {
                 val manager = GlanceAppWidgetManager(app)
-                for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class, CardWidgetReceiver::class)) {
+                for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class, CalListWidgetReceiver::class, CardWidgetReceiver::class)) {
                     manager.setWidgetPreviews(receiver, intSetOf(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN))
                 }
             }
@@ -597,7 +598,7 @@ object Widget {
     /** Whether there is a widget on the home screen that shows which tasks can be done, “接下来”, “一周”,
      * “时间轴” or “月历”: that changes as tasks start (`refreshAt`). */
     fun showsReady(context: Context) =
-        placed(context) || listOf(WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java).any { placed(context, it) }
+        placed(context) || listOf(WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java, CalListWidgetReceiver::class.java).any { placed(context, it) }
 
     /** Whether there is a widget of `receiver`'s on the home screen. */
     fun placed(context: Context, receiver: Class<*>) = ids(context, receiver).isNotEmpty()
