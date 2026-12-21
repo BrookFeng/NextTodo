@@ -25,6 +25,16 @@ pub(crate) struct DueWhen {
     pub from: Option<(Date, Option<Time>)>,
 }
 
+impl DueWhen {
+    /// Moved to the first day from it on that `repeat` falls on, its span starting as long before it: a rule given
+    /// starts on one of its days (`Repeat::first_from`).
+    pub(super) fn on_rule(self, repeat: &Repeat) -> DueWhen {
+        let date = repeat.first_from(&self.date);
+        let from = self.from.map(|(from, time)| (from.shifted(&self.date, &date), time));
+        DueWhen { date, from, ..self }
+    }
+}
+
 /// The due date `d` stands for `now`, as `when` reads it, with its span.
 pub(crate) fn when_due(d: DueText, now: &Now, monthly: Option<Monthly>) -> Result<DueWhen, ApiError> {
     let (date, time) = when(d.due, now, monthly, "due")?;
@@ -127,6 +137,10 @@ pub(crate) fn new_due(
     let monthly = days.map(|days| Monthly { days, start });
     let due_at = due_text.map(|d| when_due(d, now, monthly)).transpose()?;
     let repeat = repeat(repeat_given, due_at.as_ref().map(|d| (&d.date, said)))?;
+    let due_at = match &repeat {
+        Some(r) => due_at.map(|d| d.on_rule(r)),
+        None => due_at,
+    };
     match (due_at, after) {
         (due_at, None) => Ok((due(due_at, remind, by_from, repeat)?, None)),
         (Some(_), Some(_)) => Err(mutate::both_due()),

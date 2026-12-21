@@ -220,7 +220,7 @@ export function DatesEditor(props: {
   const shownDays = days ?? [dayOf(ruled)];
   const pick = (picked: number[], weekly: boolean) => {
     setDays(picked);
-    setDate(firstPicked(date, weekly, picked) ?? date);
+    setDate(firstPicked(date, weekly, picked));
   };
   const turn = (picked: number[][]) => {
     setWeeks(picked);

@@ -1,5 +1,5 @@
-//! The due dates repeating tasks move on to, as `fixtures/repeat.json` has them; the web app checks
-//! the same cases.
+//! The due dates repeating tasks move on to, as `fixtures/repeat.json` has them, and the first day a rule
+//! given falls on, as `fixtures/first.json` has it; the web app checks the same cases.
 
 use nexttodo_core::model::{Date, Due, DueAt, Repeat, Time};
 use serde::Deserialize;
@@ -22,6 +22,14 @@ struct Case {
     time: Option<Time>,
     #[serde(default)]
     start_time: Option<Time>,
+}
+
+#[derive(Deserialize)]
+struct First {
+    name: String,
+    repeat: Repeat,
+    date: Date,
+    first: Date,
 }
 
 #[derive(Deserialize)]
@@ -52,5 +60,13 @@ fn repeats_as_the_fixtures_say() {
             let due = Due { date: c.due.clone(), at, remind_on: vec![], repeat: Some(c.repeat.clone()), from: None };
             assert_eq!(Some(due.next_start(start, c.start_time.as_ref(), next)), c.next_start, "{}", c.name);
         }
+    }
+}
+
+#[test]
+fn rules_given_start_on_their_first_day_as_the_fixtures_say() {
+    let cases: Vec<First> = serde_json::from_str(include_str!("../../../fixtures/first.json")).unwrap();
+    for c in cases {
+        assert_eq!(c.repeat.first_from(&c.date), c.first, "{}", c.name);
     }
 }

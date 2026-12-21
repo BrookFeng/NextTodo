@@ -510,6 +510,52 @@ async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
 }
 
 #[tokio::test]
+async fn a_rule_given_starts_on_its_first_day_and_a_date_moved_alone_stays() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    // Ending on Tuesday, weekly on Monday, Wednesday and Friday: it ends on Wednesday, the span as long, and can
+    // start when it could.
+    t.ok(&s, "add", json!({ "title": "值夜班", "start": "2026-12-20", "due": "2026-12-21 20:00-2026-12-22 07:00", "repeat": "1w:1,3,5" }))
+        .await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    let repeat = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 3, 5] });
+    let span = json!({ "date": "2026-12-23", "time": "07:00", "from": { "date": "2026-12-22", "time": "20:00" }, "repeat": repeat });
+    assert_eq!((shown["data"]["start"].as_str(), &shown["data"]["due"]), (Some("2026-12-20"), &span));
+
+    // Moved alone, the date stays where it is put, this time only or for good.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-24 19:00", "this_time": true })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2026-12-24");
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-26 19:00" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2026-12-26");
+    // The rule given again, with only its end or what it counts from changed, is not a new one: it stays too.
+    for (edit, part, value) in [
+        (json!({ "task": 1, "repeat": "1w:1,3,5", "repeat_until": "2027-06-30" }), "until", "2027-06-30"),
+        (json!({ "task": 1, "due": "2026-12-26 19:00", "repeat": "1w:1,3,5", "repeat_from": "done" }), "from", "done"),
+    ] {
+        t.ok(&s, "edit", edit).await;
+        let due = t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+        assert_eq!((due["date"].as_str(), due["repeat"][part].as_str()), (Some("2026-12-26"), Some(value)));
+    }
+
+    // A new rule with the date, or alone, moves it on to its first day.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-26 19:00", "repeat": "1m:1,15" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2027-01-01");
+    t.ok(&s, "edit", json!({ "task": 1, "repeat": "1m:-1fr" })).await;
+    let due = t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+    assert_eq!(
+        due,
+        json!({ "date": "2027-01-29", "time": "19:00", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [5], "nth": [-1] } })
+    );
+
+    // Plain or by the lunar calendar, nothing is picked: it stays.
+    t.ok(&s, "add", json!({ "title": "交房租", "due": "2026-12-22", "repeat": "1m" })).await;
+    t.ok(&s, "add", json!({ "title": "看外婆", "due": "2026-12-22", "repeat": "1ly:15" })).await;
+    for task in [2, 3] {
+        assert_eq!(t.ok(&s, "show", json!({ "task": task })).await["data"]["due"]["date"], "2026-12-22", "#{task}");
+    }
+}
+
+#[tokio::test]
 async fn a_repeating_task_moves_on_when_done() {
     let t = TestApp::new();
     let s = t.admin().await;
@@ -588,8 +634,9 @@ async fn a_repeating_task_moves_on_when_done() {
     let shown = t.ok(&s, "show", json!({ "task": 4 })).await;
     assert_eq!(shown["data"]["due"]["repeat"]["days"], json!([1, 2, 3, 4, 5]));
     assert!(text(&shown).contains("截止：2026-11-16 18:00，每个工作日"), "{}", text(&shown));
+    // A new rule not on Monday moves it to the first of its days.
     t.ok(&s, "edit", json!({ "task": 4, "repeat": "2w:4,2" })).await;
-    assert!(text(&t.ok(&s, "show", json!({ "task": 4 })).await).contains("截止：2026-11-16 18:00，每 2 周的周二、四"));
+    assert!(text(&t.ok(&s, "show", json!({ "task": 4 })).await).contains("截止：2026-11-17 18:00，每 2 周的周二、四"));
 
     // Monthly on some days, it moves on to the next of them; yearly is every 12 months.
     t.ok(&s, "add", json!({ "title": "领券", "due": "2026-11-27", "repeat": "1m:28,27" })).await;

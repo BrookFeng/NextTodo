@@ -34,6 +34,38 @@ impl Repeat {
         self.until.as_ref().is_none_or(|until| &next <= until).then_some(next)
     }
 
+    /// The first day from `date` on that it falls on, by its days of the week or month, its nth days of the week of a
+    /// month or the days of its shift, as the dialog moves the due date to when they are picked (docs/ui/dialogs.md):
+    /// not by the days off, which leave a due date where it is set (docs/design/repeat.md#重复). Any day for those
+    /// without such days, and a lunar one keeps the day it was given; `date` itself when none is left before the year
+    /// 9999 ends. `fixtures/first.json` has the cases, which the dialog's are checked against too.
+    pub fn first_from(&self, date: &Date) -> Date {
+        let every = i64::from(self.every.get());
+        let fits = |n: i64| {
+            let (y, m, d) = civil(n);
+            let day = 1 << weekday(n);
+            match &self.period {
+                Period::Day | Period::Week(None) | Period::Month(None) | Period::LunarMonth(_) => true,
+                Period::Week(Some((days, _))) => days.bits() & day != 0,
+                Period::Turns(turns, first, _) => {
+                    let week = (n - monday_of(day_number(parts(first)))).div_euclid(7).rem_euclid(every);
+                    turns.week(u32::try_from(week).expect("under 4")) & day != 0
+                }
+                Period::Month(Some(days)) => (1..=31).any(|k| days.has(k) && k.min(days_in_month(y, m)) == d),
+                Period::Nth(nths, days) => {
+                    let k = (d - 1) / 7 + 1;
+                    days.bits() & day != 0 && (k <= 4 && nths.has(k) || nths.has(5) && d + 7 > days_in_month(y, m))
+                }
+                Period::Shift(days, first) => {
+                    days.has(u32::try_from((n - day_number(parts(first))).rem_euclid(every)).expect("under 31") + 1)
+                }
+            }
+        };
+        let start = day_number(parts(date));
+        let first = (start..=day_number((9999, 12, 31))).find(|&n| fits(n)).unwrap_or(start);
+        date.plus(u32::try_from(first - start).expect("on or after it"))
+    }
+
     /// `next`, until whenever.
     fn stepped(&self, due: &Date, today: &Date) -> Option<Date> {
         let (y, m, d) = parts(match self.from {

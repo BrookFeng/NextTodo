@@ -250,21 +250,28 @@ export function shifted(date: string, from: string, to: string): string {
   return iso(new Date(utcDay(date) + utcDay(to) - utcDay(from)));
 }
 
-/** The first day from `date` on that a repeat on `days` falls on: days of the week, 1 for Monday, or of
- * the month, a month's last for those it lacks (docs/ui/dialogs.md). Null when none is before 10000. */
-export function firstPicked(date: string, weekly: boolean, days: number[]): string | null {
-  for (let t = new Date(utcDay(date)); t.getUTCFullYear() <= 9999; t = new Date(t.getTime() + DAY)) {
-    const last = daysIn(t.getUTCFullYear(), t.getUTCMonth() + 1);
-    if (weekly ? days.includes(((t.getUTCDay() + 6) % 7) + 1) : days.some((n) => Math.min(n, last) === t.getUTCDate())) return iso(t);
+/** The first day from `date` on that `fits`; `date` itself when none is before 10000, as `Repeat::first_from`. */
+function firstFitting(date: string, fits: (d: string) => boolean): string {
+  for (let d = date; ; d = plus(d, 1)) {
+    if (fits(d)) return d;
+    if (d === "9999-12-31") return date;
   }
-  return null;
+}
+
+const isoWeekday = (date: string) => ((new Date(utcDay(date)).getUTCDay() + 6) % 7) + 1;
+
+/** The first day from `date` on that a repeat on `days` falls on: days of the week, 1 for Monday, or of
+ * the month, a month's last for those it lacks (docs/ui/dialogs.md). */
+export function firstPicked(date: string, weekly: boolean, days: number[]): string {
+  return firstFitting(date, (d) => {
+    const [y, m, n] = d.split("-").map(Number);
+    return weekly ? days.includes(isoWeekday(d)) : days.some((k) => Math.min(k, daysIn(y, m)) === n);
+  });
 }
 
 /** The first day from `date` on that weeks in turn, `weeks`, fall on, the first of them the week of `first`. */
 export function firstInTurn(date: string, first: string, weeks: number[][]): string {
-  let d = date;
-  while (!weeks[turnOf(first, d, weeks.length)].includes(((new Date(utcDay(d)).getUTCDay() + 6) % 7) + 1)) d = plus(d, 1);
-  return d;
+  return firstFitting(date, (d) => weeks[turnOf(first, d, weeks.length)].includes(isoWeekday(d)));
 }
 
 /** Which of the days of its week of the month `date` is: the first to the fourth, or the last, -1, from the 29th. */
@@ -272,13 +279,10 @@ export const nthOf = (date: string) => (Number(date.slice(8)) >= 29 ? -1 : Math.
 
 /** The first day from `date` on that is one of the `nth` (1–4, or -1 for the last) `days` of the week of its month. */
 export function firstNth(date: string, nth: number[], days: number[]): string {
-  let d = date;
-  const fits = (d: string) => {
+  return firstFitting(date, (d) => {
     const [y, m, n] = d.split("-").map(Number);
-    return days.includes(((utc(y, m, n).getUTCDay() + 6) % 7) + 1) && ((nth.includes(-1) && n + 7 > daysIn(y, m)) || nth.includes(Math.floor((n - 1) / 7) + 1));
-  };
-  while (!fits(d)) d = plus(d, 1);
-  return d;
+    return days.includes(isoWeekday(d)) && ((nth.includes(-1) && n + 7 > daysIn(y, m)) || nth.includes(Math.floor((n - 1) / 7) + 1));
+  });
 }
 
 /** `weeks` from the `k`th of them on, round again. */
@@ -294,7 +298,8 @@ export function resized(weeks: number[][], n: number): number[][] | null {
 export function firstOnShift(date: string, first: string, every: number, days: number[]): string {
   const n = daysBefore(first, date);
   const k = Array.from({ length: every }, (_, i) => i).find((i) => days.includes((((n + i) % every) + every) % every + 1))!;
-  return plus(date, k);
+  const d = plus(date, k);
+  return daysBefore(date, d) === k ? d : date;
 }
 
 /** The days a weekly one picked go by, whatever their order, as a plugin may write them. */

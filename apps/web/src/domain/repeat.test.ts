@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/repeat.json";
 import resumes from "../../../../fixtures/resume.json";
+import firsts from "../../../../fixtures/first.json";
 import type { Repeat } from "../api/types/Repeat";
-import { firstPicked, nextDue, nextStart, resumeTo } from "./repeat";
+import { firstInTurn, firstNth, firstOnShift, firstPicked, nextDue, nextStart, resumeTo } from "./repeat";
 
 test.each(cases)("$name", (c) => {
   expect(nextDue(c.repeat as Repeat, c.due, c.today)).toBe(c.next);
@@ -13,14 +14,19 @@ test.each(resumes)("$name", (c) => {
   expect(resumeTo(c.repeat as Repeat, c.due, c.today)).toBe(c.resumed);
 });
 
-test("the first day picked for a repeat is on or after the date, a month's last for the days it lacks", () => {
-  // 2026-12-08 is a Tuesday.
-  expect(firstPicked("2026-12-08", true, [1, 3, 5])).toBe("2026-12-09");
-  expect(firstPicked("2026-12-08", true, [2])).toBe("2026-12-08");
-  expect(firstPicked("2026-12-08", true, [1])).toBe("2026-12-14");
-  expect(firstPicked("2026-12-08", false, [15])).toBe("2026-12-15");
-  expect(firstPicked("2026-12-20", false, [1, 15])).toBe("2027-01-01");
-  expect(firstPicked("2027-02-10", false, [31])).toBe("2027-02-28");
-  expect(firstPicked("0099-12-08", true, [3])).toBe("0099-12-09");
-  expect(firstPicked("9999-12-31", true, [6])).toBeNull();
+// The dialog moves the due date as each part of a rule is picked, by the part picked; the tools by the whole rule
+// (crates/core/src/repeat.rs `first_from`).
+test.each(firsts)("$name", (c) => {
+  const r = c.repeat as Repeat;
+  const first =
+    r.unit === "week" && r.weeks
+      ? firstInTurn(c.date, r.cycle_from!, r.weeks)
+      : r.unit === "day" && r.days
+        ? firstOnShift(c.date, r.cycle_from!, r.every, r.days)
+        : r.nth
+          ? firstNth(c.date, r.nth, r.days!)
+          : r.days && !r.lunar
+            ? firstPicked(c.date, r.unit === "week", r.days)
+            : c.date;
+  expect(first).toBe(c.first);
 });
