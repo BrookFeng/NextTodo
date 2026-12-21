@@ -183,9 +183,14 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: A
             Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
         arrow(R.drawable.ic_widget_chevron_right, 1)
-        // "今" replaces 今天, with two more spaces after the right arrow.
-        Box(GlanceModifier.padding(start = 12.dp).fillMaxHeight().clickable(actionRunCallback<CalThisMonthAction>()), contentAlignment = Alignment.CenterStart) {
-            Text("今", style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
+        // "今" replaces 今天. A fixed square touch target keeps the press background square and small.
+        Box(GlanceModifier.padding(start = 12.dp)) {
+            Box(
+                GlanceModifier.size(24.dp).clickable(actionRunCallback<CalThisMonthAction>(), R.drawable.widget_ripple_square),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("今", style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
+            }
         }
         // The empty stretch between 今天 and the buttons opens the app, as asked.
         Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
@@ -253,7 +258,7 @@ private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: Local
             entry.occurrence?.let { OccurrenceKey to it.json().toString() },
         )
         val circleAction = if (todo && entry.editable) actionRunCallback<CompleteAction>(actionParametersOf(*completeParams.toTypedArray())) else open(context, "nexttodo://task/${entry.id}")
-        Box(GlanceModifier.size(circle).clickable(circleAction), contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.size(circle).clickable(circleAction, R.drawable.widget_ripple_circle), contentAlignment = Alignment.Center) {
             Image(
                 ImageProvider(circleIcon),
                 if (ticked) context.getString(R.string.done) else context.getString(R.string.mark_done),
@@ -295,38 +300,41 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                         val hasDot = week.due[date].orEmpty().isNotEmpty()
                         val holiday = week.labels[date]?.holiday
                         Column(
-                            GlanceModifier.defaultWeight().clickable(actionRunCallback<CalPickDayAction>(actionParametersOf(CalDayKey to date.toString()))),
+                            GlanceModifier.defaultWeight(),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
-                                // The day's own square: the corner mark sits at its top-right, not the cell's.
-                                Box(GlanceModifier.size(18.dp).background(if (chosen || isToday) colors.primary else colors.none)) {
-                                    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                        // Hide days outside the current month, keeping their cell for the grid.
-                                        if (inMonth) {
-                                            Text(
-                                                "${date.dayOfMonth}",
-                                                style = TextStyle(
-                                                    color = if (chosen || isToday) colors.onPrimary else colors.text,
-                                                    fontSize = 11.sp * scale,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontFamily = colors.font,
-                                                ),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                    // 补班/休假 corner mark: top-right of the square, the day's own text colour.
-                                    if (inMonth && holiday != null) {
-                                        val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
-                                        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-                                            Image(
-                                                ImageProvider(mark),
-                                                context.getString(if (holiday == "work") R.string.workday_mark else R.string.day_off_mark),
-                                                modifier = GlanceModifier.size(CAL_HOLIDAY_DP.dp),
-                                                colorFilter = ColorFilter.tint(if (chosen || isToday) colors.onPrimary else colors.text),
-                                            )
-                                        }
+                            // The day's own square carries the click, so the press background is a square
+                            // (not the whole cell that also holds the dot).
+                            Box(
+                                GlanceModifier.size(18.dp)
+                                    .background(if (chosen || isToday) colors.primary else colors.none)
+                                    .clickable(
+                                        actionRunCallback<CalPickDayAction>(actionParametersOf(CalDayKey to date.toString())),
+                                        R.drawable.widget_ripple_square,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                // Show every day number, including those spilling in from adjacent months.
+                                Text(
+                                    "${date.dayOfMonth}",
+                                    style = TextStyle(
+                                        color = if (chosen || isToday) colors.onPrimary else colors.text,
+                                        fontSize = 11.sp * scale,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = colors.font,
+                                    ),
+                                    maxLines = 1,
+                                )
+                                // 补班/休假 corner mark: top-right of the square, the day's own text colour.
+                                if (inMonth && holiday != null) {
+                                    val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
+                                    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                                        Image(
+                                            ImageProvider(mark),
+                                            context.getString(if (holiday == "work") R.string.workday_mark else R.string.day_off_mark),
+                                            modifier = GlanceModifier.size(CAL_HOLIDAY_DP.dp),
+                                            colorFilter = ColorFilter.tint(if (chosen || isToday) colors.onPrimary else colors.text),
+                                        )
                                     }
                                 }
                             }
