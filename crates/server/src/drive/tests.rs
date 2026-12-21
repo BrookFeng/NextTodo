@@ -450,10 +450,7 @@ async fn settings_set_on_one_device_reach_the_others() {
     devices[0].made(json!([{ "op": "prefs.set", "accent": "#336699", "keep_done": 5 }])).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    assert_eq!(
-        dump(devices[1].db(), "SELECT prefs FROM users"),
-        vec![vec![Value::Text(r##"{"accent":"#336699","keep_done":5,"tag_styles":[{"name":"⭐"}]}"##.into())]]
-    );
+    assert_eq!(dump(devices[1].db(), "SELECT prefs FROM users"), vec![vec![Value::Text(r##"{"accent":"#336699","keep_done":5}"##.into())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

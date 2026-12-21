@@ -38,7 +38,7 @@ export function titleOf(id: string, c: Card, kept: AppKept, name: Resource, say:
   if (!kept.look.title || low(c)) {
     return undefined;
   }
-  return kept.names?.[id] ?? (folders?.length === 1 && kept.filters[id]?.tags === undefined && kept.filters[id]?.except_tags === undefined ?
+  return kept.names?.[id] ?? (folders?.length === 1 && kept.filters[id]?.tags === undefined && kept.filters[id]?.except_tags === undefined && kept.filters[id]?.starred !== true ?
     folders[0].slice(folders[0].lastIndexOf('/') + 1) : say.getStringSync(name.id));
 }
 

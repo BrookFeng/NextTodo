@@ -56,7 +56,8 @@ use crate::ai::settings::Synced;
 /// 33: a repeat on some days of the week may go by the days off (`legal`) with any of them and every so many weeks,
 /// take 2–4 weeks in turn (`weeks` and `cycle_from`), or fall on the nth days of the week of a month (`nth`); `big_week`
 /// and `skip_holidays` are gone.
-pub(crate) const FORMAT: i64 = 33;
+/// 34: a task may be starred, `starred`, and a kept filter, a way reminders go out by and a recap pick the starred ones.
+pub(crate) const FORMAT: i64 = 34;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

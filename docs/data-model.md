@@ -90,6 +90,7 @@
 | start_reminders | TEXT，可空 | 按可做时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `start_date` 时设置，提前多久的要有 `start_time`；没有时为空 |
 | remind_at | TEXT，可空 | 指定时间的提醒，JSON 列表 `[{date, time}]`，按时刻先后排、不重复；没有时为空 |
 | tags | TEXT，可空 | [标签](design/tags.md)，JSON 列表，按加上的先后排、不重复，最多 10 个；没有时为空 |
+| starred | INTEGER | 标了[星](design/tags.md#星标)为 1，否则为 0 |
 | due_date | TEXT，可空 | |
 | due_time | TEXT，可空 | 只能在有 `due_date` 时设置 |
 | due_from_date | TEXT，可空 | [时段](design/dates.md#时段)的开始那天，API 的 `due.from`；只能在有 `due_date`、没有 `due_after` 时设置，早于截止 |

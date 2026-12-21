@@ -124,6 +124,10 @@ pub struct Task {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub paused: bool,
+    /// Marked important by a star (docs/design/tags.md#星标).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
     /// The day it can be done from, its 可做时间: it waits until then (docs/design/dates.md#可做时间). Not
     /// after the due date. Not the start of its span, `due.from`: it keeps the name it had before there
     /// were spans, as renaming it would change what a field old apps, plugins and scripts write means.

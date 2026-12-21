@@ -277,6 +277,10 @@ impl World {
             all("tasks").iter().filter(|t| t["paused"] == true).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
         paused.sort();
         seen.insert("paused".into(), paused.into());
+        let mut starred: Vec<String> =
+            all("tasks").iter().filter(|t| t["starred"] == true).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
+        starred.sort();
+        seen.insert("starred".into(), starred.into());
         let mut order: Vec<(String, String)> = all("tasks")
             .iter()
             .map(|t| (t["sort_key"].as_str().unwrap().to_owned(), self.names[t["id"].as_str().unwrap()].clone()))

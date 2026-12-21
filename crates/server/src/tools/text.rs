@@ -227,6 +227,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         // The root ticked says no more than that all are there but those taken out.
         let parts: Vec<String> = (f.folders.iter().flatten().filter_map(path))
             .chain(f.except_folders.iter().filter_map(path).map(out))
+            .chain(f.starred.then(|| tr!("标星", context = "filter")))
             .chain(f.tags.iter().map(tag))
             .chain(f.except_tags.iter().map(tag).map(out))
             .chain(f.badges.values().flatten().map(text))
@@ -300,6 +301,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .iter()
             .map(|(f, folders)| {
                 let mut v = json!({ "name": f.name, "folders": folders, "tags": f.tags });
+                if f.starred {
+                    v["starred"] = json!(true);
+                }
                 if !f.badges.is_empty() {
                     v["badges"] = json!(f.badges);
                 }
@@ -499,14 +503,14 @@ fn alternate(a: u8, b: u8) -> bool {
     (a, b) == (six, five) || (a, b) == (five, six)
 }
 
-/// `#12 [可做] 出设计稿 · /工作 · 负责 bob · 截止 2026-11-20 18:00 · 第 1/3 步 · 解锁 1 项 · 标签 早上、电话`,
+/// `#12 [可做] 出设计稿 ⭐ · /工作 · 负责 bob · 截止 2026-11-20 18:00 · 第 1/3 步 · 解锁 1 项 · 标签 早上、电话`,
 /// with the step where it is given.
 pub fn task_line(b: &Board, t: &Task, folder: bool, status: bool, step: Option<(usize, usize)>) -> String {
     let mut line = b.label(t);
     if status {
         line += &format!(" {}", status_tag(b, t));
     }
-    line += &format!(" {}", t.title.as_str());
+    line += &format!(" {}", titled(t));
     if folder {
         line += &format!(" · {}", b.path(t.folder_id));
     }
@@ -599,6 +603,11 @@ pub fn task_brief(b: &Board, t: &Task) -> Value {
     v
 }
 
+/// The title, with a star after it when the task is starred (docs/design/tags.md#星标).
+pub fn titled(t: &Task) -> String {
+    if t.starred { format!("{} ⭐", t.title.as_str()) } else { t.title.as_str().to_owned() }
+}
+
 /// The data for a task in lists, without the fields that have nothing to say.
 pub fn task_view(b: &Board, t: &Task) -> Value {
     let status = b.status(t);
@@ -614,6 +623,9 @@ pub fn task_view(b: &Board, t: &Task) -> Value {
     }
     if !t.tags.is_empty() {
         v["tags"] = json!(t.tags);
+    }
+    if t.starred {
+        v["starred"] = true.into();
     }
     if let Status::Waiting { on, .. } = status
         && on > 0

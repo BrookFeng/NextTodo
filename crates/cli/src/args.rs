@@ -184,6 +184,8 @@ pub struct LsArgs {
 pub struct NextArgs {
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -213,6 +215,8 @@ pub struct AgendaArgs {
     pub done: bool,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -236,6 +240,8 @@ pub struct RecapArgs {
     pub to: Option<String>,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -366,7 +372,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
     )]
     pub filters: Option<Vec<String>>,
     #[arg(long, help = tr!("删除所有保存的筛选"))]
@@ -420,6 +426,8 @@ pub struct AddArgs {
     pub assign: Vec<String>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("标签，如 早上 电话"))]
     pub tags: Vec<String>,
+    #[arg(long, help = tr!("标星"))]
+    pub star: bool,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("前置事项的编号"))]
     pub after: Vec<String>,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("后续事项的编号"))]
@@ -496,6 +504,10 @@ pub struct EditArgs {
     pub tag: Vec<String>,
     #[arg(long, num_args = 1.., value_name = tr!("标签"), help = tr!("移除标签"))]
     pub untag: Vec<String>,
+    #[arg(long, conflicts_with = "unstar", help = tr!("标星"))]
+    pub star: bool,
+    #[arg(long, help = tr!("取消标星"))]
+    pub unstar: bool,
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("修改完成时间：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
     pub done_at: Vec<String>,
     #[arg(long, requires = "done_at", value_name = tr!("日期"), help = tr!("要修改的那条完成记录：那一次的截止日期，如 2026-12-19；不写时，还在重复的是最晚完成的那条"))]

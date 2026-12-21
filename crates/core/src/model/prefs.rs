@@ -418,10 +418,6 @@ pub enum TagPlace {
 
 const MAX_TAG_STYLES: usize = 200;
 
-/// The tag every account starts with, for the tasks the user marks important (docs/design/tags.md#星标); also
-/// in crates/server/migrations/088_star_tag.sql and apps/web/src/domain/tags.ts.
-pub const STAR: &str = "⭐";
-
 /// The tags the user has styled, each once.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<TagStyle>")]
@@ -429,11 +425,6 @@ pub const STAR: &str = "⭐";
 pub struct TagStyles(Vec<TagStyle>);
 
 impl TagStyles {
-    /// A new account's: the star alone.
-    pub fn new_account() -> TagStyles {
-        TagStyles(vec![TagStyle::bare(&Tag::try_from(STAR.to_owned()).expect("a tag"))])
-    }
-
     pub fn get(&self) -> &[TagStyle] {
         &self.0
     }
@@ -562,13 +553,17 @@ text_type!(
 
 /// Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but
 /// with no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders
-/// inside it, all of them when none is ticked; of those, the ones with any of `tags`, any when none is,
-/// and with any of the `badges` of each plugin given; but none with any of `except_tags` or
-/// `except_badges`.
+/// inside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of
+/// `tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of
+/// `except_tags` or `except_badges`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Picks {
+    /// Only the tasks starred (docs/design/tags.md#星标).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
     pub folders: Vec<Option<FolderId>>,
@@ -605,6 +600,10 @@ impl Picks {
 #[ts(export)]
 pub struct Filter {
     pub name: FilterName,
+    /// Only the tasks starred (docs/design/tags.md#星标).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
     /// Those ticked, each with the folders inside it, `None` the root; none is all of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
@@ -633,7 +632,8 @@ pub struct Filter {
 impl Filter {
     /// Whether it leaves some tasks out: the root alone ticked is all of them.
     fn narrows(&self) -> bool {
-        self.folders.iter().any(Option::is_some)
+        self.starred
+            || self.folders.iter().any(Option::is_some)
             || !self.except_folders.is_empty()
             || !self.tags.is_empty()
             || !self.except_tags.is_empty()

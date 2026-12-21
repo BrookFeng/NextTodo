@@ -889,7 +889,7 @@ class NtTask extends HTMLElement {
     this.#sides = { left: can(left), right: can(right) };
     const under = (a: SwipeAction | null, on: boolean) => {
       if (!a || !on) return "<span></span>";
-      const [icon, zh, en, color] = a === "star" && t?.tags?.includes("⭐") ? ["star-off", "取消标星", "Unstar", SWIPES.star[3]] : SWIPES[a];
+      const [icon, zh, en, color] = a === "star" && t?.starred ? ["star-off", "取消标星", "Unstar", SWIPES.star[3]] : SWIPES[a];
       return `<span style="background: ${color}">${svg(icon, 18)}${text(nt.context.language === "en" ? en : zh)}</span>`;
     };
     this.#root.innerHTML = `<style>
@@ -899,9 +899,12 @@ class NtTask extends HTMLElement {
       :host([swipe]) { overflow: hidden; touch-action: pan-y pinch-zoom; }
       .check { flex: none; display: grid; place-items: center; place-content: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
-      .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* Whole however long the title before it, as in the lists (docs/design/tags.md#星标). */
+      .star { flex: none; display: inline-flex; margin-inline-start: -8px; color: var(--nt-warn); }
+      .star svg { fill: currentColor; }
       .done ~ .title, .dropped ~ .title { color: var(--nt-text-variant); text-decoration: line-through; }
-      .due { font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
+      .due { margin-inline-start: auto; font-size: 13px; color: var(--nt-text-variant); white-space: nowrap; }
       /* Under it while swiped, the left half what a swipe to the right does, the right half the other. */
       .under { position: absolute; inset: 0; display: none; font-size: 14px; font-weight: 600; color: var(--nt-surface); }
       .under span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
@@ -914,7 +917,7 @@ class NtTask extends HTMLElement {
     </style>${
       t
         ? `<span class="under">${under(right, this.#sides.right)}${under(left, this.#sides.left)}</span><span class="face moves"></span>` +
-          `<span class="check moves ${t.status}">${paused ? svg("pause", 12, 2.6) : svg(t.status === "dropped" ? "x" : "check", 15, 2.6)}</span><span class="title moves">${text(t.title)}</span><span class="due moves">${text(due)}</span>`
+          `<span class="check moves ${t.status}">${paused ? svg("pause", 12, 2.6) : svg(t.status === "dropped" ? "x" : "check", 15, 2.6)}</span><span class="title moves">${text(t.title)}</span>${t.starred ? `<span class="star moves">${svg("star", 14)}</span>` : ""}<span class="due moves">${text(due)}</span>`
         : ""
     }`;
   }

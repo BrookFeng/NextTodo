@@ -72,7 +72,7 @@ async fn every_connection_gets_every_change() {
     let mut web = Client::connect(addr, Some(&s)).await;
     assert_eq!(
         web.hello(&me, None, 0).await,
-        json!({ "type": "changes", "seq": 0, "changes": [], "prefs": { "tag_styles": [{ "name": "⭐" }] }, "devices": [], "plugins": [] }),
+        json!({ "type": "changes", "seq": 0, "changes": [], "prefs": {}, "devices": [], "plugins": [] }),
         "synced, nothing new"
     );
     let mut app = Client::connect(addr, None).await;
@@ -181,7 +181,7 @@ async fn connecting_brings_the_settings_that_go_with_the_account() {
     let pushed = c.recv().await.unwrap();
     assert_eq!((pushed["changes"][0]["effects"][0]["kind"].as_str(), pushed.get("prefs")), (Some("prefs"), None), "later, as changes");
     let mut later = Client::connect(addr, Some(&s)).await;
-    assert_eq!(later.hello(&me, None, 1).await["prefs"], json!({ "keep_done": 3, "tag_styles": [{ "name": "⭐" }] }));
+    assert_eq!(later.hello(&me, None, 1).await["prefs"], json!({ "keep_done": 3 }));
 }
 
 #[tokio::test]

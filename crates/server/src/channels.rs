@@ -65,11 +65,15 @@ impl FromSql for ChannelKind {
 
 /// Which tasks, as a saved filter picks them (docs/ui/next.md#接下来的筛选): by the nearest of `folders`
 /// (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked;
-/// and of those, the ones with any of `tags`, any when none is, and none of `except_tags`.
+/// and of those, the ones `starred` if it is set, with any of `tags`, any when none is, and none of
+/// `except_tags`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "ChannelFilter")]
 pub struct Filter {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
     pub folders: Vec<Option<FolderId>>,
@@ -91,6 +95,7 @@ impl Filter {
     pub fn passes(&self, b: &Board, t: &Task) -> bool {
         let folders: Vec<Option<FolderId>> = self.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
         b.picks(t.folder_id, if folders.is_empty() { &[None] } else { &folders }, &self.except_folders, false)
+            && (t.starred || !self.starred)
             && (self.tags.is_empty() || self.tags.iter().any(|g| t.tags.contains(g)))
             && !self.except_tags.iter().any(|g| t.tags.contains(g))
     }

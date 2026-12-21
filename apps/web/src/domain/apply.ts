@@ -495,6 +495,7 @@ class Applier {
           sort_key: op.sort_key ?? this.newTaskKey(folder, keys),
           assignees,
           tags: listed(retag([], op.tags ?? [], [])),
+          starred: op.starred || undefined,
           created_at: now,
           updated_at: now,
           created_by: this.cx.me,
@@ -552,6 +553,7 @@ class Applier {
           t.assignees = [...new Set([...t.assignees, ...(op.assign ?? [])])].filter((u) => !op.unassign?.includes(u)).sort();
         }
         if (op.tag?.length || op.untag?.length) t.tags = listed(retag(t.tags ?? [], op.tag ?? [], op.untag ?? []));
+        if (op.starred !== undefined) t.starred = op.starred || undefined;
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
           if (t.due?.repeat) throw new Rejected("invalid", tr("重复的事项须修改完成记录中的日期"));
@@ -1758,7 +1760,7 @@ class Applier {
           this.createTask({ ...t, updated_at: now, updated_by: this.cx.me, updated_via: null });
         } else {
           const cur = this.seenTask(e.before.id);
-          const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
+          const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "starred", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
           const { before, after } = e;
           // A date correction may reschedule a repeat even when its summary stays the same.
           const moved = edited.has(before.id) && (!same(before.due, after.due) || before.start !== after.start || before.done_at !== after.done_at);

@@ -204,6 +204,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<Tag>>", optional)]
         tags: Vec<Tag>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
+        starred: bool,
     },
     #[serde(rename = "task.update")]
     TaskUpdate {
@@ -288,6 +291,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<Tag>>", optional)]
         untag: Vec<Tag>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        starred: Option<bool>,
     },
     /// Ends the task given up, a repeating one for good (docs/design.md#放弃).
     #[serde(rename = "task.drop")]

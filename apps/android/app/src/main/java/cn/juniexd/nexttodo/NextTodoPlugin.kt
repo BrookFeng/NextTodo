@@ -396,7 +396,7 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, starred?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
      * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of

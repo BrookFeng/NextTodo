@@ -449,6 +449,7 @@ impl Cx<'_> {
                             done_at,
                             dropped,
                             paused,
+                            starred,
                             start,
                             start_time,
                             start_reminders,

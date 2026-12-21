@@ -3,7 +3,7 @@
 // that delete something. As the `log` tool gives them, fetched from the top again as changes come in,
 // and undone by the `undo` tool: the local log has only the latest.
 
-import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
@@ -255,6 +255,8 @@ function iconOf(kind: string): [LucideIcon, string] {
   if (kind === "task_dropped") return [Ban, ""];
   if (kind === "task_paused") return [Pause, ""];
   if (kind === "task_resumed") return [Play, ""];
+  if (kind === "task_starred") return [Star, ""];
+  if (kind === "task_unstarred") return [StarOff, ""];
   if (kind.startsWith("job_")) return [Sparkles, ""];
   if (/_(created|added)$/.test(kind)) return [Plus, ""];
   if (/_(deleted|removed)$/.test(kind)) return [Trash2, "deleted"];

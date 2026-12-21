@@ -12,7 +12,7 @@ import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
 import { useFolderPalette } from "../theme";
-import { STAR, type TagUse, grouped, markedTags, tagsOf } from "../domain/tags";
+import { type TagUse, grouped, markedTags, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
@@ -35,19 +35,6 @@ export function useTags(): TagUse[] {
   const { board } = useView();
   const styles = usePrefs().tag_styles;
   return useMemo(() => tagsOf(board.snapshot.tasks, styles ?? []), [board, styles]);
-}
-
-const starOn = new WeakMap<readonly Task[], boolean>();
-
-/** Whether the user has the tag ⭐ (docs/design/tags.md#星标): kept in the settings, or on a task they see; each
- * row asks, so the tasks are looked through once for all. */
-export function useHasStar(): boolean {
-  const { board } = useView();
-  const kept = usePrefs().tag_styles?.some((s) => s.name === STAR);
-  const tasks = board.snapshot.tasks;
-  let on = starOn.get(tasks);
-  if (on === undefined) starOn.set(tasks, (on = tasks.some((t) => t.tags?.includes(STAR))));
-  return !!kept || on;
 }
 
 /** What a calendar writes under a day a task with a tag marked is due: the tag's name, in its colour, or

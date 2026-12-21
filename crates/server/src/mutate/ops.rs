@@ -138,6 +138,7 @@ impl Cx<'_> {
                 done_at,
                 assignees,
                 tags,
+                starred,
             } => {
                 if store::task_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("事项 ID 已存在")));
@@ -172,6 +173,7 @@ impl Cx<'_> {
                     done_at: done.then_some(done_at.unwrap_or(self.now)),
                     dropped: false,
                     paused: false,
+                    starred: *starred,
                     start: start.clone(),
                     start_time: start_time.clone(),
                     start_reminders: by_start(start_time.as_ref(), start_reminders)?,
@@ -213,6 +215,7 @@ impl Cx<'_> {
                 unassign,
                 tag,
                 untag,
+                starred,
             } => {
                 let (before, owner) = self.task(*id)?;
                 let mut t = before.clone();
@@ -284,6 +287,9 @@ impl Cx<'_> {
                 }
                 if !tag.is_empty() || !untag.is_empty() {
                     t.tags = retag(&t.tags, tag, untag);
+                }
+                if let Some(starred) = starred {
+                    t.starred = *starred;
                 }
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;

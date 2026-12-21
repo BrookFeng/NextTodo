@@ -439,6 +439,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             repeat_until,
             assign,
             tags,
+            starred,
             after,
             before,
         } = fields;
@@ -481,6 +482,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             done_at,
             assignees: people(b, &assign)?,
             tags,
+            starred,
         });
         for r in &after {
             links.push((resolve(r)?, id));
@@ -510,6 +512,7 @@ pub fn add(w: &WriteCx, a: AddArgs) -> Result<Write, ApiError> {
         repeat_until: a.repeat_until,
         assign: a.assign,
         tags: a.tags,
+        starred: a.starred,
         after: plan_refs(a.after),
         before: plan_refs(a.before),
     };
@@ -566,6 +569,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
             done_at = Some(at.at(b.now(), w.now, t.done_at).map_err(|message| ApiError::invalid(message, Some("done_at".into())))?);
         }
     }
+    let starred = a.starred;
     let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign, tag, untag } =
         edit_fields(w.board, t, a, w.board.prefs().reminders.as_ref())?;
     // A start date given without a time starts at the start of its day; cleared, its time goes too.
@@ -595,6 +599,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         unassign,
         tag,
         untag,
+        starred,
     };
     Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
 }
@@ -633,6 +638,7 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
         && a.unassign.is_empty()
         && a.tag.is_empty()
         && a.untag.is_empty()
+        && a.starred.is_none()
         && a.done_at.is_none()
     {
         return Err(ApiError::invalid(tr!("未指定要修改的内容"), None));
@@ -929,6 +935,7 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1017,6 +1024,7 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1082,6 +1090,7 @@ fn set_paused(w: &WriteCx, a: TasksArgs, paused: bool) -> Result<Write, ApiError
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1253,6 +1262,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     for path in &a.folders {
@@ -1453,6 +1463,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         }
         Ok(Filter {
             name: f.name,
+            starred: f.starred,
             folders,
             tags: f.tags,
             badges: f.badges,
@@ -1649,6 +1660,7 @@ fn task_copy(
         done_at: None,
         assignees: if assignees { t.assignees.clone() } else { Vec::new() },
         tags: t.tags.clone(),
+        starred: t.starred,
     }
 }
 

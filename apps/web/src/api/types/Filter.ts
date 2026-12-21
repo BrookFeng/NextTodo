@@ -13,6 +13,10 @@ import type { Tag } from "./Tag.js";
  */
 export type Filter = { name: FilterName, 
 /**
+ * Only the tasks starred (docs/design/tags.md#星标).
+ */
+starred?: boolean, 
+/**
  * Those ticked, each with the folders inside it, `None` the root; none is all of them.
  */
 folders?: Array<FolderId | null>, tags?: Array<Tag>, 

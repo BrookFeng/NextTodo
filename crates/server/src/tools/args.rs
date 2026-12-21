@@ -43,6 +43,9 @@ pub struct NextArgs {
     )]
     pub except_folders: Vec<String>,
     #[serde(default)]
+    #[schemars(description = "true：仅列出标了星的事项")]
+    pub starred: bool,
+    #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
     #[serde(default)]
@@ -86,6 +89,9 @@ pub struct AgendaArgs {
     )]
     pub except_folders: Vec<String>,
     #[serde(default)]
+    #[schemars(description = "true：仅列出标了星的事项")]
+    pub starred: bool,
+    #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
     #[serde(default)]
@@ -113,6 +119,9 @@ pub struct RecapArgs {
         description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
     )]
     pub except_folders: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "true：仅列出标了星的事项")]
+    pub starred: bool,
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"工作\"]")]
     pub tags: Vec<Tag>,
@@ -262,6 +271,9 @@ pub struct AddArgs {
     #[schemars(with = "Vec<String>", description = about::TAGS)]
     pub tags: Vec<Tag>,
     #[serde(default)]
+    #[schemars(description = "true：标星，标出重要的事项")]
+    pub starred: bool,
+    #[serde(default)]
     #[schemars(description = "前置事项的编号：它们完成后才能做此事项")]
     pub after: Vec<TaskRef>,
     #[serde(default)]
@@ -336,6 +348,8 @@ pub struct EditArgs {
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "移除的标签，从服务端当前的标签中移除")]
     pub untag: Vec<Tag>,
+    #[schemars(description = "true 标星，false 取消标星")]
+    pub starred: Option<bool>,
     #[schemars(
         with = "Option<String>",
         description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻；未同时提供 today 和 time 时按 UTC 换算"
@@ -651,12 +665,15 @@ pub struct FilterArg {
     #[schemars(description = "仅查看这些文件夹（含子文件夹）中的事项，路径如 /工作；未提供即全部文件夹")]
     pub folders: Vec<String>,
     #[serde(default)]
+    #[schemars(description = "true：仅查看标了星的事项")]
+    pub starred: bool,
+    #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅查看带其中任一标签的事项")]
     pub tags: Vec<Tag>,
     #[serde(default)]
     #[schemars(
         with = "BTreeMap<String, Vec<String>>",
-        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders 以外的根目录 /、tags、badges 和 except_ 的几项至少提供一项"
+        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders 以外的根目录 /、starred、tags、badges 和 except_ 的几项至少提供一项"
     )]
     pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
     #[serde(default)]
@@ -815,6 +832,9 @@ pub struct PlanTask {
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = about::TAGS)]
     pub tags: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(description = "true：标星，标出重要的事项")]
+    pub starred: bool,
     #[serde(default)]
     #[schemars(description = "前置：计划中的 ref，或已有事项的编号")]
     pub after: Vec<PlanRef>,

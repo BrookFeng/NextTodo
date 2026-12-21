@@ -124,7 +124,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     let c = Connection::open(&path).unwrap();
     let alice = s.t.me(&s.alice).await;
     assert_eq!(column(&c, "SELECT id || ' ' || username || ' ' || password_hash FROM users"), [format!("{alice} alice ")]);
-    assert_eq!(column(&c, "SELECT prefs FROM users"), [r#"{"keep_done":4,"tag_styles":[{"name":"⭐"}]}"#]);
+    assert_eq!(column(&c, "SELECT prefs FROM users"), [r#"{"keep_done":4}"#]);
     assert_eq!(column(&c, "SELECT name FROM folders ORDER BY name"), ["共享", "周报", "工作"]);
     let titles = column(&c, "SELECT title FROM tasks ORDER BY number");
     assert_eq!(titles, ["根目录的事", "写提纲", "写正文", "背单词", "带附件的", "Bob 加的"]);
@@ -155,7 +155,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     let local = nexttodo_server::local::Local::start(&dir).await.unwrap();
     let restored = Connection::open(dir.join("db").join("nexttodo.db")).unwrap();
     assert_eq!(column(&restored, "SELECT title FROM tasks ORDER BY number"), titles);
-    assert_eq!(column(&restored, "SELECT prefs FROM users"), [r#"{"keep_done":4,"tag_styles":[{"name":"⭐"}]}"#]);
+    assert_eq!(column(&restored, "SELECT prefs FROM users"), [r#"{"keep_done":4}"#]);
     assert_eq!(std::fs::read(dir.join("db").join("files").join(&s.attachment)).unwrap(), b"milk");
     drop((restored, local));
     let _ = std::fs::remove_dir_all(dir);

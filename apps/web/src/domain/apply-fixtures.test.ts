@@ -13,7 +13,6 @@ import type { Opened } from "../api/types/Opened";
 import type { PluginId } from "../api/types/PluginId";
 import cases from "../../../../fixtures/apply.json";
 import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastDone, lastKeys, localOf } from "./apply";
-import { STAR } from "./tags";
 
 // The local times of the cases are UTC's, as the server's tests take them.
 process.env.TZ = "UTC";
@@ -118,8 +117,7 @@ function given(c: Given): Data {
     })),
     shares: (c.shares ?? []).map(([folder_id, owner, members, viewers = []]) => ({ folder_id, owner, members: members.toSorted(), viewers: viewers.toSorted() })),
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
-    // A new account's, as the server makes it.
-    prefs: { tag_styles: [{ name: STAR }] },
+    prefs: {},
     devices: [],
     plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });
@@ -156,6 +154,7 @@ const seen = (d: Data) => ({
   records: byJson([...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done, ...(c.deleted ? ["deleted"] : [])])),
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
   paused: [...d.tasks.values()].filter((t) => t.paused).map((t) => t.id).toSorted(),
+  starred: [...d.tasks.values()].filter((t) => t.starred).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   sort_keys: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.sort_key])),
   next_order: Object.fromEntries([...d.nextOrder.values()].map((p) => [p.task, p.sort_key])),

@@ -970,15 +970,12 @@ async fn settings_go_with_the_account_and_only_to_it() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(
         t.snapshot(&admin).await["prefs"],
-        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "countdown_all": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [], "tag_styles": [{ "name": "⭐" }] })
+        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "countdown_all": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
     );
     // Null takes a setting back to the default; what is left out stays.
     set(json!({ "op": "prefs.set", "accent": "#336699", "week_start": null, "countdown_all": null, "keep_done": null, "tidy_prompts": null }))
         .await;
-    assert_eq!(
-        t.snapshot(&admin).await["prefs"],
-        json!({ "accent": "#336699", "time_grid": false, "add_to": { "folder": null }, "tag_styles": [{ "name": "⭐" }] })
-    );
+    assert_eq!(t.snapshot(&admin).await["prefs"], json!({ "accent": "#336699", "time_grid": false, "add_to": { "folder": null } }));
 
     let prompt = json!({ "name": "合并", "text": "合并重复的事项" });
     for bad in [
@@ -995,7 +992,7 @@ async fn settings_go_with_the_account_and_only_to_it() {
         assert_eq!(set(op).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
 
-    assert_eq!(t.snapshot(&bob).await["prefs"], json!({ "tag_styles": [{ "name": "⭐" }] }));
+    assert_eq!(t.snapshot(&bob).await["prefs"], json!({}));
     let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
     assert_eq!(changes["changes"], json!([]), "Bob does not see Alice's settings");
     // A device's own going in only fills in what is not set.
@@ -1035,7 +1032,7 @@ async fn plugins_are_turned_on_by_device_and_older_apps_switches_turn_the_built_
     // Older apps' switches, said through the settings.
     set(json!({ "op": "prefs.set", "lunar": false, "holidays": true, "countdown": true })).await;
     let snap = t.snapshot(&admin).await;
-    assert_eq!(snap["prefs"], json!({ "countdown_all": true, "tag_styles": [{ "name": "⭐" }] }));
+    assert_eq!(snap["prefs"], json!({ "countdown_all": true }));
     assert_eq!(
         snap["plugins"],
         json!([
@@ -1049,16 +1046,12 @@ async fn plugins_are_turned_on_by_device_and_older_apps_switches_turn_the_built_
     // Off for every task is the countdown for tags alone, and what is set already a device's own leaves be.
     set(json!({ "op": "prefs.set", "countdown": false, "lunar": true, "if_unset": true })).await;
     let snap = t.snapshot(&admin).await;
-    assert_eq!(snap["prefs"], json!({ "countdown_all": true, "tag_styles": [{ "name": "⭐" }] }), "only those not set");
+    assert_eq!(snap["prefs"], json!({ "countdown_all": true }), "only those not set");
     set(json!({ "op": "prefs.set", "countdown": false, "lunar": null })).await;
     let snap = t.snapshot(&admin).await;
     assert_eq!(
         (&snap["prefs"], &snap["plugins"][1], &snap["plugins"][4]),
-        (
-            &json!({ "countdown_all": false, "tag_styles": [{ "name": "⭐" }] }),
-            &json!({ "id": "countdown", "on": "all" }),
-            &json!({ "id": "lunar", "on": "all" })
-        )
+        (&json!({ "countdown_all": false }), &json!({ "id": "countdown", "on": "all" }), &json!({ "id": "lunar", "on": "all" }))
     );
 
     assert_eq!(t.snapshot(&bob).await["plugins"], json!([]));

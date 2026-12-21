@@ -839,6 +839,7 @@ impl Reading<'_> {
                 unassign: Vec::new(),
                 tag: Vec::new(),
                 untag: Vec::new(),
+                starred: None,
                 done_at: None,
                 record: None,
             };

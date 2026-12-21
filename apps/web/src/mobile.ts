@@ -408,6 +408,7 @@ export interface PlacedWidget {
 const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(filter.folders.some((f) => f !== null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
   ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
+  ...(filter.starred && { starred: true }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
   ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
   ...(filter.within !== undefined && { within: filter.within }),

@@ -12,7 +12,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{DeviceId, DeviceName, Language, MutationId, Prefs, TagStyles, line};
+use nexttodo_core::model::{DeviceId, DeviceName, Language, MutationId, line};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
@@ -352,10 +352,9 @@ pub(crate) fn create_user(
         return Err(ApiError::conflict(tr!("用户名已被占用")));
     }
     let id = Uuid::now_v7().to_string();
-    let prefs = Prefs { tag_styles: Some(TagStyles::new_account()), ..Prefs::default() };
     c.execute(
-        "INSERT INTO users (id, username, display_name, password_hash, is_admin, created_at, prefs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![id, username, display_name, password_hash, is_admin, now, serde_json::to_string(&prefs).expect("plain data")],
+        "INSERT INTO users (id, username, display_name, password_hash, is_admin, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![id, username, display_name, password_hash, is_admin, now],
     )?;
     Ok(id)
 }

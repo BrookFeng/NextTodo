@@ -213,6 +213,9 @@
         "sort_key": {
           "$ref": "#/$defs/SortKey"
         },
+        "starred": {
+          "type": "boolean"
+        },
         "start": {
           "$ref": "#/$defs/Date"
         },
@@ -320,6 +323,9 @@
         },
         "sort_key": {
           "$ref": "#/$defs/SortKey"
+        },
+        "starred": {
+          "type": "boolean"
         },
         "start": {
           "description": "`null` clears the start date, with its time and the reminders by it.",
@@ -2367,6 +2373,10 @@
         "name": {
           "$ref": "#/$defs/FilterName"
         },
+        "starred": {
+          "description": "Only the tasks starred (docs/design/tags.md#星标).",
+          "type": "boolean"
+        },
         "tags": {
           "type": "array",
           "items": {
@@ -2896,7 +2906,7 @@
       ]
     },
     "Picks": {
-      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones with any of `tags`, any when none is,\nand with any of the `badges` of each plugin given; but none with any of `except_tags` or\n`except_badges`.",
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of\n`tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of\n`except_tags` or `except_badges`.",
       "type": "object",
       "properties": {
         "badges": {
@@ -2941,6 +2951,10 @@
               }
             ]
           }
+        },
+        "starred": {
+          "description": "Only the tasks starred (docs/design/tags.md#星标).",
+          "type": "boolean"
         },
         "tags": {
           "type": "array",

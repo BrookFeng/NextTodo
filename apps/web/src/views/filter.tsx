@@ -1,5 +1,5 @@
-// What “接下来” and the calendar list, by folder, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
-// docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
+// What “接下来” and the calendar list, by folder, by the star, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
+// docs/design/tags.md#星标, docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
 // filters kept to switch to.
 
 import { ChevronRight, Pencil } from "lucide-react";
@@ -268,6 +268,9 @@ export function FilterPanel({
             {tr("编辑")}
           </button>
         )}
+      </div>
+      <div className="group filter-starred">
+        <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
       {listed.length > 0 && (
         <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>

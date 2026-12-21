@@ -77,7 +77,6 @@ import { ABOUT, said, useTurn } from "../views/plugin-switches";
 import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type PluginCard, type SwipeAction, type View } from "./api";
 import type { swipedMenu } from "../views/rows";
 import { useTaskActions } from "../views/actions";
-import { useHasStar } from "../views/tags";
 import { useSwipeAction } from "../ui/swipe";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
@@ -552,9 +551,8 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   const dark = useDark();
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  const star = useHasStar();
   // All but the task's menu change it.
-  const may = (a: SwipeAction | null) => (a === "more" || (writes && (a !== "star" || star)) ? a : null);
+  const may = (a: SwipeAction | null) => (a === "more" || writes ? a : null);
   const swipe = { left: may(left), right: may(right) };
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }

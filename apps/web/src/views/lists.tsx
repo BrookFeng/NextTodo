@@ -180,7 +180,7 @@ export function NextBody({ now }: { now: Date }) {
       {empty && narrows(filter) && (
         <div className="empty">
           <EmptyArt />
-          <p>{none ?? (filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
+          <p>{none ?? (filter.starred || filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { ...ALL, badges: undefined, except_badges: undefined })}>
             {tr("查看全部")}
           </button>

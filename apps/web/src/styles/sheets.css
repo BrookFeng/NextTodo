@@ -27,6 +27,10 @@
 .d-path > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As small as the path beside it: with the mouse, the ring lit about it 24 across. */
 .d-where .icon-btn { flex: none; width: 32px; height: 32px; }
+/* Hollow in the secondary colour, filled amber once starred (docs/design/tags.md#星标); still shown where it can only be
+   viewed. */
+.d-star.on { color: var(--warn); }
+.d-star.on svg { fill: currentColor; }
 .d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
 /* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */

@@ -66,9 +66,9 @@ import org.json.JSONObject
 
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
  * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
- * for all or for none taken out; and for a “接下来” widget, what is to be made `within` so many days, as the
- * tool's `within`, none for any time. */
-data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null) {
+ * for all or for none taken out; whether only the `starred`; and for a “接下来” widget, what is to be made
+ * `within` so many days, as the tool's `within`, none for any time. */
+data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null, val starred: Boolean = false) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
         folders?.let { put("folders", JSONArray(it)) }
@@ -76,14 +76,17 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         tags?.let { put("tags", JSONArray(it)) }
         exceptTags?.let { put("except_tags", JSONArray(it)) }
         within?.let { put("within", it) }
+        // Only when set: servers before it turn down arguments they don't know.
+        if (starred) put("starred", true)
     }
 
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
+            .putBoolean(STARRED, starred)
 
-    /** The name of its one folder, by no tags: the widget's title then, unless it has a name (`Widget.title`). */
-    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
+    /** The name of its one folder, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
+    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
 
     companion object {
         const val FOLDERS = "folders"
@@ -91,6 +94,7 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         const val TAGS = "tags"
         const val EXCEPT_TAGS = "exceptTags"
         const val WITHIN = "within"
+        const val STARRED = "starred"
         val ALL = Filter(null, null, null, null)
         fun read(prefs: SharedPreferences) = Filter(
             prefs.getString(FOLDERS, null),
@@ -98,15 +102,17 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
             prefs.getString(TAGS, null),
             prefs.getString(EXCEPT_TAGS, null),
             prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0),
+            prefs.getBoolean(STARRED, false),
         )
 
-        /** As the app hands it over, `within` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
+        /** As the app hands it over, `within` and `starred` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
         fun of(o: JSONObject) = Filter(
             o.optJSONArray("folders")?.toString(),
             o.optJSONArray("except_folders")?.toString(),
             o.optJSONArray("tags")?.toString(),
             o.optJSONArray("except_tags")?.toString(),
             o.takeIf { it.has("within") }?.getInt("within"),
+            o.optBoolean("starred"),
         )
     }
 }

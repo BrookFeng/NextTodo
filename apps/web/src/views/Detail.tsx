@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, User } from "lucide-react";
+import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, Star, User } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -160,6 +160,11 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           // On a phone, not while the folder is the page under the details.
           onReveal={listed && (wide || location !== folderUrl(t.folder_id)) ? () => actions.reveal(t) : undefined}
         />
+        <Tip label={t.starred ? tr("取消标星") : tr("标星")}>
+          <button className={t.starred ? "icon-btn d-star on" : "icon-btn d-star"} aria-pressed={!!t.starred} disabled={viewing} onClick={() => actions.star(t)}>
+            <Icon of={Star} />
+          </button>
+        </Tip>
         {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
         <PluginTaskMenu task={t.id} />
         {inPanel && (

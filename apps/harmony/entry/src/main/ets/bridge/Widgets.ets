@@ -51,7 +51,7 @@ export async function widgets(): Promise<PlacedWidgets> {
 }
 
 /** Has the card `id` list what `filter` lets through, as `chosenFilter` gives it, its fetches asking for
- * `folders`, `except_folders`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
+ * `folders`, `except_folders`, `starred`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
 export async function setWidgetFilter(args: Args): Promise<undefined> {
   const id = `${args['id']}`;
   updateApp((k) => {
@@ -59,6 +59,7 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
       chosen: args['filter'] as string | undefined,
       folders: args['folders'] as string[] | undefined,
       except_folders: args['except_folders'] as string[] | undefined,
+      starred: args['starred'] as boolean | undefined,
       tags: args['tags'] as string[] | undefined,
       except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
@@ -109,6 +110,7 @@ interface PageList {
   filter?: string;
   folders?: string[];
   except_folders?: string[];
+  starred?: boolean;
   tags?: string[];
   except_tags?: string[];
   within?: number;
@@ -183,6 +185,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           chosen: list.filter,
           folders: list.folders,
           except_folders: list.except_folders,
+          starred: list.starred,
           tags: list.tags,
           except_tags: list.except_tags,
           within: list.within,

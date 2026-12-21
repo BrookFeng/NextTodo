@@ -112,7 +112,7 @@ due_after?: DueAfter, sort_key?: SortKey, done?: boolean, done_at?: number,
 /**
  * User ids, in a shared folder only.
  */
-assignees?: Array<string>, tags?: Array<Tag>, } | { "op": "task.update", id: TaskId, 
+assignees?: Array<string>, tags?: Array<Tag>, starred?: boolean, } | { "op": "task.update", id: TaskId, 
 /**
  * `null` moves the task to the root.
  */
@@ -166,7 +166,7 @@ assign?: Array<string>, unassign?: Array<string>,
 /**
  * Tags to add to those it has then, after them, and to take off, as with assignees.
  */
-tag?: Array<Tag>, untag?: Array<Tag>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "completion.delete", task_id: TaskId, due: Date, again: number, } | { "op": "completion.restore", task_id: TaskId, due: Date, again: number, } | { "op": "completion.undo", task_id: TaskId, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.save", file: FileId, was: FileId, type: MediaType, size: FileSize, task_id: TaskId, name: FileName, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
+tag?: Array<Tag>, untag?: Array<Tag>, starred?: boolean, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "completion.delete", task_id: TaskId, due: Date, again: number, } | { "op": "completion.restore", task_id: TaskId, due: Date, again: number, } | { "op": "completion.undo", task_id: TaskId, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.save", file: FileId, was: FileId, type: MediaType, size: FileSize, task_id: TaskId, name: FileName, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
 /**
  * Organizing when not given.
  */
