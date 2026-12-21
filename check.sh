@@ -207,19 +207,33 @@ for i in "${!checks[@]}"; do
     failed=1
   fi
 done
-if (( !failed )) && ! ./random.sh compare "$tmp/random" >&2; then
+# The steps after them, one at a time, in the background as well and waited for: under `set -m` one in the
+# foreground has a process group of its own, which Ctrl+C reaches instead of this script and its `stop`, and the
+# step's failure could go unseen. Their commands are joined by && since -e is off in an `if`'s condition.
+after() {
+  "$@" &
+  pids=($!)
+  wait "$!"
+}
+random_sync() {
+  cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts
+}
+# Before a release, the app page too, as deploy/site.sh --app builds it once the release is out, where a failure
+# (the server's WASM grown past what is precached) would show too late. After the others: it rewrites that WASM,
+# which the web app's type check reads.
+app_page() {
+  apps/web/scripts/wasm.sh && cd apps/web && pnpm exec vite build --mode app
+}
+if (( !failed )) && ! after ./random.sh compare "$tmp/random" >&2; then
   echo "用例在 fixtures/random" >&2
   failed=1
 fi
-if (( !failed )) && ! (cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts) > "$tmp/sync.log" 2>&1; then
+if (( !failed )) && ! after random_sync > "$tmp/sync.log" 2>&1; then
   echo "==== 同步的随机测试没通过 ====" >&2
   cat "$tmp/sync.log" >&2
   failed=1
 fi
-# Before a release, the app page too, as deploy/site.sh --app builds it once the release is out, where a failure
-# (the server's WASM grown past what is precached) would show too late. After the others: it rewrites that WASM,
-# which the web app's type check reads.
-if (( !failed )) && [[ -n $commit ]] && ! (apps/web/scripts/wasm.sh && cd apps/web && pnpm exec vite build --mode app) > "$tmp/app.log" 2>&1; then
+if (( !failed )) && [[ -n $commit ]] && ! after app_page > "$tmp/app.log" 2>&1; then
   echo "==== 网页本机版没构建成 ====" >&2
   cat "$tmp/app.log" >&2
   failed=1
