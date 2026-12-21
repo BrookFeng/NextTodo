@@ -124,7 +124,8 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
         val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (by == 0) today else first
         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
             // Left: the list of the picked day's tasks. Both halves share the width equally.
-            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(end = 4.dp)) {
+            // Shifted up 2dp and right 1dp so the last row's circle clears the card's rounded bottom.
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 1.3f.dp, end = 4.dp, top = (-2.5f).dp)) {
                 val overdue = if (day == today) week.overdue else emptyList()
                 val entries = (overdue + week.due[day].orEmpty()).take(CAL_MOST)
                 if (entries.isEmpty()) {
@@ -295,34 +296,34 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
-                                Box(
-                                    GlanceModifier.size(18.dp).background(if (chosen || isToday) colors.primary else colors.none).padding(2.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    // Hide days outside the current month, keeping their cell for the grid.
-                                    if (inMonth) {
-                                        Text(
-                                            "${date.dayOfMonth}",
-                                            style = TextStyle(
-                                                color = if (chosen || isToday) colors.onPrimary else colors.text,
-                                                fontSize = 11.sp * scale,
-                                                fontWeight = FontWeight.Bold,
-                                                fontFamily = colors.font,
-                                            ),
-                                            maxLines = 1,
-                                        )
+                                // The day's own square: the corner mark sits at its top-right, not the cell's.
+                                Box(GlanceModifier.size(18.dp).background(if (chosen || isToday) colors.primary else colors.none)) {
+                                    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        // Hide days outside the current month, keeping their cell for the grid.
+                                        if (inMonth) {
+                                            Text(
+                                                "${date.dayOfMonth}",
+                                                style = TextStyle(
+                                                    color = if (chosen || isToday) colors.onPrimary else colors.text,
+                                                    fontSize = 11.sp * scale,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontFamily = colors.font,
+                                                ),
+                                                maxLines = 1,
+                                            )
+                                        }
                                     }
-                                }
-                                // 补班/休假 corner mark, tinted with the widget's own text colour.
-                                if (inMonth && holiday != null) {
-                                    val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
-                                    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-                                        Image(
-                                            ImageProvider(mark),
-                                            context.getString(if (holiday == "work") R.string.workday_mark else R.string.day_off_mark),
-                                            modifier = GlanceModifier.size(CAL_HOLIDAY_DP.dp),
-                                            colorFilter = ColorFilter.tint(colors.text),
-                                        )
+                                    // 补班/休假 corner mark: top-right of the square, the day's own text colour.
+                                    if (inMonth && holiday != null) {
+                                        val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
+                                        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                                            Image(
+                                                ImageProvider(mark),
+                                                context.getString(if (holiday == "work") R.string.workday_mark else R.string.day_off_mark),
+                                                modifier = GlanceModifier.size(CAL_HOLIDAY_DP.dp),
+                                                colorFilter = ColorFilter.tint(if (chosen || isToday) colors.onPrimary else colors.text),
+                                            )
+                                        }
                                     }
                                 }
                             }
