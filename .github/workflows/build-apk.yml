@@ -72,12 +72,17 @@ jobs:
           pnpm exec vite build
           pnpm exec cap sync android
 
-      # preBuild 依赖 rust 任务，需把 NDK 路径交给 cargo-ndk。
+      # preBuild 依赖 rust 任务，cargo-ndk 需要正确的 NDK 路径。
+      # 注意：runner 的环境变量（如 $ANDROID_HOME）在 actions 表达式 ${{ env.X }} 中取不到，
+      # 必须在 run 里用 shell 展开，否则会拼出 /ndk/... 这样的错误路径。
       - name: 构建 debug APK
         working-directory: apps/android
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          test -d "$ANDROID_NDK_HOME" || { echo "NDK 目录不存在"; ls -la "$ANDROID_HOME/ndk"; exit 1; }
+          ./gradlew --no-daemon assembleDebug
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
