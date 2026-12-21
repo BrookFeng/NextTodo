@@ -104,7 +104,7 @@ Done tasks are kept in "Done": at the top right of Next on phones, in the left c
 
 If you remember to tick something off later (the meeting was yesterday, you tick it today), change the done time to when it was really done: open the task, tap the chip with the done time (like "Done today 14:30"), and change the date and time; the calendar and "Done" go by the changed time. For dropped tasks, tap the chip with the dropped time the same way. For repeating tasks, tap a row in "Completions" near the bottom of the details to change the day of that completion.
 
-For daily or weekly reports, turn on the built-in "Recap" in "Settings → Plugins", and the "Done" page gets a "Recap" view: pick a day, week, month, quarter, year or custom days, and it lists by folder what was done in it, then the tasks due in it that are still overdue, which you can copy as text.
+For daily or weekly reports, use the "Recap" view of the "Done" page: pick a day, week, month, quarter, year or custom days, and it lists by folder what was done in it, then the tasks due in it that are still overdue, which you can copy as text. It is a built-in plugin: if you don't need it, turn it off in "Settings → Plugins".
 
 To keep tasks you just completed in their folder a while longer, to compare against, set "Keep recently done" in "Settings → Lists and adding": the latest few done in a folder stay in place, struck through, and earlier ones move to the bottom.
 

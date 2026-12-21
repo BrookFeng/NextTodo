@@ -526,7 +526,7 @@ NextTodo itself has no separate notes. Make a "Memos" folder and tick "Hide from
 
 ### For a daily or weekly report, can I see what I got done? {#recap}
 
-Yes. Turn on the built-in plugin "Recap" in "Settings → Plugins", and the "Done" page gets a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text.
+Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
 
 ### How do I keep track of something done several times a day, like drinking water? {#times-a-day}
 

@@ -39,7 +39,7 @@ impl BuiltIn {
     /// Where it is on until the user says otherwise: as things were before it was a plugin.
     pub fn default_on(self) -> Enabled {
         match self {
-            Self::Countdown | Self::DailySummary | Self::Recap => Enabled::OFF,
+            Self::Countdown | Self::DailySummary => Enabled::OFF,
             _ => Enabled::Kind(EnabledKind::All),
         }
     }
