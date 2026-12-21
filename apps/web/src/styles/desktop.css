@@ -1,6 +1,6 @@
 /* Clear of the system's bars where there are any, a tablet's say, and of the banners. */
 .app.desk { padding: var(--safe-top) 0 var(--safe-bottom); }
-.desk-cols { --side-w: var(--sidebar); --pane-w: var(--pane); position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pane-w); height: 100%; transition: grid-template-columns .32s var(--ease); }
+.desk-cols { --side-w: var(--sidebar); --pane-w: var(--pane); position: relative; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pane-w); height: 100%; transition: grid-template-columns .2s var(--ease); }
 .desk-cols.side-closed { --side-w: 0px; }
 .desk-cols.pane-closed { --pane-w: 0px; }
 .desk-cols.resizing, .desk-cols.resizing :is(.sb-inner, .pane-inner, .detail-pane) { transition: none; }
@@ -13,9 +13,9 @@
 .col-edge::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: var(--primary); opacity: 0; transition: opacity .15s; }
 .col-edge:hover::after { opacity: 1; transition-delay: .25s; }
 .col-edge:active::after { opacity: 1; transition-delay: 0s; }
-.sidebar { background: var(--surface-low); border-right: 1px solid var(--outline-variant); overflow: hidden; min-width: 0; transition: border-color .32s; }
+.sidebar { background: var(--surface-low); border-right: 1px solid var(--outline-variant); overflow: hidden; min-width: 0; transition: border-color .2s; }
 /* Its width moves with its column's, which the other opening or folding can change. */
-.sb-inner { width: var(--sidebar); height: 100%; display: flex; flex-direction: column; transition: width .32s var(--ease); }
+.sb-inner { width: var(--sidebar); height: 100%; display: flex; flex-direction: column; transition: width .2s var(--ease); }
 .side-closed .sidebar { border-right-color: transparent; }
 .sb-foot { display: flex; align-items: center; gap: 4px; padding: 8px; border-top: 1px solid var(--outline-variant); }
 .sb-user { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; transition: background-color .15s; }
@@ -66,25 +66,25 @@
 .desk .graph-tools .spacer { flex: 1; }
 .desk .connect-banner { top: 12px; }
 /* Relative: what covers the details while files are dragged over covers the pane, not what scrolls in it. */
-.detail-pane { position: relative; background: var(--surface-low); border-left: 1px solid var(--outline-variant); overflow: hidden; min-width: 0; transition: border-color .32s; }
-.pane-inner { width: var(--pane); height: 100%; overflow-y: auto; padding: 20px 0 32px; scroll-padding-bottom: calc(32px + 45px); transition: width .32s var(--ease); }
+.detail-pane { position: relative; background: var(--surface-low); border-left: 1px solid var(--outline-variant); overflow: hidden; min-width: 0; transition: border-color .2s; }
+.pane-inner { width: var(--pane); height: 100%; overflow-y: auto; padding: 20px 0 32px; scroll-padding-bottom: calc(32px + 45px); transition: width .2s var(--ease); }
 .pane-closed .detail-pane { border-left-color: transparent; }
 /* Narrower, the details lie over the middle, which keeps what it stacks to itself (docs/ui.md#布局). */
 .desk-cols.over { grid-template-columns: var(--side-w) minmax(0, 1fr); }
 .over .main { z-index: 0; }
-.over .detail-pane { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: var(--pane-w); box-shadow: var(--shadow-3); transition: width .32s var(--ease), border-color .32s, box-shadow .32s; }
+.over .detail-pane { position: absolute; z-index: 1; top: 0; right: 0; bottom: 0; width: var(--pane-w); box-shadow: var(--shadow-3); transition: width .2s var(--ease), border-color .2s, box-shadow .2s; }
 .over.pane-closed .detail-pane { box-shadow: none; }
 /* Over what the details leave of the middle column: a click on it closes them, as on the phone's sheet. */
-.pane-scrim { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--side-w); right: 0; background: rgba(0, 0, 0, .36); opacity: 0; pointer-events: none; transition: opacity .32s var(--ease); }
+.pane-scrim { position: absolute; z-index: 1; top: 0; bottom: 0; left: var(--side-w); right: 0; background: rgba(0, 0, 0, .36); opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
 .pane-scrim.on { opacity: 1; pointer-events: auto; }
 .detail-empty { height: 100%; display: grid; place-items: center; color: var(--outline); font-size: 14px; text-align: center; padding: 32px; }
 .desk .modal { left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(12vh + var(--safe-top)); width: 440px; border-radius: 28px; max-height: calc(88vh - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
 .desk .modal.wide { width: clamp(440px, 56%, 640px); }
-.desk .modal.enter { animation: dialog-in calc(.25s * var(--pace)) var(--ease); }
-.desk .modal-scrim.leave { animation-duration: calc(.16s * var(--pace)); }
-.desk .modal.leave, .desk .editor.leave { animation: dialog-out calc(.16s * var(--pace)) var(--ease-exit) forwards; }
+.desk .modal.enter { animation: dialog-in var(--in-card) var(--ease); }
+.desk .modal-scrim.leave { animation-duration: var(--out-card); }
+.desk .modal.leave, .desk .editor.leave { animation: dialog-out var(--out-card) var(--ease-exit) forwards; }
 .desk .editor { inset: auto; left: 0; right: 0; top: calc(10vh + var(--safe-top)); margin: 0 auto; width: 640px; height: min(560px, 76vh - var(--safe-top) - var(--safe-bottom)); border-radius: 28px; padding: 0 0 16px; }
-.desk .editor.enter { animation: dialog-in calc(.25s * var(--pace)) var(--ease); }
+.desk .editor.enter { animation: dialog-in var(--in-card) var(--ease); }
 .desk .snackbar { left: 0; right: 0; margin: 0 auto; bottom: calc(24px + var(--safe-bottom)); width: 440px; }
 .desk .row:hover > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 /* Details' rows that open nothing, as where the task can only be viewed. */
@@ -98,7 +98,7 @@
    it. The bars around them move the window (data-tauri-drag-region). */
 .macos { --zoom: 1; }
 .macos .brand { visibility: hidden; }
-.macos .desk .main-tools { padding-top: 8px; transition: padding-left .32s var(--ease); }
+.macos .desk .main-tools { padding-top: 8px; transition: padding-left .2s var(--ease); }
 /* The window's buttons don't zoom with the page (docs/desktop.md#界面大小): what lines up with them is
    placed in the window's points, a pixel being `--zoom` of one. */
 .macos .desk .main-tools > *, .macos .phone .nav > *, .macos .viewer-bar > * { translate: 0 calc(28px / var(--zoom) - 28px); }

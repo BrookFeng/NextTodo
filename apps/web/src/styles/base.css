@@ -44,6 +44,10 @@
   /* How much longer than NextTodo's own the motion of dialogs, menus, markers and switches takes: a plugin's
      theme's (theme.ts). */
   --pace: 1;
+  /* How long what opens over the page takes to come and to go, in every theme (docs/ui.md#交互细节): a phone's
+     panels sliding up, cards and dialogs, menus; each going quicker than it came. At the pace above. */
+  --in-panel: calc(.28s * var(--pace)); --in-card: calc(.2s * var(--pace)); --in-menu: calc(.14s * var(--pace));
+  --out-panel: calc(.16s * var(--pace)); --out-card: calc(.12s * var(--pace)); --out-menu: calc(.1s * var(--pace));
   color-scheme: light;
 }
 :root[data-scheme="dark"] {

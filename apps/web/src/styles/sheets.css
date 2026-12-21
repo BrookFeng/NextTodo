@@ -1,14 +1,14 @@
-.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); transition: opacity calc(.3s * var(--pace)); }
+.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); transition: opacity var(--in-panel); }
 .scrim.half { opacity: 0; pointer-events: none; }
-.scrim.enter { animation: fade calc(.3s * var(--pace)); }
-.scrim.leave { animation: fade-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
+.scrim.enter { animation: fade var(--in-card); }
+.scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 .sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
-  background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform calc(.38s * var(--pace)) var(--ease); }
+  background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform var(--in-panel) var(--ease); }
 .sheet.half { transform: translateY(calc(100% - 60 * var(--dvh))); }
-.sheet.enter { animation: sheet-in calc(.42s * var(--pace)) var(--ease); }
-.sheet.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
+.sheet.enter { animation: sheet-in var(--in-panel) var(--ease); }
+.sheet.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
 .sheet.dragging { transition: none; }
@@ -173,8 +173,8 @@
 .staged.refused .staged-remove { top: auto; bottom: -6px; }
 /* The picture viewer: full screen, black, over the panels and under dialogs and the snackbar. */
 .viewer { position: absolute; z-index: 35; inset: 0; display: flex; flex-direction: column; background: #000; color: #fff; outline: none; }
-.viewer.enter { animation: fade calc(.2s * var(--pace)); }
-.viewer.leave { animation: fade-out calc(.18s * var(--pace)) var(--ease-exit) forwards; }
+.viewer.enter { animation: fade var(--in-card); }
+.viewer.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; }
 .viewer-bar { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 4px; padding: calc(8px + var(--safe-top)) 8px 8px; background: linear-gradient(rgba(0, 0, 0, .6), transparent); }
 /* White, and shadowed to show over a light picture too. */
 .viewer-bar .icon-btn { color: inherit; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .6)); }
@@ -199,11 +199,11 @@
 
 /* At its panel's level: one panel over another dims it. */
 .modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }
-.modal-scrim.enter { animation: fade calc(.25s * var(--pace)); }
-.modal-scrim.leave { animation: fade-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
+.modal-scrim.enter { animation: fade var(--in-card); }
+.modal-scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
 .modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(86 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
-.modal.enter { animation: sheet-in calc(.38s * var(--pace)) var(--ease); }
-.modal.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
+.modal.enter { animation: sheet-in var(--in-panel) var(--ease); }
+.modal.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 /* One page of the settings for another: the panel stays, its content moves on or back. */
 .modal.forth:not(.leave) :is(.modal-head h3, .modal-body) { animation: page-forth calc(.3s * var(--pace)) var(--ease); }
 .modal.back:not(.leave) :is(.modal-head h3, .modal-body) { animation: page-back calc(.3s * var(--pace)) var(--ease); }
@@ -234,11 +234,11 @@
 /* Pairing a device (docs/local/lan.md#配对). */
 .qr { display: block; width: 200px; height: 200px; margin: 4px auto 16px; border-radius: 8px; }
 .dialog-scrim { position: absolute; z-index: 40; inset: 0; background: rgba(0, 0, 0, .4); display: grid; place-items: center; padding: 24px; }
-.dialog-scrim.enter { animation: fade calc(.2s * var(--pace)); }
+.dialog-scrim.enter { animation: fade var(--in-card); }
 .dialog { width: min(320px, 100%); background: var(--surface-high); border-radius: 28px; padding: 24px 24px 16px; }
-.dialog-scrim.enter .dialog { animation: dialog-in calc(.25s * var(--pace)) var(--ease); }
-.dialog-scrim.leave { animation: fade-out calc(.16s * var(--pace)) var(--ease-exit) forwards; }
-.dialog-scrim.leave .dialog { animation: dialog-out calc(.16s * var(--pace)) var(--ease-exit) forwards; }
+.dialog-scrim.enter .dialog { animation: dialog-in var(--in-card) var(--ease); }
+.dialog-scrim.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; }
+.dialog-scrim.leave .dialog { animation: dialog-out var(--out-card) var(--ease-exit) forwards; }
 @keyframes dialog-in { from { transform: scale(.92); opacity: 0; } }
 @keyframes dialog-out { to { transform: scale(.96); opacity: 0; } }
 .dialog h3 { margin: 0 0 12px; font-size: 22px; font-weight: 500; }
@@ -259,10 +259,10 @@ a.text-btn { display: inline-flex; align-items: center; }
    bar not in use. */
 .snackbar { pointer-events: auto; position: absolute; z-index: 50; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + max(72px, var(--floor, 0px) + 22px)); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 12px;
   display: flex; align-items: center; gap: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 14px; box-shadow: var(--shadow-3);
-  touch-action: pan-y; transition: transform calc(.2s * var(--pace)) var(--ease), opacity calc(.2s * var(--pace)) var(--ease); }
+  touch-action: pan-y; transition: transform var(--in-card) var(--ease), opacity var(--in-card) var(--ease); }
 .snackbar.swiping { transition: none; }
-.snackbar.enter { animation: snack-in calc(.3s * var(--pace)) var(--ease); }
-.snackbar.leave { animation: fade-out calc(.16s * var(--pace)) var(--ease-exit) forwards; pointer-events: none; }
+.snackbar.enter { animation: snack-in var(--in-card) var(--ease); }
+.snackbar.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; pointer-events: none; }
 @keyframes snack-in { from { transform: translateY(16px); opacity: 0; } }
 .snackbar span { flex: 1; padding: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .snackbar button { height: 36px; padding: 0 12px; border-radius: 18px; color: var(--inverse-primary); font-weight: 600; }
