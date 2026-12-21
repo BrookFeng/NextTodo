@@ -45,7 +45,7 @@ Next and Agenda can shrink to 1 cell, dropping the check circles and buttons whe
 
 Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
 
-Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top, and the settings' list and the widget's title show it. Without a name, with just one folder picked and no tags, the widget's title is that folder's name (the titles of Month and Plugin cards stay as they are).
+Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
 
 ### Quick add {#android-quick-add}
 

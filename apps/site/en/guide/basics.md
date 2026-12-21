@@ -253,7 +253,7 @@ A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "
 
 ## Spans {#span}
 
-Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the "Dates and reminders" dialog, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" or "trip from the 21st to the 23rd" in the add box makes such a span too, and [AI adding](./ai) understands them as well.
+Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the "Dates and reminders" dialog, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
 
 - The details and lists write it as "Dec 21 14:00–15:00"; before the start it says "starts in 3 days", after it "Under way · 40 min left".
 - The calendar draws spans: a block from start to end in the timeline, and a bar across the days in the month view; what goes into the system calendar and calendar subscriptions is the span too.
@@ -324,7 +324,7 @@ For long-term things with no due date, like reading a book or practicing an inst
 
 When it's all done, tap "End repeat and complete" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
 
-Once a repeating task is done this time, tasks after it can be done; when its next time comes (from Available from if it has one, else from the due date), they wait for it again. Learning words before reading every day, say: once the words are done, reading appears in Next; the next day, the words come first again. Making up yesterday's today, today's words are still to do, and reading still waits.
+Once a repeating task is done this time, tasks after it can be done; when its next time comes (from Available from if it has one, else from the start of its span if it has one, else from the due date), they wait for it again. Learning words before reading every day, say: once the words are done, reading appears in Next; the next day, the words come first again. Making up yesterday's today, today's words are still to do, and reading still waits.
 
 ## Calendar
 
