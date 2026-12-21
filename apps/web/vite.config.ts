@@ -123,7 +123,7 @@ export default defineConfig(({ mode }) => {
           navigateFallbackDenylist: [/^\/(api|mcp)([/?]|$)/],
           // The app page's server too, to open offline: larger than workbox takes by default.
           globPatterns: [`**/*.{js,css,html,svg,png,webmanifest${appPage ? ",wasm" : ""}}`],
-          maximumFileSizeToCacheInBytes: 8 << 20,
+          maximumFileSizeToCacheInBytes: 16 << 20,
           // Only the phone apps show them, from their own files.
           globIgnores: ["app-icons/**"],
         },
