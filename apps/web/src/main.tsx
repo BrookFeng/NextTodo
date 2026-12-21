@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "wouter";
-import { App } from "./App";
+import { App, resumeAtStart } from "./App";
 import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
 import { app, desktopOs, inCard, loadServer, native, phoneApp } from "./api/http";
@@ -89,8 +89,7 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void regist
 /** What the app needs before it shows. */
 async function start() {
   // Side by side: as a phone app starts, each call to the native side waits up to some 100 ms for its answer.
-  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts(), startSafety()]);
-  if (app) await (phoneApp ? mobile : desktop).listen();
+  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts(), startSafety(), app && (phoneApp ? mobile : desktop).listen()]);
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);
 }
@@ -112,6 +111,7 @@ if (desktop.inReminderCard) {
 } else
   start().then(
     () => {
+      resumeAtStart();
       root.render(
         <StrictMode>
           <ErrorBoundary>

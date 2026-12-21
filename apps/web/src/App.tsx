@@ -69,6 +69,12 @@ let resuming: Promise<State> | undefined;
 /** What the app shows first: on the app page before its data is first used, the page before it. */
 const first = (): State => (!webLocal || begun() ? { kind: "loading" } : { kind: "intro" });
 
+/** Opens the session this device was in, unless the app page shows its intro first: as soon as the app can, not once
+ * its first render, of nothing yet, is on screen. */
+export function resumeAtStart() {
+  if (first().kind === "loading") resuming ??= resume();
+}
+
 export function App() {
   const [state, setState] = useState(first);
   const lock = usePrivacyLock();

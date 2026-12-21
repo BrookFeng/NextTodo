@@ -18,9 +18,6 @@ export const HEADINGS = {
   },
 };
 
-// In Chinese and English only: languages added later read the English one
-// (docs/design/languages.md#官网readme-和更新日志).
-const source = (language === "zh" ? await import("../../../CHANGELOG.md?raw") : await import("../../../CHANGELOG.en.md?raw")).default;
 const { kinds: KINDS, areas: AREAS } = HEADINGS[language === "zh" ? "zh" : "en"];
 
 /** A release: its version, the day it came out, and what it changed. */
@@ -49,7 +46,11 @@ export const parse = (changelog: string): Release[] =>
     return { version, date, changes };
   });
 
-export const RELEASES = parse(source);
+let read: Promise<Release[]> | undefined;
+/** All the releases, the latest first: read once asked for, not as the app starts. In Chinese and English only:
+ * languages added later read the English one (docs/design/languages.md#官网readme-和更新日志). */
+export const releases = () =>
+  (read ??= (language === "zh" ? import("../../../CHANGELOG.md?raw") : import("../../../CHANGELOG.en.md?raw")).then((m) => parse(m.default)));
 
 /** By its place in `order`; any other after them. */
 const rank = (order: string[]) => (name: string) => {
@@ -88,14 +89,14 @@ const current = import.meta.env.WEB_VERSION;
 const UNNOTED = "0.1.201";
 
 /** The releases since the version this device last ran, up to this one, the latest first, and that
- * version: none the first time, nor for a development build. */
-export function unseen(): { since: string; releases: Release[] } | null {
+ * version: none the first time, nor for a development build. The changelog is read only after an update. */
+export async function unseen(): Promise<{ since: string; releases: Release[] } | null> {
   // With none noted, a device signed in to before ran 0.1.201 or an earlier version. The app page came
   // later, and signs in as it opens.
   const since = localStorage.getItem(SEEN) ?? (signedInBefore && !webLocal ? UNNOTED : null);
-  if (import.meta.env.WEB_DEV || !since) return null;
-  const releases = RELEASES.filter((r) => newer(r.version, since) && !newer(r.version, current));
-  return releases.length ? { since, releases } : null;
+  if (import.meta.env.WEB_DEV || !since || !newer(current, since)) return null;
+  const listed = (await releases()).filter((r) => newer(r.version, since) && !newer(r.version, current));
+  return listed.length ? { since, releases: listed } : null;
 }
 
 /** Notes this version as run, unless a later one was: an older one may run again, the Android app

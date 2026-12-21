@@ -2,8 +2,8 @@
 // (docs/design/updates.md#更新日志).
 
 import { Gift, TrendingUp, Wrench } from "lucide-react";
-import { useContext, useEffect, useState } from "react";
-import { type Release, RELEASES, byKind, seeVersion, unseen } from "../changelog";
+import { Suspense, use, useContext, useEffect, useState } from "react";
+import { type Release, byKind, releases as allReleases, seeVersion, unseen } from "../changelog";
 import { Select } from "../ui/controls";
 import { Modal, RootContext } from "../ui/feedback";
 import { Icon } from "../ui/icons";
@@ -16,14 +16,16 @@ const MOST = 10;
  * Not when the app has been opened from outside, to quick add or to a task: the next time it comes to
  * the front then, which on Android may be long before it is next started. */
 export function WhatsNew({ outside }: { outside: boolean }) {
-  const [news] = useState(unseen);
-  const [open, setOpen] = useState(!!news && !outside);
+  // Not known while the changelog is read, after an update.
+  const [news, setNews] = useState<Awaited<ReturnType<typeof unseen>>>();
+  const [open, setOpen] = useState(!outside);
   const [told, setTold] = useState(false);
   const [earlier, setEarlier] = useState(false);
   // Panels open in the app's root element, there once the main view has first rendered.
   const root = useContext(RootContext);
+  useEffect(() => void unseen().then(setNews), []);
   useEffect(() => {
-    if (!news) seeVersion();
+    if (news === null) seeVersion();
   }, [news]);
   useEffect(() => {
     if (!news || told || outside) return;
@@ -69,20 +71,25 @@ export function WhatsNew({ outside }: { outside: boolean }) {
 
 /** One release's notes, the latest's first, any other picked from all of them. */
 export function Changelog({ onClose }: { onClose(): void }) {
-  const [version, setVersion] = useState(RELEASES[0].version);
   return (
     <Modal title={tr("更新日志")} onClose={onClose} wide>
-      <div className="group settings">
-        <Select
-          look="row"
-          label={tr("版本")}
-          items={RELEASES.map((r): [string, string] => [r.version, `${r.version} · ${r.date}`])}
-          value={version}
-          onChange={setVersion}
-        />
-      </div>
-      <Changes releases={[RELEASES.find((r) => r.version === version)!]} tagged={false} />
+      <Suspense>
+        <Releases />
+      </Suspense>
     </Modal>
+  );
+}
+
+function Releases() {
+  const all = use(allReleases());
+  const [version, setVersion] = useState(all[0].version);
+  return (
+    <>
+      <div className="group settings">
+        <Select look="row" label={tr("版本")} items={all.map((r): [string, string] => [r.version, `${r.version} · ${r.date}`])} value={version} onChange={setVersion} />
+      </div>
+      <Changes releases={[all.find((r) => r.version === version)!]} tagged={false} />
+    </>
   );
 }
 

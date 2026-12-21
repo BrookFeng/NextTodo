@@ -844,7 +844,11 @@ export function watch(
   updateNow = waiting;
   updateWidgets = changed;
   takeOver().catch(failed);
-  run();
+  // Once settled, as for a change: what the sync brings from the server as the app starts would have it all done
+  // again, while the first page still comes in. Gone already, the session opened as the app left, at once, as when
+  // it leaves; so too the quick add card closing.
+  if (document.visibilityState === "visible") changed();
+  else run();
   return async () => {
     // The next session may have started watching already.
     if (writeCalendar === calendar) writeCalendar = undefined;
@@ -915,9 +919,11 @@ function open(url: string) {
 /** Listens for taps on notifications and the widget, and for Android's back button. The plugin keeps
  * the tap that started the app until there is a listener. */
 export async function listen() {
-  await App.addListener("appUrlOpen", (e) => open(e.url));
-  await App.addListener("backButton", () => {
-    // The quick add card's page closes it with a step of its own, once what was added is saved.
-    if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
-  });
+  await Promise.all([
+    App.addListener("appUrlOpen", (e) => open(e.url)),
+    App.addListener("backButton", () => {
+      // The quick add card's page closes it with a step of its own, once what was added is saved.
+      if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
+    }),
+  ]);
 }
