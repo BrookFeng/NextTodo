@@ -323,11 +323,11 @@ Used on the device, the app reaches the model itself; connected to a server, the
 
 ### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
 
-They can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
+TickTick and Microsoft To Do can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
 
 With many tasks from years of use, export a CSV file from TickTick on the web, then hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time. To connect it, tap "Copy the connect message" in "Settings → Agents" and send it to the agent: the code is in that message. Then tell it "Import the tasks in this file into NextTodo, a folder for each list, leaving out those already done".
 
-From Outlook, Google Calendar and others that export .ics files, open the exported file in a text editor and copy its contents to AI a part at a time: up to 10,000 characters each time, in several goes for many events. Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them over.
+From Outlook, Google Calendar, Apple Calendar and others that export .ics files, use the "Calendar import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin", open it, tap "Choose an .ics file", look over the events listed and import them: repeats and reminders come along; see [Use plugins](./using-plugins). Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them to AI.
 
 ### Can I add tasks straight from WeChat? {#wechat}
 
