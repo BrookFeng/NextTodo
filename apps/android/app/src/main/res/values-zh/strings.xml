@@ -12,6 +12,8 @@
     <string name="timeline_widget_description">按钟点查看一周截止的事项，点按空格添加到该钟点</string>
     <string name="month_widget_name">月历</string>
     <string name="month_widget_description">按月查看每天截止的事项</string>
+    <string name="cal_list_widget_name">日历清单</string>
+    <string name="cal_list_widget_description">左侧清单、右侧月历并排显示，点日历上的某天查看当天事项</string>
     <string name="card_widget_name">插件卡片</string>
     <string name="card_widget_description">显示插件发布的一张卡片，如今天的专注、打卡</string>
     <string name="quick_add">快速添加</string>
