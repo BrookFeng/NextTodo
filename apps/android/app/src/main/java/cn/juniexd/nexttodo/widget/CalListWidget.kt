@@ -26,7 +26,7 @@ import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.itemsIndexed
+import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
@@ -35,7 +35,6 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -99,6 +98,10 @@ private val CalByKey = ActionParameters.Key<Int>("cal_by")
 /** How many tasks the list shows, so the calendar and the list stay within the launcher's view budget. */
 private const val CAL_MOST = 8
 
+/** Sizes, in dp, of the mark under a day with tasks and the corner marks for 补班/休假. */
+private const val CAL_DOT_DP = 4
+private const val CAL_HOLIDAY_DP = 5
+
 @Composable
 private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by: Int) {
     val now = week.now
@@ -132,12 +135,11 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, by:
                     )
                 } else {
                     LazyColumn(GlanceModifier.fillMaxWidth()) {
-                        itemsIndexed(entries) { i, entry -> CalEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, scale) }
+                        items(entries) { entry -> CalEntry(context, entry, week.ticked.any(entry::same), day, now, scale) }
                     }
                 }
             }
-            Box(GlanceModifier.width(1.dp).fillMaxHeight().background(colors.divider)) {}
-            // Right: the month calendar, the same width as the list.
+            // Right: the month calendar, the same width as the list. No divider between the halves.
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 4.dp)) {
                 CalMonth(context, week, first, day, today, scale)
             }
@@ -180,7 +182,8 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
         Box(GlanceModifier.width(30.dp).fillMaxHeight().clickable(actionRunCallback<CalThisMonthAction>()), contentAlignment = Alignment.Center) {
             Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
         }
-        Spacer(GlanceModifier.defaultWeight())
+        // The empty stretch between 今天 and the buttons opens the app, as asked.
+        Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
         // Buttons, right-aligned to the calendar's last ("日") column. The refresh is 80% the add size.
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (look.refresh) {
@@ -209,19 +212,18 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, by: Int, r
 }
 
 /** A task on the picked day: a small circle to complete it, the title, and its time on the right. The
- * circle is the height of the title text, with two spaces after it; rows are tighter than the stock
- * widget. The time is written in the widget's own text colour, as asked. */
+ * circle is the height of the title text, with one space after it; no lines between rows, as asked.
+ * The time is written in the widget's own text colour. */
 @Composable
-private fun CalEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, scale: Float) {
+private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: LocalDate, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
-    // Circle as tall as the 13sp title (~15dp); two spaces of gap after it.
+    // Circle as tall as the 13sp title (~15dp); one space of gap after it.
     val circle = 15.dp
-    val gap = 14.dp
+    val gap = 7.dp
     val indent = circle + gap
     val rowPad = 3.dp * scale // 60% of the stock 5.dp
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(end = 4.dp).clickable(open(context, "nexttodo://task/${entry.id}"))) {
-            if (!first) Divider(indent)
             val title = TextStyle(
                 color = if (ticked) colors.done else colors.text,
                 fontSize = 13.sp * scale,
@@ -261,53 +263,71 @@ private fun CalEntry(context: Context, entry: Entry, first: Boolean, ticked: Boo
     }
 }
 
-/** The month grid: weekday names, then the days with a dot for each day that has tasks. The weekday names
- * use the same colour as the day numbers, as asked, and the picked day is tinted like today. */
+/** The month grid: weekday names, then the days with a dot for each day that has tasks and a corner mark
+ * for 补班 (filled triangle) and 休假 (filled square). Rows share the height so the grid lines up with
+ * the list beside it. Weekday names and numbers use the same colour, the picked day is tinted like today. */
 @Composable
 private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: LocalDate, today: LocalDate, scale: Float) {
     val colors = LocalColors.current
     val scaleWeekdays = context.weekdays()
     val order = if (week.weekStart == DayOfWeek.SUNDAY) listOf(scaleWeekdays.last()) + scaleWeekdays.dropLast(1) else scaleWeekdays
-    Row(GlanceModifier.fillMaxWidth().height(16.dp)) {
-        for (w in order) {
-            Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = colors.text, fontSize = 10.sp * scale, textAlign = TextAlign.Center, fontFamily = colors.font), maxLines = 1)
+    Column(GlanceModifier.fillMaxWidth().fillMaxHeight()) {
+        Row(GlanceModifier.fillMaxWidth().height(20.dp)) {
+            for (w in order) {
+                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = colors.text, fontSize = 11.sp * scale, textAlign = TextAlign.Center, fontFamily = colors.font), maxLines = 1)
+            }
         }
-    }
-    val into = intoWeek(first, week.weekStart)
-    val start = first.minusDays(into)
-    val weeks = (into.toInt() + first.lengthOfMonth() + 6) / 7
-    Column(GlanceModifier.fillMaxWidth()) {
-        for (wi in 0 until weeks) {
-            Row(GlanceModifier.fillMaxWidth().height(19.dp)) {
-                for (d in 0..6) {
-                    val date = start.plusDays((7L * wi) + d)
-                    val chosen = date == picked
-                    val isToday = date == today
-                    val inMonth = date.month == first.month
-                    val hasDot = week.due[date].orEmpty().isNotEmpty()
-                    Column(
-                        GlanceModifier.defaultWeight().clickable(actionRunCallback<CalPickDayAction>(actionParametersOf(CalDayKey to date.toString()))),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            GlanceModifier.size(16.dp).background(if (chosen || isToday) colors.primary else colors.none).padding(2.dp),
-                            contentAlignment = Alignment.Center,
+        val into = intoWeek(first, week.weekStart)
+        val start = first.minusDays(into)
+        val weeks = (into.toInt() + first.lengthOfMonth() + 6) / 7
+        Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+            for (wi in 0 until weeks) {
+                Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    for (d in 0..6) {
+                        val date = start.plusDays((7L * wi) + d)
+                        val chosen = date == picked
+                        val isToday = date == today
+                        val inMonth = date.month == first.month
+                        val hasDot = week.due[date].orEmpty().isNotEmpty()
+                        val holiday = week.labels[date]?.holiday
+                        Column(
+                            GlanceModifier.defaultWeight().clickable(actionRunCallback<CalPickDayAction>(actionParametersOf(CalDayKey to date.toString()))),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            // Hide days outside the current month, keeping their cell for the grid.
-                            if (inMonth) {
-                                Text(
-                                    "${date.dayOfMonth}",
-                                    style = TextStyle(
-                                        color = if (chosen || isToday) colors.onPrimary else colors.text,
-                                        fontSize = 10.sp * scale,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = colors.font,
-                                    ),
-                                    maxLines = 1,
-                                )
+                            Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
+                                Box(
+                                    GlanceModifier.size(18.dp).background(if (chosen || isToday) colors.primary else colors.none).padding(2.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    // Hide days outside the current month, keeping their cell for the grid.
+                                    if (inMonth) {
+                                        Text(
+                                            "${date.dayOfMonth}",
+                                            style = TextStyle(
+                                                color = if (chosen || isToday) colors.onPrimary else colors.text,
+                                                fontSize = 11.sp * scale,
+                                                fontWeight = FontWeight.Bold,
+                                                fontFamily = colors.font,
+                                            ),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                // 补班/休假 corner mark, tinted with the widget's own text colour.
+                                if (inMonth && holiday != null) {
+                                    val mark = if (holiday == "work") R.drawable.ic_widget_triangle else R.drawable.ic_widget_square
+                                    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+                                        Image(
+                                            ImageProvider(mark),
+                                            context.getString(if (holiday == "work") R.string.workday_mark else R.string.day_off_mark),
+                                            modifier = GlanceModifier.size(CAL_HOLIDAY_DP.dp),
+                                            colorFilter = ColorFilter.tint(colors.text),
+                                        )
+                                    }
+                                }
                             }
+                            if (inMonth && hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, modifier = GlanceModifier.size(CAL_DOT_DP.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
                         }
-                        if (inMonth && hasDot) Image(ImageProvider(R.drawable.ic_widget_dot), null, modifier = GlanceModifier.size(3.dp).padding(top = 1.dp), colorFilter = ColorFilter.tint(colors.primary))
                     }
                 }
             }
