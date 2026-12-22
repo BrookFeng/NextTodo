@@ -4,7 +4,7 @@
 
 import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
-import { forgetOthers, keep, onKept } from "../kept";
+import { forgetOf, forgetOthers, keptEach } from "../kept";
 
 interface Click {
   plugin: PluginId;
@@ -17,25 +17,24 @@ const PREFIX = "badge-clicks:";
 /** How long one waits for the background: the user waits on it, and nothing should come of it much later. */
 const WAIT_MS = 30_000;
 
-function waiting(user: string): Click[] {
-  const all: Click[] = JSON.parse(localStorage.getItem(PREFIX + user) ?? "[]");
-  return all.filter((c) => c.at > Date.now() - WAIT_MS);
+const clicks = keptEach<Click>(PREFIX, (c) => `${c.plugin}:${c.at}:${c.task}:${c.action}`);
+const waits = (c: Click) => c.at > Date.now() - WAIT_MS;
+
+export function clickBadge(user: string, click: Omit<Click, "at">) {
+  for (const c of clicks.all(user)) if (!waits(c)) clicks.drop(user, c);
+  clicks.put(user, { ...click, at: Date.now() });
 }
 
-const save = (user: string, list: Click[]) => keep(PREFIX + user, list.length ? JSON.stringify(list) : null);
-
-export const clickBadge = (user: string, click: Omit<Click, "at">) => save(user, [...waiting(user), { ...click, at: Date.now() }]);
-
-/** Plugin `plugin`'s clicks still waiting, taken off the list. */
-export function takeClicks(user: string, plugin: PluginId): Omit<Click, "plugin" | "at">[] {
-  const all = waiting(user);
-  save(user, all.filter((c) => c.plugin !== plugin));
-  return all.filter((c) => c.plugin === plugin).map(({ task, action }) => ({ task, action }));
+/** Plugin `plugin`'s clicks still waiting, in order, taken away. */
+export function takeClicks(user: string, plugin: PluginId): Pick<Click, "task" | "action">[] {
+  const own = clicks.all(user).filter((c) => c.plugin === plugin);
+  for (const c of own) clicks.drop(user, c);
+  return own.filter(waits).sort((a, b) => a.at - b.at).map(({ task, action }) => ({ task, action }));
 }
 
 /** Calls `f` as clicks are kept, here or in another window; returns how to stop. */
-export const onClicks = (user: string, f: () => void) => onKept((key) => (key === null || key === PREFIX + user) && f());
+export const onClicks = clicks.on;
 
-export const forgetClicks = (user: string) => localStorage.removeItem(PREFIX + user);
+export const forgetClicks = (user: string) => forgetOf(PREFIX, user);
 
 export const forgetOtherClicks = (users: string[]) => forgetOthers(PREFIX, users);

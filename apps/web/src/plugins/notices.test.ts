@@ -26,6 +26,48 @@ test("one takes the place of the same plugin's of the same id", () => {
   expect(listed("u", now)).toEqual(["b x 1"]);
 });
 
+/** Runs `f` as this window first reads what is kept, which it goes by, another window's `other` coming right after. */
+function meanwhile(f: () => void, other: () => void) {
+  const read = vi.spyOn(localStorage, "getItem").mockImplementationOnce((key) => {
+    read.mockRestore();
+    const had = localStorage.getItem(key);
+    other();
+    return had;
+  });
+  f();
+}
+
+test("windows scheduling, cancelling and taking at once leave each other's alone", () => {
+  vi.useFakeTimers({ now });
+  schedule("u", notice("a", "gone", now + HOUR));
+  meanwhile(
+    () => schedule("u", notice("a", "x", now + HOUR)),
+    () => (cancel("u", "a" as PluginId, "gone"), schedule("u", notice("b", "y", now + HOUR))),
+  );
+  expect(listed("u", now).toSorted()).toEqual(["a x 1", "b y 1"]);
+  const [x, y] = ["a", "b"].map((p) => kept("u", now).find((n) => n.plugin === p)!);
+  tap("u", { ...x, action: null }, true);
+  meanwhile(
+    () => takeTaps("u", x.plugin, x.generation),
+    () => tap("u", { ...y, action: null }, true),
+  );
+  expect(takeTaps("u", y.plugin, y.generation)).toHaveLength(1);
+});
+
+test("those kept in one list, as till 1.2, are still there, whatever is done with them first", () => {
+  const lists = () => {
+    localStorage.setItem("notices:u", JSON.stringify([{ ...notice("a", "x", now + HOUR), made: now }]));
+    localStorage.setItem("notice-taps:u", JSON.stringify([{ plugin: "a", id: "y", made: now, action: null, generation: "g" }]));
+  };
+  lists();
+  expect(listed("u", now)).toEqual(["a x 1"]);
+  expect(takeTaps("u", "a" as PluginId, "g" as FileId).map((t) => t.id)).toEqual(["y"]);
+  localStorage.clear();
+  lists();
+  cancel("u", "a" as PluginId, "x");
+  expect(listed("u", now)).toEqual([]);
+});
+
 test("a plugin lists its own still to come, of its data now", () => {
   vi.useFakeTimers({ now });
   schedule("u", notice("a", "old", now + HOUR, "f"));

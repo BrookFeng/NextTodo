@@ -4,6 +4,7 @@
 
 import type { PluginId } from "../api/types/PluginId";
 import { dataSize } from "../domain/apply/plugins";
+import { forgetOf, forgetOthers, keysFrom, read } from "../kept";
 import type { Json } from "./api";
 
 const PREFIX = "nexttodo.pluginDevice:";
@@ -11,25 +12,17 @@ const PREFIX = "nexttodo.pluginDevice:";
 /** The most each plugin keeps on a device for each user, counted as its data is: what NextTodo keeps there has room left. */
 export const DEVICE_DATA_MAX = 20 * 1024;
 
-const names = () => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
-
 /** Plugin `plugin`'s, kept for `user` in its data's `generation`. */
 export function deviceData(user: string, plugin: PluginId, generation: string) {
   // Neither plugin ids nor generations have colons.
   const prefix = `${PREFIX}${user}:${plugin}:${generation}:`;
-  // None for one another window has just taken away.
-  const read = (name: string): Json | undefined => {
-    const item = localStorage.getItem(name);
-    return item === null ? undefined : JSON.parse(item);
-  };
-  const own = () => names().filter((n) => n.startsWith(prefix));
   return {
-    get: (key: string) => read(prefix + key),
-    keys: () => own().map((n) => n.slice(prefix.length)),
+    get: (key: string) => read<Json>(prefix + key),
+    keys: () => keysFrom(prefix).map((n) => n.slice(prefix.length)),
     /** How much it keeps with `key` set to `value`. */
     sizeWith: (key: string, value: Json) =>
-      own().reduce((n, name) => {
-        const kept = name === prefix + key ? undefined : read(name);
+      keysFrom(prefix).reduce((n, name) => {
+        const kept = name === prefix + key ? undefined : read<Json>(name);
         return kept === undefined ? n : n + dataSize({ key: name.slice(prefix.length), value: kept });
       }, dataSize({ key, value })),
     set: (key: string, value: Json) => localStorage.setItem(prefix + key, JSON.stringify(value)),
@@ -37,11 +30,6 @@ export function deviceData(user: string, plugin: PluginId, generation: string) {
   };
 }
 
-export function forgetDeviceData(user: string) {
-  for (const name of names()) if (name.startsWith(`${PREFIX}${user}:`)) localStorage.removeItem(name);
-}
+export const forgetDeviceData = (user: string) => forgetOf(PREFIX, user);
 
-/** Everyone's but `users`'. */
-export function forgetOtherDeviceData(users: string[]) {
-  for (const name of names()) if (name.startsWith(PREFIX) && !users.includes(name.slice(PREFIX.length, name.indexOf(":", PREFIX.length)))) localStorage.removeItem(name);
-}
+export const forgetOtherDeviceData = (users: string[]) => forgetOthers(PREFIX, users);
