@@ -46,12 +46,12 @@ const EMERALD: Palettes = {
   light: {
     'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'primaryContainer': '#A6F2D1', 'onPrimaryContainer': '#002116',
     'surface': '#F5FBF6', 'surfaceHighest': '#DEE4DF', 'onSurface': '#171D1A', 'onSurfaceVariant': '#404944', 'errorContainer': '#FFDAD6',
-    'outline': '#707973', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
+    'outline': '#636B66', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
   },
   dark: {
     'primary': '#8BD6B6', 'onPrimary': '#003827', 'primaryContainer': '#00513B', 'onPrimaryContainer': '#A6F2D1',
     'surface': '#0F1512', 'surfaceHighest': '#343A37', 'onSurface': '#DEE4DF', 'onSurfaceVariant': '#BFC9C2', 'errorContainer': '#93000A',
-    'outline': '#89938D', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
+    'outline': '#969F99', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
   },
   folders: {},
 };

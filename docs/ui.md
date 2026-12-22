@@ -30,7 +30,8 @@
 | surface-highest | `#DEE4DF` | `#343A37` | 状态标签底 |
 | on-surface | `#171D1A` | `#DEE4DF` | 正文 |
 | on-surface-variant | `#404944` | `#BFC9C2` | 次要文字、图标 |
-| outline | `#707973` | `#89938D` | 关系图连线、已完成文字 |
+| on-surface-faint | `#636B66` | `#969F99` | 更弱的文字：说明、编号、占位文字、已完成的标题、月历里别的月的日子 |
+| outline | `#707973` | `#89938D` | 关系图连线、边框、不能点的 |
 | outline-variant | `#BFC9C2` | `#3F4944` | 分隔线、描边 |
 | rail | `#BFC9C2` | `#56605A` | 轨道线、等待中的虚线圆圈 |
 | seg-on | `#FFFFFF` | `#3A413D` | 分段控件选中项 |
@@ -40,13 +41,15 @@
 | on-warn | `#FFFFFF` | `#4A2800` | warn 底上的字 |
 | inverse-surface / on / primary | `#2C322E` / `#ECF2ED` / `#8BD6B6` | `#DEE4DF` / `#2C322E` / `#1B6B51` | 底部提示条 |
 
+文字和它的底色的对比度至少 4.5（页面、分组、底部面板、搜索框、选中的行、状态标签和日历里的块，这些底色上都够），各主题、各主题色都一样；不能点的不算。outline 太浅，只用在线条和图标上，不写字。
+
 明暗可选跟随系统、浅色、深色。切换时整页淡入淡出 0.3 秒（View Transitions），不让各元素的过渡各自播放。页面载入时，在应用的代码运行之前就按选的深浅色和上次的底色画（`index.html` 里的一小段脚本），深色时不会先闪一下浅色。
 
 主题色可选 8 种：翡翠绿（默认，即上表）、草绿、青、蓝、靛蓝、紫、粉（HCT 色相 120、210、260、285、310、350），和灰。
 
 - 翡翠绿是手调的（上表）；其余 6 种按各自的色相，用 Material 3 的 Tonal Spot 配色生成整套颜色：主色调色板色度 36，次色 16，中性 6，中性变体 8。各角色取的色调和翡翠绿相同：
-  - 浅色：primary 40，primary-container 90 / on 10，inverse-primary 80；secondary-container 90 / on 10；surface 98，surface-low 96，surface-container 94，surface-high 92，surface-highest 90，on-surface 10，inverse-surface 20 / on 95；on-surface-variant 30，outline 50，outline-variant 和 rail 80。group、seg-on 是白色。
-  - 深色：primary 80 / on 20，primary-container 30 / on 90，inverse-primary 40；secondary-container 30 / on 90；surface 6，group 12，surface-low 10，surface-container 15.5，surface-high 19，surface-highest 24，seg-on 26.5，on-surface 90，inverse-surface 90 / on 20；on-surface-variant 80，outline 60，outline-variant 30，rail 40。
+  - 浅色：primary 40，primary-container 90 / on 10，inverse-primary 80；secondary-container 90 / on 10；surface 98，surface-low 96，surface-container 94，surface-high 92，surface-highest 90，on-surface 10，inverse-surface 20 / on 95；on-surface-variant 30，on-surface-faint 44，outline 50，outline-variant 和 rail 80。group、seg-on 是白色。
+  - 深色：primary 80 / on 20，primary-container 30 / on 90，inverse-primary 40；secondary-container 30 / on 90；surface 6，group 12，surface-low 10，surface-container 15.5，surface-high 19，surface-highest 24，seg-on 26.5，on-surface 90，inverse-surface 90 / on 20；on-surface-variant 80，on-surface-faint 64，outline 60，outline-variant 30，rail 40。
   - 按下和悬停的底色、浅色下的阴影用各自的 on-surface 加透明度，深色下的阴影是黑色，和翡翠绿相同。
 - 灰是无彩色的：四种调色板的色度都取 0，色调同上，主色浅色是 `#5E5E5E`、深色是 `#C6C6C6`。页面近乎纯白或纯黑，[文件夹的颜色](#文件夹的颜色和图标)最显眼。可做的实线圈和等待中的虚线圈仍靠线型分开。
 - error、error-container、warn 不变。预设里没有红、橙、琥珀、黄：主色表示“可做”，不能和逾期、今天到期混淆。

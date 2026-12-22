@@ -1109,7 +1109,7 @@ class NtMarkdown extends HTMLElement {
       ul.contains-task-list { list-style: none; padding-left: 0; }
       li.ck { position: relative; padding-left: 28px; list-style: none; }
       li.ck > .ck-own { padding: 3px 0; }
-      li.ck.on > .ck-own { color: var(--nt-outline); text-decoration: line-through; }
+      li.ck.on > .ck-own { text-decoration: line-through; }
       li > :is(ul, ol) { margin: 0; }
       .box { position: absolute; left: 0; top: 7px; width: 18px; height: 18px; border-radius: 5px; border: 1.8px solid var(--nt-outline); display: grid; place-items: center; color: transparent; }
       .box[data-checked="true"] { background: var(--nt-primary); border-color: var(--nt-primary); color: var(--nt-on-primary); }
@@ -1164,7 +1164,6 @@ class NtEditor extends HTMLElement {
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .editor { position: relative; }
       .box { display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; background: none; }
-      .box::placeholder { color: var(--nt-outline); }
       /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor for
          that to be scrolled into sight above the row. Of no height of its own, which the box's measured rule has. */
       .editor .box.copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; scroll-margin-bottom: calc(var(--tool) + 1px); }

@@ -35,8 +35,9 @@ export interface WidgetLook {
 }
 
 /** The colours the native parts take (`Palette.kt`): the widgets, and on Android the reminder card; each the
- * page's custom property here, as its theme has it light and dark. The widgets' divider is fainter than the
- * page's lines: the tone of surface-highest in light, of surface-high in dark. */
+ * page's custom property here, as its theme has it light and dark. `outline` is their faint text's, by the name the apps
+ * installed read it by. The widgets' divider is fainter than the page's lines: the tone of surface-highest in
+ * light, of surface-high in dark. */
 export const nativeRoles = (dark: boolean) => ({
   primary: "--primary",
   onPrimary: "--on-primary",
@@ -50,7 +51,7 @@ export const nativeRoles = (dark: boolean) => ({
   surfaceHighest: "--surface-highest",
   onSurface: "--on-surface",
   onSurfaceVariant: "--on-surface-variant",
-  outline: "--outline",
+  outline: "--on-surface-faint",
   rail: "--rail",
   segOn: "--seg-on",
   error: "--error",

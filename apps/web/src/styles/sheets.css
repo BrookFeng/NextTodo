@@ -30,7 +30,7 @@
    viewed. */
 .d-star.on { color: var(--warn); }
 .d-star.on svg { fill: currentColor; }
-.d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-number { padding: 0 4px; color: var(--on-surface-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
 /* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */
 .d-head .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
@@ -42,8 +42,7 @@
 .d-status .d-reschedule { min-height: 0; padding: 2px 6px; margin: -2px -6px; font-size: 13px; font-weight: 500; color: var(--primary); border-radius: 6px; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
-.pill:is(.waiting, .paused) { background: var(--surface-highest); color: var(--on-surface-variant); }
-.pill.done, .pill.dropped { background: var(--surface-highest); color: var(--outline); }
+.pill:is(.waiting, .paused, .done, .dropped) { background: var(--surface-highest); color: var(--on-surface-variant); }
 .prop .row-inner { min-height: 50px; gap: 12px; }
 .prop svg { color: var(--on-surface-variant); }
 /* A row with a button of its own at the end: the rest of the row is a button too, and the two share
@@ -55,7 +54,7 @@
 .row-end:disabled { color: var(--outline); }
 .d-sec { margin: 22px 32px 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
-.d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--outline); }
+.d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--on-surface-faint); }
 .md { padding: 14px 16px; font-size: 15px; line-height: 1.65; cursor: text; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
@@ -78,13 +77,13 @@
    below. The margin beside the item's words does as well (Markdown.tsx). */
 .md li.ck .box::before { content: ""; position: absolute; inset: -7px -13px -6px; }
 @media (pointer: fine) { .md li.ck .box::before { inset: 0; } }
-.md li.ck.on > .ck-own { color: var(--outline); text-decoration: line-through; }
+.md li.ck.on > .ck-own { color: var(--on-surface-faint); text-decoration: line-through; }
 /* A list in an item, a level in: as close to it as its items are to one another. */
 .md li > :is(ul, ol) { margin: 0; }
 .md blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--primary-container); color: var(--on-surface-variant); }
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
 /* An empty description: the line that starts writing one. */
-.md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--outline); }
+.md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--on-surface-faint); }
 .md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
    for that to be scrolled into sight (ui/description-box.tsx). */
@@ -121,7 +120,7 @@
 .dot.ready { border-color: var(--primary); } .dot.done { background: var(--primary); border-color: var(--primary); } .dot.dropped { background: var(--outline); border-color: var(--outline); } .dot.waiting { border-style: dashed; border-color: var(--outline-variant); }
 .dep-main { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
 .dep-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dep.done .dep-title, .dep.dropped .dep-title { color: var(--outline); text-decoration: line-through; }
+.dep.done .dep-title, .dep.dropped .dep-title { color: var(--on-surface-faint); text-decoration: line-through; }
 .dep-path { font-size: 12px; color: var(--on-surface-variant); }
 .add-row .row-inner { color: var(--primary); font-weight: 500; min-height: 48px; }
 /* What a task has none of yet, side by side (docs/ui.md#详情), a line between each two. */
@@ -166,7 +165,7 @@
 .ref-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; max-width: 100%; padding: 0 6px; border-radius: 6px; vertical-align: -5px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; line-height: 22px; }
 .ref-chip svg { flex: none; }
 .ref-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ref-chip.gone { background: var(--surface-container); color: var(--outline); text-decoration: line-through; cursor: default; }
+.ref-chip.gone { background: var(--surface-container); color: var(--on-surface-faint); text-decoration: line-through; cursor: default; }
 .staged-list { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 2px; scrollbar-width: none; }
 .staged { position: relative; flex: none; height: 48px; }
 .staged-main { height: 48px; max-width: 180px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 10px; background: var(--surface-high); font-size: 13px; }
@@ -206,7 +205,7 @@
 .viewer-foot { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 24px 16px calc(14px + var(--safe-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .6)); color: inherit; font-size: 15px; text-align: left; }
 .viewer-foot span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .viewer-foot svg { flex: none; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .6)); }
-.provenance { margin: 18px 32px 0; font-size: 12px; color: var(--outline); display: flex; align-items: center; gap: 6px; }
+.provenance { margin: 18px 32px 0; font-size: 12px; color: var(--on-surface-faint); display: flex; align-items: center; gap: 6px; }
 
 /* At its panel's level: one panel over another dims it. */
 .modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }

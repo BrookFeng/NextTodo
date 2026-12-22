@@ -20,6 +20,7 @@ data class Palette(
     val surfaceHighest: Color,
     val onSurface: Color,
     val onSurfaceVariant: Color,
+    /** Faint text's, the page's on-surface-faint. */
     val outline: Color,
     val rail: Color,
     /** The picked item of a segmented control. */
@@ -48,7 +49,7 @@ data class Palette(
             surfaceHighest = Color(0xFFDEE4DF),
             onSurface = Color(0xFF171D1A),
             onSurfaceVariant = Color(0xFF404944),
-            outline = Color(0xFF707973),
+            outline = Color(0xFF636B66),
             rail = Color(0xFFBFC9C2),
             segOn = Color(0xFFFFFFFF),
             error = Color(0xFFBA1A1A),
@@ -71,7 +72,7 @@ data class Palette(
             surfaceHighest = Color(0xFF343A37),
             onSurface = Color(0xFFDEE4DF),
             onSurfaceVariant = Color(0xFFBFC9C2),
-            outline = Color(0xFF89938D),
+            outline = Color(0xFF969F99),
             rail = Color(0xFF56605A),
             segOn = Color(0xFF3A413D),
             error = Color(0xFFFFB4AB),

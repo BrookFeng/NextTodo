@@ -63,6 +63,8 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
   const alpha = (name: string, a: number) => `rgba(${rgb(name).join(", ")}, ${a})`;
   const [variant, outline] = [rgb("outline-variant"), rgb("outline")];
   const rail = (i: 0 | 1 | 2) => Math.round(variant[i] * 0.75 + outline[i] * 0.25);
+  const text = rgb("text");
+  const faint = (i: 0 | 1 | 2) => Math.round(outline[i] * 0.75 + text[i] * 0.25);
   // Those it gives of what is worked out here, in their place.
   const selection = values.selection ? "selection" : "surface-high";
   Object.assign(own, {
@@ -70,6 +72,7 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
     "--secondary-container": v(selection),
     "--on-secondary-container": values["on-selection"] ?? v("text"),
     "--seg-on": dark ? v("surface-high") : v("group"),
+    "--on-surface-faint": hexOf([faint(0), faint(1), faint(2)]),
     "--rail": values.rail ?? hexOf([rail(0), rail(1), rail(2)]),
     "--inverse-surface": values["inverse-surface"] ?? v("text"),
     "--inverse-on-surface": values["on-inverse-surface"] ?? v("surface"),

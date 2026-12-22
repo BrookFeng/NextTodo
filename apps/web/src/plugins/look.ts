@@ -31,7 +31,7 @@ const BADGES = ["primary", "error", "warn", "neutral"];
 const SAMPLES = `<div class="large-title">A</div>
 <div class="group-title">A</div>
 <div class="group settings"><div class="row"><div class="row-inner">A</div></div><div class="row"><div class="row-inner">A</div></div></div><div class="group"></div>
-<div class="group-note">A</div>
+<div class="group-note">A</div><span class="muted">A</span>
 <button class="filled-btn">A</button><button class="tonal-btn">A</button>
 <div class="field"><input></div>
 <button class="select">A</button>
@@ -91,6 +91,7 @@ const PARTS: Part[] = [
   [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
   [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
   [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
+  ["li.ck.on > .ck-own, .box::placeholder", ".muted", ["color"]],
   [".editor .box", ".md-edit", ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "padding-top", "padding-right", "padding-bottom", "padding-left", "min-height"]],
   [".editor .tool", ".md-tools .icon-btn", ["border-radius", "color", ...MOTION]],
   [".editor .done", ".md-tools .text-btn", ["padding-left", "padding-right", "border-radius", "color", "font-size", "font-weight", ...MOTION]],
