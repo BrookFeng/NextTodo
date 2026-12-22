@@ -113,10 +113,9 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
     val atThisMonth = first.year == today.year && first.month == today.month
     val calendar = open(context, "nexttodo://calendar/month/${if (atThisMonth) today else first}")
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, (picked ?: today).toString()))
-    val refresh = actionRunCallback<AgendaRefreshAction>()
 
     Card {
-        CalHeader(context, week, first, refresh, add)
+        CalHeader(context, week, first, add)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
@@ -150,11 +149,11 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
     }
 }
 
-/** The header: `‹ month ›`, 今 back to today, and the refresh and add buttons the look has. The arrows
+/** The header: `‹ month ›` and 今 back to today, plus the add button the look has. The arrows
  * are filled triangles drawn as images, at a fixed size independent of the device's font, aligned to the
  * month text by vertical centring. */
 @Composable
-private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: Action, add: Action) {
+private fun CalHeader(context: Context, week: Week, first: LocalDate, add: Action) {
     val look = week.look
     val colors = LocalColors.current
     val scale = look.scale
@@ -185,26 +184,16 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, refresh: A
         arrow(R.drawable.ic_widget_chevron_right, 1)
         // The empty stretch between the month and the buttons opens the app, as asked.
         Box(GlanceModifier.defaultWeight().fillMaxHeight().clickable(open(context, "nexttodo://home"))) {}
-        // Buttons, right-aligned to the calendar's last ("日") column and shifted 2dp right. 今 sits to the
-        // left of refresh, with the same (zero) gap that refresh↔add share, no separate padding.
+        // Buttons, right-aligned to the calendar's last ("日") column and shifted 2dp right. Refresh was
+        // removed: 今 now sits where refresh was, and add follows it with the same zero gap.
         Row(GlanceModifier.padding(end = (-2f).dp), verticalAlignment = Alignment.CenterVertically) {
-            // "今": same box and glyph height as refresh (32dp box, 18sp ≈ the 18dp refresh icon), in the
-            // widget's own text colour, with the same square press background as the date cells.
+            // "今": same 32dp box as the old refresh, a size smaller (16sp), in the widget's own text
+            // colour, with the same square press background as the date cells.
             Box(
                 GlanceModifier.size(32.dp).clickable(actionRunCallback<CalThisMonthAction>(), R.drawable.widget_ripple_square),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("今", style = TextStyle(color = colors.text, fontSize = 18.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
-            }
-            if (look.refresh) {
-                Box(GlanceModifier.size(32.dp).clickable(refresh, R.drawable.widget_ripple_square), contentAlignment = Alignment.Center) {
-                    Image(
-                        ImageProvider(R.drawable.ic_widget_refresh),
-                        context.getString(R.string.refresh),
-                        modifier = GlanceModifier.size(18.dp),
-                        colorFilter = ColorFilter.tint(colors.text),
-                    )
-                }
+                Text("今", style = TextStyle(color = colors.text, fontSize = 16.sp * scale, fontWeight = colors.medium, fontFamily = colors.font), maxLines = 1)
             }
             if (look.add) {
                 Box(GlanceModifier.size(32.dp).clickable(add, R.drawable.widget_ripple_square), contentAlignment = Alignment.Center) {
