@@ -122,9 +122,9 @@ export function DatesEditor(props: {
   const [tab, setTab] = useState(opened);
   const timing = t.due_after ?? t.due;
   // 自用：上次选的提醒优先于账号默认提醒；本地没记过（null）时才退回账号默认。
-  const picked = lastPickedGiven();
-  const given = picked
-    ? { due: picked.due, from: picked.from, start: picked.start }
+  const lastGiven = lastPickedGiven();
+  const given = lastGiven
+    ? { due: lastGiven.due, from: lastGiven.from, start: lastGiven.start }
     : { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
 
   const [dueOn, setDueOn] = useState(timing !== null || opened === "due");
