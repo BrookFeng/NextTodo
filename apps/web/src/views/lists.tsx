@@ -38,6 +38,7 @@ import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
+import { useDrawn } from "./places";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
@@ -136,7 +137,7 @@ export function NextBody({ now }: { now: Date }) {
     : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
   const empty = !groups.some(([, , , tasks]) => tasks.length > 0);
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
-  const [shown, setShown] = useState(ROWS_AT_ONCE);
+  const [shown, setShown] = useDrawn(ROWS_AT_ONCE);
   const drawn: [(typeof groups)[number], Task[]][] = [];
   let left = shown;
   for (const group of groups) {
@@ -597,7 +598,7 @@ export function DoneBody({ now }: { now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const [shown, setShown] = useState(DAYS_AT_ONCE);
+  const [shown, setShown] = useDrawn(DAYS_AT_ONCE);
   const days = endedByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "tree"));
   // Chosen all, those shown, not the times done (docs/ui/batch.md).
   useListed(days.slice(0, shown).flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));

@@ -1,10 +1,11 @@
 // The phone layout: one page at a time with a tab bar, details in a bottom sheet.
 
 import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
-import { formatToday } from "../domain/dates";
+import { formatToday, isoDate } from "../domain/dates";
 import { useBuiltIn, useConnection, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
@@ -12,13 +13,14 @@ import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Back as BackIcon, Done, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
+import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
 import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { NextTodo } from "../native";
 import { BackgroundTip } from "./Background";
 import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
-import { CalendarBody, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
+import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
@@ -38,6 +40,7 @@ import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt }
 import { MoreTab } from "./MoreGrid";
 import { MORE, keyAt } from "./page-order";
 import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
+import { keepPlace, type Place, PlacesContext } from "./places";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
@@ -70,6 +73,16 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // new page in from the right; going back, the other way.
   const depth =
     location === "/done" || added !== undefined ? 1 : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
+  // Each tab opens again at the page it was left at, as it was; one gone back from opens at its top the next time.
+  const places = useRef(new Map<string, Place>());
+  const left = useRef(new Map<string, { location: string; depth: number }>());
+  useEffect(() => {
+    const was = left.current.get(key);
+    if (was && was.location !== location && depth <= was.depth) places.current.delete(was.location);
+    left.current.set(key, { location, depth });
+  }, [key, location, depth]);
+  const [view, setView] = useCalendarView();
+  const pick = useCalendarPick(now, view);
   const [page, setPage] = useState({ tab, depth, location, anim: "" });
   if (page.tab !== tab || page.depth !== depth || page.location !== location) {
     // Only going deeper or back within a tab: not to another page as deep, nor the same page with more or fewer
@@ -91,7 +104,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       </Screen>
     );
   }
-  else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
+  else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} view={view} onView={setView} pick={pick} />;
   else if (tab === "plugins") {
     // Its plugin turned off here or removed meanwhile, say: home.
     screen = pluginPage ? (
@@ -128,8 +141,25 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // On the bar, the page here; or 更多, which a page in it is under, hidden there too.
   const bar = pages.shown.bar;
   const on = bar.some((e) => e !== MORE && pageKey(e) === key) ? key : pages.more.some((p) => pageKey(p) === key) ? MORE : undefined;
+  const root = useContext(RootContext);
+  // The tab one is on goes to its first page, or there already, to its top; the calendar, to today.
+  const again = (p: Page) => {
+    if (location !== pageUrl(p)) return navigate(pageUrl(p));
+    levels?.back(levels.titles.length);
+    if (p === "calendar") flushSync(() => pick.pick(isoDate(now)));
+    const scroller = root!.querySelector(".screen > .scroll")!;
+    const behavior = still() ? "auto" : "smooth";
+    const hour = scroller.querySelector(".tg-mark");
+    if (hour) hour.scrollIntoView({ block: "start", behavior });
+    else scroller.scrollTo({ top: 0, behavior });
+  };
+  const open = (p: Page) => {
+    // A day picked in the calendar is for the day it was picked on.
+    if (p === "calendar" && pick.old) pick.pick(isoDate(now));
+    navigate(left.current.get(pageKey(p))?.location ?? pageUrl(p));
+  };
   const tabButton = (p: Page) => (
-    <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => navigate(pageUrl(p))}>
+    <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => (pageKey(p) === on ? again(p) : open(p))}>
       <span className="tab-ic">
         <PageIcon p={p} size={22} />
       </span>
@@ -139,20 +169,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // The keyboard up, or a search going on, has the bottom of the page to itself: what sat on the tab bar,
   // the snackbar too, goes down to it.
   const away = !batch.on && (keyboard || searching);
-  const root = useContext(RootContext);
   useLayoutEffect(() => {
     if (!root || !away) return;
     root.style.setProperty("--tabbar-h", "var(--safe-bottom)");
     return () => void root.style.removeProperty("--tabbar-h");
   }, [root, away]);
   return (
-    <>
+    <PlacesContext value={places}>
       {screen}
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
         <nav className={`tabbar${on ? "" : " unpicked"}`} ref={lens} style={{ "--n": bar.length, "--i": bar.findIndex((e) => pageKey(e) === on) }}>
-          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} on={on === MORE} /> : tabButton(e)))}
+          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} on={on === MORE} onOpen={open} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (
@@ -160,7 +189,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           <Detail key={selected} id={selected} now={now} onClose={close} />
         </Sheet>
       )}
-    </>
+    </PlacesContext>
   );
 }
 
@@ -183,6 +212,13 @@ function Screen(p: {
   const { title, nav, top = !nav, anim = "", fill, pinned, choosing, children, after } = p;
   const [scrolled, setScrolled] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  // Scrolled as it was left, after what scrolls as the page opens, as the time grid to its hour.
+  const places = useContext(PlacesContext)!;
+  const [location] = useLocation();
+  useLayoutEffect(() => {
+    const kept = places.current.get(location);
+    if (kept) scroller.current!.scrollTop = kept.top;
+  }, [places, location]);
   const art = useRef<HTMLImageElement | null>(null);
   // The large title is under the bar 36 down, past the theme's picture over it: one whose height changes as it
   // loads or the scheme turns moves it, scrolling or not.
@@ -214,7 +250,7 @@ function Screen(p: {
           </>
         )}
       </header>
-      <div ref={scroller} className={`scroll${fill ? " fill" : ""}`} onScroll={measure}>
+      <div ref={scroller} className={`scroll${fill ? " fill" : ""}`} onScroll={(e) => (measure(), keepPlace(places.current, location, { top: e.currentTarget.scrollTop }))}>
         {!fill && !pinned && <HeaderArt ref={watchArt} />}
         {children}
       </div>
@@ -279,13 +315,11 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
   );
 }
 
-function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
-  const [view, setView] = useCalendarView();
+function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: Date; view: CalendarView; onView(v: CalendarView): void; pick: CalendarPick }) {
   const [titled] = useMonthTitles();
-  const pick = useCalendarPick(now, view);
   return (
     <Screen title={tr("日历")} anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
-      <CalendarBody now={now} view={view} onView={setView} pick={pick} hero />
+      <CalendarBody now={now} view={view} onView={onView} pick={pick} hero />
     </Screen>
   );
 }

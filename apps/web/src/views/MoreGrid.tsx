@@ -14,13 +14,12 @@ import { lensDragged } from "../ui/lens";
 import { SLOP, edgeStep, hearDrags, moved } from "./drag";
 import { settingsUrl } from "./nav";
 import { keyAt } from "./page-order";
-import { type Page, PageIcon, pageKey, pageTitle, pageUrl, usePages } from "./pages";
+import { type Page, PageIcon, pageKey, pageTitle, usePages } from "./pages";
 import { named } from "./PluginPages";
 
 /** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page in 更多 (`on`), or with none, a tap
  * opens the grid, as a long press does anywhere: the finger slid on to a page, letting go opens it. */
-export function MoreTab({ of, on }: { of: Page | null; on: boolean }) {
-  const [, navigate] = useLocation();
+export function MoreTab({ of, on, onOpen }: { of: Page | null; on: boolean; onOpen(p: Page): void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // Where across the screen the grid grows from: the item's middle.
@@ -52,24 +51,20 @@ export function MoreTab({ of, on }: { of: Page | null; on: boolean }) {
   }, [show]);
   return (
     <>
-      <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : navigate(pageUrl(of)))}>
+      <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : onOpen(of))}>
         <span className="tab-ic">{of ? <PageIcon p={of} size={22} /> : <Icon of={Ellipsis} size={22} />}</span>
         <span className="tab-label">{of ? pageTitle(of) : tr("更多")}</span>
       </button>
-      <MoreGrid open={open} from={from} item={button} onClose={() => setOpen(false)} />
+      <MoreGrid open={open} from={from} item={button} onOpen={onOpen} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 /** The grid, growing from `from` across the screen; closed, the focus goes back to `item`, which opens it. */
-function MoreGrid({ open, from, item, onClose }: { open: boolean; from: number; item: RefObject<HTMLButtonElement | null>; onClose(): void }) {
+function MoreGrid({ open, from, item, onOpen, onClose }: { open: boolean; from: number; item: RefObject<HTMLButtonElement | null>; onOpen(p: Page): void; onClose(): void }) {
   const root = useContext(RootContext);
   const [, navigate] = useLocation();
   useBack("dialog", open ? onClose : null);
-  const go = (to: string) => {
-    navigate(to);
-    onClose();
-  };
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal container={root}>
@@ -83,11 +78,11 @@ function MoreGrid({ open, from, item, onClose }: { open: boolean; from: number; 
         >
           <div className="more-grid-head">
             <Dialog.Title className="more-grid-title">{tr("更多")}</Dialog.Title>
-            <button className="text-btn" onClick={() => go(settingsUrl("plugins"))}>
+            <button className="text-btn" onClick={() => (navigate(settingsUrl("plugins")), onClose())}>
               {tr("管理")}
             </button>
           </div>
-          <Tiles onOpen={(p, here) => (here ? onClose() : go(pageUrl(p)))} />
+          <Tiles onOpen={(p, here) => (here || onOpen(p), onClose())} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

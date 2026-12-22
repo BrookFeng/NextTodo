@@ -75,17 +75,19 @@ export function CalendarViewSeg() {
  * stays open for days. */
 export function useCalendarPick(now: Date, view: CalendarView) {
   const today = isoDate(now);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<{ date: string; on: string } | null>(null);
   const [slot, setSlot] = useState<{ date: string; time: string } | null>(null);
   const [writing, setWriting] = useState(0);
   if (view !== "time" && slot) setSlot(null);
-  const picked = chosen ?? today;
+  const picked = chosen?.date ?? today;
   return {
     picked,
+    /** Picked on a day before today. */
+    old: chosen !== null && chosen.on !== today,
     // Another day picked, the half hour goes.
     at: slot?.date === picked ? slot.time : null,
     pick(date: string, time?: string) {
-      setChosen(date === today ? null : date);
+      setChosen(date === today ? null : { date, on: today });
       setSlot(time === undefined ? null : { date, time });
     },
     /** How many times the half hour's frame was tapped: each time, the field to add takes the focus. A
