@@ -53,6 +53,7 @@
         <item quantity="other">Nothing due in these %d days</item>
     </plurals>
     <string name="nothing_due_on_day">Nothing due this day</string>
+    <string name="no_data_on_day">No data for this day</string>
     <string name="nothing_open_on_day">Nothing left open this day</string>
     <string name="overdue">Overdue</string>
     <plurals name="overdue_count">
@@ -177,7 +178,6 @@
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
     <string name="updating_widgets">Updating the widgets</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
-    <string name="naming_widget">Naming the widget</string>
     <string name="setting_widget_card">Setting the widget\'s card</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>

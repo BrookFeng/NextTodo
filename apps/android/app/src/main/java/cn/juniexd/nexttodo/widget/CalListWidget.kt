@@ -105,7 +105,8 @@ private val CAL_TURNED_MONTH = stringPreferencesKey("cal_turned_month")
 internal val CalDayKey = ActionParameters.Key<String>("cal_day")
 private val CalMonthKey = ActionParameters.Key<String>("cal_month")
 
-/** How many tasks the list shows, so the calendar and the list stay within the launcher's view budget. */
+/** How many tasks the list shows; any more are counted on a row under them. Kept small so the calendar
+ * and the list stay within the launcher's view budget. */
 private const val CAL_MOST = 8
 
 /** Sizes, in dp, of the mark under a day with tasks and the corner marks for 补班/休假. */
@@ -121,6 +122,9 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
     val colors = LocalColors.current
     val atThisMonth = first.year == today.year && first.month == today.month
     val calendar = open(context, "nexttodo://calendar/month/${if (atThisMonth) today else first}")
+    // The days the agenda data covers (`Agenda.span`). Turning past them shows no data, not "no tasks".
+    val (spanFrom, spanDays) = Agenda.span(today, week.weekStart)
+    val spanTo = spanFrom.plusDays(spanDays - 1L)
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, (picked ?: today).toString()))
 
     Card {
@@ -136,8 +140,17 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
             // Shifted up and right so the last row's circle clears the card's rounded bottom.
             Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 3.8f.dp, end = 4.dp, top = (-4.5f).dp)) {
                 val overdue = if (day == today) week.overdue else emptyList()
-                val entries = (overdue + week.due[day].orEmpty()).take(CAL_MOST)
-                if (entries.isEmpty()) {
+                val all = overdue + week.due[day].orEmpty()
+                val entries = all.take(CAL_MOST)
+                val inSpan = !day.isBefore(spanFrom) && !day.isAfter(spanTo)
+                if (!inSpan) {
+                    // Outside what the data holds: say so, rather than that nothing is due.
+                    Text(
+                        context.getString(R.string.no_data_on_day),
+                        GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).clickable(calendar),
+                        style = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font),
+                    )
+                } else if (entries.isEmpty()) {
                     Text(
                         context.getString(R.string.nothing_due_on_day),
                         GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp).clickable(calendar),
@@ -146,6 +159,8 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
                 } else {
                     LazyColumn(GlanceModifier.fillMaxWidth()) {
                         items(entries) { entry -> CalEntry(context, entry, week.ticked.any(entry::same), day, now, scale) }
+                        // The rest are only counted, as the other widgets do.
+                        if (all.size > entries.size) item { CalMore(context, all.size - entries.size, day, scale) }
                     }
                 }
             }
@@ -268,6 +283,19 @@ private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: Local
             }
         }
     }
+}
+
+/** How many tasks the day has beyond the list, aligned with the titles; it opens that day in the app. */
+@Composable
+private fun CalMore(context: Context, more: Int, day: LocalDate, scale: Float) {
+    val colors = LocalColors.current
+    Text(
+        context.resources.getQuantityString(R.plurals.more, more, more),
+        GlanceModifier.fillMaxWidth().padding(start = 22.dp, end = 4.dp, top = 2.dp * scale, bottom = 3.dp * scale)
+            .clickable(open(context, "nexttodo://calendar/month/$day")),
+        style = TextStyle(color = colors.secondary, fontSize = 11.sp * scale, fontFamily = colors.font),
+        maxLines = 1,
+    )
 }
 
 /** The month grid: weekday names, then the days with a dot for each day that has tasks and a corner mark
