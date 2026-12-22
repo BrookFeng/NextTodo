@@ -102,11 +102,3 @@ svg { display: block; flex: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
-
-/* Device-only look switches, set on the root by App (device-ui.ts). Following the system font keeps the
-   phone's own face even under a theme that asks for a serif or a plugin's font. */
-:root.system-font { --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", Roboto, "Segoe UI", "Microsoft YaHei UI", sans-serif !important; }
-/* Left-handed: the dialog's bottom buttons and the reminder card's actions move to the left. */
-:root.left-handed .actions.modal-foot { justify-content: flex-start; }
-:root.left-handed .actions.modal-foot :is(.danger-text, .apart) { margin-right: 0; margin-left: auto; }
-:root.left-handed .rc-main-actions { flex-direction: row-reverse; }

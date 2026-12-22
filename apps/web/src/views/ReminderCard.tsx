@@ -5,6 +5,7 @@
 
 import { AlarmClock, ArrowLeft, CalendarArrowRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLeftHanded } from "../device-ui";
 import { type OnCard, type Reminder, type TaskReminder, isNotice, ready, reminderCard, starts } from "../desktop";
 import { REMIND_UNITS, hoursText, isoDate, minutesText, startLabel, upperFirst } from "../domain/dates";
 import { plus } from "../domain/repeat";
@@ -46,6 +47,7 @@ const tomorrow = (now: Date) => plus(isoDate(now), 1);
 
 export function ReminderCard() {
   const atOnce = useCardsAtOnce();
+  const [leftHanded] = useLeftHanded();
   const [list, setList] = useState<OnCard[] | null>(null);
   // Each done or put off here stays its moment, saying so, whatever comes meanwhile; then the app is told,
   // and it stays as it is until the app has taken it off, or the card goes.
@@ -191,7 +193,7 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
       ) : snoozing && task ? (
         <Snooze onSnooze={(later) => onLeave(task, later)} moved={task.movable ? tomorrow(now) : undefined} onMove={() => onLeave(task, "moved")} />
       ) : (
-        <div className={`rc-actions rc-main-actions${swap}`}>
+        <div className={`rc-actions rc-main-actions${swap}`} style={leftHanded ? { flexDirection: "row-reverse" } : undefined}>
           <button className="text-btn" disabled={leaving !== null} onClick={() => void reminderCard.dismiss(r)}>
             {tr("知道了")}
           </button>

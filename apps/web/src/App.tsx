@@ -20,7 +20,6 @@ import { Main } from "./views/Main";
 import { PanelLocked, PanelOut } from "./views/Panel";
 import { WebIntro, begun } from "./views/WebLocal";
 import { tr } from "./i18n";
-import { useLeftHanded, useSystemFont } from "./device-ui";
 
 type State =
   | { kind: "loading" }
@@ -78,12 +77,6 @@ export function resumeAtStart() {
 
 export function App() {
   const [state, setState] = useState(first);
-  const [systemFont] = useSystemFont();
-  const [leftHanded] = useLeftHanded();
-  useEffect(() => {
-    document.documentElement.classList.toggle("system-font", systemFont);
-    document.documentElement.classList.toggle("left-handed", leftHanded);
-  }, [systemFont, leftHanded]);
   const lock = usePrivacyLock();
   const locked = useLocked();
   const old = useTooOld();

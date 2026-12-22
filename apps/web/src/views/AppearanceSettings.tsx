@@ -39,7 +39,7 @@ import { useDev } from "../plugins/dev";
 import { hexOfValue } from "../plugins/variables";
 import { type From, THEME_OPTIONS, type ThemeHere, optionsOf, readFrom, themesHere, useThemeOptions } from "../plugins/theme";
 import { said } from "./plugin-switches";
-import { useLeftHanded, useSystemFont } from "../device-ui";
+import { useLeftHanded } from "../device-ui";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
@@ -97,7 +97,6 @@ export function Appearance() {
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
-  const [systemFont, setSystemFont] = useSystemFont();
   const [leftHanded, setLeftHanded] = useLeftHanded();
   const taskColors = useTaskColorsOn();
   const [rowNotes, setRowNotes] = useRowNotes();
@@ -133,7 +132,6 @@ export function Appearance() {
           value={prefs.language ?? "system"}
           onChange={(l) => setPrefs({ language: l === "system" ? null : l })}
         />
-        <Switch label={tr("字体跟随系统")} sub={tr("始终使用手机系统的字体，不跟随主题字体")} on={systemFont} onChange={setSystemFont} />
       </div>
       <h2 className="group-title">{tr("主题")}</h2>
       <RadioGroup.Root

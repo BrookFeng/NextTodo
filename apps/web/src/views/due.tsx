@@ -2,6 +2,7 @@
 // pick the day in and a row for the time (day-time.tsx).
 
 import { ChevronsUpDown } from "lucide-react";
+import { useLeftHanded } from "../device-ui";
 import { Popover } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import type { Region } from "../api/types/Region";
@@ -113,6 +114,7 @@ export function DatesEditor(props: {
   const now = useNow();
   const { board } = useView();
   const { choose } = useFeedback();
+  const [leftHanded] = useLeftHanded();
   // As it opened: what changes elsewhere meanwhile, to the task, its prerequisites or its being done, is
   // left as it is.
   const [{ task: t, tab: opened, prereqs, endedAs, adding }] = useState(props);
@@ -766,6 +768,16 @@ export function DatesEditor(props: {
       </div>
     </>
   );
+  const clearDue = (tab === "due" ? timing : tab === "from" ? t.due?.from : t.start) && (
+    <button className="text-btn danger-text" style={leftHanded ? { marginRight: 0 } : undefined} onClick={() => void save(tab)}>
+      {tab === "due" ? tr("清除截止时间") : tab === "from" ? tr("清除开始") : tr("清除可做时间")}
+    </button>
+  );
+  const confirm = (
+    <button className="filled-btn" style={leftHanded ? { marginRight: "auto" } : undefined} onClick={() => void save()}>
+      {adding ? tr("确定") : tr("保存")}
+    </button>
+  );
   return (
     <Modal
       title={tr("日期和提醒")}
@@ -777,14 +789,17 @@ export function DatesEditor(props: {
               {wrong[1]}
             </p>
           )}
-          {(tab === "due" ? timing : tab === "from" ? t.due?.from : t.start) && (
-            <button className="text-btn danger-text" onClick={() => void save(tab)}>
-              {tab === "due" ? tr("清除截止时间") : tab === "from" ? tr("清除开始") : tr("清除可做时间")}
-            </button>
+          {leftHanded ? (
+            <>
+              {confirm}
+              {clearDue}
+            </>
+          ) : (
+            <>
+              {clearDue}
+              {confirm}
+            </>
           )}
-          <button className="filled-btn" onClick={() => void save()}>
-            {adding ? tr("确定") : tr("保存")}
-          </button>
         </>
       }
     >
