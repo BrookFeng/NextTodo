@@ -2,7 +2,7 @@
 // so that the phone and desktop styles apply to them.
 
 import { Dialog, Tooltip } from "radix-ui";
-import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
 import { NextTodo } from "../native";
 import type { Checked } from "../domain/text";
@@ -216,7 +216,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   };
   return (
     <FeedbackContext value={feedback}>
-      {children}
+      <Outside value={outside}>{children}</Outside>
       {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} onShown={snack.onShown} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
@@ -487,6 +487,9 @@ let modals = 0;
 /** How each of the panels one is in closes, the outermost first. */
 const InModals = createContext<(() => void)[]>([]);
 
+/** Whether the app has just been opened from outside, to quick add or to a task. */
+const Outside = createContext(false);
+
 /** Closes the panels this is in, the innermost first: as what is in them opens a page they would cover. */
 export function useCloseModals() {
   const within = useContext(InModals);
@@ -498,15 +501,21 @@ export function useCloseModals() {
  * takes the focus as it opens, rather than its first button: also when a menu opened the panel, where
  * a field's `autoFocus` loses it. `wide` for reading, wider on desktops; `footer`, its buttons, stays
  * below the content as it scrolls. */
-export function Modal({
-  title,
-  onClose,
-  onBack,
-  focus,
-  wide,
-  footer,
-  children,
-}: {
+export function Modal(p: ModalProps) {
+  // One open when the app is opened from outside makes way for what that opens, in that very render, as those of
+  // `FeedbackProvider` do.
+  const outside = useContext(Outside);
+  const [was, setWas] = useState(outside);
+  if (was && !outside) setWas(false);
+  const leaves = outside && !was;
+  const close = useEffectEvent(p.onClose);
+  useEffect(() => {
+    if (leaves) close();
+  }, [leaves]);
+  return leaves ? null : <ModalPanel {...p} />;
+}
+
+interface ModalProps {
   title: string;
   onClose(): void;
   onBack?: () => void;
@@ -514,7 +523,9 @@ export function Modal({
   wide?: boolean;
   footer?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+function ModalPanel({ title, onClose, onBack, focus, wide, footer, children }: ModalProps) {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
