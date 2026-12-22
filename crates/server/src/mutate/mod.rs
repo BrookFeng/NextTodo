@@ -21,7 +21,7 @@ use nexttodo_core::model::{
     Link, MARKS_MAX, MutationId, Name, NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginCard, PluginData,
     PluginFolder, PluginId, PluginMark, Share, SortKey, Task, TaskId,
 };
-use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
+use nexttodo_core::ops::{MAX_OPS, Mutation, Op, TaskUpdate};
 use nexttodo_core::{i18n, tr};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -118,7 +118,7 @@ pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<A
 /// done in it, or else UTC's.
 pub fn local(m: &Mutation, now: i64) -> Now {
     let done_on = m.ops.iter().find_map(|op| match op {
-        Op::TaskUpdate { today: Some(today), .. } => Some(today),
+        Op::TaskUpdate(TaskUpdate { today: Some(today), .. }) => Some(today),
         _ => None,
     });
     match (&m.today, done_on) {
@@ -155,7 +155,9 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     let mut cx = Cx::new(c, actor, now);
     for op in ops {
         // Moved ones too, whether or not they move: those that don't leave a key unused.
-        if let Op::TaskCreate { folder_id, sort_key: None, .. } | Op::TaskUpdate { folder_id: Some(folder_id), sort_key: None, .. } = op {
+        if let Op::TaskCreate { folder_id, sort_key: None, .. }
+        | Op::TaskUpdate(TaskUpdate { folder_id: Some(folder_id), sort_key: None, .. }) = op
+        {
             *cx.unplaced.entry(*folder_id).or_default() += 1;
         }
     }
@@ -448,7 +450,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         cx.create_task(t, user)?;
     }
     for p in import.next_order {
-        cx.put_next_order(None, p)?;
+        cx.put_own(None, p)?;
     }
     // Between tasks new here, which no one else sees: none closes a circle with those already here, and
     // the caller found none among them.
@@ -499,16 +501,16 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
         }
         for d in data {
-            cx.put_plugin_data(None, d.clone())?;
+            cx.put_own(None, d.clone())?;
         }
         for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
-            cx.put_plugin_badge(None, b.clone())?;
+            cx.put_own(None, b.clone())?;
         }
         for m in import.plugin_marks.iter().filter(|m| m.plugin == p.id).take(MARKS_MAX) {
-            cx.put_plugin_mark(None, m.clone())?;
+            cx.put_own(None, m.clone())?;
         }
         for k in import.plugin_cards.iter().filter(|k| k.plugin == p.id).take(CARDS_MAX) {
-            cx.put_plugin_card(None, k.clone())?;
+            cx.put_own(None, k.clone())?;
         }
         cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update })?;
     }

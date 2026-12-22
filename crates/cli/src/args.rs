@@ -1,8 +1,11 @@
-//! The commands and their arguments, as `nexttodo --help` shows them.
+//! The commands and their arguments, as `nexttodo --help` shows them. Fields are named as the tools name
+//! their arguments: `given` in main.rs sends them as they are.
 
 use crate::VERSION;
 use clap::{Args, Parser, Subcommand};
 use nexttodo_core::tr;
+use serde::{Serialize, Serializer};
+use serde_json::json;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -170,23 +173,27 @@ pub struct LoginArgs {
     pub read_only: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct LsArgs {
     #[arg(help = tr!("文件夹路径，默认根目录"))]
     pub folder: Option<String>,
     #[arg(long, help = tr!("包括已完成的"))]
+    #[serde(skip_serializing_if = "unset")]
     pub all: bool,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
 }
 
-#[derive(Args)]
-pub struct NextArgs {
+/// Which tasks `next`, `agenda` and `recap` list.
+#[derive(Args, Serialize)]
+pub struct FilterArgs {
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
     #[arg(long, help = tr!("仅列出标了星的事项"))]
+    #[serde(skip_serializing_if = "unset")]
     pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
+    #[serde(skip_serializing_if = "unset")]
     pub tags: Vec<String>,
     #[arg(
         long = "except-folder",
@@ -194,68 +201,56 @@ pub struct NextArgs {
         value_name = tr!("路径"),
         help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
     )]
+    #[serde(skip_serializing_if = "unset")]
     pub except_folders: Vec<String>,
     #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
+    #[serde(skip_serializing_if = "unset")]
     pub except_tags: Vec<String>,
+}
+
+#[derive(Args, Serialize)]
+pub struct NextArgs {
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub filter: FilterArgs,
     #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的截止或时段的开始）在今天起若干天内的，含已逾期；0 为今天"))]
     pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签（--json 时）"))]
+    #[serde(skip_serializing_if = "unset")]
     pub plugins: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct AgendaArgs {
     #[arg(long, value_name = tr!("日期"), help = tr!("起始日期，如 2026-11-01，默认今天；可早于今天"))]
     pub from: Option<String>,
     #[arg(long, help = tr!("列出天数，默认 7，最多 140"))]
     pub days: Option<u32>,
     #[arg(long, help = tr!("每天另外列出截止在当天、已完成或已放弃的"))]
+    #[serde(skip_serializing_if = "unset")]
     pub done: bool,
-    #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
-    pub folders: Option<Vec<String>>,
-    #[arg(long, help = tr!("仅列出标了星的事项"))]
-    pub starred: bool,
-    #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
-    pub tags: Vec<String>,
-    #[arg(
-        long = "except-folder",
-        num_args = 1..,
-        value_name = tr!("路径"),
-        help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
-    )]
-    pub except_folders: Vec<String>,
-    #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
-    pub except_tags: Vec<String>,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub filter: FilterArgs,
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签和日历上的标记（--json 时）"))]
+    #[serde(skip_serializing_if = "unset")]
     pub plugins: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct RecapArgs {
     #[arg(long, value_name = tr!("日期"), help = tr!("起始日期，如 2026-11-01，默认本周的第一天"))]
     pub from: Option<String>,
     #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
     pub to: Option<String>,
-    #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
-    pub folders: Option<Vec<String>>,
-    #[arg(long, help = tr!("仅列出标了星的事项"))]
-    pub starred: bool,
-    #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
-    pub tags: Vec<String>,
-    #[arg(
-        long = "except-folder",
-        num_args = 1..,
-        value_name = tr!("路径"),
-        help = tr!("不列出这些文件夹（含子文件夹）中的事项；事项按离它最近的、--folder 或 --except-folder 里的文件夹算")
-    )]
-    pub except_folders: Vec<String>,
-    #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
-    pub except_tags: Vec<String>,
+    #[command(flatten)]
+    #[serde(flatten)]
+    pub filter: FilterArgs,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct ShowArgs {
     #[arg(value_parser = task, help = task_help())]
     pub task: String,
@@ -269,17 +264,19 @@ pub struct SearchArgs {
     pub limit: Option<u32>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct GraphArgs {
     #[arg(help = tr!("文件夹路径，默认全部"))]
     pub folder: Option<String>,
     #[arg(long, help = tr!("包括已完成的"))]
+    #[serde(skip_serializing_if = "unset")]
     pub all: bool,
     #[arg(long, help = tr!("输出 Mermaid 流程图"))]
+    #[serde(skip_serializing_if = "unset")]
     pub mermaid: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct LogArgs {
     #[arg(help = tr!("仅查看该批次，每类变化列出全部事项"))]
     pub batch: Option<i64>,
@@ -288,12 +285,13 @@ pub struct LogArgs {
     #[arg(long, help = tr!("仅列出该批次之前的，用于向前翻页"))]
     pub before: Option<i64>,
     #[arg(long, help = tr!("仅列出删除了事项、文件夹或附件的批次"))]
+    #[serde(skip_serializing_if = "unset")]
     pub deleted: bool,
     #[arg(long, value_name = "ID", help = tr!("仅列出该插件做的改动"))]
     pub plugin: Option<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct UsageArgs {
     #[arg(long, help = tr!("列出最近天数，默认 30，最多 90"))]
     pub days: Option<u32>,
@@ -307,19 +305,22 @@ pub struct UsageArgs {
     pub before: Option<i64>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct PrefsArgs {
     #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_timed", help = tr!("有具体时间的事项默认带的提醒，如 30m 0 \"start 0\""))]
     pub remind_timed: Option<Vec<String>>,
     #[arg(long, help = tr!("有具体时间的事项默认不带提醒"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_remind_timed: bool,
     #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_dated", help = tr!("仅有日期的事项默认带的提醒，如 09:00 \"1d 20:00\" \"start 1d 20:00\""))]
     pub remind_dated: Option<Vec<String>>,
     #[arg(long, help = tr!("仅有日期的事项默认不带提醒"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_remind_dated: bool,
     #[arg(long, conflicts_with = "no_language", help = tr!("界面的语言，如 zh（{{zh}}）、en（{{en}}）", zh = "简体中文", en = "English"))]
     pub language: Option<String>,
     #[arg(long, help = tr!("语言改回跟随系统"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_language: bool,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
@@ -334,6 +335,7 @@ pub struct PrefsArgs {
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_add_to: bool,
     #[arg(long, value_parser = ["top", "bottom"], help = tr!("新建事项未指定位置时排在文件夹的最前 top（默认）还是最后 bottom"))]
     pub new_tasks: Option<String>,
@@ -346,6 +348,7 @@ pub struct PrefsArgs {
     )]
     pub hidden_from_next: Option<Vec<String>>,
     #[arg(long, help = tr!("所有文件夹均在“接下来”中显示"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_hidden_from_next: bool,
     #[arg(
         long,
@@ -356,6 +359,7 @@ pub struct PrefsArgs {
     )]
     pub calendar_only_mine: Option<Vec<String>>,
     #[arg(long, help = tr!("日历和 agenda 中列出每个共享文件夹中他人的事项"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_calendar_only_mine: bool,
     #[arg(
         long,
@@ -364,8 +368,10 @@ pub struct PrefsArgs {
         conflicts_with = "no_tidy_prompts",
         help = tr!("“AI 整理事项”的快捷指令，整组替换原有的，如 \"整理=把标题改清楚\"；不带值即全部清除")
     )]
+    #[serde(skip)]
     pub tidy_prompts: Option<Vec<String>>,
     #[arg(long, help = tr!("快捷指令改回自带的“整理标题和描述”"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_tidy_prompts: bool,
     #[arg(
         long,
@@ -374,14 +380,16 @@ pub struct PrefsArgs {
         conflicts_with = "no_filters",
         help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
     )]
+    #[serde(skip)]
     pub filters: Option<Vec<String>>,
     #[arg(long, help = tr!("删除所有保存的筛选"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_filters: bool,
     #[arg(long, value_parser = ["keep", "drop", "auto"], help = tr!("AI 整理时模型识别过的图片在整理后是否保留：keep 保留，drop 删除，auto 由模型判断（默认）"))]
     pub ai_pictures: Option<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct AddArgs {
     pub title: String,
     #[arg(long, help = tr!("文件夹路径，不存在时一并新建"))]
@@ -406,6 +414,7 @@ pub struct AddArgs {
     )]
     pub due_after: Option<String>,
     #[arg(long, num_args = 1.., value_name = tr!("提醒"), help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按时段的开始计算的在前面加 from，如 \"from 15m\"，按可做时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\""))]
+    #[serde(skip_serializing_if = "unset")]
     pub remind: Vec<String>,
     #[arg(
         long,
@@ -423,18 +432,23 @@ pub struct AddArgs {
     )]
     pub repeat_until: Option<String>,
     #[arg(long, num_args = 1.., value_name = tr!("用户名"), help = tr!("负责人：共享文件夹中的共享人或可编辑的成员"))]
+    #[serde(skip_serializing_if = "unset")]
     pub assign: Vec<String>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("标签，如 早上 电话"))]
+    #[serde(skip_serializing_if = "unset")]
     pub tags: Vec<String>,
     #[arg(long, help = tr!("标星"))]
+    #[serde(rename = "starred", skip_serializing_if = "unset")]
     pub star: bool,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("前置事项的编号"))]
+    #[serde(skip_serializing_if = "unset")]
     pub after: Vec<String>,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("后续事项的编号"))]
+    #[serde(skip_serializing_if = "unset")]
     pub before: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct EditArgs {
     #[arg(value_parser = task, help = task_help())]
     pub task: String,
@@ -450,6 +464,7 @@ pub struct EditArgs {
         conflicts_with = "description",
         help = tr!("将描述中恰好出现一次的原文替换为新文，可指定多次")
     )]
+    #[serde(skip_serializing_if = "unset", serialize_with = "replacements")]
     pub replace: Vec<String>,
     #[arg(long, allow_hyphen_values = true, conflicts_with = "description", help = tr!("在描述末尾另起一行追加"))]
     pub append: Option<String>,
@@ -460,6 +475,7 @@ pub struct EditArgs {
     )]
     pub start: Option<String>,
     #[arg(long, help = tr!("清除可做时间"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_start: bool,
     #[arg(long, conflicts_with_all = ["no_due", "due_after"], help = tr!("截止时间，整个替换：2026-11-20 或 \"2026-11-20 18:00\"；占一段时间的写成时段，开始和截止用 - 隔开：\"2026-12-21 14:00-15:00\"、\"2026-12-21 22:00 - 2026-12-22 02:00\"、\"2026-12-01 - 2026-12-15\"；只写一个时刻的去掉原来的时段；农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；配合 1lm:1,15 这类重复时，从所写月份起、不早于可做时间，取这几天中最早的一天，如需指定第一次，请写公历日期", lunar = LUNAR, lunar_time = LUNAR_TIME))]
     pub due: Option<String>,
@@ -471,10 +487,13 @@ pub struct EditArgs {
     )]
     pub due_after: Option<String>,
     #[arg(long, help = tr!("清除截止时间，包括前置完成后几天内的截止"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_due: bool,
     #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind", help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按时段的开始计算的在前面加 from，如 \"from 15m\"，按可做时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\"，整体替换原有的"))]
+    #[serde(skip_serializing_if = "unset")]
     pub remind: Vec<String>,
     #[arg(long, help = tr!("清除提醒"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_remind: bool,
     #[arg(
         long,
@@ -493,52 +512,64 @@ pub struct EditArgs {
     )]
     pub repeat_until: Option<String>,
     #[arg(long, help = tr!("不再重复"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_repeat: bool,
     #[arg(long, requires = "due", help = tr!("修改重复事项的截止日期时仅修改本次，下一次仍按原来的日期计算"))]
+    #[serde(skip_serializing_if = "unset")]
     pub this_time: bool,
     #[arg(long, num_args = 1.., value_name = tr!("用户名"), help = tr!("添加负责人"))]
+    #[serde(skip_serializing_if = "unset")]
     pub assign: Vec<String>,
     #[arg(long, num_args = 1.., value_name = tr!("用户名"), help = tr!("移除负责人"))]
+    #[serde(skip_serializing_if = "unset")]
     pub unassign: Vec<String>,
     #[arg(long, num_args = 1.., value_name = tr!("标签"), help = tr!("添加标签"))]
+    #[serde(skip_serializing_if = "unset")]
     pub tag: Vec<String>,
     #[arg(long, num_args = 1.., value_name = tr!("标签"), help = tr!("移除标签"))]
+    #[serde(skip_serializing_if = "unset")]
     pub untag: Vec<String>,
     #[arg(long, conflicts_with = "unstar", help = tr!("标星"))]
+    #[serde(rename = "starred", skip_serializing_if = "unset")]
     pub star: bool,
     #[arg(long, help = tr!("取消标星"))]
+    #[serde(skip)]
     pub unstar: bool,
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("修改完成时间：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
+    #[serde(skip_serializing_if = "unset", serialize_with = "spaced")]
     pub done_at: Vec<String>,
     #[arg(long, requires = "done_at", value_name = tr!("日期"), help = tr!("要修改的那条完成记录：那一次的截止日期，如 2026-12-19；不写时，还在重复的是最晚完成的那条"))]
     pub record: Option<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DoneArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
     #[arg(long, help = tr!("重复的事项结束重复、直接完成，如读完一本书时"))]
+    #[serde(skip_serializing_if = "unset")]
     pub end_repeat: bool,
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("补记完成：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
+    #[serde(skip_serializing_if = "unset", serialize_with = "spaced")]
     pub at: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DropArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
     #[arg(long, help = tr!("连同尚未结束的后续（含后续的后续）一并放弃"))]
+    #[serde(skip_serializing_if = "unset")]
     pub with_after: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct TasksArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct MkdirArgs {
     pub path: String,
     #[arg(short, long, allow_hyphen_values = true, help = tr!("最后一层文件夹的描述，Markdown"))]
@@ -554,7 +585,7 @@ pub struct DescribeArgs {
     pub clear: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct SortArgs {
     #[arg(help = tr!("文件夹路径，/ 即根目录"))]
     pub folder: String,
@@ -577,7 +608,7 @@ pub struct MvArgs {
     pub items: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct TagArgs {
     #[arg(help = tr!("标签，如 早上"))]
     pub name: String,
@@ -586,22 +617,25 @@ pub struct TagArgs {
     #[arg(long, value_name = tr!("分组"), conflicts_with_all = ["no_group", "before"], help = tr!("移入该分组，排在该组最后"))]
     pub group: Option<String>,
     #[arg(long, conflicts_with = "before", help = tr!("移到未分组"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_group: bool,
     #[arg(long, value_name = tr!("标签"), help = tr!("排到该标签前面，并移入其分组"))]
     pub before: Option<String>,
     #[arg(long, conflicts_with = "no_color", help = tr!("颜色，取值同 style 的 --color"))]
     pub color: Option<String>,
     #[arg(long, help = tr!("改回默认的颜色"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_color: bool,
     #[arg(long, value_name = "true|false", help = tr!("在月历上标出：带该标签的事项截止当天，日期下方显示标签名（纪念日、生日）"))]
     pub mark: Option<bool>,
     #[arg(long, value_name = "true|false", help = tr!("倒数日：带这个标签的事项截止显示剩余天数"))]
     pub countdown: Option<bool>,
     #[arg(long, conflicts_with_all = ["rename", "group", "no_group", "before", "color", "no_color", "mark", "countdown"], help = tr!("从我可编辑的事项中移除该标签，可撤销"))]
+    #[serde(skip_serializing_if = "unset")]
     pub delete: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct StyleArgs {
     #[arg(help = tr!("文件夹路径，/ 是根目录（颜色只用在它的图标上）"))]
     pub folder: String,
@@ -612,10 +646,12 @@ pub struct StyleArgs {
     )]
     pub color: Option<String>,
     #[arg(long, help = tr!("改回默认的颜色"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_color: bool,
     #[arg(long, conflicts_with = "no_icon", help = tr!("图标的名字，见 docs/data-model.md 的 folders，如 briefcase、book、house"))]
     pub icon: Option<String>,
     #[arg(long, help = tr!("改回默认的图标"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_icon: bool,
 }
 
@@ -645,13 +681,13 @@ pub struct AttachArgs {
     pub name: Option<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DetachArgs {
     #[arg(required = true, value_name = tr!("附件 ID"))]
     pub attachments: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct AttachmentsArgs {
     #[arg(help = tr!("文件夹路径，含子文件夹，默认全部"))]
     pub folder: Option<String>,
@@ -689,25 +725,28 @@ pub struct ApplyArgs {
     pub dry_run: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct ShareArgs {
     pub folder: String,
     #[arg(required = true, value_name = tr!("用户名"))]
     pub users: Vec<String>,
     #[arg(long, help = tr!("只能查看，不能修改；已是成员的改为该权限"))]
+    #[serde(skip_serializing_if = "unset")]
     pub view: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct UnshareArgs {
     pub folder: String,
     #[arg(value_name = tr!("用户名"))]
+    #[serde(skip_serializing_if = "unset")]
     pub users: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct CardsArgs {
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("仅列出这些插件的卡片，插件的 ID 见 nexttodo plugins"))]
+    #[serde(skip_serializing_if = "unset")]
     pub plugins: Vec<String>,
 }
 
@@ -750,17 +789,18 @@ pub struct InstallArgs {
     pub on: Vec<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct RollbackArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct UninstallArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
     #[arg(long, help = tr!("保留插件的数据，重新安装后可继续使用；默认一并删除"))]
+    #[serde(skip_serializing_if = "unset")]
     pub keep_data: bool,
 }
 
@@ -774,29 +814,32 @@ pub struct PluginRunArgs {
     pub args: Option<String>,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct DeviceArgs {
     #[arg(help = tr!("设备的名称或 ID，见 nexttodo devices"))]
     pub device: String,
     #[arg(long, conflicts_with = "no_name", help = tr!("新名称"))]
     pub name: Option<String>,
     #[arg(long, help = tr!("改回设备自己的名称"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_name: bool,
     #[arg(long, conflicts_with = "no_note", help = tr!("备注，最多 100 字，如“办公室的电脑”"))]
     pub note: Option<String>,
     #[arg(long, help = tr!("去掉备注"))]
+    #[serde(skip_serializing_if = "unset")]
     pub no_note: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct LockArgs {
     #[arg(help = tr!("设备的名称或 ID，见 nexttodo devices"))]
     pub device: String,
     #[arg(long, help = tr!("解锁：该设备须在 2 分钟内联网才会解锁"))]
+    #[serde(skip_serializing_if = "unset")]
     pub unlock: bool,
 }
 
-#[derive(Args)]
+#[derive(Args, Serialize)]
 pub struct UndoArgs {
     pub batch: i64,
 }
@@ -861,4 +904,20 @@ pub fn is_task(item: &str) -> bool {
 /// Splits arguments into tasks and folder paths.
 pub fn items(items: &[String]) -> (Vec<&str>, Vec<&str>) {
     items.iter().map(String::as_str).partition(|item| is_task(item))
+}
+
+/// Whether a flag or list wasn't given; it is then not sent, as servers before it turn down arguments they
+/// don't know.
+fn unset<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// A day and a time given as two words.
+fn spaced<S: Serializer>(words: &[String], to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&words.join(" "))
+}
+
+/// Pairs of an old text and its new one.
+fn replacements<S: Serializer>(texts: &[String], to: S) -> Result<S::Ok, S::Error> {
+    to.collect_seq(texts.chunks(2).map(|p| json!({ "old": p[0], "new": p[1] })))
 }

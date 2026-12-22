@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 use super::commit::{Cleared, Made};
 use crate::error::ApiError;
 use crate::mutate::{self, Actor, Done, Recorded};
-use crate::store;
+use crate::store::{self, Own};
 
 /// Marks files `cleared`, with the records of those this device has none of: uploaded on another
 /// device only.
@@ -108,21 +108,22 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
             store::put_plugin(c, user, before, after, at)?;
         }
         Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, p, at)?,
-        Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) => store::put_plugin_data(c, user, d)?,
-        Effect::PluginData(Change::Deleted(d)) => store::delete_plugin_data(c, user, d)?,
-        Effect::PluginBadge(Change::Created(b) | Change::Updated { after: b, .. }) => store::put_plugin_badge(c, user, b)?,
-        Effect::PluginBadge(Change::Deleted(b)) => store::delete_plugin_badge(c, user, b)?,
-        Effect::PluginMark(Change::Created(m) | Change::Updated { after: m, .. }) => store::put_plugin_mark(c, user, m)?,
-        Effect::PluginMark(Change::Deleted(m)) => store::delete_plugin_mark(c, user, m)?,
-        Effect::PluginCard(Change::Created(k) | Change::Updated { after: k, .. }) => store::put_plugin_card(c, user, k)?,
-        Effect::PluginCard(Change::Deleted(k)) => store::delete_plugin_card(c, user, k)?,
-        Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. }) => store::put_reminder_handle(c, user, h)?,
-        Effect::ReminderHandle(Change::Deleted(h)) => store::delete_reminder_handle(c, user, h.task)?,
-        Effect::NextOrder(Change::Created(p) | Change::Updated { after: p, .. }) => store::put_next_order(c, user, p)?,
-        Effect::NextOrder(Change::Deleted(p)) => store::delete_next_order(c, user, p.task)?,
+        Effect::PluginData(change) => own(c, user, change)?,
+        Effect::PluginBadge(change) => own(c, user, change)?,
+        Effect::PluginMark(change) => own(c, user, change)?,
+        Effect::PluginCard(change) => own(c, user, change)?,
+        Effect::ReminderHandle(change) => own(c, user, change)?,
+        Effect::NextOrder(change) => own(c, user, change)?,
         Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())
+}
+
+fn own<T: Own>(c: &Connection, user: &str, change: &Change<T>) -> rusqlite::Result<()> {
+    match change {
+        Change::Created(t) | Change::Updated { after: t, .. } => store::put_own(c, user, t),
+        Change::Deleted(t) => store::delete_own(c, user, t),
+    }
 }
 
 /// The next number is past `number`, as it was where the task got it.

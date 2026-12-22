@@ -15,7 +15,8 @@ use crate::server::{Call, Config, LOCAL, Server, connect, read_config, write_con
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
 use nexttodo_core::{i18n, tr};
-use serde_json::{Map, Value, json};
+use serde::Serialize;
+use serde_json::{Value, json};
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -41,18 +42,19 @@ fn here(args: &mut Value) {
     args["time"] = now.format("%H:%M").to_string().into();
 }
 
-/// Calls read tool `name` and prints what it gives.
-/// What `args` is to leave out of the folders and tags it picks, only when given: servers before it turn
-/// down arguments they don't know.
-fn except<S: Into<Value>>(args: &mut Value, folders: Vec<S>, tags: Vec<S>) {
-    if !folders.is_empty() {
-        args["except_folders"] = folders.into();
-    }
-    if !tags.is_empty() {
-        args["except_tags"] = tags.into();
-    }
+/// What a command was given, as its tool's arguments: an option left out is not sent, and `--no-x` clears `x`.
+fn given(args: impl Serialize) -> Value {
+    let Value::Object(args) = json!(args) else { unreachable!("a command's arguments are a struct") };
+    args.into_iter()
+        .filter(|(_, value)| !value.is_null())
+        .map(|(key, value)| match key.strip_prefix("no_") {
+            Some(cleared) => (cleared.to_owned(), Value::Null),
+            None => (key, value),
+        })
+        .collect()
 }
 
+/// Calls read tool `name` and prints what it gives.
 fn read(name: &str, args: Value, out: &Out) -> anyhow::Result<()> {
     call(name, Call::Read, args, out)
 }
@@ -174,6 +176,36 @@ fn plan(file: &PathBuf) -> anyhow::Result<Value> {
     serde_saphyr::from_str(&text).map_err(|e| anyhow!(tr!("计划不是有效的 YAML：{{error}}", error = e)))
 }
 
+/// A quick prompt of “AI 整理事项”, written as its name and text: `整理=把标题改清楚`.
+fn tidy_prompt(prompt: &str) -> anyhow::Result<Value> {
+    let (name, text) = prompt.split_once('=').ok_or_else(|| anyhow!(tr!("快捷指令须写作 名称=内容")))?;
+    Ok(json!({ "name": name, "text": text }))
+}
+
+/// A saved filter, written as its name and what it picks: folders by path, also those shared with the user
+/// (`@alice/装修`), tags, ⭐ for the starred, a tag ⭐ as #⭐, and those it leaves out after a `-`.
+fn filter(filter: &str) -> anyhow::Result<Value> {
+    let (name, picks) = filter.split_once('=').ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))?;
+    let picks = picks.split(',').map(str::trim).filter(|p| !p.is_empty());
+    let (except, picks): (Vec<&str>, Vec<&str>) = picks.partition(|p| p.starts_with('-'));
+    let (stars, picks): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(|p| matches!(*p, "⭐" | "⭐\u{fe0f}"));
+    let folder = |p: &&str| p.starts_with(['/', '@']);
+    let (folders, tags): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(folder);
+    let (except_folders, except_tags): (Vec<&str>, Vec<&str>) = except.iter().map(|p| &p[1..]).partition(folder);
+    let mut filter = json!({ "name": name, "folders": folders, "tags": tags });
+    // Only when given: servers before them turn down arguments they don't know.
+    if !stars.is_empty() {
+        filter["starred"] = true.into();
+    }
+    if !except_folders.is_empty() {
+        filter["except_folders"] = except_folders.into();
+    }
+    if !except_tags.is_empty() {
+        filter["except_tags"] = except_tags.into();
+    }
+    Ok(filter)
+}
+
 /// Text for the terminal: control characters, which could clear the screen or fake other output,
 /// are shown escaped; line breaks and tabs stay.
 fn printable(s: &str) -> String {
@@ -206,84 +238,18 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
-        Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, starred, tags, except_folders, except_tags, within, limit, plugins }) => {
-            let mut args = json!({ "limit": limit });
-            // Only with a filter: servers before it turn down arguments they don't know.
-            if let Some(folders) = folders {
-                args["folders"] = folders.into();
-            }
-            if !tags.is_empty() {
-                args["tags"] = tags.into();
-            }
-            except(&mut args, except_folders, except_tags);
-            if starred {
-                args["starred"] = true.into();
-            }
-            if let Some(days) = within {
-                args["within"] = days.into();
-            }
-            if !plugins.is_empty() {
-                args["plugins"] = plugins.into();
-            }
-            read("next", args, j)
-        }
-        Command::Agenda(AgendaArgs { from, days, done, folders, starred, tags, except_folders, except_tags, plugins }) => {
-            let mut args = json!({ "days": days, "folders": folders });
-            if !tags.is_empty() {
-                args["tags"] = tags.into();
-            }
-            except(&mut args, except_folders, except_tags);
-            if starred {
-                args["starred"] = true.into();
-            }
-            // Only when given: servers before them turn down arguments they don't know.
-            if let Some(from) = from {
-                args["from"] = from.into();
-            }
-            if done {
-                args["done"] = true.into();
-            }
-            if !plugins.is_empty() {
-                args["plugins"] = plugins.into();
-            }
-            read("agenda", args, j)
-        }
-        Command::Recap(RecapArgs { from, to, folders, starred, tags, except_folders, except_tags }) => {
-            let mut args = json!({ "folders": folders });
-            if !tags.is_empty() {
-                args["tags"] = tags.into();
-            }
-            except(&mut args, except_folders, except_tags);
-            if starred {
-                args["starred"] = true.into();
-            }
-            if let Some(from) = from {
-                args["from"] = from.into();
-            }
-            if let Some(to) = to {
-                args["to"] = to.into();
-            }
-            read("recap", args, j)
-        }
-        Command::Show(ShowArgs { task }) => read("show", json!({ "task": task }), j),
+        Command::Ls(args) => read("list", given(args), j),
+        Command::Next(args) => read("next", given(args), j),
+        Command::Agenda(args) => read("agenda", given(args), j),
+        Command::Recap(args) => read("recap", given(args), j),
+        Command::Show(args) => read("show", given(args), j),
         Command::Search(SearchArgs { query, limit }) => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
-        Command::Graph(GraphArgs { folder, all, mermaid }) => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),
-        Command::Log(LogArgs { batch, limit, before, deleted, plugin }) => {
-            let mut args = json!({ "limit": limit, "before": before, "deleted": deleted });
-            // Only when given: servers before them turn down arguments they don't know.
-            if let Some(batch) = batch {
-                args["batch"] = batch.into();
-            }
-            if let Some(plugin) = plugin {
-                args["plugin"] = plugin.into();
-            }
-            read("log", args, j)
-        }
+        Command::Graph(args) => read("graph", given(args), j),
+        Command::Log(args) => read("log", given(args), j),
         Command::Jobs => read("jobs", json!({}), j),
         Command::Devices => read("devices", json!({}), j),
         Command::Plugins => read("plugins", json!({}), j),
-        Command::Cards(CardsArgs { plugins }) => read("cards", json!({ "plugins": plugins }), j),
+        Command::Cards(args) => read("cards", given(args), j),
         Command::Enable(EnableArgs { plugin, mut on }) => {
             let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
             write("enable", json!({ "plugin": plugin, "on": on }), j)
@@ -294,10 +260,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::AutoUpdate(AutoUpdateArgs { plugin, state }) => write("auto_update", json!({ "plugin": plugin, "on": state == "on" }), j),
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
-        Command::Rollback(RollbackArgs { plugin }) => write("rollback", json!({ "plugin": plugin }), j),
-        Command::Uninstall(UninstallArgs { plugin, keep_data }) => {
-            write("uninstall", json!({ "plugin": plugin, "keep_data": keep_data }), j)
-        }
+        Command::Rollback(args) => write("rollback", given(args), j),
+        Command::Uninstall(args) => write("uninstall", given(args), j),
         Command::PluginRun(PluginRunArgs { plugin, action, args }) => {
             let args: Value = match args {
                 Some(a) => serde_json::from_str(&a).map_err(|e| anyhow!(tr!("参数不是有效的 JSON：{{e}}", e = e)))?,
@@ -305,257 +269,44 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             };
             call("plugin_run", Call::Run, json!({ "plugin": plugin, "action": action, "args": args }), j)
         }
-        Command::Device(DeviceArgs { device, name, no_name, note, no_note }) => {
-            let mut args = json!({ "device": device });
-            for (key, value, clear) in [("name", name, no_name), ("note", note, no_note)] {
-                if clear {
-                    args[key] = Value::Null;
-                } else if let Some(v) = value {
-                    args[key] = v.into();
-                }
+        Command::Device(args) => write("device", given(args), j),
+        Command::Lock(args) => write("lock", given(args), j),
+        Command::Usage(args) => read("ai_usage", given(args), j),
+        Command::Prefs(args) => {
+            let mut set = given(&args);
+            if let Some(prompts) = args.tidy_prompts {
+                set["tidy_prompts"] = prompts.iter().map(|p| tidy_prompt(p)).collect::<Result<_, _>>()?;
             }
-            write("device", args, j)
-        }
-        Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
-        Command::Usage(UsageArgs { days, kind, plugin, model, before }) => {
-            read("ai_usage", json!({ "days": days, "kind": kind, "plugin": plugin, "model": model, "before": before }), j)
-        }
-        Command::Prefs(PrefsArgs {
-            language,
-            no_language,
-            remind_timed,
-            no_remind_timed,
-            remind_dated,
-            no_remind_dated,
-            week_start,
-            holiday_region,
-            countdown_all,
-            keep_done,
-            keep_chains,
-            add_to,
-            no_add_to,
-            new_tasks,
-            hidden_from_next,
-            no_hidden_from_next,
-            calendar_only_mine,
-            no_calendar_only_mine,
-            tidy_prompts,
-            no_tidy_prompts,
-            filters,
-            no_filters,
-            ai_pictures,
-        }) => {
-            let filters = filters
-                .map(|fs| {
-                    fs.iter()
-                        .map(|f| {
-                            let (name, picks) = f.split_once('=')?;
-                            let (out, picks): (Vec<&str>, Vec<&str>) =
-                                picks.split(',').map(str::trim).filter(|p| !p.is_empty()).partition(|p| p.starts_with('-'));
-                            // Folders by path, also those shared with the user (`@alice/装修`).
-                            let folder = |p: &&str| p.starts_with(['/', '@']);
-                            // The star alone; a tag ⭐ is written #⭐.
-                            let star = |p: &&str| matches!(*p, "⭐" | "⭐\u{fe0f}");
-                            let (stars, picks): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(star);
-                            let (folders, tags): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(folder);
-                            let mut filter = json!({ "name": name, "folders": folders, "tags": tags });
-                            if !stars.is_empty() {
-                                filter["starred"] = true.into();
-                            }
-                            let (except_folders, except_tags) = out.iter().map(|p| &p[1..]).partition(folder);
-                            except(&mut filter, except_folders, except_tags);
-                            Some(filter)
-                        })
-                        .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))
-                })
-                .transpose()?;
-            let tidy_prompts = tidy_prompts
-                .map(|ps| {
-                    ps.iter()
-                        .map(|p| p.split_once('=').map(|(name, text)| json!({ "name": name, "text": text })))
-                        .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!(tr!("快捷指令须写作 名称=内容")))
-                })
-                .transpose()?;
-            let mut args = json!({});
-            let cleared = [
-                ("remind_timed", remind_timed.map(Value::from), no_remind_timed),
-                ("remind_dated", remind_dated.map(Value::from), no_remind_dated),
-                ("language", language.map(Value::from), no_language),
-                ("add_to", add_to.map(Value::from), no_add_to),
-                ("hidden_from_next", hidden_from_next.map(Value::from), no_hidden_from_next),
-                ("calendar_only_mine", calendar_only_mine.map(Value::from), no_calendar_only_mine),
-                ("tidy_prompts", tidy_prompts.map(Value::from), no_tidy_prompts),
-                ("filters", filters.map(Value::from), no_filters),
-            ];
-            let set = [
-                ("week_start", week_start.map(Value::from)),
-                ("holiday_region", holiday_region.map(Value::from)),
-                ("countdown_all", countdown_all.map(Value::from)),
-                ("keep_done", keep_done.map(Value::from)),
-                ("keep_chains", keep_chains.map(Value::from)),
-                ("new_tasks", new_tasks.map(Value::from)),
-                ("ai_pictures", ai_pictures.map(Value::from)),
-            ];
-            for (key, value, clear) in cleared.into_iter().chain(set.into_iter().map(|(k, v)| (k, v, false))) {
-                if clear {
-                    args[key] = Value::Null;
-                } else if let Some(v) = value {
-                    args[key] = v;
-                }
+            if let Some(filters) = args.filters {
+                set["filters"] = filters.iter().map(|f| filter(f)).collect::<Result<_, _>>()?;
             }
-            if args == json!({}) { read("prefs", args, j) } else { write("set_prefs", args, j) }
+            if set == json!({}) { read("prefs", set, j) } else { write("set_prefs", set, j) }
         }
         Command::Sync => read("sync", json!({}), j),
-        Command::Add(AddArgs {
-            title,
-            folder,
-            description,
-            start,
-            due,
-            due_after,
-            remind,
-            repeat,
-            repeat_from,
-            repeat_until,
-            assign,
-            tags,
-            star,
-            after,
-            before,
-        }) => {
-            let mut args = json!({
-                "title": title, "folder": folder, "description": description, "start": start, "due": due, "due_after": due_after,
-                "remind": (!remind.is_empty()).then_some(remind), "repeat": repeat, "repeat_from": repeat_from, "repeat_until": repeat_until, "assign": assign, "after": after, "before": before
-            });
-            // Only when given: servers before them turn down arguments they don't know.
-            if !tags.is_empty() {
-                args["tags"] = tags.into();
+        Command::Add(args) => write("add", given(args), j),
+        Command::Edit(args) => {
+            let mut edit = given(&args);
+            if args.unstar {
+                edit["starred"] = false.into();
             }
-            if star {
-                args["starred"] = true.into();
-            }
-            write("add", args, j)
+            write("edit", edit, j)
         }
-        Command::Edit(EditArgs {
-            task,
-            title,
-            description,
-            replace,
-            append,
-            start,
-            no_start,
-            due,
-            due_after,
-            no_due,
-            remind,
-            no_remind,
-            repeat,
-            repeat_from,
-            repeat_until,
-            no_repeat,
-            this_time,
-            assign,
-            unassign,
-            tag,
-            untag,
-            star,
-            unstar,
-            done_at,
-            record,
-        }) => {
-            let mut args = Map::new();
-            args.insert("task".into(), task.into());
-            if let Some(title) = title {
-                args.insert("title".into(), title.into());
-            }
-            if let Some(description) = description {
-                args.insert("description".into(), description.into());
-            }
-            if !replace.is_empty() {
-                args.insert("replace".into(), replace.chunks(2).map(|p| json!({ "old": p[0], "new": p[1] })).collect());
-            }
-            if let Some(append) = append {
-                args.insert("append".into(), append.into());
-            }
-            if no_start || start.is_some() {
-                args.insert("start".into(), start.into());
-            }
-            if no_due || due.is_some() {
-                args.insert("due".into(), due.into());
-            }
-            if let Some(after) = due_after {
-                args.insert("due_after".into(), after.into());
-            }
-            if no_remind || !remind.is_empty() {
-                args.insert("remind".into(), (!no_remind).then_some(remind).into());
-            }
-            if no_repeat || repeat.is_some() {
-                args.insert("repeat".into(), repeat.into());
-            }
-            if let Some(from) = repeat_from {
-                args.insert("repeat_from".into(), from.into());
-            }
-            if let Some(until) = repeat_until {
-                args.insert("repeat_until".into(), until.into());
-            }
-            if this_time {
-                args.insert("this_time".into(), true.into());
-            }
-            if !assign.is_empty() {
-                args.insert("assign".into(), assign.into());
-            }
-            if !unassign.is_empty() {
-                args.insert("unassign".into(), unassign.into());
-            }
-            if !tag.is_empty() {
-                args.insert("tag".into(), tag.into());
-            }
-            if !untag.is_empty() {
-                args.insert("untag".into(), untag.into());
-            }
-            if star || unstar {
-                args.insert("starred".into(), star.into());
-            }
-            if !done_at.is_empty() {
-                args.insert("done_at".into(), done_at.join(" ").into());
-            }
-            if let Some(record) = record {
-                args.insert("record".into(), record.into());
-            }
-            write("edit", args.into(), j)
-        }
-        Command::Done(DoneArgs { tasks, end_repeat, at }) => {
-            let mut args = json!({ "tasks": tasks, "end_repeat": end_repeat });
-            if !at.is_empty() {
-                args["at"] = at.join(" ").into();
-            }
-            write("done", args, j)
-        }
-        Command::Drop(DropArgs { tasks, with_after }) => write("drop", json!({ "tasks": tasks, "with_after": with_after }), j),
-        Command::Reopen(TasksArgs { tasks }) => write("reopen", json!({ "tasks": tasks }), j),
-        Command::Skip(TasksArgs { tasks }) => write("skip", json!({ "tasks": tasks }), j),
-        Command::Pause(TasksArgs { tasks }) => write("pause", json!({ "tasks": tasks }), j),
-        Command::Resume(TasksArgs { tasks }) => write("resume", json!({ "tasks": tasks }), j),
-        Command::Mkdir(MkdirArgs { path, description }) => {
-            let mut args = json!({ "path": path });
-            if let Some(d) = description {
-                args["description"] = d.into();
-            }
-            write("mkdir", args, j)
-        }
+        Command::Done(args) => write("done", given(args), j),
+        Command::Drop(args) => write("drop", given(args), j),
+        Command::Reopen(args) => write("reopen", given(args), j),
+        Command::Skip(args) => write("skip", given(args), j),
+        Command::Pause(args) => write("pause", given(args), j),
+        Command::Resume(args) => write("resume", given(args), j),
+        Command::Mkdir(args) => write("mkdir", given(args), j),
         Command::Describe(DescribeArgs { folder, description, clear: _ }) => {
             write("describe", json!({ "folder": folder, "description": description.unwrap_or_default() }), j)
         }
-        Command::Sort(SortArgs { folder, by }) => write("sort", json!({ "folder": folder, "by": by }), j),
+        Command::Sort(args) => write("sort", given(args), j),
         Command::Rename(RenameArgs { target, name, attachment: true }) => write("rename", json!({ "attachment": target, "name": name }), j),
         Command::Rename(RenameArgs { target, name, attachment: false }) => write("rename", json!({ "folder": target, "name": name }), j),
         Command::Attach(AttachArgs { task, files, name }) => attach(&task, &files, name, j),
-        Command::Detach(DetachArgs { attachments }) => write("detach", json!({ "attachments": attachments }), j),
-        Command::Attachments(AttachmentsArgs { folder, name, limit }) => {
-            read("attachments", json!({ "folder": folder, "name": name, "limit": limit }), j)
-        }
+        Command::Detach(args) => write("detach", given(args), j),
+        Command::Attachments(args) => read("attachments", given(args), j),
         Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
         Command::Export(ExportArgs { file }) => export(file, j.json),
         Command::Import(ImportArgs { file }) => import(&file, j),
@@ -566,46 +317,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("move", json!({ "tasks": tasks, "folders": folders, "to": to }), j)
         }
         Command::Tags => read("tags", json!({}), j),
-        Command::Tag(TagArgs { name, rename, group, no_group, before, color, no_color, mark, countdown, delete }) => {
-            let mut args = json!({ "name": name });
-            if let Some(rename) = rename {
-                args["rename"] = rename.into();
-            }
-            if no_group {
-                args["group"] = Value::Null;
-            } else if let Some(group) = group {
-                args["group"] = group.into();
-            }
-            if let Some(before) = before {
-                args["before"] = before.into();
-            }
-            if no_color {
-                args["color"] = Value::Null;
-            } else if let Some(color) = color {
-                args["color"] = color.into();
-            }
-            if let Some(mark) = mark {
-                args["mark"] = mark.into();
-            }
-            if let Some(countdown) = countdown {
-                args["countdown"] = countdown.into();
-            }
-            if delete {
-                args["delete"] = true.into();
-            }
-            write("tag", args, j)
-        }
-        Command::Style(StyleArgs { folder, color, no_color, icon, no_icon }) => {
-            let mut args = json!({ "folder": folder });
-            for (key, value, clear) in [("color", color, no_color), ("icon", icon, no_icon)] {
-                if clear {
-                    args[key] = Value::Null;
-                } else if let Some(v) = value {
-                    args[key] = v.into();
-                }
-            }
-            write("style", args, j)
-        }
+        Command::Tag(args) => write("tag", given(args), j),
+        Command::Style(args) => write("style", given(args), j),
         Command::Cp(CpArgs { item, to, name }) => {
             let key = if is_task(&item) { "task" } else { "folder" };
             let mut args = json!({ "to": to, "name": name });
@@ -619,9 +332,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Dep { command: Dep::Add { before, after } } => write("dep_add", json!({ "before": before, "after": after }), j),
         Command::Dep { command: Dep::Rm { before, after } } => write("dep_remove", json!({ "before": before, "after": after }), j),
         Command::Apply(ApplyArgs { file, dry_run }) => write("apply", json!({ "plan": plan(&file)?, "dry_run": dry_run }), j),
-        Command::Share(ShareArgs { folder, users, view }) => write("share", json!({ "folder": folder, "users": users, "view": view }), j),
-        Command::Unshare(UnshareArgs { folder, users }) => write("unshare", json!({ "folder": folder, "users": users }), j),
-        Command::Undo(UndoArgs { batch }) => write("undo", json!({ "batch": batch }), j),
+        Command::Share(args) => write("share", given(args), j),
+        Command::Unshare(args) => write("unshare", given(args), j),
+        Command::Undo(args) => write("undo", given(args), j),
         Command::Mcp => mcp(),
         Command::Skill { command: Skill::Install { dir } } => install_skill(dir),
         Command::Skill { command: Skill::Show { name } } => {
@@ -660,6 +373,37 @@ fn ran(result: anyhow::Result<()>) -> ExitCode {
         Err(e) => {
             eprintln!("{}", tr!("错误：{{message}}", message = printable(&format!("{e:#}"))));
             ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Servers of earlier versions turn down arguments they don't know, even unset.
+    #[test]
+    fn only_what_is_given_is_sent() {
+        let sent = |line: &str| match Cli::parse_from(line.split(' ')).command {
+            Command::Next(args) => given(args),
+            Command::Agenda(args) => given(args),
+            Command::Recap(args) => given(args),
+            Command::Prefs(args) => given(args),
+            Command::Tag(args) => given(args),
+            Command::Add(args) => given(args),
+            Command::Edit(args) => given(args),
+            _ => unreachable!("not among those below"),
+        };
+        for (line, args) in [
+            ("nexttodo next", json!({})),
+            ("nexttodo agenda", json!({})),
+            ("nexttodo recap --starred", json!({ "starred": true })),
+            ("nexttodo prefs --no-language --countdown-all false", json!({ "language": null, "countdown_all": false })),
+            ("nexttodo tag a", json!({ "name": "a" })),
+            ("nexttodo add a", json!({ "title": "a" })),
+            ("nexttodo edit 1 --no-due", json!({ "task": "1", "due": null })),
+        ] {
+            assert_eq!(sent(line), args, "{line}");
         }
     }
 }

@@ -32,35 +32,72 @@ pub struct ListArgs {
     pub limit: Option<u32>,
 }
 
-#[derive(Clone, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct NextArgs {
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
-    pub folders: Option<Vec<String>>,
-    #[serde(default)]
-    #[schemars(
-        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
-    )]
-    pub except_folders: Vec<String>,
-    #[serde(default)]
-    #[schemars(description = "true：仅列出标了星的事项")]
+/// The arguments of a tool whose tasks a filter picks: those before the filter's, and those after.
+macro_rules! filtered {
+    ($name:ident { $($first:tt)* } { $($last:tt)* }) => {
+        #[derive(Clone, Deserialize, JsonSchema)]
+        #[serde(deny_unknown_fields)]
+        pub struct $name {
+            $($first)*
+            #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
+            pub folders: Option<Vec<String>>,
+            #[serde(default)]
+            #[schemars(
+                description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
+            )]
+            pub except_folders: Vec<String>,
+            #[serde(default)]
+            #[schemars(description = "true：仅列出标了星的事项")]
+            pub starred: bool,
+            #[serde(default)]
+            #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
+            pub tags: Vec<Tag>,
+            #[serde(default)]
+            #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
+            pub except_tags: Vec<Tag>,
+            $($last)*
+        }
+
+        impl $name {
+            pub fn picks(&self) -> Picks<'_> {
+                Picks {
+                    folders: self.folders.as_deref(),
+                    except_folders: &self.except_folders,
+                    starred: self.starred,
+                    tags: &self.tags,
+                    except_tags: &self.except_tags,
+                }
+            }
+        }
+    };
+}
+
+/// What `next`, `agenda` and `recap` are to list, as the filters on devices pick (docs/ui/next.md#接下来的筛选):
+/// folders by path, with the folders inside them, `/` the root, which has those others share too.
+pub struct Picks<'a> {
+    pub folders: Option<&'a [String]>,
+    pub except_folders: &'a [String],
     pub starred: bool,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
-    pub tags: Vec<Tag>,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
-    pub except_tags: Vec<Tag>,
-    #[schemars(
-        description = "仅列出要赶的截止（自己的，或更早的后续的截止；后续设了时段的按时段的开始）在今天起这么多天以内的，含已逾期，没有截止的不列：0 为已逾期和今天，7 同“接下来”的“7 天内”分组及以前",
-        range(max = 366)
-    )]
-    pub within: Option<u32>,
-    #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
-    pub limit: Option<u32>,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "同时给出这些插件放在事项标题后面的小标签（badges），按这里的先后；小组件用")]
-    pub plugins: Vec<PluginId>,
+    pub tags: &'a [Tag],
+    pub except_tags: &'a [Tag],
+}
+
+filtered! {
+    NextArgs
+    {
+    }
+    {
+        #[schemars(
+            description = "仅列出要赶的截止（自己的，或更早的后续的截止；后续设了时段的按时段的开始）在今天起这么多天以内的，含已逾期，没有截止的不列：0 为已逾期和今天，7 同“接下来”的“7 天内”分组及以前",
+            range(max = 366)
+        )]
+        pub within: Option<u32>,
+        #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
+        pub limit: Option<u32>,
+        #[serde(default)]
+        #[schemars(with = "Vec<String>", description = "同时给出这些插件放在事项标题后面的小标签（badges），按这里的先后；小组件用")]
+        pub plugins: Vec<PluginId>,
+    }
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -71,63 +108,37 @@ pub struct CardsArgs {
     pub plugins: Vec<PluginId>,
 }
 
-#[derive(Clone, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct AgendaArgs {
-    #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认今天；可早于今天，用于查看过去几天")]
-    pub from: Option<Date>,
-    #[schemars(description = "列出的天数，默认 7，上限 140", range(min = 1, max = 140))]
-    pub days: Option<u32>,
-    #[serde(default)]
-    #[schemars(description = "每天另列当天截止、已完成或已放弃的事项，以及重复事项当次的完成记录；默认 false")]
-    pub done: bool,
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
-    pub folders: Option<Vec<String>>,
-    #[serde(default)]
-    #[schemars(
-        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
-    )]
-    pub except_folders: Vec<String>,
-    #[serde(default)]
-    #[schemars(description = "true：仅列出标了星的事项")]
-    pub starred: bool,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
-    pub tags: Vec<Tag>,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
-    pub except_tags: Vec<Tag>,
-    #[serde(default)]
-    #[schemars(
-        with = "Vec<String>",
-        description = "同时给出这些插件放在事项标题后面的小标签（badges），和它们在这几天的日历上的标记（plugin_marks），同一天的按这里的先后取第一个；小组件用"
-    )]
-    pub plugins: Vec<PluginId>,
+filtered! {
+    AgendaArgs
+    {
+        #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认今天；可早于今天，用于查看过去几天")]
+        pub from: Option<Date>,
+        #[schemars(description = "列出的天数，默认 7，上限 140", range(min = 1, max = 140))]
+        pub days: Option<u32>,
+        #[serde(default)]
+        #[schemars(description = "每天另列当天截止、已完成或已放弃的事项，以及重复事项当次的完成记录；默认 false")]
+        pub done: bool,
+    }
+    {
+        #[serde(default)]
+        #[schemars(
+            with = "Vec<String>",
+            description = "同时给出这些插件放在事项标题后面的小标签（badges），和它们在这几天的日历上的标记（plugin_marks），同一天的按这里的先后取第一个；小组件用"
+        )]
+        pub plugins: Vec<PluginId>,
+    }
 }
 
-#[derive(Clone, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct RecapArgs {
-    #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认本周的第一天（按 prefs 的一周的第一天）")]
-    pub from: Option<Date>,
-    #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
-    pub to: Option<Date>,
-    #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作；/ 即全部")]
-    pub folders: Option<Vec<String>>,
-    #[serde(default)]
-    #[schemars(
-        description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
-    )]
-    pub except_folders: Vec<String>,
-    #[serde(default)]
-    #[schemars(description = "true：仅列出标了星的事项")]
-    pub starred: bool,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"工作\"]")]
-    pub tags: Vec<Tag>,
-    #[serde(default)]
-    #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
-    pub except_tags: Vec<Tag>,
+filtered! {
+    RecapArgs
+    {
+        #[schemars(with = "Option<String>", description = "起始日期，YYYY-MM-DD，默认本周的第一天（按 prefs 的一周的第一天）")]
+        pub from: Option<Date>,
+        #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
+        pub to: Option<Date>,
+    }
+    {
+    }
 }
 
 /// A task by number: `42` or `"#42"`, `"@alice#42"` in a folder someone else shares, which is

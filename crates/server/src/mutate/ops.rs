@@ -10,7 +10,7 @@ use nexttodo_core::model::{
     PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Previous,
     ReminderHandle, RepeatFrom, Role, Show, SortKey, Tag, Task, Updated,
 };
-use nexttodo_core::ops::Op;
+use nexttodo_core::ops::{FolderUpdate, Op, PrefsSet, TaskUpdate};
 use nexttodo_core::recap::RECAP_DAYS;
 use nexttodo_core::tr;
 
@@ -68,7 +68,7 @@ impl Cx<'_> {
                 };
                 self.create_folder(f, &owner)
             }
-            Op::FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show, plugins } => {
+            Op::FolderUpdate(FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show, plugins }) => {
                 let (before, owner) = self.folder(*id)?;
                 self.its_plugins(&before)?;
                 let mut f = before.clone();
@@ -194,7 +194,7 @@ impl Cx<'_> {
                 };
                 self.create_task(task, &owner)
             }
-            Op::TaskUpdate {
+            Op::TaskUpdate(TaskUpdate {
                 id,
                 folder_id,
                 title,
@@ -216,7 +216,7 @@ impl Cx<'_> {
                 tag,
                 untag,
                 starred,
-            } => {
+            }) => {
                 let (before, owner) = self.task(*id)?;
                 let mut t = before.clone();
                 if let Some(folder_id) = folder_id {
@@ -654,39 +654,40 @@ impl Cx<'_> {
             }
             Op::TagRename { from, to } => self.retag_all(from, Some(to)),
             Op::TagDelete { name } => self.retag_all(name, None),
-            Op::PrefsSet {
-                language,
-                reminders,
-                accent,
-                theme,
-                plugin_theme,
-                week_start,
-                time_grid,
-                holidays,
-                holiday_region,
-                lunar,
-                task_colors,
-                countdown,
-                countdown_all,
-                keep_done,
-                keep_chains,
-                add_to,
-                new_tasks,
-                root_sort_by,
-                root_name,
-                root_color,
-                root_icon,
-                hidden_from_next,
-                calendar_only_mine,
-                tidy_prompts,
-                recap_prompts,
-                ai_pictures,
-                tag_styles,
-                filters,
-                time_zone,
-                system_language,
-                if_unset,
-            } => {
+            Op::PrefsSet(to) => {
+                let PrefsSet {
+                    language,
+                    reminders,
+                    accent,
+                    theme,
+                    plugin_theme,
+                    week_start,
+                    time_grid,
+                    holidays,
+                    holiday_region,
+                    lunar,
+                    task_colors,
+                    countdown,
+                    countdown_all,
+                    keep_done,
+                    keep_chains,
+                    add_to,
+                    new_tasks,
+                    root_sort_by,
+                    root_name,
+                    root_color,
+                    root_icon,
+                    hidden_from_next,
+                    calendar_only_mine,
+                    tidy_prompts,
+                    recap_prompts,
+                    ai_pictures,
+                    tag_styles,
+                    filters,
+                    time_zone,
+                    system_language,
+                    if_unset,
+                } = &**to;
                 let before = store::prefs(self.c, self.user)?;
                 let mut p = before.clone();
                 set(&mut p.language, language, *if_unset);
@@ -913,44 +914,44 @@ impl Cx<'_> {
                 if *generation == had.generation {
                     return Err(ApiError::invalid(tr!("generation 须为新生成的 ID"), Some("generation".into())));
                 }
-                for d in store::data_of(self.c, self.user, plugin)? {
+                for d in store::owned_by::<PluginData>(self.c, self.user, plugin)? {
                     if !previous.data.contains_key(&d.key) {
-                        self.delete_plugin_data(d)?;
+                        self.delete_own(d)?;
                     }
                 }
                 for (key, value) in previous.data {
                     let was = store::load_plugin_data(self.c, self.user, plugin, &key)?;
-                    self.put_plugin_data(was, PluginData { plugin: plugin.clone(), key, value })?;
+                    self.put_own(was, PluginData { plugin: plugin.clone(), key, value })?;
                 }
-                for b in store::badges_of(self.c, self.user, plugin)? {
+                for b in store::owned_by::<PluginBadge>(self.c, self.user, plugin)? {
                     if !previous.badges.contains_key(&b.task) {
-                        self.delete_plugin_badge(b)?;
+                        self.delete_own(b)?;
                     }
                 }
                 for (task, Badge { text, color, place, html, rank }) in previous.badges {
                     // On the tasks still there.
                     if store::sees_task(self.c, self.user, task)? {
                         let was = store::load_plugin_badge(self.c, self.user, plugin, task)?;
-                        self.put_plugin_badge(was, PluginBadge { plugin: plugin.clone(), task, text, color, place, html, rank })?;
+                        self.put_own(was, PluginBadge { plugin: plugin.clone(), task, text, color, place, html, rank })?;
                     }
                 }
-                for m in store::marks_of(self.c, self.user, plugin)? {
+                for m in store::owned_by::<PluginMark>(self.c, self.user, plugin)? {
                     if !previous.marks.contains_key(&m.day) {
-                        self.delete_plugin_mark(m)?;
+                        self.delete_own(m)?;
                     }
                 }
                 for (day, Mark { text, color }) in previous.marks {
                     let was = store::load_plugin_mark(self.c, self.user, plugin, &day)?;
-                    self.put_plugin_mark(was, PluginMark { plugin: plugin.clone(), day, text, color })?;
+                    self.put_own(was, PluginMark { plugin: plugin.clone(), day, text, color })?;
                 }
-                for k in store::cards_of(self.c, self.user, plugin)? {
+                for k in store::owned_by::<PluginCard>(self.c, self.user, plugin)? {
                     if !previous.cards.contains_key(&k.name) {
-                        self.delete_plugin_card(k)?;
+                        self.delete_own(k)?;
                     }
                 }
                 for (name, Card { title, text, value, progress, html }) in previous.cards {
                     let was = store::load_plugin_card(self.c, self.user, plugin, &name)?;
-                    self.put_plugin_card(was, PluginCard { plugin: plugin.clone(), name, title, text, value, progress, html })?;
+                    self.put_own(was, PluginCard { plugin: plugin.clone(), name, title, text, value, progress, html })?;
                 }
                 let package = Package {
                     manifest: Box::new(previous.manifest),
@@ -969,19 +970,19 @@ impl Cx<'_> {
                 if plugin.built_in().is_some() {
                     return Err(ApiError::invalid(tr!("内置插件不可删除，可停用"), Some("plugin".into())));
                 }
-                for b in store::badges_of(self.c, self.user, plugin)? {
-                    self.delete_plugin_badge(b)?;
+                for b in store::owned_by::<PluginBadge>(self.c, self.user, plugin)? {
+                    self.delete_own(b)?;
                 }
-                for m in store::marks_of(self.c, self.user, plugin)? {
-                    self.delete_plugin_mark(m)?;
+                for m in store::owned_by::<PluginMark>(self.c, self.user, plugin)? {
+                    self.delete_own(m)?;
                 }
-                for k in store::cards_of(self.c, self.user, plugin)? {
-                    self.delete_plugin_card(k)?;
+                for k in store::owned_by::<PluginCard>(self.c, self.user, plugin)? {
+                    self.delete_own(k)?;
                 }
                 // Kept from a removal before, the data goes now unless kept again.
                 if !keep_data {
-                    for d in store::data_of(self.c, self.user, plugin)? {
-                        self.delete_plugin_data(d)?;
+                    for d in store::owned_by::<PluginData>(self.c, self.user, plugin)? {
+                        self.delete_own(d)?;
                     }
                 }
                 // Its hidden folders go with its data, the others stay as the user's own: as the rules have
@@ -1008,13 +1009,13 @@ impl Cx<'_> {
                 self.installed(plugin, *generation)?;
                 let before = store::load_plugin_data(self.c, self.user, plugin, key)?;
                 if value.is_null() {
-                    return before.map_or(Ok(()), |d| self.delete_plugin_data(d));
+                    return before.map_or(Ok(()), |d| self.delete_own(d));
                 }
                 let after = PluginData { plugin: plugin.clone(), key: key.clone(), value: value.clone() };
                 if store::data_size(self.c, self.user, plugin, key)? + after.size() > PLUGIN_DATA_MAX {
                     return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), Some("value".into())));
                 }
-                self.put_plugin_data(before, after)
+                self.put_own(before, after)
             }
             Op::PluginBadge { plugin, generation, task, badge } => {
                 self.installed(plugin, *generation)?;
@@ -1032,28 +1033,28 @@ impl Cx<'_> {
                             html: html.clone(),
                             rank: *rank,
                         };
-                        self.put_plugin_badge(before, after)
+                        self.put_own(before, after)
                     }
-                    None => before.map_or(Ok(()), |b| self.delete_plugin_badge(b)),
+                    None => before.map_or(Ok(()), |b| self.delete_own(b)),
                 }
             }
             Op::PluginMark { plugin, generation, day, mark } => {
                 self.installed(plugin, *generation)?;
                 let before = store::load_plugin_mark(self.c, self.user, plugin, day)?;
-                let Some(Mark { text, color }) = mark else { return before.map_or(Ok(()), |m| self.delete_plugin_mark(m)) };
+                let Some(Mark { text, color }) = mark else { return before.map_or(Ok(()), |m| self.delete_own(m)) };
                 if before.is_none() && store::count_marks(self.c, self.user, plugin)? >= MARKS_MAX {
                     return Err(ApiError::invalid(tr!("每个插件最多标记 2000 天"), Some("day".into())));
                 }
                 let after = PluginMark { plugin: plugin.clone(), day: day.clone(), text: text.clone(), color: *color };
-                self.put_plugin_mark(before, after)
+                self.put_own(before, after)
             }
             Op::PluginCard { plugin, generation, name, card } => {
                 self.installed(plugin, *generation)?;
                 let before = store::load_plugin_card(self.c, self.user, plugin, name)?;
                 let Some(Card { title, text, value, progress, html }) = card else {
-                    return before.map_or(Ok(()), |k| self.delete_plugin_card(k));
+                    return before.map_or(Ok(()), |k| self.delete_own(k));
                 };
-                if before.is_none() && store::cards_of(self.c, self.user, plugin)?.len() >= CARDS_MAX {
+                if before.is_none() && store::owned_by::<PluginCard>(self.c, self.user, plugin)?.len() >= CARDS_MAX {
                     return Err(ApiError::invalid(tr!("每个插件最多 8 张卡片"), Some("name".into())));
                 }
                 let after = PluginCard {
@@ -1065,7 +1066,7 @@ impl Cx<'_> {
                     progress: *progress,
                     html: html.clone(),
                 };
-                self.put_plugin_card(before, after)
+                self.put_own(before, after)
             }
             Op::ReminderHandle { task, at, until } => {
                 if until.is_some_and(|until| until <= *at) {
@@ -1076,12 +1077,12 @@ impl Cx<'_> {
                     return Ok(());
                 }
                 let before = store::load_reminder_handle(self.c, self.user, *task)?;
-                self.put_reminder_handle(before, ReminderHandle { task: *task, at: *at, until: *until })
+                self.put_own(before, ReminderHandle { task: *task, at: *at, until: *until })
             }
             Op::NextOrder { task, sort_key } => {
                 self.seen_task(*task)?;
                 let before = store::load_next_order(self.c, self.user, *task)?;
-                self.put_next_order(before, NextOrder { task: *task, sort_key: sort_key.clone() })
+                self.put_own(before, NextOrder { task: *task, sort_key: sort_key.clone() })
             }
             Op::Undo { mutation } => self.undo(*mutation),
         }
@@ -1106,13 +1107,16 @@ impl Cx<'_> {
             file: k.file,
             size: k.size,
             release: k.release.clone(),
-            data: store::data_of(self.c, self.user, id)?.into_iter().map(|d| (d.key, d.value)).collect(),
-            badges: store::badges_of(self.c, self.user, id)?
+            data: store::owned_by::<PluginData>(self.c, self.user, id)?.into_iter().map(|d| (d.key, d.value)).collect(),
+            badges: store::owned_by::<PluginBadge>(self.c, self.user, id)?
                 .into_iter()
                 .map(|b| (b.task, Badge { text: b.text, color: b.color, place: b.place, html: b.html, rank: b.rank }))
                 .collect(),
-            marks: store::marks_of(self.c, self.user, id)?.into_iter().map(|m| (m.day, Mark { text: m.text, color: m.color })).collect(),
-            cards: store::cards_of(self.c, self.user, id)?
+            marks: store::owned_by::<PluginMark>(self.c, self.user, id)?
+                .into_iter()
+                .map(|m| (m.day, Mark { text: m.text, color: m.color }))
+                .collect(),
+            cards: store::owned_by::<PluginCard>(self.c, self.user, id)?
                 .into_iter()
                 .map(|k| (k.name, Card { title: k.title, text: k.text, value: k.value, progress: k.progress, html: k.html }))
                 .collect(),

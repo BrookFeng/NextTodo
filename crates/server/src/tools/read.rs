@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use super::args::{
-    AgendaArgs, AttachmentArgs, AttachmentsArgs, CardsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, RecapArgs, SearchArgs,
+    AgendaArgs, AttachmentArgs, AttachmentsArgs, CardsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, Picks, RecapArgs, SearchArgs,
     ShowArgs, utc_offset,
 };
 use super::log::{self, LogItem, Names};
@@ -189,17 +189,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let by = b.due_by();
     let badges = title_badges(&snap, &a.plugins);
     let mut tasks = b.next();
-    let picked = picker(
-        &b,
-        Picks {
-            folders: a.folders.as_deref(),
-            except_folders: &a.except_folders,
-            starred: a.starred,
-            tags: &a.tags,
-            except_tags: &a.except_tags,
-        },
-        true,
-    )?;
+    let picked = picker(&b, a.picks(), true)?;
     tasks.retain(|t| picked(t));
     if let Some(days) = a.within {
         let last = b.now().today.plus(days);
@@ -264,16 +254,6 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
     by
 }
 
-/// What `next`, `agenda` and `recap` are to list, as the filters on devices pick (docs/ui/next.md#接下来的筛选):
-/// folders by path, with the folders inside them, `/` the root, which has those others share too.
-struct Picks<'a> {
-    folders: Option<&'a [String]>,
-    except_folders: &'a [String],
-    starred: bool,
-    tags: &'a [Tag],
-    except_tags: &'a [Tag],
-}
-
 /// Whether a task is among `p`'s; for “接下来” (`next`), folders hidden from it are left out unless ticked.
 fn picker<'a>(b: &'a Board, p: Picks<'a>, next: bool) -> Result<impl Fn(&Task) -> bool + 'a, ApiError> {
     let paths = p.folders.unwrap_or_default();
@@ -324,19 +304,9 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let badges = title_badges(&snap, &a.plugins);
-    let listed = picker(
-        &b,
-        Picks {
-            folders: a.folders.as_deref(),
-            except_folders: &a.except_folders,
-            starred: a.starred,
-            tags: &a.tags,
-            except_tags: &a.except_tags,
-        },
-        false,
-    )?;
+    let listed = picker(&b, a.picks(), false)?;
     let today = &b.now().today;
-    let from = a.from.unwrap_or_else(|| today.clone());
+    let from = a.from.clone().unwrap_or_else(|| today.clone());
     let mut agenda = calendar::agenda(&b, &from, days);
     agenda.overdue.retain(|t| listed(t));
     for list in agenda.days.values_mut() {
@@ -503,24 +473,14 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
 pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> {
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let picked = picker(
-        &b,
-        Picks {
-            folders: a.folders.as_deref(),
-            except_folders: &a.except_folders,
-            starred: a.starred,
-            tags: &a.tags,
-            except_tags: &a.except_tags,
-        },
-        false,
-    )?;
+    let picked = picker(&b, a.picks(), false)?;
     let today = b.now().today.clone();
-    let from = a.from.unwrap_or_else(|| {
+    let from = a.from.clone().unwrap_or_else(|| {
         // 1970-01-01 was a Thursday.
         let weekday = (today.days_after(&Date::utc(0)) + 4).rem_euclid(7);
         today.minus(if b.prefs().week_start == Some(WeekStart::Sunday) { weekday } else { (weekday + 6) % 7 } as u32)
     });
-    let to = a.to.unwrap_or(today);
+    let to = a.to.clone().unwrap_or(today);
     match to.days_after(&from) {
         ..0 => return Err(ApiError::invalid(tr!("to 不能早于 from"), Some("to".into()))),
         recap::RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
@@ -928,7 +888,7 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
         .filter(|(p, _)| args.plugins.is_empty() || args.plugins.contains(&p.id))
         .collect();
     installed.sort_by_key(|(_, k)| k.installed_at);
-    let cards = store::plugin_cards(c, cx.user)?;
+    let cards = store::owned::<PluginCard>(c, cx.user)?;
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {

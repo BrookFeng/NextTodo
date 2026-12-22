@@ -14,7 +14,7 @@ use nexttodo_core::model::{
     MutationId, Name, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title,
     Updated, follow,
 };
-use nexttodo_core::ops::{MAX_OPS, Op};
+use nexttodo_core::ops::{FolderUpdate, MAX_OPS, Op, PrefsSet, TaskUpdate};
 use nexttodo_core::sort_key::SortKey;
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -578,9 +578,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         Some(None) => (Some(None), None),
         Some(Some((date, time))) => (Some(Some(date)), Some(time)),
     };
-    let op = Op::TaskUpdate {
-        id,
-        folder_id: None,
+    let op = Op::TaskUpdate(TaskUpdate {
         title,
         description,
         start,
@@ -589,18 +587,14 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         remind_at,
         due,
         due_after,
-        sort_key: None,
-        done: None,
         done_at,
-        today: None,
-        occurrence: None,
-        paused: None,
         assign,
         unassign,
         tag,
         untag,
         starred,
-    };
+        ..TaskUpdate::of(id)
+    });
     Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
 }
 
@@ -924,29 +918,13 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
         } else {
             None
         };
-        ops.push(Op::TaskUpdate {
-            id: t.id,
-            folder_id: None,
-            title: None,
-            description: None,
-            start: None,
-            start_time: None,
-            start_reminders: None,
-            remind_at: None,
+        ops.push(Op::TaskUpdate(TaskUpdate {
             due,
-            due_after: None,
-            sort_key: None,
             done: Some(done),
             done_at: if repeating { None } else { done_at },
             today,
-            occurrence: None,
-            paused: None,
-            assign: Vec::new(),
-            unassign: Vec::new(),
-            tag: Vec::new(),
-            untag: Vec::new(),
-            starred: None,
-        });
+            ..TaskUpdate::of(t.id)
+        }));
     }
     Ok(ops.into())
 }
@@ -1009,33 +987,15 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
         let Some(next) = repeat.next(&due.date, today.max(&due.date)) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已是最后一次，不能跳过；如不再执行，请用 done 的 end_repeat 结束重复", r = r)));
         };
-        ops.push(Op::TaskUpdate {
-            id: t.id,
-            folder_id: None,
-            title: None,
-            description: None,
+        ops.push(Op::TaskUpdate(TaskUpdate {
             start: t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), &next))),
-            start_time: None,
-            start_reminders: None,
-            remind_at: None,
             due: Some(Some({
                 let mut due = due.clone();
                 due.moved_on(next);
                 due
             })),
-            due_after: None,
-            sort_key: None,
-            done: None,
-            done_at: None,
-            today: None,
-            occurrence: None,
-            paused: None,
-            assign: Vec::new(),
-            unassign: Vec::new(),
-            tag: Vec::new(),
-            untag: Vec::new(),
-            starred: None,
-        });
+            ..TaskUpdate::of(t.id)
+        }));
     }
     Ok(ops.into())
 }
@@ -1075,33 +1035,16 @@ fn set_paused(w: &WriteCx, a: TasksArgs, paused: bool) -> Result<Write, ApiError
             return Err(ApiError::conflict(tr!("事项 {{r}} 没有暂停", r = r)));
         }
         let next = today.and_then(|today| repeat.resumed(&due.date, today));
-        ops.push(Op::TaskUpdate {
-            id: t.id,
-            folder_id: None,
-            title: None,
-            description: None,
+        ops.push(Op::TaskUpdate(TaskUpdate {
             start: next.as_ref().and_then(|next| t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), next)))),
-            start_time: None,
-            start_reminders: None,
-            remind_at: None,
             due: next.map(|next| {
                 let mut due = due.clone();
                 due.moved_on(next);
                 Some(due)
             }),
-            due_after: None,
-            sort_key: None,
-            done: None,
-            done_at: None,
-            today: None,
-            occurrence: None,
             paused: Some(paused),
-            assign: Vec::new(),
-            unassign: Vec::new(),
-            tag: Vec::new(),
-            untag: Vec::new(),
-            starred: None,
-        });
+            ..TaskUpdate::of(t.id)
+        }));
     }
     Ok(ops.into())
 }
@@ -1122,19 +1065,7 @@ pub fn mkdir(w: &WriteCx, a: MkdirArgs) -> Result<Write, ApiError> {
 
 pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
     let id = folder_id(w.board, &a.folder, || tr!("根目录无描述"))?;
-    Ok(vec![Op::FolderUpdate {
-        id,
-        name: None,
-        parent_id: None,
-        sort_key: None,
-        sort_by: None,
-        color: None,
-        icon: None,
-        description: Some(a.description),
-        show: None,
-        plugins: None,
-    }]
-    .into())
+    Ok(vec![Op::FolderUpdate(FolderUpdate { description: Some(a.description), ..FolderUpdate::of(id) })].into())
 }
 
 /// A folder other than the root.
@@ -1143,70 +1074,16 @@ fn folder_id(b: &Board, path: &str, root: fn() -> String) -> Result<FolderId, Ap
     find_folder(b, path)?.ok_or_else(|| ApiError::invalid(root(), None))
 }
 
-/// A change of the account's settings that sets only the `field`s given.
-macro_rules! prefs_set {
-    ($($field:ident: $value:expr),+ $(,)?) => {{
-        let mut op = Op::PrefsSet {
-            language: None,
-            reminders: None,
-            accent: None,
-            theme: None,
-            plugin_theme: None,
-            week_start: None,
-            time_grid: None,
-            holidays: None,
-            holiday_region: None,
-            lunar: None,
-            task_colors: None,
-            countdown: None,
-            countdown_all: None,
-            keep_done: None,
-            keep_chains: None,
-            add_to: None,
-            new_tasks: None,
-            root_sort_by: None,
-            root_name: None,
-            root_color: None,
-            root_icon: None,
-            hidden_from_next: None,
-            calendar_only_mine: None,
-            tidy_prompts: None,
-            recap_prompts: None,
-            ai_pictures: None,
-            tag_styles: None,
-            filters: None,
-            time_zone: None,
-            system_language: None,
-            if_unset: false,
-        };
-        $(
-            let value = $value;
-            if let Op::PrefsSet { $field: slot, .. } = &mut op {
-                *slot = value;
-            }
-        )+
-        op
-    }};
-}
-
 pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
     let invalid = |m: String| ApiError::invalid(m, Some("name".into()));
     let op = match (a.folder, a.attachment) {
         (Some(folder), None) => match find_folder(w.board, &folder)? {
-            Some(id) => Op::FolderUpdate {
-                id,
-                name: Some(Name::try_from(a.name).map_err(invalid)?),
-                parent_id: None,
-                sort_key: None,
-                sort_by: None,
-                color: None,
-                icon: None,
-                description: None,
-                show: None,
-                plugins: None,
-            },
+            Some(id) => Op::FolderUpdate(FolderUpdate { name: Some(Name::try_from(a.name).map_err(invalid)?), ..FolderUpdate::of(id) }),
             // Only the name the interface shows (docs/ui.md#文件夹的颜色和图标); none is its own again.
-            None => prefs_set!(root_name: Some((!a.name.trim().is_empty()).then(|| Name::try_from(a.name)).transpose().map_err(invalid)?)),
+            None => Op::PrefsSet(Box::new(PrefsSet {
+                root_name: Some((!a.name.trim().is_empty()).then(|| Name::try_from(a.name)).transpose().map_err(invalid)?),
+                ..PrefsSet::default()
+            })),
         },
         (None, Some(id)) => {
             Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None, job_id: None }
@@ -1251,43 +1128,11 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
     let mut ops = Vec::new();
     for r in &a.tasks {
         let t = find_task(b, r)?;
-        ops.push(Op::TaskUpdate {
-            id: t.id,
-            folder_id: Some(to),
-            title: None,
-            description: None,
-            start: None,
-            start_time: None,
-            start_reminders: None,
-            remind_at: None,
-            due: None,
-            due_after: None,
-            sort_key: None,
-            done: None,
-            done_at: None,
-            today: None,
-            occurrence: None,
-            paused: None,
-            assign: Vec::new(),
-            unassign: Vec::new(),
-            tag: Vec::new(),
-            untag: Vec::new(),
-            starred: None,
-        });
+        ops.push(Op::TaskUpdate(TaskUpdate { folder_id: Some(to), ..TaskUpdate::of(t.id) }));
     }
     for path in &a.folders {
-        ops.push(Op::FolderUpdate {
-            id: folder_id(b, path, || tr!("根目录不能移动"))?,
-            name: None,
-            parent_id: Some(to),
-            sort_key: None,
-            sort_by: None,
-            color: None,
-            icon: None,
-            description: None,
-            show: None,
-            plugins: None,
-        });
+        let id = folder_id(b, path, || tr!("根目录不能移动"))?;
+        ops.push(Op::FolderUpdate(FolderUpdate { parent_id: Some(to), ..FolderUpdate::of(id) }));
     }
     Ok(ops.into())
 }
@@ -1297,20 +1142,9 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
         return Err(ApiError::invalid(tr!("color 和 icon 至少指定一个"), None));
     }
     let op = match find_folder(w.board, &a.folder)? {
-        Some(id) => Op::FolderUpdate {
-            id,
-            name: None,
-            parent_id: None,
-            sort_key: None,
-            sort_by: None,
-            color: a.color,
-            icon: a.icon,
-            description: None,
-            show: None,
-            plugins: None,
-        },
+        Some(id) => Op::FolderUpdate(FolderUpdate { color: a.color, icon: a.icon, ..FolderUpdate::of(id) }),
         // The root's go with the account's settings, its colour on its icon alone (docs/ui.md#文件夹的颜色和图标).
-        None => prefs_set!(root_color: a.color, root_icon: a.icon),
+        None => Op::PrefsSet(Box::new(PrefsSet { root_color: a.color, root_icon: a.icon, ..PrefsSet::default() })),
     };
     Ok(vec![op].into())
 }
@@ -1319,19 +1153,8 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
 pub fn sort(w: &WriteCx, a: SortArgs) -> Result<Write, ApiError> {
     let by: Option<SortBy> = a.by.into();
     let op = match find_folder(w.board, &a.folder)? {
-        Some(id) => Op::FolderUpdate {
-            id,
-            name: None,
-            parent_id: None,
-            sort_key: None,
-            sort_by: Some(by),
-            color: None,
-            icon: None,
-            description: None,
-            show: None,
-            plugins: None,
-        },
-        None => prefs_set!(root_sort_by: Some(by)),
+        Some(id) => Op::FolderUpdate(FolderUpdate { sort_by: Some(by), ..FolderUpdate::of(id) }),
+        None => Op::PrefsSet(Box::new(PrefsSet { root_sort_by: Some(by), ..PrefsSet::default() })),
     };
     Ok(vec![op].into())
 }
@@ -1378,7 +1201,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
         if let Some(place) = &place {
             tag_styles = tag_styles.placed(name, place).map_err(invalid)?;
         }
-        ops.push(prefs_set!(tag_styles: Some(Some(tag_styles))));
+        ops.push(Op::PrefsSet(Box::new(PrefsSet { tag_styles: Some(Some(tag_styles)), ..PrefsSet::default() })));
     }
     Ok(ops.into())
 }
@@ -1494,22 +1317,23 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.hidden_from_next.map(|paths| paths.map(|ps| ps.iter().map(folder).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     let calendar_only_mine =
         a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
-    Ok(vec![prefs_set!(
+    Ok(vec![Op::PrefsSet(Box::new(PrefsSet {
         language: a.language,
-        reminders: reminders,
+        reminders,
         week_start: a.week_start.map(Some),
         holiday_region: a.holiday_region,
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),
         keep_chains: a.keep_chains.map(Some),
-        add_to: add_to,
+        add_to,
         new_tasks: a.new_tasks.map(Some),
-        hidden_from_next: hidden_from_next,
-        calendar_only_mine: calendar_only_mine,
+        hidden_from_next,
+        calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
         ai_pictures: a.ai_pictures.map(Some),
-        filters: filters,
-    )]
+        filters,
+        ..PrefsSet::default()
+    }))]
     .into())
 }
 

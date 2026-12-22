@@ -602,7 +602,7 @@ impl Cx<'_> {
                 // user's other settings do.
                 Effect::NextOrder(Change::Deleted(p)) => {
                     if self.visible_task(p.task)?.is_some() && store::load_next_order(self.c, self.user, p.task)?.is_none() {
-                        self.put_next_order(None, p)?;
+                        self.put_own(None, p)?;
                     }
                 }
                 Effect::NextOrder(_) => {}

@@ -320,6 +320,11 @@ async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
     assert_eq!(t.snapshot(&bob).await["plugin_data"], json!([]), "the user's alone");
     t.mutate(&s, json!([set(&generation, "count", Value::Null)])).await;
     assert_eq!(data(&t.snapshot(&s).await).len(), 1, "null takes it away");
+    // Told as it is read back, its numbers as JavaScript has them: the same again changes nothing.
+    let r = t.mutate(&s, json!([set(&generation, "ratio", json!([1.0, 9007199254740993_u64]))])).await;
+    assert_eq!(r.body["effects"][0]["after"]["value"], json!([1, 9007199254740992_u64]), "{}", r.body);
+    let r = t.mutate(&s, json!([set(&generation, "ratio", json!([1.0, 9007199254740993_u64]))])).await;
+    assert_eq!(r.body["effects"], json!([]));
 
     // Written for other data, as after it was installed again: refused.
     assert_eq!(t.mutate(&s, json!([set(&json!(id()), "count", json!(4))])).await.status, StatusCode::CONFLICT);

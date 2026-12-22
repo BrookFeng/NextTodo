@@ -6,13 +6,13 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     Access, AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId,
-    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, NextOrder, Person, Plugin, PluginBadge, PluginCard,
-    PluginData, PluginFolder, PluginId, PluginMark, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
+    FileSize, Folder, FolderId, Holder, JobKind, Link, MediaType, Name, NewTasks, NextOrder, Person, Plugin, PluginBadge, PluginFolder,
+    PluginId, ReminderHandle, Role, Share, Show, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
-use crate::store;
+use crate::store::{self, OnTask, Own};
 use crate::tools::write::copy_name;
 
 use super::check::{check_task, due_after};
@@ -378,32 +378,25 @@ impl Cx<'_> {
         for r in store::subtree_completions(self.c, id)? {
             self.push(Effect::Completion(Link::Added(r)), from.side(), to.side(), true);
         }
-        for (owner, b) in store::subtree_badges(self.c, id)? {
-            self.carry_badge(&owner, b, &from.side(), &to.side());
-        }
-        for (owner, h) in store::subtree_handles(self.c, id)? {
-            self.carry_handle(&owner, h, &from.side(), &to.side());
-        }
-        for (owner, p) in store::subtree_next_order(self.c, id)? {
-            self.carry_place(&owner, p, &from.side(), &to.side());
-        }
+        self.carry_own(store::in_subtree_of::<PluginBadge>(self.c, id)?, &from.side(), &to.side());
+        self.carry_own(store::in_subtree_of::<ReminderHandle>(self.c, id)?, &from.side(), &to.side());
+        self.carry_own(store::in_subtree_of::<NextOrder>(self.c, id)?, &from.side(), &to.side());
         Ok(())
     }
 
-    /// Takes `owner`'s badge `b` along with its task from `from` to `to`: to them if they see it now, from
-    /// them if they don't.
-    fn carry_badge(&mut self, owner: &str, b: PluginBadge, from: &Side, to: &Side) {
-        self.push(Effect::PluginBadge(Change::Updated { before: b.clone(), after: b }), from.only(owner), to.only(owner), true);
+    /// Takes what each user has of `T` on the tasks that go from `from` to `to` along with them: to the user if
+    /// they see it now, from them if they don't.
+    fn carry_own<T: OnTask>(&mut self, own: Vec<(String, T)>, from: &Side, to: &Side) {
+        for (owner, t) in own {
+            self.push(T::EFFECT(Change::Updated { before: t.clone(), after: t }), from.only(&owner), to.only(&owner), true);
+        }
     }
 
-    /// Takes `owner`'s handling `h` of a reminder along with its task, as `carry_badge` does.
-    fn carry_handle(&mut self, owner: &str, h: ReminderHandle, from: &Side, to: &Side) {
-        self.push(Effect::ReminderHandle(Change::Updated { before: h.clone(), after: h }), from.only(owner), to.only(owner), true);
-    }
-
-    /// Takes where `owner` put a task in 接下来 along with it, as `carry_badge` does.
-    fn carry_place(&mut self, owner: &str, p: NextOrder, from: &Side, to: &Side) {
-        self.push(Effect::NextOrder(Change::Updated { before: p.clone(), after: p }), from.only(owner), to.only(owner), true);
+    /// Records what each user had of `T` on tasks `side` sees as gone with them.
+    fn own_gone<T: OnTask>(&mut self, own: Vec<(String, T)>, side: &Side) {
+        for (owner, t) in own {
+            self.push(T::EFFECT(Change::Deleted(t)), side.only(&owner), Side::default(), false);
+        }
     }
 
     /// Takes a job of `owner`'s out of a folder they can no longer change: organizing goes on at their root,
@@ -449,15 +442,9 @@ impl Cx<'_> {
             self.push(Effect::Completion(Link::Removed(r)), space.side(), Side::default(), false);
         }
         // Gone with their tasks.
-        for (owner, b) in store::subtree_badges(self.c, id)? {
-            self.push(Effect::PluginBadge(Change::Deleted(b)), space.side().only(&owner), Side::default(), false);
-        }
-        for (owner, h) in store::subtree_handles(self.c, id)? {
-            self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
-        }
-        for (owner, p) in store::subtree_next_order(self.c, id)? {
-            self.push(Effect::NextOrder(Change::Deleted(p)), space.side().only(&owner), Side::default(), false);
-        }
+        self.own_gone(store::in_subtree_of::<PluginBadge>(self.c, id)?, &space.side());
+        self.own_gone(store::in_subtree_of::<ReminderHandle>(self.c, id)?, &space.side());
+        self.own_gone(store::in_subtree_of::<NextOrder>(self.c, id)?, &space.side());
         for t in store::subtree_tasks(self.c, id)? {
             self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
         }
@@ -525,10 +512,11 @@ impl Cx<'_> {
         // Done, or a time of it done or moved, its reminders seen or put off count no more, nor once it is reopened,
         // nor as the next time's at the same moment (docs/design/dates.md#提醒).
         if moved_on {
-            for (owner, h) in store::task_handles(self.c, id)? {
-                store::delete_reminder_handle(self.c, &owner, id)?;
-                self.push(Effect::ReminderHandle(Change::Deleted(h)), from.side().only(&owner), Side::default(), false);
+            let handles = store::on_task::<ReminderHandle>(self.c, id)?;
+            for (owner, h) in &handles {
+                store::delete_own(self.c, owner, h)?;
             }
+            self.own_gone(handles, &from.side());
         }
         if to != from {
             for a in store::task_attachments(self.c, id)? {
@@ -537,15 +525,9 @@ impl Cx<'_> {
             for r in store::task_completions(self.c, id)? {
                 self.push(Effect::Completion(Link::Added(r)), from.side(), to.side(), true);
             }
-            for (owner, b) in store::task_badges(self.c, id)? {
-                self.carry_badge(&owner, b, &from.side(), &to.side());
-            }
-            for (owner, h) in store::task_handles(self.c, id)? {
-                self.carry_handle(&owner, h, &from.side(), &to.side());
-            }
-            for (owner, p) in store::task_next_order(self.c, id)? {
-                self.carry_place(&owner, p, &from.side(), &to.side());
-            }
+            self.carry_own(store::on_task::<PluginBadge>(self.c, id)?, &from.side(), &to.side());
+            self.carry_own(store::on_task::<ReminderHandle>(self.c, id)?, &from.side(), &to.side());
+            self.carry_own(store::on_task::<NextOrder>(self.c, id)?, &from.side(), &to.side());
         }
         Ok(())
     }
@@ -572,15 +554,9 @@ impl Cx<'_> {
             self.push(Effect::Completion(Link::Removed(r)), space.side(), Side::default(), false);
         }
         // Gone with it.
-        for (owner, b) in store::task_badges(self.c, id)? {
-            self.push(Effect::PluginBadge(Change::Deleted(b)), space.side().only(&owner), Side::default(), false);
-        }
-        for (owner, h) in store::task_handles(self.c, id)? {
-            self.push(Effect::ReminderHandle(Change::Deleted(h)), space.side().only(&owner), Side::default(), false);
-        }
-        for (owner, p) in store::task_next_order(self.c, id)? {
-            self.push(Effect::NextOrder(Change::Deleted(p)), space.side().only(&owner), Side::default(), false);
-        }
+        self.own_gone(store::on_task::<PluginBadge>(self.c, id)?, &space.side());
+        self.own_gone(store::on_task::<ReminderHandle>(self.c, id)?, &space.side());
+        self.own_gone(store::on_task::<NextOrder>(self.c, id)?, &space.side());
         store::delete_task(self.c, id)?;
         self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
         Ok(())
@@ -680,91 +656,20 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Keeps `after` in place of `before`, a value of one of the user's plugins, as it is read back.
-    pub(super) fn put_plugin_data(&mut self, before: Option<PluginData>, after: PluginData) -> Result<(), ApiError> {
+    /// Puts `after` in place of `before`, the user's alone.
+    pub(super) fn put_own<T: Own>(&mut self, before: Option<T>, after: T) -> Result<(), ApiError> {
         let after = after.kept();
         if before.as_ref() == Some(&after) {
             return Ok(());
         }
-        store::put_plugin_data(self.c, self.user, &after)?;
-        self.push_own(Effect::PluginData, before, after);
+        store::put_own(self.c, self.user, &after)?;
+        self.push_own(T::EFFECT, before, after);
         Ok(())
     }
 
-    pub(super) fn delete_plugin_data(&mut self, d: PluginData) -> Result<(), ApiError> {
-        store::delete_plugin_data(self.c, self.user, &d)?;
-        self.push(Effect::PluginData(Change::Deleted(d)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
-        Ok(())
-    }
-
-    /// Puts `after` in place of `before`, a badge of one of the user's plugins.
-    pub(super) fn put_plugin_badge(&mut self, before: Option<PluginBadge>, after: PluginBadge) -> Result<(), ApiError> {
-        if before.as_ref() == Some(&after) {
-            return Ok(());
-        }
-        store::put_plugin_badge(self.c, self.user, &after)?;
-        self.push_own(Effect::PluginBadge, before, after);
-        Ok(())
-    }
-
-    /// Takes badge `b` off, the user's.
-    pub(super) fn delete_plugin_badge(&mut self, b: PluginBadge) -> Result<(), ApiError> {
-        store::delete_plugin_badge(self.c, self.user, &b)?;
-        self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
-        Ok(())
-    }
-
-    /// Puts `after` in place of `before`, a mark of one of the user's plugins.
-    pub(super) fn put_plugin_mark(&mut self, before: Option<PluginMark>, after: PluginMark) -> Result<(), ApiError> {
-        if before.as_ref() == Some(&after) {
-            return Ok(());
-        }
-        store::put_plugin_mark(self.c, self.user, &after)?;
-        self.push_own(Effect::PluginMark, before, after);
-        Ok(())
-    }
-
-    /// Takes mark `m` off, the user's.
-    pub(super) fn delete_plugin_mark(&mut self, m: PluginMark) -> Result<(), ApiError> {
-        store::delete_plugin_mark(self.c, self.user, &m)?;
-        self.push(Effect::PluginMark(Change::Deleted(m)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
-        Ok(())
-    }
-
-    /// Puts `after` in place of `before`, a card of one of the user's plugins.
-    pub(super) fn put_plugin_card(&mut self, before: Option<PluginCard>, after: PluginCard) -> Result<(), ApiError> {
-        if before.as_ref() == Some(&after) {
-            return Ok(());
-        }
-        store::put_plugin_card(self.c, self.user, &after)?;
-        self.push_own(Effect::PluginCard, before, after);
-        Ok(())
-    }
-
-    /// Takes card `k` down, the user's.
-    pub(super) fn delete_plugin_card(&mut self, k: PluginCard) -> Result<(), ApiError> {
-        store::delete_plugin_card(self.c, self.user, &k)?;
-        self.push(Effect::PluginCard(Change::Deleted(k)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
-        Ok(())
-    }
-
-    /// Puts `after` in place of `before`, how the user handled a reminder of its task.
-    pub(super) fn put_reminder_handle(&mut self, before: Option<ReminderHandle>, after: ReminderHandle) -> Result<(), ApiError> {
-        if before.as_ref() == Some(&after) {
-            return Ok(());
-        }
-        store::put_reminder_handle(self.c, self.user, &after)?;
-        self.push_own(Effect::ReminderHandle, before, after);
-        Ok(())
-    }
-
-    /// Puts `after` in place of `before`, where the user put its task in 接下来.
-    pub(super) fn put_next_order(&mut self, before: Option<NextOrder>, after: NextOrder) -> Result<(), ApiError> {
-        if before.as_ref() == Some(&after) {
-            return Ok(());
-        }
-        store::put_next_order(self.c, self.user, &after)?;
-        self.push_own(Effect::NextOrder, before, after);
+    pub(super) fn delete_own<T: Own>(&mut self, t: T) -> Result<(), ApiError> {
+        store::delete_own(self.c, self.user, &t)?;
+        self.push(T::EFFECT(Change::Deleted(t)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 
