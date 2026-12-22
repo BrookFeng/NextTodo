@@ -18,7 +18,8 @@ import type { PluginId } from "./api/types/PluginId";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
-import * as mobile from "./mobile";
+import { findComputer, learnComputer } from "./mobile/computer";
+import * as mobile from "./mobile/watch";
 import { watchBadge } from "./badge";
 import { badgesHere } from "./remind-settings";
 import * as desktop from "./desktop";
@@ -206,7 +207,7 @@ export class Session {
       // A computer the phone is paired with, at another address now (docs/local/lan.md#地址变了).
       ...(phoneApp && {
         relocate: () =>
-          mobile.findComputer().then(
+          findComputer().then(
             (moved) => {
               if (moved) this.note();
               return moved;
@@ -219,7 +220,7 @@ export class Session {
       }),
       status: (c) => {
         this.connection = c;
-        if (c === "online" && phoneApp) mobile.learnComputer(user).then(this.note, failed);
+        if (c === "online" && phoneApp) learnComputer(user).then(this.note, failed);
         for (const w of this.watchers) w();
       },
     });

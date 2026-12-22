@@ -16,7 +16,7 @@ const on = (): boolean => prefs().getSync(ON, false) as boolean;
 /** Set as writing was turned off while the calendar was not allowed: it goes once it is. */
 const OWED = 'systemCalendarOwed';
 
-/** A task with a deadline, as `calendarEvents` in `apps/web/src/mobile.ts` gives it. */
+/** A task with a deadline, as `calendarEvents` in `apps/web/src/mobile/calendar.ts` gives it. */
 interface Deadline {
   task: string;
   title: string;

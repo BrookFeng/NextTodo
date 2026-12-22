@@ -1,7 +1,7 @@
 import { Look } from './Kept';
 
 /** The colours the widgets are drawn in (docs/android/widgets.md, `Look.kt`'s `Colors`), as the page hands
- * them over (`nativeColors` in `apps/web/src/mobile.ts`): `#rrggbb` each, a theme's light and dark ones, and
+ * them over (`nativeColors` in `apps/web/src/mobile/widget-data.ts`): `#rrggbb` each, a theme's light and dark ones, and
  * each folder's whose tasks have a colour, by path. */
 export interface Palettes {
   light: Record<string, string>;

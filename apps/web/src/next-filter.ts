@@ -102,7 +102,7 @@ export type Shown = "later" | "ended";
 const SHOWN: Record<Shown, boolean> = { later: true, ended: true };
 
 const PAGES: FilterPage[] = ["next", "calendar", "recap"];
-// The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile.ts`).
+// The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile/calendar.ts`).
 const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter", recap: "recap-filter" };
 
 type Part = keyof Required<NextFilter>;

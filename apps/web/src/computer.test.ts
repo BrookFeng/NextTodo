@@ -24,7 +24,7 @@ vi.mock("@capacitor/preferences", () => ({
 vi.stubGlobal("location", { pathname: "/" });
 
 const http = await import("./api/http");
-const mobile = await import("./mobile");
+const { findComputer, learnComputer } = await import("./mobile/computer");
 
 /** Signed in to the computer at 192.168.1.5, which the app knows by its id. */
 async function paired() {
@@ -47,7 +47,7 @@ beforeEach(() => kept.clear());
 
 test("a computer found at another address is connected to there from then on", async () => {
   await paired();
-  const finding = mobile.findComputer();
+  const finding = findComputer();
   found.answer({ server: "http://192.168.1.9:7878" });
   expect(await finding).toBe(true);
   expect([http.serverUrl(), http.syncToken(), session()]).toEqual([
@@ -59,7 +59,7 @@ test("a computer found at another address is connected to there from then on", a
 
 test("a computer found as another window signed in elsewhere is not where that one connects", async () => {
   await paired();
-  const finding = mobile.findComputer();
+  const finding = findComputer();
   const signedIn = { server: "https://todo.example.com", token: "new session" };
   kept.set("session", JSON.stringify(signedIn));
   found.answer({ server: "http://192.168.1.9:7878" });
@@ -83,7 +83,7 @@ test("a session kept as pages before kept it goes on in one entry, its computer 
 
 test("a computer found after signing in to another server is not where the app connects", async () => {
   await paired();
-  const finding = mobile.findComputer();
+  const finding = findComputer();
   await elsewhere();
   found.answer({ server: "http://192.168.1.9:7878" });
   expect(await finding).toBe(false);
@@ -93,7 +93,7 @@ test("a computer found after signing in to another server is not where the app c
 test("the app's own server is no computer to look for", async () => {
   await paired();
   http.connectLocal("http://127.0.0.1:53000", "local session");
-  expect(await mobile.findComputer()).toBe(false);
+  expect(await findComputer()).toBe(false);
 });
 
 test("a computer's id heard after signing in to another server is not kept for it", async () => {
@@ -102,7 +102,7 @@ test("a computer's id heard after signing in to another server is not kept for i
   await http.keepSession("old session");
   let answer: (setup: Response) => void = () => {};
   vi.stubGlobal("fetch", () => new Promise<Response>((a) => (answer = a)));
-  const learning = mobile.learnComputer({ local: true } as Parameters<typeof mobile.learnComputer>[0]);
+  const learning = learnComputer({ local: true } as Parameters<typeof learnComputer>[0]);
   await elsewhere();
   answer(new Response(JSON.stringify({ needed: false, pairing: true, computer: "9f2c41d07be34a6c8e15b0d2a7f36c58" })));
   await learning;

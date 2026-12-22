@@ -1,0 +1,42 @@
+import { navigate } from "wouter/use-browser-location";
+import { inCard } from "../api/http";
+import { App } from "../capacitor";
+import { day as parseDay, isoDate } from "../domain/dates";
+import { NextTodo } from "../native";
+import { signedIn } from "../plugins/auth";
+import { back } from "../ui/back";
+
+/** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`, a plugin, as its card
+ * does, `nexttodo://plugin/<id>`,
+ * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
+ * with the add box focused to add to it, at an hour of the time grid too,
+ * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
+ * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
+ * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
+ * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站). */
+function open(url: string) {
+  const [, kind, id] = /^nexttodo:\/\/(task|plugin|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
+  if (kind === "oauth") signedIn(new URL(url).searchParams);
+  else if (kind === "task") navigate(`/?open=${id}`);
+  else if (kind === "plugin") navigate(`/?plugin=${id}`);
+  else if (kind === "home") navigate("/");
+  else if (kind === "shared") navigate("/?add&shared");
+  else if (kind === "calendar") {
+    const [, view, on, add, at] = /^(time|month|week)?\/?(\d{4}-\d{2}-\d{2})?(\?add(?:&at=(\d{2}:\d{2}))?)?$/.exec(id) ?? [];
+    // A day there is, from another app too.
+    const day = on && isoDate(parseDay(on)) === on ? `&on=${on}` : "";
+    navigate(view ? `/calendar?view=${view}${day}${add ? "&add" : ""}${at ? `&at=${at}` : ""}` : "/calendar");
+  } else if (kind === "page") navigate(`/${id}`);
+}
+
+/** Listens for taps on notifications and the widget, and for Android's back button. The plugin keeps
+ * the tap that started the app until there is a listener. */
+export async function listen() {
+  await Promise.all([
+    App.addListener("appUrlOpen", (e) => open(e.url)),
+    App.addListener("backButton", () => {
+      // The quick add card's page closes it with a step of its own, once what was added is saved.
+      if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
+    }),
+  ]);
+}

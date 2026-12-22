@@ -1,6 +1,6 @@
 // The number on the app's icon (docs/ui.md#应用图标上的数字): what it counts on this device, and where the page
 // sets it, the desktop app's main window and an installed web app. The phone apps' native part keeps it
-// with the reminders (mobile.ts), to change on time with the app not running.
+// with the reminders (mobile/watch.ts), to change on time with the app not running.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { app, desktopOs } from "./api/http";

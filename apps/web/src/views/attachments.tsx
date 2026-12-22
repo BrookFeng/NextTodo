@@ -5,7 +5,7 @@
 import { Camera, CircleAlert, CloudOff, Copy, Download, ExternalLink, FileText, File as FileIcon, FolderOpen, Image as ImageIcon, Images, LoaderCircle, type LucideIcon, Pencil, Quote } from "lucide-react";
 import { App } from "../capacitor";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { writeAttachment } from "../mobile";
+import { writeAttachment } from "../mobile/files";
 import { NextTodo } from "../native";
 import { accountKey } from "../accounts";
 import { ApiError, app, phoneApp } from "../api/http";

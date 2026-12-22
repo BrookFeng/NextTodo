@@ -5,7 +5,7 @@
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { localAiConfig, useLocalRunner } from "../ai";
-import { settle } from "../mobile";
+import { settle } from "../mobile/watch";
 import { NextTodo } from "../native";
 import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import type { Session } from "../signed-in";

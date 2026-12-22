@@ -9,7 +9,7 @@ import { localAiConfig, serverInUse } from "../../ai";
 import { api, ApiError } from "../../api/http";
 import { MAX_SENT, MAX_SENT_SIZE, SENT_PICTURES } from "../../attach";
 import { tr } from "../../i18n";
-import { base64 } from "../../mobile";
+import { base64 } from "../../mobile/files";
 import { forUser } from "../../ui/feedback";
 import type { ErrorCode } from "../api";
 import { onHere } from "../on-device";

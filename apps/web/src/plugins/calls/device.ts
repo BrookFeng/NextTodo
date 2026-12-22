@@ -4,7 +4,7 @@ import { v7 as uuidv7 } from "uuid";
 import { app } from "../../api/http";
 import { MAX_FILE_SIZE } from "../../attach";
 import { tr } from "../../i18n";
-import { writeAttachment } from "../../mobile";
+import { writeAttachment } from "../../mobile/files";
 import { NextTodo } from "../../native";
 import { copyText } from "../../ui/clipboard";
 import { forUser } from "../../ui/feedback";

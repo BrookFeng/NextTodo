@@ -7,7 +7,7 @@ import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useStat
 import { flushSync } from "react-dom";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation, useSearchParams } from "wouter";
-import { takeShared } from "../mobile";
+import { takeShared } from "../mobile/shared";
 import { NextTodo } from "../native";
 import { app, inCard } from "../api/http";
 import type { AiJobId } from "../api/types/AiJobId";

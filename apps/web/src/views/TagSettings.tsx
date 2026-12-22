@@ -12,7 +12,7 @@ import { BLUE, folderColors, hexOfColor } from "../domain/folder-color";
 import { MAX_TAG_STYLES, type TagUse, arranged, grouped, movedInto, regrouped, styled, tagsOf } from "../domain/tags";
 import { checkTag, checkTagGroup } from "../domain/text";
 import { retagFilter } from "../next-filter";
-import { retagWidgets } from "../mobile";
+import { retagWidgets } from "../mobile/widgets";
 import { prefsOf } from "../prefs";
 import { useBuiltIn, useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { useFolderPalette } from "../theme";
