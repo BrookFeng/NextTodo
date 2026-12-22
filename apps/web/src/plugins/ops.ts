@@ -8,7 +8,6 @@ import type { Filter } from "../api/types/Filter";
 import type { Permission } from "../api/types/Permission";
 import type { Repeat } from "../api/types/Repeat";
 import { MAX_OPS } from "../domain/apply";
-import { mondayOf } from "../domain/repeat";
 import { type Checked, checkDate, checkDescription, checkFolderName, checkTag, checkTime, checkTitle } from "../domain/text";
 import { tr } from "../i18n";
 import type { PluginOp } from "./api";
@@ -67,13 +66,13 @@ const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("
 
 const invalid = (message: string): Read => ({ ok: false, code: "invalid", message });
 
-/** What the schema can't say of a repeat and `Repeat::try_from` checks: a shift's days are in its cycle, a 大小周's big
- * week is given by its Monday. */
+/** What the schema can't say of a repeat and `Repeat::try_from` checks: a shift's days are in its cycle, weeks in turn
+ * have some day. */
 const misfit = (r: Repeat | undefined) =>
-  r?.cycle_from && r.days?.some((d) => d > r.every)
+  r?.cycle_from && r.unit === "day" && r.days?.some((d) => d > r.every)
     ? tr("轮班的第几天应在 1 到一轮的天数之间")
-    : r?.big_week && mondayOf(r.big_week) !== r.big_week
-      ? tr("大小周的大周应写那一周的周一")
+    : r?.weeks?.every((w) => w.length === 0)
+      ? tr("重复的周几至少选一天")
       : null;
 
 type Readers = { ops(ops: unknown): Read; value(type: string, v: unknown): ReadValue<unknown> };

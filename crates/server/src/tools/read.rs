@@ -8,8 +8,8 @@ use nexttodo_core::board::{Board, Snapshot, Status, making};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
-    Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginCard,
-    PluginId, Share, Show, Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
+    AiJob, Attachment, BadgePlace, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobKind, JobState, Localized, Plugin,
+    PluginCard, PluginId, Share, Show, Tag, Task, TaskId, UNLOCK_WITHIN_MS, WeekStart,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::recap;
@@ -137,11 +137,12 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
         lines.push(format!("  {}", tr!("排序方式：{{by}}", by = text::sort_by(Some(by)))));
         data["sort_by"] = json!(by);
     }
-    // The AI jobs here: an agent reading the folder sees that more is on its way, or failed.
+    // The AI jobs here: an agent reading the folder sees that more is on its way, or failed. Not the recap's reports,
+    // which are no folder's (docs/ai.md#回顾总结).
     let mut jobs = serde_json::Map::new();
     let mut said = Vec::new();
     for state in [JobState::Waiting, JobState::Running, JobState::Failed, JobState::Ready] {
-        match snap.ai_jobs.iter().filter(|j| j.folder_id == f && j.state == state).count() {
+        match snap.ai_jobs.iter().filter(|j| j.folder_id == f && j.kind != JobKind::Recap && j.state == state).count() {
             0 => {}
             n => {
                 jobs.insert(state.as_str().into(), n.into());
@@ -190,7 +191,13 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let mut tasks = b.next();
     let picked = picker(
         &b,
-        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        Picks {
+            folders: a.folders.as_deref(),
+            except_folders: &a.except_folders,
+            starred: a.starred,
+            tags: &a.tags,
+            except_tags: &a.except_tags,
+        },
         true,
     )?;
     tasks.retain(|t| picked(t));
@@ -203,6 +210,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let text = if tasks.is_empty() {
         match (a.folders.is_some(), a.tags.is_empty()) {
             _ if a.within.is_some() => tr!("这段时间内暂无要截止的可做事项。"),
+            _ if a.starred => tr!("暂无标了星的可做事项。"),
             (true, true) => tr!("这些文件夹中暂无可做的事项。"),
             (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
             (false, false) => tr!("暂无带这些标签的可做事项。"),
@@ -261,6 +269,7 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
 struct Picks<'a> {
     folders: Option<&'a [String]>,
     except_folders: &'a [String],
+    starred: bool,
     tags: &'a [Tag],
     except_tags: &'a [Tag],
 }
@@ -275,7 +284,10 @@ fn picker<'a>(b: &'a Board, p: Picks<'a>, next: bool) -> Result<impl Fn(&Task) -
         .map(|f| find_folder(b, f)?.ok_or_else(|| ApiError::invalid(tr!("不能排除根目录"), Some("except_folders".into()))))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(move |t: &Task| {
-        b.picks(t.folder_id, &folders, &except, next) && tagged(t, p.tags) && !t.tags.iter().any(|g| p.except_tags.contains(g))
+        b.picks(t.folder_id, &folders, &except, next)
+            && (t.starred || !p.starred)
+            && tagged(t, p.tags)
+            && !t.tags.iter().any(|g| p.except_tags.contains(g))
     })
 }
 
@@ -314,7 +326,13 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let badges = title_badges(&snap, &a.plugins);
     let listed = picker(
         &b,
-        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        Picks {
+            folders: a.folders.as_deref(),
+            except_folders: &a.except_folders,
+            starred: a.starred,
+            tags: &a.tags,
+            except_tags: &a.except_tags,
+        },
         false,
     )?;
     let today = &b.now().today;
@@ -482,15 +500,18 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     Ok(Output { text, data })
 }
 
-/// The longest `recap` looks back over, from its first day to its last: a year's.
-const RECAP_DAYS: i64 = 366;
-
 pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> {
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let picked = picker(
         &b,
-        Picks { folders: a.folders.as_deref(), except_folders: &a.except_folders, tags: &a.tags, except_tags: &a.except_tags },
+        Picks {
+            folders: a.folders.as_deref(),
+            except_folders: &a.except_folders,
+            starred: a.starred,
+            tags: &a.tags,
+            except_tags: &a.except_tags,
+        },
         false,
     )?;
     let today = b.now().today.clone();
@@ -502,7 +523,7 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
     let to = a.to.unwrap_or(today);
     match to.days_after(&from) {
         ..0 => return Err(ApiError::invalid(tr!("to 不能早于 from"), Some("to".into()))),
-        RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
+        recap::RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
         _ => {}
     }
     let offset = utc_offset(&cx.local, cx.now);
@@ -525,7 +546,7 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
             } else {
                 tr!("完成 {{count}} 次，最近 {{date}}", count = d.count, date = d.last.as_str())
             };
-            lines.push(format!("  {} {} · {when}", b.label(d.task), d.task.title.as_str()));
+            lines.push(format!("  {} {} · {when}", b.label(d.task), text::titled(d.task)));
         }
     }
     if !got.overdue.is_empty() {
@@ -552,7 +573,7 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let t = find_task(&b, &a.task)?;
     let mut lines =
-        vec![format!("{} {} {}", b.label(t), status_tag(&b, t), t.title.as_str()), tr!("文件夹：{{path}}", path = b.path(t.folder_id))];
+        vec![format!("{} {} {}", b.label(t), status_tag(&b, t), text::titled(t)), tr!("文件夹：{{path}}", path = b.path(t.folder_id))];
     if !t.assignees.is_empty() {
         lines.push(tr!("负责：{{names}}", names = usernames(&b, &t.assignees).join(&tr!("、"))));
     }
@@ -848,12 +869,14 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
 /// suggestions to take.
 pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let snap = store::shown(c, cx.user)?;
-    if snap.ai_jobs.is_empty() {
+    // Not the recaps' reports, which are the app's (docs/ai.md#回顾总结).
+    let jobs: Vec<&AiJob> = snap.ai_jobs.iter().filter(|j| j.kind != JobKind::Recap).collect();
+    if jobs.is_empty() {
         return Ok(Output { text: tr!("暂无 AI 整理请求。"), data: json!([]) });
     }
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
-    for j in &snap.ai_jobs {
+    for j in jobs {
         let state = match j.state {
             JobState::Waiting => tr!("等待整理"),
             JobState::Running => tr!("正在整理"),

@@ -433,7 +433,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
     a.drive().mutate(a.maker(), m, None, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
     let commit = super::worker::parse(&bytes).unwrap();
-    assert_eq!(commit.format, 31);
+    assert_eq!(commit.format, super::commit::FORMAT);
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), task_dates), vec![vec![Value::Text("2020-11-21".into()), Value::Text("2020-11-19".into())]]);
     assert_eq!(dump(b.db(), record_dates), vec![vec![Value::Text("2020-11-20".into()), Value::Text("2020-11-19".into())]]);
@@ -450,10 +450,7 @@ async fn settings_set_on_one_device_reach_the_others() {
     devices[0].made(json!([{ "op": "prefs.set", "accent": "#336699", "keep_done": 5 }])).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    assert_eq!(
-        dump(devices[1].db(), "SELECT prefs FROM users"),
-        vec![vec![Value::Text(r##"{"accent":"#336699","keep_done":5,"tag_styles":[{"name":"⭐"}]}"##.into())]]
-    );
+    assert_eq!(dump(devices[1].db(), "SELECT prefs FROM users"), vec![vec![Value::Text(r##"{"accent":"#336699","keep_done":5}"##.into())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -127,8 +127,8 @@
 /* No higher than the room the safe area leaves it (`.safe-area`), scrolling within. */
 .menu { min-width: 200px; max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-popover-content-transform-origin)))); }
-.menu[data-state="open"] { animation: menu-in calc(.18s * var(--pace)) var(--ease); }
-.menu[data-state="closed"] { animation: menu-out calc(.12s * var(--pace)) var(--ease-exit) forwards; }
+.menu[data-state="open"] { animation: menu-in var(--in-menu) var(--ease); }
+.menu[data-state="closed"] { animation: menu-out var(--out-menu) var(--ease-exit) forwards; }
 @keyframes menu-in { from { transform: scale(.94); opacity: 0; } }
 @keyframes menu-out { to { transform: scale(.96); opacity: 0; } }
 .menu-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }

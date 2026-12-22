@@ -4,7 +4,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     Date, DefaultReminders, Due, DueAfter, DueFrom, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat,
-    RepeatFrom, Time, Workweek, follow,
+    RepeatFrom, Time, Weekdays, follow,
 };
 use nexttodo_core::tr;
 
@@ -23,6 +23,16 @@ pub(crate) struct DueWhen {
     pub date: Date,
     pub time: Option<Time>,
     pub from: Option<(Date, Option<Time>)>,
+}
+
+impl DueWhen {
+    /// Moved to the first day from it on that `repeat` falls on, its span starting as long before it: a rule given
+    /// starts on one of its days (`Repeat::first_from`).
+    pub(super) fn on_rule(self, repeat: &Repeat) -> DueWhen {
+        let date = repeat.first_from(&self.date);
+        let from = self.from.map(|(from, time)| (from.shifted(&self.date, &date), time));
+        DueWhen { date, from, ..self }
+    }
 }
 
 /// The due date `d` stands for `now`, as `when` reads it, with its span.
@@ -127,6 +137,10 @@ pub(crate) fn new_due(
     let monthly = days.map(|days| Monthly { days, start });
     let due_at = due_text.map(|d| when_due(d, now, monthly)).transpose()?;
     let repeat = repeat(repeat_given, due_at.as_ref().map(|d| (&d.date, said)))?;
+    let due_at = match &repeat {
+        Some(r) => due_at.map(|d| d.on_rule(r)),
+        None => due_at,
+    };
     match (due_at, after) {
         (due_at, None) => Ok((due(due_at, remind, by_from, repeat)?, None)),
         (Some(_), Some(_)) => Err(mutate::both_due()),
@@ -196,13 +210,14 @@ pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> R
     let due_date = || due.map(|(date, _)| date.clone()).ok_or_else(no_due_to_repeat);
     let period = match r.period {
         PeriodText::Is(period) => period,
-        PeriodText::DaySkipping => Period::Day(Some(region)),
-        PeriodText::WeekSkipping(days) => Period::Week(days, Some(region)),
-        PeriodText::Legal(week) => Period::Legal(region, week),
-        PeriodText::Alternate(big) => {
-            let monday = today.minus(today.weekday());
-            Period::Legal(region, Workweek::Alternate(if big { monday } else { monday.minus(7) }))
+        PeriodText::ByDaysOff(days) => {
+            let days = match days {
+                Some(days) => days,
+                None => Weekdays::try_from(vec![u8::try_from(due_date()?.weekday() + 1).expect("1–7")]).expect("a day of the week"),
+            };
+            Period::Week(Some((days, Some(region))))
         }
+        PeriodText::Turns(turns, by) => Period::Turns(turns, today.minus(today.weekday()), by.then_some(region)),
         PeriodText::Shift(days) => Period::Shift(days, due_date()?),
         PeriodText::LunarDueDay => {
             let (date, said) = due.ok_or_else(no_due_to_repeat)?;
@@ -250,9 +265,14 @@ mod tests {
             "3on1off@2026-11-03",
             "4d:1,3",
             "6d:2,3,5@2026-11-01",
-            "1d-holidays",
-            "2d-holidays",
             "1w:1,3,5-holidays",
+            "2w:1,3-holidays",
+            "2w:1,3/2,4",
+            "3w:1//5",
+            "2w:1,3/2,4-holidays",
+            "1m:-1fr",
+            "1m:1tu,1th,3tu,3th",
+            "12m:2su",
         ] {
             let r = repeat(given(typed, &today).unwrap(), Some((&due, None))).unwrap().unwrap();
             assert_eq!(crate::ai::tidy::repeat_text(&r, &due, &today), typed);
@@ -271,6 +291,15 @@ mod tests {
             "40on2off",
             "0on2off",
             "2on2off-holidays",
+            "1d-holidays",
+            "2w:1/2/3",
+            "5w:1/2/3/4/5",
+            "2w:/",
+            "1m:-1fr,1mo",
+            "1m:5fr",
+            "1m:-1xx",
+            "1lm:-1fr",
+            "1w:1tu",
             "1m-holidays",
             "1ly-holidays",
             "workdays-holidays",

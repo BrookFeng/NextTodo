@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
+import type { AiJob } from "../api/types/AiJob";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
@@ -96,6 +97,9 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
 
 /** Keeps `tasks`, added in `change` by `user`, for the page that lists them (views/added.tsx), and gives
  * its address. */
+/** The page a recap's report opens on: the recap, on its days, the report unfolded (docs/ui/recap.md#ai-总结). */
+export const reportUrl = (job: Pick<AiJob, "id">) => `/done?${new URLSearchParams({ report: job.id })}`;
+
 export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
   keepAdded(user, change, tasks);
   return `/added/${change}`;

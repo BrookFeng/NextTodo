@@ -15,7 +15,7 @@ use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, DataKey, Date, Dependency, Description, Effect, FileId, Folder, FolderId,
-    Holder, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginData, PluginId, Task, TaskId,
+    Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Picks, Plugin, PluginBadge, PluginData, PluginId, RecapOf, Task, TaskId,
 };
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
@@ -339,17 +339,38 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
             .map(|d| Dependency { before: task_ids[&d.before], after: task_ids[&d.after], ..d })
             .collect(),
         completions: completions.into_iter().map(|r| Completion { task_id: task_ids[&r.task_id], ..r }).collect(),
-        // Not sent to this account's model unasked.
+        // Not sent to this account's model unasked; a recap's report, written, kept.
         jobs: ai_jobs
             .into_iter()
-            .map(|j| AiJob {
-                id: job_ids[&j.id],
-                folder_id: j.folder_id.map(|f| folder_ids[&f]),
-                state: JobState::Failed,
-                error: Some(tr!("导入的请求，重试后整理")),
-                suggestions: None,
-                to_tidy: false,
-                ..j
+            .map(|j| {
+                let recap = j.recap.map(|r| RecapOf {
+                    filter: Picks {
+                        folders: r
+                            .filter
+                            .folders
+                            .into_iter()
+                            .filter_map(|f| f.map_or(Some(None), |f| folder_ids.get(&f).map(|n| Some(*n))))
+                            .collect(),
+                        except_folders: r.filter.except_folders.into_iter().filter_map(|f| folder_ids.get(&f).copied()).collect(),
+                        ..r.filter
+                    },
+                    ..r
+                });
+                let id = job_ids[&j.id];
+                if j.state == JobState::Ready && j.kind == JobKind::Recap {
+                    return AiJob { id, recap, ..j };
+                }
+                AiJob {
+                    id,
+                    folder_id: j.folder_id.map(|f| folder_ids[&f]),
+                    state: JobState::Failed,
+                    error: Some(tr!("导入的请求，重试后整理")),
+                    suggestions: None,
+                    report: None,
+                    to_tidy: false,
+                    recap,
+                    ..j
+                }
             })
             .collect(),
         attachments: attachments

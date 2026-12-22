@@ -48,7 +48,7 @@ Linux 上装 deb 的，命令行随 App 装好了。
 1. 查看终端实际用的是哪个：macOS 和 Linux 上运行 `which -a nexttodo`，Windows 上运行 `where.exe nexttodo`（PowerShell 和命令提示符都适用），第一行就是。
 2. 确认它是以前自己装的 NextTodo 命令行（比如用 `cargo install` 或安装脚本装的）后，按原来的方式卸载或删掉它。macOS 上也可以在 shell 配置文件里把 `/usr/local/bin` 排到它所在的目录前面。
 
-App 更新时，命令行会一起更新。macOS 上要先把 App 移到“应用程序”文件夹，见[下载和安装](./install#macos)。
+App 更新时，命令行会一起更新。agent 本机装的 NextTodo skill 和新版带的不一样时，命令行和 MCP 会提示它运行 `nexttodo skill install`，好用上新功能。macOS 上要先把 App 移到“应用程序”文件夹，见[下载和安装](./install#macos)。
 
 **用安装脚本（macOS 和 Linux）**：在终端里运行：
 

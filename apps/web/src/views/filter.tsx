@@ -1,5 +1,5 @@
-// What “接下来” and the calendar list, by folder, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
-// docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
+// What “接下来” and the calendar list, by folder, by the star, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
+// docs/design/tags.md#星标, docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
 // filters kept to switch to.
 
 import { ChevronRight, Pencil } from "lucide-react";
@@ -112,6 +112,7 @@ export function FilterPanel({
   byBadges = false,
   within,
   besides,
+  head,
   onClose,
 }: {
   filter: NextFilter;
@@ -120,6 +121,8 @@ export function FilterPanel({
   byBadges?: boolean;
   within?: { value: Within | undefined; set(to: Within | undefined): void };
   besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
+  /** What goes above it all: a widget's name. */
+  head?: ReactNode;
   onClose(): void;
 }) {
   const { board } = useView();
@@ -219,6 +222,7 @@ export function FilterPanel({
   const among = (list: readonly (FolderId | null)[]) => (f: FolderId | null) => f !== null && list.includes(f);
   return (
     <Modal title={tr("筛选")} onClose={onClose}>
+      {head}
       {within && (
         <div className="field">
           <span>{tr("截止")}</span>
@@ -264,6 +268,9 @@ export function FilterPanel({
             {tr("编辑")}
           </button>
         )}
+      </div>
+      <div className="group filter-starred">
+        <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
       {listed.length > 0 && (
         <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>

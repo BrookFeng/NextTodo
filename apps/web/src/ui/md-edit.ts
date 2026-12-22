@@ -80,7 +80,10 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
   const edit = (e: Edit) => {
     settle();
     sync();
-    if (area.value.slice(e.from, e.to) === e.text) return area.setSelectionRange(...e.select);
+    if (area.value.slice(e.from, e.to) === e.text) {
+      area.focus();
+      return area.setSelectionRange(...e.select);
+    }
     record();
     quiet = true;
     apply(area, e);
@@ -176,6 +179,8 @@ export function editing(area: HTMLTextAreaElement, undoable: (can: boolean) => v
       const from = area.selectionStart;
       edit({ from, to: area.selectionEnd, text, select: [from + text.length, from + text.length] });
     },
+    /** `text` in place of all that is written, the cursor after it. */
+    replace: (text: string) => edit({ from: 0, to: area.value.length, text, select: [text.length, text.length] }),
     undo: () => restore(past, future),
     stop() {
       area.removeEventListener("beforeinput", before);

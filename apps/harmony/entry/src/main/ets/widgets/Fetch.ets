@@ -89,6 +89,8 @@ class ToolArgs {
   time: string;
   folders?: string[];
   except_folders?: string[];
+  /** Only when set, as `plugins`. */
+  starred?: boolean;
   tags?: string[];
   except_tags?: string[];
   /** Only with some: servers before it turn down arguments they don't know. */
@@ -99,6 +101,7 @@ class ToolArgs {
     this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
     this.folders = filter.folders;
     this.except_folders = filter.except_folders;
+    this.starred = filter.starred;
     this.tags = filter.tags;
     this.except_tags = filter.except_tags;
     this.plugins = plugins.length > 0 ? plugins : undefined;

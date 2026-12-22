@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { pathLink } from "../attach";
+import { USER_SECTIONS } from "../plugins/readme";
 import { Description } from "./Markdown";
 
 // Where elements were written is said for placing the cursor, not looked at here.
@@ -78,4 +79,20 @@ test("links to other apps open once asked, with no address to open past it; thos
   for (const href of ["javascript:alert(1)", "java&#9;script:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "ms-msdt:/id", "search-ms:query=a"]) {
     expect(shown(`[坏的](${href})`)).toBe("<p><span>坏的</span></p>");
   }
+});
+
+test("a plugin's README shows what comes before its sections and the sections for users only, its links' definitions kept", () => {
+  const readme = (source: string) =>
+    renderToStaticMarkup(createElement(Description, { source, onPath() {}, sections: USER_SECTIONS })).replace(/ data-(from|to)="\d+"/g, "");
+  const shown = readme(
+    "专注 25 分钟。\n\n## 怎么用 ##\n\n点开始，见[帮助][help]，注意[^lock]。\n\n## 开发\n\nnpm run build\n\n### 发布\n\n打 tag。\n\n[help]: https://example.com/help\n\n[^lock]: 先解锁屏幕。\n\n常见问题\n----\n\n没有声音？\n\n## `Settings`\n\n```md\n## 开发\n```\n",
+  );
+  expect(shown).toContain("专注 25 分钟。");
+  expect(shown).toContain('href="https://example.com/help"');
+  expect(shown).toContain("先解锁屏幕。");
+  expect(shown).toContain("没有声音？");
+  expect(shown).toContain(">## 开发\n</code></pre>");
+  expect(shown).not.toMatch(/npm run build|发布|打 tag/);
+  expect(readme('介绍。\n\n## <a id="usage"></a>怎么用\n\n点开始。\n')).toContain("点开始。");
+  expect(readme("介绍。\n\n## ![怎么用](usage.svg)\n\n点开始。\n")).toContain("点开始。");
 });

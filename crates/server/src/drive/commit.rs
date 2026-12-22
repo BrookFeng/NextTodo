@@ -51,7 +51,13 @@ use crate::ai::settings::Synced;
 /// 30: a plugin may put up cards for other plugins to show, `plugin.card`.
 /// 31: a repeat may go by 单休, 休息日 or 大小周 (`days` and `big_week` with `legal`), be a shift, `cycle_from`, or
 /// skip the days off, `skip_holidays`.
-pub(crate) const FORMAT: i64 = 31;
+/// 32: an AI job may write a report on some days of the recap, `kind` `recap` with `recap` and `report`; the
+/// account's settings have `recap_prompts`.
+/// 33: a repeat on some days of the week may go by the days off (`legal`) with any of them and every so many weeks,
+/// take 2–4 weeks in turn (`weeks` and `cycle_from`), or fall on the nth days of the week of a month (`nth`); `big_week`
+/// and `skip_holidays` are gone.
+/// 34: a task may be starred, `starred`, and a kept filter, a way reminders go out by and a recap pick the starred ones.
+pub(crate) const FORMAT: i64 = 34;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

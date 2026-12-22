@@ -335,8 +335,8 @@ class NextTodoPlugin : Plugin() {
         JSObject()
     }
 
-    /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, filter?,
-     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `filter` what it
+    /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
+     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, and `card` the one a card widget shows, `{plugin, name}`, once picked
      * (docs/android/widgets.md#小组件的设置). */
@@ -358,7 +358,7 @@ class NextTodoPlugin : Plugin() {
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
-                JSONObject().put("id", id).put("kind", kind).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
+                JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
             },
         )
         call.resolve(JSObject().put("widgets", widgets))
@@ -377,6 +377,17 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
+    /** Gives the widget `id` the name `name`, none for its kind's (docs/android/widgets.md#小组件的设置). */
+    @PluginMethod
+    fun setWidgetName(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val name = call.getString("name")
+        work(call, R.string.naming_widget) {
+            Widget.rename(context, id, name)
+            JSObject()
+        }
+    }
+
     /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
     @PluginMethod
     fun setWidgetCard(call: PluginCall) {
@@ -389,7 +400,7 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, starred?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
      * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of

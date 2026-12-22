@@ -316,6 +316,9 @@
 .days button { width: 30px; min-height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-variant-numeric: proportional-nums; background: var(--surface-container); color: var(--on-surface); }
 .days [aria-pressed="true"] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .days.lunar button { font-size: 11px; }
+/* The weeks of a month: the first to the fourth, then the last as a pill. */
+.days.nth { grid-template-columns: repeat(4, 30px) auto; }
+.days.nth button:last-child { width: auto; padding: 0 12px; border-radius: 15px; }
 /* The month's last day, after the 29th and the 30th: a pill over the rest of the line. */
 .days button:nth-child(31) { grid-column: span 5; width: auto; border-radius: 15px; }
 .days button:disabled { cursor: default; }

@@ -1,10 +1,11 @@
 //! AI organizing: jobs turned into tasks in the background, or into suggestions for a folder's
-//! tasks, with each user's own model. See `docs/ai.md`.
+//! tasks, or into a report on some days of the recap, with each user's own model. See `docs/ai.md`.
 
 pub mod llm;
 pub mod notes;
 pub mod organize;
 pub mod plugin;
+pub mod recap;
 pub mod secret;
 pub mod settings;
 pub mod tidy;
@@ -414,12 +415,14 @@ enum Ended {
 enum Shown {
     Organize(organize::Shown),
     Tidy(Box<tidy::Shown>),
+    Recap,
 }
 
 /// What a job's model answered: tasks, with the refs of the attachments each lists; or suggestions.
 enum Answer {
     Tasks(organize::Organized, organize::Shown),
     Suggestions(Vec<Suggestion>),
+    Report(String),
 }
 
 /// Asks the model and adds what it answers, or keeps its suggestions, or fails the job.
@@ -455,6 +458,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     let (prompt, shown) = tidy::prompt(&j, snap, &owner, notes);
                     Ok((prompt, Shown::Tidy(Box::new(shown)), Vec::new()))
                 }
+                JobKind::Recap => Ok((recap::prompt(&j, &snap, &owner, &store::postponements(c, &owner)?), Shown::Recap, Vec::new())),
             }))
         })
         .await;
@@ -470,7 +474,9 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
             let asked = match read {
                 Ok(pictures) => {
                     prompt.pictures = pictures;
-                    Ok(timed(st.ai.api.chat(config, prompt, true, TIMEOUT)).await)
+                    // A report is Markdown.
+                    let json = !matches!(shown, Shown::Recap);
+                    Ok(timed(st.ai.api.chat(config, prompt, json, TIMEOUT)).await)
                 }
                 Err(e) => {
                     tracing::error!(job = %job, error = %e, "reading a picture for the model");
@@ -482,6 +488,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     let kind = match shown {
                         Shown::Organize(_) => usage::Kind::Organize,
                         Shown::Tidy(_) => usage::Kind::Tidy,
+                        Shown::Recap => usage::Kind::Recap,
                     };
                     let (spent, status, error) = match &answer {
                         Ok(r) => (r.spent, None, None),
@@ -493,6 +500,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                             organize::parse(&r.text, &shown).map(|organized| Answer::Tasks(organized, shown))
                         }
                         (Ok(r), Shown::Tidy(shown)) => tidy::parse(&r.text, &shown).map(Answer::Suggestions),
+                        (Ok(r), Shown::Recap) => recap::parse(&r.text).map(Answer::Report),
                     };
                     (status, outcome, Some(usage::Call { at, kind, plugin: None, model, spent, took, error }))
                 }
@@ -527,7 +535,8 @@ fn unusable() -> String {
 }
 
 /// Ends a job being organized in `round`: its tasks added and the job deleted, in one change, or left
-/// with what it asks of tasks there are; a tidying ready, with its suggestions; or the job failed.
+/// with what it asks of tasks there are; a tidying ready, with its suggestions; a recap ready, with its
+/// report; or the job failed.
 async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer, String>, round: &Round) -> Result<Ended, ApiError> {
     let failure = match outcome {
         Err(message) => message,
@@ -535,6 +544,12 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
             let ready: StepFn = Box::new(move |c, actor, now| {
                 let ready = |j| AiJob { state: JobState::Ready, suggestions: Some(suggestions.clone()), ..j };
                 Ok(mutate::job_change(c, actor, job, JobState::Running, ready, now)?.map(|(_, done)| (Vec::new(), done)))
+            });
+            return Ok(if change(st, owner, job, round, ready).await? { Ended::Done } else { Ended::Dropped });
+        }
+        Ok(Answer::Report(report)) => {
+            let ready: StepFn = Box::new(move |c, actor, now| {
+                Ok(mutate::report_written(c, actor, job, report.clone(), now)?.map(|done| (Vec::new(), done)))
             });
             return Ok(if change(st, owner, job, round, ready).await? { Ended::Done } else { Ended::Dropped });
         }

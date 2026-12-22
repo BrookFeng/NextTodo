@@ -106,3 +106,20 @@ test("a tap takes it off, on 撤销 too, once", () => {
   expect(aiTap(ME, new URL(n.open).searchParams)).toBeNull();
   expect(aiNotices(ME, false)).toEqual([]);
 });
+
+test("a report asked for here is told once written: by a notification opening it out of sight, else by the snackbar", () => {
+  vi.useFakeTimers({ now: new Date(2026, 11, 21, 9, 30), toFake: ["Date"] });
+  const report = (id: string, state: AiJob["state"]): AiJob => ({ ...job(id, state), kind: "recap", text: "", recap: { from: "2026-12-14", to: "2026-12-20" } });
+  const written = (id: string) => entry(`m-${id}`, [{ kind: "ai_job", before: report(id, "running"), after: { ...report(id, "ready"), report: "## 做成了什么" } }]);
+  for (const id of ["r1", "r2"]) noteAsked(ME, [{ kind: "ai_job", before: null, after: report(id, "waiting") }]);
+  expect(tellEnded(ME, [written("r1")], false).map((j) => j.id)).toEqual(["r1"]);
+  expect(aiNotices(ME, false)).toEqual([]);
+  expect(tellEnded(ME, [written("r2")], true)).toEqual([]);
+  const [n, ...more] = aiNotices(ME, false);
+  expect(more).toEqual([]);
+  expect([n.title, n.body]).toEqual(["AI 总结已生成", "12月14日 – 20日"]);
+  expect(n.open).toMatch(/^nexttodo:\/\/page\/done\?report=r2&ai=r2&/);
+  // Heard again, in another window say, it is told no more.
+  expect(tellEnded(ME, [written("r1"), written("r2")], false)).toEqual([]);
+  vi.useRealTimers();
+});

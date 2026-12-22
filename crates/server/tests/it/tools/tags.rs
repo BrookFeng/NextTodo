@@ -11,8 +11,6 @@ use crate::common::TestApp;
 async fn tags_go_on_in_order_and_come_off_and_tasks_are_found_by_them() {
     let t = TestApp::new();
     let s = t.admin().await;
-    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
-    t.ok(&s, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&s, "add", json!({ "title": "买牛奶", "tags": ["#早上", "出门"] })).await;
     t.ok(&s, "add", json!({ "title": "打电话给妈妈" })).await;
     let tags = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"]["tags"].clone();
@@ -53,8 +51,6 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     let t = TestApp::new();
     let alice = t.admin().await;
     let bob = t.user(&alice, "bob").await;
-    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
-    t.ok(&bob, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&alice, "add", json!({ "title": "买瓷砖", "folder": "/装修", "tags": ["早上"] })).await;
     t.ok(&alice, "share", json!({ "folder": "/装修", "users": ["bob"], "view": true })).await;
     t.ok(&bob, "add", json!({ "title": "跑步", "tags": ["早上", "运动"] })).await;
@@ -134,8 +130,6 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
 async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
     let t = TestApp::new();
     let alice = t.admin().await;
-    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
-    t.ok(&alice, "tag", json!({ "name": "⭐", "delete": true })).await;
     let listed = async || t.ok(&alice, "tags", json!({})).await["data"]["tags"].clone();
     t.ok(&alice, "tag", json!({ "name": "纪念日" })).await;
     assert_eq!(listed().await, json!([{ "name": "纪念日", "open": 0, "all": 0 }]));
@@ -153,8 +147,6 @@ async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
 async fn tags_go_into_groups_and_in_order_and_keep_their_place_as_they_change() {
     let t = TestApp::new();
     let alice = t.admin().await;
-    // Without the star every account starts with (docs/design/tags.md#星标), as the user may delete it.
-    t.ok(&alice, "tag", json!({ "name": "⭐", "delete": true })).await;
     t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上", "出门", "生日"] })).await;
     let order = async || {
         let prefs = t.ok(&alice, "prefs", json!({})).await;
@@ -185,4 +177,44 @@ async fn tags_go_into_groups_and_in_order_and_keep_their_place_as_they_change() 
     ] {
         assert_ne!(t.tool(&alice, "tag", bad.clone()).await.status, StatusCode::OK, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_star_is_the_tasks_own_and_lists_pick_by_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "交房租", "starred": true, "tags": ["⭐"] })).await;
+    t.ok(&s, "add", json!({ "title": "买菜" })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!((&shown["data"]["starred"], &shown["data"]["tags"]), (&json!(true), &json!(["⭐"])), "a tag ⭐ is a tag like any");
+    assert!(text(&shown).starts_with("#1 [可做] 交房租 ⭐"), "{}", text(&shown));
+    assert_eq!(t.ok(&s, "show", json!({ "task": 2 })).await["data"].get("starred"), None);
+
+    let next = async |args: Value| numbers(&t.ok(&s, "next", args).await["data"]["tasks"]);
+    assert_eq!(next(json!({ "starred": true })).await, [1]);
+    assert_eq!(next(json!({ "starred": true, "tags": ["早上"] })).await, Vec::<i64>::new(), "both");
+    let starred = t.ok(&s, "edit", json!({ "task": 2, "starred": true })).await;
+    assert_eq!(starred["data"]["changes"][0]["kind"], "task_starred", "{}", starred["data"]);
+    assert_eq!(next(json!({ "starred": true })).await.len(), 2);
+    t.ok(&s, "undo", json!({ "batch": starred["data"]["batch"] })).await;
+    assert_eq!(next(json!({ "starred": true })).await, [1]);
+    let unstarred = t.ok(&s, "edit", json!({ "task": 1, "starred": false })).await;
+    assert_eq!(unstarred["data"]["changes"][0]["kind"], "task_unstarred", "{}", unstarred["data"]);
+    assert_eq!(text(&t.ok(&s, "next", json!({ "starred": true })).await), "暂无标了星的可做事项。");
+    t.ok(&s, "undo", json!({ "batch": unstarred["data"]["batch"] })).await;
+
+    t.ok(&s, "done", json!({ "tasks": [1] })).await;
+    let recap = t.ok(&s, "recap", json!({ "starred": true })).await;
+    assert!(text(&recap).contains("#1 交房租 ⭐"), "{}", text(&recap));
+    t.ok(&s, "reopen", json!({ "tasks": [1] })).await;
+    let copied = t.ok(&s, "copy", json!({ "task": 1 })).await;
+    let copy = t.ok(&s, "show", json!({ "task": 3 })).await;
+    assert_eq!(copy["data"]["starred"], json!(true), "{}", text(&copied));
+
+    // Kept as a filter, it picks the starred ones too.
+    t.ok(&s, "set_prefs", json!({ "filters": [{ "name": "重要", "starred": true }] })).await;
+    assert_eq!(
+        t.ok(&s, "prefs", json!({})).await["data"]["filters"],
+        json!([{ "name": "重要", "folders": [], "tags": [], "starred": true }])
+    );
 }

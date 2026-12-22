@@ -787,7 +787,7 @@ fn due_text(d: Option<&Due>) -> String {
         // Its own weekday or day of the month alone, counted from the due date, falls on the dates
         // none would. Not from the 28th to the 30th: `1m` keeps to the month's ends once it is at one.
         let plain = match &r.period {
-            Period::Week(Some(days), skip) if r.from == RepeatFrom::Due && Vec::from(*days) == [weekday] => Some(Period::Week(None, *skip)),
+            Period::Week(Some((days, None))) if r.from == RepeatFrom::Due && Vec::from(*days) == [weekday] => Some(Period::Week(None)),
             Period::Month(Some(days))
                 if r.from == RepeatFrom::Due
                     && (Vec::from(*days) == [day] && day <= 27 || Vec::from(*days) == [31] && u32::from(day) == days_in_month(y, m)) =>

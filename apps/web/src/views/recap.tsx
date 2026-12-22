@@ -1,7 +1,9 @@
 // The recap view of “已完成” (docs/ui/recap.md): what was done over some days, and what of them is overdue.
 
-import { ChevronLeft, ChevronRight, Copy, ScrollText } from "lucide-react";
-import { useState } from "react";
+import { ChevronLeft, ChevronRight, Copy, ScrollText, Sparkles } from "lucide-react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { useLocation, useSearchParams } from "wouter";
+import type { AiJobId } from "../api/types/AiJobId";
 import type { Task } from "../api/types/Task";
 import { type Board, nowOf } from "../domain/board";
 import { dateOf, day, daysOf, isoDate, monthTitle, weekdayName, yearTitle } from "../domain/dates";
@@ -17,14 +19,17 @@ import { Icon, List } from "../ui/icons";
 import { useTaskActions } from "./actions";
 import { FilterButton } from "./filter";
 import { DatePicker } from "./pickers";
+import { RecapReport, reportOn, useAskReport } from "./recap-report";
 import { Occurrence } from "./rows";
 
 type DoneView = "list" | "recap";
 
-/** Whether “已完成” lists what was done or recaps it, as picked on this device: a list with the plugin off. */
+/** Whether “已完成” lists what was done or recaps it, as picked on this device, or the link to a report on it opened:
+ * a list with the plugin off. */
 export function useDoneView(): [DoneView, (v: DoneView) => void] {
   const [kept, keep] = useKept("nexttodo.doneView");
-  return [useBuiltIn("recap") && kept === "recap" ? "recap" : "list", keep];
+  const linked = useSearchParams()[0].has("report");
+  return [useBuiltIn("recap") && (linked || kept === "recap") ? "recap" : "list", keep];
 }
 
 export function DoneViewSeg() {
@@ -43,6 +48,8 @@ const TURNS: Record<Period, [string, string]> = {
   quarter: [tr("上一季度"), tr("下一季度")],
   year: [tr("上一年"), tr("下一年")],
 };
+
+const PERIODS: Period[] = ["day", "week", "month", "quarter", "year"];
 
 const KINDS: [Kind, string][] = [
   ["day", tr("日")],
@@ -97,16 +104,46 @@ export function RecapBody({ now }: { now: Date }) {
   const actions = useTaskActions();
   const { snack } = useFeedback();
   const [kept, keepKind] = useKept("nexttodo.recapPeriod");
-  const kind = (KINDS.find(([k]) => k === kept)?.[0] ?? "week") as Kind;
-  const [n, setN] = useState(0);
+  const keptKind = (KINDS.find(([k]) => k === kept)?.[0] ?? "week") as Kind;
+  // A day of the period shown: today's till it is turned from.
+  const [shown, setShown] = useState<string | null>(null);
   // The page's minute, which the board may not have caught up with yet.
   const at = nowOf(now);
   const today = at.today;
   const [custom, setCustom] = useState(() => ({ from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: today }));
+  // A report's link: its days shown, by the period they make if any, and it unfolded; followed once the report is
+  // here written or failed, as it was when the link was made, which a copy of the board from before may not have yet.
+  const [, keepView] = useDoneView();
+  const [location, navigate] = useLocation();
+  const linked = useSearchParams()[0].get("report");
+  const [followed, setFollowed] = useState<{ id: string; kind: Kind } | null>(null);
+  const of = linked === null ? undefined : board.snapshot.ai_jobs.find((j) => j.id === linked && (j.state === "ready" || j.state === "failed"))?.recap;
+  // Followed till the link is taken off the address, to be followed again when it comes back.
+  if (!linked && followed) setFollowed(null);
+  if (linked && of && followed?.id !== linked) {
+    const k = [keptKind, ...PERIODS].find((k) => k !== "custom" && periodOf(k, of.from, weekStart).from === of.from && periodOf(k, of.from, weekStart).to === of.to) ?? "custom";
+    if (k !== "custom") setShown(of.from);
+    else setCustom({ from: of.from, to: of.to });
+    setFollowed({ id: linked, kind: k });
+  }
+  const unfolded = followed && (followed.id as AiJobId);
+  const left = useEffectEvent((to: Kind) => {
+    keepKind(to);
+    keepView("recap");
+    navigate(location, { replace: true });
+  });
+  useEffect(() => {
+    if (followed) left(followed.kind);
+  }, [followed]);
+  // The period a link being followed shows, kept as it is left.
+  const kind = followed?.kind ?? keptKind;
   const [picking, setPicking] = useState<"from" | "to" | null>(null);
   const filter = useFilter(board, "recap");
-  const span = kind === "custom" ? custom : periodOf(kind, today, weekStart, n);
+  const span = kind === "custom" ? custom : periodOf(kind, shown ?? today, weekStart);
   const got = recap(board, span.from, span.to, (ms) => isoDate(new Date(ms)), (t) => passes(board, filter, t), at);
+  const ai = useBuiltIn("ai");
+  const asker = useAskReport();
+  const job = reportOn(board, span.from, span.to);
   const title = titleOf(kind, span, now);
   const named = typeof title === "string" ? title : title.join(" – ");
   const pick = (which: "from" | "to", d: string) => {
@@ -134,7 +171,7 @@ export function RecapBody({ now }: { now: Date }) {
         value={kind}
         onChange={(k) => {
           keepKind(k);
-          setN(0);
+          setShown(null);
         }}
       />
       <div className="cal-bar">
@@ -155,7 +192,7 @@ export function RecapBody({ now }: { now: Date }) {
         )}
         <div className="cal-tools">
           {kind !== "custom" && (
-            <button type="button" className="text-btn go-today" disabled={n === 0} onClick={() => setN(0)}>
+            <button type="button" className="text-btn go-today" disabled={span.from <= today && today <= span.to} onClick={() => setShown(null)}>
               {tr("今天")}
             </button>
           )}
@@ -165,15 +202,22 @@ export function RecapBody({ now }: { now: Date }) {
               <Icon of={Copy} size={18} />
             </button>
           </Tip>
+          {ai && (
+            <Tip label={tr("AI 总结")}>
+              <button type="button" className="icon-btn sm" onClick={() => asker.ask(span, filter, named)}>
+                <Icon of={Sparkles} size={18} />
+              </button>
+            </Tip>
+          )}
           {kind !== "custom" && (
             <>
               <Tip label={TURNS[kind][0]}>
-                <button type="button" className="icon-btn sm turn" onClick={() => setN(n - 1)}>
+                <button type="button" className="icon-btn sm turn" onClick={() => setShown(periodOf(kind, shown ?? today, weekStart, -1).from)}>
                   <Icon of={ChevronLeft} size={18} />
                 </button>
               </Tip>
               <Tip label={TURNS[kind][1]}>
-                <button type="button" className="icon-btn sm turn" onClick={() => setN(n + 1)}>
+                <button type="button" className="icon-btn sm turn" onClick={() => setShown(periodOf(kind, shown ?? today, weekStart, 1).from)}>
                   <Icon of={ChevronRight} size={18} />
                 </button>
               </Tip>
@@ -181,6 +225,18 @@ export function RecapBody({ now }: { now: Date }) {
           )}
         </div>
       </div>
+      {job && (
+        <RecapReport
+          key={job.id}
+          job={job}
+          title={named}
+          now={now}
+          unfolded={unfolded === job.id}
+          onAgain={(text) => asker.ask(span, filter, named, text)}
+          onRetry={() => asker.send(job.recap!, job.text)}
+        />
+      )}
+      {asker.panel}
       {!got.done.length && !got.overdue.length ? (
         <p className="empty">{tr("这段时间没有完成的事项。")}</p>
       ) : (

@@ -1,0 +1,23 @@
+[
+  { "name": "每周一三五，周二截止挪到周三", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [1, 3, 5] }, "date": "2026-12-08", "first": "2026-12-09" },
+  { "name": "选了截止那天的，不挪", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [2] }, "date": "2026-12-08", "first": "2026-12-08" },
+  { "name": "只选周一，挪到下周一", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [1] }, "date": "2026-12-08", "first": "2026-12-14" },
+  { "name": "每 2 周的周一，挪到最近的周一，从那周起算", "repeat": { "every": 2, "unit": "week", "from": "due", "days": [1] }, "date": "2026-12-08", "first": "2026-12-14" },
+  { "name": "按调休不看放假：每个法定工作日，截止在国庆放假的周四，不挪", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true }, "date": "2026-10-01", "first": "2026-10-01" },
+  { "name": "每月 15 号，8 号截止挪到 15 号", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [15] }, "date": "2026-12-08", "first": "2026-12-15" },
+  { "name": "每月 1 号和 15 号，20 号截止挪到下个月 1 号", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [1, 15] }, "date": "2026-12-20", "first": "2027-01-01" },
+  { "name": "每月 31 号，没有 31 号的月份是月底", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [31] }, "date": "2027-02-10", "first": "2027-02-28" },
+  { "name": "每月最后一个周五", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [5], "nth": [-1] }, "date": "2026-12-08", "first": "2026-12-25" },
+  { "name": "每月第一、三个周二，第一个过了挪到第三个", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [2], "nth": [1, 3] }, "date": "2026-12-09", "first": "2026-12-15" },
+  { "name": "每月第四个周四，这个月的过了挪到下个月的", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [4], "nth": [4] }, "date": "2026-12-25", "first": "2027-01-28" },
+  { "name": "做二休二，截止那天是第 1 天，不挪", "repeat": { "every": 4, "unit": "day", "from": "due", "days": [1, 2], "cycle_from": "2026-12-08" }, "date": "2026-12-08", "first": "2026-12-08" },
+  { "name": "4 天一轮的第 2、3 天，截止是第 1 天，挪到第 2 天", "repeat": { "every": 4, "unit": "day", "from": "due", "days": [2, 3], "cycle_from": "2026-12-08" }, "date": "2026-12-08", "first": "2026-12-09" },
+  { "name": "每 2 周轮流：本周一三、下周二四，本周五截止挪到下周二", "repeat": { "every": 2, "unit": "week", "from": "due", "weeks": [[1, 3], [2, 4]], "cycle_from": "2026-12-07" }, "date": "2026-12-11", "first": "2026-12-15" },
+  { "name": "每天、每周、每月不选日子的，哪天都行，不挪", "repeat": { "every": 3, "unit": "month", "from": "due" }, "date": "2026-12-08", "first": "2026-12-08" },
+  { "name": "农历每月初一和十五的，写的公历日子就是第一次，不挪", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [1, 15], "lunar": true }, "date": "2026-12-08", "first": "2026-12-08" },
+  { "name": "公元 99 年的也照算", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [3] }, "date": "0099-12-08", "first": "0099-12-09" },
+  { "name": "到 9999 年底也没有选中的日子，不挪", "repeat": { "every": 1, "unit": "week", "from": "due", "days": [6] }, "date": "9999-12-31", "first": "9999-12-31" },
+  { "name": "到 9999 年底也没有选中的第几个周几，不挪", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [1], "nth": [4] }, "date": "9999-12-30", "first": "9999-12-30" },
+  { "name": "到 9999 年底也没有轮到那一周的日子，不挪", "repeat": { "every": 2, "unit": "week", "from": "due", "weeks": [[1], [2]], "cycle_from": "9999-12-27" }, "date": "9999-12-30", "first": "9999-12-30" },
+  { "name": "轮到的那天过了 9999 年底，不挪", "repeat": { "every": 4, "unit": "day", "from": "due", "days": [3, 4], "cycle_from": "9999-12-30" }, "date": "9999-12-30", "first": "9999-12-30" }
+]

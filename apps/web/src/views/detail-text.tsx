@@ -175,7 +175,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
 
 /** A path on a computer written in a description: shown in the file manager by the desktop app, which
  * alone can (docs/desktop.md). */
-function useShowPath() {
+export function useShowPath() {
   const { snack } = useFeedback();
   return (written: string) =>
     app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 中打开"));

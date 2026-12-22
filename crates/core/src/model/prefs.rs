@@ -105,7 +105,11 @@ pub struct Prefs {
     /// The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub tidy_prompts: Option<TidyPrompts>,
+    pub tidy_prompts: Option<QuickPrompts>,
+    /// The requests a recap's report can be asked with, as `tidy_prompts` (docs/ai.md#回顾总结).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recap_prompts: Option<QuickPrompts>,
     /// What becomes of the pictures the model saw once a request is organized (docs/ai.md#附件).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -175,14 +179,8 @@ impl Prefs {
 
     /// The user's quick instructions, or until they change them, the one the app comes with, in the
     /// language spoken.
-    pub fn tidy_prompts(&self) -> &[TidyPrompt] {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct BuiltIn {
-            zh: TidyPrompts,
-            en: TidyPrompts,
-        }
-        static BUILT_IN: LazyLock<BuiltIn> =
+    pub fn tidy_prompts(&self) -> &[QuickPrompt] {
+        static BUILT_IN: LazyLock<BuiltInPrompts> =
             LazyLock::new(|| serde_json::from_str(include_str!("tidy-prompts.json")).expect("the built-in ones are valid"));
         let built_in = match i18n::speaking() {
             Language::Zh => &BUILT_IN.zh,
@@ -340,29 +338,38 @@ text_type!(
     |s| if s.trim().is_empty() { Err(tr!("内容不能为空")) } else { JobText::try_from(s).map(String::from) }
 );
 
-/// A request for a tidying kept to be put in by its name.
+/// A request for a tidying or a recap's report kept to be put in by its name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
-pub struct TidyPrompt {
+pub struct QuickPrompt {
     pub name: PromptName,
     pub text: PromptText,
 }
 
-const MAX_TIDY_PROMPTS: usize = 50;
+const MAX_QUICK_PROMPTS: usize = 50;
 
-/// The user's quick instructions, in the order shown; none at all once they have deleted each.
+/// The user's quick instructions of one kind, in the order shown; none at all once they have deleted each.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[serde(try_from = "Vec<TidyPrompt>")]
+#[serde(try_from = "Vec<QuickPrompt>")]
 #[ts(export)]
-pub struct TidyPrompts(Vec<TidyPrompt>);
+pub struct QuickPrompts(Vec<QuickPrompt>);
 
-impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
+/// The quick instructions of a kind the app comes with, in each language it speaks; the user's until
+/// they change them.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BuiltInPrompts {
+    zh: QuickPrompts,
+    en: QuickPrompts,
+}
+
+impl TryFrom<Vec<QuickPrompt>> for QuickPrompts {
     type Error = String;
 
-    fn try_from(v: Vec<TidyPrompt>) -> Result<Self, String> {
-        if v.len() > MAX_TIDY_PROMPTS {
-            Err(tr!("快捷指令最多 {{MAX_TIDY_PROMPTS}} 条", MAX_TIDY_PROMPTS = MAX_TIDY_PROMPTS))
+    fn try_from(v: Vec<QuickPrompt>) -> Result<Self, String> {
+        if v.len() > MAX_QUICK_PROMPTS {
+            Err(tr!("快捷指令最多 {{MAX_QUICK_PROMPTS}} 条", MAX_QUICK_PROMPTS = MAX_QUICK_PROMPTS))
         } else {
             Ok(Self(v))
         }
@@ -411,10 +418,6 @@ pub enum TagPlace {
 
 const MAX_TAG_STYLES: usize = 200;
 
-/// The tag every account starts with, for the tasks the user marks important (docs/design/tags.md#星标); also
-/// in crates/server/migrations/088_star_tag.sql and apps/web/src/domain/tags.ts.
-pub const STAR: &str = "⭐";
-
 /// The tags the user has styled, each once.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<TagStyle>")]
@@ -422,11 +425,6 @@ pub const STAR: &str = "⭐";
 pub struct TagStyles(Vec<TagStyle>);
 
 impl TagStyles {
-    /// A new account's: the star alone.
-    pub fn new_account() -> TagStyles {
-        TagStyles(vec![TagStyle::bare(&Tag::try_from(STAR.to_owned()).expect("a tag"))])
-    }
-
     pub fn get(&self) -> &[TagStyle] {
         &self.0
     }
@@ -553,6 +551,46 @@ text_type!(
     |s| line(s, || tr!("名字"), 20)
 );
 
+/// Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but
+/// with no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders
+/// inside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of
+/// `tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of
+/// `except_tags` or `except_badges`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Picks {
+    /// Only the tasks starred (docs/design/tags.md#星标).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
+    pub folders: Vec<Option<FolderId>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FolderId>>", optional)]
+    pub except_folders: Vec<FolderId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub except_tags: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
+    pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
+    pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+}
+
+impl Picks {
+    /// Whether it lets all tasks through.
+    pub fn is_all(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
 /// when none is given; and of those, the ones with any of some tags, when any is given
 /// (docs/design/tags.md#筛选), and with any of the badges given of each plugin
@@ -562,6 +600,10 @@ text_type!(
 #[ts(export)]
 pub struct Filter {
     pub name: FilterName,
+    /// Only the tasks starred (docs/design/tags.md#星标).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
     /// Those ticked, each with the folders inside it, `None` the root; none is all of them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
@@ -590,7 +632,8 @@ pub struct Filter {
 impl Filter {
     /// Whether it leaves some tasks out: the root alone ticked is all of them.
     fn narrows(&self) -> bool {
-        self.folders.iter().any(Option::is_some)
+        self.starred
+            || self.folders.iter().any(Option::is_some)
             || !self.except_folders.is_empty()
             || !self.tags.is_empty()
             || !self.except_tags.is_empty()
@@ -624,6 +667,16 @@ impl TryFrom<Vec<Filter>> for Filters {
             Err(tr!("筛选须选择文件夹、标签或小标签"))
         } else {
             Ok(Self(v))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_quick_prompts_the_app_comes_with_are_valid() {
+        for json in [include_str!("tidy-prompts.json"), include_str!("recap-prompts.json")] {
+            serde_json::from_str::<super::BuiltInPrompts>(json).unwrap();
         }
     }
 }

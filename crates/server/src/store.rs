@@ -8,22 +8,21 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, CardName, Change, Completion, Completions, DataKey, Date, Dependency, Device,
     DeviceId, DeviceName, Due, DueFrom, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays,
-    NextOrder, NoteText, Period, Person, Plugin, PluginBadge, PluginCard, PluginData, PluginFolder, PluginId, PluginMark, Prefs, Release,
-    Remind, ReminderHandle, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays, Workweek,
+    NextOrder, NoteText, Nths, Period, Person, Plugin, PluginBadge, PluginCard, PluginData, PluginFolder, PluginId, PluginMark, Prefs,
+    Release, Remind, ReminderHandle, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use serde::{Deserialize, Serialize};
 
 const FOLDER_COLUMNS: &str =
     "id, parent_id, name, sort_key, created_at, updated_at, color, icon, description, sort_by, plugin, access, show, plugins";
-const JOB_COLUMNS: &str =
-    "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
+const JOB_COLUMNS: &str = "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy, recap, report";
 /// Attachments, with what their files are.
 const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at, a.file_id FROM attachments a JOIN files f ON f.id = a.file_id";
 macro_rules! task_columns {
     () => {
-        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags, repeat_region, paused, due_from_date, due_from_time, due_from_reminders, repeat_big_week, repeat_cycle_from, repeat_skip_holidays"
+        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags, repeat_region, paused, due_from_date, due_from_time, due_from_reminders, repeat_cycle_from, repeat_nth, starred"
     };
 }
 const TASK_COLUMNS: &str = task_columns!();
@@ -75,25 +74,17 @@ fn task_row(r: &Row) -> rusqlite::Result<Task> {
     // Set together or not at all, as the table checks.
     let repeat = match (r.get(14)?, r.get(15)?, r.get(16)?) {
         (Some(every), Some(unit), Some(from)) => {
-            let region = r.get::<_, Option<Region>>(35)?.unwrap_or(Region::CHINA);
-            let skip = r.get::<_, bool>(42)?.then_some(region);
-            let period = match unit {
-                RepeatUnit::Day => match r.get(41)? {
-                    Some(start) => Period::Shift(r.get(20)?, start),
-                    None => Period::Day(skip),
+            let by = if r.get(30)? { Some(r.get::<_, Option<Region>>(35)?.unwrap_or(Region::CHINA)) } else { None };
+            let period = match (unit, r.get(40)?) {
+                (RepeatUnit::Day, Some(start)) => Period::Shift(r.get(20)?, start),
+                (RepeatUnit::Day, None) => Period::Day,
+                (RepeatUnit::Week, Some(start)) => Period::Turns(r.get(17)?, start, by),
+                (RepeatUnit::Week, None) => Period::Week(r.get::<_, Option<Weekdays>>(17)?.map(|days| (days, by))),
+                (RepeatUnit::Month, _) => match r.get(41)? {
+                    Some(nth) => Period::Nth(nth, r.get(17)?),
+                    None if r.get(26)? => Period::LunarMonth(r.get(20)?),
+                    None => Period::Month(r.get(20)?),
                 },
-                RepeatUnit::Week if r.get(30)? => Period::Legal(
-                    region,
-                    match (r.get(17)?, r.get(40)?) {
-                        (_, Some(monday)) => Workweek::Alternate(monday),
-                        (Weekdays::WORKDAYS, None) => Workweek::Five,
-                        (Weekdays::SIX_DAYS, None) => Workweek::Six,
-                        _ => Workweek::Rest,
-                    },
-                ),
-                RepeatUnit::Week => Period::Week(r.get(17)?, skip),
-                RepeatUnit::Month if r.get(26)? => Period::LunarMonth(r.get(20)?),
-                RepeatUnit::Month => Period::Month(r.get(20)?),
             };
             Some(Repeat { every, period, from, until: r.get(25)?, moved_from: r.get(33)? })
         }
@@ -121,6 +112,7 @@ fn task_row(r: &Row) -> rusqlite::Result<Task> {
         done_at: r.get(5)?,
         dropped: r.get(29)?,
         paused: r.get(36)?,
+        starred: r.get(42)?,
         start: r.get(21)?,
         start_time: r.get(24)?,
         due_after: due_after
@@ -190,6 +182,8 @@ fn job_row(r: &Row) -> rusqlite::Result<AiJob> {
             .map_err(|e| rusqlite::Error::FromSqlConversionFailure(10, rusqlite::types::Type::Text, Box::new(e)))?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        recap: r.get::<_, Option<String>>(15)?.map(|s| json(15, &s)).transpose()?,
+        report: r.get(16)?,
     })
 }
 
@@ -246,18 +240,18 @@ struct DueColumns<'a> {
     every: Option<Every>,
     unit: Option<RepeatUnit>,
     from: Option<RepeatFrom>,
-    days: Option<Weekdays>,
+    /// Of the week, of weeks in turn, or with `nth` of the weeks of the month, as bits.
+    days: Option<u32>,
     /// Of the month, or of a shift's cycle.
     monthdays: Option<Monthdays>,
     until: Option<&'a Date>,
     lunar: bool,
     legal: bool,
-    /// Whose days off, `legal` or `skip_holidays`, when not mainland China's.
+    /// Whose days off `legal` goes by, when not mainland China's.
     region: Option<Region>,
     moved_from: Option<&'a Date>,
-    big_week: Option<&'a Date>,
     cycle_from: Option<&'a Date>,
-    skip_holidays: bool,
+    nth: Option<Nths>,
 }
 
 fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
@@ -272,33 +266,17 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
     let Some(r) = &d.repeat else { return c };
     (c.every, c.unit, c.from, c.until, c.moved_from) =
         (Some(r.every), Some(r.period.unit()), Some(r.from), r.until.as_ref(), r.moved_from.as_ref());
-    let region = match &r.period {
-        &Period::Day(skip) => skip,
-        &Period::Week(days, skip) => {
-            c.days = days;
-            skip
-        }
-        &Period::Month(days) => {
-            c.monthdays = days;
-            None
-        }
-        &Period::LunarMonth(days) => {
-            (c.monthdays, c.lunar) = (Some(days), true);
-            None
-        }
-        Period::Legal(region, week) => {
-            (c.days, c.legal) = (Some(week.days()), true);
-            if let Workweek::Alternate(monday) = week {
-                c.big_week = Some(monday);
-            }
-            Some(*region)
-        }
-        Period::Shift(days, start) => {
-            (c.monthdays, c.cycle_from) = (Some(*days), Some(start));
-            None
-        }
-    };
-    c.skip_holidays = r.period.skips().is_some();
+    match &r.period {
+        Period::Day => {}
+        Period::Shift(days, start) => (c.monthdays, c.cycle_from) = (Some(*days), Some(start)),
+        Period::Week(days) => c.days = days.map(|(days, _)| days.bits().into()),
+        Period::Turns(turns, start, _) => (c.days, c.cycle_from) = (Some(turns.bits()), Some(start)),
+        &Period::Month(days) => c.monthdays = days,
+        &Period::Nth(nth, days) => (c.days, c.nth) = (Some(days.bits().into()), Some(nth)),
+        &Period::LunarMonth(days) => (c.monthdays, c.lunar) = (Some(days), true),
+    }
+    let region = r.period.region();
+    c.legal = region.is_some();
     c.region = region.filter(|&r| r != Region::CHINA);
     c
 }
@@ -524,9 +502,8 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
         legal,
         region,
         moved_from,
-        big_week,
         cycle_from,
-        skip_holidays,
+        nth,
     } = due_columns(&t.due);
     let (from_date, from_time, from_remind) = from_columns(&t.due);
     c.execute(
@@ -575,9 +552,9 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             from_date,
             from_time,
             from_remind,
-            big_week,
             cycle_from,
-            skip_holidays
+            nth,
+            t.starred
         ],
     )?;
     set_assignees(c, t)
@@ -598,9 +575,8 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
         legal,
         region,
         moved_from,
-        big_week,
         cycle_from,
-        skip_holidays,
+        nth,
     } = due_columns(&t.due);
     let (from_date, from_time, from_remind) = from_columns(&t.due);
     c.execute(
@@ -610,7 +586,7 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
          start_date = ?19, updated_by = ?20, owner_id = ?21, number = ?22, start_time = ?23, repeat_until = ?24, repeat_lunar = ?25,
          due_after = ?26, unlocked_on = ?27, dropped = ?28, repeat_legal = ?29, start_reminders = ?30, remind_at = ?31,
          repeat_moved_from = ?32, tags = ?33, repeat_region = ?34, paused = ?35, due_from_date = ?36, due_from_time = ?37,
-         due_from_reminders = ?38, repeat_big_week = ?39, repeat_cycle_from = ?40, repeat_skip_holidays = ?41 WHERE id = ?1",
+         due_from_reminders = ?38, repeat_cycle_from = ?39, repeat_nth = ?40, starred = ?41 WHERE id = ?1",
         params![
             t.id,
             t.folder_id,
@@ -650,9 +626,9 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             from_date,
             from_time,
             from_remind,
-            big_week,
             cycle_from,
-            skip_holidays
+            nth,
+            t.starred
         ],
     )?;
     set_assignees(c, t)
@@ -829,6 +805,29 @@ pub fn load_job(c: &Connection, owner: &str, id: AiJobId) -> rusqlite::Result<Op
     c.query_row(&format!("SELECT {JOB_COLUMNS} FROM ai_jobs WHERE id = ?1 AND owner_id = ?2"), params![id, owner], job_row).optional()
 }
 
+/// Each time the change log, as user `user` sees it, has a task not repeating moved to be due later: the
+/// task, when, and the day it was due before and after (docs/ai.md#回顾总结). Oldest first; none from past
+/// the log's retention.
+pub fn postponements(c: &Connection, user: &str) -> rusqlite::Result<Vec<(TaskId, i64, Date, Date)>> {
+    c.prepare(
+        "SELECT json_extract(e.value, '$.after.id'), m.created_at, json_extract(e.value, '$.before.due.date'), json_extract(e.value, '$.after.due.date')
+         FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
+         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND json_extract(e.value, '$.kind') = 'task'
+           AND json_extract(e.value, '$.after.due.date') > json_extract(e.value, '$.before.due.date')
+           AND json_extract(e.value, '$.before.due.repeat') IS NULL AND json_extract(e.value, '$.after.due.repeat') IS NULL
+         ORDER BY d.seq",
+    )?
+    .query_map([user], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+    .collect()
+}
+
+/// The user's recaps' reports, those being written too.
+pub fn recap_jobs(c: &Connection, owner: &str) -> rusqlite::Result<Vec<AiJob>> {
+    c.prepare_cached(&format!("SELECT {JOB_COLUMNS} FROM ai_jobs WHERE owner_id = ?1 AND kind = 'recap'"))?
+        .query_map([owner], job_row)?
+        .collect()
+}
+
 pub fn job_id_taken(c: &Connection, id: AiJobId) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM ai_jobs WHERE id = ?1)", [id], |r| r.get(0))
 }
@@ -836,7 +835,7 @@ pub fn job_id_taken(c: &Connection, id: AiJobId) -> rusqlite::Result<bool> {
 pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
         &format!(
-            "INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+            "INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)"
         ),
         params![
             owner,
@@ -854,7 +853,9 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
             j.day,
             j.time,
             j.apply,
-            j.to_tidy
+            j.to_tidy,
+            j.recap.as_ref().map(|r| serde_json::to_string(r).expect("a recap's days serialize")),
+            j.report
         ],
     )?;
     Ok(())
@@ -862,8 +863,8 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
 
 pub fn update_job(c: &Connection, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8, to_tidy = ?9 WHERE id = ?1",
-        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j), j.to_tidy],
+        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8, to_tidy = ?9, report = ?10 WHERE id = ?1",
+        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j), j.to_tidy, j.report],
     )?;
     Ok(())
 }

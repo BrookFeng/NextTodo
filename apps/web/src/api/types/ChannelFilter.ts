@@ -5,6 +5,7 @@ import type { Tag } from "./Tag.js";
 /**
  * Which tasks, as a saved filter picks them (docs/ui/next.md#接下来的筛选): by the nearest of `folders`
  * (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked;
- * and of those, the ones with any of `tags`, any when none is, and none of `except_tags`.
+ * and of those, the ones `starred` if it is set, with any of `tags`, any when none is, and none of
+ * `except_tags`.
  */
-export type ChannelFilter = { folders?: Array<FolderId | null>, tags?: Array<Tag>, except_folders?: Array<FolderId>, except_tags?: Array<Tag>, };
+export type ChannelFilter = { starred?: boolean, folders?: Array<FolderId | null>, tags?: Array<Tag>, except_folders?: Array<FolderId>, except_tags?: Array<Tag>, };

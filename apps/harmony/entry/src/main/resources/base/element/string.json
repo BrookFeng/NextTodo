@@ -197,6 +197,10 @@
       "value": "The card is gone; tap to pick another"
     },
     {
+      "name": "naming_widget",
+      "value": "Naming the widget"
+    },
+    {
       "name": "setting_widget_card",
       "value": "Setting the widget's card"
     },

@@ -128,6 +128,8 @@ pub enum Command {
     Export(ExportArgs),
     #[command(about = tr!("将备份文件（本机模式的备份，或导出的文件）导入该账号，原有的数据不变"))]
     Import(ImportArgs),
+    #[command(about = tr!("将日历订阅的内容导出为 .ics 文件，写到标准输出，如 nexttodo ics > nexttodo.ics"))]
+    Ics,
     #[command(about = tr!("按计划批量新建文件夹、事项和依赖"), after_help = tr!("计划的格式：
 
 folder: /工作/网站改版   # 放入的文件夹，默认根目录；不存在时一并新建
@@ -182,6 +184,8 @@ pub struct LsArgs {
 pub struct NextArgs {
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -211,6 +215,8 @@ pub struct AgendaArgs {
     pub done: bool,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -234,6 +240,8 @@ pub struct RecapArgs {
     pub to: Option<String>,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("仅列出标了星的事项"))]
+    pub starred: bool,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
     #[arg(
@@ -364,7 +372,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
     )]
     pub filters: Option<Vec<String>>,
     #[arg(long, help = tr!("删除所有保存的筛选"))]
@@ -402,7 +410,7 @@ pub struct AddArgs {
     #[arg(
         long,
         value_name = tr!("间隔"),
-        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，workdays 每个法定工作日（周一到周五，跳过放假、包含补班的周末），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），按天、按周的加 -holidays 跳过放假，1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可在冒号后写日期（1–30，初一到三十），不写的按截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；须有截止时间")
+        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，可在冒号后写日期（1–30，初一到三十），不写的按截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；须有截止时间")
     )]
     pub repeat: Option<String>,
     #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天"))]
@@ -418,6 +426,8 @@ pub struct AddArgs {
     pub assign: Vec<String>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("标签，如 早上 电话"))]
     pub tags: Vec<String>,
+    #[arg(long, help = tr!("标星"))]
+    pub star: bool,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("前置事项的编号"))]
     pub after: Vec<String>,
     #[arg(long, num_args = 1.., value_parser = task, help = tr!("后续事项的编号"))]
@@ -470,7 +480,7 @@ pub struct EditArgs {
         long,
         value_name = tr!("间隔"),
         conflicts_with = "no_repeat",
-        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，workdays 每个法定工作日（周一到周五，跳过放假、包含补班的周末），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），按天、按周的加 -holidays 跳过放假，1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，不写日期的按截止日期的农历日期，1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五")
+        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，不写日期的按截止日期的农历日期，1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五")
     )]
     pub repeat: Option<String>,
     #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天"))]
@@ -494,6 +504,10 @@ pub struct EditArgs {
     pub tag: Vec<String>,
     #[arg(long, num_args = 1.., value_name = tr!("标签"), help = tr!("移除标签"))]
     pub untag: Vec<String>,
+    #[arg(long, conflicts_with = "unstar", help = tr!("标星"))]
+    pub star: bool,
+    #[arg(long, help = tr!("取消标星"))]
+    pub unstar: bool,
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("修改完成时间：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
     pub done_at: Vec<String>,
     #[arg(long, requires = "done_at", value_name = tr!("日期"), help = tr!("要修改的那条完成记录：那一次的截止日期，如 2026-12-19；不写时，还在重复的是最晚完成的那条"))]

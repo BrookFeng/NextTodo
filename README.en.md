@@ -24,7 +24,7 @@
 
 ## About
 
-Tasks can depend on one another, forming a directed acyclic graph. From it NextTodo works out each task's state: one whose prerequisites have all ended (done or dropped) and whose start time has come can be started; the rest wait. The home page always lists what you can do now; finish one, and the follow-ups it unlocks appear right away.
+Tasks can depend on one another, forming a directed acyclic graph. From it NextTodo works out each task's state: one whose prerequisites have all ended (done or dropped) and whose Available from time has come can be started; the rest wait. The home page always lists what you can do now; finish one, and the follow-ups it unlocks appear right away.
 
 The app can work on its own device, with no server or account, and sync between devices through a cloud drive. Or it can connect to a server you run yourself, syncing the web, Android, iOS, HarmonyOS, macOS, Windows and Linux in real time, and still working offline. Agents can manage all your tasks through the command line and MCP; every change is recorded and can be undone.
 
@@ -33,7 +33,7 @@ The app can work on its own device, with no server or account, and sync between 
 - **Only what you can do now**: Next lists the tasks you can start; finish one, and the tasks it unlocks show up.
 - **Order at a glance**: a folder's tasks are listed in order, with a rail on the left drawing the dependencies; in the graph, draw lines to add more.
 - **Folders and tags**: nest folders as deep as you like to keep projects apart; tags sort and filter tasks across folders.
-- **Due dates, repeats and reminders**: set start and due times, repeats (by the lunar calendar and official workdays too) and several reminders, with a notification on time.
+- **Due dates, repeats and reminders**: set due times and spans, Available from, repeats (by the lunar calendar and days off too) and several reminders, with a notification on time.
 - **Calendar**: your schedule by month, by week or as a timeline, with lunar dates, festivals, days off and made-up workdays.
 - **Shared folders**: share a folder to split up a project, and assign tasks to people; everyone sees only what's theirs.
 - **AI**: hand a long note you jotted down to a model you set up, and it turns it into tasks in order.

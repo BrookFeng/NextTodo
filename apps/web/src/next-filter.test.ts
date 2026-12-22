@@ -68,6 +68,19 @@ test("a folder taken out of those ticked leaves out what is in it, the nearest t
   expect(titles({ except_tags: ["晚上"] })).toEqual(["交报告", "买菜"]);
 });
 
+test("only the starred ones, kept across a reload, and as a widget keeps it", () => {
+  const b = board("all");
+  const [a, ...rest] = b.snapshot.tasks;
+  const c = new Board({ ...b.snapshot, tasks: [{ ...a, starred: true }, ...rest] }, b.now, ME);
+  setFilter(ME, "next", { starred: true }, null);
+  expect(readyIn(c, nextFilter(c)).map((t) => t.title)).toEqual([a.title]);
+  expect(readyIn(c, { ...nextFilter(c), tags: ["晚上"] })).toEqual([]);
+  const chosen = chosenFilter(nextFilter(c));
+  expect(widgetFilter(c, chosen)).toEqual({ ...ALL, starred: true });
+  setFilter(ME, "next", { starred: false }, null);
+  expect(readyIn(c, nextFilter(c))).toHaveLength(3);
+});
+
 test("ticking a folder ticks or unticks all inside it, those inside it taken out or ticked again on their own", () => {
   const b = board("all");
   const c = new Board({ ...b.snapshot, folders }, b.now, ME);

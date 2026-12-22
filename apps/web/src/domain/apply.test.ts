@@ -882,6 +882,17 @@ test("a plugin keeps data and badges as of its generation, and its removal takes
   expect(d.pluginData.size).toBe(0);
 });
 
+test("a plugin's badge goes only on a task it sees, not on one in another plugin's hidden folder", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const d = empty();
+  const [file, task] = [id(91), id(92)];
+  run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }]);
+  apply(d, [{ op: "folder.create", id: id(1), name: "习惯", access: "hidden" }, { op: "task.create", id: task, title: "跑步", folder_id: id(1) }], { ...cx, plugin: "file/habits" });
+  const badge: Op = { op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } };
+  expect(() => apply(d, [badge], { ...cx, plugin: "file/pomodoro" })).toThrow(new Rejected("not_found", "事项不存在"));
+  expect(d.badges.size).toBe(0);
+});
+
 test("a plugin marks days, 2000 at most, which go with it", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const d = empty();

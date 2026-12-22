@@ -9,7 +9,7 @@ mod mcp;
 mod server;
 
 use crate::args::*;
-use crate::files::{attach, download, export, import, install};
+use crate::files::{attach, download, export, ics, import, install};
 use crate::mcp::mcp;
 use crate::server::{Call, Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
@@ -207,7 +207,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, tags, except_folders, except_tags, within, limit, plugins }) => {
+        Command::Next(NextArgs { folders, starred, tags, except_folders, except_tags, within, limit, plugins }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
@@ -217,6 +217,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 args["tags"] = tags.into();
             }
             except(&mut args, except_folders, except_tags);
+            if starred {
+                args["starred"] = true.into();
+            }
             if let Some(days) = within {
                 args["within"] = days.into();
             }
@@ -225,12 +228,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("next", args, j)
         }
-        Command::Agenda(AgendaArgs { from, days, done, folders, tags, except_folders, except_tags, plugins }) => {
+        Command::Agenda(AgendaArgs { from, days, done, folders, starred, tags, except_folders, except_tags, plugins }) => {
             let mut args = json!({ "days": days, "folders": folders });
             if !tags.is_empty() {
                 args["tags"] = tags.into();
             }
             except(&mut args, except_folders, except_tags);
+            if starred {
+                args["starred"] = true.into();
+            }
             // Only when given: servers before them turn down arguments they don't know.
             if let Some(from) = from {
                 args["from"] = from.into();
@@ -243,12 +249,15 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("agenda", args, j)
         }
-        Command::Recap(RecapArgs { from, to, folders, tags, except_folders, except_tags }) => {
+        Command::Recap(RecapArgs { from, to, folders, starred, tags, except_folders, except_tags }) => {
             let mut args = json!({ "folders": folders });
             if !tags.is_empty() {
                 args["tags"] = tags.into();
             }
             except(&mut args, except_folders, except_tags);
+            if starred {
+                args["starred"] = true.into();
+            }
             if let Some(from) = from {
                 args["from"] = from.into();
             }
@@ -345,8 +354,14 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                                 picks.split(',').map(str::trim).filter(|p| !p.is_empty()).partition(|p| p.starts_with('-'));
                             // Folders by path, also those shared with the user (`@alice/装修`).
                             let folder = |p: &&str| p.starts_with(['/', '@']);
+                            // The star alone; a tag ⭐ is written #⭐.
+                            let star = |p: &&str| matches!(*p, "⭐" | "⭐\u{fe0f}");
+                            let (stars, picks): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(star);
                             let (folders, tags): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(folder);
                             let mut filter = json!({ "name": name, "folders": folders, "tags": tags });
+                            if !stars.is_empty() {
+                                filter["starred"] = true.into();
+                            }
                             let (except_folders, except_tags) = out.iter().map(|p| &p[1..]).partition(folder);
                             except(&mut filter, except_folders, except_tags);
                             Some(filter)
@@ -406,6 +421,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             repeat_until,
             assign,
             tags,
+            star,
             after,
             before,
         }) => {
@@ -416,6 +432,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             // Only when given: servers before them turn down arguments they don't know.
             if !tags.is_empty() {
                 args["tags"] = tags.into();
+            }
+            if star {
+                args["starred"] = true.into();
             }
             write("add", args, j)
         }
@@ -441,6 +460,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             unassign,
             tag,
             untag,
+            star,
+            unstar,
             done_at,
             record,
         }) => {
@@ -494,6 +515,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if !untag.is_empty() {
                 args.insert("untag".into(), untag.into());
             }
+            if star || unstar {
+                args.insert("starred".into(), star.into());
+            }
             if !done_at.is_empty() {
                 args.insert("done_at".into(), done_at.join(" ").into());
             }
@@ -535,6 +559,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
         Command::Export(ExportArgs { file }) => export(file, j.json),
         Command::Import(ImportArgs { file }) => import(&file, j),
+        Command::Ics => ics(),
         Command::Mv(MvArgs { items: mut list }) => {
             let to = list.pop().expect("at least two arguments");
             let (tasks, folders) = items(&list);

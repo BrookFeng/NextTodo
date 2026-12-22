@@ -208,6 +208,8 @@ enum Kind {
     TaskReopened,
     TaskPaused,
     TaskResumed,
+    TaskStarred,
+    TaskUnstarred,
     TaskRepeated,
     TaskMoved,
     TaskEdited,
@@ -253,6 +255,8 @@ impl Kind {
             Kind::TaskRepeated => tr!("顺延", context = "log"),
             Kind::TaskPaused => tr!("暂停", context = "log"),
             Kind::TaskResumed => tr!("恢复", context = "log"),
+            Kind::TaskStarred => tr!("标星", context = "log"),
+            Kind::TaskUnstarred => tr!("取消标星", context = "log"),
             Kind::TaskMoved => tr!("移动", context = "log"),
             Kind::TaskEdited => tr!("修改", context = "log"),
             Kind::TaskDeleted => tr!("删除", context = "log"),
@@ -295,6 +299,8 @@ impl Kind {
             Kind::TaskRepeated => tr!("顺延 {{count}} 项", count = count),
             Kind::TaskPaused => tr!("暂停 {{count}} 项", count = count),
             Kind::TaskResumed => tr!("恢复 {{count}} 项", count = count),
+            Kind::TaskStarred => tr!("标星 {{count}} 项", count = count),
+            Kind::TaskUnstarred => tr!("取消标星 {{count}} 项", count = count),
             Kind::TaskMoved => tr!("移动 {{count}} 项", count = count),
             Kind::TaskEdited => tr!("修改 {{count}} 项", count = count),
             Kind::TaskDeleted => tr!("删除 {{count}} 项", count = count),
@@ -343,6 +349,8 @@ impl Kind {
             | Kind::TaskRepeated
             | Kind::TaskPaused
             | Kind::TaskResumed
+            | Kind::TaskStarred
+            | Kind::TaskUnstarred
             | Kind::TaskMoved
             | Kind::TaskEdited
             | Kind::AttachmentRenamed
@@ -376,6 +384,8 @@ impl Kind {
             Kind::TaskRepeated => "task_repeated",
             Kind::TaskPaused => "task_paused",
             Kind::TaskResumed => "task_resumed",
+            Kind::TaskStarred => "task_starred",
+            Kind::TaskUnstarred => "task_unstarred",
             Kind::TaskMoved => "task_moved",
             Kind::TaskEdited => "task_edited",
             Kind::TaskDeleted => "task_deleted",
@@ -530,6 +540,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                 (false, true) => found.push((Kind::TaskPaused, n.item(t), n.task(t))),
                 (true, false) if t.done_at.is_none() && t.repeats() => found.push((Kind::TaskResumed, n.item(t), n.task(t))),
                 _ => {}
+            }
+            if before.starred != t.starred {
+                found.push((if t.starred { Kind::TaskStarred } else { Kind::TaskUnstarred }, n.item(t), n.task(t)));
             }
             if let Some(date) = moved_on(before, t) {
                 found.push((Kind::TaskRepeated, format!("{} → {}", n.item(t), date.as_str()), with(n.task(t), "due", json!(date))));

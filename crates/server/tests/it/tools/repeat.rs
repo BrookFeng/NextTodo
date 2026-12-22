@@ -365,7 +365,7 @@ async fn every_statutory_working_day_skips_the_days_off_and_takes_the_weekends_w
 }
 
 #[tokio::test]
-async fn the_other_repeats_by_days_off_shifts_and_skipping_days_off_move_on_by_them() {
+async fn the_other_repeats_by_days_off_weeks_in_turn_nths_and_shifts_move_on_by_them() {
     let t = TestApp::new();
     let s = t.admin().await;
     let today = "2026-11-04";
@@ -389,7 +389,7 @@ async fn the_other_repeats_by_days_off_shifts_and_skipping_days_off_move_on_by_t
         (
             "bigweek",
             "2026-11-13",
-            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5, 6], "legal": true, "big_week": "2026-11-02" }),
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5]], "legal": true, "cycle_from": "2026-11-02" }),
             "大小周",
             "2026-11-16",
         ),
@@ -407,15 +407,37 @@ async fn the_other_repeats_by_days_off_shifts_and_skipping_days_off_move_on_by_t
             "4 天一轮的第 1、2 天",
             "2026-11-09",
         ),
-        // 春节 2027 is off from 2027-02-05 to 02-13 (crates/core/src/holidays.json); the weekend in it too.
+        // 春节 2027 is off from 2027-02-05 to 02-13 (crates/core/src/holidays.json), and Sunday 02-14 is worked.
         (
-            "1d-holidays",
+            "1w:4,5-holidays",
             "2027-02-04",
-            json!({ "every": 1, "unit": "day", "from": "due", "skip_holidays": true }),
-            "每天，跳过放假",
-            "2027-02-14",
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [4, 5], "legal": true }),
+            "每周四、五，按调休",
+            "2027-02-18",
+        ),
+        (
+            "2w:1,3/2,4",
+            "2026-11-04",
+            json!({ "every": 2, "unit": "week", "from": "due", "weeks": [[1, 3], [2, 4]], "cycle_from": "2026-11-02" }),
+            "每 2 周轮流：周一、三；周二、四",
+            "2026-11-10",
+        ),
+        (
+            "1m:-1fr",
+            "2026-11-27",
+            json!({ "every": 1, "unit": "month", "from": "due", "days": [5], "nth": [-1] }),
+            "每月最后一个周五",
+            "2026-12-25",
+        ),
+        (
+            "1y:2su",
+            "2027-05-09",
+            json!({ "every": 12, "unit": "month", "from": "due", "days": [7], "nth": [2] }),
+            "每年五月的第二个周日",
+            "2028-05-14",
         ),
     ];
+    let hk = kinds.len() + 1;
     for (n, (typed, due, stored, label, next)) in kinds.into_iter().enumerate() {
         t.ok(&s, "add", json!({ "title": typed, "due": due, "repeat": typed, "today": today })).await;
         let shown = t.ok(&s, "show", json!({ "task": n + 1 })).await;
@@ -426,15 +448,15 @@ async fn the_other_repeats_by_days_off_shifts_and_skipping_days_off_move_on_by_t
     }
 
     // Set by Hong Kong's days off, it keeps to them when written again after the settings changed, as tidying
-    // copies what it was shown: there 2027-02-06 is off and 02-07 not, while mainland China is off to 02-13.
+    // copies what it was shown: there 年初三 2027-02-08 is off and 02-10 not, while mainland China is off to 02-13.
     t.ok(&s, "set_prefs", json!({ "holiday_region": "HK" })).await;
-    t.ok(&s, "add", json!({ "title": "香港", "due": "2027-02-05", "repeat": "1d-holidays", "today": today })).await;
+    t.ok(&s, "add", json!({ "title": "香港", "due": "2027-02-05", "repeat": "1w:1,3,5-holidays", "today": today })).await;
     t.ok(&s, "set_prefs", json!({ "holiday_region": null })).await;
-    t.ok(&s, "edit", json!({ "task": 7, "repeat": "1d-holidays", "repeat_until": "2027-03-01", "today": today })).await;
-    let shown = t.ok(&s, "show", json!({ "task": 7 })).await;
+    t.ok(&s, "edit", json!({ "task": hk, "repeat": "1w:1,3,5-holidays", "repeat_until": "2027-03-01", "today": today })).await;
+    let shown = t.ok(&s, "show", json!({ "task": hk })).await;
     assert_eq!(shown["data"]["due"]["repeat"]["region"], "HK", "{}", text(&shown));
-    let done = t.ok(&s, "done", json!({ "tasks": [7], "today": "2027-02-05" })).await;
-    assert!(text(&done).starts_with("顺延 #7 香港 → 2027-02-07"), "{}", text(&done));
+    let done = t.ok(&s, "done", json!({ "tasks": [hk], "today": "2027-02-05" })).await;
+    assert!(text(&done).starts_with(&format!("顺延 #{hk} 香港 → 2027-02-10")), "{}", text(&done));
 }
 
 #[tokio::test]
@@ -485,6 +507,52 @@ async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
         [&log[0]["summary"], &log[2]["summary"]],
         ["顺延 #5 很早 → 0000-01-02；修改 #5 很早", "顺延 #4 换药 → 2026-11-21；修改 #4 换药"]
     );
+}
+
+#[tokio::test]
+async fn a_rule_given_starts_on_its_first_day_and_a_date_moved_alone_stays() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    // Ending on Tuesday, weekly on Monday, Wednesday and Friday: it ends on Wednesday, the span as long, and can
+    // start when it could.
+    t.ok(&s, "add", json!({ "title": "值夜班", "start": "2026-12-20", "due": "2026-12-21 20:00-2026-12-22 07:00", "repeat": "1w:1,3,5" }))
+        .await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    let repeat = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 3, 5] });
+    let span = json!({ "date": "2026-12-23", "time": "07:00", "from": { "date": "2026-12-22", "time": "20:00" }, "repeat": repeat });
+    assert_eq!((shown["data"]["start"].as_str(), &shown["data"]["due"]), (Some("2026-12-20"), &span));
+
+    // Moved alone, the date stays where it is put, this time only or for good.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-24 19:00", "this_time": true })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2026-12-24");
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-26 19:00" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2026-12-26");
+    // The rule given again, with only its end or what it counts from changed, is not a new one: it stays too.
+    for (edit, part, value) in [
+        (json!({ "task": 1, "repeat": "1w:1,3,5", "repeat_until": "2027-06-30" }), "until", "2027-06-30"),
+        (json!({ "task": 1, "due": "2026-12-26 19:00", "repeat": "1w:1,3,5", "repeat_from": "done" }), "from", "done"),
+    ] {
+        t.ok(&s, "edit", edit).await;
+        let due = t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+        assert_eq!((due["date"].as_str(), due["repeat"][part].as_str()), (Some("2026-12-26"), Some(value)));
+    }
+
+    // A new rule with the date, or alone, moves it on to its first day.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-26 19:00", "repeat": "1m:1,15" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2027-01-01");
+    t.ok(&s, "edit", json!({ "task": 1, "repeat": "1m:-1fr" })).await;
+    let due = t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+    assert_eq!(
+        due,
+        json!({ "date": "2027-01-29", "time": "19:00", "repeat": { "every": 1, "unit": "month", "from": "due", "days": [5], "nth": [-1] } })
+    );
+
+    // Plain or by the lunar calendar, nothing is picked: it stays.
+    t.ok(&s, "add", json!({ "title": "交房租", "due": "2026-12-22", "repeat": "1m" })).await;
+    t.ok(&s, "add", json!({ "title": "看外婆", "due": "2026-12-22", "repeat": "1ly:15" })).await;
+    for task in [2, 3] {
+        assert_eq!(t.ok(&s, "show", json!({ "task": task })).await["data"]["due"]["date"], "2026-12-22", "#{task}");
+    }
 }
 
 #[tokio::test]
@@ -566,8 +634,9 @@ async fn a_repeating_task_moves_on_when_done() {
     let shown = t.ok(&s, "show", json!({ "task": 4 })).await;
     assert_eq!(shown["data"]["due"]["repeat"]["days"], json!([1, 2, 3, 4, 5]));
     assert!(text(&shown).contains("截止：2026-11-16 18:00，每个工作日"), "{}", text(&shown));
+    // A new rule not on Monday moves it to the first of its days.
     t.ok(&s, "edit", json!({ "task": 4, "repeat": "2w:4,2" })).await;
-    assert!(text(&t.ok(&s, "show", json!({ "task": 4 })).await).contains("截止：2026-11-16 18:00，每 2 周的周二、四"));
+    assert!(text(&t.ok(&s, "show", json!({ "task": 4 })).await).contains("截止：2026-11-17 18:00，每 2 周的周二、四"));
 
     // Monthly on some days, it moves on to the next of them; yearly is every 12 months.
     t.ok(&s, "add", json!({ "title": "领券", "due": "2026-11-27", "repeat": "1m:28,27" })).await;

@@ -1388,3 +1388,89 @@ async fn a_plugin_asks_one_at_a_time_and_so_often_only() {
     fake.answer(Ok("好"));
     assert_eq!(t.call("POST", "/ai/complete", Some(&s), Some(ask(&asker, "再来"))).await.status, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_one_before() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await.status, StatusCode::OK);
+    // The clock is 2025-11-01 12:26 UTC, a Saturday; the device asking is 8 hours ahead.
+    t.ok(&s, "add", json!({ "title": "写周报", "folder": "/工作", "due": "2025-10-30" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2025-10-31" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2025-11-03" })).await;
+    t.ok(&s, "add", json!({ "title": "站会", "folder": "/工作", "due": "2025-11-01", "repeat": "1d" })).await;
+    t.ok(&s, "add", json!({ "title": "交电费", "folder": "/工作", "due": "2025-10-31" })).await;
+    t.ok(&s, "add", json!({ "title": "买菜", "folder": "/生活" })).await;
+    t.ok(&s, "done", json!({ "tasks": [3, 4] })).await;
+    t.ok(&s, "add", json!({ "title": "交房租", "folder": "/工作", "due": "2025-11-01 18:00" })).await;
+    let snap = t.snapshot(&s).await;
+    let standup = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "站会").unwrap()["id"].clone();
+    let done = t.mutate(&s, json!([{ "op": "task.update", "id": standup, "done": true, "today": "2025-11-01" }])).await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.body);
+    let work = snap["folders"].as_array().unwrap().iter().find(|f| f["name"] == "工作").unwrap()["id"].clone();
+    let ask = |job: &str| {
+        json!([{ "op": "ai_job.create", "id": job, "kind": "recap", "text": "写成周报", "local_time": "2025-11-01 20:26 星期六",
+                 "recap": { "from": "2025-10-27", "to": "2025-11-02", "filter": { "folders": [work] } } }])
+    };
+
+    fake.answer(Ok("<think>先数一数</think>\n## 做成了什么\n完成了 **2 项**。"));
+    let first = id();
+    assert_eq!(t.mutate(&s, ask(&first)).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| job_state(s, &first).is_some_and(|(state, _)| state == "ready")).await;
+    let job = snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == first.as_str()).unwrap();
+    assert_eq!(job["report"], "## 做成了什么\n完成了 **2 项**。", "without the thinking");
+    assert_eq!(job["suggestions"], json!([]), "read by apps not updated yet");
+
+    let (_, shown) = fake.asked().pop().unwrap();
+    let shown: Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(shown["request"], "写成周报");
+    let summary = &shown["summary"];
+    // 买菜 is in another folder; 站会 coming round again is not put off; 交电费 is a day late in the asker's day.
+    assert_eq!((&summary["done"], &summary["done_once"], &summary["done_repeating"]), (&json!(2), &json!(1), &json!(1)));
+    assert_eq!((&summary["once_late"], &summary["once_late_days"]), (&json!(1), &json!(1.0)));
+    assert_eq!((&summary["postponed"], &summary["postponed_times"]), (&json!(1), &json!(2)));
+    assert_eq!(summary["by_folder"], json!([{ "folder": "工作", "done": 2, "share": 100 }]));
+    assert_eq!(summary["by_weekday"], json!({ "sat": 1 }));
+    assert_eq!(summary["by_hour"], json!({ "evening": 1 }));
+    // Due at 18:00 the day it was asked, at 20:26: late now, not coming due.
+    assert_eq!(summary["overdue_now"], 1);
+    assert_eq!(shown["filter"], json!({ "folders": ["工作"] }));
+    let done: Vec<&str> = shown["done"].as_array().unwrap().iter().map(|d| d["title"].as_str().unwrap()).collect();
+    assert_eq!(done.len(), 2);
+    assert!(done.contains(&"站会") && done.contains(&"交电费"));
+    let paid = shown["done"].as_array().unwrap().iter().find(|d| d["title"] == "交电费").unwrap();
+    assert_eq!((&paid["done"], &paid["late_days"]), (&json!("2025-11-01 周六 20:26"), &json!(1)));
+    // Put off and coming due, it is listed once, as put off.
+    let put_off = json!({ "title": "写周报", "folder": "工作", "postponed": 2, "postponed_here": 2, "due_was": "2025-10-30 周四", "due": "2025-11-03 周一" });
+    assert_eq!((&shown["postponed"], shown.get("upcoming")), (&json!([put_off]), None));
+
+    // Asked again on the same days, the old one stays till the new one is written, and is there still when that is
+    // called off; written, the new one takes its place. It isn't retried, as its days and what is overdue go by when
+    // it was asked.
+    t.advance(1000);
+    let release = fake.hold();
+    fake.answer(Ok("没写完"));
+    let called_off = id();
+    assert_eq!(t.mutate(&s, ask(&called_off)).await.status, StatusCode::OK);
+    until(&t, &s, |s| job_state(s, &called_off).is_some_and(|(state, _)| state == "running")).await;
+    assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.delete", "id": called_off }])).await.status, StatusCode::OK);
+    let ready = |s: &Value, job: &str| job_state(s, job).is_some_and(|(state, _)| state == "ready");
+    assert!(ready(&t.snapshot(&s).await, &first));
+    release.send(()).unwrap();
+    t.advance(1000);
+    let release = fake.hold();
+    fake.answer(Ok("又一份"));
+    let second = id();
+    assert_eq!(t.mutate(&s, ask(&second)).await.status, StatusCode::OK);
+    until(&t, &s, |s| job_state(s, &second).is_some_and(|(state, _)| state == "running")).await;
+    assert!(ready(&t.snapshot(&s).await, &first));
+    release.send(()).unwrap();
+    let snap = until(&t, &s, |s| ready(s, &second)).await;
+    assert_eq!(job_state(&snap, &called_off), None);
+    assert_eq!(job_state(&snap, &first), None);
+    let retry = t.mutate(&s, json!([{ "op": "ai_job.retry", "id": second }])).await;
+    assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
+    // The one called off was answered all the same.
+    let usage = t.call("GET", "/ai/usage?kind=recap", Some(&s), None).await.body;
+    assert_eq!(usage["total"]["calls"], 3);
+}

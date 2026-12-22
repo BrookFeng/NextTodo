@@ -9,7 +9,7 @@ import { Action, Copyable, Switch } from "../ui/controls";
 import type { Checked } from "../domain/text";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon, Plus } from "../ui/icons";
-import { CalendarLinks } from "./ical";
+import { IcalSettings } from "./ical";
 import { TokenRow, useTokens, used } from "./tokens";
 import { BETWEEN, tr } from "../i18n";
 import { invoke } from "../native";
@@ -122,11 +122,11 @@ export function LanGroup() {
   );
 }
 
-/** The links to subscribe to the calendar with, while other devices can connect (docs/design/ical.md). */
-export function LanCalendarLinks() {
+/** The calendar to look at elsewhere, with links while other devices can connect (docs/design/ical.md). */
+export function LanIcalSettings() {
   const [, failed] = useFailure();
   const { state } = useLan(failed);
-  return state?.addresses[0] ? <CalendarLinks base={state.addresses[0]} /> : null;
+  return <IcalSettings base={state?.addresses[0] ?? null} />;
 }
 
 function checkPort(s: string): Checked {

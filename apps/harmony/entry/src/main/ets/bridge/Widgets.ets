@@ -21,12 +21,14 @@ import { words } from './Words';
 class PlacedWidget {
   id: string;
   kind: string;
+  name?: string;
   filter?: string;
   card?: Picked;
 
-  constructor(id: string, kind: string, filter?: string, card?: Picked) {
+  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked) {
     this.id = id;
     this.kind = kind;
+    this.name = name;
     this.filter = filter;
     this.card = card;
   }
@@ -43,13 +45,13 @@ class PlacedWidgets {
 /** The cards on the home screen, in the order they were put there, each with what it lists. */
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
-  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
+  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
 }
 
 /** Has the card `id` list what `filter` lets through, as `chosenFilter` gives it, its fetches asking for
- * `folders`, `except_folders`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
+ * `folders`, `except_folders`, `starred`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
 export async function setWidgetFilter(args: Args): Promise<undefined> {
   const id = `${args['id']}`;
   updateApp((k) => {
@@ -57,12 +59,34 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
       chosen: args['filter'] as string | undefined,
       folders: args['folders'] as string[] | undefined,
       except_folders: args['except_folders'] as string[] | undefined,
+      starred: args['starred'] as boolean | undefined,
       tags: args['tags'] as string[] | undefined,
       except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
     };
   });
   // Its title may change.
+  await draw([id]);
+  return undefined;
+}
+
+/** Gives the card `id` the name `name`, none for its kind's (docs/android/widgets.md#小组件的设置). */
+export async function setWidgetName(args: Args): Promise<undefined> {
+  const id = `${args['id']}`;
+  const name = args['name'] as string | undefined;
+  updateApp((k) => {
+    const was = k.names ?? {};
+    const names: Record<string, string> = {};
+    for (const other of Object.keys(was)) {
+      if (other !== id) {
+        names[other] = was[other];
+      }
+    }
+    if (name !== undefined) {
+      names[id] = name;
+    }
+    k.names = names;
+  });
   await draw([id]);
   return undefined;
 }
@@ -86,6 +110,7 @@ interface PageList {
   filter?: string;
   folders?: string[];
   except_folders?: string[];
+  starred?: boolean;
   tags?: string[];
   except_tags?: string[];
   within?: number;
@@ -133,13 +158,19 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     // Those of cards gone go.
     const filters: Record<string, Chosen> = {};
     const picked: Record<string, Picked> = {};
+    const names: Record<string, string> = {};
     for (const id of ids) {
       const shows = k.picked?.[id];
       if (shows !== undefined) {
         picked[id] = shows;
       }
+      const name = k.names?.[id];
+      if (name !== undefined) {
+        names[id] = name;
+      }
     }
     k.picked = picked;
+    k.names = names;
     const listing = ids.filter((id) => card(id)?.kind !== 'card');
     for (const id of listing) {
       const chosen = k.filters[id];
@@ -154,6 +185,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           chosen: list.filter,
           folders: list.folders,
           except_folders: list.except_folders,
+          starred: list.starred,
           tags: list.tags,
           except_tags: list.except_tags,
           within: list.within,

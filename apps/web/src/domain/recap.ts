@@ -5,7 +5,14 @@ import type { Task } from "../api/types/Task";
 import type { WeekStart } from "../api/types/WeekStart";
 import type { Board, Now } from "./board";
 import { endingRecord } from "./calendar";
-import { day, intoWeek, isoDate } from "./dates";
+import { dateOf, day, daysOf, intoWeek, isoDate } from "./dates";
+
+/** Days `from` to `to` as people read them: `12月15日`, `12月14日 – 20日`, `12月28日 – 1月3日`. */
+export const daysName = ({ from, to }: { from: string; to: string }, now: Date) =>
+  from === to ? dateOf(day(from), now) : daysOf(day(from), day(to), now).join(" – ");
+
+/** The most days a recap goes over, from its first to its last: `RECAP_DAYS` in crates/core/src/recap.rs. */
+export const RECAP_DAYS = 366;
 
 /** A task done from `from` to `to`: `count` times, the last on `last`. */
 export interface Recapped {

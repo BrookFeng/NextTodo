@@ -3,8 +3,8 @@
 use crate::tr;
 
 use super::{
-    AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Remind,
-    RemindAt, Tag, TaskId, Time, Title, line, nullable,
+    AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Picks,
+    Remind, RemindAt, Tag, TaskId, Time, Title, line, nullable,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -36,10 +36,12 @@ pub enum JobKind {
     Organize,
     /// Suggesting changes to the folder's open tasks, the text saying what to look for.
     Tidy,
+    /// Writing a report on some days in the recap (docs/ai.md#回顾总结), the text saying what of.
+    Recap,
 }
 
 sql_text_enum!(JobState { Waiting = "waiting", Running = "running", Failed = "failed", Ready = "ready" });
-sql_text_enum!(JobKind { Organize = "organize", Tidy = "tidy" });
+sql_text_enum!(JobKind { Organize = "organize", Tidy = "tidy", Recap = "recap" });
 
 /// What AI suggests doing in the folder it tidies, for the user to take or leave part by part. Each
 /// kind is told by a field only it has (`task`, `delete`, `create`, `order`, `style`), with no tag:
@@ -236,8 +238,22 @@ pub struct Was {
     pub folder_id: Option<FolderId>,
 }
 
+/// What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those
+/// the recap's filter on the device that asked lets through.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct RecapOf {
+    pub from: Date,
+    pub to: Date,
+    #[serde(default, skip_serializing_if = "Picks::is_all")]
+    #[ts(optional, as = "Option<Picks>")]
+    pub filter: Picks,
+}
+
 /// Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come;
-/// or to tidy the folder's open tasks, which stays with its suggestions until they are taken.
+/// or to tidy the folder's open tasks, which stays with its suggestions until they are taken; or a
+/// request for a report on some days, which stays with the report.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct AiJob {
@@ -256,7 +272,7 @@ pub struct AiJob {
     pub state: JobState,
     /// Why it failed; only when it has.
     pub error: Option<String>,
-    /// Only when ready.
+    /// Only when ready; none for a recap, as an empty list.
     #[serde(default)]
     pub suggestions: Option<Vec<Suggestion>>,
     pub created_at: i64,
@@ -277,6 +293,14 @@ pub struct AiJob {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub to_tidy: bool,
+    /// Only a recap's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recap: Option<RecapOf>,
+    /// A recap's, in Markdown, once ready.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub report: Option<String>,
 }
 
 #[cfg(test)]

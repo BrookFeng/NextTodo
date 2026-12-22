@@ -240,8 +240,8 @@ fn run_id() -> u64 {
 }
 
 /// The computer's name, which tells it apart among the user's devices (docs/design.md#远程锁定和解锁);
-/// none where it can't be read.
-#[tauri::command]
+/// none where it can't be read. Off the thread every window shares: on macOS it waits for `scutil`.
+#[tauri::command(async)]
 fn computer_name() -> Option<String> {
     // The name the user gave it, not the network's.
     #[cfg(target_os = "macos")]
@@ -554,8 +554,13 @@ pub fn run() {
             if std::env::args().any(|a| a == HIDDEN) {
                 #[cfg(target_os = "macos")]
                 app.set_activation_policy(ActivationPolicy::Accessory);
+                // Not on this thread, every window's: right after signing in, Windows may take its time
+                // showing a notification.
                 #[cfg(windows)]
-                reminders::tell_started_hidden(app.handle());
+                {
+                    let app = app.handle().clone();
+                    std::thread::spawn(move || reminders::tell_started_hidden(&app));
+                }
             } else {
                 show(app.handle());
             }

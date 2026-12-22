@@ -238,16 +238,34 @@
     "expect": { "tasks": [1, 1], "facts": [["签到"]], "repeat": [["签到", "2026-11-06 07:00 ~1on2off"]] }
   },
   {
-    "id": "repeat-skip-holidays",
-    "note": "每天但放假的日子不做，周末照常",
-    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "每天早上 7 点背 30 个单词，放假那天就歇一歇" },
-    "expect": { "tasks": [1, 1], "facts": [["单词"], ["30"]], "repeat": [["单词", "2026-11-05 07:00 ~1d-holidays"]] }
-  },
-  {
     "id": "repeat-skip-holidays-weekly",
     "note": "每周几，碰上放假不做",
     "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每周二、四晚上 8 点上钢琴课，碰上放假就不上" },
     "expect": { "tasks": [1, 1], "facts": [["钢琴"]], "repeat": [["钢琴", "2026-11-05 20:00 ~1w:2,4-holidays"]] }
+  },
+  {
+    "id": "repeat-nth-last",
+    "note": "每月最后一个周五，没说几点",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "每月最后一个周五下午开部门月会" },
+    "expect": { "tasks": [1, 1], "facts": [["月会"]], "repeat": [["月会", "2026-11-27 ~1m:-1fr"]] }
+  },
+  {
+    "id": "repeat-nth-two",
+    "note": "每月第一、三个周二，这个月的第一个已经过了",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每月第一个和第三个周二晚上 7 点参加读书会" },
+    "expect": { "tasks": [1, 1], "facts": [["读书会"]], "repeat": [["读书会", "2026-11-17 19:00 ~1m:1tu,3tu"]] }
+  },
+  {
+    "id": "repeat-nth-yearly",
+    "note": "每年 5 月的第二个周日",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "每年母亲节（5 月第二个周日）给妈妈打个电话" },
+    "expect": { "tasks": [1, 1], "facts": [["妈妈"]], "repeat": [["妈妈", "2027-05-09 ~12m:2su"]] }
+  },
+  {
+    "id": "repeat-turns",
+    "note": "单双周的课，这周是单周，这周的已经上完",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "这学期高数单双周不一样：单周周一、周三，双周周二、周四，都是上午 8 点。这周是单周" },
+    "expect": { "tasks": [1, 1], "facts": [["高数"]], "repeat": [["高数", "2026-11-10 08:00 ~2w:2,4/1,3"]] }
   },
   {
     "id": "repeat-no-skip",
@@ -887,10 +905,10 @@
     "expect": { "tasks": [1, 1], "facts": [["交班"]], "repeat": [["交班", "2026-11-05 20:00 ~4d:1,4"]] }
   },
   {
-    "id": "readd-skip-holidays",
-    "note": "重新添加：跳过放假",
-    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "背 30 个单词\n\n原来设好的：截止：2026-11-05 07:00；重复：每天，跳过放假" },
-    "expect": { "tasks": [1, 1], "facts": [["单词"]], "repeat": [["单词", "2026-11-05 07:00 ~1d-holidays"]] }
+    "id": "readd-by-days-off",
+    "note": "重新添加：按调休",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/学习", "open_tasks": [], "text": "背 30 个单词\n\n原来设好的：截止：2026-11-05 07:00；重复：每周二、四，按调休" },
+    "expect": { "tasks": [1, 1], "facts": [["单词"]], "repeat": [["单词", "2026-11-05 07:00 ~1w:2,4-holidays"]] }
   },
   {
     "id": "readd-weekdays",

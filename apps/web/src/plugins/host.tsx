@@ -20,6 +20,7 @@ import type { Applied } from "../api/types/Applied";
 import type { Badge } from "../api/types/Badge";
 import type { BadgePlace } from "../api/types/BadgePlace";
 import type { BadgeColor } from "../api/types/BadgeColor";
+import { BUILT_INS } from "../api/types/BUILT_INS";
 import type { Card } from "../api/types/Card";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
@@ -40,7 +41,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { MAX_FILE_SIZE, MAX_SENT, MAX_SENT_SIZE, SENT_PICTURES, addOps, bytesOf, plan } from "../attach";
 import { type Base, MAX_OPS, Rejected } from "../domain/apply";
 import { Board, nowOf } from "../domain/board";
-import { BUILT_INS, reach, reads, seenBy, touched, within } from "../domain/plugins";
+import { reach, reads, seenBy, touched, within } from "../domain/plugins";
 import { timesBetween } from "../domain/calendar";
 import { festival, holidayIn, holidayName, solarTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
@@ -77,7 +78,6 @@ import { ABOUT, said, useTurn } from "../views/plugin-switches";
 import { AUTH_REDIRECT, type CalendarDay, type Changed, type Context, type Data, type ErrorCode, type InstalledPlugin, type Json, type Mark, type NotificationAction, type Place, type PluginCard, type SwipeAction, type View } from "./api";
 import type { swipedMenu } from "../views/rows";
 import { useTaskActions } from "../views/actions";
-import { useHasStar } from "../views/tags";
 import { useSwipeAction } from "../ui/swipe";
 import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
@@ -552,9 +552,8 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   const dark = useDark();
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  const star = useHasStar();
   // All but the task's menu change it.
-  const may = (a: SwipeAction | null) => (a === "more" || (writes && (a !== "star" || star)) ? a : null);
+  const may = (a: SwipeAction | null) => (a === "more" || writes ? a : null);
   const swipe = { left: may(left), right: may(right) };
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }

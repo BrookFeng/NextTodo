@@ -172,6 +172,18 @@
 /* What opens over the page is thicker glass than the cards, whatever their opacity: what is under it doesn't
    read through, nor does the dimming under a sheet made full darken it. */
 :root[data-theme="glass"] :is(.modal, .sheet, .editor, .dialog) { background: var(--surface-high); }
+/* Moving, it is not frosted, but that glass on the colour under the background, a layer of it over its own: frosted anew
+   each frame as it slid, it took a third of the frames on phones (docs/ui/themes.md#玻璃). The layer comes and goes by
+   its opacity, which the page needn't draw again for. Frosted once a phone's panel has slid up; not as anything goes. */
+:root[data-theme="glass"] :is(.modal, .sheet, .editor)::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit;
+  background: linear-gradient(var(--surface-high), var(--surface-high)), var(--surface); opacity: 0; pointer-events: none; }
+:root[data-theme="glass"] .phone :is(.modal, .sheet, .editor).enter { animation: sheet-in var(--in-panel) var(--ease), glass-unfrosted var(--in-panel); }
+:root[data-theme="glass"] .phone :is(.modal, .sheet, .editor).enter::before { animation: glass-covered var(--in-panel); }
+:root[data-theme="glass"] :is(.modal, .sheet, .editor).leave { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-theme="glass"] :is(.modal, .sheet, .editor).leave::before { opacity: 1; }
+/* None at both ends: from none to a blur, it goes through blur(0), which costs as much. */
+@keyframes glass-unfrosted { from, to { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@keyframes glass-covered { from, to { opacity: 1; } }
 :root[data-theme="glass"] :is(.modal, .sheet) { border-radius: 28px 28px 0 0; }
 :root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 28px; }
 :root[data-controls="glass"] .check { border-width: 1.5px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08); }
@@ -216,11 +228,11 @@
    them. Where the system asks for less motion, none of it plays, as in the default theme (styles/base.css). */
 
 /* 简洁: quick, never past where it goes. */
-:root[data-motion="plain"] { --ease: cubic-bezier(.2, 0, 0, 1); --ease-move: cubic-bezier(.2, 0, 0, 1); }
+:root[data-motion="plain"] { --ease: cubic-bezier(.2, 0, 0, 1); --ease-move: cubic-bezier(.2, 0, 0, 1);
+  --in-panel: calc(.22s * var(--pace)); --in-card: calc(.16s * var(--pace)); --in-menu: calc(.12s * var(--pace)); }
 :root[data-controls="plain"] .seg::before { transition-duration: calc(.14s * var(--pace)); }
-:root[data-motion="plain"] :is(.modal.enter, .sheet.enter) { animation-duration: calc(.24s * var(--pace)); }
-:root[data-motion="plain"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: rise calc(.16s * var(--pace)) var(--ease); }
-:root[data-motion="plain"] .menu[data-state="open"] { animation: rise calc(.12s * var(--pace)) var(--ease); }
+:root[data-motion="plain"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: rise var(--in-card) var(--ease); }
+:root[data-motion="plain"] .menu[data-state="open"] { animation: rise var(--in-menu) var(--ease); }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
 /* 纸张: ink and paper. An underline slides to what is picked; dialogs and menus drawn out from below, never
@@ -229,8 +241,10 @@
 :root[data-controls="paper"] .seg::before { background: linear-gradient(var(--primary), var(--primary)) no-repeat 50% calc(100% - 3px) / 36% 2px; box-shadow: none; transition: transform calc(.3s * var(--pace)) var(--ease); }
 :root[data-bar-marker="underline"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; left: 0; bottom: calc(var(--safe-bottom) + 5px); width: calc(100% / var(--n)); height: 2px;
   background: linear-gradient(var(--primary), var(--primary)) no-repeat center / 16px 2px; transform: translateX(calc(var(--i) * 100%)); transition: transform calc(.3s * var(--pace)) var(--ease); }
-:root[data-motion="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter, .menu[data-state="open"]) { animation: paper-in calc(.3s * var(--pace)) var(--ease); }
-:root[data-motion="paper"] :is(.dialog-scrim.leave .dialog, .desk .modal.leave, .desk .editor.leave, .menu[data-state="closed"]) { animation: paper-out calc(.16s * var(--pace)) var(--ease-exit) forwards; }
+:root[data-motion="paper"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: paper-in var(--in-card) var(--ease); }
+:root[data-motion="paper"] .menu[data-state="open"] { animation: paper-in var(--in-menu) var(--ease); }
+:root[data-motion="paper"] :is(.dialog-scrim.leave .dialog, .desk .modal.leave, .desk .editor.leave) { animation: paper-out var(--out-card) var(--ease-exit) forwards; }
+:root[data-motion="paper"] .menu[data-state="closed"] { animation: paper-out var(--out-menu) var(--ease-exit) forwards; }
 @keyframes paper-in { from { transform: translateY(18px); opacity: 0; } }
 @keyframes paper-out { to { transform: translateY(10px); opacity: 0; } }
 
@@ -280,9 +294,8 @@
 :root[data-controls="glass"] .switch:active span[data-state="checked"] { transform: translateX(12px); }
 /* Out of where the last tap was (`--tap-x`, `--tap-y`, theme.ts); the desktop's dialogs are a little above
    the middle. */
-:root[data-motion="glass"] .dialog-scrim.enter .dialog { animation: grow calc(.35s * var(--pace)) var(--glide); }
-:root[data-motion="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow calc(.35s * var(--pace)) var(--glide); }
-:root[data-motion="glass"] .menu[data-state="open"] { animation: lens-open calc(.25s * var(--pace)) var(--glide); }
+:root[data-motion="glass"] :is(.dialog-scrim.enter .dialog, .desk .modal.enter, .desk .editor.enter) { animation: grow var(--in-card) var(--glide); }
+:root[data-motion="glass"] .menu[data-state="open"] { animation: lens-open var(--in-menu) var(--glide); }
 /* A page of the middle column, and a screen gone back to, come without fading: inside what fades, WebKit leaves
    the glass bars unblurred till it ends, what scrolls under them showing through. */
 :root[data-theme="glass"] .main > :not(.main-tools) { animation: none; }

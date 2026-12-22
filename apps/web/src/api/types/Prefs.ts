@@ -12,11 +12,11 @@ import type { Language } from "./Language.js";
 import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
+import type { QuickPrompts } from "./QuickPrompts.js";
 import type { Region } from "./Region.js";
 import type { SortBy } from "./SortBy.js";
 import type { TagStyles } from "./TagStyles.js";
 import type { Theme } from "./Theme.js";
-import type { TidyPrompts } from "./TidyPrompts.js";
 import type { TimeZone } from "./TimeZone.js";
 import type { WeekStart } from "./WeekStart.js";
 
@@ -104,7 +104,11 @@ calendar_only_mine?: Array<FolderId>,
 /**
  * The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
  */
-tidy_prompts?: TidyPrompts, 
+tidy_prompts?: QuickPrompts, 
+/**
+ * The requests a recap's report can be asked with, as `tidy_prompts` (docs/ai.md#回顾总结).
+ */
+recap_prompts?: QuickPrompts, 
 /**
  * What becomes of the pictures the model saw once a request is organized (docs/ai.md#附件).
  */

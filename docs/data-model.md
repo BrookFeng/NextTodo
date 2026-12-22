@@ -90,6 +90,7 @@
 | start_reminders | TEXT，可空 | 按可做时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `start_date` 时设置，提前多久的要有 `start_time`；没有时为空 |
 | remind_at | TEXT，可空 | 指定时间的提醒，JSON 列表 `[{date, time}]`，按时刻先后排、不重复；没有时为空 |
 | tags | TEXT，可空 | [标签](design/tags.md)，JSON 列表，按加上的先后排、不重复，最多 10 个；没有时为空 |
+| starred | INTEGER | 标了[星](design/tags.md#星标)为 1，否则为 0 |
 | due_date | TEXT，可空 | |
 | due_time | TEXT，可空 | 只能在有 `due_date` 时设置 |
 | due_from_date | TEXT，可空 | [时段](design/dates.md#时段)的开始那天，API 的 `due.from`；只能在有 `due_date`、没有 `due_after` 时设置，早于截止 |
@@ -99,14 +100,13 @@
 | repeat_every | INTEGER，可空 | [重复](design/repeat.md#重复)的间隔数，1–365；只能在有 `due_date` 时设置 |
 | repeat_unit | TEXT，可空 | `day`、`week` 或 `month` |
 | repeat_from | TEXT，可空 | 下一次从哪天算：`due`（截止日期）或 `done`（完成那天） |
-| repeat_days | INTEGER，可空 | 按周重复在周几，按位存：周一是 1，周二是 2，……，周日是 64；只能在 `repeat_unit` 为 `week` 时设置，空表示截止日期那天 |
-| repeat_monthdays | INTEGER，可空 | 按月重复在几号，按位存：1 号是 1，2 号是 2，3 号是 4，……，31 号是 2³⁰；只能在 `repeat_unit` 为 `month`（或轮班）时设置，空表示截止日期那天 |
+| repeat_days | INTEGER，可空 | 按周重复在周几，按位存：周一是 1，周二是 2，……，周日是 64；每一周分开选的（有 `repeat_cycle_from`）一周 7 位，第一组在最低的 7 位，往上依次是第二组……；按月第几个周几的（有 `repeat_nth`）也是周几；只能在 `repeat_unit` 为 `week` 或有 `repeat_nth` 时设置，空表示截止日期那天 |
+| repeat_monthdays | INTEGER，可空 | 按月重复在几号，按位存：1 号是 1，2 号是 2，3 号是 4，……，31 号是 2³⁰；只能在 `repeat_unit` 为 `month` 且没有 `repeat_nth`（或轮班）时设置，空表示截止日期那天 |
 | repeat_lunar | INTEGER | 按[农历](design/repeat.md#重复)重复为 1，否则为 0；为 1 时 `repeat_unit` 是 `month`，`repeat_monthdays` 不为空，只到 30 号（初一到三十） |
-| repeat_legal | INTEGER | [按放假的重复](design/repeat.md#重复)为 1，否则为 0；为 1 时 `repeat_every` 是 1，`repeat_unit` 是 `week`，`repeat_days` 是周一到周五（每个法定工作日）、周一到周六（单休，有 `repeat_big_week` 时是大小周）或周六日（休息日） |
-| repeat_big_week | TEXT，可空 | 大小周的一个大周的周一，`YYYY-MM-DD`；只能在 `repeat_legal` 为 1、`repeat_days` 是周一到周六时设置 |
-| repeat_cycle_from | TEXT，可空 | 轮班从哪天算第 1 天，`YYYY-MM-DD`；设了时 `repeat_unit` 是 `day`，`repeat_every` 是一轮的天数（2–31），`repeat_monthdays` 是一轮里的第几天，按位存同几号，不按农历 |
-| repeat_skip_holidays | INTEGER | 按天、按周的重复[跳过放假](design/repeat.md#重复)为 1，否则为 0 |
-| repeat_region | TEXT，可空 | 按哪个[地区](design/repeat.md#其他地区)的放假，地区代码，空是中国大陆；只能在 `repeat_legal` 或 `repeat_skip_holidays` 为 1 时设置 |
+| repeat_legal | INTEGER | [按调休](design/repeat.md#重复)为 1，否则为 0；为 1 时 `repeat_unit` 是 `week`，`repeat_days` 不为空 |
+| repeat_cycle_from | TEXT，可空 | 轮班从哪天算第 1 天，`YYYY-MM-DD`；`repeat_unit` 是 `day` 时 `repeat_every` 是一轮的天数（2–31），`repeat_monthdays` 是一轮里的第几天，按位存同几号，不按农历；`repeat_unit` 是 `week` 时是每 2–4 周每一周分开选周几的第一组那一周里的一天 |
+| repeat_nth | INTEGER，可空 | 按月重复在第几个周几，按位存：第一个是 1，第二个是 2，第三个是 4，第四个是 8，最后一个是 16；设了时 `repeat_unit` 是 `month`，`repeat_days` 是周几，不按农历 |
+| repeat_region | TEXT，可空 | 按哪个[地区](design/repeat.md#其他地区)调休，地区代码，空是中国大陆；只能在 `repeat_legal` 为 1 时设置 |
 | repeat_until | TEXT，可空 | [重复到](design/repeat.md#重复)哪天（含这天），空表示一直重复；只能在有重复时设置，不早于 `due_date` |
 | paused | INTEGER | [暂停](design/repeat.md#暂停)了为 1，否则为 0；为 1 时要有重复、没结束 |
 | repeat_moved_from | TEXT，可空 | [仅修改本次](design/repeat.md#重复)时这一次原来的截止日期，下一次从它往后推；只能在 `repeat_from` 为 `due` 时设置 |
@@ -275,15 +275,15 @@
 
 ### ai_jobs
 
-[AI 整理](ai.md)的请求。整理成功时请求删除，整理出的事项随之添加；[整理文件夹](ai.md#整理文件夹)完成时请求留下，带着建议，等用户应用或放弃。
+[AI 整理](ai.md)的请求。整理成功时请求删除，整理出的事项随之添加；[整理文件夹](ai.md#整理文件夹)完成时请求留下，带着建议，等用户应用或放弃；[回顾总结](ai.md#回顾总结)完成时留下，带着报告，用户删除才没有。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | id | TEXT PK | 客户端生成 |
 | owner_id | TEXT → users | |
 | folder_id | TEXT → folders，可空 | 整理出的事项放进这里，或要整理的就是这里的事项；空表示根目录；删除文件夹时级联删除 |
-| kind | TEXT | `organize`（整理请求）或 `tidy`（整理文件夹） |
-| text | TEXT | 原文，或整理文件夹的要求；1–10000 字；除换行和制表符外不含控制字符 |
+| kind | TEXT | `organize`（整理请求）、`tidy`（整理文件夹）或 `recap`（回顾总结） |
+| text | TEXT | 原文，或整理文件夹、回顾总结的要求（回顾总结的可以为空）；1–10000 字；除换行和制表符外不含控制字符 |
 | local_time | TEXT | 提交时的本地时间，如 `2026-11-04 16:30 星期三`，单行，最长 40 字 |
 | day / time | TEXT，可空 | 提交时在日历里选中的日期、钟点，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
@@ -291,7 +291,9 @@
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
 | state | TEXT | `waiting`（等待）、`running`（整理中）、`failed`（失败）或 `ready`（整理文件夹的建议待确认） |
 | error | TEXT，可空 | 失败的原因，只在 `failed` 时有 |
-| suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有 |
+| suggestions | TEXT，可空 | 建议，JSON 数组，每条按独有的字段区分：修改 `{task, title?, description?, due?, done?, folder?, after, unlink?, reason, was}`（`due` 为 `null` 是清除）、删除 `{delete, reason, was}`、新建 `{create, title, description?, due?, after, before, reason}`（`create` 是新事项的 ID）、调整顺序 `{order, reason}`、改文件夹的颜色和图标 `{style, color?, icon?, reason, was}`（`style` 是文件夹 ID，`null` 是改回默认）；修改和删除的 `was` 是整理时事项的 `{title, description, due}`，改颜色和图标的是文件夹的 `{color, icon}`。只在 `ready` 时有；`recap` 的是空数组：还没升级的 App 读每个 `ready` 的请求的建议，没有就出错 |
+| recap | TEXT，可空 | 回顾总结的范围，JSON `{from, to, filter?}`，只用于 `recap`，见[接口](ai.md#接口) |
+| report | TEXT，可空 | 回顾总结的报告（Markdown），只在 `recap` 的 `ready` 时有 |
 | run | TEXT，可空 | 借网盘同步时正在整理的这一轮：开始那次改动的 ID，只在 `running` 时有，见[运行](local/drive.md#运行) |
 | created_at / updated_at | INTEGER | |
 

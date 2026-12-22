@@ -123,3 +123,28 @@ async fn a_link_reads_what_is_due_and_done_and_others_in_shared_folders_and_noth
     assert_eq!(t.call("DELETE", &format!("/tokens/{id}"), Some(&alice), None).await.status, StatusCode::NO_CONTENT);
     assert_eq!(read(&t, secret).await.0, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn an_export_is_what_a_link_reads_as_a_file_with_the_plugin_off_too() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    t.ok(&alice, "add", json!({ "title": "交房租", "due": "2025-11-05", "repeat": "1m" })).await;
+    let link = t.call("POST", "/tokens/calendar", Some(&alice), Some(json!({ "name": "iPhone" }))).await;
+    let secret = link.body["secret"].as_str().unwrap();
+    let (_, linked) = read(&t, secret).await;
+    let read_only = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "agent", "scope": "read" }))).await;
+    let export = |token: String| {
+        let req = Request::builder().uri("/api/v1/calendar.ics?today=2025-11-02").header("Authorization", format!("Bearer {token}"));
+        t.raw(req, Body::empty())
+    };
+    let (status, headers, body) = export(read_only.body["secret"].as_str().unwrap().to_owned()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-disposition"], "attachment; filename*=UTF-8''NextTodo-2025-11-02.ics");
+    assert_eq!(String::from_utf8(body).unwrap().replace("\r\n ", ""), linked);
+    let off = t.mutate(&alice, json!([{ "op": "plugin.enable", "plugin": "ical", "on": "none" }])).await;
+    assert_eq!(off.status, StatusCode::OK, "{}", off.body);
+    assert_eq!(read(&t, secret).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(export(alice.clone()).await.0, StatusCode::OK);
+    // A link exports nothing.
+    assert_eq!(export(secret.to_owned()).await.0, StatusCode::UNAUTHORIZED);
+}

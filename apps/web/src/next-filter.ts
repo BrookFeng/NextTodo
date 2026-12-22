@@ -1,6 +1,6 @@
 // What “接下来” lists, and apart from it what the calendar shows, picked on this device for each user
 // (docs/ui/next.md#接下来的筛选): the tasks in some folders, the root being all of them, but those taken out of
-// them, and of those the ones with any of some tags, none being any, and with any of some badges of each
+// them, and of those the starred ones if so, with any of some tags, none being any, and with any of some badges of each
 // plugin picked by, but those with any of some others. The menu bar panel goes by the page it shows; the panel hears
 // them change in the main window by `storage`. Each widget lists by its own: a desktop one by its window's,
 // an Android one by the filter it keeps (`widgetFilter`).
@@ -28,6 +28,8 @@ export interface FolderPicks {
 }
 
 export interface NextFilter extends FolderPicks {
+  /** Only the tasks starred (docs/design/tags.md#星标). */
+  starred: boolean;
   /** None for any. */
   tags: Tag[];
   except_tags: Tag[];
@@ -40,7 +42,7 @@ export interface NextFilter extends FolderPicks {
 export type BadgePicks = Record<PluginId, string[]>;
 
 /** The filter letting all through. */
-export const ALL: NextFilter = { folders: [null], except_folders: [], tags: [], except_tags: [] };
+export const ALL: NextFilter = { folders: [null], except_folders: [], starred: false, tags: [], except_tags: [] };
 
 /** Whether `folders` ticked are the root alone, all of them. */
 const everywhere = (folders: readonly (FolderId | null)[]) => folders.length === 1 && folders[0] === null;
@@ -112,7 +114,7 @@ const key = (part: Part | "within" | Shown, page: FilterPage, user: string, labe
 
 /** Calls `l` whenever a filter changes, in this window or another. */
 export const onFilters = (l: () => void) =>
-  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|within|later|ended):/.test(key)) && l());
+  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|starred|within|later|ended):/.test(key)) && l());
 
 function stored(page: FilterPage, user: string, label = widgetLabel) {
   const get = (part: Part) => localStorage.getItem(key(part, page, user, label));
@@ -120,6 +122,7 @@ function stored(page: FilterPage, user: string, label = widgetLabel) {
   return {
     folders: get("folders"),
     except_folders: get("except_folders"),
+    starred: get("starred"),
     tags: get("tags"),
     except_tags: get("except_tags"),
     badges: label ? null : get("badges"),
@@ -152,6 +155,7 @@ function live(board: Board, f: NextFilter, paused: Paused): NextFilter {
   return {
     folders: !kept.length || (kept.includes(null) && !except_folders.length) ? [null] : kept,
     except_folders,
+    starred: f.starred,
     tags: f.tags,
     except_tags: f.except_tags,
     ...(badges && { badges }),
@@ -162,6 +166,7 @@ function live(board: Board, f: NextFilter, paused: Paused): NextFilter {
 const parsed = (k: Kept): NextFilter => ({
   folders: JSON.parse(k.folders ?? "[null]") as (FolderId | null)[],
   except_folders: JSON.parse(k.except_folders ?? "[]") as FolderId[],
+  starred: k.starred !== null,
   tags: JSON.parse(k.tags ?? "[]") as Tag[],
   except_tags: JSON.parse(k.except_tags ?? "[]") as Tag[],
   ...(k.badges !== null && { badges: JSON.parse(k.badges) as BadgePicks }),
@@ -178,15 +183,22 @@ export const nextFilter = (board: Board) => filterOf(board, "next");
 export function widgetFilter(board: Board, chosen?: string): WidgetFilter {
   // Those kept before some could be taken out have none.
   const f: Partial<WidgetFilter> = chosen ? JSON.parse(chosen) : {};
-  const { folders, except_folders, tags, except_tags } = live(board, { ...ALL, ...f }, null);
-  return { folders, except_folders, tags, except_tags, ...(f.within !== undefined && { within: f.within }) };
+  const { folders, except_folders, starred, tags, except_tags } = live(board, { ...ALL, ...f }, null);
+  return { folders, except_folders, starred, tags, except_tags, ...(f.within !== undefined && { within: f.within }) };
 }
 
 /** `filter` as a widget keeps it, none for all: as the app picked it, to be handed the lists of; taking
  * none out, as before some could be. */
-export function chosenFilter({ folders, except_folders, tags, except_tags, within }: WidgetFilter) {
-  if (!narrows({ folders, except_folders, tags, except_tags }) && within === undefined) return undefined;
-  return JSON.stringify({ folders, ...(except_folders.length > 0 && { except_folders }), tags, ...(except_tags.length > 0 && { except_tags }), ...(within !== undefined && { within }) });
+export function chosenFilter({ folders, except_folders, starred, tags, except_tags, within }: WidgetFilter) {
+  if (!narrows({ folders, except_folders, starred, tags, except_tags }) && within === undefined) return undefined;
+  return JSON.stringify({
+    folders,
+    ...(except_folders.length > 0 && { except_folders }),
+    ...(starred && { starred }),
+    tags,
+    ...(except_tags.length > 0 && { except_tags }),
+    ...(within !== undefined && { within }),
+  });
 }
 
 /** The desktop widget `label`'s `within`, kept for `user`; none outside a widget. */
@@ -218,10 +230,11 @@ export function useFilter(board: Board, page: FilterPage, label = widgetLabel): 
  * widget's. */
 export function setFilter(user: string, page: FilterPage, to: Partial<NextFilter>, label = widgetLabel) {
   // Each part none when it picks all.
-  const put = (part: Part, value: object | null) => keep(key(part, page, user, label), value && JSON.stringify(value));
+  const put = (part: Part, value: object | true | null) => keep(key(part, page, user, label), value && JSON.stringify(value));
   const listed = <T>(list: T[]) => (list.length ? list : null);
   if (to.folders) put("folders", everywhere(to.folders) ? null : to.folders);
   if (to.except_folders) put("except_folders", listed(to.except_folders));
+  if (to.starred !== undefined) put("starred", to.starred || null);
   if (to.tags) put("tags", listed(to.tags));
   if (to.except_tags) put("except_tags", listed(to.except_tags));
   if (label) return;
@@ -245,7 +258,7 @@ const SPLIT = "widget-filters";
 /** The desktop widget `label` is taken off: its filters go, each user's. */
 export const forgetWidgetFilter = (label: string) =>
   Object.keys(localStorage)
-    .filter((k) => ["folders", "except_folders", "tags", "except_tags", "within"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
+    .filter((k) => ["folders", "except_folders", "starred", "tags", "except_tags", "within"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
     .forEach((k) => keep(k, null));
 
 /** On this device, a tag renamed keeps its place in the filters under its new name `to`, the desktop
@@ -268,7 +281,9 @@ export function retagFilter(user: string, from: Tag, to: Tag): () => void {
 }
 
 export const narrows = (f: NextFilter) =>
-  !everywhere(f.folders) || f.except_folders.length > 0 || f.tags.length > 0 || f.except_tags.length > 0 || f.badges !== undefined || f.except_badges !== undefined;
+  !everywhere(f.folders) || f.except_folders.length > 0 || f.starred || f.tags.length > 0 || f.except_tags.length > 0 || f.badges !== undefined || f.except_badges !== undefined;
+
+const starredIn = (f: NextFilter, t: Task) => !f.starred || !!t.starred;
 
 const tagged = ({ tags, except_tags }: NextFilter, t: Task) => (!tags.length || tags.some((g) => t.tags?.includes(g))) && !except_tags.some((g) => t.tags?.includes(g));
 
@@ -279,7 +294,7 @@ function badged(board: Board, { badges = {}, except_badges = {} }: NextFilter, t
 
 /** Whether `filter` lets task `t` through. */
 export const passes = (board: Board, filter: NextFilter, t: Task) =>
-  board.picks(t.folder_id, filter.folders, filter.except_folders, false) && tagged(filter, t) && badged(board, filter, t);
+  board.picks(t.folder_id, filter.folders, filter.except_folders, false) && starredIn(filter, t) && tagged(filter, t) && badged(board, filter, t);
 
 /** What the calendars show: of the tasks on the user's calendar, those the calendar's filter lets
  * through, and what it is set to show besides. */
@@ -306,7 +321,7 @@ export const setShown = (user: string, part: Shown, on: boolean) => keep(key(par
 /** Whether `filter` lets ready task `t` through to “接下来”: not from within a folder hidden from it, unless
  * picked there. */
 export const listedIn = (board: Board, filter: NextFilter) => (t: Task) =>
-  board.picks(t.folder_id, filter.folders, filter.except_folders, true) && tagged(filter, t) && badged(board, filter, t);
+  board.picks(t.folder_id, filter.folders, filter.except_folders, true) && starredIn(filter, t) && tagged(filter, t) && badged(board, filter, t);
 
 /** The ready tasks `filter` lets through to “接下来”. */
 export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter(listedIn(board, filter));
@@ -324,6 +339,7 @@ export const savedFilter = (board: Board, f: Omit<Filter, "name">): NextFilter =
     {
       folders: f.folders?.length ? f.folders : [null],
       except_folders: f.except_folders ?? [],
+      starred: !!f.starred,
       tags: f.tags ?? [],
       except_tags: f.except_tags ?? [],
       ...(f.badges && { badges: f.badges }),
@@ -336,6 +352,7 @@ export const savedFilter = (board: Board, f: Omit<Filter, "name">): NextFilter =
 export const keptFilter = (f: NextFilter): Omit<Filter, "name"> => ({
   ...(!everywhere(f.folders) && { folders: f.folders }),
   ...(f.except_folders.length > 0 && { except_folders: f.except_folders }),
+  ...(f.starred && { starred: true }),
   ...(f.tags.length > 0 && { tags: f.tags }),
   ...(f.except_tags.length > 0 && { except_tags: f.except_tags }),
   ...(f.badges && { badges: f.badges }),
@@ -352,6 +369,7 @@ const sameBadges = (a: BadgePicks = {}, b: BadgePicks = {}) => same(Object.keys(
 export const sameFilter = (a: NextFilter, b: NextFilter) =>
   same(a.folders, b.folders) &&
   same(a.except_folders, b.except_folders) &&
+  a.starred === b.starred &&
   same(a.tags, b.tags) &&
   same(a.except_tags, b.except_tags) &&
   sameBadges(a.badges, b.badges) &&
@@ -365,10 +383,11 @@ export const folderParts = (board: Board, picks: FolderPicks) => [
   ...picks.except_folders.map((f) => out(board.folderName(f))),
 ];
 
-/** What `filter` picks: the folders, then the tags as `#早上`, then the badges' texts, each with those taken
- * out after those ticked, as `不含 #广告`. */
+/** What `filter` picks: the folders, then `标星`, the tags as `#早上`, then the badges' texts, each with those
+ * taken out after those ticked, as `不含 #广告`. */
 export const filterParts = (board: Board, filter: NextFilter) => [
   ...folderParts(board, filter),
+  ...(filter.starred ? [tr("标星", { context: "filter" })] : []),
   ...filter.tags.map((g) => `#${g}`),
   ...filter.except_tags.map((g) => out(`#${g}`)),
   ...Object.values(filter.badges ?? {}).flat(),

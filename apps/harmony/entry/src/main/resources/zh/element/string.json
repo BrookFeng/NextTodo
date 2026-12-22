@@ -185,6 +185,10 @@
       "value": "卡片已不在，点按重新选择"
     },
     {
+      "name": "naming_widget",
+      "value": "设置小组件的名字"
+    },
+    {
       "name": "setting_widget_card",
       "value": "设置小组件的卡片"
     },

@@ -75,6 +75,8 @@
 .end-badges { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; }
 .below-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
 .below-badges > .badge-html { align-self: stretch; max-height: 4.5em; }
+.title-star { flex: none; align-self: center; display: inline-flex; color: var(--warn); }
+.title-star svg { width: .9em; height: .9em; fill: currentColor; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
@@ -415,8 +417,8 @@ label.row { cursor: pointer; }
 .qa-row-in .qa-btns { padding-top: 5px; min-width: 0; }
 /* AI organizing's text expanded: a page of its own on phones, a large window on computers */
 .editor { position: absolute; z-index: 31; inset: 0; display: flex; flex-direction: column; background: var(--surface-low); padding: var(--safe-top) 0 calc(12px + var(--safe-bottom)); }
-.editor.enter { animation: sheet-in calc(.38s * var(--pace)) var(--ease); }
-.editor.leave { animation: sheet-out calc(.2s * var(--pace)) var(--ease-exit) forwards; }
+.editor.enter { animation: sheet-in var(--in-panel) var(--ease); }
+.editor.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 .editor > textarea { flex: 1; min-height: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 1.6; padding: 4px 16px 12px; }
 .editor .staged-list { padding-inline: 16px; }
 .editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }
@@ -464,6 +466,7 @@ label.row { cursor: pointer; }
 /* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
    last. */
 .kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }
+.filter-starred { margin-top: 14px; }
 .kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
@@ -560,5 +563,22 @@ label.row { cursor: pointer; }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* The AI's report on the days shown (docs/ui/recap.md#ai-总结), above what is listed: 8 lines of its Markdown till
+   unfolded, fading out where they are cut. */
+.recap-report { margin-top: 4px; margin-bottom: 16px; }
+.recap-report-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px 0; color: var(--primary); }
+.recap-report:is(.waiting, .running) .recap-report-head > svg { animation: spin 1s linear infinite; }
+.recap-report.failed .recap-report-head { color: var(--error); }
+.recap-report-name { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; }
+.recap-report:is(.waiting, .running) { padding-bottom: 12px; }
+.recap-report:is(.waiting, .running) .recap-report-name { font-weight: 400; color: var(--on-surface-variant); }
+.recap-report-at { font-size: 13px; color: var(--on-surface-variant); }
+.recap-report-error { margin: 6px 16px 0; font-size: 14px; color: var(--on-surface-variant); }
+.recap-report .md { cursor: auto; padding-top: 8px; }
+.recap-report .folded .md { max-height: calc(8px + 13.2em); overflow: hidden; }
+.recap-report .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+.recap-report > .desc-fold { margin: 0 16px; }
+.recap-report-actions { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 8px 16px 12px; }
+.recap-report-actions .text-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
 /* A count by its icon in a line of small print (plugins' downloads and stars), not broken across lines. */
 .count { display: inline-flex; align-items: center; gap: 2px; vertical-align: bottom; white-space: nowrap; }

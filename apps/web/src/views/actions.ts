@@ -10,7 +10,6 @@ import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
-import { STAR } from "../domain/tags";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { checkJobText } from "../domain/text";
 import { aiReady } from "../ai";
@@ -188,8 +187,8 @@ export function useTaskActions(): RowActions & {
     star(task) {
       const t = board().task(task.id);
       if (!t) return;
-      const on = !t.tags?.includes(STAR);
-      const r = commit([{ op: "task.update", id: t.id, ...(on ? { tag: [STAR] } : { untag: [STAR] }) }]);
+      const on = !t.starred;
+      const r = commit([{ op: "task.update", id: t.id, starred: on }]);
       if (!r) return;
       const text = on ? tr("已标星“{{title}}”", { title: t.title }) : tr("已取消标星“{{title}}”", { title: t.title });
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });

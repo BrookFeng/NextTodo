@@ -439,6 +439,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             repeat_until,
             assign,
             tags,
+            starred,
             after,
             before,
         } = fields;
@@ -481,6 +482,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             done_at,
             assignees: people(b, &assign)?,
             tags,
+            starred,
         });
         for r in &after {
             links.push((resolve(r)?, id));
@@ -510,6 +512,7 @@ pub fn add(w: &WriteCx, a: AddArgs) -> Result<Write, ApiError> {
         repeat_until: a.repeat_until,
         assign: a.assign,
         tags: a.tags,
+        starred: a.starred,
         after: plan_refs(a.after),
         before: plan_refs(a.before),
     };
@@ -566,6 +569,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
             done_at = Some(at.at(b.now(), w.now, t.done_at).map_err(|message| ApiError::invalid(message, Some("done_at".into())))?);
         }
     }
+    let starred = a.starred;
     let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign, tag, untag } =
         edit_fields(w.board, t, a, w.board.prefs().reminders.as_ref())?;
     // A start date given without a time starts at the start of its day; cleared, its time goes too.
@@ -595,6 +599,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         unassign,
         tag,
         untag,
+        starred,
     };
     Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
 }
@@ -633,6 +638,7 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
         && a.unassign.is_empty()
         && a.tag.is_empty()
         && a.untag.is_empty()
+        && a.starred.is_none()
         && a.done_at.is_none()
     {
         return Err(ApiError::invalid(tr!("未指定要修改的内容"), None));
@@ -727,6 +733,11 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
     // The repeat as it is, given again, is no change: this time stays where it was moved to.
     let rule = current.and_then(|c| c.repeat.clone()).map(|r| Repeat { moved_from: None, ..r });
     let new_repeat = new_repeat.filter(|r| *r != rule);
+    // A rule changed starts on one of its days; one with only its end or what it counts from changed stays.
+    let new_rule = match &new_repeat {
+        Some(Some(r)) if rule.as_ref().is_none_or(|c| (c.every, &c.period) != (r.every, &r.period)) => Some(r),
+        _ => None,
+    };
     // Some days after the prerequisites, as given, or as it is with other reminders.
     let after = match (a.due_after, &t.due_after) {
         (Some(_), _) if due_at.is_some() => return Err(mutate::both_due()),
@@ -782,6 +793,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
         (Some(Some(when)), remind) => {
             // Moving the deadline keeps the repeat; the reminders follow it.
             let remind = remind.unwrap_or_else(|| follow_due(when.time.is_some()));
+            let when = match new_rule {
+                Some(r) => when.on_rule(r),
+                None => when,
+            };
             let date = &when.date;
             // Moved this time only, it keeps the day it was due before; to another day for good, it
             // repeats from that (docs/design/repeat.md#重复).
@@ -798,9 +813,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
         (None, remind) => match current {
             Some(c) => {
                 let time = c.at.as_ref().map(|at| at.time.clone());
+                let date = new_rule.map_or_else(|| c.date.clone(), |r| r.first_from(&c.date));
                 // The date as it is, only a new reminder or repeat can be wrong: the one before it
                 // repeats no more, one by the lunar calendar can't go from it, or the reminder.
-                let field = match new_repeat.as_ref().and_then(|r| r.as_ref()?.misfit(&c.date)) {
+                let field = match new_repeat.as_ref().and_then(|r| r.as_ref()?.misfit(&date)) {
                     Some(Misfit::Late) => "repeat_until",
                     Some(Misfit::OffTable) => "repeat",
                     None => "remind",
@@ -809,13 +825,13 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
                 let repeat = new_repeat.unwrap_or(c.repeat.clone());
                 let from = match &c.from {
                     Some(f) => Some(
-                        DueFrom::new(f.date.clone(), f.time().cloned(), on_days(by_from, time.is_some()))
+                        DueFrom::new(f.date.shifted(&c.date, &date), f.time().cloned(), on_days(by_from, time.is_some()))
                             .map_err(|m| ApiError::invalid(m, Some("remind".into())))?,
                     ),
                     None if by_from.is_empty() => None,
                     None => return Err(no_span()),
                 };
-                let new = Due::new(c.date.clone(), time, remind.unwrap_or(current_reminders), repeat, from)
+                let new = Due::new(date, time, remind.unwrap_or(current_reminders), repeat, from)
                     .map_err(|m| ApiError::invalid(m, Some(field.into())))?;
                 // Clearing a reminder there isn't changes nothing.
                 (Some(&new) != current).then_some(Some(new))
@@ -929,6 +945,7 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1017,6 +1034,7 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1082,6 +1100,7 @@ fn set_paused(w: &WriteCx, a: TasksArgs, paused: bool) -> Result<Write, ApiError
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     Ok(ops.into())
@@ -1152,6 +1171,7 @@ macro_rules! prefs_set {
             hidden_from_next: None,
             calendar_only_mine: None,
             tidy_prompts: None,
+            recap_prompts: None,
             ai_pictures: None,
             tag_styles: None,
             filters: None,
@@ -1252,6 +1272,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             unassign: Vec::new(),
             tag: Vec::new(),
             untag: Vec::new(),
+            starred: None,
         });
     }
     for path in &a.folders {
@@ -1452,6 +1473,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         }
         Ok(Filter {
             name: f.name,
+            starred: f.starred,
             folders,
             tags: f.tags,
             badges: f.badges,
@@ -1648,6 +1670,7 @@ fn task_copy(
         done_at: None,
         assignees: if assignees { t.assignees.clone() } else { Vec::new() },
         tags: t.tags.clone(),
+        starred: t.starred,
     }
 }
 

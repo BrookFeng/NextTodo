@@ -32,6 +32,8 @@ pub enum Kind {
     Organize,
     /// AI 整理事项.
     Tidy,
+    /// AI 总结.
+    Recap,
     /// Trying a config out.
     Test,
     /// A plugin's, through `nt.ai`.
@@ -43,6 +45,7 @@ impl Kind {
         match self {
             Kind::Organize => "organize",
             Kind::Tidy => "tidy",
+            Kind::Recap => "recap",
             Kind::Test => "test",
             Kind::Plugin => "plugin",
         }
@@ -53,6 +56,7 @@ impl Kind {
         match self {
             Kind::Organize => tr!("AI 添加"),
             Kind::Tidy => tr!("AI 整理事项"),
+            Kind::Recap => tr!("AI 总结"),
             Kind::Test => tr!("测试"),
             Kind::Plugin => tr!("插件"),
         }
@@ -68,7 +72,10 @@ impl ToSql for Kind {
 impl FromSql for Kind {
     fn column_result(v: ValueRef<'_>) -> FromSqlResult<Self> {
         let s = v.as_str()?;
-        [Kind::Organize, Kind::Tidy, Kind::Test, Kind::Plugin].into_iter().find(|k| k.as_str() == s).ok_or(FromSqlError::InvalidType)
+        [Kind::Organize, Kind::Tidy, Kind::Recap, Kind::Test, Kind::Plugin]
+            .into_iter()
+            .find(|k| k.as_str() == s)
+            .ok_or(FromSqlError::InvalidType)
     }
 }
 

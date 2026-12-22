@@ -42,6 +42,8 @@ import type { Occurrence } from "./Occurrence.js";
 import type { Opened } from "./Opened.js";
 import type { PluginId } from "./PluginId.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
+import type { QuickPrompts } from "./QuickPrompts.js";
+import type { RecapOf } from "./RecapOf.js";
 import type { Region } from "./Region.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
@@ -53,7 +55,6 @@ import type { Tag } from "./Tag.js";
 import type { TagStyles } from "./TagStyles.js";
 import type { TaskId } from "./TaskId.js";
 import type { Theme } from "./Theme.js";
-import type { TidyPrompts } from "./TidyPrompts.js";
 import type { Time } from "./Time.js";
 import type { TimeZone } from "./TimeZone.js";
 import type { Title } from "./Title.js";
@@ -111,7 +112,7 @@ due_after?: DueAfter, sort_key?: SortKey, done?: boolean, done_at?: number,
 /**
  * User ids, in a shared folder only.
  */
-assignees?: Array<string>, tags?: Array<Tag>, } | { "op": "task.update", id: TaskId, 
+assignees?: Array<string>, tags?: Array<Tag>, starred?: boolean, } | { "op": "task.update", id: TaskId, 
 /**
  * `null` moves the task to the root.
  */
@@ -165,7 +166,7 @@ assign?: Array<string>, unassign?: Array<string>,
 /**
  * Tags to add to those it has then, after them, and to take off, as with assignees.
  */
-tag?: Array<Tag>, untag?: Array<Tag>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "completion.delete", task_id: TaskId, due: Date, again: number, } | { "op": "completion.restore", task_id: TaskId, due: Date, again: number, } | { "op": "completion.undo", task_id: TaskId, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.save", file: FileId, was: FileId, type: MediaType, size: FileSize, task_id: TaskId, name: FileName, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
+tag?: Array<Tag>, untag?: Array<Tag>, starred?: boolean, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "completion.delete", task_id: TaskId, due: Date, again: number, } | { "op": "completion.restore", task_id: TaskId, due: Date, again: number, } | { "op": "completion.undo", task_id: TaskId, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.save", file: FileId, was: FileId, type: MediaType, size: FileSize, task_id: TaskId, name: FileName, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
 /**
  * Organizing when not given.
  */
@@ -177,7 +178,11 @@ reminders?: DefaultReminders, day?: Date, time?: Time,
 /**
  * A tidying's suggestions to be taken as they come.
  */
-apply?: boolean, } | { "op": "ai_job.retry", id: AiJobId, text?: JobText, 
+apply?: boolean, 
+/**
+ * What a recap's report goes over; only a recap's, which has it.
+ */
+recap?: RecapOf, } | { "op": "ai_job.retry", id: AiJobId, text?: JobText, 
 /**
  * `null` is the root.
  */
@@ -214,7 +219,7 @@ lunar?: boolean | null, task_colors?: boolean | null,
 /**
  * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
  */
-countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: QuickPrompts | null, recap_prompts?: QuickPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

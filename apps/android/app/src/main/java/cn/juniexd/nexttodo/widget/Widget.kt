@@ -66,9 +66,9 @@ import org.json.JSONObject
 
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
  * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
- * for all or for none taken out; and for a “接下来” widget, what is to be made `within` so many days, as the
- * tool's `within`, none for any time. */
-data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null) {
+ * for all or for none taken out; whether only the `starred`; and for a “接下来” widget, what is to be made
+ * `within` so many days, as the tool's `within`, none for any time. */
+data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null, val starred: Boolean = false) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
         folders?.let { put("folders", JSONArray(it)) }
@@ -76,14 +76,17 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         tags?.let { put("tags", JSONArray(it)) }
         exceptTags?.let { put("except_tags", JSONArray(it)) }
         within?.let { put("within", it) }
+        // Only when set: servers before it turn down arguments they don't know.
+        if (starred) put("starred", true)
     }
 
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
+            .putBoolean(STARRED, starred)
 
-    /** The name of its one folder, by no tags: the widget's title then. */
-    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
+    /** The name of its one folder, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
+    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
 
     companion object {
         const val FOLDERS = "folders"
@@ -91,6 +94,7 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         const val TAGS = "tags"
         const val EXCEPT_TAGS = "exceptTags"
         const val WITHIN = "within"
+        const val STARRED = "starred"
         val ALL = Filter(null, null, null, null)
         fun read(prefs: SharedPreferences) = Filter(
             prefs.getString(FOLDERS, null),
@@ -98,15 +102,17 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
             prefs.getString(TAGS, null),
             prefs.getString(EXCEPT_TAGS, null),
             prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0),
+            prefs.getBoolean(STARRED, false),
         )
 
-        /** As the app hands it over, `within` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
+        /** As the app hands it over, `within` and `starred` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
         fun of(o: JSONObject) = Filter(
             o.optJSONArray("folders")?.toString(),
             o.optJSONArray("except_folders")?.toString(),
             o.optJSONArray("tags")?.toString(),
             o.optJSONArray("except_tags")?.toString(),
             o.takeIf { it.has("within") }?.getInt("within"),
+            o.optBoolean("starred"),
         )
     }
 }
@@ -134,7 +140,7 @@ data class Countdown(val all: Boolean, val tags: Set<String>) {
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`), and `within` as
+ * alone moves on. Its `title` as `Widget.title` has it, and `within` as
  * the filter has it. */
 data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
 
@@ -166,6 +172,14 @@ object Widget {
     private const val INHERITS = "inherits"
 
     fun inherits(prefs: SharedPreferences) = prefs.getBoolean(INHERITS, false)
+
+    /** The name the app gave the widget, none for its kind's (docs/android/widgets.md#小组件的设置). */
+    private const val NAME = "name"
+
+    fun name(prefs: SharedPreferences): String? = prefs.getString(NAME, null)
+
+    /** The widget's title: its name, or else the folder it lists, should it list one (`Filter.folder`); none for its kind's. */
+    fun title(prefs: SharedPreferences): String? = name(prefs) ?: Filter.read(prefs).folder
 
     private const val TASKS = "tasks"
 
@@ -328,6 +342,13 @@ object Widget {
 
     /** Has the widget `id` list what `chosen` lets through, its fetches asking for `filter`: the list it
      * has is of what it listed before, and the next replaces it, the app's or the one fetched at once. */
+    /** Gives the widget `id` the name `name`, none for its kind's, its title on the home screen. */
+    suspend fun rename(context: Context, id: Int, name: String?) {
+        writing.withLock { of(context, id).edit().apply { if (name == null) remove(NAME) else putString(NAME, name) }.apply() }
+        NextWidget().updateAll(context)
+        Agenda.redraw(context, anyway = true)
+    }
+
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
         writing.withLock { filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS)).apply() }
         started(context)
@@ -430,7 +451,7 @@ object Widget {
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
         val filter = Filter.read(prefs)
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), filter.folder, filter.within)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), filter.within)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again

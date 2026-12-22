@@ -11,32 +11,33 @@ import type { RepeatUnit } from "./RepeatUnit.js";
 export type Repeat = { every: Every, unit: RepeatUnit, from: RepeatFrom, 
 /**
  * A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,
- * 1–31, when not just the due date's; a lunar one's always, 1–30; a shift's days of its cycle,
- * 1 to `every`.
+ * 1–31, when not just the due date's; with `nth`, its days of the week; a lunar one's always, 1–30; a shift's
+ * days of its cycle, 1 to `every`.
  */
 days?: Array<number>, 
+/**
+ * One every 2–4 weeks: the days of the week of each of them in turn, the first the week of `cycle_from`; some may
+ * have none, not all.
+ */
+weeks?: Array<Array<number>>, 
+/**
+ * A monthly one's weeks of the month for its days of the week, `days`: the first to the fourth, 1–4, or the last, -1.
+ */
+nth?: Array<number>, 
 /**
  * Whether a monthly one goes by the lunar calendar.
  */
 lunar?: boolean, 
 /**
- * Whether one every week goes by a region's days off, on `days` 1–5 每个法定工作日, 1–6 单休 or with
- * `big_week` 大小周, 6 and 7 休息日.
+ * Whether one on some days of the week goes by a region's days off (按调休): a day off counts as a weekend day,
+ * a weekend day worked as a weekday.
  */
 legal?: boolean, 
 /**
- * A 大小周's Monday of a week with Saturday worked, which every other week has too.
- */
-big_week?: Date, 
-/**
- * A shift's (轮班): the day its first cycle of `every` days starts.
+ * A shift's (轮班): the day its first cycle of `every` days starts; one with `weeks`: a day of the first of them.
  */
 cycle_from?: Date, 
 /**
- * Whether a daily or weekly one skips a time falling on a region's day off (跳过放假).
- */
-skip_holidays?: boolean, 
-/**
- * Whose days off, `legal` or `skip_holidays`, when not mainland China's.
+ * Whose days off `legal` goes by, when not mainland China's.
  */
 region?: Region, until?: Date, moved_from?: Date, };

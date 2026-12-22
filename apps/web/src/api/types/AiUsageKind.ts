@@ -3,4 +3,4 @@
 /**
  * What a call was made for.
  */
-export type AiUsageKind = "organize" | "tidy" | "test" | "plugin";
+export type AiUsageKind = "organize" | "tidy" | "recap" | "test" | "plugin";

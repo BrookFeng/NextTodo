@@ -21,18 +21,18 @@ async function open(stored: Record<string, string>) {
 }
 
 test("a device updated from a version that noted none is told of those since 0.1.201", async () => {
-  const { RELEASES, unseen } = await open({ "nexttodo.count": "1" });
-  const news = unseen()!;
+  const { releases, unseen } = await open({ "nexttodo.count": "1" });
+  const news = (await unseen())!;
   expect(news.since).toBe("0.1.201");
-  expect(news.releases[0].version).toBe(RELEASES[0].version);
+  expect(news.releases[0].version).toBe((await releases())[0].version);
   expect(news.releases.map((r) => r.version)).not.toContain("0.1.201");
 });
 
 test("a device opening the app for the first time is told of none, signed in to meanwhile or not", async () => {
   const { unseen } = await open({});
-  expect(unseen()).toBeNull();
+  expect(await unseen()).toBeNull();
   localStorage.setItem("nexttodo.count", "1");
-  expect(unseen()).toBeNull();
+  expect(await unseen()).toBeNull();
 });
 
 test("the changelogs in both languages tell of the same releases on the same days, each change under the same kind and area", async () => {

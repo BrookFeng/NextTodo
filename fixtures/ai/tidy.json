@@ -193,9 +193,9 @@
   },
   {
     "id": "skip-holidays",
-    "note": "放假那天不做：跳过放假，别的照旧",
-    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学习", "request": "背单词放假那天就不用做了", "subfolders": [], "open_tasks": [{ "number": 1, "title": "背单词", "due": "2026-11-10 07:00", "repeat": "1d" }], "done_tasks": [], "looks": [{ "folder": "/学习" }] },
-    "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 07:00 ~1d-holidays"]] }
+    "note": "放假那天不做：按调休，别的照旧",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学习", "request": "钢琴课放假那天就不上了", "subfolders": [], "open_tasks": [{ "number": 1, "title": "上钢琴课", "due": "2026-11-10 20:00", "repeat": "1w:2,4" }], "done_tasks": [], "looks": [{ "folder": "/学习" }] },
+    "expect": { "allowed": ["due"], "due": [[1, "2026-11-10 20:00 ~1w:2,4-holidays"]] }
   },
   {
     "id": "sixdays",

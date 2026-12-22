@@ -150,6 +150,9 @@ export interface NextTodoPlugin {
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
    * asking for it as `serverFilter` does. */
   setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
+  /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
+   * (docs/android/widgets.md#小组件的设置). */
+  setWidgetName(o: { id: PlacedWidget["id"]; name?: string }): Promise<void>;
   /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
   setWidgetCard(o: { id: PlacedWidget["id"]; plugin: PluginId; name: string }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), and the cards, `cards` as JSON (`widgetCards`),
@@ -392,6 +395,8 @@ export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
   id: number | string;
   kind: WidgetKind;
+  /** The name it was given, none for its kind's. */
+  name?: string;
   filter?: string;
   /** The card a “插件卡片” widget shows, once picked. */
   card?: { plugin: PluginId; name: string };
@@ -403,6 +408,7 @@ export interface PlacedWidget {
 const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(filter.folders.some((f) => f !== null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
   ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
+  ...(filter.starred && { starred: true }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
   ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
   ...(filter.within !== undefined && { within: filter.within }),
@@ -839,7 +845,11 @@ export function watch(
   updateNow = waiting;
   updateWidgets = changed;
   takeOver().catch(failed);
-  run();
+  // Once settled, as for a change: what the sync brings from the server as the app starts would have it all done
+  // again, while the first page still comes in. Gone already, the session opened as the app left, at once, as when
+  // it leaves; so too the quick add card closing.
+  if (document.visibilityState === "visible") changed();
+  else run();
   return async () => {
     // The next session may have started watching already.
     if (writeCalendar === calendar) writeCalendar = undefined;
@@ -910,9 +920,11 @@ function open(url: string) {
 /** Listens for taps on notifications and the widget, and for Android's back button. The plugin keeps
  * the tap that started the app until there is a listener. */
 export async function listen() {
-  await App.addListener("appUrlOpen", (e) => open(e.url));
-  await App.addListener("backButton", () => {
-    // The quick add card's page closes it with a step of its own, once what was added is saved.
-    if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
-  });
+  await Promise.all([
+    App.addListener("appUrlOpen", (e) => open(e.url)),
+    App.addListener("backButton", () => {
+      // The quick add card's page closes it with a step of its own, once what was added is saved.
+      if (!back()) void (inCard ? NextTodo.closeCard() : App.minimizeApp());
+    }),
+  ]);
 }

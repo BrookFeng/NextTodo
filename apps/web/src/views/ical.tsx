@@ -1,23 +1,43 @@
-// Links to subscribe to the calendar with in other calendar apps (docs/design/ical.md).
+// The calendar to look at in other calendar apps (docs/design/ical.md): links to subscribe to it with, and
+// the same as a file.
 
 import { CalendarSync } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { ApiError, api, app, desktopOs, serverUrl } from "../api/http";
+import { v7 as uuidv7 } from "uuid";
+import { ApiError, api, app, desktopOs, fetchCalendar } from "../api/http";
 import type { CreatedToken } from "../api/types/CreatedToken";
-import { ago } from "../domain/dates";
+import { ago, isoDate } from "../domain/dates";
 import { checkLinkName } from "../domain/text";
-import { Copyable } from "../ui/controls";
-import { Modal, useFailure } from "../ui/feedback";
+import { Action, Copyable } from "../ui/controls";
+import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon, Plus } from "../ui/icons";
+import { saveFile } from "./attachments";
 import { TokenRow, useTokens } from "./tokens";
 import { tr } from "../i18n";
 
 /** Where Apple's Calendar takes a `webcal:` link: iPads' Safari says it is a Mac. */
 const apple = app === "ios" || (app === "desktop" ? desktopOs === "macOS" : /iPhone|iPad|Mac OS/.test(navigator.userAgent));
 
-/** The links, which go to `base`: the server, or the address other devices reach a desktop in local mode at. */
-export function CalendarLinks({ base = serverUrl() || location.origin }: { base?: string }) {
+/** The links, where there is somewhere other apps can read them from, `base`: the server, or the address other
+ * devices reach a desktop in local mode at; and the file. */
+export function IcalSettings({ base }: { base: string | null }) {
   const [error, failed] = useFailure();
+  return (
+    <>
+      {error && <p className="form-error">{error}</p>}
+      <h2 className="group-title">
+        <span>{tr("日历订阅")}</span>
+        <span>{tr("在其他日历 App 中查看截止日期")}</span>
+      </h2>
+      <div className="group">
+        {base && <Links base={base} failed={failed} />}
+        <SaveCalendar />
+      </div>
+    </>
+  );
+}
+
+function Links({ base, failed }: { base: string; failed(e: unknown): void }) {
   const { tokens, load, revoke } = useTokens("calendar", failed);
   const [dialog, setDialog] = useState<"new" | { name: string; url: string } | null>(null);
   const now = new Date();
@@ -27,26 +47,38 @@ export function CalendarLinks({ base = serverUrl() || location.origin }: { base?
   };
   return (
     <>
-      {error && <p className="form-error">{error}</p>}
-      <h2 className="group-title">
-        <span>{tr("日历订阅")}</span>
-        <span>{tr("在其他日历 App 中查看截止日期")}</span>
-      </h2>
-      <div className="group">
-        {tokens?.map((t) => (
-          <TokenRow key={t.id} icon={CalendarSync} title={t.name} sub={t.last_used_at ? tr("{{v1}}读取", { v1: ago(t.last_used_at, now) }) : tr("未读取")} action={[tr("停用"), () => revoke(t)]} />
-        ))}
-        <button className="row add-row" onClick={() => setDialog("new")}>
-          <div className="row-inner">
-            <Icon of={Plus} />
-            {tr("生成订阅链接")}
-          </div>
-        </button>
-      </div>
+      {tokens?.map((t) => (
+        <TokenRow key={t.id} icon={CalendarSync} title={t.name} sub={t.last_used_at ? tr("{{v1}}读取", { v1: ago(t.last_used_at, now) }) : tr("未读取")} action={[tr("停用"), () => revoke(t)]} />
+      ))}
+      <button className="row add-row" onClick={() => setDialog("new")}>
+        <div className="row-inner">
+          <Icon of={Plus} />
+          {tr("生成订阅链接")}
+        </div>
+      </button>
       {dialog === "new" && <NewLink onCreated={created} onClose={() => setDialog(null)} />}
       {dialog && dialog !== "new" && <LinkCreated {...dialog} onDone={() => setDialog(null)} />}
     </>
   );
+}
+
+/** What the links give, as a file to take to another calendar app (docs/design/ical.md#导出). */
+function SaveCalendar() {
+  const { snack } = useFeedback();
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    try {
+      const { name, file } = await fetchCalendar(isoDate(new Date()));
+      const said = await saveFile({ id: uuidv7(), name, type: "text/calendar" }, file);
+      if (said) snack(said);
+    } catch (e) {
+      snack(forUser(tr("导出为 .ics 文件"), e));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <Action label={tr("导出为 .ics 文件")} value={saving ? tr("正在导出") : undefined} onClick={() => !saving && void save()} />;
 }
 
 function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onClose(): void }) {

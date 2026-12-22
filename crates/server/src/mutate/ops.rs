@@ -11,6 +11,7 @@ use nexttodo_core::model::{
     ReminderHandle, RepeatFrom, Role, Show, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::recap::RECAP_DAYS;
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
@@ -137,6 +138,7 @@ impl Cx<'_> {
                 done_at,
                 assignees,
                 tags,
+                starred,
             } => {
                 if store::task_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("事项 ID 已存在")));
@@ -171,6 +173,7 @@ impl Cx<'_> {
                     done_at: done.then_some(done_at.unwrap_or(self.now)),
                     dropped: false,
                     paused: false,
+                    starred: *starred,
                     start: start.clone(),
                     start_time: start_time.clone(),
                     start_reminders: by_start(start_time.as_ref(), start_reminders)?,
@@ -212,6 +215,7 @@ impl Cx<'_> {
                 unassign,
                 tag,
                 untag,
+                starred,
             } => {
                 let (before, owner) = self.task(*id)?;
                 let mut t = before.clone();
@@ -283,6 +287,9 @@ impl Cx<'_> {
                 }
                 if !tag.is_empty() || !untag.is_empty() {
                     t.tags = retag(&t.tags, tag, untag);
+                }
+                if let Some(starred) = starred {
+                    t.starred = *starred;
                 }
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
@@ -523,7 +530,7 @@ impl Cx<'_> {
                 let (a, side) = self.attachment(*id)?;
                 self.delete_attachment(a, side)
             }
-            Op::AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, apply } => {
+            Op::AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, apply, recap } => {
                 if store::job_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("请求 ID 已存在")));
                 }
@@ -538,6 +545,19 @@ impl Cx<'_> {
                     return Err(ApiError::invalid(tr!("仅整理文件夹的请求可直接应用"), Some("apply".into())));
                 }
                 asks(kind, text)?;
+                if recap.is_some() != (kind == JobKind::Recap) {
+                    return Err(ApiError::invalid(tr!("回顾总结的请求须带上时间段，别的请求不能带"), Some("recap".into())));
+                }
+                if let Some(r) = recap {
+                    if folder_id.is_some() {
+                        return Err(ApiError::invalid(tr!("回顾总结的请求不能指定文件夹"), Some("folder_id".into())));
+                    }
+                    match r.to.days_after(&r.from) {
+                        ..0 => return Err(ApiError::invalid(tr!("结束日期不能早于开始日期"), Some("recap".into()))),
+                        RECAP_DAYS.. => return Err(ApiError::invalid(tr!("回顾总结最多 366 天"), Some("recap".into()))),
+                        _ => {}
+                    }
+                }
                 if let Some(f) = folder_id {
                     self.folder(*f)?;
                 }
@@ -555,12 +575,18 @@ impl Cx<'_> {
                     state: JobState::Waiting,
                     error: None,
                     suggestions: None,
+                    recap: recap.clone(),
+                    report: None,
                     created_at: self.now,
                     updated_at: self.now,
                 })
             }
             Op::AiJobRetry { id, text, folder_id, reminders } => {
                 let before = self.job(*id)?;
+                if before.kind == JobKind::Recap {
+                    // Its days and overdue tasks go by when it was asked for.
+                    return Err(ApiError::invalid(tr!("回顾总结不能重试，请重新生成"), None));
+                }
                 match before.state {
                     JobState::Failed | JobState::Ready => {}
                     JobState::Running => return Err(ApiError::conflict(tr!("正在整理，请稍后再修改"))),
@@ -653,6 +679,7 @@ impl Cx<'_> {
                 hidden_from_next,
                 calendar_only_mine,
                 tidy_prompts,
+                recap_prompts,
                 ai_pictures,
                 tag_styles,
                 filters,
@@ -688,6 +715,7 @@ impl Cx<'_> {
                 set(&mut p.hidden_from_next, hidden_from_next, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
+                set(&mut p.recap_prompts, recap_prompts, *if_unset);
                 set(&mut p.ai_pictures, ai_pictures, *if_unset);
                 set(&mut p.tag_styles, tag_styles, *if_unset);
                 set(&mut p.filters, filters, *if_unset);

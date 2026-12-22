@@ -13,6 +13,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import { finds, names, searching } from "../domain/tags";
 import { completionKey } from "../domain/apply";
+import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
 import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
@@ -156,7 +157,7 @@ export function NextBody({ now }: { now: Date }) {
     return () => void drawers.delete(draw);
   });
   // Every job not done yet, wherever it was submitted.
-  const jobs = board.snapshot.ai_jobs;
+  const jobs = board.snapshot.ai_jobs.filter(inLists);
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
   return (
     <>
@@ -179,7 +180,7 @@ export function NextBody({ now }: { now: Date }) {
       {empty && narrows(filter) && (
         <div className="empty">
           <EmptyArt />
-          <p>{none ?? (filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
+          <p>{none ?? (filter.starred || filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { ...ALL, badges: undefined, except_badges: undefined })}>
             {tr("查看全部")}
           </button>
@@ -341,7 +342,7 @@ function useUnfolding(held: ReturnType<typeof useHeld>) {
   const holds = (f: FolderId): Holding | null => {
     const { open, folding } = held(f);
     const folders = board.subfolders(f);
-    const jobs = board.snapshot.ai_jobs.filter((j) => j.folder_id === f);
+    const jobs = board.snapshot.ai_jobs.filter((j) => inLists(j) && j.folder_id === f);
     return folders.length + open.length + jobs.length > 0 ? { folders, open, folding, jobs } : null;
   };
   /** The tasks unfolded under `folders` that can be chosen, in order: not those of folders shared with
@@ -376,7 +377,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
     marking.flash([show]);
     revealed();
   }, [show, marking, revealed]);
-  const jobs = board.snapshot.ai_jobs.filter((j) => j.folder_id === folder);
+  const jobs = board.snapshot.ai_jobs.filter((j) => inLists(j) && j.folder_id === folder);
   // On a computer, the folders others share are in the sidebar.
   const wide = useWide();
   const theirs = folder === null && !wide ? board.sharedWithMe() : [];

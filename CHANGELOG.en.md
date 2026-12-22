@@ -2,6 +2,179 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.2.1154 · 2026-12-21
+
+### New features
+
+#### Tasks
+
+- New spans: a due time can have a start too, and from the start to the due is the task's span, like a meeting from 14:00 to 15:00 or a trip from December 21 to 23; details and lists write it as "Dec 21 14:00–15:00", say how long until it starts before it and "Under way" after, and reminders can go by the start.
+- What was the start time is now called "Available from", with every one set before kept; one meant as a meeting's start can be turned into it with "Make it the start" in its chip's menu.
+- Tasks can be starred: tap the star in the top row of the details, and starred tasks show a small star after their title; the task menu and swiping can star them too.
+- Repeats add "By official days off": days off count as weekends and make-up workdays as workdays, so every Monday, Wednesday and Friday by official days off skips a Monday off; "Common" in Custom sets official workdays, a six-day workweek, alternating weeks, every day off or two on, two off in one tap.
+- Repeats every 2–4 weeks can pick the weekdays of each week apart, monthly and yearly ones can pick the nth weekday (like the last Friday of every month), and daily ones can be shifts (like days 1 and 2 of every 4).
+
+#### Next
+
+- Next can be turned off on one device alone, and the app then opens on the first page of the bottom bar.
+- Tasks due at the same time can be put in order by dragging them in Next.
+- Filters can show only starred tasks, and leave out a folder, tag or plugin badge, like keeping the top level ticked and leaving out just "Personal", folders made later included; the filters of widgets, Recap, and email and push can do the same.
+- The "Today" group has a "N done today" row at its end, unfolding to the tasks done today and each time done.
+
+#### Calendar
+
+- The "Calendar subscription" group adds "Export as .ics file", with what the subscription link has, in local mode too.
+- The calendar, widgets and the events written into the system calendar all show spans: listed on every day they cover, drawn in the timeline as a block from start to end, and as bars across days in the month view.
+
+#### Folders and tags
+
+- The top level can have its own name, color and icon, like "Home" with a green house.
+
+#### Reminders
+
+- The reminder cards on computers and Android add "Reschedule to tomorrow" under "Snooze".
+
+#### Widgets and quick windows
+
+- Android and HarmonyOS add a "Plugin cards" widget, putting the cards of plugins like a pomodoro timer or habit tracker on the home screen; the quick window and desktop widgets on computers get a "Plugin cards" view too.
+- Each widget on Android, HarmonyOS and computers can have a name, shown in the settings' list and the widget's title (the titles of Month and Plugin cards on phones stay as they were).
+- Desktop widgets on computers can be locked in place, so they can't be dragged or resized.
+
+#### Plugins
+
+- The plugin API is now 1.5.
+- Plugins can publish cards, drawn in other plugins' pages, the "Plugin cards" widget and the quick window on computers.
+- Plugins can draw their own content at the right end of task rows and under them.
+- Plugin panels can go on folder pages, under the calendar and above the list in "Done"; Settings → Plugins adds a "Panels" group to order them and turn them on and off.
+- Plugins can open NextTodo's pages and quick add, read and change the filters of Next and the calendar, and play the done sound.
+- Hidden folders of a plugin can be opened to other plugins to read or write, like a heatmap reading a habit tracker's records.
+- Plugin pages can use the same editor as descriptions, task rows can swipe as this device is set to, and progress bars and chips are two new components.
+- Plugins asking for network access can play sound and video from the sites they name.
+- Theme plugins can change the icon of a span's start.
+
+#### AI and agents
+
+- Recap adds "AI summary": AI sums up and looks into how a stretch of time went, written in the background, to copy as text or export as an image.
+- AI adding understands spans, like "meeting 2pm to 3pm" or "trip from the 21st to the 23rd"; organizing a folder can put off and change spans too.
+- When AI adding is done, the device that sent it sends a system notification if it isn't in the foreground (except the web and HarmonyOS).
+- Agents can set spans, Available from, stars and the new kinds of repeats, filter by star and leave out folders and tags, and read plugin cards.
+
+### Improvements
+
+#### Tasks
+
+- The built-in plugin "Recap" is now on by default; those who turned it off keep it off.
+- A repeating task ticked off is crossed out and stays in place for a moment too, before turning into the next time; "Done" and the calendar list each time it was done, saying which time and whether on time, and "Done" loads earlier days as you scroll down.
+- An overdue task has "Reschedule" right after "N days overdue" in its details.
+- "More" in multiple selection adds "Skip this time".
+- "Settings → Lists and adding" adds "Start editing", which can make titles and descriptions open for editing only on a double tap.
+- Closing the details with a click on a blank spot in three panes on computers is now optional ("Close on a blank click", off by default); when the details cover the middle pane, the part showing is dimmed, and a click on it closes them.
+- Opening settings that unfold below, like those of a repeat, scrolls to show what unfolded.
+
+#### Next
+
+- With thousands of tasks, Next opens and ticks off much faster.
+- With "Keep chains until all done" on, tasks crossed out in Next stay in place until their whole chain is over, folding away together when the last one is done.
+- Unfolded groups also say how many tasks they have after their title.
+
+#### Folders and tags
+
+- Tasks moved into a folder go where "Position" under "New tasks" puts new ones, no longer always at the end.
+
+#### Widgets and quick windows
+
+- The quick add window on phones closes once the task is saved on the phone, and opens with its card and the dimmed background at once, no longer flashing the whole app first.
+- Completing a task in a desktop widget or reminder card plays the done sound too.
+- The strip of a widget tucked against a screen edge is now the opaque theme color with an outline, easier to find.
+- The date headings of the "Agenda" widget use the theme color.
+
+#### Plugins
+
+- Plugin updates waiting for confirmation are mentioned once on each device when it opens, and the settings' home and the "Plugins" page show how many wait; when the daily check for updates fails, the plugin's details say why.
+- Rows of the community plugin list show a thumbnail of the first screenshot, there are two new categories, "Entertainment" and "Other", and newly listed plugins show up within minutes.
+- The details page of a community plugin shows only the introduction of its README and its sections on how to use it, settings, permissions and questions.
+
+#### Appearance
+
+- Dialogs, panels and menus open and close in a shorter, uniform time, and the glass theme opens and closes them more smoothly.
+- The check mark of completing a task is now written from left to right.
+- The reminder cards on computers follow the dialog corner radius of a plugin theme.
+- "Settings" in the bottom bar on phones uses a gear icon.
+
+#### AI and agents
+
+- Quick prompts replace the text in the box, and can be undone; the box of "AI organize" can undo and continue lists too.
+- Information already on an image kept by AI adding is no longer copied into the description.
+- When an agent sets a repeat, the first due date falls on a day the rule picks, as in the dates and reminders dialog.
+- The command line and MCP can change the day of any time a repeating task was done.
+- When the skill an agent has installed differs from the one of the new version, the command line and MCP tell it to update.
+
+#### Accounts and sync
+
+- A failed sign-in to a cloud drive says what to check, like Jianguoyun needing an app password.
+- Offline changes rejected after a folder stopped being shared say which folder isn't shared anymore.
+
+#### Apps
+
+- The phone apps start faster, with a short animation of ticking off a task, and a launch screen following the app's theme.
+- The iOS, HarmonyOS and Linux apps get updates through the server they connect to, so they update even when GitHub can't be reached.
+- "Pages" in the settings is split into "Bottom bar" ("Sidebar" on computers) and "More", reordered and moved between them with a long press and drag.
+- About on computers adds "App log", to attach when reporting a problem; the Windows app recovers by itself when its web process crashes.
+
+### Fixes
+
+#### Tasks
+
+- Fixed a time recognized in quick add, once dismissed, not being recognized again after deleting and retyping it.
+- Fixed ticking a checklist with a finger catching the next item when tapping a row's bottom edge.
+- Fixed the description box of the new task page not growing with its content, leaving a new line after Enter out of the box.
+- Fixed Enter saving a title during a conflict also choosing "Use mine" in the conflict dialog.
+- Fixed focus staying behind after "Expand" opened the new task page, so typing went nowhere.
+- Fixed keyboard focus getting lost when a dialog opened from a menu closed.
+- Fixed changing a done date showing as "Edited 2 tasks" in History, and undo entries reading as the opposite action.
+- Fixed the first due of a repeat landing one time later depending on the order its days of the week or month were picked in.
+
+#### Calendar
+
+- Fixed Xiaomi phones that block only reading calendars getting many "NextTodo" calendars in the system calendar, with events repeated.
+
+#### Folders and tags
+
+- Fixed the hint bar at the top of the graph covering nodes while linking on phones, so they couldn't be tapped.
+- Fixed the graph not panning to a node out of view when Tab moved to it.
+- Fixed a long folder name squeezing into several lines in the back button at the top on phones.
+- Fixed undoing the deletion of a shared folder succeeding on the web without checking whether it could be shared.
+
+#### Widgets and quick windows
+
+- Fixed desktop widgets tucked against a screen edge on Windows moving to another edge, showing a thin line, or losing their strip after the scaling changed.
+- Fixed quick add from a widget opening the whole app while the app used a downloaded version of its web part.
+
+#### Plugins
+
+- Fixed the light or dark a plugin read differing from what was drawn, which could make a panel a black block in dark mode.
+- Fixed members being able to change folders shared from a plugin's view folder, only to have the changes rejected.
+- Fixed the bottom bar covering the input box when typing in a plugin's page.
+- Fixed the top bar on phones changing height when a plugin set its back levels.
+- Fixed task rows in plugins not redrawing after the task changed or when shown again.
+- Fixed a useless "Undo" showing when a plugin changed its marks on the calendar.
+- Fixed plugin authors and repository names showing in lowercase.
+- Fixed the names of rows like "Source" on a plugin's details page being squeezed into a column by long values.
+- Fixed screen readers not reading the accessibility attributes of plugin components before Firefox 119.
+- Fixed the web running a different file than the server checked when a file name in a plugin package started with a BOM.
+
+#### Accounts and sync
+
+- Fixed the reason sync was blocked being cut off, hiding what to do.
+- Fixed a few changes (removing a dependency, moving into a shared folder, changing an attachment) showing on the device at first otherwise than after syncing.
+- Fixed phones syncing through some WebDAV drives reporting "The drive didn't answer" after making the folder.
+
+#### Apps
+
+- Fixed all windows on computers freezing together while showing a notification or reading an attachment.
+- Fixed reading the clipboard when the main window lost focus on Windows possibly freezing all windows.
+- Fixed the three buttons of the main window on Mac sometimes moving back to the top left corner, over the sidebar.
+
 ## 1.1.1010 · 2026-12-17
 
 ### New features

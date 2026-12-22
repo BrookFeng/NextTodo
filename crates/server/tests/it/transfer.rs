@@ -124,7 +124,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     let c = Connection::open(&path).unwrap();
     let alice = s.t.me(&s.alice).await;
     assert_eq!(column(&c, "SELECT id || ' ' || username || ' ' || password_hash FROM users"), [format!("{alice} alice ")]);
-    assert_eq!(column(&c, "SELECT prefs FROM users"), [r#"{"keep_done":4,"tag_styles":[{"name":"⭐"}]}"#]);
+    assert_eq!(column(&c, "SELECT prefs FROM users"), [r#"{"keep_done":4}"#]);
     assert_eq!(column(&c, "SELECT name FROM folders ORDER BY name"), ["共享", "周报", "工作"]);
     let titles = column(&c, "SELECT title FROM tasks ORDER BY number");
     assert_eq!(titles, ["根目录的事", "写提纲", "写正文", "背单词", "带附件的", "Bob 加的"]);
@@ -155,7 +155,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     let local = nexttodo_server::local::Local::start(&dir).await.unwrap();
     let restored = Connection::open(dir.join("db").join("nexttodo.db")).unwrap();
     assert_eq!(column(&restored, "SELECT title FROM tasks ORDER BY number"), titles);
-    assert_eq!(column(&restored, "SELECT prefs FROM users"), [r#"{"keep_done":4,"tag_styles":[{"name":"⭐"}]}"#]);
+    assert_eq!(column(&restored, "SELECT prefs FROM users"), [r#"{"keep_done":4}"#]);
     assert_eq!(std::fs::read(dir.join("db").join("files").join(&s.attachment)).unwrap(), b"milk");
     drop((restored, local));
     let _ = std::fs::remove_dir_all(dir);
@@ -643,4 +643,39 @@ async fn an_import_that_wont_do_adds_nothing() {
     // What failed took none of the files: the backup imports with them still.
     assert_eq!(import(&t, &me, &id(), &uploaded).await.status, StatusCode::OK);
     let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn an_imported_report_stays_written_and_a_recap_asked_for_keeps_to_its_folders() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (work, written, asked) = (id(), id(), id());
+    let recap = |job: &str, from: &str| {
+        json!({ "op": "ai_job.create", "id": job, "kind": "recap", "text": "", "local_time": "2026-11-04 16:30 星期三",
+                "recap": { "from": from, "to": "2026-11-08", "filter": { "folders": [work] } } })
+    };
+    let r = t
+        .mutate(
+            &alice,
+            json!([{ "op": "folder.create", "id": work, "name": "工作" }, recap(&written, "2026-11-02"), recap(&asked, "2026-11-01")]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let job = written.clone();
+    t.state
+        .db
+        .call(move |c| Ok(c.execute("UPDATE ai_jobs SET state = 'ready', suggestions = '[]', report = '做完了' WHERE id = ?1", [job])?))
+        .await
+        .unwrap();
+    let tar = export(&t, &alice).await;
+
+    let t = TestApp::new();
+    let me = t.admin().await;
+    let r = import(&t, &me, &id(), &upload(&t, &me, &tar).await).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&me).await;
+    let of = |from: &str| snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["recap"]["from"] == from).unwrap();
+    assert_eq!((&of("2026-11-02")["state"], &of("2026-11-02")["report"]), (&json!("ready"), &json!("做完了")));
+    let copy = find(&snap, "folders", "name", "工作");
+    assert_eq!((&of("2026-11-01")["state"], &of("2026-11-01")["recap"]["filter"]), (&json!("failed"), &json!({ "folders": [copy["id"]] })));
 }

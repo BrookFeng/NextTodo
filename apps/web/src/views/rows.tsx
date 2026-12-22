@@ -19,7 +19,6 @@ import { readdable } from "../domain/jobs";
 import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
-import { STAR } from "../domain/tags";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
@@ -44,7 +43,7 @@ import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
 import { usePluginMenu } from "./plugin-menus";
-import { TagsMeta, useHasStar } from "./tags";
+import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
@@ -237,8 +236,6 @@ export function TaskRow({
   const inner = useRef<HTMLDivElement>(null);
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  const hasStar = useHasStar();
-  const starred = !!t.tags?.includes(STAR);
   // A repeating task's time just done, lingering: its circle takes it back, where that can be done; all else
   // is the task's as it is now (docs/ui.md#交互细节).
   const { store } = useSession();
@@ -258,7 +255,7 @@ export function TaskRow({
     if (a === "delete") return () => actions.remove(acted);
     if (a === "reschedule") return can.days ? (row) => open("reschedule", row) : null;
     if (a === "move") return can.move ? (row) => open("move", row) : null;
-    if (a === "star") return hasStar ? () => actions.star(acted) : null;
+    if (a === "star") return () => actions.star(acted);
     if (a === "more") return (row) => open("more", row);
     return null;
   };
@@ -277,6 +274,7 @@ export function TaskRow({
     <button type="button" className="task-main">
       <span className="task-head">
         <span className="task-title">{t.title}</span>
+        <TitleStar task={t} />
         {at && (
           <span className="task-step">
             {at[0]}/{at[1]}
@@ -294,8 +292,8 @@ export function TaskRow({
     <>
       <div ref={row} className={cls} data-task={t.id} onClick={tap} {...rightClick}>
         <div className="swipe-bg">
-          <span className={right ?? undefined}>{right && <SwipeLabel action={right} starred={starred} />}</span>
-          <span className={left ?? undefined}>{left && <SwipeLabel action={left} starred={starred} />}</span>
+          <span className={right ?? undefined}>{right && <SwipeLabel action={right} starred={!!t.starred} />}</span>
+          <span className={left ?? undefined}>{left && <SwipeLabel action={left} starred={!!t.starred} />}</span>
         </div>
         <div className="row-inner" ref={inner}>
           <Check
@@ -383,6 +381,7 @@ export function Occurrence({
         <button type="button" className="task-main">
           <span className="task-head">
             <span className="task-title">{task.title}</span>
+            <TitleStar task={task} />
             <TitleBadges badges={badges.title} />
           </span>
           <span className="task-meta">
@@ -430,7 +429,6 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
-  const hasStar = useHasStar();
   const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
@@ -452,9 +450,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
-    ...(hasStar
-      ? [t.tags?.includes(STAR) ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) }]
-      : []),
+    t.starred ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) },
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
     ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
@@ -522,6 +518,17 @@ function TaskMenuAt({
 
 /** `TaskMenuAt` for the `n`th swipe in a frame, as the app hands it to the frames (plugins/host.tsx `SwipedMenus`). */
 export const swipedMenu = ({ n, ...swiped }: { task: Task; how: Opening; at: Rect; actions: RowActions; n: number }) => <TaskMenuAt key={n} {...swiped} />;
+
+/** The star after the title of a starred task, whole however long the title; not in a desktop widget, as in none
+ * (docs/design/tags.md#星标). */
+function TitleStar({ task }: { task: Task }) {
+  if (!task.starred || inWidget) return null;
+  return (
+    <span className="title-star" role="img" aria-label={tr("已标星")}>
+      <Icon of={Star} size={14} />
+    </span>
+  );
+}
 
 /** Each swipe's icon and name, as under the row swiped and in the settings. */
 export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {

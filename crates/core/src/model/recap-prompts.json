@@ -1,0 +1,38 @@
+{
+  "zh": [
+    {
+      "name": "总结分析",
+      "text": "总结这段时间做成了什么、按时和拖延的情况、时间主要花在哪里，给出下一段时间的建议。"
+    },
+    {
+      "name": "写成工作汇报",
+      "text": "写成一份能直接交给上级的工作汇报：本期完成、未完成和风险、下期计划，语气正式，只写工作的事。"
+    },
+    {
+      "name": "找出拖延的事",
+      "text": "找出一拖再拖的事：哪些事逾期、反复推迟或拖了很久才完成，分析可能的原因，每件给出处理办法（拆小、定下时间、交给别人或放弃）。"
+    },
+    {
+      "name": "时间花在哪",
+      "text": "分析时间和精力花在哪里：各方面各占多少，哪几天、什么时候做得多，和截止、推迟的情况对照，看有没有该调整的。"
+    }
+  ],
+  "en": [
+    {
+      "name": "Summary",
+      "text": "Sum up what got done, what was on time and what slipped, and where the time mostly went; suggest what to do next."
+    },
+    {
+      "name": "Work report",
+      "text": "Write a work report I can hand to my manager: done this period, not done and risks, plans for the next period. Formal tone, work only."
+    },
+    {
+      "name": "What I put off",
+      "text": "Find what keeps getting put off: overdue, postponed again and again, or done long after it was added. Give the likely reasons and a way to deal with each (break it up, set a time, hand it off or drop it)."
+    },
+    {
+      "name": "Where time went",
+      "text": "Look at where time and effort went: how much each area took, which days and times were busiest, against the due dates and postponements; point out what to change."
+    }
+  ]
+}

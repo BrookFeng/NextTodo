@@ -180,29 +180,29 @@ Best together.
 - With a server: with an app newer than the server, accounts that aren't admins see "The server is older than the app, and some changes may not save; ask the admin to upgrade it"; a server too old for the app to read says which version the app needs.
 - A phone connected to local mode on a computer ([Let other devices connect](./local#lan)) and the computer don't check each other's version, so upgrade them together all the more.
 
-## Next and start times
+## Next, spans and Available from
 
 ### A task I added isn't in Next {#missing}
 
-Most likely it has a start time. Tasks whose start time hasn't come aren't in Next: in their folder they're gray, marked with a time like "starts Tomorrow 07:30", and they appear when it comes. Tasks still waiting for prerequisites are the same, marked "Waits for 2", appearing once those are all done or dropped. When AI adds a task whose start time hasn't come, the bar says so, like "AI is done: added “Order the cake”, starts Tomorrow 07:30".
+Most likely it has an Available from time (called start time before). Tasks not available yet aren't in Next: in their folder they're gray, marked with a time like "available from Tomorrow 07:30", and they appear when it comes. Tasks still waiting for prerequisites are the same, marked "Waits for 2", appearing once those are all done or dropped. When AI adds a task not available yet, the bar says so, like "AI is done: added “Order the cake”, available from Tomorrow 07:30".
 
 <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
 
-To note only when something must be done by, a due time is enough. A start time means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Start time](./basics#start-time).
+To note only when something must be done by, a due time is enough. Available from means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Available from](./basics#available). A meeting's start doesn't keep it out of sight, see [meetings](#meetings).
 
 ### I only want a task to show on a day, at no set time {#on-a-day}
 
-Pick only a date for its start, no time: from midnight that day it is in Next, to do when you have time. If you just want it done today, a due date of today with no time works too: it is in the "Today" group.
+Pick only a date for Available from, no time: from midnight that day it is in Next, to do when you have time. If you just want it done today, a due date of today with no time works too: it is in the "Today" group.
 
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
-A repeating task stays in Next with its next due date. To keep it out until it's close, tap "+" then "Start" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, the start moves with it; see [Start time](./basics#start-time).
+A repeating task stays in Next with its next due date. To keep it out until it's close, tap "+" then "Available from" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, Available from moves with it; see [Available from](./basics#available).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
 
 ### How do I set up a meeting, with a start and an end? {#meetings}
 
-Set the start time to when it begins and the due time to when it ends, on the same day: on the calendar's timeline it's a block from start to end, and so it is in the system calendar and calendar subscriptions; with the start on another day, it's drawn at the due time alone. Before its start it isn't in Next; for what's coming, use the calendar's Week or Timeline. For reminders, pick "At start", "15 min before start" and the like, which go by the start time.
+Set the due time to when it ends, then tap "Start" at the top of the "Dates and reminders" dialog and set when it begins: that makes a [span](./basics#span); typing "meeting 2pm to 3pm" in the add box works too. On the calendar's timeline it's a block from start to end, across days it's a bar in the month view, and so it is in the system calendar and calendar subscriptions. Before its start it's still in Next, grouped by its due date. For reminders, pick "At start", "15 min before start" and the like, which go by the start. A meeting time set as a start time before is now Available from: tap its chip and choose "Make it the start".
 
 ### How do I archive finished projects? {#archive}
 
@@ -210,7 +210,7 @@ Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished pro
 
 ### I want to see what's coming up in the next few days {#upcoming}
 
-Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those whose start time hasn't come and those waiting for prerequisites, in gray.
+Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those not available yet and those waiting for prerequisites, in gray.
 
 ### Stopping a repeating task for a while {#pause}
 
@@ -224,7 +224,7 @@ Delete them instead of completing them. On phones, set swiping left or right to 
 
 ### How many reminders can a task have? {#several-reminders}
 
-Up to 100, more than you'll need. In the details, tap the reminders chip ("+" then "Reminders" when none is set); the menu takes several picks: common ones by the due time and by the start time, and "Custom…" for the rest: minutes, hours or days before, or a time some days before (up to 30 days either way), or a time on a set day. Make the ones you use often default reminders in "Settings → Reminders": setting a due or start time adds the ones counted from it. See [Due dates and reminders](./basics#due-dates-and-reminders).
+Up to 100, more than you'll need. In the details, tap the reminders chip ("+" then "Reminders" when none is set); the menu takes several picks: common ones by the due time and by the start, and "Custom…" for the rest: minutes, hours or days before, or a time some days before (up to 30 days either way), or a time on a set day. Make the ones you use often default reminders in "Settings → Reminders": setting a due date, start or Available from adds the ones counted from it. See [Due dates and reminders](./basics#due-dates-and-reminders).
 
 ### Can a reminder come again if I don't deal with it? {#remind-again}
 
@@ -323,11 +323,11 @@ Used on the device, the app reaches the model itself; connected to a server, the
 
 ### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
 
-They can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
+TickTick and Microsoft To Do can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
 
 With many tasks from years of use, export a CSV file from TickTick on the web, then hand it to an [agent connected to NextTodo](./agent) with "Read and write" access on a computer (WorkBuddy, Claude Code and the like) to read and add in batches, without AI's limit of 10,000 characters at a time. To connect it, tap "Copy the connect message" in "Settings → Agents" and send it to the agent: the code is in that message. Then tell it "Import the tasks in this file into NextTodo, a folder for each list, leaving out those already done".
 
-From Outlook, Google Calendar and others that export .ics files, open the exported file in a text editor and copy its contents to AI a part at a time: up to 10,000 characters each time, in several goes for many events. Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them over.
+From Outlook, Google Calendar, Apple Calendar and others that export .ics files, use the "Calendar import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin", open it, tap "Choose an .ics file", look over the events listed and import them: repeats and reminders come along; see [Use plugins](./using-plugins). Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them to AI.
 
 ### Can I add tasks straight from WeChat? {#wechat}
 
@@ -526,7 +526,7 @@ NextTodo itself has no separate notes. Make a "Memos" folder and tick "Hide from
 
 ### For a daily or weekly report, can I see what I got done? {#recap}
 
-Yes. Turn on the built-in plugin "Recap" in "Settings → Plugins", and the "Done" page gets a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text.
+Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
 
 ### How do I keep track of something done several times a day, like drinking water? {#times-a-day}
 

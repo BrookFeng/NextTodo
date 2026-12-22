@@ -4,13 +4,14 @@
 
 import { Check, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, useContext, useEffect, useState } from "react";
+import { Fragment, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
+import { checkWidgetName } from "../domain/text";
 import { type PlacedWidget, type WidgetKind, setWidgetCard, setWidgetFilter } from "../mobile";
 import { NextTodo } from "../native";
 import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
@@ -21,14 +22,15 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
+import { composing } from "../ui/keys";
 import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
-import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough } from "../widget";
+import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
 import { useTaskColor } from "./folder-look";
-import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName } from "./Panel";
+import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, usePageTitle } from "./Panel";
 import { useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
@@ -162,30 +164,26 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
   const [through, setThrough] = useThrough(label);
   const [locked, setLocked] = useLockedInPlace(label);
+  const [named, rename] = useWidgetName(label);
   const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
-  const name = (
-    <span>
-      <PanelPageName path={path} />
-    </span>
-  );
+  const filtered = PAGES.some((p) => p.path === path) && path !== CARDS_PAGE;
+  const title = usePageTitle();
+  const nameField = <NameField name={named ?? undefined} placeholder={title(path)} onName={rename} />;
   return (
     <div className="row">
       <div className="row-inner">
         <PanelPageIcon path={path} />
-        {PAGES.some((p) => p.path === path) && path !== CARDS_PAGE ? (
-          <button type="button" className="folder-main" onClick={() => setPicking(true)}>
-            {name}
+        <button type="button" className="folder-main" onClick={() => setPicking(true)}>
+          <span>{named ?? <PanelPageName path={path} />}</span>
+          {filtered ? (
             <span className="folder-sub">
               {widgetFilterName(board, { ...filter, within })}
               {marks && ` · ${marks}`}
             </span>
-          </button>
-        ) : (
-          <span className="folder-main">
-            {name}
-            {marks && <span className="folder-sub">{marks}</span>}
-          </span>
-        )}
+          ) : (
+            marks && <span className="folder-sub">{marks}</span>
+          )}
+        </button>
         <span className="row-value">
           <Tip label={tr("锁定位置")}>
             <button type="button" className="icon-btn sm" aria-pressed={locked} onClick={() => setLocked(!locked)}>
@@ -204,15 +202,62 @@ function DesktopWidgetRow({ label }: { label: string }) {
           </Tip>
         </span>
       </div>
-      {picking && (
-        <FilterPanel
-          filter={filter}
-          set={(to) => setFilter(board.me, "next", to, label)}
-          within={path === "/" ? { value: within, set: (to) => setWithin(board.me, label, to) } : undefined}
-          onClose={() => setPicking(false)}
-        />
-      )}
+      {picking &&
+        (filtered ? (
+          <FilterPanel
+            filter={filter}
+            set={(to) => setFilter(board.me, "next", to, label)}
+            within={path === "/" ? { value: within, set: (to) => setWithin(board.me, label, to) } : undefined}
+            head={nameField}
+            onClose={() => setPicking(false)}
+          />
+        ) : (
+          <Modal title={tr("小组件")} onClose={() => setPicking(false)}>
+            {nameField}
+          </Modal>
+        ))}
     </div>
+  );
+}
+
+/** A widget's name, kept as the box is left or the page closes, however it closes; none, its kind's, the
+ * `placeholder` (docs/android/widgets.md#小组件的设置). */
+function NameField({ name, placeholder, onName }: { name: string | undefined; placeholder: string; onName(to: string | undefined): void }) {
+  const [text, setText] = useState(name ?? "");
+  const [error, setError] = useState("");
+  const kept = useRef(name ?? "");
+  const keep = () => {
+    const c = checkWidgetName(text);
+    if (c.ok && c.value !== kept.current) {
+      kept.current = c.value;
+      onName(c.value || undefined);
+    }
+    return c;
+  };
+  const left = useEffectEvent(() => void keep());
+  useEffect(() => () => left(), []);
+  return (
+    <label className={`field${error ? " error" : ""}`}>
+      {tr("名字")}
+      <input
+        value={text}
+        placeholder={placeholder}
+        enterKeyHint="done"
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => (setText(e.target.value), setError(""))}
+        onBlur={() => {
+          const c = keep();
+          if (c.ok) setText(c.value);
+          else setError(c.error);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && !composing(e) && e.currentTarget.blur()}
+      />
+      {error && (
+        <span className="hint error-text" role="alert">
+          {error}
+        </span>
+      )}
+    </label>
   );
 }
 
@@ -328,6 +373,20 @@ function PlacedWidgets() {
       setRound((r) => r + 1);
     });
   };
+  const rename = (w: PlacedWidget, name: string | undefined) => {
+    // As the page closes too, after the widgets were read again maybe.
+    setWidgets((all) => all && all.map((x) => (x.id === w.id ? { ...x, name } : x)));
+    NextTodo.setWidgetName({ id: w.id, ...(name !== undefined && { name }) }).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件的名字"), e));
+      setRound((r) => r + 1);
+    });
+  };
+  // Those of a kind numbered as they were put there.
+  const kindOf = (w: PlacedWidget) => {
+    const kind = widgets.filter((x) => x.kind === w.kind);
+    return kind.length > 1 ? `${kindName(w.kind)} ${kind.indexOf(w) + 1}` : kindName(w.kind);
+  };
+  const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name} placeholder={kindOf(w)} onName={(to) => rename(w, to)} />;
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
     const filter = { ...widgetFilter(board, w.filter), ...to };
     setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
@@ -341,20 +400,16 @@ function PlacedWidgets() {
       <h2 className="group-title">{tr("桌面上的小组件", { context: "android" })}</h2>
       <div className="group settings">
         {widgets.length ? (
-          widgets.map((w) => {
-            const name = kindName(w.kind);
-            const kind = widgets.filter((x) => x.kind === w.kind);
-            return (
-              <button key={w.id} className="row pick" onClick={() => setPicking(w.id)}>
-                <div className="row-inner">
-                  <Icon of={PAGE_OF[w.kind].icon} size={18} />
-                  <span className="row-name">{kind.length > 1 ? `${name} ${kind.indexOf(w) + 1}` : name}</span>
-                  <span className="row-value long">{w.kind === "card" ? cardOf(w) : widgetFilterName(board, widgetFilter(board, w.filter))}</span>
-                  <Icon of={ChevronRight} size={16} />
-                </div>
-              </button>
-            );
-          })
+          widgets.map((w) => (
+            <button key={w.id} className="row pick" onClick={() => setPicking(w.id)}>
+              <div className="row-inner">
+                <Icon of={PAGE_OF[w.kind].icon} size={18} />
+                <span className="row-name">{w.name ?? kindOf(w)}</span>
+                <span className="row-value long">{w.kind === "card" ? cardOf(w) : widgetFilterName(board, widgetFilter(board, w.filter))}</span>
+                <Icon of={ChevronRight} size={16} />
+              </div>
+            </button>
+          ))
         ) : (
           <div className="row">
             <div className="row-inner muted">{tr("桌面上暂无 NextTodo 小组件")}</div>
@@ -364,6 +419,7 @@ function PlacedWidgets() {
       <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>
+          {nameField(chosen)}
           {groups.length ? (
             groups.map(({ plugin, cards }) => (
               <Fragment key={plugin.id}>
@@ -396,6 +452,7 @@ function PlacedWidgets() {
             filter={widgetFilter(board, chosen.filter)}
             set={(to) => pick(chosen, to)}
             within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
+            head={nameField(chosen)}
             onClose={close}
           />
         )

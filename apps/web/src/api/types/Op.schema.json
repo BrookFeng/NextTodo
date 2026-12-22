@@ -213,6 +213,9 @@
         "sort_key": {
           "$ref": "#/$defs/SortKey"
         },
+        "starred": {
+          "type": "boolean"
+        },
         "start": {
           "$ref": "#/$defs/Date"
         },
@@ -320,6 +323,9 @@
         },
         "sort_key": {
           "$ref": "#/$defs/SortKey"
+        },
+        "starred": {
+          "type": "boolean"
         },
         "start": {
           "description": "`null` clears the start date, with its time and the reminders by it.",
@@ -750,6 +756,10 @@
           "type": "string",
           "const": "ai_job.create"
         },
+        "recap": {
+          "description": "What a recap's report goes over; only a recap's, which has it.",
+          "$ref": "#/$defs/RecapOf"
+        },
         "reminders": {
           "description": "The device's own (docs/ai.md#提示词和结果).",
           "$ref": "#/$defs/DefaultReminders"
@@ -1055,6 +1065,16 @@
             }
           ]
         },
+        "recap_prompts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuickPrompts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reminders": {
           "anyOf": [
             {
@@ -1145,7 +1165,7 @@
         "tidy_prompts": {
           "anyOf": [
             {
-              "$ref": "#/$defs/TidyPrompts"
+              "$ref": "#/$defs/QuickPrompts"
             },
             {
               "type": "null"
@@ -2353,6 +2373,10 @@
         "name": {
           "$ref": "#/$defs/FilterName"
         },
+        "starred": {
+          "description": "Only the tasks starred (docs/design/tags.md#星标).",
+          "type": "boolean"
+        },
         "tags": {
           "type": "array",
           "items": {
@@ -2496,6 +2520,11 @@
           "description": "Suggesting changes to the folder's open tasks, the text saying what to look for.",
           "type": "string",
           "const": "tidy"
+        },
+        {
+          "description": "Writing a report on some days in the recap (docs/ai.md#回顾总结), the text saying what of.",
+          "type": "string",
+          "const": "recap"
         }
       ]
     },
@@ -2876,6 +2905,66 @@
         "location"
       ]
     },
+    "Picks": {
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of\n`tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of\n`except_tags` or `except_badges`.",
+      "type": "object",
+      "properties": {
+        "badges": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
+        "except_badges": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BadgeText"
+            }
+          }
+        },
+        "except_folders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FolderId"
+          }
+        },
+        "except_tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FolderId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "starred": {
+          "description": "Only the tasks starred (docs/design/tags.md#星标).",
+          "type": "boolean"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
     "PlaceId": {
       "type": "string",
       "format": "PlaceId"
@@ -3119,6 +3208,30 @@
       "type": "string",
       "format": "PromptText"
     },
+    "QuickPrompt": {
+      "description": "A request for a tidying or a recap's report kept to be put in by its name.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/PromptName"
+        },
+        "text": {
+          "$ref": "#/$defs/PromptText"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "text"
+      ]
+    },
+    "QuickPrompts": {
+      "description": "The user's quick instructions of one kind, in the order shown; none at all once they have deleted each.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/QuickPrompt"
+      }
+    },
     "Radius": {
       "description": "How round the corners are, in pixels: of the cards up to 28, of the controls up to 20, which is round at\nthe ends, and of the dialogs up to 32.",
       "type": "object",
@@ -3143,6 +3256,26 @@
         }
       },
       "additionalProperties": false
+    },
+    "RecapOf": {
+      "description": "What a recap's report goes over: the days from `from` to `to`, both in, and of the user's tasks those\nthe recap's filter on the device that asked lets through.",
+      "type": "object",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Picks"
+        },
+        "from": {
+          "$ref": "#/$defs/Date"
+        },
+        "to": {
+          "$ref": "#/$defs/Date"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to"
+      ]
     },
     "Region": {
       "description": "Where calendars mark the days off (docs/design/repeat.md#其他地区): mainland China, by the State\nCouncil's notices, or one of the regions in `regions.json`, by its code.",
@@ -3214,16 +3347,12 @@
       "description": "A repeating task stays open: done, its due date moves on, until the last time (docs/design/repeat.md#重复).",
       "type": "object",
       "properties": {
-        "big_week": {
-          "description": "A 大小周's Monday of a week with Saturday worked, which every other week has too.",
-          "$ref": "#/$defs/Date"
-        },
         "cycle_from": {
-          "description": "A shift's (轮班): the day its first cycle of `every` days starts.",
+          "description": "A shift's (轮班): the day its first cycle of `every` days starts; one with `weeks`: a day of the first of them.",
           "$ref": "#/$defs/Date"
         },
         "days": {
-          "description": "A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,\n1–31, when not just the due date's; a lunar one's always, 1–30; a shift's days of its cycle,\n1 to `every`.",
+          "description": "A weekly one's days of the week, Monday 1 to Sunday 7, or a monthly one's days of the month,\n1–31, when not just the due date's; with `nth`, its days of the week; a lunar one's always, 1–30; a shift's\ndays of its cycle, 1 to `every`.",
           "type": "array",
           "items": {
             "type": "integer",
@@ -3240,7 +3369,7 @@
           "$ref": "#/$defs/RepeatFrom"
         },
         "legal": {
-          "description": "Whether one every week goes by a region's days off, on `days` 1–5 每个法定工作日, 1–6 单休 or with\n`big_week` 大小周, 6 and 7 休息日.",
+          "description": "Whether one on some days of the week goes by a region's days off (按调休): a day off counts as a weekend day,\na weekend day worked as a weekday.",
           "type": "boolean"
         },
         "lunar": {
@@ -3250,19 +3379,42 @@
         "moved_from": {
           "$ref": "#/$defs/Date"
         },
-        "region": {
-          "description": "Whose days off, `legal` or `skip_holidays`, when not mainland China's.",
-          "$ref": "#/$defs/Region"
+        "nth": {
+          "description": "A monthly one's weeks of the month for its days of the week, `days`: the first to the fourth, 1–4, or the last, -1.",
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "int8",
+            "maximum": 4,
+            "minimum": -1
+          },
+          "minItems": 1
         },
-        "skip_holidays": {
-          "description": "Whether a daily or weekly one skips a time falling on a region's day off (跳过放假).",
-          "type": "boolean"
+        "region": {
+          "description": "Whose days off `legal` goes by, when not mainland China's.",
+          "$ref": "#/$defs/Region"
         },
         "unit": {
           "$ref": "#/$defs/RepeatUnit"
         },
         "until": {
           "$ref": "#/$defs/Date"
+        },
+        "weeks": {
+          "description": "One every 2–4 weeks: the days of the week of each of them in turn, the first the week of `cycle_from`; some may\nhave none, not all.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 7,
+              "minimum": 1
+            },
+            "maxItems": 7
+          },
+          "maxItems": 4,
+          "minItems": 2
         }
       },
       "additionalProperties": false,
@@ -3281,7 +3433,8 @@
                 "items": {
                   "maximum": 7
                 }
-              }
+              },
+              "nth": false
             }
           }
         },
@@ -3303,6 +3456,7 @@
                   "maximum": 30
                 }
               },
+              "nth": false,
               "unit": {
                 "const": "month"
               }
@@ -3325,137 +3479,104 @@
           },
           "then": {
             "properties": {
-              "cycle_from": false,
-              "days": {
-                "oneOf": [
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 1
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 2
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 3
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 4
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 5
-                        }
-                      }
-                    ],
-                    "items": {
-                      "maximum": 5
-                    }
-                  },
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 1
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 2
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 3
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 4
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 5
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 6
-                        }
-                      }
-                    ],
-                    "items": {
-                      "maximum": 6
-                    }
-                  },
-                  {
-                    "allOf": [
-                      {
-                        "contains": {
-                          "const": 6
-                        }
-                      },
-                      {
-                        "contains": {
-                          "const": 7
-                        }
-                      }
-                    ],
-                    "items": {
-                      "minimum": 6
-                    }
-                  }
-                ]
-              },
-              "every": {
-                "const": 1
-              },
-              "lunar": {
-                "const": false
-              },
-              "skip_holidays": {
-                "const": false
-              },
               "unit": {
                 "const": "week"
               }
             },
-            "required": [
-              "days"
+            "anyOf": [
+              {
+                "required": [
+                  "days"
+                ]
+              },
+              {
+                "required": [
+                  "weeks"
+                ]
+              }
             ]
           }
         },
         {
           "if": {
             "required": [
-              "big_week"
+              "weeks"
             ]
           },
           "then": {
             "properties": {
-              "days": {
-                "contains": {
-                  "const": 6
-                },
-                "items": {
-                  "maximum": 6
+              "days": false,
+              "unit": {
+                "const": "week"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "every": {
+                    "const": 2
+                  },
+                  "weeks": {
+                    "maxItems": 2,
+                    "minItems": 2
+                  }
                 }
               },
-              "legal": {
-                "const": true
+              {
+                "properties": {
+                  "every": {
+                    "const": 3
+                  },
+                  "weeks": {
+                    "maxItems": 3,
+                    "minItems": 3
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "every": {
+                    "const": 4
+                  },
+                  "weeks": {
+                    "maxItems": 4,
+                    "minItems": 4
+                  }
+                }
+              }
+            ],
+            "required": [
+              "cycle_from"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "nth"
+            ]
+          },
+          "then": {
+            "properties": {
+              "cycle_from": false,
+              "days": {
+                "items": {
+                  "maximum": 7
+                }
+              },
+              "nth": {
+                "items": {
+                  "not": {
+                    "const": 0
+                  }
+                }
+              },
+              "unit": {
+                "const": "month"
               }
             },
             "required": [
-              "legal"
+              "days"
             ]
           }
         },
@@ -3480,46 +3601,38 @@
             ]
           },
           "then": {
-            "properties": {
-              "every": {
-                "maximum": 31,
-                "minimum": 2
+            "anyOf": [
+              {
+                "properties": {
+                  "every": {
+                    "maximum": 31,
+                    "minimum": 2
+                  },
+                  "legal": {
+                    "const": false
+                  },
+                  "lunar": {
+                    "const": false
+                  },
+                  "unit": {
+                    "const": "day"
+                  }
+                },
+                "required": [
+                  "days"
+                ]
               },
-              "lunar": {
-                "const": false
-              },
-              "skip_holidays": {
-                "const": false
-              },
-              "unit": {
-                "const": "day"
-              }
-            },
-            "required": [
-              "days"
-            ]
-          }
-        },
-        {
-          "if": {
-            "properties": {
-              "skip_holidays": {
-                "const": true
-              }
-            },
-            "required": [
-              "skip_holidays"
-            ]
-          },
-          "then": {
-            "properties": {
-              "unit": {
-                "enum": [
-                  "day",
-                  "week"
+              {
+                "properties": {
+                  "unit": {
+                    "const": "week"
+                  }
+                },
+                "required": [
+                  "weeks"
                 ]
               }
-            }
+            ]
           }
         },
         {
@@ -3529,27 +3642,13 @@
             ]
           },
           "then": {
-            "anyOf": [
-              {
-                "properties": {
-                  "legal": {
-                    "const": true
-                  }
-                },
-                "required": [
-                  "legal"
-                ]
-              },
-              {
-                "properties": {
-                  "skip_holidays": {
-                    "const": true
-                  }
-                },
-                "required": [
-                  "skip_holidays"
-                ]
+            "properties": {
+              "legal": {
+                "const": true
               }
+            },
+            "required": [
+              "legal"
             ]
           }
         },
@@ -4081,30 +4180,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "TidyPrompt": {
-      "description": "A request for a tidying kept to be put in by its name.",
-      "type": "object",
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/PromptName"
-        },
-        "text": {
-          "$ref": "#/$defs/PromptText"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "name",
-        "text"
-      ]
-    },
-    "TidyPrompts": {
-      "description": "The user's quick instructions, in the order shown; none at all once they have deleted each.",
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/TidyPrompt"
-      }
     },
     "Time": {
       "type": "string",

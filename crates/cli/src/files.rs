@@ -138,6 +138,14 @@ fn local_backup() -> String {
     tr!("本机模式请使用 App 设置中的“备份”和“恢复”")
 }
 
+/// Writes the calendar the links give, as an .ics file, to stdout (docs/design/ical.md#导出).
+pub fn ics() -> anyhow::Result<()> {
+    let (server, token) = connect()?;
+    let mut res = server.get("/api/v1/calendar.ics", &token)?;
+    std::io::copy(&mut res.body_mut().as_reader(), &mut std::io::stdout().lock()).context(tr!("下载中断"))?;
+    Ok(())
+}
+
 /// Saves the account's own data as a backup to `file`, or here under the name the server gives it
 /// (docs/local/backup.md#导出); written in full beside it first, and never over a file already there, nor
 /// over one another export is writing.
