@@ -53,6 +53,8 @@ import cn.juniexd.nexttodo.weekdays
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.onEach
 
 /** The 4×2 "calendar + list" widget: a to-do list on the left, a month calendar on the right, picking a
  * day on the calendar shows that day's tasks. A blend of the “一周” and “月历” widgets, laid out like the
@@ -62,10 +64,17 @@ class CalListWidget : GlanceAppWidget() {
 
     override val previewSizeMode = previewAt(300.dp, 180.dp)
 
+    /** The week last read for each widget. Picking a day only changes which of its tasks are shown, so
+     * reusing what was read before avoids parsing every stored task again and halves the switch's delay;
+     * the flow below refreshes it in the background. */
+    companion object {
+        private val lastWeeks = ConcurrentHashMap<Int, Week>()
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown { Agenda.week(context, widget) }
+        val changes = Agenda.weekChanges(context, widget).onEach { lastWeeks[widget] = it }
+        val first = lastWeeks[widget] ?: Widget.firstShown { Agenda.week(context, widget) }.also { lastWeeks[widget] = it }
         provideContent {
             val week by changes.collectAsState(first)
             val picked = currentState(CAL_PICKED)?.let(LocalDate::parse)
@@ -272,7 +281,7 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
     Column(GlanceModifier.fillMaxWidth().fillMaxHeight()) {
         Row(GlanceModifier.fillMaxWidth().height(20.dp)) {
             for (w in order) {
-                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = colors.text, fontSize = 11.sp * scale, textAlign = TextAlign.Center, fontFamily = colors.font), maxLines = 1)
+                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = colors.text, fontSize = 11.sp * scale, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, fontFamily = colors.font), maxLines = 1)
             }
         }
         val into = intoWeek(first, week.weekStart)
