@@ -12,6 +12,7 @@ import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
 import { CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
+import { Batches } from "../ui/batches";
 import { DoneFold } from "../ui/fold";
 import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
@@ -257,10 +258,10 @@ export function TaskPicker({
               </div>
             </button>
           ))}
-          {open(here).map((t) => row(t, false))}
+          <Batches>{open(here).map((t) => row(t, false))}</Batches>
           {ended.length > 0 && (
             <DoneFold label={tr("已完成 {{count}} 项", { count: ended.length })} open={!!nav.ended} onToggle={() => setNav({ folder: at, ended: !nav.ended })}>
-              {ended.map((t) => row(t, false))}
+              <Batches>{ended.map((t) => row(t, false))}</Batches>
             </DoneFold>
           )}
         </div>

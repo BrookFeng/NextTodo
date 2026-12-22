@@ -10,6 +10,7 @@ import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, typ
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
+import { Batches } from "../ui/batches";
 import { Modal } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Icon, Plus } from "../ui/icons";
@@ -238,15 +239,17 @@ export function TimeGrid({
       {cell && inCell && (
         <Modal title={`${dayName(cell.date)} ${slotTime(cell.from)}–${cell.to === 48 ? "24:00" : slotTime(cell.to)}`} onClose={() => setCell(null)}>
           <div className="group tasks">
-            {inCell.map((b) =>
-              b.later ? (
-                <Occurrence path key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
-              ) : b.record ? (
-                <TimeDoneRow key={keyOf(b)} task={b.task} record={b.record} time={b.time} actions={fromPanel} />
-              ) : (
-                <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} dueTimeOnly selected={selected === b.task.id} actions={fromPanel} />
-              ),
-            )}
+            <Batches>
+              {inCell.map((b) =>
+                b.later ? (
+                  <Occurrence path key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
+                ) : b.record ? (
+                  <TimeDoneRow key={keyOf(b)} task={b.task} record={b.record} time={b.time} actions={fromPanel} />
+                ) : (
+                  <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} dueTimeOnly selected={selected === b.task.id} actions={fromPanel} />
+                ),
+              )}
+            </Batches>
           </div>
         </Modal>
       )}

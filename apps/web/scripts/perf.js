@@ -66,6 +66,19 @@ const tasks = Array.from({ length: OPEN + DONE }, (_, i) => {
   return t;
 });
 await send(tasks);
+// A folder with as much in it as an import, or years of use, puts there.
+const BIG = { name: "从别处导入", open: 1000, done: 1500 };
+const big = uuid();
+await send([
+  { op: "folder.create", id: big, name: BIG.name },
+  ...Array.from({ length: BIG.open + BIG.done }, (_, i) => ({
+    op: "task.create",
+    id: uuid(),
+    title: `${pick(WORDS)}${pick(THINGS)} 导入 ${i + 1}`,
+    folder_id: big,
+    ...(i >= BIG.open && { done: true, done_at: Date.now() - int(0, 730 * 86400_000) }),
+  })),
+]);
 // Chains of three to six in a folder, among the open ones, a dependency for every fifth of them.
 const byFolder = Map.groupBy(tasks.slice(0, OPEN), (t) => t.folder_id);
 const deps = [];
@@ -120,7 +133,7 @@ async function clickText(page, text) {
   await page.evaluate(() => document.querySelector("[data-perf]")?.removeAttribute("data-perf"));
 }
 
-const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", "回到接下来"];
+const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", `打开有 ${BIG.open} 项待办的文件夹`, `展开那里的 ${BIG.done} 项已完成`, "勾掉那里的一项", "回到接下来"];
 const rows = new Map(STEPS.map((s) => [s, {}]));
 const browser = await chromium.launch();
 try {
@@ -181,6 +194,12 @@ try {
     await settle(page);
     time("打开有 100 多项的文件夹", await timed(page, () => clickText(page, "项目 1")));
     time("切到关系图", await timed(page, () => clickText(page, "关系图")));
+    await clickText(page, "列表");
+    if (p.mobile) await clickText(page, "文件夹");
+    await settle(page);
+    time(`打开有 ${BIG.open} 项待办的文件夹`, await timed(page, () => clickText(page, BIG.name)));
+    time(`展开那里的 ${BIG.done} 项已完成`, await timed(page, () => page.locator(".done-toggle").last().click()));
+    time("勾掉那里的一项", await timed(page, () => page.locator(".row.task button[aria-label=标为完成]").first().click()));
     time("回到接下来", await timed(page, () => clickText(page, "接下来")));
     await context.close();
   }

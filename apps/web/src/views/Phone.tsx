@@ -40,7 +40,7 @@ import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt }
 import { MoreTab } from "./MoreGrid";
 import { MORE, keyAt } from "./page-order";
 import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
-import { keepPlace, type Place, PlacesContext } from "./places";
+import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
@@ -218,8 +218,8 @@ function Screen(p: {
   const places = useContext(PlacesContext)!;
   const [location] = useLocation();
   useLayoutEffect(() => {
-    const kept = places.current.get(location);
-    if (kept) scroller.current!.scrollTop = kept.top;
+    const top = places.current.get(location)?.top;
+    if (top !== undefined) scroller.current!.scrollTop = top;
   }, [places, location]);
   const art = useRef<HTMLImageElement | null>(null);
   // The large title is under the bar 36 down, past the theme's picture over it: one whose height changes as it

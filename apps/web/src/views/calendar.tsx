@@ -18,6 +18,7 @@ import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
 import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
+import { Batches } from "../ui/batches";
 import { Seg, Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
 import { RootContext, Tip } from "../ui/feedback";
@@ -543,14 +544,16 @@ function Year(p: {
 
 /** The overdue `tasks` before the rest, folded away and back as “接下来”'s groups are: in the day's list
  * and the agenda alike, as on this device. */
-function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: ReactNode }) {
+function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: ReactNode[] }) {
   const { board } = useView();
   const open = !useClosedGroups(board.me).has("calendar-overdue");
   return (
     <>
       <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} />} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
       <Fold open={open}>
-        <div className="group tasks">{children}</div>
+        <div className="group tasks">
+          <Batches name="overdue">{children}</Batches>
+        </div>
       </Fold>
     </>
   );
@@ -591,14 +594,18 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
         <>
           <h3 className="group-title">{tr("日程")}</h3>
           <div className="group tasks" data-on={date}>
-            {due.map(({ task, later }) =>
-              later ? (
-                <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
-              ) : (
-                <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
-              ),
-            )}
-            {ended.map(row)}
+            <Batches name="due">
+              {[
+                ...due.map(({ task, later }) =>
+                  later ? (
+                    <Occurrence path key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
+                  ) : (
+                    <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
+                  ),
+                ),
+                ...ended.map(row),
+              ]}
+            </Batches>
           </div>
         </>
       )}
@@ -606,7 +613,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
         <>
           <h3 className="group-title">{tr("完成")}</h3>
           <div className="group tasks">
-            {doneThen.map(row)}
+            <Batches name="done">{doneThen.map(row)}</Batches>
           </div>
         </>
       )}

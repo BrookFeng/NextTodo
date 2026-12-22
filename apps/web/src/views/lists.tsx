@@ -21,12 +21,14 @@ import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
 import { NO_FILTER, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
+import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
+import { useDrawn } from "../ui/places";
 import { DoneFold, Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Icon, List, Workflow } from "../ui/icons";
-import { useNear, useWide } from "../ui/hooks";
+import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
@@ -39,7 +41,6 @@ import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { HandleOverdue } from "./overdue";
-import { useDrawn } from "./places";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
@@ -138,7 +139,7 @@ export function NextBody({ now }: { now: Date }) {
     : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0);
   const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
-  const [shown, setShown] = useDrawn(ROWS_AT_ONCE);
+  const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");
   const drawn: [(typeof groups)[number], Task[]][] = [];
   let left = shown;
   for (const group of groups) {
@@ -239,13 +240,15 @@ export function NextBody({ now }: { now: Date }) {
         doneToday.done.length > 0 && (
           <div className="group tasks">
             <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
-              {doneToday.done.map((d) =>
-                d.record ? (
-                  <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
-                ) : (
-                  <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
-                ),
-              )}
+              <Batches name="done">
+                {doneToday.done.map((d) =>
+                  d.record ? (
+                    <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                  ) : (
+                    <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
+                  ),
+                )}
+              </Batches>
             </DoneFold>
           </div>
         )
@@ -415,9 +418,11 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
               <DoneFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
-                {done.map((t) => (
-                  <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
-                ))}
+                <Batches name="done" to={done.findIndex((t) => t.id === show)}>
+                  {done.map((t) => (
+                    <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
+                  ))}
+                </Batches>
               </DoneFold>
             )}
           </div>
@@ -538,11 +543,11 @@ export function FolderGraph(props: { folder: FolderId | null; across: boolean; n
   );
 }
 
-/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 /** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
  * which keeps what is in it. */
 const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.editable(folder);
 
+/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
   const { board } = useView();
   const actions = useTaskActions();
@@ -591,23 +596,24 @@ function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Tas
   );
 }
 
-/** How many days 已完成 shows at first, and more each time its end comes near: years of them take a while to
- * show. */
-const DAYS_AT_ONCE = 30;
-/** How many rows “接下来” and a search's results draw at first, and more each time their end comes near: thousands at
- * once took seconds on a phone (docs/web.md#长列表). */
-const ROWS_AT_ONCE = 100;
-
 /** The user's ended tasks from every folder and the times repeating ones were done, by the day, the latest
  * first: on each, the tasks, the latest ended first, then the times. */
 export function DoneBody({ now }: { now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const [shown, setShown] = useDrawn(DAYS_AT_ONCE);
   const days = endedByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "tree"));
-  // Chosen all, those shown, not the times done (docs/ui/batch.md).
-  useListed(days.slice(0, shown).flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
+  // Drawn so far: the days, with their rows, up to `shown` of them in all.
+  const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "done");
+  const drawn: typeof days = [];
+  let left = shown;
+  for (const [date, items] of days) {
+    if (left <= 0) break;
+    drawn.push([date, items.slice(0, left)]);
+    left -= items.length;
+  }
+  // Chosen all, those drawn, not the times done (docs/ui/batch.md).
+  useListed(drawn.flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
   return (
     <>
       <PluginPanels at="done" />
@@ -617,7 +623,7 @@ export function DoneBody({ now }: { now: Date }) {
           {tr("暂无已完成的事项。")}
         </p>
       )}
-      {days.slice(0, shown).map(([date, items]) => (
+      {drawn.map(([date, items]) => (
         <section key={date}>
           <h2 className="group-title">{upperFirst(formatDay(day(date).getTime(), now))}</h2>
           <IntoGroup tasks={items.map((d) => d.task)}>
@@ -631,19 +637,9 @@ export function DoneBody({ now }: { now: Date }) {
           </IntoGroup>
         </section>
       ))}
-      {days.length > shown && <More key={shown} onNear={() => setShown(shown + DAYS_AT_ONCE)} />}
+      {(left < 0 || drawn.length < days.length) && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
     </>
   );
-}
-
-/** The end of a list showing only some of what it holds: `onNear` as it comes near the screen. */
-function More({ onNear }: { onNear(): void }) {
-  const end = useRef<HTMLDivElement>(null);
-  const near = useNear(end);
-  useEffect(() => {
-    if (near) onNear();
-  }, [near, onNear]);
-  return <div ref={end} />;
 }
 
 export function SearchResults({ query, now }: { query: string; now: Date }) {
@@ -651,7 +647,6 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const { selected } = useSelection();
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
-  const [shown, setShown] = useState(ROWS_AT_ONCE);
   const q = searching(query);
   const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
   if (!hits.length)
@@ -665,20 +660,21 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
     <>
       <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
       <IntoGroup tasks={hits}>
-        {hits.slice(0, shown).map((t) => (
-          <TaskRow
-            key={t.id}
-            task={t}
-            board={board}
-            now={now}
-            path
-            selected={selected === t.id}
-            found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
-            actions={actions}
-          />
-        ))}
+        <Batches name="found">
+          {hits.map((t) => (
+            <TaskRow
+              key={t.id}
+              task={t}
+              board={board}
+              now={now}
+              path
+              selected={selected === t.id}
+              found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+              actions={actions}
+            />
+          ))}
+        </Batches>
       </IntoGroup>
-      {hits.length > shown && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
       {attachment.viewer}
     </>
   );
