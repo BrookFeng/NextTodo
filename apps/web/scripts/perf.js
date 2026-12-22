@@ -58,10 +58,11 @@ const tasks = Array.from({ length: OPEN + DONE }, (_, i) => {
   if (random() < 0.35) {
     t.due = { date: day(int(-10, 60)) };
     if (random() < 0.3) t.due.time = `${String(int(8, 20)).padStart(2, "0")}:${pick(["00", "30"])}`;
-    if (random() < 0.12) t.due.repeat = { every: pick([1, 1, 2, 7]), unit: pick(["day", "week"]), from: "due" };
+    if (i < OPEN && random() < 0.12) t.due.repeat = { every: pick([1, 1, 2, 7]), unit: pick(["day", "week"]), from: "due" };
   }
   if (random() < 0.1) t.tags = [pick(["工作", "家里", "急", "等回复"])];
-  if (i >= OPEN) t.done = true;
+  // Over two years, as they would be: all of them today, the calendar would list them on the one day.
+  if (i >= OPEN) Object.assign(t, { done: true, done_at: Date.now() - int(0, 730 * 86400_000) });
   return t;
 });
 await send(tasks);
