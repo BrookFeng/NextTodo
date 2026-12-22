@@ -53,6 +53,14 @@ export const lastPickedReminders = () => lastReminders();
 /** 自用：记住这次选的提醒。 */
 export const setLastPickedReminders = (v: LastReminders) => keep(LAST_REMIND, JSON.stringify(v));
 
+/** 自用：把上次选的提醒按时/按日拆成 follow 要的默认函数；没选过则为 null。 */
+export const lastPickedGiven = (): { due: (timed: boolean) => Remind[]; from: (timed: boolean) => Remind[]; start: (timed: boolean) => Remind[] } | null => {
+  const p = lastPickedReminders();
+  if (!p) return null;
+  const by = (list: Remind[]) => (timed: boolean) => list.filter((r) => (timed ? "before" in r : "days" in r));
+  return { due: by(p.due), from: by(p.from), start: by(p.start) };
+};
+
 /** The defaults by a due date at a time (`true`) or on a date alone, to `follow` it with. */
 export const dueDefaults =
   (board: Board) =>
@@ -80,8 +88,10 @@ export const startDefaults =
 /** A due date on the calendar with the defaults for a timed or untimed task; with a span that `starts` that
  * day, those by its start too. */
 export function dueWithDefaults(board: Board, date: string, time?: string, starts?: string): Due {
-  const reminders = inOrder(follow([], null, time !== undefined, dueDefaults(board), 0), time);
-  const byFrom = starts === undefined ? [] : inOrder(follow([], null, true, fromDefaults(board), reminders.length), starts);
+  // 自用：新事项第一次定截止时，默认提醒也用上次选的，优先于账号默认。
+  const picked = lastPickedGiven();
+  const reminders = inOrder(follow([], null, time !== undefined, picked?.due ?? dueDefaults(board), 0), time);
+  const byFrom = starts === undefined ? [] : inOrder(follow([], null, true, picked?.from ?? fromDefaults(board), reminders.length), starts);
   const from = starts !== undefined && { from: { date, time: starts, ...(byFrom.length > 0 && { reminders: byFrom }) } };
   return { date, ...(time !== undefined && { time }), ...(reminders.length > 0 && { reminders }), ...from };
 }

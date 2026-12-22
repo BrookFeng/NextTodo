@@ -35,7 +35,7 @@ import {
   turnOf,
   usual,
 } from "../domain/repeat";
-import { dueDefaults, fromDefaults, startDefaults, lastPickedReminders } from "../remind-settings";
+import { dueDefaults, fromDefaults, startDefaults, lastPickedGiven } from "../remind-settings";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
@@ -122,10 +122,9 @@ export function DatesEditor(props: {
   const [tab, setTab] = useState(opened);
   const timing = t.due_after ?? t.due;
   // 自用：上次选的提醒优先于账号默认提醒；本地没记过（null）时才退回账号默认。
-  const picked = lastPickedReminders();
-  const byTime = (list: Remind[]) => (timed: boolean) => list.filter((r) => (timed ? "before" in r : "days" in r));
+  const picked = lastPickedGiven();
   const given = picked
-    ? { due: byTime(picked.due), from: byTime(picked.from), start: byTime(picked.start) }
+    ? { due: picked.due, from: picked.from, start: picked.start }
     : { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
 
   const [dueOn, setDueOn] = useState(timing !== null || opened === "due");
