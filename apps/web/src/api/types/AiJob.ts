@@ -35,6 +35,10 @@ error: string | null,
  */
 suggestions: Array<Suggestion> | null, created_at: number, updated_at: number, day?: Date, time?: Time, 
 /**
+ * Of a stretch of the day dragged out in the calendar, which `time` ends: its start.
+ */
+from_time?: Time, 
+/**
  * A tidying whose suggestions are to be taken as they come, by whichever of the user's devices
  * sees them first (docs/ai.md#整理文件夹).
  */

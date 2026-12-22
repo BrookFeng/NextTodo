@@ -23,6 +23,7 @@ export function aiJobCreate(cx: Cx, op: OpOf<"ai_job.create">) {
     local_time: op.local_time,
     ...(op.day && { day: op.day }),
     ...(op.time && { time: op.time }),
+    ...(op.from_time && { from_time: op.from_time }),
     ...(op.apply && { apply: true }),
     ...(op.reminders && { reminders: op.reminders }),
     ...(of && { recap: of }),

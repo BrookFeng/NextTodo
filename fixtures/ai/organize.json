@@ -400,6 +400,24 @@
     "expect": { "tasks": [1, 1], "facts": [["上海"], ["出差"]], "description": false, "due": ["2026-12-21 - 2026-12-23"], "start": [] }
   },
   {
+    "id": "calendar-picked-span",
+    "note": "在时间轴上拖出一段，原文没说时间：时段就是这一段",
+    "input": { "local_time": "2026-12-16 10:00 星期三", "day": "2026-12-21 星期一 14:00-15:30", "folder": "/工作", "open_tasks": [], "text": "组会" },
+    "expect": { "tasks": [1, 1], "facts": [["组会"]], "description": false, "due": ["2026-12-21 14:00-15:30"], "start": [] }
+  },
+  {
+    "id": "calendar-picked-span-clock",
+    "note": "拖出一段，原文说了几点：照原文，不用这一段的开始",
+    "input": { "local_time": "2026-12-16 10:00 星期三", "day": "2026-12-21 星期一 14:00-15:30", "folder": "/生活", "open_tasks": [], "text": "下午五点前取快递" },
+    "expect": { "tasks": [1, 1], "facts": [["快递"]], "description": false, "due": ["2026-12-21 17:00"], "start": [] }
+  },
+  {
+    "id": "calendar-picked-span-weekday",
+    "note": "拖出一段，原文说了哪天、没说几点：那天的这一段",
+    "input": { "local_time": "2026-12-16 10:00 星期三", "day": "2026-12-21 星期一 14:00-15:30", "folder": "/生活", "open_tasks": [], "text": "周五去看牙" },
+    "expect": { "tasks": [1, 1], "facts": [["牙"]], "description": false, "due": ["2026-12-18 14:00-15:30"], "start": [] }
+  },
+  {
     "id": "span-start-only-meeting",
     "note": "只说了几点开始的会：只写截止，不猜要开多久",
     "input": { "local_time": "2026-12-16 10:00 星期三", "folder": "/工作", "open_tasks": [], "text": "明天上午 10 点和客户开会" },

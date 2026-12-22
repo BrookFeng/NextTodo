@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useKept } from "../kept";
 import type { SwipeAction } from "../plugins/api";
@@ -117,4 +117,48 @@ export function useSwipeTurn(turn: (by: number) => void) {
     },
   };
   return { el, step, handlers };
+}
+
+/** How far a touchpad's swipe goes, in px, before it turns the page; and how long, in ms, after its last move the next is
+ * another swipe. */
+const WHEEL_TURNS = 30;
+const WHEEL_REST = 100;
+
+/** Turns what `el` shows by `turn`, as its arrows do, with a touchpad swiped sideways, once a swipe, or a wheel with Shift
+ * held, once a notch (docs/ui/calendar.md). Not while something in it is dragged. */
+export function useWheelTurn(el: RefObject<HTMLElement | null>, turn: (by: number) => void) {
+  const latest = useEffectEvent(turn);
+  useEffect(() => {
+    const e = el.current!;
+    let at = 0;
+    /** How far this swipe has gone, `null` once it has turned the page. */
+    let gone: number | null = 0;
+    /** Since it turned the page, the fastest it went, and the slowest after that: on lifting the fingers it only slows
+     * down, so faster again it is the next swipe. */
+    let [fast, slow] = [0, 0];
+    const wheel = (w: WheelEvent) => {
+      // Pinched, it zooms.
+      if (w.ctrlKey) return;
+      const dx = w.shiftKey && !w.deltaX ? w.deltaY : w.deltaX;
+      if (!dx || (!w.shiftKey && Math.abs(dx) <= Math.abs(w.deltaY))) return;
+      // Nor does the browser go back or forward by it.
+      w.preventDefault();
+      const by = Math.abs(dx);
+      if (w.timeStamp - at > WHEEL_REST || (slow < fast / 3 && by > 2 * slow + 5)) [gone, fast, slow] = [0, 0, 0];
+      at = w.timeStamp;
+      if (gone === null) {
+        if (by > fast) [fast, slow] = [by, by];
+        else slow = Math.min(slow, by);
+        return;
+      }
+      gone += dx;
+      if (!w.shiftKey && Math.abs(gone) < WHEEL_TURNS) return;
+      const to = gone > 0 ? 1 : -1;
+      gone = null;
+      [fast, slow] = [by, by];
+      if (!e.querySelector("[data-lifted], .tg-drop")) latest(to);
+    };
+    e.addEventListener("wheel", wheel, { passive: false });
+    return () => e.removeEventListener("wheel", wheel);
+  }, [el]);
 }

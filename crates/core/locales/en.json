@@ -1094,6 +1094,7 @@
   "日历中仅列出我的事项的共享文件夹：{{folders}}": "Shared folders listing only my tasks in the calendar: {{folders}}",
   "日历和 agenda 中仅列出我的事项的共享文件夹，整组替换原有的": "Shared folders whose tasks the calendar and agenda only list if they're mine; replaces the whole list",
   "日历和 agenda 中列出每个共享文件夹中他人的事项": "List others' tasks in every shared folder in the calendar and agenda",
+  "日历时段的开始须早于截止的钟点": "The start of the stretch picked in the calendar must come before its end",
   "日历订阅": "Calendar subscription",
   "日历订阅已停用": "The calendar subscription is turned off",
   "日期": "date",

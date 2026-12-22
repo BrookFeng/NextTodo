@@ -291,6 +291,7 @@
 .cal-page [data-task][data-lifted] { opacity: .4; }
 .cal-ghost { z-index: 50; margin: 0; pointer-events: none; opacity: .9; box-shadow: var(--shadow-3); background: var(--surface); }
 .tg-drop { z-index: 3; }
+[data-stretching] .tg-new:not(.tg-drop) { visibility: hidden; }
 
 /* Hours and minutes, side by side. */
 .time-menu { min-width: 0; padding: 6px; }

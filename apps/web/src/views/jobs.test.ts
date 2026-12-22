@@ -14,6 +14,7 @@ const taskId = "019a4b2c-0000-7000-8000-000000000003";
 
 test.each([
   { day: "2026-11-30", time: "13:00", due: { date: "2026-11-30", time: "13:00", reminders: [{ before: 30 }] } },
+  { day: "2026-11-30", time: "15:30", from_time: "14:00", due: { date: "2026-11-30", time: "15:30", reminders: [{ before: 30 }], from: { date: "2026-11-30", time: "14:00" } } },
   { day: "2026-11-30", due: { date: "2026-11-30", reminders: [{ days: 1, time: "09:00" }] } },
   { due: null },
 ])("adding the original text uses the job’s saved calendar slot, if any: $due", ({ due, ...calendar }) => {

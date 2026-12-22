@@ -6,7 +6,7 @@ import { type ComponentProps, type CSSProperties, type ReactNode, useLayoutEffec
 import { useLocation } from "wouter";
 import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, slotOf, slotTime, spanOf, spansBetween, timed, weekBlocks } from "../domain/timegrid";
+import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, type Slot, slotTime, spanOf, spansBetween, timed, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
@@ -48,9 +48,9 @@ const dayName = (date: string) => {
   return tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) });
 };
 
-/** The week of `days`, or three of them, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
- * day, with a time the half hour from it, or none; `onWrite`, a tap on the picked half hour's frame, is to
- * write what to add there. */
+/** The week of `days`, or three of them, `picked` among them; `at`, what is picked on it to add to. `onPick` picks a
+ * day, and a half hour of it or none; `onWrite`, a tap on the frame of what is picked, or a mouse's click picking it, is
+ * to write what to add there. A stretch is dragged out by `useStretchDrag`. */
 export function TimeGrid({
   days,
   today,
@@ -64,9 +64,9 @@ export function TimeGrid({
   days: string[];
   today: string;
   picked: string;
-  at: string | null;
+  at: Slot | null;
   now: Date;
-  onPick(date: string, time?: string): void;
+  onPick(date: string, at?: Slot): void;
   onWrite(): void;
   /** Left of the days. */
   corner?: ReactNode;
@@ -130,6 +130,8 @@ export function TimeGrid({
     setOpened({ location, selected });
     setCell(null);
   }
+  /** Whether the last press on the half hours was a mouse's: a click doesn't tell in every browser. */
+  const mouse = useRef(false);
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
 
@@ -195,19 +197,20 @@ export function TimeGrid({
             </span>
           )}
         </div>
-        <div ref={cols} className="tg-cols">
+        <div ref={cols} className="tg-cols" onPointerDown={(e) => (mouse.current = e.pointerType === "mouse")}>
           {thisWeek && <div className="tg-now" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
           {days.map((d) => {
             const pick = (e: React.MouseEvent<HTMLDivElement>) => {
               if (!onDay(e)) return;
               const r = e.currentTarget.getBoundingClientRect();
-              onPick(d, slotTime(Math.min(47, Math.floor(((e.clientY - r.top) / r.height) * 48))));
+              onPick(d, { time: slotTime(Math.min(47, Math.floor(((e.clientY - r.top) / r.height) * 48))) });
+              if (mouse.current) onWrite();
             };
             return (
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} data-day={d} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
-                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(slotOf(at), slotOf(at) + 1, 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
                     <Icon of={Plus} size={16} />
                   </button>
                 )}

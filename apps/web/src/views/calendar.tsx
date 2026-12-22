@@ -8,6 +8,7 @@ import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/data";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
+import type { Slot } from "../domain/timegrid";
 import type { Task } from "../api/types/Task";
 import { openMain } from "../desktop";
 import { useKept, useKeptOn } from "../kept";
@@ -22,10 +23,10 @@ import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon, Today } from "../ui/icons";
 import { Sheet } from "../ui/Sheet";
-import { useSwipeTurn } from "../ui/swipe";
+import { useSwipeTurn, useWheelTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
-import { movable, useCalendarDrag } from "./calendar-drag";
+import { movable, useCalendarDrag, useStretchDrag } from "./calendar-drag";
 import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
@@ -72,13 +73,13 @@ export function CalendarViewSeg() {
   return <Seg<CalendarView> label={tr("日历的视图")} items={useViews()} value={view} onChange={setView} />;
 }
 
-/** The day picked in the calendar and, in the time grid, the half hour on it picked to add to: gone once
+/** The day picked in the calendar and, in the time grid, the half hour or stretch of it picked to add to: gone once
  * the calendar shows another `view`. Today until another day is picked, also past midnight: a widget
  * stays open for days. */
 export function useCalendarPick(now: Date, view: CalendarView) {
   const today = isoDate(now);
   const [chosen, setChosen] = useState<{ date: string; on: string } | null>(null);
-  const [slot, setSlot] = useState<{ date: string; time: string } | null>(null);
+  const [slot, setSlot] = useState<(Slot & { date: string }) | null>(null);
   const [writing, setWriting] = useState(0);
   if (view !== "time" && slot) setSlot(null);
   const picked = chosen?.date ?? today;
@@ -86,14 +87,15 @@ export function useCalendarPick(now: Date, view: CalendarView) {
     picked,
     /** Picked on a day before today. */
     old: chosen !== null && chosen.on !== today,
-    // Another day picked, the half hour goes.
-    at: slot?.date === picked ? slot.time : null,
-    pick(date: string, time?: string) {
+    // Another day picked, it goes.
+    at: slot?.date === picked ? slot : null,
+    pick(date: string, at?: Slot) {
       setChosen(date === today ? null : { date, on: today });
-      setSlot(time === undefined ? null : { date, time });
+      setSlot(at === undefined ? null : { ...at, date });
     },
-    /** How many times the half hour's frame was tapped: each time, the field to add takes the focus. A
-     * half hour picked doesn't, which on a phone would bring up the keyboard over the grid. */
+    /** How many times what was picked was to be written to at once: by a tap on its frame, or with a mouse. Each time,
+     * the field to add takes the focus. A half hour picked by a finger doesn't, which would bring up the keyboard over
+     * the grid. */
     writing,
     write: () => setWriting((n) => n + 1),
   };
@@ -166,7 +168,7 @@ export function CalendarBody({
       // With the time grid turned off, the week it would show.
       onView(linked === "time" && !timeGrid ? "week" : linked);
       // A day there is, from a link typed in too.
-      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? slot : undefined);
+      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? { time: slot } : undefined);
     }
     // `add` stays for the add box, which takes it once it shows.
     navigate(params.has("add") ? `${location}?add` : location, { replace: true });
@@ -210,12 +212,12 @@ export function CalendarBody({
   };
   // Folded, the month stays so on another day, which may be in one of other weeks, with that day's list from its top.
   const keepFolded = useRef(false);
-  const setPicked = (date: string, time?: string) => {
+  const setPicked = (date: string, at?: Slot) => {
     const another = date !== picked;
     // On a phone the details cover the calendar: left open on another day, they'd be on the wrong one.
     if (!wide && selected && another) close();
     keepFolded.current = another && folded();
-    pick(date, time);
+    pick(date, at);
   };
   useLayoutEffect(() => {
     if (!keepFolded.current) return;
@@ -251,6 +253,11 @@ export function CalendarBody({
     drop: reschedule,
     resize,
   });
+  useStretchDrag(page, (date, at) => {
+    setPicked(date, at);
+    write();
+  });
+  useWheelTurn(grid, (by) => step(by, (by * grid.current!.offsetWidth) / 4));
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();
   const move = (e: React.KeyboardEvent, from: Date) => {
     const by = ARROWS.get(e.key);

@@ -26,6 +26,7 @@ import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type FilterPage, useFilter } from "../next-filter";
+import type { Slot } from "../domain/timegrid";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { type Dropped, addOps, draggingFiles, dropped, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
 import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, quickAddPlace, setting, stagedFiles } from "../sync/drafts";
@@ -155,7 +156,7 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
  * `add-to.ts` keeps it. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
- * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then; the field takes the focus each time `writing`
+ * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then, or a stretch, which is its span; the field takes the focus each time `writing`
  * counts up while it is shown. A task added due on another day than `on` turns the calendar to it, by
  * `onDay`. */
 export function QuickAdd({
@@ -174,7 +175,7 @@ export function QuickAdd({
   onDay?: (date: string) => void;
   /** On a phone's page, over its bottom: the snackbar keeps above it. */
   floats?: boolean;
-  at?: string | null;
+  at?: Slot | null;
   writing?: number;
   hide?: boolean;
   onSent?: (sent: Sent) => void;
@@ -260,7 +261,7 @@ export function QuickAdd({
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
   const due = written ? dueWithDefaults(board, written.date, written.time, written.starts) : (set.due ?? undefined);
   // As it is to be added, the calendar's day when not set: what the new task page and the dates dialog show.
-  const dueAdded = set.due === null ? undefined : (due ?? (on !== undefined ? dueWithDefaults(board, on, at ?? undefined) : undefined));
+  const dueAdded = set.due === null ? undefined : (due ?? (on !== undefined ? dueWithDefaults(board, on, at?.time, at?.from) : undefined));
   const marks: Span[] = [...(written ? [written] : []), ...taken];
   const [dating, setDating] = useState<DatesTab | null>(null);
   const [full, setFull] = useState(false);
@@ -298,7 +299,7 @@ export function QuickAdd({
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
-  const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}${away ? ` · ${away}` : ""}`;
+  const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at.from ? `${at.from}–` : ""}${at.time}` : ""}${away ? ` · ${away}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
   // Not for taps before it was shown, as when the panel comes back to the calendar.
@@ -369,7 +370,8 @@ export function QuickAdd({
     const up = (e: PointerEvent) => void (e.pointerType === "mouse" && (timer = setTimeout(over)));
     // A touch let go with no click, as a drag ends, left the focus where it was.
     const typed = () => void (elsewhere = null);
-    const focused = (e: Event) => elsewhere === null && outside(e) && left();
+    // A press elsewhere that gives the field the focus, as one on the time grid does, doesn't leave it.
+    const focused = (e: Event) => (outside(e) ? elsewhere === null && left() : (elsewhere = null));
     addEventListener("pointerdown", down, true);
     addEventListener("pointerup", up, true);
     addEventListener("click", over, true);
@@ -489,7 +491,7 @@ export function QuickAdd({
       local_time: localTime(new Date()),
       ...(to && { folder_id: to }),
       ...(reminders && { reminders }),
-      ...(on && { day: on, ...(at && { time: at }) }),
+      ...(on && { day: on, ...(at && { time: at.time, ...(at.from && { from_time: at.from }) }) }),
     };
     const made = commit([op, ...addOps(staged, { job_id: id })]);
     if (!made) return false;
@@ -497,6 +499,7 @@ export function QuickAdd({
     stage([]);
     keepSet({});
     if (folder === undefined) addedTo(board, page, into);
+    if (on !== undefined && at?.from) onDay?.(on);
     snack(tr("已交给 AI 添加"));
     onSent?.({ changes: [made.id], job: id });
     return true;
@@ -591,7 +594,7 @@ export function QuickAdd({
       title: c.value,
       sort_key: key(id, to),
       ...(to && { folder_id: to }),
-      ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at ?? undefined) }),
+      ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at?.time, at?.from) }),
       ...(tags.length > 0 && { tags }),
       ...(d.value && { description: d.value }),
       ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
@@ -631,7 +634,8 @@ export function QuickAdd({
       onAction: () => undo(sent.id),
     });
     onSent?.({ changes, task: id, into: to, long });
-    if (on !== undefined && given && given.date !== on) onDay?.(given.date);
+    // A stretch is used up too: the next one is hardly over the same hours.
+    if (on !== undefined && (at?.from || (given && given.date !== on))) onDay?.(given?.date ?? on);
     // Once the page shows it.
     requestAnimationFrame(() => bringIn(id, floats ? form.current : null, flash));
     return true;
@@ -806,7 +810,7 @@ export function QuickAdd({
           tab={dating}
           prereqs={!!set.before?.length}
           endedAs={null}
-          adding={{ day: on, time: at ?? undefined }}
+          adding={{ day: on, time: at?.time }}
           onSave={fixDates}
           onClose={() => setDating(null)}
         />

@@ -19,6 +19,10 @@ kind?: JobKind, text: JobText, local_time: LocalTime, folder_id?: FolderId,
  */
 reminders?: DefaultReminders, day?: Date, time?: Time, 
 /**
+ * The start of the stretch of the day that `time` ends.
+ */
+from_time?: Time, 
+/**
  * A tidying's suggestions to be taken as they come.
  */
 apply?: boolean, 

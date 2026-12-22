@@ -251,6 +251,8 @@ async fn calendar_dates_are_for_organizing_applying_is_for_tidying_and_times_nee
         (json!({ "day": "2026-11-30", "time": "24:00" }), None),
         (json!({ "day": "2026-11-30", "time": "9:00" }), None),
         (json!({ "time": "13:00" }), Some("time")),
+        (json!({ "day": "2026-11-30", "from_time": "14:00" }), Some("from_time")),
+        (json!({ "day": "2026-11-30", "time": "14:00", "from_time": "14:00" }), Some("from_time")),
         (json!({ "kind": "tidy", "day": "2026-11-30" }), Some("day")),
         (json!({ "kind": "tidy", "day": "2026-11-30", "time": "13:00" }), Some("day")),
         (json!({ "apply": true }), Some("apply")),
@@ -272,12 +274,19 @@ async fn a_calendar_job_keeps_its_day_and_time_when_retried() {
     let (t, fake) = server();
     let s = t.admin().await;
     t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
-    for (time, expected) in [(None, "2026-11-30 星期一"), (Some("13:00"), "2026-11-30 星期一 13:00")] {
+    for (time, from, expected) in [
+        (None, None, "2026-11-30 星期一"),
+        (Some("13:00"), None, "2026-11-30 星期一 13:00"),
+        (Some("15:30"), Some("14:00"), "2026-11-30 星期一 14:00-15:30"),
+    ] {
         let job = id();
         let mut op = create(&job, "寄发票", None);
         op["day"] = "2026-11-30".into();
         if let Some(time) = time {
             op["time"] = time.into();
+        }
+        if let Some(from) = from {
+            op["from_time"] = from.into();
         }
         fake.answer(Err("模型出错"));
         let res = t.mutate(&s, json!([op])).await;
@@ -285,6 +294,7 @@ async fn a_calendar_job_keeps_its_day_and_time_when_retried() {
         let snap = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "failed")).await;
         assert_eq!(snap["ai_jobs"][0]["day"], "2026-11-30");
         assert_eq!(snap["ai_jobs"][0].get("time").and_then(Value::as_str), time);
+        assert_eq!(snap["ai_jobs"][0].get("from_time").and_then(Value::as_str), from);
         let first: Value = serde_json::from_str(&fake.asked().last().unwrap().1).unwrap();
         assert_eq!(first["day"], expected);
         assert_eq!(first["local_time"], "2026-11-04 16:30 星期三 农历九月廿六");
@@ -295,6 +305,7 @@ async fn a_calendar_job_keeps_its_day_and_time_when_retried() {
         let retried = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "failed")).await;
         assert_eq!(retried["ai_jobs"][0]["day"], snap["ai_jobs"][0]["day"]);
         assert_eq!(retried["ai_jobs"][0].get("time"), snap["ai_jobs"][0].get("time"));
+        assert_eq!(retried["ai_jobs"][0].get("from_time"), snap["ai_jobs"][0].get("from_time"));
         let second: Value = serde_json::from_str(&fake.asked().last().unwrap().1).unwrap();
         assert_eq!(second["day"], first["day"]);
         assert_eq!(second["text"], "邮寄发票");

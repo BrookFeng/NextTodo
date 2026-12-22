@@ -15,7 +15,7 @@ use super::{Actor, Cx, record};
 
 impl Cx<'_> {
     pub(super) fn ai_job_create(&mut self, op: &AiJobCreate) -> Result<(), ApiError> {
-        let AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, apply, recap } = op;
+        let AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, from_time, apply, recap } = op;
         if store::job_id_taken(self.c, *id)? {
             return Err(ApiError::conflict(tr!("请求 ID 已存在")));
         }
@@ -25,6 +25,9 @@ impl Cx<'_> {
         }
         if time.is_some() && day.is_none() {
             return Err(ApiError::invalid(tr!("指定日历钟点时也须指定日期"), Some("time".into())));
+        }
+        if from_time.is_some() && (time.is_none() || from_time >= time) {
+            return Err(ApiError::invalid(tr!("日历时段的开始须早于截止的钟点"), Some("from_time".into())));
         }
         if *apply && kind != JobKind::Tidy {
             return Err(ApiError::invalid(tr!("仅整理文件夹的请求可直接应用"), Some("apply".into())));
@@ -54,6 +57,7 @@ impl Cx<'_> {
             local_time: local_time.clone(),
             day: day.clone(),
             time: time.clone(),
+            from_time: from_time.clone(),
             apply: *apply,
             to_tidy: false,
             reminders: reminders.clone(),

@@ -285,7 +285,7 @@
 | kind | TEXT | `organize`（整理请求）、`tidy`（整理文件夹）或 `recap`（回顾总结） |
 | text | TEXT | 原文，或整理文件夹、回顾总结的要求（回顾总结的可以为空）；1–10000 字；除换行和制表符外不含控制字符 |
 | local_time | TEXT | 提交时的本地时间，如 `2026-11-04 16:30 星期三`，单行，最长 40 字 |
-| day / time | TEXT，可空 | 提交时在日历里选中的日期、钟点，重试不变；见 [AI 整理](ai.md#接口) |
+| day / time / from_time | TEXT，可空 | 提交时在日历里选中的日期、钟点，拖出一段时间的另有它的开始，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
 | to_tidy | INTEGER | 整理请求的原文里有要修改已有事项的部分，[留给整理文件夹](ai.md#添加)：这时 `text` 换成摘出的那几句，`state` 是 `failed`，`error` 说明原因；只用于 `organize`，重试后为 0 |
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |

@@ -46,7 +46,7 @@ export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
       ...(text && text !== title && { description: text }),
       sort_key: newTaskKeys(board, j.folder_id, 1)[0],
       ...(j.folder_id && { folder_id: j.folder_id }),
-      ...(j.day && { due: dueWithDefaults(board, j.day, j.time) }),
+      ...(j.day && { due: dueWithDefaults(board, j.day, j.time, j.from_time) }),
     },
     ...filesOf(j, board).map((a): Op => ({ op: "attachment.update", id: a.id, task_id: id })),
     { op: "ai_job.delete", id: j.id },

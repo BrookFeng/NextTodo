@@ -621,6 +621,10 @@ pub struct AiJobCreate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time: Option<Time>,
+    /// The start of the stretch of the day that `time` ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub from_time: Option<Time>,
     /// A tidying's suggestions to be taken as they come.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]

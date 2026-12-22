@@ -57,7 +57,8 @@ use crate::ai::settings::Synced;
 /// take 2–4 weeks in turn (`weeks` and `cycle_from`), or fall on the nth days of the week of a month (`nth`); `big_week`
 /// and `skip_holidays` are gone.
 /// 34: a task may be starred, `starred`, and a kept filter, a way reminders go out by and a recap pick the starred ones.
-pub(crate) const FORMAT: i64 = 34;
+/// 35: an AI job may have the start of a stretch of the day, `from_time`.
+pub(crate) const FORMAT: i64 = 35;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

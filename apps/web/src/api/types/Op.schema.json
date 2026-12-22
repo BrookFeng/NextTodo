@@ -742,6 +742,10 @@
         "folder_id": {
           "$ref": "#/$defs/FolderId"
         },
+        "from_time": {
+          "description": "The start of the stretch of the day that `time` ends.",
+          "$ref": "#/$defs/Time"
+        },
         "id": {
           "$ref": "#/$defs/AiJobId"
         },

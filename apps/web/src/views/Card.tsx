@@ -172,7 +172,7 @@ export function Card() {
         <div ref={keepBar}>
           <QuickAdd
             on={on}
-            at={at}
+            at={at ? { time: at } : null}
             onSent={(s) => {
               setSent(s);
               setUnstarted(false);

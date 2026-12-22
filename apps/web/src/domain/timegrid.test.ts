@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, type Timed, timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, stretch, type Timed, timed, weekBlocks } from "./timegrid";
 import { showsAll } from "./calendar";
 import { emptySnapshot } from "./data";
 
@@ -127,6 +127,12 @@ test("a day laid out: what overlaps side by side, to its due time rounded up; wi
 test("half hours: a time is in the one it begins in", () => {
   expect([slotOf("00:00"), slotOf("14:15"), slotOf("14:30"), slotOf("23:59")]).toEqual([0, 28, 29, 47]);
   expect([slotTime(0), slotTime(27), slotTime(47)]).toEqual(["00:00", "13:30", "23:30"]);
+});
+
+test("a stretch dragged out, either way: to the end of the last half hour, by the day's last minute", () => {
+  expect(stretch(28, 30)).toEqual({ from: "14:00", time: "15:30" });
+  expect(stretch(30, 28)).toEqual({ from: "14:00", time: "15:30" });
+  expect(stretch(46, 47)).toEqual({ from: "23:00", time: "23:59" });
 });
 
 test("the grid opens before now this week, before the first time of another, at 8 with none", () => {

@@ -22,6 +22,7 @@ columns!(AiJob {
     updated_at,
     day,
     time,
+    from_time,
     apply,
     to_tidy,
     recap: json,

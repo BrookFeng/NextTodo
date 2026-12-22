@@ -181,7 +181,8 @@ const CALENDAR: &str = r#"有 day 时，day 是用户在日历选中的日期、
 其他待做事项的 due 按下面补齐。这覆盖第 7 条里只有原文明确说了时间才写 due、只有原文说了几点才写钟点、只有可做时间而无截止就不写 due 的限制：
 - 截止的日期和钟点分开判断：原文有截止日期的照原文；没说是哪天，就用 day 的日期，不默认今天。只说“几点去做”是截止钟点，不是 start；只说了几点开始的会议、约见也只是截止钟点，不补出时段；用 day 的日期配上原文的钟点，即使今天已经过了那个钟点。原文没给截止钟点而 day 带钟点的，用 day 的钟点；两处都没给钟点才只写日期。原文说的是哪天到哪天、只有日期的时段（“21 号到 23 号出差”），照样只写日期，不补钟点。
 - 原文只说了可做时间而没说截止的，照原规则写 start，并用 day 补一个 due；如果这样补出的 due 早于 start，就只写 start。不要把 start 当作截止日期或钟点来补 due。
-例如 local_time 是 2026-11-11 16:30 星期三，day 是 2026-12-01 星期二 10:30：原文“下周二前交报价单”，due 是 "2026-11-17 10:30"；原文“上午九点去还书”，due 是 "2026-12-01 09:00"，不写 start。"#;
+- day 带的是一段钟点（"2026-12-01 星期二 14:00-15:30"）时，是用户给这件事留的时段：原文没说几点的，due 用这一整段，写成 "2026-12-01 14:00-15:30"；原文说了是哪天、没说几点的，写那天的这一段，不要只写日期；原文说了几点或哪段时间的，照原文，这一段的开始和截止都不用。
+例如 local_time 是 2026-11-11 16:30 星期三，day 是 2026-12-01 星期二 10:30：原文“下周二前交报价单”，due 是 "2026-11-17 10:30"；原文“上午九点去还书”，due 是 "2026-12-01 09:00"，不写 start。day 是 2026-12-01 星期二 14:00-15:30：原文“组会”，due 是 "2026-12-01 14:00-15:30"；原文“明天拍证件照”，due 是 "2026-11-12 14:00-15:30"；原文“四点去取药”，due 是 "2026-12-01 16:00"。"#;
 
 /// What a chat shows: the tasks, by the numbers it shows them by, the only ones its tasks may follow or
 /// come before (by id, as a task's number changes if it moves to another owner's while the model
@@ -272,6 +273,10 @@ pub fn prompt(
         let mut picked = format!("{} 星期{weekday}", day.as_str());
         if let Some(time) = &job.time {
             picked.push(' ');
+            if let Some(from) = &job.from_time {
+                picked.push_str(from.as_str());
+                picked.push('-');
+            }
             picked.push_str(time.as_str());
         }
         input["day"] = picked.into();
