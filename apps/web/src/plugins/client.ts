@@ -244,7 +244,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.isComposing) setTimeout(() => e.defaultPrevented || send({ nt: "escape" }));
 });
 
-addEventListener("error", (e) => send({ nt: "error", message: String(e.message) }));
+// One without an error is only a notice, as ui/failures.tsx has it: the ResizeObserver's, which fitting what is on the
+// page to its width often brings on, says some sizes are told in the next frame.
+addEventListener("error", (e) => e.error != null && send({ nt: "error", message: String(e.message) }));
 addEventListener("unhandledrejection", (e) => send({ nt: "error", message: String(e.reason instanceof Error ? e.reason.message : e.reason) }));
 
 addEventListener("load", () => {
