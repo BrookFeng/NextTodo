@@ -47,7 +47,6 @@ const tomorrow = (now: Date) => plus(isoDate(now), 1);
 
 export function ReminderCard() {
   const atOnce = useCardsAtOnce();
-  const [leftHanded] = useLeftHanded();
   const [list, setList] = useState<OnCard[] | null>(null);
   // Each done or put off here stays its moment, saying so, whatever comes meanwhile; then the app is told,
   // and it stays as it is until the app has taken it off, or the card goes.
@@ -145,6 +144,7 @@ export function ReminderCard() {
 function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more: number; next: boolean; leaving: Leaving | null; closable: boolean; onLeave(r: TaskReminder, how: How): void }) {
   // Whether the choices to put it off are shown, and whether that has changed since it came.
   const [snoozing, setSnoozing] = useState<boolean | null>(null);
+  const [leftHanded] = useLeftHanded();
   const now = new Date();
   const task = r.task === null ? null : r;
   const done = leaving?.how === "done";
