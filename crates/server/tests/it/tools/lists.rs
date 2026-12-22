@@ -271,12 +271,15 @@ async fn agenda_from_a_past_day_lists_what_was_due_then_and_with_done_what_has_e
     assert_eq!(day(0), ("2026-11-16", vec![], vec![3, 4]));
     assert_eq!(day(1), ("2026-11-17", vec![4, 1], vec![]), "in the list's order, the newest first");
     assert_eq!(day(2), ("2026-11-18", vec![4], vec![]));
-    assert_eq!(data["days"][0]["done"][1]["done_on"], "2026-11-16", "the time it was done");
+    let ran = &data["days"][0]["done"][1];
+    assert_eq!((&ran["done_on"], &ran["due"]["date"], &ran["status"]), (&json!("2026-11-16"), &json!("2026-11-16"), &json!("done")));
     assert!(data["days"][0]["done"][0].get("done_on").is_none());
     assert!(data["days"][1].get("done").is_none());
     let said = text(&agenda);
     assert!(
-        said.contains("2026-11-16：\n  #3 [已完成] 写周报 · 截止 2026-11-16\n  #4 跑步 · 截止 2026-11-17，每天 · 这一次 2026-11-16 完成\n"),
+        said.contains(
+            "2026-11-16：\n  #3 [已完成] 写周报 · 截止 2026-11-16\n  #4 [已完成] 跑步 · 截止 2026-11-16，每天 · 这一次 2026-11-16 完成\n"
+        ),
         "{said}"
     );
     assert!(said.contains("2026-11-17（昨天）：\n"), "{said}");

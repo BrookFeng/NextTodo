@@ -96,7 +96,7 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
   const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
   const ended = endedBetween(board, from, to, shows);
-  const entry = (t: Task, more: { later?: true; later_due?: string; later_start?: string; later_from?: { date: string; time?: string }; done_on?: string } = {}) => ({
+  const entry = (t: Task, more: { later?: true; later_due?: string; later_start?: string; later_from?: { date: string; time?: string }; status?: "done"; done_on?: string } = {}) => ({
     id: t.id,
     title: t.title,
     folder: board.folderPath(t.folder_id),
@@ -128,7 +128,10 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
           };
         };
         const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task, d.due) : {}));
-        const done = (ended.get(date) ?? []).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
+        // A time of a repeating one done, as that time was: due then and done, whatever the task is now, as the tool has it.
+        const done = (ended.get(date) ?? []).map(({ task, record }) =>
+          record ? entry({ ...task, due: task.due ? moveTo(task.due, record.due) : { date: record.due }, start: null }, { status: "done", done_on: record.done }) : entry(task),
+        );
         return { date, tasks, ...(done.length > 0 && { done }) };
       })
       .filter((d) => d.tasks.length > 0 || d.done),

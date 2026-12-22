@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use nexttodo_core::board::Board;
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
-use nexttodo_core::model::{BuiltIn, Date, Enabled, Task, WeekStart};
+use nexttodo_core::model::{BuiltIn, Completion, Date, Due, Enabled, Task, WeekStart};
 use nexttodo_core::recap;
 use nexttodo_core::tr;
 use rusqlite::Connection;
@@ -74,12 +74,19 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         }
         None => format!("  {}", task_line(&b, t, t.folder_id.is_some(), true, None)),
     };
-    let done_line = |d: &DoneOn| {
-        let line = task_line(&b, d.task, d.task.folder_id.is_some(), d.record.is_none(), None);
-        match d.record {
-            Some(r) => format!("  {line} · {}", tr!("这一次 {{date}} 完成", date = r.done.as_str())),
-            None => format!("  {line}"),
+    // A time of a repeating one done, as that time was: due then and done, whatever the task is now.
+    let time_done = |t: &Task, r: &Completion| {
+        let mut was =
+            Task { done_at: Some(cx.now), dropped: false, start: None, start_time: None, start_reminders: Vec::new(), ..t.clone() };
+        match &mut was.due {
+            Some(due) => due.moved_on(r.due.clone()),
+            none => *none = Some(Due { date: r.due.clone(), at: None, remind_on: Vec::new(), repeat: None, from: None }),
         }
+        was
+    };
+    let done_line = |d: &DoneOn| match d.record {
+        Some(r) => format!("{} · {}", line(&time_done(d.task, r), None), tr!("这一次 {{date}} 完成", date = r.done.as_str())),
+        None => line(d.task, None),
     };
     // The days asked for, which stop at the last date there is.
     let mut dates: Vec<Date> = (0..days).map(|i| from.plus(i)).collect();
@@ -182,12 +189,15 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         v
     };
     let overdue: Vec<Value> = agenda.overdue.iter().map(|t| view(t, None)).collect();
-    let done_view = |d: &DoneOn| {
-        let mut v = task_view(&b, d.task);
-        if let Some(r) = d.record {
-            v["done_on"] = r.done.as_str().into();
+    let done_view = |d: &DoneOn| match d.record {
+        Some(r) => {
+            let mut v = task_view(&b, &time_done(d.task, r));
+            // The day is all that is known of when.
+            v.as_object_mut().expect("a task's data").remove("done_at");
+            v["done_on"] = json!(r.done);
+            v
         }
-        v
+        None => task_view(&b, d.task),
     };
     let days: Vec<Value> = dates
         .iter()

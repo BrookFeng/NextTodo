@@ -191,7 +191,8 @@ local/
   - 请求头：`Accept: application/json, text/event-stream`、`Content-Type: application/json`，初始化之后带上协商好的 `MCP-Protocol-Version`。
   - 服务端是无状态的，直接回 JSON（`crates/server/src/mcp.rs`）。通知得到 202，什么也不输出；回复不是 JSON 的当作错误，现在的工具不会这样回。
   - 连不上或 HTTP 出错时：带 `id` 的请求回一个同样 `id` 的 JSON-RPC 错误，写明原因；通知只把错误写到标准错误。
-  - 不自动重试：MCP 的写操作没有幂等键，重发可能做两遍。
+  - 不自动重试。agent 没给 `request_id` 的写操作，转接时补上一个；没收到回应或网关代答时，错误里写明它，agent 带上它原样重发，不会做两遍，见[重试](agent.md#重试)。哪些工具有 `request_id`，看服务端回的 `tools/list`。
+  - `tools/call` 的 `arguments` 不是对象时回 `-32602`，接着读下一条。
 - **令牌页给出的写法**（本机模式下）：
   - 命令行用的环境变量：`NEXTTODO_URL=local` 和 `NEXTTODO_TOKEN`，写法和现在一样，macOS 写进 shell 配置，Windows 用 `setx`。
   - Claude Code：`claude mcp add nexttodo --env NEXTTODO_URL=local --env NEXTTODO_TOKEN=<令牌> -- nexttodo mcp`。
@@ -332,7 +333,7 @@ local/
 
 - Rust：
   - 启动顺序：拿不到锁时等待和报错；拒绝版本不合法和版本更新的数据库，并且没写过它；先处理中断的整理，再接受请求；监听失败时没有启动后台任务；地址文件在监听后才写，每次运行换一张证书。
-  - 命令行和 `nexttodo mcp`：地址文件过时或缺失时报错，不发出任何内容；设了代理环境变量也直连；App 重启后自动重试失败、不发给新的一次运行；`nexttodo mcp` 的请求、通知、出错时回的 JSON-RPC 错误，以及 App 重启后连上新端口。
+  - 命令行和 `nexttodo mcp`：地址文件过时或缺失时报错，不发出任何内容；设了代理环境变量也直连；App 重启后自动重试失败、不发给新的一次运行；`nexttodo mcp` 的请求、通知、出错时回的 JSON-RPC 错误、写操作没收到回应时给出的 `request_id`，以及 App 重启后连上新端口。
   - 规范本机用户：没有密码、不是管理员、没有邀请码和服务器上的 AI 配置；同步到网盘的 AI 配置借网盘同步时留着，没借时删掉。签发会话时作废旧的。
   - 备份：拒绝存进数据目录。
   - 恢复的准备：拒绝多用户、版本更新、表结构不符、损坏的文件；接受以前版本的备份和单用户的服务器数据库；换了数据代号。
