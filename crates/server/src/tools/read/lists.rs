@@ -1,0 +1,272 @@
+//! Tasks listed: in a folder, next, by a search; and the folders and tags they are in.
+
+use nexttodo_core::board::{Board, Status, making};
+use nexttodo_core::model::{FolderId, JobKind, JobState, Show, Tag, Task};
+use nexttodo_core::tags::{Query, Uses, used};
+use nexttodo_core::tr;
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use super::task::attachment_line;
+use super::{limit, listed, picker, shared, title_badges};
+use crate::error::ApiError;
+use crate::store;
+use crate::tools::args::{ListArgs, NextArgs, NoArgs, SearchArgs};
+use crate::tools::text::{self, task_line, task_view};
+use crate::tools::{Cx, Output, find_folder};
+
+/// `工作（待办 3，可做 1）`, folder `f` by its `name` with the tasks in it and its subfolders, and the
+/// counts as data.
+fn counts(b: &Board, f: Option<FolderId>, name: &str) -> (String, usize, usize) {
+    let tasks = b.within(f);
+    let pending = tasks.iter().filter(|t| t.done_at.is_none()).count();
+    let ready = tasks.iter().filter(|t| b.status(t) == Status::Ready).count();
+    let said = if pending == 0 { tr!("无待办") } else { tr!("待办 {{pending}}，可做 {{ready}}", pending = pending, ready = ready) };
+    (tr!("{{v1}}（{{v2}}）", v1 = name, v2 = said), pending, ready)
+}
+
+pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let (mut lines, mut data) = (Vec::new(), Vec::new());
+    for f in b.folder_tree() {
+        let folder = f.and_then(|id| b.folder(id));
+        let name = folder.map_or("/", |f| f.name.as_str());
+        let depth = std::iter::successors(f, |id| b.folder(*id).and_then(|f| f.parent_id)).count();
+        // Those shared with the user go by their path, which says whose they are.
+        let foreign = b.shared_with_me().iter().any(|s| Some(s.id) == f);
+        let (text, pending, ready) = counts(&b, f, &if foreign { b.path(f) } else { name.to_owned() });
+        let mut v = json!({ "path": b.path(f), "name": name, "depth": depth, "pending": pending, "ready": ready });
+        if let Some(color) = folder.and_then(|f| f.color) {
+            v["color"] = json!(color);
+        }
+        if let Some(icon) = folder.and_then(|f| f.icon) {
+            v["icon"] = json!(icon);
+        }
+        let mut line = format!("{}{text}", "  ".repeat(depth));
+        // What it holds, for an agent to tell where a task goes.
+        if let Some(f) = folder.filter(|f| !f.description.as_str().is_empty()) {
+            let first = text::excerpt(f.description.as_str(), 60);
+            line += &format!(" · {}", tr!("描述：{{text}}", text = first));
+            v["description"] = first.into();
+        }
+        if let Some(share) = b.share(f).filter(|s| Some(s.folder_id) == f) {
+            let (said, share) = shared(&b, share);
+            line += &format!(" · {said}");
+            v["owner"] = share["owner"].clone();
+            v["members"] = share["members"].clone();
+            v["viewers"] = share["viewers"].clone();
+        }
+        lines.push(line);
+        data.push(v);
+    }
+    Ok(Output { text: lines.join("\n"), data: data.into() })
+}
+
+pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let f = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
+    let limit = limit(a.limit)?;
+    let mut lines = vec![b.path(f)];
+    let mut data = json!({ "folder": b.path(f) });
+    if let Some(folder) = f.and_then(|id| b.folder(id)).filter(|f| !f.description.as_str().trim().is_empty()) {
+        let text = folder.description.as_str();
+        lines.push(format!("  {}", tr!("描述：")));
+        lines.extend(text.trim_matches('\n').lines().map(|l| format!("    {l}")));
+        data["description"] = text.into();
+    }
+    if let Some((said, share)) = b.share(f).map(|s| shared(&b, s)) {
+        lines.push(format!("  {said}"));
+        data["owner"] = share["owner"].clone();
+        data["members"] = share["members"].clone();
+        data["viewers"] = share["viewers"].clone();
+    }
+    if let Some(by) = b.sort_by(f) {
+        lines.push(format!("  {}", tr!("排序方式：{{by}}", by = text::sort_by(Some(by)))));
+        data["sort_by"] = json!(by);
+    }
+    // The AI jobs here: an agent reading the folder sees that more is on its way, or failed. Not the recap's reports,
+    // which are no folder's (docs/ai.md#回顾总结).
+    let mut jobs = serde_json::Map::new();
+    let mut said = Vec::new();
+    for state in [JobState::Waiting, JobState::Running, JobState::Failed, JobState::Ready] {
+        match snap.ai_jobs.iter().filter(|j| j.folder_id == f && j.kind != JobKind::Recap && j.state == state).count() {
+            0 => {}
+            n => {
+                jobs.insert(state.as_str().into(), n.into());
+                said.push(match state {
+                    JobState::Waiting => tr!("等待 {{count}}", count = n),
+                    JobState::Running => tr!("整理中 {{count}}", count = n),
+                    JobState::Failed => tr!("失败 {{count}}", count = n),
+                    JobState::Ready => tr!("建议待确认 {{count}}", count = n),
+                });
+            }
+        }
+    }
+    if !jobs.is_empty() {
+        lines.push(format!("  {}", tr!("AI 整理：{{jobs}}（用 jobs 查看）", jobs = said.join(&tr!("、")))));
+        data["jobs"] = jobs.into();
+    }
+    let mut folders = Vec::new();
+    for sub in b.subfolders(f) {
+        let (text, pending, ready) = counts(&b, Some(sub.id), &format!("{}/", sub.name.as_str()));
+        lines.push(format!("  {text}"));
+        folders.push(json!({ "path": b.path(Some(sub.id)), "name": sub.name, "pending": pending, "ready": ready }));
+    }
+    let mut tasks: Vec<&Task> = b.tasks_in(f).into_iter().filter(|t| a.all || t.done_at.is_none()).collect();
+    let total = tasks.len();
+    tasks.truncate(limit);
+    lines.extend(tasks.iter().map(|t| format!("  {}", task_line(&b, t, false, true, None))));
+    if lines.len() == 1 {
+        lines.push(format!("  {}", tr!("（空）")));
+    }
+    data["folders"] = folders.into();
+    data["tasks"] = tasks.iter().map(|t| task_view(&b, t)).collect();
+    data["total"] = total.into();
+    Ok(Output { text: listed(lines, tasks.len(), total).join("\n"), data })
+}
+
+pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
+    let limit = limit(a.limit)?;
+    if a.within.is_some_and(|days| days > 366) {
+        return Err(ApiError::invalid(tr!("within 须在 0 到 366 之间"), Some("within".into())));
+    }
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let steps = b.steps();
+    let by = b.due_by();
+    let badges = title_badges(&snap, &a.plugins);
+    let mut tasks = b.next();
+    let picked = picker(&b, a.picks(), true)?;
+    tasks.retain(|t| picked(t));
+    if let Some(days) = a.within {
+        let last = b.now().today.plus(days);
+        tasks.retain(|t| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()));
+    }
+    let total = tasks.len();
+    tasks.truncate(limit);
+    let text = if tasks.is_empty() {
+        match (a.folders.is_some(), a.tags.is_empty()) {
+            _ if a.within.is_some() => tr!("这段时间内暂无要截止的可做事项。"),
+            _ if a.starred => tr!("暂无标了星的可做事项。"),
+            (true, true) => tr!("这些文件夹中暂无可做的事项。"),
+            (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
+            (false, false) => tr!("暂无带这些标签的可做事项。"),
+            (false, true) => tr!("暂无可做的事项。"),
+        }
+    } else {
+        let lines = tasks
+            .iter()
+            .map(|t| {
+                let line = task_line(&b, t, t.folder_id.is_some(), false, steps.get(&t.id).copied());
+                match by.get(&t.id) {
+                    Some(&s) => line + &text::due_by(&b, t, s),
+                    None => line,
+                }
+            })
+            .collect();
+        listed(lines, tasks.len(), total).join("\n")
+    };
+    let tasks: Vec<Value> = tasks
+        .iter()
+        .map(|t| {
+            let mut v = task_view(&b, t);
+            if let Some(step) = steps.get(&t.id) {
+                v["step"] = json!(step);
+            }
+            if let Some(&s) = by.get(&t.id) {
+                v["due_by"] = text::due_by_view(s);
+            }
+            if let Some(g) = badges.get(&t.id) {
+                v["badges"] = json!(g);
+            }
+            v
+        })
+        .collect();
+    let mut data = json!({ "tasks": tasks, "total": total });
+    if let Some((date, time)) = b.next_start() {
+        data["next_start"] = text::moment(date, time).into();
+    }
+    Ok(Output { text, data })
+}
+
+/// Whether task `t` has any of `tags`, or they are none (docs/design/tags.md#筛选).
+pub(super) fn tagged(t: &Task, tags: &[Tag]) -> bool {
+    tags.is_empty() || t.tags.iter().any(|g| tags.contains(g))
+}
+
+pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError> {
+    let limit = limit(a.limit)?;
+    let query = Query::new(&a.query);
+    if query.is_empty() {
+        return Err(ApiError::invalid(tr!("关键词不能为空"), Some("query".into())));
+    }
+    let snap = store::shown(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let mut found: Vec<&Task> =
+        snap.tasks.iter().filter(|t| b.shows(t.folder_id, Show::Tree) && query.finds(t, b.attachments(t))).collect();
+    b.sort(&mut found);
+    found.sort_by_key(|t| t.done_at.is_some());
+    let total = found.len();
+    found.truncate(limit);
+    // Those whose names have what was looked for, under their task.
+    let named = |t: &Task| b.attachments(t).iter().copied().filter(|at| query.names(at)).collect::<Vec<_>>();
+    let text = match total {
+        0 => tr!("未找到符合“{{query}}”的事项。", query = a.query.trim()),
+        _ => {
+            let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total)).chain(found.iter().flat_map(|t| {
+                let attached = named(t).into_iter().map(|at| format!("  {} {}", at.id, attachment_line(at)));
+                std::iter::once(task_line(&b, t, t.folder_id.is_some(), true, None)).chain(attached)
+            }));
+            listed(lines.collect(), found.len(), total).join("\n")
+        }
+    };
+    let tasks: Vec<Value> = found
+        .iter()
+        .map(|t| {
+            let mut v = task_view(&b, t);
+            let attached = named(t);
+            if !attached.is_empty() {
+                v["attachments"] = attached.iter().map(|at| json!({ "id": at.id, "name": at.name })).collect();
+            }
+            v
+        })
+        .collect();
+    Ok(Output { text, data: json!({ "tasks": tasks, "total": total }) })
+}
+
+/// The settings that go with the account (docs/ui/settings.md#跟着账号的设置).
+/// The user's tags, the most used first (docs/design/tags.md#标签是什么): those on the tasks they see,
+/// and those they styled.
+pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
+    let snap = store::shown(c, cx.user)?;
+    let styles = snap.prefs.tag_styles.as_ref().map_or(&[][..], |s| s.get());
+    let mut lines = Vec::new();
+    let mut data = Vec::new();
+    for (name, Uses { all, open }) in used(&snap.tasks, styles) {
+        let style = styles.iter().find(|s| s.name == *name);
+        let mut line = format!("{} · {}", name.as_str(), tr!("{{open}} 项待办，共 {{count}} 项", count = all, open = open));
+        let mut v = json!({ "name": name, "open": open, "all": all });
+        if let Some(group) = style.and_then(|s| s.group.as_ref()) {
+            line += &format!(" · {}", tr!("分组 {{group}}", group = group.as_str()));
+            v["group"] = json!(group);
+        }
+        if let Some(color) = style.and_then(|s| s.color) {
+            line += &format!(" · {}", tr!("颜色 {{color}}", color = String::from(color)));
+            v["color"] = json!(color);
+        }
+        if style.is_some_and(|s| s.mark) {
+            line += &format!(" · {}", tr!("在月历上标出"));
+            v["mark"] = true.into();
+        }
+        if style.is_some_and(|s| s.countdown) {
+            line += &format!(" · {}", tr!("倒数日"));
+            v["countdown"] = true.into();
+        }
+        lines.push(line);
+        data.push(v);
+    }
+    let text = if lines.is_empty() { tr!("暂无标签。") } else { lines.join("\n") };
+    Ok(Output { text, data: json!({ "tags": data }) })
+}

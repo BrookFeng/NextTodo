@@ -81,7 +81,7 @@ export function readdText(t: Task, today: string): string {
     ...(t.start_reminders ?? []).map(startRemindLabel),
     ...(t.remind_at ?? []).map((a) => at(a.date, a.time)),
   ];
-  // A span as the model is told to write it in the due date (crates/server/src/tools/args.rs).
+  // A span as the model is told to write it in the due date (crates/server/src/tools/typed.rs).
   const f = due?.from;
   const span = due && f && (f.date === due.date ? `${at(f.date, f.time)}-${due.time}` : `${at(f.date, f.time)} - ${at(due.date, due.time)}`);
   // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off; weeks

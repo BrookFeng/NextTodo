@@ -22,9 +22,10 @@ use super::asked;
 use super::llm::Prompt;
 use super::organize::{chat, descriptions, unwrap};
 use crate::error::{ApiError, from_value};
-use crate::tools::args::{
-    ALTERNATE, BY_DAYS_OFF, DueText, EditArgs, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WEEKDAY_CODES, WORKWEEKS, WhenText,
-    by_remind_text, due_after_text, due_typed, remind_text, task_ref,
+use crate::tools::args::{EditArgs, PlanRef, TaskRef, task_ref};
+use crate::tools::typed::{
+    ALTERNATE, BY_DAYS_OFF, DueText, PeriodText, RemindText, RepeatText, WEEKDAY_CODES, WORKWEEKS, WhenText, by_remind_text,
+    due_after_text, due_typed, remind_text,
 };
 use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, when};
 

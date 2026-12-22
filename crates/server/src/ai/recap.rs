@@ -13,8 +13,8 @@ use serde_json::{Map, Value, json};
 use super::asked;
 use super::llm::Prompt;
 use super::organize::unthought;
-use crate::tools::args::utc_offset;
 use crate::tools::text;
+use crate::tools::typed::utc_offset;
 
 /// Chosen by having a real model write on made-up weeks, and reading what it wrote (docs/ai.md#回顾总结).
 pub const SYSTEM: &str = r#"你是待办应用里的回顾助手：按用户的要求，把他一段时间里的待办写成一份回顾报告。输入是一个 JSON 对象：

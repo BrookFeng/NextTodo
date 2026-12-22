@@ -17,8 +17,9 @@ use super::llm::{Picture, Prompt};
 use crate::attachments::showable_image;
 use crate::error::{ApiError, from_value};
 use crate::files::Files;
-use crate::tools::args::{DueText, PlanRef, PlanTask, due_after_text, due_typed, task_ref};
+use crate::tools::args::{PlanRef, PlanTask, task_ref};
 use crate::tools::defaults_for;
+use crate::tools::typed::{DueText, due_after_text, due_typed};
 
 /// How many of the folder's open tasks the model is shown.
 const SHOWN: usize = 50;

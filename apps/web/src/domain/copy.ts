@@ -14,7 +14,7 @@ import { MAX_NAME } from "./text";
 
 /** What a copy of a folder named `name` is called where `taken` says which names are in use: its own
  * name, else "名字 副本", "名字 副本 2" and on, in the interface's language. As `copy_name` in
- * crates/server/src/tools/write.rs. */
+ * crates/server/src/tools/write/copy.rs. */
 export function copyName(name: string, taken: (n: string) => boolean): string {
   // A long name is cut short to leave room for what tells the copy apart.
   const copy = (mark: string) => [...name].slice(0, MAX_NAME - [...mark].length).join("") + mark;
@@ -31,7 +31,7 @@ export const copyPlace = (board: Board, f: FolderId): FolderId | null =>
 /** The changes that copy folder `f` into `parent` as folder `root`, named `name`, at `sort_key`
  * there: its subfolders, its tasks open again, the dependencies between them, and their attachments;
  * and the attachments whose files are to be copied, each with the one it copies. As `copy` in
- * crates/server/src/tools/write.rs. */
+ * crates/server/src/tools/write/copy.rs. */
 export function copyFolder(
   board: Board,
   f: FolderId,
@@ -79,7 +79,7 @@ export function copyTask(board: Board, t: Task, id: TaskId, sort_key: string): {
 
 /** Task `t` made again, open, as `to.id` in `to.folder_id`, with copies of its attachments, which are
  * to be added after it, and the attachments whose files are to be copied; `assignees` keeps who it is
- * assigned to. As `copy` in crates/server/src/tools/write.rs. */
+ * assigned to. As `copy` in crates/server/src/tools/write/copy.rs. */
 function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId | null; sort_key: string }, assignees: boolean) {
   let description = t.description;
   const files: [string, Attachment][] = [];

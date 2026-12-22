@@ -1,0 +1,135 @@
+//! Tools that only read.
+
+mod account;
+mod agenda;
+mod graph;
+mod history;
+mod lists;
+mod plugins;
+mod task;
+
+pub use account::{ai_usage, devices, jobs, prefs};
+pub use agenda::{agenda, recap};
+pub use graph::graph;
+pub use history::log;
+pub use lists::{list, next, search, tags, tree};
+pub use plugins::{cards, plugins};
+pub use task::{attachment, attachments, show};
+
+use std::collections::HashMap;
+
+use nexttodo_core::board::{Board, Snapshot};
+use nexttodo_core::model::{BadgePlace, PluginId, Share, Task, TaskId};
+use nexttodo_core::{i18n, tr};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+
+use super::args::Picks;
+use super::find_folder;
+use super::text::{self, usernames};
+use crate::error::ApiError;
+use crate::store;
+use lists::tagged;
+
+/// How many tasks a list shows, unless told otherwise.
+const LIMIT: u32 = 50;
+
+/// How many tasks a list shows: `limit`, or 50.
+fn limit(limit: Option<u32>) -> Result<usize, ApiError> {
+    match limit.unwrap_or(LIMIT) {
+        n @ 1..=500 => Ok(n as usize),
+        _ => Err(ApiError::invalid(tr!("limit 须在 1 到 500 之间"), Some("limit".into()))),
+    }
+}
+
+/// Task lines, and the last one saying how many more there are when `total` is more than shown.
+fn listed(mut lines: Vec<String>, shown: usize, total: usize) -> Vec<String> {
+    if total > shown {
+        lines.push(tr!("另有 {{count}} 项未列出，可调大 limit", count = total - shown));
+    }
+    lines
+}
+
+/// Who shares a folder with whom, in words and data.
+fn shared(b: &Board, share: &Share) -> (String, Value) {
+    let owner = usernames(b, std::slice::from_ref(&share.owner))[0];
+    let (members, viewers) = (usernames(b, &share.members), usernames(b, &share.viewers));
+    let listed: Vec<String> = members
+        .iter()
+        .map(|m| if viewers.contains(m) { tr!("{{v1}}（{{v2}}）", v1 = m, v2 = tr!("只读")) } else { m.to_string() })
+        .collect();
+    let said = tr!("共享人 {{owner}}，成员 {{members}}", owner = owner, members = listed.join(&tr!("、")));
+    (said, json!({ "owner": owner, "members": members, "viewers": viewers }))
+}
+
+/// What `plugins` put right after each task's title, in their order, for the widgets to draw
+/// (docs/design/plugins/runtime.md).
+fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Value>> {
+    let mut by: HashMap<TaskId, Vec<Value>> = HashMap::new();
+    for p in plugins {
+        for g in snap.plugin_badges.iter().filter(|g| g.plugin == *p && g.place == Some(BadgePlace::Title)) {
+            by.entry(g.task).or_default().push(json!({ "plugin": g.plugin, "text": g.text, "color": g.color }));
+        }
+    }
+    by
+}
+
+/// Whether a task is among `p`'s; for “接下来” (`next`), folders hidden from it are left out unless ticked.
+fn picker<'a>(b: &'a Board, p: Picks<'a>, next: bool) -> Result<impl Fn(&Task) -> bool + 'a, ApiError> {
+    let paths = p.folders.unwrap_or_default();
+    // The root has the others in it, even those gone, unless some are taken out of it.
+    let all = paths.is_empty() || p.except_folders.is_empty() && paths.iter().any(|f| b.find_folder(f) == Some(None));
+    let folders = if all { vec![None] } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<Vec<_>, _>>()? };
+    let except = (p.except_folders.iter())
+        .map(|f| find_folder(b, f)?.ok_or_else(|| ApiError::invalid(tr!("不能排除根目录"), Some("except_folders".into()))))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(move |t: &Task| {
+        b.picks(t.folder_id, &folders, &except, next)
+            && (t.starred || !p.starred)
+            && tagged(t, p.tags)
+            && !t.tags.iter().any(|g| p.except_tags.contains(g))
+    })
+}
+
+/// Who made a change: `本人`, the token's name, or someone else by name, with their token's:
+/// `Bob 的 Claude Code`.
+fn who(b: &Board, user: &str, via: Option<&str>) -> String {
+    if user == b.me() {
+        return via.map_or_else(|| tr!("本人"), actor);
+    }
+    source(&b.person(user).map_or_else(text::left, |p| p.display_name.clone()), via)
+}
+
+/// A plugin of `user`'s as a change's source: `插件“番茄钟”` by the name it has now; by its ID once removed.
+fn plugin_name(c: &Connection, user: &str, id: &PluginId) -> Result<String, ApiError> {
+    let name = store::load_plugin(c, user, id)?
+        .and_then(|p| p.package)
+        .map_or_else(|| id.as_str().to_owned(), |k| k.manifest.name.of(i18n::speaking()).to_owned());
+    Ok(tr!("插件“{{name}}”", name = name))
+}
+
+/// A plugin's change, made running its action for an agent: `插件“番茄钟”（Claude Code）`.
+fn for_agent(plugin: String, agent: Option<&str>) -> String {
+    match agent {
+        Some(agent) => tr!("{{plugin}}（{{agent}}）", plugin = plugin, agent = actor(agent)),
+        None => plugin,
+    }
+}
+
+/// Someone else's change, by name: `Bob`, or by their token: `Bob 的 Claude Code`.
+fn source(name: &str, via: Option<&str>) -> String {
+    match via {
+        Some(via) => tr!("{{v1}} 的 {{actor}}", v1 = name, actor = actor(via)),
+        None => name.to_owned(),
+    }
+}
+
+/// What a change was made through, as kept: a token's name, or AI organizing's or the plugins' daily check's,
+/// which are said in the language spoken.
+fn actor(via: &str) -> String {
+    match via {
+        crate::ai::ACTOR => tr!("AI 整理"),
+        crate::plugins::UPDATE_ACTOR => tr!("自动更新"),
+        _ => via.to_owned(),
+    }
+}

@@ -9,7 +9,7 @@ use nexttodo_core::model::{
 };
 use nexttodo_core::{i18n, lunar, tr};
 
-use super::args::{by_remind_text, remind_text};
+use super::typed::{by_remind_text, remind_text};
 use serde_json::{Value, json};
 
 /// How much of a title is shown where a task is only mentioned, not listed.
