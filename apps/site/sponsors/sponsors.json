@@ -106,37 +106,42 @@
       "note": "好用，完美"
     },
     {
-      "avatar": "17.png",
+      "avatar": "17.jpg",
+      "size": 1,
+      "note": "没加群，习惯github留言，给您的辛勤开发先敬一杯咖啡☕"
+    },
+    {
+      "avatar": "18.png",
       "size": 1,
       "note": "感谢制作这么好用的软件！"
     },
     {
-      "avatar": "18.jpg",
+      "avatar": "19.jpg",
       "size": 2,
       "note": null
-    },
-    {
-      "avatar": "19.jpg",
-      "size": 1,
-      "note": "在 B 站刷到的觉得不错，从滴答迁移过来的。作者加油，自己也有打算贡献点插件"
     },
     {
       "avatar": "20.jpg",
       "size": 1,
-      "note": null
+      "note": "在 B 站刷到的觉得不错，从滴答迁移过来的。作者加油，自己也有打算贡献点插件"
     },
     {
       "avatar": "21.jpg",
+      "size": 1,
+      "note": null
+    },
+    {
+      "avatar": "22.jpg",
       "size": 2,
       "note": "加油💪"
     },
     {
-      "avatar": "22.jpg",
+      "avatar": "23.jpg",
       "size": 1,
       "note": "绵薄心意，致敬互联网精神🥰"
     }
   ],
   "friends": 27,
   "gifts": 32,
-  "unnamed": 5
+  "unnamed": 4
 }
