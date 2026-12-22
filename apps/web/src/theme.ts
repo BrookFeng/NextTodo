@@ -21,7 +21,7 @@ import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
 import { hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
-import { inPanel, inReminderCard, showDesktop } from "./desktop";
+import { dressWindow, inPanel, inReminderCard } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
 import { NextTodo } from "./native";
 import { appLog } from "./app-log";
@@ -268,9 +268,6 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: T
  * the others. */
 const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "desktop" || inPanel || inReminderCard) ? "gradient" : g.backdrop);
 
-/** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
-let showing: Scheme | undefined;
-
 /** Whether the cards are frosted, as the bars and the dialogs are: not where the system asks for less transparency;
  * not on Android and HarmonyOS over a gradient, where their blur hardly shows, and frosting each card as the list
  * scrolls took half its frames (docs/ui/themes.md#玻璃); over a plugin's theme's picture in its place, as over one
@@ -379,15 +376,13 @@ export function applyTheme() {
   // The tab bar as the plugin's theme has it, or glass's as set.
   const bar = pluginLook()?.style?.bar?.look;
   root.toggleAttribute("data-floating", bar ? bar === "floating" : g?.floating === true);
-  if (app === "desktop" && !inPanel && !inReminderCard) logLook(t, night, g);
-  const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
-  if (through !== showing) {
-    showing = through;
-    void showDesktop(through);
-  }
   // Older engines keep the space before a custom property's value.
-  const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
+  const surface = hexOfValue(getComputedStyle(root).getPropertyValue("--surface").trim());
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
+  if (app === "desktop" && !inPanel && !inReminderCard) {
+    logLook(t, night, g);
+    void dressWindow(scheme(), g !== undefined && kindHere(g) === "desktop", surface);
+  }
   for (const night of [false, true]) {
     const paint = firstPaint(a, night);
     for (const what of PAINTED) {
@@ -399,10 +394,8 @@ export function applyTheme() {
   }
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
   if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
-  // The quick add card leaves the bars to the app it is over. As `#rrggbb`, the one form the apps read:
-  // the stylesheet, minified, has `#fff`.
-  else if ((app === "android" || app === "harmony") && !inCard)
-    void NextTodo.setSystemBars({ color: surface.replace(/^#(\w)(\w)(\w)$/, "#$1$1$2$2$3$3"), dark: night });
+  // The quick add card leaves the bars to the app it is over.
+  else if ((app === "android" || app === "harmony") && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
   // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
   if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
 }
@@ -488,6 +481,8 @@ export function tuneAccent(color: Hex) {
 }
 
 dark.addEventListener("change", () => crossFade(changed));
+// Gone dark or light while the page was away, which a phone may not have told it: at once, before it is looked at.
+document.addEventListener("visibilitychange", () => !document.hidden && wantsDark() !== shownDark && changed());
 // The glass's colours solid there, which the widgets take too (styles/themes.css).
 lessTransparent.addEventListener("change", () => theme() === "glass" && changed());
 // Where the last tap was, for the glass's dialogs to grow out of (styles/themes.css).

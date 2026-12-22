@@ -67,9 +67,10 @@ fn show(app: &AppHandle) {
     let _ = seen::show(&window).and_then(|()| window.unminimize()).and_then(|()| window.set_focus());
 }
 
-/// The webview window that `window` of a window event is: every window here is one.
-fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
-    window.get_webview_window(window.label()).expect("every window is a webview window")
+/// The webview window that `window` of a window event is: every window here is one, but one being made may be resized,
+/// say, before its webview is in it.
+fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
+    window.get_webview_window(window.label())
 }
 
 /// What every window has. Links that would open a new window, like those in descriptions, open in the
@@ -107,6 +108,23 @@ pub fn windows_10() -> bool {
     }
     #[cfg(not(windows))]
     false
+}
+
+/// Puts the window's title bar in `color`, its red, green and blue, or without one leaves it to Windows, which has the
+/// desktop show through (docs/desktop.md#窗口和图标). From Windows 11 on.
+#[cfg(windows)]
+#[tauri::command]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one reads a colour it is given")]
+fn color_title_bar(window: tauri::WebviewWindow, color: Option<[u8; 3]>) -> Result<(), String> {
+    use nexttodo_server::error::for_user;
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DwmSetWindowAttribute};
+    // A COLORREF: 0x00bbggrr.
+    let color = color.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
+    let not_set = |e: &(dyn std::error::Error + 'static)| for_user(&tr!("设置标题栏的颜色"), e);
+    let window = window.hwnd().map_err(|e| not_set(&e))?;
+    // SAFETY: the number the attribute takes, alive for the call.
+    unsafe { DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, (&raw const color).cast(), size_of_val(&color) as u32) }
+        .map_err(|e| not_set(&e))
 }
 
 /// The main window of tauri.conf.json, where it is left to be made here, for what every window has; at `page` of the
@@ -400,6 +418,8 @@ pub fn run() {
             open_main,
             run_id,
             computer_name,
+            #[cfg(windows)]
+            color_title_bar,
             panel::hide_panel,
             panel::panel_pinned,
             panel::pin_panel,
@@ -586,8 +606,10 @@ pub fn run() {
                 // closed in the settings, stays.
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    if !widget::is_widget(window.label()) {
-                        let _ = seen::hide(&webview(window));
+                    if !widget::is_widget(window.label())
+                        && let Some(window) = webview(window)
+                    {
+                        let _ = seen::hide(&window);
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
@@ -603,7 +625,9 @@ pub fn run() {
                 }
                 #[cfg(windows)]
                 WindowEvent::Resized(_) => {
-                    if let Err(e) = seen::tell(&webview(window)) {
+                    if let Some(window) = webview(window)
+                        && let Err(e) = seen::tell(&window)
+                    {
                         tracing::warn!("telling the page whether it is in sight: {e}");
                     }
                 }

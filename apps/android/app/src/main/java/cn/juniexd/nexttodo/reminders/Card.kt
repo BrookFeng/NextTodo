@@ -538,17 +538,19 @@ private fun SnoozeOptions(snooze: (until: Long) -> Unit, move: (() -> Unit)?) {
     val later = { m: Int -> snooze(System.currentTimeMillis() + m * 60_000L) }
     AnimatedContent(custom, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "snooze") { c ->
         if (!c) {
-            FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                for (minutes in listOf(15, 30, 60, 180)) {
-                    val label = if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, minutes / 60, minutes / 60)
-                    FilledTonalButton({ later(minutes) }) { Text(label) }
+            Column {
+                FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    for (minutes in listOf(15, 30, 60, 180)) {
+                        val label = if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, minutes / 60, minutes / 60)
+                        FilledTonalButton({ later(minutes) }) { Text(label) }
+                    }
+                    FilledTonalButton({ snooze(LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }) {
+                        Text(stringResource(R.string.snooze_tomorrow))
+                    }
+                    FilledTonalButton({ custom = true }) { Text(stringResource(R.string.custom)) }
                 }
-                FilledTonalButton({ snooze(LocalDate.now().plusDays(1).atTime(9, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()) }) {
-                    Text(stringResource(R.string.snooze_tomorrow))
-                }
-                FilledTonalButton({ custom = true }) { Text(stringResource(R.string.custom)) }
+                if (move != null) MoveRow(move)
             }
-            if (move != null) MoveRow(move)
             return@AnimatedContent
         }
         Column {
