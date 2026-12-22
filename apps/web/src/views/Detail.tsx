@@ -2,7 +2,7 @@
 // waits for and what waits for it.
 
 import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, Star, User } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
 import type { Completion } from "../api/types/Completion";
@@ -12,21 +12,17 @@ import type { TaskFields } from "../domain/apply";
 import type { Board, Dated } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, spanIn, startLabel, took, upperFirst } from "../domain/dates";
-import { readdable } from "../domain/jobs";
-import { skippable } from "../domain/repeat";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
 import { appended } from "../domain/text";
-import { useBuiltIn, useCommit, useSession, useUndo, useView } from "../session";
+import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
-import { Icon, Plus, X } from "../ui/icons";
-import { tint } from "../ui/tint";
+import { Icon, X } from "../ui/icons";
+import { useKeyboardUp } from "../ui/keyboard";
 import { useTaskActions } from "./actions";
-import { useDays } from "./reschedule";
-import { MenuButton } from "../ui/menu";
-import { AddFiles, useAddFiles, useAttachments, useLinkDropped } from "./attachments";
+import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";
 import { Calendar as DatePicker, TimeRow } from "./day-time";
 import { DatesEditor } from "./due";
 import { useTaskColor } from "./folder-look";
@@ -41,7 +37,8 @@ import { source, Title, DescriptionSection, DescriptionView } from "./detail-tex
 import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
-import { PluginTaskMenu } from "./plugin-menus";
+import { DetailBar } from "./detail-bar";
+import { Adders, Links } from "./detail-links";
 
 const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), done: tr("已完成"), dropped: tr("已放弃") };
 
@@ -73,17 +70,24 @@ function edited(board: Board, user: string, via: string | null, at: number, now:
 /** `closing`: the desktop pane is sliding away with this task still in it. Its panels close at once,
  * so their focus trap does not hold on to focus that has moved on, such as to a quick add. */
 export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; closing?: boolean; onClose?: () => void }) {
+  const { select } = useSelection();
+  // Opened from the one before, as what that waits for or what waits for it: it comes in from there.
+  const [went, setWent] = useState<{ to: TaskId; dir: "pred" | "succ" } | null>(null);
+  const go = (to: Task, dir: "pred" | "succ") => {
+    setWent({ to: to.id, dir });
+    select(to.id);
+  };
+  return <TaskDetail key={id} id={id} now={now} closing={closing} onClose={onClose} from={went?.to === id ? went.dir : undefined} onGo={go} />;
+}
+
+function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now: Date; closing?: boolean; onClose?: () => void; from?: "pred" | "succ"; onGo(t: Task, dir: "pred" | "succ"): void }) {
   const { board } = useView();
   const t = board.task(id);
   const { pop, was, leaving } = useMarks();
   const actions = useTaskActions();
-  // Overdue, its days are a tap away (docs/ui.md#详情), as in its menu.
-  const dates = useDays(isoDate(now), (date) => t && actions.reschedule(t, date), t?.due?.date);
-  const ai = useBuiltIn("ai");
   const color = useTaskColor();
   const commit = useCommit();
   const { snack } = useFeedback();
-  const { select } = useSelection();
   const [location] = useLocation();
   const wide = useWide();
   const [panel, setPanel] = useState<Panel>(null);
@@ -116,13 +120,18 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const viewing = !!t && !board.editable(t.folder_id);
   const listed = !!t && board.shows(t.folder_id, "tree");
   if ((closing || viewing) && panel) setPanel(null);
-  const attachments = useAttachments(id, refer, link, add, !viewing);
+  const attachments = useAttachments(id, refer, !viewing);
   const linkDropped = useLinkDropped();
   const take = ({ files, folders }: Dropped) => {
     if (files.length) void add(files);
     linkDropped(folders, link);
   };
   const dropping = useFileDrop(id, viewing ? null : take);
+  const keyboard = useKeyboardUp();
+  const top = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    top.current!.closest(".sheet-scroll, .pane-inner")!.scrollTop = 0;
+  }, []);
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   // A repeating task's time just done stays done a moment in the check, which takes it back (docs/ui.md#交互细节).
@@ -148,9 +157,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
     />
   );
 
+  const toggle = viewing || (ghost && !lastDone) ? undefined : () => actions.toggle(ghost || t);
+  const [before, after] = [board.before(t), board.after(t)];
+
   return (
-    <div className="detail" {...dropping.handlers}>
+    <div ref={top} className={`detail${keyboard ? "" : " barred"}${from ? ` from-${from}` : ""}`} {...dropping.handlers}>
       {dropping.on && <div className="drop-cover">{tr("松开添加附件")}</div>}
+      <div className="d-body">
       <div className="d-crumb" data-drag>
         <FolderPath
           board={board}
@@ -166,7 +179,6 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           </button>
         </Tip>
         {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
-        <PluginTaskMenu task={t.id} />
         {inPanel && (
           <Tip label={tr("在主窗口打开")}>
             <button className="icon-btn" onClick={() => void openMain(inMainWindow(location, t.id))}>
@@ -182,14 +194,15 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           </Tip>
         )}
       </div>
-      <div className="d-head" data-drag>
+      <Links dir="pred" task={t} list={before} board={board} now={now} onOpen={(o) => onGo(o, "pred")} onRemove={viewing ? undefined : (o) => actions.unlink(o.id, t.id)} />
+      <div className={["d-head", after.length && "to", status === "ready" && "live"].filter(Boolean).join(" ")} data-drag>
         <Check
           status={shown}
           color={color(t)}
           large
           pop={pop.has(t.id)}
           label={ghost ? tr("撤销上一次完成") : undefined}
-          onToggle={viewing || (ghost && !lastDone) ? undefined : () => actions.toggle(ghost || t)}
+          onToggle={toggle}
         />
         <div className="d-title-wrap">
           {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
@@ -199,11 +212,6 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
             {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
-            {countdown && !viewing && dueClass(t, now) === "overdue" && (
-              <MenuButton className="text-btn d-reschedule" items={dates.items} align="start">
-                {tr("改期")}
-              </MenuButton>
-            )}
             {t.due?.repeat && today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
@@ -222,6 +230,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           <PropChips key={`${t.id} chips`} board={board} task={t} now={now} shared={!!shared} onOpen={viewing ? undefined : setPanel} update={update} />
         </div>
       </div>
+      <Links dir="succ" task={t} list={after} board={board} now={now} onOpen={(o) => onGo(o, "succ")} onRemove={viewing ? undefined : (o) => actions.unlink(t.id, o.id)} />
 
       {viewing ? (
         <DescriptionView text={t.description} attachments={board.attachments(t.id)} onAttachment={attachments.open} />
@@ -236,30 +245,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onAttachment={attachments.open}
         />
       )}
-      {!viewing && (
-        <Adders
-          before={board.before(t).length ? undefined : () => setPanel("pred")}
-          after={board.after(t).length ? undefined : () => setPanel("succ")}
-          files={board.attachments(t.id).length ? undefined : { onAdd: add, onLink: link }}
-        />
-      )}
+      {!viewing && <Adders before={() => setPanel("pred")} after={() => setPanel("succ")} files={{ onAdd: add, onLink: link }} />}
 
-      <Links
-        title={tr("前置")}
-        note={tr("以下事项完成后，才能开始此项")}
-        board={board}
-        list={board.before(t)}
-        onOpen={(o) => select(o.id)}
-        edit={!viewing && { remove: (o) => actions.unlink(o.id, t.id), add: () => setPanel("pred"), label: tr("添加前置") }}
-      />
-      <Links
-        title={tr("后续")}
-        note={tr("此项完成后，才能开始以下事项")}
-        board={board}
-        list={board.after(t)}
-        onOpen={(o) => select(o.id)}
-        edit={!viewing && { remove: (o) => actions.unlink(t.id, o.id), add: () => setPanel("succ"), label: tr("添加后续") }}
-      />
       {attachments.section}
       <PluginPanels at="detail" task={t.id} />
 
@@ -268,51 +255,17 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         {made(board, t.created_by, t.created_via, t.created_at, now)}
         {t.updated_at !== t.created_at && edited(board, t.updated_by, t.updated_via, t.updated_at, now)}
       </p>
-      {(record || !viewing) && (
-        <div className="group detail-actions">
-          {record}
-          {!viewing && (
-            <>
-              {ai && readdable(board, t) && (
-                <button className="row end-repeat" onClick={() => actions.readd(t)}>
-                  <div className="row-inner">{tr("AI 重新添加")}</div>
-                </button>
-              )}
-              <button className="row end-repeat" onClick={() => actions.copy(t)}>
-                <div className="row-inner">{tr("复制一份")}</div>
-              </button>
-              {lastDone && (
-                <button className="row end-repeat" onClick={() => actions.undoLastDone(t)}>
-                  <div className="row-inner">{tr("撤销上一次完成")}</div>
-                </button>
-              )}
-              {!t.paused && skippable(t, isoDate(now)) && (
-                <button className="row end-repeat" onClick={() => actions.skip(t)}>
-                  <div className="row-inner">{tr("跳过这一次")}</div>
-                </button>
-              )}
-              {t.due?.repeat && t.done_at === null && (
-                <button className="row end-repeat" onClick={() => (t.paused ? actions.resume(t) : actions.pause(t))}>
-                  <div className="row-inner">{t.paused ? tr("恢复", { context: "pause" }) : tr("暂停")}</div>
-                </button>
-              )}
-              {t.due?.repeat && (
-                <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
-                  <div className="row-inner">{tr("结束重复并完成")}</div>
-                </button>
-              )}
-              {t.done_at === null && (
-                <button className="row end-repeat" onClick={() => actions.drop(t)}>
-                  <div className="row-inner">{tr("放弃事项")}</div>
-                </button>
-              )}
-              <button className="row danger" onClick={() => actions.remove(t)}>
-                <div className="row-inner">{tr("删除事项")}</div>
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      {record && <div className="group record">{record}</div>}
+      </div>
+      <DetailBar
+        task={t}
+        now={now}
+        actions={actions}
+        away={keyboard}
+        toggle={ghost ? tr("撤销") : t.done_at !== null ? tr("重新打开") : t.paused ? tr("恢复", { context: "pause" }) : tr("完成")}
+        onToggle={toggle}
+        onMove={viewing || !listed ? undefined : () => setPanel("folder")}
+      />
 
       {panel === "folder" && (
         <FolderPicker
@@ -322,7 +275,6 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onClose={() => setPanel(null)}
         />
       )}
-      {dates.dialog}
       {panel === "tags" && <TagPicker tasks={[t]} onTag={(name, on) => !!update(on ? { tag: [name] } : { untag: [name] })} onClose={() => setPanel(null)} />}
       {panel === "assignees" && shared && (
         <AssigneePicker
@@ -508,95 +460,4 @@ function useFileDrop(task: TaskId, take: ((d: Dropped) => void) | null) {
     },
   };
   return { on, handlers: taking ? handlers : {} };
-}
-
-/** A task's prerequisites or the tasks after it, under `title`. `edit`: removing and adding them, unless
- * the task can only be viewed; then the section is there only with some. */
-/** What a task has none of yet, added from one row under its description (docs/ui.md#详情): those before it, those
- * after it, files. */
-export function Adders({ before, after, files }: { before?: () => void; after?: () => void; files?: Omit<Parameters<typeof AddFiles>[0], "short"> }) {
-  if (!before && !after && !files) return null;
-  const add = (text: string, label: string, onClick: () => void) => (
-    <Tip label={label}>
-      <button type="button" className="row add-row" onClick={onClick}>
-        <div className="row-inner">
-          <Icon of={Plus} />
-          {text}
-        </div>
-      </button>
-    </Tip>
-  );
-  return (
-    <div className="group adders">
-      {before && add(tr("前置", { context: "add" }), tr("添加前置"), before)}
-      {after && add(tr("后续", { context: "add" }), tr("添加后续"), after)}
-      {files && <AddFiles short {...files} />}
-    </div>
-  );
-}
-
-export function Links({
-  title,
-  note,
-  board,
-  list,
-  onOpen,
-  edit,
-}: {
-  title: string;
-  note: string;
-  board: Board;
-  list: Task[];
-  onOpen(t: Task): void;
-  edit: false | { remove(t: Task): void; add(): void; label: string };
-}) {
-  const color = useTaskColor();
-  if (!list.length) return null;
-  return (
-    <>
-      <div className="d-sec">
-        <div>
-          <h3>{title}</h3>
-          <p>{note}</p>
-        </div>
-      </div>
-      <div className="group">
-        {list.map((o) => {
-          const status = board.status(o);
-          return (
-            <div key={o.id} className={`row dep ${status}`} onClick={() => onOpen(o)}>
-              <div className="row-inner">
-                <span {...tint(`dot ${status}`, color(o))} />
-                <button type="button" className="dep-main">
-                  <span className="dep-title">{o.title}</span>
-                  <span className="dep-path">{board.place(o.folder_id)}</span>
-                </button>
-                {edit && (
-                  <Tip label={tr("移除此依赖")}>
-                    <button
-                      className="icon-btn sm"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        edit.remove(o);
-                      }}
-                    >
-                      <Icon of={X} size={16} />
-                    </button>
-                  </Tip>
-                )}
-              </div>
-            </div>
-          );
-        })}
-        {edit && (
-          <button className="row add-row" onClick={edit.add}>
-            <div className="row-inner">
-              <Icon of={Plus} />
-              {edit.label}
-            </div>
-          </button>
-        )}
-      </div>
-    </>
-  );
 }

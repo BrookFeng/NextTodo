@@ -23,8 +23,8 @@ import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
 import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
-import { AddFiles, StagedFiles } from "./attachments";
-import { Adders, Links } from "./Detail";
+import { StagedFiles } from "./attachments";
+import { Adders, Links } from "./detail-links";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import type { DatesTab } from "./due";
 import { TaskPicker } from "./pickers";
@@ -168,6 +168,14 @@ export function NewTaskPage(p: {
                 </Dialog.Close>
               </Tip>
             </div>
+            <Links
+              dir="pred"
+              task={t}
+              list={before}
+              board={board}
+              now={now}
+              onRemove={(o) => onSet({ ...set, before: set.before?.filter((id) => id !== o.id), made: set.made?.filter((m) => m.id !== o.id) })}
+            />
             <div className="d-head">
               <span className="new-check">
                 <Check status="ready" color={null} large />
@@ -201,19 +209,7 @@ export function NewTaskPage(p: {
                 }}
               />
             </div>
-            <Adders before={before.length ? undefined : () => setPanel("pred")} files={p.staged.length ? undefined : files} />
-            <Links
-              title={tr("前置")}
-              note={tr("以下事项完成后，才能开始此项")}
-              board={board}
-              list={before}
-              onOpen={() => undefined}
-              edit={{
-                remove: (o) => onSet({ ...set, before: set.before?.filter((id) => id !== o.id), made: set.made?.filter((m) => m.id !== o.id) }),
-                add: () => setPanel("pred"),
-                label: tr("添加前置"),
-              }}
-            />
+            <Adders before={() => setPanel("pred")} files={files} />
             {p.staged.length > 0 && (
               <>
                 <div className="d-sec">
@@ -221,7 +217,6 @@ export function NewTaskPage(p: {
                 </div>
                 <div className="group attachments">
                   <StagedFiles files={p.staged} onRemove={p.onUnstage} />
-                  <AddFiles {...files} />
                 </div>
               </>
             )}

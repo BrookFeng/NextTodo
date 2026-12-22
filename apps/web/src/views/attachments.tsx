@@ -383,23 +383,21 @@ function LinkPaths({ className, label, onLink, children }: { className: string; 
   );
 }
 
-/** The rows at the end of a task's attachments, in its details and on the new task page: adding files,
- * and in the desktop app linking to paths on this computer from the description. `short`, side by side with what else
- * the task has none of (`Adders`). */
-export function AddFiles({ short, onAdd, onLink }: { short?: boolean; onAdd(files: File[]): void; onLink(links: string): void }) {
-  const [files, paths] = [tr("添加附件"), tr("链接电脑上的文件")];
+/** In a task's details and on the new task page, side by side with adding a prerequisite (`Adders`): adding files, and
+ * in the desktop app linking to paths on this computer from the description. */
+export function AddFiles({ onAdd, onLink }: { onAdd(files: File[]): void; onLink(links: string): void }) {
   return (
     <>
-      <ChooseFiles className="row add-row" label={short ? files : undefined} onAdd={onAdd}>
+      <ChooseFiles className="row add-row" label={tr("添加附件")} onAdd={onAdd}>
         <div className="row-inner">
           <Icon of={Plus} />
-          {short ? tr("附件", { context: "add" }) : files}
+          {tr("附件", { context: "add" })}
         </div>
       </ChooseFiles>
-      <LinkPaths className="row add-row" label={short ? paths : undefined} onLink={onLink}>
+      <LinkPaths className="row add-row" label={tr("链接电脑上的文件")} onLink={onLink}>
         <div className="row-inner">
           <Icon of={Plus} />
-          {short ? tr("链接", { context: "add" }) : paths}
+          {tr("链接", { context: "add" })}
         </div>
       </LinkPaths>
     </>
@@ -488,7 +486,7 @@ export function FileRow({ a, waiting, menu, sub, onOpen }: { a: Attachment; wait
  * from a reference to it. `refer` puts a reference to one in the description, `onLink` links to paths
  * there; `onAdd` adds files. Not `editing` where the task can only be viewed (docs/ui/sharing.md). With none, there
  * is no section: the first is added from `Adders`. */
-export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onLink: (links: string) => void, onAdd: (files: File[]) => void, editing: boolean) {
+export function useAttachments(task: TaskId, refer: (a: Attachment) => void, editing: boolean) {
   const { board } = useView();
   const { store } = useSession();
   const actions = useAttachmentActions(() => editing, refer);
@@ -519,7 +517,6 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onL
               .map((a) => (
                 <FileRow key={a.id} a={a} waiting={waiting.has(a.file)} menu={actions.menu(a)} onOpen={() => open(a)} />
               ))}
-            {editing && <AddFiles onAdd={onAdd} onLink={onLink} />}
           </div>
         </>
       )}

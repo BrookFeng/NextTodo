@@ -26,7 +26,7 @@ import { Tip, useFeedback } from "../ui/feedback";
 import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
-import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
+import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2, Undo2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
@@ -427,9 +427,10 @@ export function TimeDoneRow({ task, record, time, actions }: { task: Task; recor
 /** A task's menu (docs/ui.md#事项菜单), which a right click opens, and a swipe set to: “打开” unless it is
  * `selected`, “在文件夹中显示” in lists that show the `path`; only those where the user can only view it.
  * With its page of the `days` to move it to, those not done; `move` opening the folder picker; and the
- * dialogs they open. */
-export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path }: { selected?: boolean; path?: boolean }) {
+ * dialogs they open. In its `details`, what is not there otherwise (views/detail-bar.tsx). */
+export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path, details }: { selected?: boolean; path?: boolean; details?: boolean }) {
   const { board } = useView();
+  const { store } = useSession();
   const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
@@ -437,14 +438,14 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
-    ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
+    ...(selected || details ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in a desktop widget, which keeps to its own view.
     ...(path && !inWidget && listed ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
   if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], days: null, move: null, picker: plugins.dialog };
   const open = t.done_at === null;
   const move = () => setMoving(true);
-  const menu: MenuItem[] = [
+  const heads: MenuItem[] = [
     t.paused
       ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
       : open
@@ -455,6 +456,9 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
     t.starred ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) },
+  ];
+  const rest: MenuItem[] = [
+    ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
     ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
@@ -463,6 +467,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
     ...plugins.items,
   ];
+  const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}

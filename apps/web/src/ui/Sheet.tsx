@@ -73,7 +73,10 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
       drag.lastY = y;
       drag.lastT = now;
       drag.top = Math.max(drag.fullTop, drag.startTop + y - drag.startY);
-      el.style.transform = `translateY(${drag.top - drag.fullTop}px)`;
+      const down = drag.top - drag.fullTop;
+      el.style.transform = `translateY(${down}px)`;
+      // What stays at the bottom of the screen meanwhile goes no higher in it than half open.
+      el.style.setProperty("--down", `${Math.min(down, el.offsetHeight - innerHeight * 0.6)}px`);
     };
     const end = () => {
       if (!drag) return;
@@ -85,6 +88,7 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
       // Closed, it goes on down from where it was let go. Opened only fully, it stops nowhere between.
       if (opensFull ? v > 0.6 || (v >= -0.6 && top > innerHeight / 2) : v > 0.6 ? !full : v >= -0.6 && top > innerHeight * 0.72) return onClose();
       el.style.transform = "";
+      el.style.removeProperty("--down");
       const toFull = opensFull || v < -0.6 || (v <= 0.6 && top < innerHeight * 0.3);
       // Half open, what is written would go out of sight: writing stops, and opens it fully again.
       const focused = document.activeElement;

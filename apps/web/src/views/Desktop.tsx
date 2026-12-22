@@ -319,7 +319,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       {!three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
       <aside ref={pane} className="detail-pane" inert={!open}>
-        <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>
+        <div className="pane-inner">{shown && <Detail id={shown} now={now} closing={!open} onClose={close} />}</div>
       </aside>
     </div>
   );

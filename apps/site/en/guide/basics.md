@@ -49,17 +49,17 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 - Tap the star in the top row (left of the number) to star it, and again to unstar it. Starred tasks have a small star after their title in lists, and the filters of Next and the calendar can show only them; the task menu and swiping can star too.
 - Tap the folder path at the top to move it to another folder; tap the arrow after the path to open the folder it's in ("Show in folder" in the right-click menu does the same).
 - Below the title is how the task stands, like "Ready" and "3 days left"; below that, a row of chips shows the due date (written as a span, like "Dec 21 14:00–15:00", when it has a start), Available from, reminders, tags and so on that are set: tap one to change it, or the "+" at the end to add one not set yet; see [Due dates and reminders](#due-dates-and-reminders), [Spans](#span) and [Available from](#available).
-- Add or remove prerequisites and follow-ups, see the next section but one.
-- To note something much the same, tap "Duplicate" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
-- Tap "Delete task" at the very bottom to delete it; if you no longer plan to do it, tap "Drop task", see [Drop](#drop).
+- Above the title are its prerequisites and below it its follow-ups: tap one to see it. For adding and removing them, see the next section but one.
+- To note something much the same, tap "Duplicate" under "More" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
+- "Reschedule", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it; if you no longer plan to do it, tap "Drop" there, see [Drop](#drop).
 
-To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. An overdue task has "Reschedule" right after "2 days overdue" in its details; when several have piled up, "Go through them" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
+To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. "Reschedule" is at the bottom of the details too; when several have piled up, "Go through them" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
 
 ## Attachments
 
 Tasks can have images and files, like screenshots, receipts and contracts, each up to 20 MB.
 
-- **Add**: tap "+ File" below the description in the details (with attachments there already, "Add attachment" at the end of the "Attachments" group): on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
+- **Add**: tap "+ File" below the description in the details: on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
 - **With a new task**: tap the paperclip in the add box (on phones take a photo, pick from the photo library or pick a file), or paste or drag files into the window on a computer, and the new task takes them when sent.
 - **View**: tap an image to open the viewer; pinch or scroll to zoom, swipe left and right for the task's other images; on computers the arrow keys switch and + − zoom too. Tap other files to open them with the system's default app (Quick Look on iPhone, from which you can share them to other apps); in the web version, images, PDFs and text open in a new tab, and other files download.
 - **Link in description**: choose "Link in description" in the attachment's "…" menu (or right-click it on computers), and a small tag appears in the description; tap it to open the attachment. While editing the description, paste or drag a file in to add it as an attachment and link it at the cursor.
@@ -72,7 +72,7 @@ You can add them offline too: they upload once online. JPEG photos are scaled do
 
 In the details:
 
-- Tap "+ Prerequisite" below the description and pick the tasks to finish first. Once added, the "Prerequisites" section lists them; tap "Add prerequisite" there for more.
+- Tap "+ Prerequisite" below the description and pick the tasks to finish first. Once added, they are listed above the title; tap "+ Prerequisite" again for more.
 - Tap "+ Follow-up" and pick the tasks that can start only once this one is done, listed under "Follow-ups" likewise.
 - Tap the × on the right of one to remove that dependency.
 
@@ -113,7 +113,7 @@ To keep tasks you just completed in their folder a while longer, to compare agai
 
 ## Drop
 
-For things that didn't happen and won't, tap "Drop task" at the bottom of the details (or choose "Drop" in the right-click menu on computers). Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
+For things that didn't happen and won't, tap "Drop" under "More" at the bottom of the details (or choose "Drop" in the right-click menu on computers). Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
 
 - It's no longer in Next, widgets or reminders, nor overdue; tasks after it no longer wait for it.
 - When it has follow-ups not yet done, it asks whether to "Drop only this one" or drop the follow-ups with it.
@@ -283,12 +283,12 @@ Things done regularly, like the weekly meeting or the monthly rent, need setting
 - Custom's "Common" row fills in a usual one with a tap, to change as you like: official workdays, six-day workweek (Monday to Saturday), alternating weeks (Monday to Saturday this week, Monday to Friday the next, and so on) and every day off (weekends and days off, without the weekends made workdays, for what you do when you're off), all by official days off; and two on, two off;
 - Shifts: custom every 2 to 31 days, pick the days you work on "Days on", and on "Day 1 is" when a cycle starts, the due date unless you change it; two days on and two off is days 1 and 2 of every 4. Holidays don't change shifts.
 
-Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" at the bottom of the details. "Next time from" counts the next time in one of two ways:
+Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" under "More" at the bottom of the details. "Next time from" counts the next time in one of two ways:
 
 - **Due date** (the default): keeps to the schedule. Tick off Monday's weekly meeting on Wednesday, and the next is still next Monday. Tick off a missed time later, and the next is today at the earliest: learning words every day, ticking off yesterday's today leaves today's to do.
 - **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later. With days of the week or month chosen, ticked before it's due, the next is the first of them after the due date.
 
-For a time you missed and won't make up, tap "Skip this time" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
+For a time you missed and won't make up, tap "Skip this time" under "More" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
 
 To move just this time (this week's meeting on Wednesday instead), change the due date. If later dates would change too, saving asks "This time only?": "This time only" keeps next week on Monday; "All future times" moves the rest to the new day.
 
@@ -312,7 +312,7 @@ For plans with an end, like a practice test every day until the day before the e
 - After that day, a last time not yet ticked off shows as overdue as usual, without completing itself. Ticking it off still counts; if you'd rather it didn't, tap "End repeat and complete".
 - Tasks after it can be done for good once the last time is done: like "Take the exam" after "A practice test every day".
 - The due date can't be after the repeat-until day.
-- If the last time was ticked off by mistake, tap "Undo the last completion" at the bottom of the details, and it goes back to repeating.
+- If the last time was ticked off by mistake, tap "Undo the last completion" under "More" at the bottom of the details, and it goes back to repeating.
 
 ### Pausing {#pause}
 
@@ -322,7 +322,7 @@ To stop a repeating task for a while (vocabulary practice over the holidays, say
 
 For long-term things with no due date, like reading a book or practicing an instrument, repeating tasks make check-ins: choose "Repeat: every day" right in "Due" (the date is today by default). Tap the circle each day you do it: the task is marked "Done today", and opens again the next day; the "Completions" row near the bottom of the details keeps count of your check-ins, and opens the completions: the day each was done, the day it was due, and how many days late or early.
 
-When it's all done, tap "End repeat and complete" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
+When it's all done, tap "End repeat and complete" under "More" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
 
 Once a repeating task is done this time, tasks after it can be done; when its next time comes (from Available from if it has one, else from the start of its span if it has one, else from the due date), they wait for it again. Learning words before reading every day, say: once the words are done, reading appears in Next; the next day, the words come first again. Making up yesterday's today, today's words are still to do, and reading still waits.
 
@@ -494,6 +494,6 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 - Everything takes effect on this device at once, without waiting for the network. It works offline as usual, syncing once online.
 - If a task's title or description is changed elsewhere (another device or an agent) while you're editing it, saving pops up a dialog to keep theirs or overwrite it with yours.
-- "Undo" on the bar can be tapped only for the few seconds it shows, and the bar goes as soon as you make another change. Undoing changes back only what that change changed; later changes stay. If a repeating task was ticked off by mistake, "Undo the last completion" at the bottom of the details still works after the bar is gone.
+- "Undo" on the bar can be tapped only for the few seconds it shows, and the bar goes as soon as you make another change. Undoing changes back only what that change changed; later changes stay. If a repeating task was ticked off by mistake, "Undo the last completion" under "More" at the bottom of the details still works after the bar is gone.
 - Deleting a folder deletes its subfolders and tasks with it, and can be undone too.
 - Data used on the device and on a server are kept apart: switching doesn't carry it over by itself; carry it with a backup file, see [Moving to a server and back](./local#move).

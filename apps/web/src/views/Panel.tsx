@@ -287,7 +287,7 @@ export function Panel() {
         board.task(selected) &&
         createPortal(
           <Sheet label={tr("事项详情")} full onClose={closeDetail}>
-            <Detail key={selected} id={selected} now={now} onClose={closeDetail} />
+            <Detail id={selected} now={now} onClose={closeDetail} />
           </Sheet>,
           root,
         )}

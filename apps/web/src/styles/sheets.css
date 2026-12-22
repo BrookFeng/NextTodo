@@ -5,7 +5,8 @@
 @keyframes fade-out { to { opacity: 0; } }
 .sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
   background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform var(--in-panel) var(--ease); }
-.sheet.half { transform: translateY(calc(100% - 60 * var(--dvh))); }
+/* `--down`: how much of it is below the screen. */
+.sheet.half { --down: calc(40 * var(--dvh) - var(--safe-top) - 10px); transform: translateY(var(--down)); }
 .sheet.enter { animation: sheet-in var(--in-panel) var(--ease); }
 .sheet.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
@@ -13,11 +14,47 @@
 .sheet.dragging { transition: none; }
 .sheet-grab { flex: none; height: 26px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--outline-variant); }
-.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + var(--safe-bottom)); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
+.sheet-scroll { --pad: calc(24px + var(--safe-bottom)); flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--pad); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
 /* in the half state the lower part of the sheet is off screen; pad so the content can still scroll fully into view */
-.sheet.half .sheet-scroll { padding-bottom: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
+.sheet.half .sheet-scroll { --pad: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
 
 .detail { padding-bottom: 8px; }
+.detail.from-pred { animation: from-pred .24s var(--ease); }
+.detail.from-succ { animation: from-succ .24s var(--ease); }
+@keyframes from-pred { from { transform: translateY(-24px); opacity: 0; } }
+@keyframes from-succ { from { transform: translateY(24px); opacity: 0; } }
+/* What is done with the task, at the bottom of what of the panel is on screen, over what it scrolls: it has the panel's
+   own room at the bottom above it. */
+:is(.sheet-scroll, .pane-inner) > .detail { display: flex; flex-direction: column; min-height: calc(100% + var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: 0; }
+:is(.sheet-scroll, .pane-inner) > .detail > .d-body { flex: 1 0 auto; padding-bottom: var(--pad); }
+/* Sticking, it would stay above the panel's room at the bottom. */
+.d-bar { position: sticky; z-index: 3; bottom: calc(-1 * var(--pad)); display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 16px calc(6px + var(--safe-bottom)) 8px; transform: translateY(calc(-1 * var(--down, 0px))); transition: transform var(--in-panel) var(--ease);
+  background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
+.sheet.dragging .d-bar { transition: none; }
+.d-act { flex: 0 1 auto; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--on-surface-variant); }
+.d-act:active, .d-act[data-state="open"] { background: var(--surface-highest); }
+@media (hover: hover) { .d-act:hover { background: var(--surface-highest); } }
+.d-bar > :is(.filled-btn, .tonal-btn) { flex: 1 1 auto; min-width: 0; height: 46px; margin-left: 8px; border-radius: 23px; font-size: 15px; }
+/* What the task waits for and what waits for it, on a rail with its check: 15 from the edge of the text's column, as wide as it. */
+.d-links { --line: var(--rail); padding: 0 8px 0 16px; }
+.d-links.live { --line: var(--primary); }
+.d-links.live > ::before { opacity: .65; }
+.d-links.pred { padding-bottom: 2px; }
+.d-links.succ { margin-top: -10px; padding-bottom: 14px; }
+.d-links-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0; padding-left: 44px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+.d-links-head > span { font-weight: var(--text-weight); color: var(--on-surface-faint); }
+.d-links-head .text-btn { position: relative; min-height: 28px; margin-left: auto; padding: 0 8px; font-size: 12px; }
+.d-links-head .text-btn::before { content: ""; position: absolute; inset: -8px 0; }
+.d-link { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+.d-link-dot { flex: none; width: 30px; margin-right: 6px; display: grid; place-items: center; }
+.d-link .dot { width: 12px; height: 12px; border-radius: 6px; }
+/* Each part of the line stops short of the circle in the middle of its row. */
+.d-link::before, .d-links.succ > .d-links-head::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 2px; background: linear-gradient(var(--in, var(--line)) calc(50% - 9px), transparent 0 calc(50% + 9px), var(--out, var(--line)) 0); pointer-events: none; }
+.d-links.succ > .d-links-head::before { background: var(--line); }
+.d-links.pred > .d-links-head + .d-link { --in: transparent; }
+.d-links.succ > .d-link:last-child { --out: transparent; }
+.d-link .dep-main { align-self: stretch; justify-content: center; }
+.d-link .chain-note { flex: none; max-width: 45%; }
 /* Where the task is, above its title (docs/ui.md#详情): the path, which moves it, and the button showing it
    there; its number and closing at the other end. */
 .d-crumb { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 16px; font-size: 13px; color: var(--on-surface-variant); }
@@ -31,7 +68,10 @@
 .d-star.on { color: var(--warn); }
 .d-star.on svg { fill: currentColor; }
 .d-number { padding: 0 4px; color: var(--on-surface-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
+.d-head { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
+/* The rail on from its check to what waits for it. */
+.d-head.to::before { content: ""; position: absolute; left: 30px; top: calc(22px * 1.3 / 2 * var(--text-scale) + 18px); bottom: 10px; width: 2px; background: var(--rail); }
+.d-head.to.live::before { background: var(--primary); opacity: .65; }
 /* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */
 .d-head .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
 .d-title-wrap { flex: 1; min-width: 0; }
@@ -39,7 +79,6 @@
 .d-title button { text-align: left; }
 /* In a narrow column the parts go on to another line whole; a long `@alice#42` breaks anywhere. */
 .d-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
-.d-status .d-reschedule { min-height: 0; padding: 2px 6px; margin: -2px -6px; font-size: 13px; font-weight: 500; color: var(--primary); border-radius: 6px; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
 .pill:is(.waiting, .paused, .done, .dropped) { background: var(--surface-highest); color: var(--on-surface-variant); }
@@ -96,7 +135,8 @@
    its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner, .scroll, the
    new task's, a folder's own). Their group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
-.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+.writing:focus-within .md-tools { position: sticky; z-index: 1; bottom: 0; }
+.barred .writing:focus-within .md-tools { bottom: calc(60px + var(--safe-bottom) - var(--pad)); }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
 .md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
@@ -117,7 +157,6 @@
 .changes li + li { margin-top: 6px; }
 .changes .version { margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--surface-container); font-size: 12px; color: var(--on-surface-variant); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .earlier { margin: 8px 2px 0; }
-.dep .row-inner { min-height: 52px; gap: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; border: 2px solid var(--outline); flex: none; margin: 0 7px; }
 .dot.ready { border-color: var(--primary); } .dot.done { background: var(--primary); border-color: var(--primary); } .dot.dropped { background: var(--outline); border-color: var(--outline); } .dot.waiting { border-style: dashed; border-color: var(--outline-variant); }
 .dep-main { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
@@ -133,8 +172,6 @@
 .adders > .row:first-of-type:nth-last-of-type(4), .adders > .row:first-of-type:nth-last-of-type(4) ~ .row { flex-basis: 40%; }
 .adders > .row::before { display: none; }
 .adders .row-inner { justify-content: center; gap: 6px; padding-inline: 8px; white-space: nowrap; }
-/* As wide as the dots of the rows below it. */
-.add-row.dep svg { margin: 0 2px; flex: none; }
 /* Attachments (docs/ui/attachments.md): pictures as square thumbnails, three a row on a phone and four on a
    computer; other files as rows; the files staged in an add box; references in a description. */
 .spin svg { animation: spin 1s linear infinite; }

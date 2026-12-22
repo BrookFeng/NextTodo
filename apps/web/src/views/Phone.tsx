@@ -186,7 +186,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       )}
       {selected && board.task(selected) && (
         <Sheet label={tr("事项详情")} onClose={close}>
-          <Detail key={selected} id={selected} now={now} onClose={close} />
+          <Detail id={selected} now={now} onClose={close} />
         </Sheet>
       )}
     </PlacesContext>
