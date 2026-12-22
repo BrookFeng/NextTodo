@@ -4,6 +4,7 @@
 
 import { type RefObject, useEffect, useRef } from "react";
 import type { FolderId } from "../api/types/FolderId";
+import { haptic } from "../ui/haptics";
 
 const HOLD_MS = 450;
 /** A finger moving further than this before the hold is over scrolls or swipes; a mouse moving this
@@ -100,7 +101,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     row.setPointerCapture(id);
     lifted = { id, touched };
     touched.addEventListener("touchmove", still, { passive: false });
-    navigator.vibrate?.(10);
+    haptic("lift");
   };
   const cancelPress = () => {
     if (press) clearTimeout(press.timer);
@@ -312,6 +313,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       s.target = over || out ? s.from : (past ?? Math.min(Math.max(beside, 0), s.rows.length - 1));
       const place = s.target < s.places[0].at || s.target > s.places.at(-1)!.at ? s.stay : nearest(s.places, s.target);
       if (place === s.shown) return;
+      if (s.shown) haptic("tick");
       s.shown = place;
       // Each row below those before it in the new order; what lies between two places, such as a chain
       // unfolded under a task in Next, keeps its height there.

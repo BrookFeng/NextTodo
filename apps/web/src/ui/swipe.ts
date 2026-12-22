@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { flushSync } from "react-dom";
 import { useKept } from "../kept";
 import type { SwipeAction } from "../plugins/api";
+import { still } from "./motion";
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
  * swiped by mistake (docs/ui.md#交互细节). */
@@ -47,7 +48,7 @@ export function useSwipeTurn(turn: (by: number) => void) {
   const slideIn = (from: number) => {
     const e = el.current!;
     e.getAnimations().forEach((a) => a.cancel());
-    if (from === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (from === 0 || still()) return;
     e.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
   };
   const step = (by: number, from: number) => {

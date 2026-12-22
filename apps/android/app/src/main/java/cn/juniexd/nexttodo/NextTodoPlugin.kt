@@ -17,6 +17,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -219,6 +220,21 @@ class NextTodoPlugin : Plugin() {
             }
         context.startActivity(intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         call.resolve()
+    }
+
+    /** A light touch as the user does something (docs/ui.md#触感反馈), none with the system's touch feedback off. */
+    @PluginMethod
+    fun haptic(call: PluginCall) {
+        val touch =
+            when (call.getString("touch")) {
+                "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                "lift" -> HapticFeedbackConstants.LONG_PRESS
+                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+            }
+        activity.runOnUiThread {
+            bridge.webView.performHapticFeedback(touch)
+            call.resolve()
+        }
     }
 
     /** The page's colour and whether it is dark, once the page has told them. */

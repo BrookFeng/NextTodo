@@ -13,6 +13,7 @@ import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useEditTwice } from "../ui/edit-tap";
+import { HAPTICS, hasHaptics } from "../ui/haptics";
 import { useMedia, useThreeColumns, useWide } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
@@ -35,6 +36,7 @@ export function Lists() {
   const [sound] = useKept(DONE_SOUND);
   const [others, keepOthers] = useKept(THEME_SOUNDS);
   const themeSounds = useThemeSounds();
+  const [haptics, keepHaptics] = useKept(HAPTICS);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   const ai = useBuiltIn("ai");
@@ -113,6 +115,14 @@ export function Lists() {
         </>
       )}
       {touch && <Swipes />}
+      {hasHaptics && (
+        <>
+          <h2 className="group-title">{tr("触感反馈")}</h2>
+          <div className="group">
+            <Switch label={tr("操作时轻微震动")} sub={tr("完成、拖动、滑动事项，或滚动选择时间时")} on={haptics !== "off"} onChange={(on) => keepHaptics(on ? "on" : "off")} />
+          </div>
+        </>
+      )}
       {!phoneApp && ai && <SendKeys />}
     </>
   );

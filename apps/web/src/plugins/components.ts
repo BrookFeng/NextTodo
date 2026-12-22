@@ -4,6 +4,7 @@
 
 import { type Editing, editing, fit, reveal } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
+import { still } from "../ui/motion";
 import type { Data, Nt, PluginCard, SwipeAction } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
@@ -808,7 +809,7 @@ class NtWheel extends HTMLElement {
     const col = this.#col!;
     const at = [...col.querySelectorAll("button")].findIndex((b) => b.dataset.value === this.value);
     if (at < 0) return;
-    col.scrollTo({ top: at * ROW, behavior: gliding && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+    col.scrollTo({ top: at * ROW, behavior: gliding && !still() ? "smooth" : "auto" });
   }
 }
 customElements.define("nt-wheel", NtWheel);

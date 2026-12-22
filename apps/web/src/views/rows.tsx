@@ -23,6 +23,7 @@ import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
+import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2 } from "../ui/icons";
@@ -78,6 +79,8 @@ export interface RowActions {
 
 /** How many of the attachments a search found a task's row shows; more are counted. */
 const FOUND_SHOWN = 3;
+/** How far a row is swiped, in px, for letting it go to do what that does. */
+const ACTS = 90;
 
 /** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
 export function dueClass(t: Task, now: Date): string {
@@ -599,6 +602,8 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       e.stopPropagation();
       // Not over to the side that does nothing.
       if (!(dx > 0 ? sides.right : sides.left)) dx = 0;
+      // Far enough to do it once let go, or no longer.
+      if (Math.abs(dx) > ACTS !== Math.abs(s.dx) > ACTS) haptic("tick");
       s.dx = dx;
       el.style.transform = `translateX(${dx}px)`;
     };
@@ -612,7 +617,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       setTimeout(() => (swiped.current = false), 50);
       row.classList.remove("swiping");
       el.style.transform = "";
-      if (e.type === "pointerup" && !pinching(e) && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.(row);
+      if (e.type === "pointerup" && !pinching(e) && Math.abs(ended.dx) > ACTS) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.(row);
     };
     row.addEventListener("pointerdown", start);
     row.addEventListener("pointermove", move);

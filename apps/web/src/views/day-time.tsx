@@ -9,9 +9,11 @@ import { day, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, par
 import { useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { RootContext, SafeAreaContext, Tip } from "../ui/feedback";
+import { haptic } from "../ui/haptics";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
+import { still } from "../ui/motion";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { tr } from "../i18n";
@@ -290,6 +292,8 @@ function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; it
   const col = useRef<HTMLDivElement>(null);
   const settle = useRef<number>(undefined);
   const opened = useRef(true);
+  /** The item in the middle, from a finger's touch till the wheel comes to rest. */
+  const passed = useRef<number | null>(null);
   // What it comes to rest on is picked as things are by then: the other wheel may have picked meanwhile.
   const latest = useRef({ at, onPick });
   useLayoutEffect(() => {
@@ -300,8 +304,8 @@ function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; it
   const picked = items[at];
   useLayoutEffect(() => {
     const el = col.current!;
-    const still = opened.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (Math.round(el.scrollTop / ROW) !== at) el.scrollTo({ top: at * ROW, behavior: still ? "auto" : "smooth" });
+    const jump = opened.current || still();
+    if (Math.round(el.scrollTop / ROW) !== at) el.scrollTo({ top: at * ROW, behavior: jump ? "auto" : "smooth" });
     opened.current = false;
   }, [at, picked]);
   useEffect(() => () => clearTimeout(settle.current), []);
@@ -310,10 +314,18 @@ function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; it
       ref={col}
       role="group"
       aria-label={label}
-      // Picked once it comes to rest, snapped to a row: what is in the middle as it scrolls is passed by.
+      onPointerDown={() => (passed.current = at)}
+      // Picked once it comes to rest, snapped to a row: what is in the middle as it scrolls is passed by, each felt
+      // as a finger turns it.
       onScroll={() => {
+        const i = Math.round(col.current!.scrollTop / ROW);
+        if (passed.current !== null && i !== passed.current) {
+          passed.current = i;
+          haptic("tick");
+        }
         clearTimeout(settle.current);
         settle.current = window.setTimeout(() => {
+          passed.current = null;
           const el = col.current!;
           const i = Math.min(el.children.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)));
           // At once, for the other wheel's, coming to rest in the same frame, to pick with this one's.

@@ -7,6 +7,7 @@ import { useLocation } from "wouter";
 import { tr } from "../i18n";
 import { useBack } from "../ui/back";
 import { RootContext } from "../ui/feedback";
+import { haptic } from "../ui/haptics";
 import { useBuiltIn } from "../session";
 import { Ellipsis, Icon } from "../ui/icons";
 import { lensDragged } from "../ui/lens";
@@ -131,7 +132,9 @@ function Tiles({ onOpen }: { onOpen(p: Page, here: boolean): void }) {
       const out = s.x < edge.left || s.x > edge.right || s.y < edge.top || s.y > edge.bottom;
       const [x, y] = [s.x - box.left + el.scrollLeft, s.y - box.top + el.scrollTop];
       const off = (i: number) => Math.hypot(s.slots[i].x - x, s.slots[i].y - y);
-      s.to = out || s.still ? s.from : s.slots.reduce((best, _, i) => (off(i) < off(best) ? i : best), 0);
+      const to = out || s.still ? s.from : s.slots.reduce((best, _, i) => (off(i) < off(best) ? i : best), 0);
+      if (to !== s.to) haptic("tick");
+      s.to = to;
       s.ghost.style.transform = `translate(${s.x - s.startX}px, ${s.y - s.startY}px)`;
       moved(s.tiles.length, s.from, s.to).forEach((t, k) => {
         const [a, b] = [s.slots[k], s.slots[t]];

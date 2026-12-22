@@ -152,6 +152,14 @@ export const nextTodoPlugin: Plugin = {
     await share(args);
     return undefined;
   }),
+  // A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.
+  'haptic': work($r('app.string.vibrating'), async (args: Args) => {
+    const effect = args['touch'] === 'tick' ? vibrator.HapticFeedback.EFFECT_SOFT : vibrator.HapticFeedback.EFFECT_HARD;
+    if (vibrator.isSupportEffectSync(effect)) {
+      await vibrator.startVibration({ type: 'preset', effectId: effect, count: 1 }, { usage: 'touch' });
+    }
+    return undefined;
+  }),
   // For a plugin (docs/design/plugins/runtime.md#这台设备), as ArkWeb's navigator.vibrate is not known to work.
   'vibrate': work($r('app.string.vibrating'), async (args: Args) => {
     await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });

@@ -99,7 +99,7 @@ Tap the circle on the left of a task to complete it. Then:
 
 On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done", "Reschedule", "Move to", "Star", "More" or "Delete" for swiping left and right.
 
-To hear a sound when you complete a task, pick one in "Sound when done" in "Settings → Lists and adding"; it's "Off" by default.
+To hear a sound when you complete a task, pick one in "Sound when done" in "Settings → Lists and adding"; it's "Off" by default. On a phone, completing, dragging and swiping tasks vibrates lightly; turn that off under "Haptic feedback" on the same page.
 
 Tasks whose prerequisites aren't done can be marked done too (in real life, steps get skipped), after confirming once.
 

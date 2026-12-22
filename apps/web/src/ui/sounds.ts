@@ -3,6 +3,7 @@
 // theme in use (docs/design/plugins/theme.md).
 
 import { useSyncExternalStore } from "react";
+import { haptic } from "./haptics";
 
 export const DONE_SOUND = "nexttodo.doneSound";
 /** Whether the theme's sounds play for a task done that unlocks others, and for the last of 接下来 done. */
@@ -143,9 +144,10 @@ async function themeSound(context: AudioContext, tick: Tick) {
   source.stop(context.currentTime + 3);
 }
 
-/** Plays the sound chosen for tasks marked done here, if any, or where those are turned on the theme's for what
+/** Plays, with a light touch, the sound chosen for tasks marked done here, if any, or where those are turned on the theme's for what
  * else they did, leaving 接下来 empty before unlocking (docs/ui/settings.md). */
 export function playDone(did: Partial<Record<Tick, boolean>>) {
+  haptic("done");
   const sound = localStorage.getItem(DONE_SOUND);
   if (!isDoneSound(sound)) return;
   const theirs = localStorage.getItem(THEME_SOUNDS) === "on" ? (["clear", "unlock"] as const).find((tick) => did[tick] && themeSounds[tick]) : undefined;

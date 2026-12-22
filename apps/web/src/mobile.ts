@@ -255,6 +255,8 @@ export interface NextTodoPlugin {
   paste(): Promise<{ text?: string }>;
   /** Android: puts `text` on the clipboard. */
   copy(o: { text: string }): Promise<void>;
+  /** A light touch of the motor as the system has them, by its own setting too (ui/haptics.ts). */
+  haptic(o: { touch: "done" | "lift" | "tick" }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: vibrates for `ms` milliseconds. */
   vibrate(o: { ms: number }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: where the device is, roughly; null when the user doesn't allow it. */

@@ -10,6 +10,7 @@ import { minutesOf, timeAt } from "../domain/dates";
 import { plus, shifted } from "../domain/repeat";
 import { type Block, type Drawn, resized, spanOf } from "../domain/timegrid";
 import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
+import { haptic } from "../ui/haptics";
 
 /** How near the calendar's side, and how long there, turns the page. */
 const EDGE = 32;
@@ -114,6 +115,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     // What it is over, lit or framed; the page turning while it is held at a side.
     const aim = () => {
       const s = l!;
+      const [was, at] = [s.on, s.slot];
       s.ghost.style.transform = `translate(${s.x - s.grab.x}px, ${s.y - s.grab.y}px)`;
       const on = dayAt(s.x, s.y);
       const column = !s.whole && on?.classList.contains("tg-col") ? on : null;
@@ -133,6 +135,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         s.slot = undefined;
         s.frame?.remove();
       }
+      if (was && s.on && (s.on !== was || s.slot !== at)) haptic("tick");
       // The page, which stays as what it holds slides in.
       const box = el.getBoundingClientRect();
       const side = s.held || covered(s.x, s.y) ? 0 : s.x < box.left + EDGE ? -1 : s.x > shownRight(box.right) - EDGE ? 1 : 0;
