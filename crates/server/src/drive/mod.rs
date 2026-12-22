@@ -56,6 +56,9 @@ const AHEAD: usize = 8;
 /// Longer than this without the drive answering, as with the app in the background, other devices'
 /// commits have likely piled up: once one is there, as many are read at once as can be.
 const AWAY_MS: i64 = 2 * POLL.as_millis() as i64;
+/// How often a device that writes nothing finds out whether the drive still points to its generation
+/// (docs/local/drive.md#运行).
+const CHECK_MS: i64 = 10 * 60 * 1000;
 /// At most this many items go in one commit.
 const BATCH: usize = 50;
 /// The wait after a request to the drive failed, doubling up to the longest.
@@ -392,7 +395,7 @@ impl Drive {
             user: user.clone(),
             generation,
             applied,
-            checked: false,
+            checked: None,
             contested: false,
             ahead: 1,
             answered: None,

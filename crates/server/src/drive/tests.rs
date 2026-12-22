@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
-use super::{DAY_MS, Drive, Maker, StepFn, Synced, Trouble, not_made, setup};
+use super::{CHECK_MS, DAY_MS, Drive, Maker, StepFn, Synced, Trouble, WAIT, not_made, setup};
 use crate::ai::llm::{self, Api, Calling, Config, Prompt};
 use crate::ai::{self, Ai};
 use crate::auth::{Auth, Scope, TokenKind};
@@ -1350,6 +1350,21 @@ async fn a_device_stops_syncing_before_it_writes_into_a_folder_made_anew() {
     assert!(a.syncing().is_none());
     assert!(log(&store).is_empty(), "{:?}", store.paths());
     a.made(task("二")).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn devices_that_write_nothing_find_out_that_the_folder_was_made_anew() {
+    let (_, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    until(|| [a, b].iter().all(|d| d.drive().status().synced_at.is_some())).await;
+    a.view.delete(setup::POINTER).unwrap();
+    a.view.create(setup::POINTER, &setup::pointer("h")).unwrap();
+    // As asked by the user; or some time after, as it looks for new commits.
+    assert!(matches!(a.drive().sync(WAIT).await, Synced::Stopped));
+    b.ahead.store(CHECK_MS, Ordering::SeqCst);
+    b.drive().pull();
+    until(|| b.st.drive.stopped().is_some()).await;
+    assert_eq!([a, b].map(|d| d.st.drive.stopped()), [(); 2].map(|()| Some(Trouble::Replaced.message())));
 }
 
 #[tokio::test(flavor = "multi_thread")]

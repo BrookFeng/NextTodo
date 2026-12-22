@@ -18,8 +18,8 @@ use uuid::Uuid;
 use super::commit::{self, Cleared, Commit, Head, Item, Made, Note};
 use super::remote::{Created, Failed, Remote, remove};
 use super::{
-    AHEAD, AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, DAY_MS, Looked, POLL, Request, SNAPSHOT_EVERY, SOON, Status, Syncing, Trouble, Work,
-    replay, send, setup, snapshot,
+    AHEAD, AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, CHECK_MS, DAY_MS, Looked, POLL, Request, SNAPSHOT_EVERY, SOON, Status, Syncing, Trouble,
+    Work, replay, send, setup, snapshot,
 };
 use crate::error::ApiError;
 use crate::files::Files;
@@ -42,8 +42,8 @@ pub(super) struct Worker {
     pub(super) generation: String,
     /// The number of the last commit written here.
     pub(super) applied: i64,
-    /// `nexttodo.json` was found to point to this generation since the task started.
-    pub(super) checked: bool,
+    /// When `nexttodo.json` was last found to point to this generation, unless asked to sync since.
+    pub(super) checked: Option<i64>,
     /// Another device wrote the number this one tried: the next read is to find its commit.
     pub(super) contested: bool,
     /// How many commits the next read asks for at once.
@@ -98,6 +98,9 @@ impl Worker {
             }
             // Those asked by now are answered by what follows, which has the changes they wait for.
             let asked = self.asked.load(Ordering::SeqCst);
+            if asked != self.looked.borrow().0 {
+                self.checked = None;
+            }
             while let Ok(r) = requests.try_recv() {
                 self.queue.push_back(r);
             }
@@ -247,9 +250,10 @@ impl Worker {
             return Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into());
         }
         // Nothing is written into a generation that is no longer the one: on an object store, writing
-        // into a folder deleted goes through. A device that only reads finds out as it starts.
+        // into a folder deleted goes through. A device that only reads looks now and then: nothing new
+        // comes there any more, as if nothing was changed.
         if self.queue.is_empty() {
-            if !self.checked {
+            if self.checked.is_none_or(|at| self.clock.now() - at >= CHECK_MS) {
                 self.check().await?;
             }
             return Ok(false);
@@ -503,7 +507,7 @@ impl Worker {
     async fn check(&mut self) -> Result<(), Trouble> {
         match self.get(setup::POINTER.into()).await?.map(|b| setup::Pointer::read(&b)).transpose()? {
             Some(p) if p.id == self.generation => {
-                self.checked = true;
+                self.checked = Some(self.clock.now());
                 Ok(())
             }
             _ => Err(Trouble::Replaced),
@@ -562,7 +566,7 @@ impl Worker {
                 Err(trouble) => return Err(trouble),
             }
         }
-        self.checked = true;
+        self.checked = Some(self.clock.now());
         Ok(())
     }
 
