@@ -218,13 +218,18 @@ test("a copy waiting for a change a tab left that closed before sending it holds
   const open = tab(u, [mine]);
   await vi.waitFor(() => expect(open.sent).toEqual([mine]));
   expect(asked).toEqual([id(6), id(8)]);
+  const over = async () => {
+    const { held, pending } = await navigator.locks.query();
+    expect([held, pending]).toEqual([[], []]);
+  };
+  // Confirmed before its round is over, the copy would wait for the timer.
+  await vi.waitFor(over);
   // Nor one added once the copy is all that waits, the server having confirmed the rest.
   const asks = locks.mock.calls.length;
   open.store.acked(mine.id, 0);
-  await vi.waitFor(async () => {
+  await vi.waitFor(() => {
     expect(locks.mock.calls.length).toBeGreaterThan(asks);
-    const { held, pending } = await navigator.locks.query();
-    expect([held, pending]).toEqual([[], []]);
+    return over();
   });
   const more = adding(4);
   await db.put("outbox", { mutation: more, at: 0 }, [u, more.id]);
