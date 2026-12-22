@@ -24,7 +24,7 @@ import { useNow } from "../ui/hooks";
 import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { AddFiles, StagedFiles } from "./attachments";
-import { Links } from "./Detail";
+import { Adders, Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import type { DatesTab } from "./due";
 import { TaskPicker } from "./pickers";
@@ -135,6 +135,14 @@ export function NewTaskPage(p: {
   const made = (id: string) => set.made?.find((m) => m.id === id);
   const before = (set.before ?? []).flatMap((id) => board.task(id) ?? made(id) ?? []).map((o) => ("number" in o ? o : { ...asTask(board, o.title, {}, undefined, o.folder), id: o.id }));
   const after = (id: string, more: Setting = {}) => onSet({ ...set, ...more, before: [...new Set([...(set.before ?? []), id])] });
+  const files = {
+    onAdd: p.onStage,
+    onLink: (links: string) => {
+      const c = appended(set.description ?? "", links);
+      if (!c.ok) return snack(c.error);
+      onSet({ ...set, description: c.value });
+    },
+  };
   return (
     <Dialog.Root open onOpenChange={(o) => !o && p.onClose()}>
       <Dialog.Portal container={root}>
@@ -193,20 +201,7 @@ export function NewTaskPage(p: {
                 }}
               />
             </div>
-            <div className="d-sec">
-              <h3>{tr("附件")}</h3>
-            </div>
-            <div className="group attachments">
-              <StagedFiles files={p.staged} onRemove={p.onUnstage} />
-              <AddFiles
-                onAdd={p.onStage}
-                onLink={(links) => {
-                  const c = appended(set.description ?? "", links);
-                  if (!c.ok) return snack(c.error);
-                  onSet({ ...set, description: c.value });
-                }}
-              />
-            </div>
+            <Adders before={before.length ? undefined : () => setPanel("pred")} files={p.staged.length ? undefined : files} />
             <Links
               title={tr("前置")}
               note={tr("以下事项完成后，才能开始此项")}
@@ -219,6 +214,17 @@ export function NewTaskPage(p: {
                 label: tr("添加前置"),
               }}
             />
+            {p.staged.length > 0 && (
+              <>
+                <div className="d-sec">
+                  <h3>{tr("附件")}</h3>
+                </div>
+                <div className="group attachments">
+                  <StagedFiles files={p.staged} onRemove={p.onUnstage} />
+                  <AddFiles {...files} />
+                </div>
+              </>
+            )}
           </div>
           <div className="editor-foot">
             <button type="button" className="filled-btn" disabled={!p.canAdd} onMouseDown={(e) => e.preventDefault()} onClick={p.onAdd}>

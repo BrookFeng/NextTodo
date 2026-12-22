@@ -1,6 +1,6 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronRight, ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
+import { ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
@@ -21,7 +21,7 @@ import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
 import { ALL, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
-import { Fold, FoldTitle } from "../ui/fold";
+import { DoneFold, Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
@@ -255,25 +255,6 @@ function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: Read
   const keep = (t: Task) => board.mine(t) && board.shows(t.folder_id, "next") && listed(t);
   const today = off ? [] : (doneByDay(board, keep).get(isoDate(now)) ?? []);
   return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id) && !(staying.has(d.task.id) && !d.record))), open, setOpen };
-}
-
-/** The row folding away the tasks done, `label` saying how many, and them under it while it is `open`. */
-function DoneFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
-  return (
-    <>
-      <button className={`row done-toggle${open ? " open" : ""}`} onClick={onToggle}>
-        <div className="row-inner">
-          {label}
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
-        </div>
-      </button>
-      <Fold open={open} instant={instant}>
-        {children}
-      </Fold>
-    </>
-  );
 }
 
 /** A group's title while tasks are being chosen: choosing all of its `tasks`, unfolded first, or letting

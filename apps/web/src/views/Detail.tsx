@@ -26,7 +26,7 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useDays } from "./reschedule";
 import { MenuButton } from "../ui/menu";
-import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";
+import { AddFiles, useAddFiles, useAttachments, useLinkDropped } from "./attachments";
 import { Calendar as DatePicker, TimeRow } from "./day-time";
 import { DatesEditor } from "./due";
 import { useTaskColor } from "./folder-look";
@@ -236,8 +236,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onAttachment={attachments.open}
         />
       )}
-      {attachments.section}
-      <PluginPanels at="detail" task={t.id} />
+      {!viewing && (
+        <Adders
+          before={board.before(t).length ? undefined : () => setPanel("pred")}
+          after={board.after(t).length ? undefined : () => setPanel("succ")}
+          files={board.attachments(t.id).length ? undefined : { onAdd: add, onLink: link }}
+        />
+      )}
 
       <Links
         title={tr("前置")}
@@ -255,6 +260,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         onOpen={(o) => select(o.id)}
         edit={!viewing && { remove: (o) => actions.unlink(t.id, o.id), add: () => setPanel("succ"), label: tr("添加后续") }}
       />
+      {attachments.section}
+      <PluginPanels at="detail" task={t.id} />
 
       <p className="provenance">
         <Icon of={t.created_via ? KeyRound : User} size={14} />
@@ -505,6 +512,29 @@ function useFileDrop(task: TaskId, take: ((d: Dropped) => void) | null) {
 
 /** A task's prerequisites or the tasks after it, under `title`. `edit`: removing and adding them, unless
  * the task can only be viewed; then the section is there only with some. */
+/** What a task has none of yet, added from one row under its description (docs/ui.md#详情): those before it, those
+ * after it, files. */
+export function Adders({ before, after, files }: { before?: () => void; after?: () => void; files?: Omit<Parameters<typeof AddFiles>[0], "short"> }) {
+  if (!before && !after && !files) return null;
+  const add = (text: string, label: string, onClick: () => void) => (
+    <Tip label={label}>
+      <button type="button" className="row add-row" onClick={onClick}>
+        <div className="row-inner">
+          <Icon of={Plus} />
+          {text}
+        </div>
+      </button>
+    </Tip>
+  );
+  return (
+    <div className="group adders">
+      {before && add(tr("前置", { context: "add" }), tr("添加前置"), before)}
+      {after && add(tr("后续", { context: "add" }), tr("添加后续"), after)}
+      {files && <AddFiles short {...files} />}
+    </div>
+  );
+}
+
 export function Links({
   title,
   note,
@@ -521,7 +551,7 @@ export function Links({
   edit: false | { remove(t: Task): void; add(): void; label: string };
 }) {
   const color = useTaskColor();
-  if (!edit && !list.length) return null;
+  if (!list.length) return null;
   return (
     <>
       <div className="d-sec">

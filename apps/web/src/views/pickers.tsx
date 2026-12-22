@@ -11,6 +11,7 @@ import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
+import { DoneFold } from "../ui/fold";
 import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
@@ -146,8 +147,9 @@ export function TaskPicker({
 }) {
   const { board } = useView();
   const [query, setQuery] = useState("");
-  // `move`: the last step, into a subfolder or up, whose way the folder's page slides in.
-  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back" }>({ folder: link?.task.folder_id ?? null });
+  // `move`: the last step, into a subfolder or up, whose way the folder's page slides in; `ended`: the finished ones
+  // of the folder are shown.
+  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back"; ended?: boolean }>({ folder: link?.task.folder_id ?? null });
   const top = link ? (board.sharedRoot(link.task.folder_id) ?? null) : null;
   // Deleted meanwhile, on another device say, out of the task's shared folder, the task moved, or out of the
   // folder tree, as a plugin's the task is in may be: from the top.
@@ -164,6 +166,7 @@ export function TaskPicker({
   const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
   const choice = (t: Task) => board.shows(t.folder_id, "tree") && (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
   const choices = board.snapshot.tasks.filter(choice);
+  const open = (tasks: Task[]) => tasks.filter((t) => t.done_at === null);
   const row = (t: Task, path: boolean) => {
     const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));
     const note = loop ? tr("添加后将形成循环") : path && board.place(t.folder_id);
@@ -215,9 +218,10 @@ export function TaskPicker({
     // Only the folders with something to pick, at any depth.
     // At the root, the folders others share with the user too.
     const subs = [...board.subfolders(at), ...(at === null ? board.sharedWithMe() : [])]
-      .map((f) => ({ f, n: choices.filter((t) => board.inSubtree(t.folder_id, f.id)).length }))
-      .filter(({ n }) => n > 0);
+      .map((f) => ({ f, inside: choices.filter((t) => board.inSubtree(t.folder_id, f.id)) }))
+      .filter(({ inside }) => inside.length > 0);
     const here = board.tasksIn(at).filter(choice);
+    const ended = here.filter((t) => t.done_at !== null);
     list = (
       // Gone back to the root by itself, it doesn't slide in: that answers no step of the user's.
       <div key={at ?? "root"} className={at === nav.folder && nav.move ? `page-${nav.move}` : undefined}>
@@ -237,13 +241,13 @@ export function TaskPicker({
               </div>
             </button>
           )}
-          {subs.map(({ f, n }) => (
+          {subs.map(({ f, inside }) => (
             <button key={f.id} className="row" onClick={() => go(f.id, "forth")}>
               <div className="row-inner">
                 <FolderGlyph board={board} id={f.id} size={22} />
                 <span className="folder-main">
                   <span>{f.name}</span>
-                  <span className="folder-sub">{tr("{{count}} 项可选", { count: n })}</span>
+                  <span className="folder-sub">{open(inside).length ? tr("{{count}} 项可选", { count: open(inside).length }) : tr("已完成 {{count}} 项", { count: inside.length })}</span>
                 </span>
                 <span className="chev">
                   <Icon of={ChevronRight} size={18} />
@@ -251,7 +255,12 @@ export function TaskPicker({
               </div>
             </button>
           ))}
-          {here.map((t) => row(t, false))}
+          {open(here).map((t) => row(t, false))}
+          {ended.length > 0 && (
+            <DoneFold label={tr("已完成 {{count}} 项", { count: ended.length })} open={!!nav.ended} onToggle={() => setNav({ folder: at, ended: !nav.ended })}>
+              {ended.map((t) => row(t, false))}
+            </DoneFold>
+          )}
         </div>
         {subs.length + here.length === 0 && (
           <p className="empty">
@@ -267,6 +276,11 @@ export function TaskPicker({
   }
   return (
     <Modal title={link ? (link.dir === "pred" ? tr("添加前置") : tr("添加后续")) : tr("选择事项")} onClose={onClose}>
+      {link && (
+        <p className="group-note">
+          {link.dir === "pred" ? tr("所选事项完成后，才能开始“{{title}}”", { title: link.task.title }) : tr("“{{title}}”完成后，才能开始所选事项", { title: link.task.title })}
+        </p>
+      )}
       <label className="search" ref={field}>
         <Icon of={Search} size={18} />
         {/* Back from the results, the folder's page shows again without sliding in. */}

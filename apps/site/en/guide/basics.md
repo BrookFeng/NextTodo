@@ -44,7 +44,7 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 
 - Change the title.
 - Write a description. Tap its text to edit it in place, with the cursor before the character tapped; tap elsewhere to save and see it laid out again. Descriptions support Markdown: lines starting with `- [ ] ` are checklist items, ticked with a tap; the buttons below the edit box turn lines into a checklist, a list or a numbered list. If ticking a checklist keeps opening the editor, choose "Double tap" in "Start editing" in "Settings → Lists and adding", and titles and descriptions open for editing only on a double tap.
-- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, **Link files on this computer** below the attachments adds links to the files or folders you pick, and so does dragging a folder in from Finder or Explorer (on Linux, only the button).
+- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, "+ Link" below the description (**Link files on this computer** below the attachments, once there are some) adds links to the files or folders you pick, and so does dragging a folder in from Finder or Explorer (on Linux, only the button).
 - Add images and files, see [Attachments](#attachments).
 - Tap the star in the top row (left of the number) to star it, and again to unstar it. Starred tasks have a small star after their title in lists, and the filters of Next and the calendar can show only them; the task menu and swiping can star too.
 - Tap the folder path at the top to move it to another folder; tap the arrow after the path to open the folder it's in ("Show in folder" in the right-click menu does the same).
@@ -59,7 +59,7 @@ To change only the due day, there's a quicker way: right-click the task and choo
 
 Tasks can have images and files, like screenshots, receipts and contracts, each up to 20 MB.
 
-- **Add**: tap "Add attachment" in the details' "Attachments" group: on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
+- **Add**: tap "+ File" below the description in the details (with attachments there already, "Add attachment" at the end of the "Attachments" group): on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
 - **With a new task**: tap the paperclip in the add box (on phones take a photo, pick from the photo library or pick a file), or paste or drag files into the window on a computer, and the new task takes them when sent.
 - **View**: tap an image to open the viewer; pinch or scroll to zoom, swipe left and right for the task's other images; on computers the arrow keys switch and + − zoom too. Tap other files to open them with the system's default app (Quick Look on iPhone, from which you can share them to other apps); in the web version, images, PDFs and text open in a new tab, and other files download.
 - **Link in description**: choose "Link in description" in the attachment's "…" menu (or right-click it on computers), and a small tag appears in the description; tap it to open the attachment. While editing the description, paste or drag a file in to add it as an attachment and link it at the cursor.
@@ -72,8 +72,8 @@ You can add them offline too: they upload once online. JPEG photos are scaled do
 
 In the details:
 
-- The "Prerequisites" section lists "This can start once these are done". Tap "Add prerequisite" and pick the tasks to finish first.
-- The "Follow-ups" section lists "These can start once this is done". Tap "Add follow-up" to add.
+- Tap "+ Prerequisite" below the description and pick the tasks to finish first. Once added, the "Prerequisites" section lists them; tap "Add prerequisite" there for more.
+- Tap "+ Follow-up" and pick the tasks that can start only once this one is done, listed under "Follow-ups" likewise.
 - Tap the × on the right of one to remove that dependency.
 
 When picking, tasks in the same folder are listed first; you can also go into other folders, or search at the top. Dependencies can cross folders. Tasks that would make a loop (A waits for B, and B for A) can't be picked.
@@ -82,7 +82,7 @@ If the task to link isn't written down yet, type its title in the search box and
 
 You can also link them in the [graph](#graph).
 
-Done tasks can be picked as prerequisites or follow-ups too, linking something with how it came about.
+Done tasks can be picked as prerequisites or follow-ups too, linking something with how it came about: open "Completed N tasks" at the end of the list, or just search.
 
 For linked tasks, Next and the widgets show which step it is out of how many after the title, like "2/5": along the dependencies, this task is step 2, and the longest chain has 5 steps. Tasks that can be done at the same time are the same step; done ones count as steps too, so the numbers stay put when you do them out of order.
 

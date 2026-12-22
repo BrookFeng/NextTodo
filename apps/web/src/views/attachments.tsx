@@ -360,7 +360,7 @@ export function useLinkDropped() {
 /** In the desktop app, linking files or folders on this computer from a description, with the button
  * `children` makes: `onLink` gets the links, a line each (docs/ui/attachments.md). Nothing elsewhere,
  * where they would not open. */
-function LinkPaths({ className, onLink, children }: { className: string; onLink(links: string): void; children: ReactNode }) {
+function LinkPaths({ className, label, onLink, children }: { className: string; label?: string; onLink(links: string): void; children: ReactNode }) {
   const { snack } = useFeedback();
   if (app !== "desktop") return null;
   const pick = (folders: boolean) => () =>
@@ -371,6 +371,7 @@ function LinkPaths({ className, onLink, children }: { className: string; onLink(
   return (
     <MenuButton
       className={className}
+      label={label}
       align="start"
       items={[
         { icon: FileIcon, label: tr("文件"), onSelect: pick(false) },
@@ -383,20 +384,22 @@ function LinkPaths({ className, onLink, children }: { className: string; onLink(
 }
 
 /** The rows at the end of a task's attachments, in its details and on the new task page: adding files,
- * and in the desktop app linking to paths on this computer from the description. */
-export function AddFiles({ onAdd, onLink }: { onAdd(files: File[]): void; onLink(links: string): void }) {
+ * and in the desktop app linking to paths on this computer from the description. `short`, side by side with what else
+ * the task has none of (`Adders`). */
+export function AddFiles({ short, onAdd, onLink }: { short?: boolean; onAdd(files: File[]): void; onLink(links: string): void }) {
+  const [files, paths] = [tr("添加附件"), tr("链接电脑上的文件")];
   return (
     <>
-      <ChooseFiles className="row add-row" onAdd={onAdd}>
+      <ChooseFiles className="row add-row" label={short ? files : undefined} onAdd={onAdd}>
         <div className="row-inner">
           <Icon of={Plus} />
-          {tr("添加附件")}
+          {short ? tr("附件", { context: "add" }) : files}
         </div>
       </ChooseFiles>
-      <LinkPaths className="row add-row" onLink={onLink}>
+      <LinkPaths className="row add-row" label={short ? paths : undefined} onLink={onLink}>
         <div className="row-inner">
           <Icon of={Plus} />
-          {tr("链接电脑上的文件")}
+          {short ? tr("链接", { context: "add" }) : paths}
         </div>
       </LinkPaths>
     </>
@@ -481,10 +484,10 @@ export function FileRow({ a, waiting, menu, sub, onOpen }: { a: Attachment; wait
   );
 }
 
-/** Task `task`'s attachments: the section in its details, below the description, and opening one, as
+/** Task `task`'s attachments: the section in its details, below what it is linked to, and opening one, as
  * from a reference to it. `refer` puts a reference to one in the description, `onLink` links to paths
- * there; `onAdd` adds files. Not `editing` where the task can only be viewed (docs/ui/sharing.md): the
- * section is there only with some. */
+ * there; `onAdd` adds files. Not `editing` where the task can only be viewed (docs/ui/sharing.md). With none, there
+ * is no section: the first is added from `Adders`. */
 export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onLink: (links: string) => void, onAdd: (files: File[]) => void, editing: boolean) {
   const { board } = useView();
   const { store } = useSession();
@@ -498,7 +501,7 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onL
   const open = (a: Attachment) => (isPicture(a.type) ? setViewing(pictures.findIndex((p) => p.id === a.id)) : actions.open(a));
   const section = (
     <>
-      {(editing || list.length > 0) && (
+      {list.length > 0 && (
         <>
           <div className="d-sec">
             <h3>{tr("附件")}</h3>

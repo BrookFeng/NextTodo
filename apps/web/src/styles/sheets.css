@@ -124,6 +124,14 @@
 .dep.done .dep-title, .dep.dropped .dep-title { color: var(--outline); text-decoration: line-through; }
 .dep-path { font-size: 12px; color: var(--on-surface-variant); }
 .add-row .row-inner { color: var(--primary); font-weight: 500; min-height: 48px; }
+/* What a task has none of yet, side by side (docs/ui.md#详情), a line between each two. */
+.adders { display: flex; flex-wrap: wrap; }
+/* The line is left of each and over it, the card's edges cutting off those at its sides: too wide, they wrap. */
+.adders > .row { flex: auto; width: auto; box-shadow: -.5px -.5px var(--outline-variant); }
+/* Four, with the desktop app's links: two a row. */
+.adders > .row:first-of-type:nth-last-of-type(4), .adders > .row:first-of-type:nth-last-of-type(4) ~ .row { flex-basis: 40%; }
+.adders > .row::before { display: none; }
+.adders .row-inner { justify-content: center; gap: 6px; padding-inline: 8px; white-space: nowrap; }
 /* As wide as the dots of the rows below it. */
 .add-row.dep svg { margin: 0 2px; flex: none; }
 /* Attachments (docs/ui/attachments.md): pictures as square thumbnails, three a row on a phone and four on a
