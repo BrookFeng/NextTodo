@@ -103,7 +103,7 @@ To hear a sound when you complete a task, pick one in "Sound when done" in "Sett
 
 Tasks whose prerequisites aren't done can be marked done too (in real life, steps get skipped), after confirming once.
 
-Done tasks are kept in "Done": at the top right of Next on phones, in the left column on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the bottom of Next's "Today" group: open "Done today" there.
+Done tasks are kept in "Done": at the top right of Next on phones, in the left column on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the very bottom of Next: open "Done today" there.
 
 If you remember to tick something off later (the meeting was yesterday, you tick it today), change the done time to when it was really done: open the task, tap the chip with the done time (like "Done today 14:30"), and change the date and time; the calendar and "Done" go by the changed time. For dropped tasks, tap the chip with the dropped time the same way. For repeating tasks, tap a row in "Completions" near the bottom of the details to change the day of that completion.
 

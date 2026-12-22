@@ -132,11 +132,11 @@ export function NextBody({ now }: { now: Date }) {
     const due = s ? makes(s) : t.due;
     return due ? dueKind(due, now) : "none";
   };
-  const doneToday = useDoneToday(now, filter, byFolder || choice.on, new Set(staying.map((t) => t.id)));
+  const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)));
   const groups = byFolder
     ? inFolders(board, listed)
-    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
-  const empty = !groups.some(([, , , tasks]) => tasks.length > 0);
+    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0);
+  const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
   const [shown, setShown] = useDrawn(ROWS_AT_ONCE);
   const drawn: [(typeof groups)[number], Task[]][] = [];
@@ -228,28 +228,33 @@ export function NextBody({ now }: { now: Date }) {
                     </Fragment>
                   );
                 })}
-                {g === "today" && rows.length === tasks.length && doneToday.done.length > 0 && (
-                  <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
-                    {doneToday.done.map((d) =>
-                      d.record ? (
-                        <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
-                      ) : (
-                        <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
-                      ),
-                    )}
-                  </DoneFold>
-                )}
               </NextGroup>
             </Fold>
           </section>
         );
       })}
-      {more && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
+      {more ? (
+        <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />
+      ) : (
+        doneToday.done.length > 0 && (
+          <div className="group tasks">
+            <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
+              {doneToday.done.map((d) =>
+                d.record ? (
+                  <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                ) : (
+                  <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
+                ),
+              )}
+            </DoneFold>
+          </div>
+        )
+      )}
     </>
   );
 }
 
-/** What was done `now`'s day that “接下来” lists below “今天”, of what `filter` lets through, folded away unless
+/** What was done `now`'s day that “接下来” lists last, of what `filter` lets through, folded away unless
  * opened on this device (docs/design.md#接下来): as the calendar has it, but for what still lingers where it
  * was, and those ended `staying` there, the earlier times of one repeating aside; none when `off`. */
 function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: ReadonlySet<TaskId>) {
