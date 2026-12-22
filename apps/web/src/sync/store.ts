@@ -23,7 +23,7 @@ import type { AiJobId } from "../api/types/AiJobId";
 import { MAX_BYTES, Rejected, apply, hiddenIn, localOf } from "../domain/apply";
 import { lastDone } from "../domain/apply/records";
 import { type Base, type Data, copy, completionKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
-import { Board, before, cmp, nowOf, shown } from "../domain/board";
+import { Board, cmp, nowOf, shown, turned } from "../domain/board";
 import { tr } from "../i18n";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
@@ -154,17 +154,10 @@ export class Store {
     return this.turnedDown.has(id) ? "turned down" : "confirmed";
   }
 
-  /** Moves the view on as a task's start comes, what starts then can be done, or back as the clock is
-   * turned back past one; and on a new day (docs/design/dates.md#可做时间). */
+  /** Moves the view on with the time, as what the board shows goes by it (`turned`). By all tasks, those of plugins'
+   * hidden folders too, which plugins see the states of. */
   tick = () => {
-    const now = nowOf(new Date());
-    const { board, all } = this.view;
-    // By the user's day and time, not the moment: a start comes or goes again also as the clock or the
-    // time zone is turned back. Of plugins' hidden folders too, which plugins see the states of.
-    const crossed = all.tasks.some(
-      (t) => t.done_at === null && t.start !== null && before(board.now, t.start, t.start_time) !== before(now, t.start, t.start_time),
-    );
-    if (!crossed && now.today === board.now.today) return;
+    if (!turned(this.view.all.tasks, this.view.board.now, nowOf(new Date()))) return;
     this.recompute();
     for (const listener of this.listeners) listener();
   };

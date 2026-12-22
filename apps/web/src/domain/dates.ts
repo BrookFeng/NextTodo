@@ -31,6 +31,9 @@ const WEEK_CIRCLE = new Set(cut).size === 7 ? cut : WEEK;
 const MONTH_DAY = { month: "short", day: "numeric" } as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** A day, and a time on it if any. */
+export type Moment = { date: string; time?: string };
+
 /** `YYYY-MM-DD` of a moment, in local time. */
 export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 

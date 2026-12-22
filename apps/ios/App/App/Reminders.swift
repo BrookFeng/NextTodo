@@ -603,7 +603,8 @@ enum Reminders {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HH:mm"
-        return Int64(format.date(from: "\(start) \(r.start_time ?? "00:00")")!.timeIntervalSince1970 * 1000) <= at
+        // Compared as the clock shows them: a time daylight saving skips is of no moment, and one it repeats of two.
+        return "\(start) \(r.start_time ?? "00:00")" <= format.string(from: Date(timeIntervalSince1970: Double(at) / 1000))
     }
 
     private static func isReminder(_ content: UNNotificationContent) -> Bool { [DONE, WAITING].contains(content.categoryIdentifier) }

@@ -4,23 +4,26 @@ import { Files, named, read, remove, write } from './Files';
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
  * `CardsListed` by both, each its own. */
 
-/** A due date, as the web app's `Due`: `2026-11-20`, with `18:00` or not; with `repeat` should it repeat, and the
- * start of its span, `from`, should it have one (docs/design/dates.md#时段). */
-export interface Due extends DueBy {
+/** `2026-11-20`, with `18:00` or not. */
+export interface Dated {
+  date: string;
+  time?: string;
+}
+
+/** A due date, as the web app's `Due`; with `repeat` should it repeat, and the start of its span, `from`, should it have
+ * one (docs/design/dates.md#时段). */
+export interface Due extends Dated {
   repeat?: Object;
   from?: SpanStart;
 }
 
-/** Where a span starts: `2026-11-20`, with `14:00` or not, as its due date has one or not. */
-export interface SpanStart {
-  date: string;
-  time?: string;
-}
+/** Where a span starts, with a time or not as its due date has one or not. */
+export type SpanStart = Dated;
 
-/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), and that task's tags. */
-export interface DueBy {
-  date: string;
-  time?: string;
+/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), or, `from`, the start of its span;
+ * and that task's tags. */
+export interface DueBy extends Dated {
+  from?: boolean;
   tags?: string[];
 }
 

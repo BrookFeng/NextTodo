@@ -6,7 +6,7 @@ import type { Op } from "../api/types/Op";
 import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
 import { same } from "./data";
-import { formatDue, minutesOf, monthOfYear, nthWeekday, timeAt } from "./dates";
+import { type Moment, formatDue, minutesOf, monthOfYear, nthWeekday, timeAt } from "./dates";
 import type { Region } from "../api/types/Region";
 import { holidayIn, regionName } from "./holidays";
 import { dayName, dayOf, lunarDate, monthName, monthOf, monthOn } from "./lunar";
@@ -176,21 +176,24 @@ export function movedOn(due: Due, next: string): Due {
 export const moveTo = (due: Due, date: string): Due =>
   due.from ? { ...due, date, from: { ...due.from, date: shifted(due.from.date, due.date, date) } } : { ...due, date };
 
+/** `m` moved as far as `was` moved to `to`: as many days, and minutes where all have a time. By the calendar and
+ * the clock alone, whatever the clocks are put forward or back in between. */
+export function movedAlong(m: Moment, was: Moment, to: Moment): Moment {
+  if (!m.time || !was.time || !to.time) return { date: shifted(m.date, was.date, to.date), time: m.time };
+  const at = (date: string, time: string) => utcDay(date) + minutesOf(time) * 60_000;
+  const ms = at(m.date, m.time) + at(to.date, to.time) - at(was.date, was.time);
+  const date = iso(new Date(ms));
+  return { date, time: timeAt((ms - utcDay(date)) / 60_000) };
+}
+
 /** When `due`'s span starts as the whole span is moved, due on `date` at `time` (none for a date alone): as
  * many days, and minutes while both have a time; losing its time, gone on the day it is then due, else
  * keeping its day; getting one, starting at it (docs/design/dates.md#时段, docs/ui/drag.md). */
-export function fromMoved(due: Due, date: string, time: string | undefined): { date: string; time?: string } | undefined {
-  const f = due.from;
-  if (!f) return undefined;
-  if (f.time && due.time && time) {
-    const at = (d: string, t: string) => utcDay(d) + minutesOf(t) * 60_000;
-    const ms = at(f.date, f.time) + at(date, time) - at(due.date, due.time);
-    const on = iso(new Date(ms));
-    return { date: on, time: timeAt((ms - utcDay(on)) / 60_000) };
-  }
-  const on = shifted(f.date, due.date, date);
-  if (time) return { date: on, time };
-  return on < date ? { date: on } : undefined;
+export function fromMoved(due: Due, date: string, time: string | undefined): Moment | undefined {
+  if (!due.from) return undefined;
+  const from = movedAlong(due.from, due, { date, time });
+  if (!time) return from.date < date ? { date: from.date } : undefined;
+  return due.from.time && due.time ? from : { date: from.date, time };
 }
 
 /** Whether a task due `due`, done `today`, is done for good: it repeats, and this was the last time. */

@@ -18,7 +18,7 @@ import type { Share } from "../api/types/Share";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { isoDate, isoTime } from "./dates";
+import { type Moment, isoDate, isoTime } from "./dates";
 import { nextDue, nextStart, shifted } from "./repeat";
 import { tr } from "../i18n";
 
@@ -69,15 +69,29 @@ export const nowOf = (d: Date): Now => ({ today: isoDate(d), time: isoTime(d) })
 export const before = (now: Now, date: string, time?: string) =>
   date > now.today || (date === now.today && time !== undefined && now.time !== undefined && time > now.time);
 
-/** A day, and a time on it if any. */
-type Moment = { date: string; time?: string };
-
 /** When a repeating task done before holds up the tasks after it again: as its current occurrence
  * begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复). */
 function again(t: Task): Moment | null {
   if (!t.due?.repeat || t.done_at !== null || !t.completions) return null;
   if (t.start !== null) return { date: t.start, time: t.start_time };
   return t.due.from ?? { date: t.due.date };
+}
+
+/** When repeating task `t` begins next, should this time be done `today`. */
+function nextTime(t: Task, today: string): Moment | null {
+  const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, today);
+  if (!t.due || !next) return null;
+  if (t.start !== null) return { date: nextStart(t.due, t.start, t.start_time, next), time: t.start_time };
+  const from = t.due.from;
+  return { date: from ? shifted(from.date, t.due.date, next) : next, time: from?.time };
+}
+
+/** Whether a board of `tasks` made `now` may differ from the one made at `was`, later or, the clock or the time zone
+ * turned back, earlier: it is another day, or one of them begins in between, this time or the next. */
+export function turned(tasks: Task[], was: Now, now: Now): boolean {
+  const crossed = (m: Moment | null) => m !== null && before(was, m.date, m.time) !== before(now, m.date, m.time);
+  const start = (t: Task) => (t.start !== null ? { date: t.start, time: t.start_time } : again(t));
+  return was.today !== now.today || tasks.some((t) => t.done_at === null && (crossed(start(t)) || crossed(nextTime(t, now.today))));
 }
 
 /** Whether `t` repeats and has been done before: when it holds up the tasks after it, it is that its
@@ -462,11 +476,8 @@ export class Board {
   /** Whether a repeating task done now would still hold up the tasks after it: its next time has
    * begun by now too, as one caught up on is due today again. */
   private heldAgain(t: Task): boolean {
-    const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, this.now.today);
-    if (!t.due || !next) return false;
-    if (t.start !== null) return !before(this.now, nextStart(t.due, t.start, t.start_time, next), t.start_time);
-    const from = t.due.from;
-    return from ? !before(this.now, shifted(from.date, t.due.date, next), from.time) : !before(this.now, next);
+    const next = nextTime(t, this.now.today);
+    return next !== null && !before(this.now, next.date, next.time);
   }
 
   /** Tasks that become ready once this one is done. */

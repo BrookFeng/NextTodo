@@ -8,10 +8,11 @@ import java.time.temporal.ChronoUnit
 import org.json.JSONObject
 
 /** A due date with an optional time, read the way the web app reads it (`apps/web/src/domain/dates.ts`), and where its
- * span starts, `spanStart`, `due.from` in the data (docs/design/dates.md#时段). */
-data class Due(val date: LocalDate, val time: LocalTime?, val spanStart: Due? = null) {
-    /** A date alone is due at the end of that day. */
-    val deadline: LocalDateTime get() = time?.let(date::atTime) ?: date.plusDays(1).atStartOfDay()
+ * span starts, `spanStart`, `due.from` in the data (docs/design/dates.md#时段); or, `start`, where the span of the task
+ * after starts, by which this one is to be done (docs/design/dates.md#后续的截止). */
+data class Due(val date: LocalDate, val time: LocalTime?, val spanStart: Due? = null, val start: Boolean = false) {
+    /** A date alone is due at the end of that day, one of a `start` as it begins. */
+    val deadline: LocalDateTime get() = time?.let(date::atTime) ?: (if (start) date else date.plusDays(1)).atStartOfDay()
 
     fun overdue(now: LocalDateTime) = !deadline.isAfter(now)
 
@@ -75,8 +76,13 @@ data class Due(val date: LocalDate, val time: LocalTime?, val spanStart: Due? = 
     }
 
     companion object {
-        /** From the web app's `Due`, as JSON. */
-        fun from(d: JSONObject): Due = Due(LocalDate.parse(d.getString("date")), d.optString("time").takeIf { it.isNotEmpty() }?.let(LocalTime::parse), d.optJSONObject("from")?.let(::from))
+        /** From the web app's `Due`, as JSON, or a task's `due_by`, whose `from` only says that it is a start. */
+        fun from(d: JSONObject): Due = Due(
+            LocalDate.parse(d.getString("date")),
+            d.optString("time").takeIf { it.isNotEmpty() }?.let(LocalTime::parse),
+            d.optJSONObject("from")?.let(::from),
+            start = d.optBoolean("from"),
+        )
     }
 }
 

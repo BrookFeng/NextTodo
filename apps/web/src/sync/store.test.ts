@@ -502,6 +502,33 @@ test("a task becomes ready as its start comes, the view moving on then and not b
   expect([status(), moved]).toEqual(["waiting", 2]);
 });
 
+test("a task waits again as the span of a repeating one before it starts, and with the clock turned back no more", () => {
+  vi.useFakeTimers({ now: new Date(2026, 10, 12, 21, 59, 30) });
+  onTestFinished(() => void vi.useRealTimers());
+  const saved = Store.empty();
+  const due = { date: "2026-11-13", time: "02:00", from: { date: "2026-11-12", time: "22:00" }, repeat: { every: 1, unit: "day", from: "due" } } as const;
+  saved.base.tasks = [task(1, "值班", { due, completions: { count: 1, last: "2026-11-12" } }), task(2, "写交接")];
+  saved.base.dependencies = [{ before: id(1), after: id(2), created_at: 0 }];
+  const { store } = setup(saved);
+  const status = () => store.getView().board.status(store.getView().board.task(id(2))!);
+  const unlocked = () => store.getView().board.unlocks(store.getView().board.task(id(1))!).length;
+  store.tick();
+  expect([status(), unlocked()]).toEqual(["ready", 0]);
+  vi.setSystemTime(new Date(2026, 10, 12, 22, 0, 5));
+  store.tick();
+  expect([status(), unlocked()]).toEqual(["waiting", 1]);
+  // Not done by the next span's start: doing this one then leaves it held up.
+  vi.setSystemTime(new Date(2026, 10, 13, 21, 59, 30));
+  store.tick();
+  expect([status(), unlocked()]).toEqual(["waiting", 1]);
+  vi.setSystemTime(new Date(2026, 10, 13, 22, 0, 5));
+  store.tick();
+  expect([status(), unlocked()]).toEqual(["waiting", 0]);
+  vi.setSystemTime(new Date(2026, 10, 12, 21, 30));
+  store.tick();
+  expect(status()).toBe("ready");
+});
+
 test("the view moves on as a task in a plugin's hidden folder starts, for the plugin to see", () => {
   vi.useFakeTimers({ now: new Date(2026, 10, 12, 19, 59, 30) });
   onTestFinished(() => void vi.useRealTimers());

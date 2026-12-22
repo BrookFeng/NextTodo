@@ -1,9 +1,9 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { day, deadline, isoDay, label, midnight, overdue, shortLabel, startOf, today, upperFirst } from './Due';
+import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, DueBy, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
+import { AppKept, Card, Completing, Dated, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
 import { CardView, RowTone, TaskRow } from './View';
 
@@ -58,6 +58,15 @@ export function listed(id: string, kept: AppKept, list: Listed | undefined, tick
   return shown.map((task, index): Placed => ({ index, task }));
 }
 
+/** When `t` is due: its own deadline, or else that of a task after it it is to make, or the start of its span
+ * (docs/design/dates.md#后续的截止). */
+function dueAt(t: Task): Date | undefined {
+  if (t.due !== undefined) {
+    return deadline(t.due);
+  }
+  return t.due_by === undefined ? undefined : deadline(t.due_by, t.due_by.from);
+}
+
 /** What the card `id`, of `card`, shows at `now`. */
 export function nextView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
   ticking: Map<string, Ticked>, told?: string): CardView {
@@ -75,9 +84,11 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const tones = (t: Task, colors: Colors): RowTone => {
-    const due: DueBy | undefined = t.due ?? t.due_by;
+    const due: Dated | undefined = t.due ?? t.due_by;
+    const at = dueAt(t);
     return {
-      meta: due !== undefined && overdue(due, now) ? colors.overdue : due !== undefined && today(due, now) ? colors.today : colors.secondary,
+      meta: at !== undefined && at.getTime() <= now.getTime() ? colors.overdue :
+        due !== undefined && today(due, now) ? colors.today : colors.secondary,
       late: colors.today,
       mark: colors.mark(t.folder),
       onMark: colors.onMark(t.folder),
@@ -85,7 +96,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   };
   // Narrow, in a line, the deadline alone and short.
   const short = narrow(card) && oneLine;
-  const written = (due: DueBy, counting: boolean, from?: SpanStart): string =>
+  const written = (due: Dated, counting: boolean, from?: SpanStart): string =>
     short ? shortLabel(due, now, counting, say, language, from) : label(due, now, counting, say, language, from);
   const row = (t: Task): TaskRow => {
     const at = occurrence(t.due, t.completions);
@@ -145,9 +156,9 @@ export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<str
   const tasks = listed(id, kept, list, ticking).map((p) => p.task);
   const times: Date[] = [];
   for (const t of tasks) {
-    const due = t.due ?? t.due_by;
-    if (due !== undefined) {
-      times.push(deadline(due));
+    const at = dueAt(t);
+    if (at !== undefined) {
+      times.push(at);
     }
   }
   if (kept.filters[id]?.within !== undefined || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
