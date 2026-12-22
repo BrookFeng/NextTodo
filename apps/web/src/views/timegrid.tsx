@@ -2,7 +2,7 @@
 // when it starts that day if it does, and what is due on a day alone above them; a tap on an empty cell
 // picks it to add to.
 
-import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
@@ -48,7 +48,7 @@ const dayName = (date: string) => {
   return tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) });
 };
 
-/** The week of `days`, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
+/** The week of `days`, or three of them, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
  * day, with a time the half hour from it, or none; `onWrite`, a tap on the picked half hour's frame, is to
  * write what to add there. */
 export function TimeGrid({
@@ -59,6 +59,7 @@ export function TimeGrid({
   now,
   onPick,
   onWrite,
+  corner,
 }: {
   days: string[];
   today: string;
@@ -67,6 +68,8 @@ export function TimeGrid({
   now: Date;
   onPick(date: string, time?: string): void;
   onWrite(): void;
+  /** Left of the days. */
+  corner?: ReactNode;
 }) {
   const { board } = useView();
   const wide = useWideWindow();
@@ -82,12 +85,13 @@ export function TimeGrid({
   // How many blocks a day has room for side by side.
   const cols = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(1);
+  const count = days.length;
   useLayoutEffect(() => {
     const el = cols.current!;
-    const measured = new ResizeObserver(() => setRoom(Math.max(1, Math.floor(el.clientWidth / 7 / (MIN_BLOCK * textScale() + AROUND)))));
+    const measured = new ResizeObserver(() => setRoom(Math.max(1, Math.floor(el.clientWidth / count / (MIN_BLOCK * textScale() + AROUND)))));
     measured.observe(el);
     return () => measured.disconnect();
-  }, []);
+  }, [count]);
   // Opened, and on to another week, at a time worth seeing, below the days that stay on top.
   const head = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
@@ -131,10 +135,10 @@ export function TimeGrid({
 
   const blockButton = (b: Block, style?: CSSProperties) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} />;
   return (
-    <div className="tg">
+    <div className="tg" style={{ "--days": count }}>
       <div ref={head} className="tg-head">
         <div className="tg-row">
-          <span />
+          <span className="tg-corner">{corner}</span>
           {days.map((d) => (
             <button
               key={d}

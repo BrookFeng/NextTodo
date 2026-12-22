@@ -1,16 +1,16 @@
 // The calendar page (docs/ui/calendar.md): a month, a week or a year, what is due and done on each day,
 // and the day picked listed under it.
 
-import { ChevronLeft, ChevronRight, LetterText } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/data";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
-import { day, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
+import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { openMain } from "../desktop";
-import { useKept } from "../kept";
+import { useKept, useKeptOn } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
@@ -26,6 +26,7 @@ import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { movable, useCalendarDrag } from "./calendar-drag";
+import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
@@ -100,11 +101,11 @@ export function useCalendarPick(now: Date, view: CalendarView) {
 
 export type CalendarPick = ReturnType<typeof useCalendarPick>;
 
-/** Day `date` moved `by` months, weeks or years, as the view turns: the same day of the month, or the
- * last one where there is none. */
-function turned(date: string, view: CalendarView, by: number): string {
+/** Day `date` moved `by` months, weeks (or `days` together) or years, as the view turns: the same day of the month, or
+ * the last one where there is none. */
+function turned(date: string, view: CalendarView, by: number, days = 7): string {
   const d = day(date);
-  if (view === "week" || view === "time") return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 7 * by));
+  if (view === "week" || view === "time") return isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days * by));
   const [y, m] = view === "year" ? [d.getFullYear() + by, d.getMonth()] : [d.getFullYear(), d.getMonth() + by];
   const last = new Date(y, m + 1, 0).getDate();
   return isoDate(new Date(y, m, Math.min(d.getDate(), last)));
@@ -172,16 +173,17 @@ export function CalendarBody({
   });
   const { selected, close } = useSelection();
   const wide = useWide();
-  const setPicked = (date: string, time?: string) => {
-    // On a phone the details cover the calendar: left open on another day, they'd be on the wrong one.
-    if (!wide && selected && date !== picked) close();
-    pick(date, time);
-  };
   const today = isoDate(now);
   const shown = day(picked);
   const start = useWeekStart();
-  const days =
-    view === "week" || view === "time"
+  // On a phone three days of the time grid, wide enough to read, from today on, unless the whole week is asked for; and
+  // the month folds to the week of the day picked as it is scrolled up, which stays over the day's list.
+  const [whole, setWhole] = useKeptOn("nexttodo.wholeWeek");
+  const three = hero && view === "time" && !whole;
+  const folds = hero && (view === "week" || (view === "month" && !titles));
+  const days = three
+    ? Array.from({ length: 3 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3 * Math.floor(daysFrom(now, picked) / 3) + i))
+    : view === "week" || view === "time"
       ? Array.from({ length: 7 }, (_, i) => new Date(shown.getFullYear(), shown.getMonth(), shown.getDate() - intoWeek(shown, start) + i))
       : view === "month"
         ? monthGrid(shown.getFullYear(), shown.getMonth(), start, weeksOf(shown.getFullYear(), shown.getMonth(), start))
@@ -192,13 +194,53 @@ export function CalendarBody({
   const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
   const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows.task);
   const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
-  const turn = (by: number) => setPicked(turned(picked, view, by));
+  const page = useRef<HTMLDivElement>(null);
+  /** The end of the month's weeks. */
+  const weeksEnd = useRef<HTMLDivElement>(null);
+  /** How much of the month still shows under one week of it, in px, and of how much. */
+  const unfolded = () => {
+    const row = page.current!.querySelector<HTMLElement>(".cal-row")!.offsetHeight;
+    const under = page.current!.querySelector(".cal-week")!.getBoundingClientRect().bottom + row;
+    return [weeksEnd.current!.getBoundingClientRect().top - under, (days.length / 7 - 1) * row];
+  };
+  const folded = () => {
+    if (!folds || view !== "month") return false;
+    const [left, all] = unfolded();
+    return left < all / 2;
+  };
+  // Folded, the month stays so on another day, which may be in one of other weeks, with that day's list from its top.
+  const keepFolded = useRef(false);
+  const setPicked = (date: string, time?: string) => {
+    const another = date !== picked;
+    // On a phone the details cover the calendar: left open on another day, they'd be on the wrong one.
+    if (!wide && selected && another) close();
+    keepFolded.current = another && folded();
+    pick(date, time);
+  };
+  useLayoutEffect(() => {
+    if (!keepFolded.current) return;
+    keepFolded.current = false;
+    scrollerOf(page.current!).scrollTop += unfolded()[0];
+  });
+  // The week on top has a background, seen over a theme's picture, only once the others are under it.
+  useLayoutEffect(() => {
+    if (!folds) return;
+    const el = page.current!;
+    const scroller = scrollerOf(el);
+    const mark = () => el.toggleAttribute("data-stuck", scroller.scrollTop > 0 && el.querySelector(".cal-row.on")!.getBoundingClientRect().top < el.querySelector(".cal-week")!.getBoundingClientRect().bottom + 1);
+    mark();
+    scroller.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", mark);
+      el.removeAttribute("data-stuck");
+    };
+  }, [folds, view, picked]);
+  const turn = (by: number) => setPicked(turned(picked, folded() ? "week" : view, by, three ? 3 : 7));
   // Where today is, and picked; the year shows no day picked.
   const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : picked === today;
   // The arrow keys move the day picked, which takes the focus, to another month, week or year too.
   const { el: grid, step, handlers } = useSwipeTurn(turn);
   // A task dragged to another day (docs/ui/drag.md).
-  const page = useRef<HTMLDivElement>(null);
   const { reschedule, resize } = useTaskActions();
   useCalendarDrag(page, {
     can(id) {
@@ -243,7 +285,7 @@ export function CalendarBody({
     <DayList date={date} now={now} overdue={date === today ? overdue(board, today, shows.task) : []} due={due.get(date) ?? []} ended={endedBetween(board, date, date, shows).get(date) ?? []} done={shows.ended ? (done.get(date) ?? []) : []} />
   );
   const list = ((view === "month" && !compact) || view === "week") && dayList(picked);
-  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", folds && "folds", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
   const Month = headed ? "h1" : "span";
   const bar = (
@@ -270,12 +312,12 @@ export function CalendarBody({
             </button>
           </Tip>
         )}
-        <Tip label={view === "year" ? tr("上一年") : view === "month" ? tr("上个月") : tr("上一周")}>
+        <Tip label={view === "year" ? tr("上一年") : view === "month" ? tr("上个月") : three ? tr("前 3 天") : tr("上一周")}>
           <button type="button" className="icon-btn sm turn" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronLeft} size={18} />
           </button>
         </Tip>
-        <Tip label={view === "year" ? tr("下一年") : view === "month" ? tr("下个月") : tr("下一周")}>
+        <Tip label={view === "year" ? tr("下一年") : view === "month" ? tr("下个月") : three ? tr("后 3 天") : tr("下一周")}>
           <button type="button" className="icon-btn sm turn" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronRight} size={18} />
           </button>
@@ -291,7 +333,7 @@ export function CalendarBody({
           {bar}
         </div>
       )}
-      <div ref={page} className={classes}>
+      <div ref={page} className={classes} style={folds ? { "--weeks": days.length / 7 } : undefined}>
         <div ref={top} className="cal-top" />
         {!headed ? bar : head && createPortal(bar, head)}
         <div ref={grid} className="cal-swipe" {...handlers}>
@@ -311,7 +353,24 @@ export function CalendarBody({
               }}
             />
           ) : view === "time" ? (
-            <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={setPicked} onWrite={write} />
+            <TimeGrid
+              days={isoDays}
+              today={today}
+              picked={picked}
+              at={at}
+              now={now}
+              onPick={setPicked}
+              onWrite={write}
+              corner={
+                hero && (
+                  <Tip label={tr("显示整周")}>
+                    <button type="button" className="icon-btn" aria-pressed={whole} onClick={() => setWhole(!whole)}>
+                      <Icon of={CalendarRange} size={18} />
+                    </button>
+                  </Tip>
+                )
+              }
+            />
           ) : titles ? (
             <>
               <div className="cal-week" aria-hidden>
@@ -329,43 +388,48 @@ export function CalendarBody({
                 ))}
               </div>
               <div className="cal-grid">
-                {days.map((d, i) => {
-                  const iso = isoDays[i];
-                  const dots = due.get(iso) ?? [];
-                  const n = done.get(iso)?.length ?? 0;
-                  // The other months' days, in their faint colour, aren't tinted: on a tint it would be hard to read.
-                  const out = view === "month" && d.getMonth() !== shown.getMonth();
-                  return (
-                    <button
-                      key={iso}
-                      type="button"
-                      data-date={iso}
-                      data-day={iso}
-                      className={out ? "out" : undefined}
-                      tabIndex={iso === picked ? 0 : -1}
-                      aria-pressed={iso === picked}
-                      aria-current={iso === today ? "date" : undefined}
-                      aria-label={tr("{{date}}{{notes}}，{{count}} 项截止{{done}}", { date: monthDay(d), notes: daySpoken(iso, noted, marked.get(iso)), count: dots.length, done: n ? tr("，完成 {{count}} 项", { count: n }) : "" })}
-                      onClick={() => setPicked(iso)}
-                      onKeyDown={(e) => move(e, d)}
-                    >
-                      <span className={n && !out ? `heat-${heat(n)}` : undefined}>
-                        <span className="cal-num">{d.getDate()}</span>
-                        <DayNote date={iso} shown={noted} mark={marked.get(iso)} />
-                        <span className="cal-dots">
-                          {dots.slice(0, 3).map((o, j) =>
-                            !o.later && dueKind(o.task.due!, now) === "overdue" ? (
-                              <i key={j} className={board.mine(o.task) ? "overdue" : "overdue theirs"} />
-                            ) : (
-                              <i key={j} {...tint(board.mine(o.task) ? "" : "theirs", color(o.task))} />
-                            ),
-                          )}
-                        </span>
-                      </span>
-                    </button>
-                  );
-                })}
+                {Array.from({ length: days.length / 7 }, (_, week) => (
+                  <div key={isoDays[7 * week]} className={`cal-row${isoDays.slice(7 * week, 7 * week + 7).includes(picked) ? " on" : ""}`}>
+                    {days.slice(7 * week, 7 * week + 7).map((d, i) => {
+                      const iso = isoDays[7 * week + i];
+                      const dots = due.get(iso) ?? [];
+                      const n = done.get(iso)?.length ?? 0;
+                      // The other months' days, in their faint colour, aren't tinted: on a tint it would be hard to read.
+                      const out = view === "month" && d.getMonth() !== shown.getMonth();
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          data-date={iso}
+                          data-day={iso}
+                          className={out ? "out" : undefined}
+                          tabIndex={iso === picked ? 0 : -1}
+                          aria-pressed={iso === picked}
+                          aria-current={iso === today ? "date" : undefined}
+                          aria-label={tr("{{date}}{{notes}}，{{count}} 项截止{{done}}", { date: monthDay(d), notes: daySpoken(iso, noted, marked.get(iso)), count: dots.length, done: n ? tr("，完成 {{count}} 项", { count: n }) : "" })}
+                          onClick={() => setPicked(iso)}
+                          onKeyDown={(e) => move(e, d)}
+                        >
+                          <span className={n && !out ? `heat-${heat(n)}` : undefined}>
+                            <span className="cal-num">{d.getDate()}</span>
+                            <DayNote date={iso} shown={noted} mark={marked.get(iso)} />
+                            <span className="cal-dots">
+                              {dots.slice(0, 3).map((o, j) =>
+                                !o.later && dueKind(o.task.due!, now) === "overdue" ? (
+                                  <i key={j} className={board.mine(o.task) ? "overdue" : "overdue theirs"} />
+                                ) : (
+                                  <i key={j} {...tint(board.mine(o.task) ? "" : "theirs", color(o.task))} />
+                                ),
+                              )}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
+              <div ref={weeksEnd} />
             </>
           )}
           <PluginPanels at="calendar" view={{ view, date: picked }} />

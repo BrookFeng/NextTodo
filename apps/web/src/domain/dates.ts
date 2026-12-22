@@ -120,7 +120,7 @@ export function deadline(due: Due): Date {
   return d;
 }
 
-const daysFrom = (now: Date, date: string) =>
+export const daysFrom = (now: Date, date: string) =>
   Math.round((day(date).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
 
 export type DueKind = "overdue" | "today" | "week" | "later";

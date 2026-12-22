@@ -91,7 +91,7 @@
 :root[data-theme="paper"]:not(.in-widget, .in-card, .in-panel, .in-reminder-card) body, :root[data-theme="paper"]:not(.in-widget) :is(.screen, .panel), :root[data-theme="paper"] :is(.card-sheet, .reminder-card) { background-image: var(--grain); }
 /* What stays put over what scrolls under it, the same paper, not a flat band across it; not in the desktop
    widget, which is in its own colour. */
-:root[data-theme="paper"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
+:root[data-theme="paper"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page.folds .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
 :root[data-theme="paper"] .large-title, :root[data-theme="paper"] .main-title { font-weight: 700; letter-spacing: .04em; }
 :root[data-theme="paper"] .group-title { margin: 24px 30px 8px; font-size: 14px; letter-spacing: .1em; }
 /* A card of paper, its lines across it. */
@@ -196,7 +196,7 @@
    a plugin's theme's as glass's, but not as blurred as one may set glass to be; on a computer the headers of
    the calendar's columns, in the column, a strip with round ends; on a phone, edge to edge, a bar as the
    title's. Not in the desktop widget, which is in its own colour. */
-:root[data-backdrop]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
+:root[data-backdrop]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page.folds .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) {
   background: var(--bar-bg); -webkit-backdrop-filter: var(--glass, blur(20px) saturate(1.8)); backdrop-filter: var(--glass, blur(20px) saturate(1.8)); }
 :root[data-theme="glass"]:not(.in-widget) .desk :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
 /* The widgets' preview, a pane of glass as wide as the groups, apart from the one above it, rounded about the

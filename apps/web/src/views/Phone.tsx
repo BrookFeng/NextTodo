@@ -195,7 +195,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
 
 /** A page with a large title that gives way to a small one in a frosted bar once scrolled past.
  * With `fill`, the page doesn't scroll and its last child takes the height left, as the graph does.
- * With `pinned`, the large title stays at the top, and the bar stays empty. With `choosing`, its
+ * With `pinned`, the large title stays at the top, and the bar stays empty; `art`, with the theme's picture over it, unless
+ * it doesn't scroll. With `choosing`, its
  * tasks are being chosen, and the bar is for that. A page with no way back has a lower bar; with `top` it
  * keeps it when one comes, as a plugin's levels on its page, which mustn't move the page down and back up. */
 function Screen(p: {
@@ -205,11 +206,12 @@ function Screen(p: {
   anim?: string;
   fill?: boolean;
   pinned?: boolean;
+  art?: boolean;
   choosing?: boolean;
   children: ReactNode;
   after?: ReactNode;
 }) {
-  const { title, nav, top = !nav, anim = "", fill, pinned, choosing, children, after } = p;
+  const { title, nav, top = !nav, anim = "", fill, pinned, art: arted = !fill, choosing, children, after } = p;
   const [scrolled, setScrolled] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   // Scrolled as it was left, after what scrolls as the page opens, as the time grid to its hour.
@@ -251,7 +253,7 @@ function Screen(p: {
         )}
       </header>
       <div ref={scroller} className={`scroll${fill ? " fill" : ""}`} onScroll={(e) => (measure(), keepPlace(places.current, location, { top: e.currentTarget.scrollTop }))}>
-        {!fill && !pinned && <HeaderArt ref={watchArt} />}
+        {arted && <HeaderArt ref={watchArt} />}
         {children}
       </div>
       {after}
@@ -318,7 +320,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
 function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: Date; view: CalendarView; onView(v: CalendarView): void; pick: CalendarPick }) {
   const [titled] = useMonthTitles();
   return (
-    <Screen title={tr("日历")} anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
+    <Screen title={tr("日历")} anim={anim} pinned={view !== "year"} art={view !== "time" && !(view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
       <CalendarBody now={now} view={view} onView={onView} pick={pick} hero />
     </Screen>
   );
