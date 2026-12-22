@@ -4,8 +4,9 @@ import { Check, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
-import { type Board, matches } from "../domain/board";
+import type { Board } from "../domain/board";
 import { isoDate } from "../domain/dates";
+import { find, searching as looksFor } from "../domain/search";
 import { checkTitle } from "../domain/text";
 import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
@@ -184,14 +185,9 @@ export function TaskPicker({
     );
   };
 
-  const q = query.trim().toLowerCase();
   let list;
-  if (q) {
-    // Finished ones last, as in the search's results.
-    const found = board
-      .sort(choices.filter((t) => matches(t, q)))
-      .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null))
-      .slice(0, 100);
+  if (searching) {
+    const found = find(board, looksFor(query), choices).slice(0, 100);
     const title = link ? checkTitle(query) : null;
     list = (
       <>

@@ -11,6 +11,7 @@ import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import { cmp } from "../domain/board";
+import { holds } from "../domain/search";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
 import { widgetLabel } from "../desktop";
@@ -187,8 +188,8 @@ export function FilterPanel({
   if (gone.length) groups[groups.length - 1][1].push(...gone);
   const listed = groups.flatMap(([, names]) => names);
   const titled = groups.length > 1;
-  const typed = query.trim().replace(/^#/, "").toLowerCase();
-  const shown = listed.filter((g) => g.toLowerCase().includes(typed));
+  const typed = query.trim().replace(/^#/, "");
+  const shown = listed.filter((g) => holds(g, typed));
   const tagTicks: Ticks<Tag> = none.has("tags") ? null : { only: filter.tags, except: filter.except_tags };
   const tagRow = (g: Tag) => {
     const ticked = listTick(tagTicks, [g]);

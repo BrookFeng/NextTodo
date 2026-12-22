@@ -2,7 +2,8 @@
 
 use nexttodo_core::board::{Board, Status, making};
 use nexttodo_core::model::{FolderId, JobKind, JobState, Show, Tag, Task};
-use nexttodo_core::tags::{Query, Uses, used};
+use nexttodo_core::search::Query;
+use nexttodo_core::tags::{Uses, used};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde_json::{Value, json};

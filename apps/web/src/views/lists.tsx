@@ -11,7 +11,7 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
-import { finds, names, searching } from "../domain/tags";
+import { find, names, searching } from "../domain/search";
 import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
@@ -643,9 +643,7 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const attachment = useOpenAttachment();
   const [shown, setShown] = useState(ROWS_AT_ONCE);
   const q = searching(query);
-  const hits = board
-    .sort(board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree") && finds(q, t, board.attachments(t.id))))
-    .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
+  const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
   if (!hits.length)
     return (
       <p className="empty">

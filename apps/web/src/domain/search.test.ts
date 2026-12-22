@@ -1,0 +1,48 @@
+import { expect, test } from "vitest";
+import cases from "../../../../fixtures/search.json";
+import type { Attachment } from "../api/types/Attachment";
+import type { Snapshot } from "../api/types/Snapshot";
+import type { Task } from "../api/types/Task";
+import { Board } from "./board";
+import { emptySnapshot } from "./data";
+import { find, holds, names, searching } from "./search";
+
+/** The titles a search for `query` finds among `tasks`, in order. */
+function found(query: string, tasks: (Partial<Task> & { title: string; files?: string[] })[]) {
+  const board = new Board(
+    {
+      ...emptySnapshot(),
+      tasks: tasks.map(({ files: _, ...t }, i) => ({ id: String(i), number: i + 1, folder_id: null, description: "", done_at: null, dropped: false, start: null, due: null, sort_key: `a${i}`, assignees: [], created_at: 0, updated_at: 0, created_by: "me", updated_by: "me", created_via: null, updated_via: null, ...t })),
+      attachments: tasks.flatMap(({ files = [] }, i) => files.map((name) => ({ id: name, task_id: String(i), name }) as Attachment)),
+    } as Snapshot,
+    { today: "2026-12-22" },
+    "me",
+  );
+  return find(board, searching(query), board.snapshot.tasks).map((t) => t.title);
+}
+
+// As crates/core/tests/search.rs.
+test.each(cases)("searches find what the fixtures say: $name", (c) => {
+  expect(found(c.query, [c])).toEqual(c.found ? [c.title] : []);
+  expect((c.files ?? []).filter((name) => names(searching(c.query), { name } as Attachment))).toEqual(c.names ?? []);
+});
+
+test("Chinese is found by its pinyin: whole, the first letters, or both, the last cut short", () => {
+  for (const typed of ["shiyanbaogao", "sybg", "shiyanbg", "syanbaog", "baog", "BaoGao", "tijiao"]) expect(holds("提交 实验报告", typed), typed).toBe(true);
+  for (const typed of ["b", "ybs", "baogaoa", "bagao", "2026"]) expect(holds("提交 实验报告", typed), typed).toBe(false);
+  // Read more than one way, with ü as v, and with letters and digits between.
+  for (const [name, typed] of [["重复事项", "chongfu"], ["银行转账", "yhzz"], ["绿萝浇水", "lvluo"], ["买 iPhone 17 壳", "miphone17ke"], ["周报3", "zb3"]]) expect(holds(name, typed), name).toBe(true);
+});
+
+test("a long text read many ways is searched in no time", () => {
+  expect(holds("南安".repeat(100), `${"na".repeat(100)}z`)).toBe(false);
+});
+
+test("a description is not found by pinyin, being long enough to have the letters of nearly anything", () => {
+  expect(found("bg", [{ title: "写周报", description: "实验报告" }])).toEqual([]);
+});
+
+test("what is written so comes before what is only read so, and what is done last", () => {
+  expect(found("ma", [{ title: "买菜" }, { title: "妈妈生日" }, { title: "回 Mark 邮件" }, { title: "发 mail", done_at: 1 }])).toEqual(["回 Mark 邮件", "买菜", "妈妈生日", "发 mail"]);
+  expect(found("mai cai", [{ title: "买菜" }, { title: "买米" }])).toEqual(["买菜"]);
+});

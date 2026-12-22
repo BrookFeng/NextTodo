@@ -11,6 +11,7 @@ import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
+import { holds } from "../domain/search";
 import { useFolderPalette } from "../theme";
 import { type TagUse, grouped, markedTags, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
@@ -116,7 +117,7 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
     return n === 0 ? false : n === tasks.length ? true : "mixed";
   };
   const typed = query.trim().replace(/^#/, "").trim();
-  const shown = all.filter((name) => name.toLowerCase().includes(typed.toLowerCase()));
+  const shown = all.filter((name) => holds(name, typed));
   const named = checkTag(query);
   const fresh = typed !== "" && !all.includes(named.ok ? named.value : typed);
   const make = () => {

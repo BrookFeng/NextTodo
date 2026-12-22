@@ -5,6 +5,7 @@ import { Popover } from "radix-ui";
 import { type ReactNode, type RefObject, useContext, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { folderAt, foldersFor } from "../domain/at-folder";
+import { holds } from "../domain/search";
 import { tagAt } from "../domain/tags";
 import { useView } from "../session";
 import { SafeAreaContext } from "../ui/feedback";
@@ -48,7 +49,7 @@ export function useCompletion(field: RefObject<HTMLTextAreaElement | null>, text
       ? []
       : writing!.mark === "#"
         ? tags
-            .filter((u) => u.name.toLowerCase().includes(typed))
+            .filter((u) => holds(u.name, typed))
             .slice(0, COMPLETIONS)
             .map((u) => ({
               key: u.name,

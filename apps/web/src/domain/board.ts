@@ -56,9 +56,6 @@ export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const compareCompletion = (a: Completion, b: Completion) => cmp(a.done, b.done) || cmp(a.due, b.due) || a.again - b.again;
 
-/** Whether a task's title or description has `q`, given trimmed and in lower case. */
-export const matches = (t: Task, q: string) => t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
-
 /** The user's day, `YYYY-MM-DD`, and time, `HH:MM`; without a time, all of the day has come. */
 export interface Now {
   today: string;

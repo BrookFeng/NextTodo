@@ -26,6 +26,7 @@ import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
 import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
+import { holds } from "../domain/search";
 import { useErrors } from "../plugins/errors";
 import { usePackageImage, usePackageText } from "../plugins/host";
 import { USER_SECTIONS, introductionOf } from "../plugins/readme";
@@ -239,7 +240,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
     setRound((r) => r + 1);
   };
   const typed = query.trim().toLowerCase();
-  const found = (list ?? []).filter((p) => !typed || [said(p.name), said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)));
+  const found = (list ?? []).filter((p) => !typed || holds(said(p.name), typed) || [said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)));
   const shown = found.filter((p) => !category || p.categories.includes(category)).sort(byOrder(order));
   // Each with how many of those searched for it has.
   const categories: [Category | "all", string, string][] = [

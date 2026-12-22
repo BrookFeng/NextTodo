@@ -120,7 +120,7 @@ async function clickText(page, text) {
   await page.evaluate(() => document.querySelector("[data-perf]")?.removeAttribute("data-perf"));
 }
 
-const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "打开有 100 多项的文件夹", "切到关系图", "回到接下来"];
+const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", "回到接下来"];
 const rows = new Map(STEPS.map((s) => [s, {}]));
 const browser = await chromium.launch();
 try {
@@ -167,6 +167,18 @@ try {
     time("切到日历", await timed(page, () => clickText(page, "日历")));
     // On a computer the folders are in the sidebar.
     if (p.mobile) time("切到文件夹", await timed(page, () => clickText(page, "文件夹")));
+    const search = page.locator("input[type=search]").first();
+    time(
+      "搜索里打拼音 baogao",
+      await timed(page, async () => {
+        await search.click();
+        await page.keyboard.type("baogao", { delay: 30 });
+      }),
+    );
+    await search.fill("");
+    await search.press("Escape");
+    if (p.mobile) await clickText(page, "取消");
+    await settle(page);
     time("打开有 100 多项的文件夹", await timed(page, () => clickText(page, "项目 1")));
     time("切到关系图", await timed(page, () => clickText(page, "关系图")));
     time("回到接下来", await timed(page, () => clickText(page, "接下来")));

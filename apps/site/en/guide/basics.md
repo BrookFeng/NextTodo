@@ -365,6 +365,9 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 
 It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder.
 
+- Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
+- Chinese in titles and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
+
 ## Undo
 
 After completing, deleting, moving and the like, the bar at the bottom of the screen has "Undo": tap it within a few seconds to take it back. When you make another change, the bar goes at once, as what it would undo is no longer the latest change. Changes agents make show such bars too.
