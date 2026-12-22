@@ -201,6 +201,10 @@
       "value": "Naming the widget"
     },
     {
+      "name": "setting_widget_titled",
+      "value": "Setting whether the widget shows titles"
+    },
+    {
       "name": "setting_widget_card",
       "value": "Setting the widget's card"
     },

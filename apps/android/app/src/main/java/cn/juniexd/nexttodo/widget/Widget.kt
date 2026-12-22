@@ -181,6 +181,11 @@ object Widget {
     /** The widget's title: its name, or else the folder it lists, should it list one (`Filter.folder`); none for its kind's. */
     fun title(prefs: SharedPreferences): String? = name(prefs) ?: Filter.read(prefs).folder
 
+    /** Whether a “月历” widget writes titles, as its settings have it (docs/android/widgets.md#不显示标题的月历). */
+    private const val TITLED = "titled"
+
+    fun titled(prefs: SharedPreferences) = prefs.getBoolean(TITLED, true)
+
     private const val TASKS = "tasks"
 
     /** A list is as of a change on the server, by its sequence number, kept with it: one as of an
@@ -346,6 +351,11 @@ object Widget {
         writing.withLock { of(context, id).edit().apply { if (name == null) remove(NAME) else putString(NAME, name) }.apply() }
         NextWidget().updateAll(context)
         Agenda.redraw(context, anyway = true)
+    }
+
+    suspend fun setTitled(context: Context, id: Int, titled: Boolean) {
+        writing.withLock { of(context, id).edit().putBoolean(TITLED, titled).apply() }
+        MonthWidget().updateAll(context)
     }
 
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
@@ -523,6 +533,7 @@ object Widget {
         ticked.update { it + (task to Ticked(occurrence, rows.toMap(), entries.toMap(), token)) }
         NextWidget().updateAll(context)
         WeekWidget().updateAll(context)
+        MonthWidget().updateAll(context)
     }
 
     suspend fun untick(context: Context, task: String, token: String) {
@@ -530,6 +541,7 @@ object Widget {
         ticked.update { if (it[task]?.token == token) it - task else it }
         NextWidget().updateAll(context)
         WeekWidget().updateAll(context)
+        MonthWidget().updateAll(context)
     }
 
     /** The server says the session `token` has ended: unless the app has signed in again since, sign

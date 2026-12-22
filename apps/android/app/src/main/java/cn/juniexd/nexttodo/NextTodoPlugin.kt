@@ -346,9 +346,10 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, titled?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
-     * them was left, to list what “接下来” did, and `card` the one a card widget shows, `{plugin, name}`, once picked
+     * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
+     * `titled` whether a month writes titles
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
@@ -366,6 +367,7 @@ class NextTodoPlugin : Plugin() {
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
                 JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
+                    .putOpt("titled", Widget.titled(prefs).takeIf { kind == "month" })
             },
         )
         call.resolve(JSObject().put("widgets", widgets))
@@ -391,6 +393,17 @@ class NextTodoPlugin : Plugin() {
         val name = call.getString("name")
         work(call, R.string.naming_widget) {
             Widget.rename(context, id, name)
+            JSObject()
+        }
+    }
+
+    /** Has the “月历” widget `id` write titles, or not (docs/android/widgets.md#不显示标题的月历). */
+    @PluginMethod
+    fun setWidgetTitled(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val titled = call.getBoolean("titled")!!
+        work(call, R.string.setting_widget_titled) {
+            Widget.setTitled(context, id, titled)
             JSObject()
         }
     }

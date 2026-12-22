@@ -382,6 +382,13 @@ function PlacedWidgets() {
       setRound((r) => r + 1);
     });
   };
+  const showTitles = (w: PlacedWidget, titled: boolean) => {
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, titled } : x)));
+    NextTodo.setWidgetTitled({ id: w.id, titled }).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件是否显示标题"), e));
+      setRound((r) => r + 1);
+    });
+  };
   // Those of a kind numbered as they were put there.
   const kindOf = (w: PlacedWidget) => {
     const kind = widgets.filter((x) => x.kind === w.kind);
@@ -453,7 +460,16 @@ function PlacedWidgets() {
             filter={widgetFilter(board, chosen.filter)}
             set={(to) => pick(chosen, to)}
             within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
-            head={nameField(chosen)}
+            head={
+              <>
+                {nameField(chosen)}
+                {chosen.titled !== undefined && (
+                  <div className="group settings filter-titled">
+                    <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => showTitles(chosen, on)} />
+                  </div>
+                )}
+              </>
+            }
             onClose={close}
           />
         )

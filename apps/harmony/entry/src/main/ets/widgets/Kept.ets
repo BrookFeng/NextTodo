@@ -230,6 +230,8 @@ export interface AppKept {
   cardPlugins?: string[];
   /** Each card's name the app gave it, by its id, its title (docs/android/widgets.md#小组件的设置); none for its kind's. */
   names?: Record<string, string>;
+  /** Whether each “月历” card writes titles, by its id (docs/android/widgets.md#不显示标题的月历); those not here do. */
+  titled?: Record<string, boolean>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from

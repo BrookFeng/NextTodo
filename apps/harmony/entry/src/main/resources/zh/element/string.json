@@ -189,6 +189,10 @@
       "value": "设置小组件的名字"
     },
     {
+      "name": "setting_widget_titled",
+      "value": "设置小组件是否显示标题"
+    },
+    {
       "name": "setting_widget_card",
       "value": "设置小组件的卡片"
     },

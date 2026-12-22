@@ -69,6 +69,8 @@ export interface PlacedWidget {
   filter?: string;
   /** The card a “插件卡片” widget shows, once picked. */
   card?: { plugin: PluginId; name: string };
+  /** Whether a “月历” widget shows titles (docs/android/widgets.md#不显示标题的月历). */
+  titled?: boolean;
   /** There as the version with one list for all of them was left: it is to list what “接下来” did. */
   inherits?: true;
 }
@@ -137,6 +139,8 @@ export interface NextTodoPlugin {
   /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
    * (docs/android/widgets.md#小组件的设置). */
   setWidgetName(o: { id: PlacedWidget["id"]; name?: string }): Promise<void>;
+  /** Has the “月历” widget `id` show titles, or not (docs/android/widgets.md#不显示标题的月历). */
+  setWidgetTitled(o: { id: PlacedWidget["id"]; titled: boolean }): Promise<void>;
   /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
   setWidgetCard(o: { id: PlacedWidget["id"]; plugin: PluginId; name: string }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), and the cards, `cards` as JSON (`widgetCards`),

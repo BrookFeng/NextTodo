@@ -83,6 +83,8 @@ data class Week(
     val now: LocalDateTime,
     val speaking: Context,
     val title: String?,
+    /** Whether a “月历” widget writes what is on each day, rather than a dot each and one day's below. */
+    val titled: Boolean = true,
 )
 
 /** How many days `day` is into its week, weeks starting on `start`. */
@@ -322,12 +324,14 @@ object Agenda {
         return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), Widget.title(prefs))
     }
 
-    /** What the “一周” widget `id` shows now. */
-    fun week(context: Context, id: Int): Week {
+    /** What the “一周” widget `id` shows now, or the “月历” one, `month`: with titles, that has what has ended too, and one
+     * being completed is not kept among those due, or it would be there twice as the lists come. */
+    fun week(context: Context, id: Int, month: Boolean = false): Week {
         val prefs = Widget.of(context, id)
-        val ticked = Widget.ticked(context, id)
+        val titled = Widget.titled(prefs)
+        val ticked = if (month && titled) emptyList() else Widget.ticked(context, id)
         val ended = ended(prefs)
-        return week(context, kept(prefs, ticked.map { it.entry }), ended, marked(prefs, ended, marks(prefs(context))), pluginMarks(prefs), ticked, Widget.title(prefs))
+        return week(context, kept(prefs, ticked.map { it.entry }), ended, marked(prefs, ended, marks(prefs(context))), pluginMarks(prefs), ticked, Widget.title(prefs)).copy(titled = titled)
     }
 
     /** What a “一周” widget shows now of what is `stored` and has `ended`, the tags `marked` and the plugins' marks, with the tasks `ticked` off and
@@ -425,7 +429,7 @@ object Agenda {
 
     /** What the “一周” widget `id` shows, each time its data, what is written with the days, the sign-in,
      * the look or the language changes, or a task is ticked off. */
-    fun weekChanges(context: Context, id: Int): Flow<Week> = Widget.reread(watched(context, id), Widget.ticking) { week(context, id) }
+    fun weekChanges(context: Context, id: Int, month: Boolean = false): Flow<Week> = Widget.reread(watched(context, id), Widget.ticking) { week(context, id, month) }
 
     private fun watched(context: Context, id: Int) = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
 }

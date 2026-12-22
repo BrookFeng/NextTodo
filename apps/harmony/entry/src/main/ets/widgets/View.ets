@@ -149,15 +149,21 @@ export interface DayHead {
   dark: DayTone;
 }
 
-/** A day of the “一周” card, and what it lists when picked, or what it says with nothing to: as the “日程”
- * card's, but one line or two as its own tasks are. */
-export interface WeekDay extends DayHead {
+/** What a day lists when picked, on the “一周” card and the “月历” card without titles, or what it says with nothing to:
+ * as the “日程” card's, but one line or two as its own tasks are. */
+export interface DayList {
   groups: DayGroup[];
   oneLine: boolean;
   /** `周四 12月10日` over `这天无截止的事项`. */
   title: string;
   note?: string;
   more?: string;
+}
+
+/** A day of the “一周” card. */
+export interface WeekDay {
+  head: DayHead;
+  list: DayList;
 }
 
 /** The dots of up to three tasks due on a day, red for one overdue; the circle of 休 or 班 and its letter,
@@ -218,16 +224,40 @@ export interface MonthView {
   today: string;
   weekdays: string[];
   overdue?: string;
+  /** Without titles, what each day of the months lists. */
+  lists?: MonthLists;
+}
+
+/** What each day lists: by its date, its groups' rows the indexes of theirs in `rows`, each there once. A later time of a
+ * repeating task is the same row on each of its days, and there are some 150 days. */
+export interface MonthLists {
+  rows: DueRow[];
+  days: Record<string, MonthList>;
+}
+
+export interface MonthList {
+  groups: MonthGroup[];
+  oneLine: boolean;
+  title: string;
+  note?: string;
+  more?: string;
+}
+
+export interface MonthGroup {
+  title: string;
+  overdue: boolean;
+  rows: number[];
 }
 
 /** A month: `11月`, its first day, and its weeks, four to six; how high a day's number is, under which the lanes
- * of the tasks across days go, each `lane` high. */
+ * of the tasks across days go, each `lane` high. Without titles, how high a week is, `row`, over the list. */
 export interface MonthPage {
   title: string;
   first: string;
   weeks: MonthWeek[];
   number: number;
   lane: number;
+  row?: number;
 }
 
 /** A week of the month: its days, and its tasks across days over them. */

@@ -10,7 +10,7 @@ import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, h
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Slot } from "../domain/timegrid";
 import type { Task } from "../api/types/Task";
-import { openMain } from "../desktop";
+import { inPanel, openMain, widgetLabel, widgetTitlesKey } from "../desktop";
 import { useKept, useKeptOn } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
@@ -44,14 +44,14 @@ import { tr } from "../i18n";
 const VIEWS = ["month", "week", "year", "time"] as const;
 export type CalendarView = (typeof VIEWS)[number];
 
-const TITLES_KEY = "nexttodo.monthTitles";
+const TITLES_KEY = widgetLabel ? widgetTitlesKey(widgetLabel) : inPanel ? "nexttodo.panelTitles" : "nexttodo.monthTitles";
 
-/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device;
- * until then on a computer. */
+/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device, in the panel
+ * and in each desktop widget apart; until then on a computer. */
 export function useMonthTitles(): [boolean, (on: boolean) => void] {
   const [on, keep] = useKept(TITLES_KEY);
   const wide = useWide();
-  return [on === null ? wide : on === "on", (v) => keep(v ? "on" : "off")];
+  return [on === null ? wide || inPanel : on === "on", (v) => keep(v ? "on" : "off")];
 }
 
 /** Which of a month, a week, a year or the time grid the calendar shows, remembered on this device
@@ -159,9 +159,10 @@ export function CalendarBody({
   const noted = useDayShown();
   const color = useTaskColor();
   const [titled, setTitled] = useMonthTitles();
-  // The panel's and the desktop widgets' month is written with titles, filling the window, as Android's
-  // month widget, with no list under it: a title opens its task, and a day is picked to add to.
-  const titles = view === "month" && (titled || compact);
+  const titles = view === "month" && titled;
+  // The panel's and the desktop widgets' month with titles fills the window, as Android's month widget, with no list
+  // under it: a title opens its task, and a day is picked to add to.
+  const fills = titles && compact;
   useEffect(() => {
     if (asked === null) return;
     if (linked) {
@@ -291,8 +292,8 @@ export function CalendarBody({
   const dayList = (date: string) => (
     <DayList date={date} now={now} overdue={date === today ? overdue(board, today, shows.task) : []} due={due.get(date) ?? []} ended={endedBetween(board, date, date, shows).get(date) ?? []} done={shows.ended ? (done.get(date) ?? []) : []} />
   );
-  const list = ((view === "month" && !compact) || view === "week") && dayList(picked);
-  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", folds && "folds", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  const list = ((view === "month" && !fills) || view === "week") && dayList(picked);
+  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", fills && "fill", folds && "folds", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
   const Month = headed ? "h1" : "span";
   const bar = (
@@ -312,7 +313,7 @@ export function CalendarBody({
           </Tip>
         )}
         {headed && <FilterButton page="calendar" bare={!wide} small />}
-        {view === "month" && !compact && (
+        {view === "month" && (
           <Tip label={tr("显示标题")}>
             <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
               <Icon of={LetterText} size={18} />

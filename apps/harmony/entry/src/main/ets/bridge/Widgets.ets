@@ -24,13 +24,15 @@ class PlacedWidget {
   name?: string;
   filter?: string;
   card?: Picked;
+  titled?: boolean;
 
-  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked) {
+  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked, titled?: boolean) {
     this.id = id;
     this.kind = kind;
     this.name = name;
     this.filter = filter;
     this.card = card;
+    this.titled = titled;
   }
 }
 
@@ -45,7 +47,10 @@ class PlacedWidgets {
 /** The cards on the home screen, in the order they were put there, each with what it lists. */
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
-  const placed = cards().map((id) => new PlacedWidget(id, card(id)?.kind ?? '', kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id])).filter((w) => w.kind !== '');
+  const placed = cards().map((id) => {
+    const kind = card(id)?.kind ?? '';
+    return new PlacedWidget(id, kind, kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id], kind === 'month' ? kept.titled?.[id] ?? true : undefined);
+  }).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
 }
@@ -86,6 +91,18 @@ export async function setWidgetName(args: Args): Promise<undefined> {
       names[id] = name;
     }
     k.names = names;
+  });
+  await draw([id]);
+  return undefined;
+}
+
+/** Has the “月历” card `id` write titles, or not (docs/android/widgets.md#不显示标题的月历). */
+export async function setWidgetTitled(args: Args): Promise<undefined> {
+  const id = `${args['id']}`;
+  updateApp((k) => {
+    const all = k.titled ?? {};
+    all[id] = args['titled'] as boolean;
+    k.titled = all;
   });
   await draw([id]);
   return undefined;
@@ -332,7 +349,7 @@ export async function completeFromCard(c: Completing): Promise<void> {
     const kind = card(id)?.kind;
     const row = kind === 'next' ? listed(id, kept, listOf(id, kept), ticking)
       .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
-    const entry = kind === 'week' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
+    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
     if (row !== undefined) {
       rows.set(id, row);
     }
