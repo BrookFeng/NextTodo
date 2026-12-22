@@ -81,13 +81,6 @@ private val movesLock = Any()
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
 
-/** The launch screens by theme, then by light or dark as set (docs/ui.md#启动画面). */
-private val LAUNCH = mapOf(
-    "default" to mapOf("system" to R.style.AppTheme_NoActionBarLaunch, "light" to R.style.Launch_Default_Light, "dark" to R.style.Launch_Default_Dark),
-    "plain" to mapOf("system" to R.style.Launch_Plain, "light" to R.style.Launch_Plain_Light, "dark" to R.style.Launch_Plain_Dark),
-    "paper" to mapOf("system" to R.style.Launch_Paper, "light" to R.style.Launch_Paper_Light, "dark" to R.style.Launch_Paper_Dark),
-)
-
 /** What the web app asks of Android beyond the stock plugins: see `apps/web/src/mobile.ts`. Its
  * permission `calendar` is checked and asked for with the plugin's own `checkPermissions` and
  * `requestPermissions`; `notifications`, which Android asks for only from 13 on, with
@@ -261,13 +254,15 @@ class NextTodoPlugin : Plugin() {
         activity.window.decorView.post(::paintBars)
     }
 
-    /** The next start's launch screen in the app's theme, light or dark as set (docs/ui.md#启动画面): from Android
-     * 13, which can be told ahead; glass and plugins' themes as the default. */
+    /** The next start's launch screen in the app's theme and accent, light or dark as set (docs/ui.md#启动画面): from
+     * Android 13, which can be told ahead; glass as the default theme. The page can be older than the app, naming no
+     * accent, or newer, with one the app has no style for (docs/design/updates.md). */
     @PluginMethod
     fun setLaunchLook(call: PluginCall) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity is AppActivity) {
-            val styles = LAUNCH[call.getString("theme")] ?: LAUNCH.getValue("default")
-            activity.splashScreen.setSplashScreenTheme(styles[call.getString("scheme")] ?: styles.getValue("system"))
+            val theme = call.getString("theme").takeIf { it == "plain" || it == "paper" } ?: "default"
+            val look = LAUNCH_LOOKS["$theme-${call.getString("accent", "emerald")}-${call.getString("scheme")}"]
+            activity.splashScreen.setSplashScreenTheme(look ?: R.style.Launch_Default_Emerald)
         }
         call.resolve()
     }

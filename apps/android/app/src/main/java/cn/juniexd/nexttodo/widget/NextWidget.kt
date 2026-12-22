@@ -93,7 +93,7 @@ private val TitleKey = ActionParameters.Key<String>("title")
 /** The time the widget shows, as JSON, should the task repeat. */
 private val OccurrenceKey = ActionParameters.Key<String>("occurrence")
 
-/** Opens the app at `nexttodo://…`, which the web app reads (`apps/web/src/mobile.ts`). */
+/** Opens the app at `nexttodo://…`, which the web app reads (`apps/web/src/mobile/links.ts`). */
 internal fun open(context: Context, url: String) =
     actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java))
 

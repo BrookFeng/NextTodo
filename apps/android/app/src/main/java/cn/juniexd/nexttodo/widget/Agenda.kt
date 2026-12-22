@@ -106,7 +106,7 @@ object Agenda {
 
     /** The first day the data has, and how many: from the first of last month's six weeks to the last of
      * the month after next's, which the “月历” widget turns through (docs/android/widgets.md#月历), its
-     * weeks from `start`. The app's data has as many (`apps/web/src/mobile.ts`). */
+     * weeks from `start`. The app's data has as many (`apps/web/src/mobile/widget-data.ts`). */
     fun span(today: LocalDate, start: DayOfWeek): Pair<LocalDate, Int> {
         val month = today.withDayOfMonth(1)
         val grid = { first: LocalDate -> first.minusDays(intoWeek(first, start)) }

@@ -13,7 +13,7 @@ HarmonyOS 5 及以后（纯血鸿蒙，HarmonyOS NEXT）的手机和平板：Ark
 - 页面跑在系统的 ArkWeb（Chromium 内核，随系统更新）里，高于网页端的[最低要求](web.md#浏览器)。
 - 设备名是“NextTodo App · HarmonyOS”。
 - App 图标是分层图标：背景是图标的绿色渐变，前景是 logo。都由 `apps/web/scripts/icons.js` 生成。
-- [启动画面](ui.md#启动画面)是 UIAbility 的启动页：还没勾掉第一项的图标（`startIcon`）和默认主题的底色（`dark` 里是深色的）。系统按图标图片的像素画，一个像素对屏幕的一个像素，所以图标是 532 像素，在常见的 3.5 倍屏上是 152vp；`Index` 和页面里的都按这个像素数定大小，换了显示大小也对得上。系统在页面画出之前就撤掉启动页，所以 `Index` 先在 Web 组件上盖一层同样的画面，等它首次画出内容（`onFirstContentfulPaint`）再在 0.15 秒里淡出。
+- [启动画面](ui.md#启动画面)是 UIAbility 的启动页：图形（`startIcon`）和默认主题的底色，`dark` 里是深色的。系统按图片的像素画，一个像素对屏幕的一个像素，所以图形是 420 像素，在常见的 3.5 倍屏上是 120vp；`Index` 和页面里的都按这个像素数定大小，换了显示大小也对得上。系统在页面画出之前就撤掉启动页，所以 `Index` 先在 Web 组件上盖一层同样的画面，等它首次画出内容（`onFirstContentfulPaint`）再在 0.15 秒里淡出。
 
 ## 和网页端的桥
 

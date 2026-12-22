@@ -24,7 +24,7 @@ const SCHEME_HOST = ORIGIN.split('://');
 const BRIDGE_FOR = `{"javascriptProxyPermission":{"urlPermissionList":[{"scheme":"${SCHEME_HOST[0]}","host":"${SCHEME_HOST[1]}","port":"","path":""}]}}`;
 
 /** The launch window's icon as the system draws it, at its pixels (apps/web/scripts/icons.js). */
-const START_ICON = '532px';
+const START_ICON = '420px';
 
 /** The web app, as on Android and iOS (docs/harmonyos.md#和网页端的桥). */
 @Entry

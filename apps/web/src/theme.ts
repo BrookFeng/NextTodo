@@ -14,7 +14,7 @@ import type { PluginTheme } from "./api/types/PluginTheme";
 import type { Theme } from "./api/types/Theme";
 import type { ThemeImages } from "./api/types/ThemeImages";
 import type { ThemeStyle } from "./api/types/ThemeStyle";
-import { type Accent, backdrop, colors, corners, hueOf } from "./domain/accent";
+import { type Accent, backdrop, colors, corners, hueOf, nearestPreset, primaryOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
 import type { FolderPalette } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
@@ -286,13 +286,26 @@ function glassLook(g: Glass) {
   return { "--glass": glass, "--card-glass": frostedCards(g) ? glass : "none", "--glass-alpha": String(g.opacity / 100) };
 }
 
-/** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
- * the accent makes it, and the glass's background, but for a picture, which is read later. */
-function firstPaint(chosen: Accent, night: boolean): { surface?: string; backdrop?: string } {
+/** The colours index.html puts on the page before the app's code runs. */
+const PAINTED = ["accent", "primary", "surface", "backdrop"] as const;
+
+/** What index.html paints a load with, in light or `night`: the launch screen's logo in the accent, or the
+ * plugin's theme's own primary, on `ground`. */
+function firstPaint(chosen: Accent, night: boolean): { [what in (typeof PAINTED)[number]]?: string } {
   // The other pages', where this one has paused plugins or shows a dev server's theme.
   const look = keptLook();
-  const t = look?.base ?? keptTheme();
   const a = accentOf(chosen, look, night);
+  return {
+    ...(a !== "emerald" && { accent: primaryOf(a, night) }),
+    primary: look?.[night ? "dark" : "light"].primary,
+    ...ground(a, look, night),
+  };
+}
+
+/** The surface where the accent or `look` makes it, and the glass's background, but for a picture, which is read
+ * later. */
+function ground(a: Accent, look: PluginLook | null, night: boolean): { surface?: string; backdrop?: string } {
+  const t = look?.base ?? keptTheme();
   const surface = look?.[night ? "dark" : "light"].surface;
   // Not the picture, read anew by each page.
   const theirs = look ? background(look, night, false) : undefined;
@@ -307,7 +320,7 @@ function firstPaint(chosen: Accent, night: boolean): { surface?: string; backdro
 
 /** The colours put on the page for the accent and the theme, to take off for others; at first those
  * index.html put there before the first paint. */
-let applied = ["--surface", "--backdrop"];
+let applied: string[] = PAINTED.map((what) => `--${what}`);
 
 /** Dresses `root` in the accent `chosen`, theme `t`, light or `night`, glass `g` if it is glass's, taking off
  * the colours put on it before, `worn`: returns those it puts on. */
@@ -378,7 +391,7 @@ export function applyTheme() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
   for (const night of [false, true]) {
     const paint = firstPaint(a, night);
-    for (const what of ["surface", "backdrop"] as const) {
+    for (const what of PAINTED) {
       const key = `nexttodo.${what}.${night ? "dark" : "light"}`;
       const value = paint[what];
       if (value) localStorage.setItem(key, value);
@@ -392,7 +405,7 @@ export function applyTheme() {
   else if ((app === "android" || app === "harmony") && !inCard)
     void NextTodo.setSystemBars({ color: surface.replace(/^#(\w)(\w)(\w)$/, "#$1$1$2$2$3$3"), dark: night });
   // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
-  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, scheme: scheme() });
+  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
 }
 
 let native: NativeLook | undefined;

@@ -106,7 +106,7 @@ export interface NextTodoPlugin {
   openExactAlarmSettings(): Promise<void>;
   /** Shows the system bars as over a page of `color`, `#rrggbb` (docs/android.md#结构). */
   setSystemBars(o: { color: string; dark: boolean }): Promise<void>;
-  setLaunchLook(o: { theme: Theme; scheme: Scheme }): Promise<void>;
+  setLaunchLook(o: { theme: Theme; accent: "emerald" | Preset; scheme: Scheme }): Promise<void>;
   /** The system settings choosing the sound and vibration of reminders (docs/android/reminders.md#通知). */
   openReminderSound(): Promise<void>;
   /** Turns the reminder card on or off (docs/android/reminders.md#弹窗提醒). */
