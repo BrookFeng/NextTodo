@@ -175,6 +175,7 @@
   "{{plugin}} · {{title}}：{{said}}": "{{plugin}} · {{title}}: {{said}}",
   "{{plugin}} 的 {{tag}} 版本在停用名单上：{{why}}": "{{plugin}} {{tag}} is on the blocklist: {{why}}",
   "{{plugin}}（{{agent}}）": "{{plugin}} ({{agent}})",
+  "{{problem}}；改动未生效": "{{problem}}; the change didn't take effect",
   "{{repeat}}，从完成那天算": "{{repeat}}, counted from the done date",
   "{{repeat}}，到 {{until}}": "{{repeat}}, until {{until}}",
   "{{repeat}}，按调休": "{{repeat}}, by official days off",

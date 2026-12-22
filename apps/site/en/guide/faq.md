@@ -84,7 +84,7 @@ An app password can read and write your files on Nutstore: don't post screenshot
 
 ### Nutstore says "The drive denied access (HTTP 403)" {#jianguoyun-403}
 
-If the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information; you can also upgrade your Nutstore plan. Attachments and large pictures use it up fastest. It can also be a folder you may not write to: try a folder of your own.
+If the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information. Attachments and large pictures use it up fastest, and plugins that save data often use a good part too. If you'd rather not wait, upgrade your Nutstore plan or use another drive: stop syncing first, then turn it on with the new drive, see [Sync through a cloud drive](./local#drive). It can also be a folder you may not write to: try a folder of your own.
 
 ### Signing in with Nutstore's address says "Server error (501)" {#jianguoyun-501}
 
@@ -110,7 +110,7 @@ Yes. Changes reach other devices within tens of seconds, and the app syncs once 
 
 ### Is Nutstore's free plan enough? {#free-plan}
 
-For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic.
+For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic, and plugins that save data often use some too.
 
 ### Can I use Baidu Netdisk, OneDrive, Google Drive or Dropbox? {#other-drives}
 

@@ -1,7 +1,7 @@
 //! The sync task: it reads in other devices' commits, makes the changes asked for here on the latest
 //! data and writes them as the next commit, and keeps the drive cleared (docs/local/drive.md#运行).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,6 +24,7 @@ use super::{
 use crate::error::ApiError;
 use crate::files::Files;
 use crate::mutate;
+use crate::rt::Instant;
 use crate::tools::Output;
 use crate::tools::write::{self, Attempt};
 use crate::{Clock, Db, Hub, MUTATION_RETENTION_MS, ai, backup, db, store};
@@ -44,11 +45,14 @@ pub(super) struct Worker {
     pub(super) applied: i64,
     /// When `nexttodo.json` was last found to point to this generation, unless asked to sync since.
     pub(super) checked: Option<i64>,
+    /// When the next number was last found not there, or the one before it written by this device; none once the
+    /// drive is to be looked at now.
+    pub(super) free: Option<Instant>,
     /// Another device wrote the number this one tried: the next read is to find its commit.
     pub(super) contested: bool,
     /// How many commits the next read asks for at once.
     pub(super) ahead: usize,
-    /// When the drive last answered: a day before, or not since the task started, it may be far behind.
+    /// When the drive last answered.
     pub(super) answered: Option<i64>,
     pub(super) status: Arc<Mutex<Status>>,
     pub(super) asked: Arc<AtomicU64>,
@@ -61,6 +65,9 @@ pub(super) struct Worker {
     pub(super) queue: VecDeque<Request>,
     /// A commit sent for the next number and not yet written here: in the drive there, or not.
     pub(super) sent: Option<Sent>,
+    /// The attachments' files found in the drive as they are here, or put there: not sent again as a commit is
+    /// tried again.
+    pub(super) uploaded: HashSet<FileId>,
 }
 
 pub(super) struct Sent {
@@ -96,10 +103,17 @@ impl Worker {
             if *self.stop.borrow() {
                 return self.end(requests);
             }
+            // Reached another way, it may be another copy of the folder.
+            if self.remote.has_changed().unwrap_or(false) {
+                self.remote.mark_unchanged();
+                self.uploaded.clear();
+                self.free = None;
+            }
             // Those asked by now are answered by what follows, which has the changes they wait for.
             let asked = self.asked.load(Ordering::SeqCst);
             if asked != self.looked.borrow().0 {
                 self.checked = None;
+                self.free = None;
             }
             while let Ok(r) = requests.try_recv() {
                 self.queue.push_back(r);
@@ -108,6 +122,8 @@ impl Worker {
             self.queue.retain(|r| !r.progress.given_up());
             let stepped = self.step().await;
             let now = self.clock.now();
+            // The drive turned it away for asking too often.
+            let limited = matches!(stepped, Err(Trouble::Drive(Failed::Limited(_))));
             let (wait, problem) = match stepped {
                 Ok(more) => {
                     self.answered = Some(now);
@@ -134,11 +150,12 @@ impl Worker {
             };
             self.looked.send_replace((asked, problem));
             tokio::select! {
-                r = requests.recv() => match r {
+                // Taken in at once, but where the drive asked for a wait: a change is no reason to cut it short.
+                r = requests.recv(), if !limited => match r {
                     Some(r) => self.queue.push_back(r),
                     None => return self.end(requests),
                 },
-                () = wake.notified() => {}
+                () = wake.notified() => self.free = None,
                 () = self.stopping() => return self.end(requests),
                 () = crate::rt::sleep(wait) => {}
             }
@@ -200,21 +217,50 @@ impl Worker {
     /// Does the next thing: settles a commit sent without an answer, reads the next commit of
     /// another device, or writes what is waiting. Whether there is more to do at once.
     async fn step(&mut self) -> Result<bool, Trouble> {
-        if let Some(sent) = self.sent.take() {
-            return self.settle(sent).await;
-        }
-        let since = self.answered.map(|at| self.clock.now() - at);
-        let away = |ms| since.is_none_or(|since| since > ms);
-        if away(DAY_MS) {
-            // Far behind, as after long offline, the latest snapshot is quicker to read than the
-            // commits since, and is there when they were deleted.
+        // Set back meanwhile, the clock doesn't tell how long.
+        let since = self.answered.map(|at| self.clock.now() - at).filter(|since| *since >= 0);
+        let away = since.is_none_or(|since| since > AWAY_MS);
+        if away {
+            self.free = None;
+            // Far behind, the latest snapshot is quicker to read than the commits since, and is there when they were
+            // deleted, by a device whose clock says it is time: a number read as not there, or written, is one no
+            // commit had.
             let dir = format!("{}/snapshots", self.generation);
             let newest = self.call(move |r| Ok(snapshots(&r.list(&dir)?).last().copied())).await?;
             if let Some(number) = newest.filter(|n| *n >= self.applied + SNAPSHOT_EVERY) {
                 self.swap(number).await?;
+                // The snapshot has it, or it was never written: made again then.
+                if let Some(sent) = self.sent.take() {
+                    self.requeue(sent.requests);
+                }
                 return Ok(true);
             }
         }
+        if let Some(sent) = self.sent.take() {
+            return self.settle(sent).await;
+        }
+        // Not there moments ago, the next number is not read again for each change: should another device have written
+        // it since, this one's write is turned away.
+        let enough = if self.queue.is_empty() { SOON[0] } else { POLL };
+        let known = self.free.is_some_and(|at| at.elapsed() < enough);
+        if !known && self.read(away).await? {
+            return Ok(true);
+        }
+        // Nothing is written into a generation that is no longer the one: on an object store, writing
+        // into a folder deleted goes through. A device that only reads looks now and then: nothing new
+        // comes there any more, as if nothing was changed.
+        if self.queue.is_empty() {
+            if self.checked.is_none_or(|at| self.clock.now() - at >= CHECK_MS) {
+                self.check().await?;
+            }
+            return Ok(false);
+        }
+        self.check().await?;
+        self.write(!known).await
+    }
+
+    /// Reads the next commits, `away` for a while or not, and writes them here: whether there were any, or may be.
+    async fn read(&mut self, away: bool) -> Result<bool, Trouble> {
         let (generation, from, n) = (self.generation.clone(), self.applied + 1, self.ahead);
         let read = self.call(move |r| Ok(read_ahead(r, &generation, from, n))).await?;
         // Twice as many next while they are all there and read in; as many as can be, back from a while
@@ -236,7 +282,7 @@ impl Worker {
             self.hub.changed(&self.user);
             written?;
             if all {
-                self.ahead = if away(AWAY_MS) { AHEAD } else { (n * 2).min(AHEAD) };
+                self.ahead = if away { AHEAD } else { (n * 2).min(AHEAD) };
             }
             return Ok(true);
         }
@@ -249,22 +295,14 @@ impl Worker {
             // rather than asked again at once.
             return Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into());
         }
-        // Nothing is written into a generation that is no longer the one: on an object store, writing
-        // into a folder deleted goes through. A device that only reads looks now and then: nothing new
-        // comes there any more, as if nothing was changed.
-        if self.queue.is_empty() {
-            if self.checked.is_none_or(|at| self.clock.now() - at >= CHECK_MS) {
-                self.check().await?;
-            }
-            return Ok(false);
-        }
-        self.check().await?;
-        self.write().await
+        self.free = Some(Instant::now());
+        Ok(false)
     }
 
     /// Makes the first changes waiting on the latest data, and writes what they did as the next
-    /// commit.
-    async fn write(&mut self) -> Result<bool, Trouble> {
+    /// commit. On data not `just_read`, the drive turns away what they did, should there be newer; what
+    /// did nothing, failed or only looked is tried again once the newer is read.
+    async fn write(&mut self, just_read: bool) -> Result<bool, Trouble> {
         let n = self.queue.len().min(BATCH);
         let requests: Vec<Request> = self.queue.drain(..n).collect();
         let (now, files) = (self.clock.now(), self.files.clone());
@@ -279,6 +317,11 @@ impl Worker {
                 Ok((requests, tried))
             })
             .await?;
+        if !just_read && !tried.iter().all(|t| matches!(t, Ok(Tried::Made(_) | Tried::Before))) {
+            self.free = None;
+            self.requeue(requests);
+            return Ok(true);
+        }
         let (mut items, mut kept) = (Vec::new(), Vec::new());
         // For each item, its request's place in `kept`.
         let mut makers = Vec::new();
@@ -320,9 +363,8 @@ impl Worker {
             self.requeue(kept);
             return Ok(true);
         }
-        let commit = Commit { id: Uuid::now_v7(), format: commit::FORMAT, items };
-        let body = serde_json::to_vec(&commit).expect("commits serialize");
-        let sent = Sent { id: commit.id, body, requests: kept };
+        let id = Uuid::now_v7();
+        let sent = Sent { id, body: commit::pack(id, &items), requests: kept };
         self.create(sent, false).await
     }
 
@@ -342,6 +384,7 @@ impl Worker {
                         return Err(trouble);
                     }
                 };
+                self.free = Some(Instant::now());
                 self.wrote(sent.requests, read.cleared).await?;
                 Ok(true)
             }
@@ -353,12 +396,13 @@ impl Worker {
             // Another device was first: read its commit, then try again on what it did.
             Ok(Created::Exists) => {
                 self.contested = true;
+                self.free = None;
                 self.requeue(sent.requests);
                 Ok(true)
             }
-            Err(unsent @ Trouble::Drive(Failed::Unsent(_))) if !again => {
+            Err(undone @ Trouble::Drive(Failed::Unsent(_) | Failed::Limited(_))) if !again => {
                 self.requeue(sent.requests);
-                Err(unsent)
+                Err(undone)
             }
             Err(trouble) => {
                 self.sent = Some(sent);
@@ -441,12 +485,16 @@ impl Worker {
     /// Puts the files of the attachments `items` add into the drive, those here: one not here was
     /// attached before, and is there already. The item, if any, whose file another is there in place
     /// of.
-    async fn upload(&self, items: &[Item]) -> Result<Option<usize>, Trouble> {
+    async fn upload(&mut self, items: &[Item]) -> Result<Option<usize>, Trouble> {
         for (i, item) in items.iter().enumerate() {
             for id in item.attached() {
+                if self.uploaded.contains(&id) {
+                    continue;
+                }
                 if !self.upload_file(id).await? {
                     return Ok(Some(i));
                 }
+                self.uploaded.insert(id);
             }
         }
         Ok(None)
@@ -618,6 +666,7 @@ impl Worker {
             })
             .await?;
         self.applied = number;
+        self.free = None;
         Ok(ReadIn { id, cleared })
     }
 
@@ -760,6 +809,9 @@ pub(super) fn parse(body: &[u8]) -> Result<Commit, Trouble> {
     let head: Head = serde_json::from_slice(body).map_err(|e| Trouble::Unreadable(e.to_string()))?;
     if head.format > commit::FORMAT {
         return Err(Trouble::NewerVersion);
+    }
+    if head.format >= commit::PACKED {
+        return commit::unpack(body).map_err(|e| Trouble::Unreadable(e.to_string()));
     }
     let unreadable = |e: serde_json::Error| Trouble::Unreadable(e.to_string());
     if head.format >= commit::PLUGINS {

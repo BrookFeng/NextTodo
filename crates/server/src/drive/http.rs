@@ -7,6 +7,8 @@ use nexttodo_core::tr;
 use quick_xml::events::BytesRef;
 use ureq::Timeout;
 use ureq::http::Response;
+use ureq::unversioned::resolver::DefaultResolver;
+use ureq::unversioned::transport::{ConnectionDetails, Connector, DefaultConnector};
 
 use super::remote::Failed;
 
@@ -20,8 +22,9 @@ const ANSWER: u64 = 60;
 const CUT: [ErrorKind; 4] = [ErrorKind::ConnectionReset, ErrorKind::ConnectionAborted, ErrorKind::BrokenPipe, ErrorKind::UnexpectedEof];
 
 pub(crate) fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
+        .middleware(crate::proxy::by_system)
         .http_status_as_error(false)
         // WebDAV's MOVE, MKCOL and PROPFIND.
         .allow_non_standard_methods(true)
@@ -32,8 +35,27 @@ pub(crate) fn agent() -> ureq::Agent {
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(ANSWER)))
         .timeout_global(Some(Duration::from_secs(600)))
-        .build()
-        .into()
+        .build();
+    ureq::Agent::with_parts(config, Reach::default(), DefaultResolver::default())
+}
+
+/// Connects as ureq does, and tells of a drive it never reached: ureq gives the socket's own error, as it does for a
+/// connection that broke off with the request sent.
+#[derive(Debug, Default)]
+pub(super) struct Reach(DefaultConnector);
+
+impl Connector for Reach {
+    type Out = <DefaultConnector as Connector>::Out;
+
+    fn connect(&self, details: &ConnectionDetails, chained: Option<()>) -> Result<Option<Self::Out>, ureq::Error> {
+        self.0.connect(details, chained).map_err(|e| match &e {
+            ureq::Error::Io(io) if !CUT.contains(&io.kind()) && !crate::tls::certificate(&e) => {
+                tracing::warn!("connecting to the drive: {io}");
+                ureq::Error::ConnectionFailed
+            }
+            _ => e,
+        })
+    }
 }
 
 /// A request that got no answer. Only one that never reached the drive is known not to have done
@@ -67,10 +89,10 @@ pub(crate) fn refused(status: u16) -> Failed {
         403 => Failed::Unsent(tr!(
             "网盘拒绝访问（HTTP 403），请检查密钥和账号对该文件夹的权限；也可能是网盘的流量或请求次数超出限额，或账号尚未实名认证"
         )),
-        429 => Failed::Unsent(tr!("网盘暂时限制了请求")),
+        429 => Failed::Limited(tr!("网盘暂时限制了请求")),
         // Jianguoyun says so of requests coming too often, and a proxy or tunnel of what is behind it
         // being down.
-        503 => Failed::Unsent(tr!("网盘暂时不可用（HTTP 503）：可能是请求过于频繁，也可能是网盘或中间的代理、内网穿透出现问题")),
+        503 => Failed::Limited(tr!("网盘暂时不可用（HTTP 503）：可能是请求过于频繁，也可能是网盘或中间的代理、内网穿透出现问题")),
         // A gateway's: what is behind it may have done the request.
         502 | 504 => Failed::Unknown(tr!("网盘或中间的代理、内网穿透暂时出错（HTTP {{status}}）", status = status)),
         500.. => Failed::Unknown(tr!("网盘出错（HTTP {{status}}）", status = status)),
@@ -106,4 +128,19 @@ pub(crate) fn encode(s: &str) -> String {
             b => format!("%{b:02X}"),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drive_never_reached_is_known_to_have_done_nothing() {
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+        // Straight to it, whatever proxy the environment names.
+        let config = ureq::Agent::config_builder().proxy(None).build();
+        let agent = ureq::Agent::with_parts(config, Reach::default(), DefaultResolver::default());
+        let failed = transport(agent.get(format!("http://{closed}/")).call().unwrap_err());
+        assert!(matches!(failed, Failed::Unsent(_)), "{failed:?}");
+    }
 }

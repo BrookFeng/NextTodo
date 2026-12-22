@@ -494,6 +494,7 @@ nt.actions.handle("books", async () =>
 - 打开 App 时要做的（比如取天气）：后台加载时做一次，再听 `visibilitychange`，`document.visibilityState` 变成 `visible` 时就是回到了前台；手机上 App 从后台切回来时后台一般不重新加载。开着时断网又联网会收到 `online`，也再做一次。上次请求的时间记在 `nt.device.storage` 里，隔一段时间（比如 30 分钟）才再请求。
 - 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作，写成 JSON 不超过 8 MB。
 - 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。
+- 每写一次 `nt.storage`，这个键的整个值都要传给用户的各台设备；用网盘同步的，还占网盘的流量。常写的键把值写小：记录按天或按条分成几个键，只写改了的那个；没有变化时不写。
 
 ## 页面怎么写
 

@@ -1,5 +1,12 @@
 //! A commit as it is kept in the drive: `<generation>/log/<number>.json` (docs/local/drive.md#网盘里的文件).
 
+use std::io::{Read, Write};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use nexttodo_core::model::{
     BuiltIn, Change, Effect, Enabled, EnabledKind, FileId, FileSize, FolderId, MediaType, MutationId, NoteText, PluginId,
 };
@@ -58,14 +65,43 @@ use crate::ai::settings::Synced;
 /// and `skip_holidays` are gone.
 /// 34: a task may be starred, `starred`, and a kept filter, a way reminders go out by and a recap pick the starred ones.
 /// 35: an AI job may have the start of a stretch of the day, `from_time`.
-pub(crate) const FORMAT: i64 = 35;
+/// 36: the items are packed (`Packed`).
+pub(crate) const FORMAT: i64 = 36;
 
-#[derive(Debug, Serialize, Deserialize)]
+/// The first format whose items are packed.
+pub(crate) const PACKED: i64 = 36;
+
+/// A commit as it is written: its items as JSON, gzipped, a tenth of it, for the drive's quota (docs/local/drive.md#用量);
+/// in JSON itself still, for its id and format to be read whatever the format.
+#[derive(Serialize, Deserialize)]
+struct Packed {
+    id: Uuid,
+    format: i64,
+    /// In base64.
+    gz: String,
+}
+
+/// Commit `id` of `items`, as it goes into the drive.
+pub(crate) fn pack(id: Uuid, items: &[Item]) -> Vec<u8> {
+    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+    gz.write_all(&serde_json::to_vec(items).expect("commits serialize")).expect("written to memory");
+    let gz = BASE64.encode(gz.finish().expect("written to memory"));
+    serde_json::to_vec(&Packed { id, format: FORMAT, gz }).expect("commits serialize")
+}
+
+pub(crate) fn unpack(body: &[u8]) -> anyhow::Result<Commit> {
+    let packed: Packed = serde_json::from_slice(body)?;
+    let mut items = Vec::new();
+    GzDecoder::new(BASE64.decode(packed.gz)?.as_slice()).read_to_end(&mut items)?;
+    Ok(Commit { id: packed.id, items: serde_json::from_slice(&items)? })
+}
+
+/// A commit as read; before format `PACKED`, as it was written.
+#[derive(Debug, Deserialize)]
 pub(crate) struct Commit {
     /// Tells this commit from another written at the same number: whose it is when the answer to
     /// writing it was lost.
     pub id: Uuid,
-    pub format: i64,
     pub items: Vec<Item>,
 }
 
