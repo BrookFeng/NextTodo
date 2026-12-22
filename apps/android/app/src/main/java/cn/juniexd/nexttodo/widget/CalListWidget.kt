@@ -105,9 +105,8 @@ private val CAL_TURNED_MONTH = stringPreferencesKey("cal_turned_month")
 internal val CalDayKey = ActionParameters.Key<String>("cal_day")
 private val CalMonthKey = ActionParameters.Key<String>("cal_month")
 
-/** How many tasks the list shows; any more are counted on a row under them. Kept small so the calendar
- * and the list stay within the launcher's view budget. */
-private const val CAL_MOST = 8
+/** How many tasks the list shows at most; any more are left out, with no row saying so. */
+private const val CAL_MOST = 80
 
 /** Sizes, in dp, of the mark under a day with tasks and the corner marks for 补班/休假. */
 private const val CAL_DOT_DP = 4
@@ -159,8 +158,6 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
                 } else {
                     LazyColumn(GlanceModifier.fillMaxWidth()) {
                         items(entries) { entry -> CalEntry(context, entry, week.ticked.any(entry::same), day, now, scale) }
-                        // The rest are only counted, as the other widgets do.
-                        if (all.size > entries.size) item { CalMore(context, all.size - entries.size, day, scale) }
                     }
                 }
             }
@@ -283,19 +280,6 @@ private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: Local
             }
         }
     }
-}
-
-/** How many tasks the day has beyond the list, aligned with the titles; it opens that day in the app. */
-@Composable
-private fun CalMore(context: Context, more: Int, day: LocalDate, scale: Float) {
-    val colors = LocalColors.current
-    Text(
-        context.resources.getQuantityString(R.plurals.more, more, more),
-        GlanceModifier.fillMaxWidth().padding(start = 22.dp, end = 4.dp, top = 2.dp * scale, bottom = 3.dp * scale)
-            .clickable(open(context, "nexttodo://calendar/month/$day")),
-        style = TextStyle(color = colors.secondary, fontSize = 11.sp * scale, fontFamily = colors.font),
-        maxLines = 1,
-    )
 }
 
 /** The month grid: weekday names, then the days with a dot for each day that has tasks and a corner mark
