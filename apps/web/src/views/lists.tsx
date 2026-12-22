@@ -38,6 +38,7 @@ import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
+import { HandleOverdue } from "./overdue";
 import { useDrawn } from "./places";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
@@ -197,7 +198,7 @@ export function NextBody({ now }: { now: Date }) {
             {choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => setGroupClosed(board.me, g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} />} onToggle={() => setGroupClosed(board.me, g, open)} />
             )}
             <Fold open={open}>
               <NextGroup listed={listed} tasks={rows} by={(t) => by(t) ?? t}>

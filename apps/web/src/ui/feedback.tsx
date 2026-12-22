@@ -47,7 +47,7 @@ export function useFailure(): [string, (e: unknown) => void] {
   ];
 }
 
-interface Snack {
+export interface Snack {
   text: string;
   action?: string;
   onAction?: () => void;
@@ -134,6 +134,12 @@ interface Feedback {
 const FeedbackContext = createContext<Feedback>(null!);
 
 export const useFeedback = () => useContext(FeedbackContext);
+
+/** What `children` would say in a snackbar goes to `to`, for the dialog they are in to say itself. */
+export function SnackInto({ to, children }: { to(s: Snack): void; children: ReactNode }) {
+  const feedback = useFeedback();
+  return <FeedbackContext value={{ ...feedback, snack: (s) => to(typeof s === "string" ? { text: s } : s) }}>{children}</FeedbackContext>;
+}
 
 type Open =
   | (Confirm & { kind: "confirm"; resolve(ok: boolean): void })

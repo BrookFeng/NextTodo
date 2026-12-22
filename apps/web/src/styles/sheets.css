@@ -230,6 +230,23 @@
 .actions.modal-foot { flex-wrap: wrap; margin: 0; padding: 12px 16px 0; border-top: .5px solid var(--outline-variant); }
 /* What went wrong as a button below was pressed: in the footer, as the content may have scrolled it out of sight. */
 .modal-foot .form-error { flex-basis: 100%; margin: 0; }
+/* 处理逾期 (views/overdue.tsx): the task, the days beside each other, and under them what was done to the one before. */
+.group.late-card { min-height: 100px; margin: 0 16px; padding: 14px 16px; }
+.late-card > * { margin: 0; overflow-wrap: anywhere; }
+.late-path, .late-words, .late-held { font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
+.late-path { display: flex; justify-content: space-between; gap: 12px; }
+.late-title { margin-top: 2px; font-size: 18px; line-height: 1.4; font-weight: 600; }
+.late-due { margin-top: 4px; font-size: 14px; color: var(--error); }
+.late-words { margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.late-held { margin-top: 6px; }
+.late-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin: 16px 16px 0; }
+.late-days button { flex-direction: column; gap: 0; height: auto; min-height: 52px; padding: 6px 4px; border-radius: 14px; }
+.late-days small { font-size: 11px; font-weight: 400; white-space: normal; }
+.late-done { display: flex; width: calc(100% - 32px); height: 48px; margin: 8px 16px 0; border-radius: 24px; font-size: 15px; }
+.late-more { display: flex; margin: 4px 16px 0; }
+.late-more button { flex: 1; min-height: 44px; text-align: center; }
+.late-foot { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px; padding-left: 4px; font-size: 13px; color: var(--on-surface-variant); }
+.late-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search { margin: 0 16px 12px; height: 40px; border-radius: 12px; background: var(--surface-container); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--on-surface-variant); }
 .search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); min-width: 0; appearance: none; }
 .search input::-webkit-search-cancel-button { appearance: none; }

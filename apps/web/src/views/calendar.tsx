@@ -36,6 +36,7 @@ import { CALENDAR_VIEW, opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
 import { PluginPanels } from "./PluginPanels";
 import { TimeGrid } from "./timegrid";
+import { HandleOverdue } from "./overdue";
 import { tr } from "../i18n";
 
 const VIEWS = ["month", "week", "year", "time"] as const;
@@ -412,7 +413,7 @@ export function AgendaBody({ now }: { now: Date }) {
     <>
       {late.length > 0 && (
         <section>
-          <Overdue count={late.length}>{board.byDue(late).map(row)}</Overdue>
+          <Overdue tasks={late}>{board.byDue(late).map(row)}</Overdue>
         </section>
       )}
       {shown.map(([date, due]) => {
@@ -483,14 +484,14 @@ function Year(p: {
   );
 }
 
-/** The `count` overdue ones before the rest, folded away and back as “接下来”'s groups are: in the day's list
+/** The overdue `tasks` before the rest, folded away and back as “接下来”'s groups are: in the day's list
  * and the agenda alike, as on this device. */
-function Overdue({ count, as, children }: { count: number; as?: "h3"; children: ReactNode }) {
+function Overdue({ tasks, as, children }: { tasks: Task[]; as?: "h3"; children: ReactNode }) {
   const { board } = useView();
   const open = !useClosedGroups(board.me).has("calendar-overdue");
   return (
     <>
-      <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count })} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
+      <FoldTitle as={as} label={tr("已逾期")} className="overdue" open={open} count={tr("{{count}} 项", { count: tasks.length })} menu={<HandleOverdue tasks={tasks} />} onToggle={() => setGroupClosed(board.me, "calendar-overdue", open)} />
       <Fold open={open}>
         <div className="group tasks">{children}</div>
       </Fold>
@@ -523,7 +524,7 @@ function DayList({ date, now, overdue, due, ended, done }: { date: string; now: 
       </h2>
       {!overdue.length && !due.length && !ended.length && !doneThen.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
-        <Overdue count={overdue.length} as="h3">
+        <Overdue tasks={overdue} as="h3">
           {overdue.map((task) => (
             <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
           ))}

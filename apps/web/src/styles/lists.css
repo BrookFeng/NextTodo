@@ -115,6 +115,8 @@
 .group-title:has(> .fold-menu) { position: relative; }
 .fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
 @media (hover: hover) { .fold-menu:hover { color: var(--on-surface); } }
+/* What is done with a group's tasks, at the end of its title. */
+.group-title > .group-act { flex: none; height: 32px; margin: -7px -12px -7px 4px; font-size: 13px; }
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
