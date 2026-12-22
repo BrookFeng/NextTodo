@@ -70,7 +70,7 @@ AI 整理是[内置插件](design/plugins.md#内置插件)：在一台设备上�
 
 | 接口格式 | 请求 | 系统提示词 | 用户内容 | 思考程度 | JSON 模式 | 读回复 |
 |---|---|---|---|---|---|---|
-| Chat Completions | `POST <接口地址>/chat/completions` | `messages` 里 `role: "system"` | `role: "user"`，图片是 `image_url` | 见下表 | `response_format: {type: "json_object"}` | `choices[0].message.content` |
+| Chat Completions | `POST <接口地址>/chat/completions` | `messages` 里 `role: "system"` | `role: "user"`，图片是 `image_url` | 见下表 | `response_format: {type: "json_object"}` | `choices[0].message.content`；流式的读到 `[DONE]` 为止。`finish_reason` 说没写完的（`length`、`content_filter`，DeepSeek 的 `insufficient_system_resource`）算出错；流式的既没说为什么停、也没有 `[DONE]` 就断了的也算 |
 | Responses | `POST <接口地址>/responses` | `instructions` | `input` 里 `role: "user"`，文字是 `input_text`，图片是 `input_image` | 不发：只有自定义的服务商能选它，见下表 | 不发 | `output` 里 `type: "message"` 的各段 `output_text` 连起来；流式的读到 `response.completed` 为止，没写完（`incomplete`）或中途断了的算出错 |
 
 有的服务只提供 `/responses`。列模型（`GET /models`）、测试和报错的写法两种格式相同。

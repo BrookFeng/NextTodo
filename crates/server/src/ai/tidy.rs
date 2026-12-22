@@ -569,7 +569,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
 fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
     let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
     // An empty field is one the model has nothing for, as in organizing.
-    for s in v["suggestions"].as_array_mut().into_iter().flatten() {
+    for s in v.get_mut("suggestions").and_then(Value::as_array_mut).into_iter().flatten() {
         if let Some(fields) = s.as_object_mut() {
             fields.retain(|k, f| k == "reason" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
         }
@@ -1093,6 +1093,15 @@ mod tests {
 
     fn tid(n: i64) -> TaskId {
         TaskId(id(n).parse().unwrap())
+    }
+
+    #[test]
+    fn an_answer_of_another_shape_is_an_error() {
+        let (_, shown) = prompt(&job(), snap(), "me", vec![]);
+        for answer in ["[]", r#"[{"number": 5, "title": "开会"}]"#, "42", "true", r#""没有要改的""#, r#"{"suggestions": {"number": 5}}"#]
+        {
+            assert!(parse(answer, &shown).unwrap_err().contains("不符合格式"), "{answer}");
+        }
     }
 
     #[test]
