@@ -456,6 +456,10 @@ label.row { cursor: pointer; }
 .graph-tools { display: flex; gap: 8px; padding: 10px 16px 8px; overflow-x: auto; flex: none; }
 .chip { min-height: 32px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--outline-variant); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; }
 .chip.on { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
+/* The days most dues are set to, over the month of the dates dialog (docs/ui/dialogs.md). */
+.quick-days { display: flex; gap: 8px; margin: 0 16px 14px; }
+.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; color: var(--on-surface); }
+.quick-days .chip:disabled { opacity: .38; }
 /* The quick instructions under a tidying's request. */
 .prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
 /* “接下来”'s folder filter, when it filters; when not, it is an icon button. Narrower on the narrowest

@@ -3,7 +3,8 @@
 
 import { ChevronsUpDown } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useContext, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Region } from "../api/types/Region";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
@@ -30,6 +31,7 @@ import { useMarkedRegion } from "./daynote";
 import { regionName } from "../domain/holidays";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { Reminders } from "./remind";
+import { useQuickDays } from "./reschedule";
 import { tr } from "../i18n";
 
 /** The units of a repeat every `n` of them. */
@@ -411,6 +413,21 @@ export function DatesEditor(props: {
     onClose();
   };
 
+  const saving = useRef(save);
+  useLayoutEffect(() => {
+    saving.current = save;
+  });
+  // A day most dues are set to, saved at once with whatever else the dialog has.
+  const settle = (on: string) => {
+    flushSync(() => {
+      setAnchor(on);
+      setDate(on);
+      if (!dueOn) dueAt(true, time);
+    });
+    void saving.current();
+  };
+  const quickDays = useQuickDays(today);
+
   const duePane = (
     <>
       {(prereqs || t.due_after) && (
@@ -452,15 +469,25 @@ export function DatesEditor(props: {
           </p>
         </>
       ) : (
-        <Calendar
-          value={dueOn ? date : ""}
-          min={startOn ? startDate : undefined}
-          onChange={(d) => {
-            setAnchor(d);
-            setDate(d);
-            if (!dueOn) dueAt(true, time);
-          }}
-        />
+        <>
+          <div className="quick-days">
+            {quickDays.map(([icon, label, on]) => (
+              <button key={label} type="button" className="chip" disabled={startOn && on < startDate} onClick={() => settle(on)}>
+                <Icon of={icon} size={16} />
+                {label}
+              </button>
+            ))}
+          </div>
+          <Calendar
+            value={dueOn ? date : ""}
+            min={startOn ? startDate : undefined}
+            onChange={(d) => {
+              setAnchor(d);
+              setDate(d);
+              if (!dueOn) dueAt(true, time);
+            }}
+          />
+        </>
       )}
       <div className="group settings">
         {dueOn && <TimeRow value={time} extra={timing?.time} min={startOn && (after ? afterDays === 0 : date === startDate) ? startTime || undefined : undefined} onChange={(to) => dueAt(true, to)} optional />}
