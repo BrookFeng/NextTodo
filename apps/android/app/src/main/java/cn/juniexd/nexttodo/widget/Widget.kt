@@ -200,7 +200,7 @@ object Widget {
     private const val START_SEQ = "start_seq"
 
     /** The most tasks the widget lists, the rest only counted: the launcher is handed all of them at
-     * once, some 14KB each, and takes no more than 1MB. */
+     * once (docs/android/widgets.md#接下来). */
     private const val MOST = 20
 
     /** How many tasks there are past the list kept: those the server did not give. */
@@ -732,6 +732,14 @@ abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         Widget.removed(context, appWidgetIds)
+    }
+
+    /** Resized, it is drawn again through Glance's update: its own handling of this does nothing for one of one size. */
+    override fun onReceive(context: Context, intent: Intent) {
+        val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (intent.action != AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED || id == AppWidgetManager.INVALID_APPWIDGET_ID) return super.onReceive(context, intent)
+        resizings.update { it + 1 }
+        super.onUpdate(context, AppWidgetManager.getInstance(context), intArrayOf(id))
     }
 }
 

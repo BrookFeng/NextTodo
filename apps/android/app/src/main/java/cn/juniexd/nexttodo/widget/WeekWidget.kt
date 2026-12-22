@@ -62,7 +62,7 @@ import java.time.LocalDateTime
 /** The home-screen week: seven days to pick one of, and what is due on it, to tick off. See
  * docs/android/widgets.md#一周. */
 class WeekWidget : GlanceAppWidget() {
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = SizeMode.Single
 
     override val previewSizeMode = previewAt(300.dp, 250.dp)
 
@@ -73,7 +73,7 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val week by changes.collectAsState(first)
             val picked = currentState(PICKED)?.let(LocalDate::parse)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, picked) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week, picked) } }
         }
     }
 

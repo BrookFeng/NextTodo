@@ -99,8 +99,7 @@ internal fun open(context: Context, url: String) =
 
 /** The home-screen widget: what can be done now. See docs/android/widgets.md#小组件. */
 class NextWidget : GlanceAppWidget() {
-    /** Laid out for the size it is, to fit more tasks in a low one. */
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = SizeMode.Single
 
     override val previewSizeMode = previewAt(300.dp, 170.dp)
 
@@ -112,7 +111,7 @@ class NextWidget : GlanceAppWidget() {
         val first = Widget.firstShown { Widget.shown(context, widget) }
         provideContent {
             val shown by changes.collectAsState(first)
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(shown.speaking, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AtItsSize(widget) { Content(shown.speaking, shown) } }
         }
     }
 

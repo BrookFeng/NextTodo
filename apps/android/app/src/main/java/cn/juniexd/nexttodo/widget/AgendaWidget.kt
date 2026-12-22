@@ -47,8 +47,7 @@ import kotlinx.coroutines.launch
 
 /** The home-screen agenda: what is due each of the next days. See docs/android/widgets.md#日程. */
 class AgendaWidget : GlanceAppWidget() {
-    /** Laid out for the size it is, as the “接下来” widget is. */
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = SizeMode.Single
 
     override val previewSizeMode = previewAt(300.dp, 170.dp)
 
@@ -58,7 +57,7 @@ class AgendaWidget : GlanceAppWidget() {
         val first = Widget.firstShown { Agenda.shown(context, widget) }
         provideContent {
             val shown by changes.collectAsState(first)
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AtItsSize(widget) { AgendaContent(shown.speaking, shown) } }
         }
     }
 
