@@ -1,4 +1,4 @@
-// The phone's detail panel: half open (the list behind stays usable) or fully open, dragged from
+// The phone's detail panel, over the page dimmed, a tap on which closes it: half or fully open, dragged from
 // anywhere. In the content a drag starts once the content is scrolled to the top, or upward from
 // half open; a quick flick down goes from full to half, and from half to closed.
 
@@ -168,7 +168,7 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
   const openFully = useCallback(() => setFull(true), []);
   return (
     <>
-      <div ref={scrim} className={`scrim ${mode} enter`} onClick={onClose} />
+      <div ref={scrim} className="scrim enter" onClick={onClose} />
       <div ref={sheet} className={`sheet ${mode} enter`} role="dialog" aria-label={label} aria-modal={opensFull || undefined} tabIndex={-1}>
         <div className="sheet-grab" data-drag>
           <span className="handle" />

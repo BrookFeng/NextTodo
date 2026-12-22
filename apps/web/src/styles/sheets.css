@@ -1,5 +1,4 @@
-.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); transition: opacity var(--in-panel); }
-.scrim.half { opacity: 0; pointer-events: none; }
+.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); }
 .scrim.enter { animation: fade var(--in-card); }
 .scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes fade { from { opacity: 0; } }
