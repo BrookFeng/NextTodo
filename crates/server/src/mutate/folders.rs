@@ -227,12 +227,12 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Removes the dependencies between the tasks in the subtree rooted at `id` and those outside it.
+    /// Cuts the dependencies between the tasks in the subtree rooted at `id` and those outside it.
     pub(super) fn cut_off(&mut self, id: FolderId, space: &Space) -> Result<(), ApiError> {
         let inside: BTreeSet<TaskId> = store::subtree_tasks(self.c, id)?.into_iter().map(|t| t.id).collect();
         for d in store::subtree_dependencies(self.c, id)? {
             if !(inside.contains(&d.before) && inside.contains(&d.after)) {
-                self.delete_dependency(d, space)?;
+                self.cut_dependency(d, space)?;
             }
         }
         Ok(())

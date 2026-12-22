@@ -106,21 +106,25 @@ async fn reminders_go_by_the_due_the_start_or_times_of_their_own() {
     let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
     assert_eq!((&data["start_time"], &data["start_reminders"]), (&json!("20:00"), &json!([{ "days": 0, "time": "07:00" }])));
     t.ok(&s, "edit", json!({ "task": 1, "remind": ["1d 20:00", "start 30m", "start 09:00", "2026-12-05 12:00"] })).await;
-    // The start's time gone, those so long before it go; whole days on a date alone are at 09:00.
+    // The start's time gone, those so long before it go; undone, they come back with it.
     let dated = t.ok(&s, "edit", json!({ "task": 1, "start": "2026-12-02" })).await;
     assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["start_reminders"], json!([{ "days": 0, "time": "09:00" }]));
-    t.ok(&s, "edit", json!({ "task": 1, "remind": ["start 1d", "2026-12-05 12:00"] })).await;
+    t.ok(&s, "undo", json!({ "batch": dated["data"]["batch"] })).await;
+    let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
+    assert_eq!((&data["start"], &data["start_time"]), (&json!("2026-12-01"), &json!("20:00")));
+    assert_eq!(data["start_reminders"], json!([{ "days": 0, "time": "09:00" }, { "before": 30 }]));
+    // Whole days on a date alone are at 09:00.
+    t.ok(&s, "edit", json!({ "task": 1, "start": "2026-12-02", "remind": ["start 1d", "2026-12-05 12:00"] })).await;
     assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["start_reminders"], json!([{ "days": 1, "time": "09:00" }]));
     // The start gone, all those by it; the others stay.
     t.ok(&s, "edit", json!({ "task": 1, "start": null })).await;
     let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
     assert_eq!((&data["start_reminders"], &data["remind_at"]), (&Value::Null, &json!([{ "date": "2026-12-05", "time": "12:00" }])));
-    // Undone, they come back with the start they go by.
-    t.ok(&s, "undo", json!({ "batch": dated["data"]["batch"] })).await;
-    let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
-    assert_eq!((&data["start"], &data["start_time"]), (&json!("2026-12-01"), &json!("20:00")));
-    assert_eq!(data["start_reminders"], json!([{ "days": 0, "time": "09:00" }, { "before": 30 }]));
+    // Cleared since, undoing what set it before leaves it so.
+    let undone = t.ok(&s, "undo", json!({ "batch": moved["data"]["batch"] })).await;
+    assert_eq!(undone["data"]["changes"], json!([]));
     // At most 100 of all kinds together.
+    t.ok(&s, "edit", json!({ "task": 1, "start": "2026-12-01 20:00" })).await;
     let many: Vec<String> = (0..100).map(|i| format!("2026-12-{:02} 10:{:02}", 20 + i / 60, i % 60)).collect();
     let too_many = [many.clone(), vec!["start 0".to_owned()]].concat();
     let r = t.tool(&s, "edit", json!({ "task": 1, "remind": too_many })).await;
@@ -550,11 +554,11 @@ async fn a_span_is_written_in_its_due_date_and_never_holds_it_back() {
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
     let due = t.ok(&s, "show", json!({ "task": 2 })).await["data"]["due"].clone();
     assert_eq!((due["time"].as_str(), due.get("from")), (Some("12:00"), None), "{due}");
-    // Nor can one due some days after its prerequisites come back to a span set since.
+    // One set since stays, not counting from its prerequisites again.
     t.ok(&s, "add", json!({ "title": "复盘", "after": [2], "due_after": "1d" })).await;
     let counted = t.ok(&s, "edit", json!({ "task": 6, "due_after": null })).await;
     t.ok(&s, "edit", json!({ "task": 6, "due": "2026-12-23 14:00-15:00" })).await;
-    assert_eq!(t.tool(&s, "undo", json!({ "batch": counted["data"]["batch"] })).await.status, StatusCode::CONFLICT);
+    t.ok(&s, "undo", json!({ "batch": counted["data"]["batch"] })).await;
     assert_eq!(t.ok(&s, "show", json!({ "task": 6 })).await["data"]["due"]["from"]["time"], "14:00");
 
     // Repeating, the span moves on with the due date.

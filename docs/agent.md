@@ -62,7 +62,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项；还在重复的事项撤销最近一次完成，同详情里的[“撤销上一次完成”](ui/dialogs.md)，找不到能撤销的那次时报错 |
 | `mkdir` | `mkdir <路径> [-d 描述]` | `path`、`description?` | 新建文件夹，路径上缺的层级一起建；已存在时报错；`description` 是最后一层的描述 |
 | `rename` | `rename <文件夹> <新名字>`、`rename --attachment <附件 ID> <新名字>` | `folder?`、`attachment?`、`name` | 文件夹或附件改名，`folder` 和 `attachment` 正好给一个；`/` 是根目录，只改界面上显示的名字（跟着账号的设置，不进改动记录），空的改回“根目录” |
-| `move` | `mv <事项或文件夹…> <目标文件夹>` | `tasks?`、`folders?`、`to` | 移动到已有的文件夹，`/` 是根目录；移进、移出共享的文件夹时去掉连到外面的依赖和看不到的负责人，并换成新主人的编号，输出里写明 |
+| `move` | `mv <事项或文件夹…> <目标文件夹>` | `tasks?`、`folders?`、`to` | 移动到已有的文件夹，`/` 是根目录；移进、移出共享的文件夹时去掉连到外面的依赖（一起移的几项之间的留着）和看不到的负责人，并换成新主人的编号，输出里写明 |
 | `style` | `style <文件夹> [--color 颜色 \| --no-color] [--icon 图标 \| --no-icon]` | `folder`、`color?`、`icon?` | 设文件夹的[颜色和图标](ui.md#文件夹的颜色和图标)，`null`（`--no-color`、`--no-icon`）改回默认；颜色和图标的取值见[数据模型](data-model.md#folders)。`/` 是根目录：颜色只用在它的图标上，跟着账号的设置，不进改动记录 |
 | `sort` | `sort <文件夹> <manual\|due\|start\|created>` | `folder`、`by` | 设文件夹（`/` 是根目录）里事项的[排序方式](design.md#排序)：`manual` 自定义（手动顺序），`due` 按截止，`start` 按可做时间，`created` 按创建时间（新的在前）；有先后关系的一串照样排在一起。根目录的跟着账号的设置，不进改动记录 |
 | `describe` | `describe <文件夹> <描述>`、`describe <文件夹> --clear` | `folder`、`description` | 改文件夹的[描述](design.md#文件夹)，Markdown，整段换掉；空字符串是清除 |

@@ -61,7 +61,7 @@ Tap "View" on the bar to open the task. The bottom of a task's details says who 
 
 Tasks and folders can move between shared and private folders. Dependencies only link tasks in one place (private tasks, or one shared folder), so moving in or out:
 
-- removes dependencies on tasks outside;
+- removes dependencies on tasks outside, keeping those among the ones moved together;
 - removes assignees who can't see the new place (moving into a private folder removes them all).
 
 The bar says what was removed, and "Undo" puts it all back.

@@ -155,23 +155,6 @@ impl Serialize for Prefs {
 }
 
 impl Prefs {
-    /// These, with what a change from `before` to `after` did to the tag styles and kept filters put back,
-    /// one by one where still as it left them (docs/design/tags.md#颜色和日历标记); as undoing renaming or
-    /// deleting a tag has it. And the root's sort, where still as it left it: as undoing dragging the root's
-    /// tasks, which made its order manual (docs/design.md#排序), has it.
-    pub fn put_back(&self, before: &Prefs, after: &Prefs) -> Result<Prefs, String> {
-        let styles = |p: &Prefs| p.tag_styles.as_ref().map_or(Vec::new(), |s| s.0.clone());
-        let filters = |p: &Prefs| p.filters.as_ref().map_or(Vec::new(), |f| f.0.clone());
-        let back_styles = put_back(styles(self), &styles(before), &styles(after), |s| s.name.clone());
-        let back_filters = put_back(filters(self), &filters(before), &filters(after), |f| f.name.clone());
-        Ok(Prefs {
-            tag_styles: if back_styles == styles(self) { self.tag_styles.clone() } else { Some(back_styles.try_into()?) },
-            filters: if back_filters == filters(self) { self.filters.clone() } else { Some(back_filters.try_into()?) },
-            root_sort_by: if self.root_sort_by == after.root_sort_by { before.root_sort_by } else { self.root_sort_by },
-            ..self.clone()
-        })
-    }
-
     /// Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区).
     pub fn region(&self) -> Region {
         self.holiday_region.unwrap_or(Region::CHINA)
@@ -496,39 +479,6 @@ impl TagStyles {
         kept.insert(at, style);
         kept.try_into()
     }
-}
-
-/// `now`, with what a change made of `before` into `after` put back entry by entry, told apart by `key`:
-/// each it changed that is still as it left it. One it took away comes back where it was: after the one
-/// before it then that is still there, else first.
-fn put_back<T: Clone + PartialEq, K: PartialEq>(now: Vec<T>, before: &[T], after: &[T], key: impl Fn(&T) -> K) -> Vec<T> {
-    let find = |list: &[T], k: &K| list.iter().find(|x| key(x) == *k).cloned();
-    let mut keys: Vec<K> = Vec::new();
-    for k in before.iter().chain(after).map(&key) {
-        if !keys.contains(&k) {
-            keys.push(k);
-        }
-    }
-    let mut back = now.clone();
-    for k in keys {
-        let (b, a) = (find(before, &k), find(after, &k));
-        if b == a || find(&now, &k) != a {
-            continue;
-        }
-        match (b, back.iter().position(|x| key(x) == k)) {
-            (None, Some(i)) => {
-                back.remove(i);
-            }
-            (Some(b), Some(i)) => back[i] = b,
-            (Some(b), None) => {
-                let earlier: Vec<&T> = before.iter().take_while(|x| key(x) != k).collect();
-                let at = earlier.iter().rev().find_map(|x| back.iter().position(|y| key(y) == key(x))).map_or(0, |i| i + 1);
-                back.insert(at, b);
-            }
-            (None, None) => {}
-        }
-    }
-    back
 }
 
 impl TryFrom<Vec<TagStyle>> for TagStyles {

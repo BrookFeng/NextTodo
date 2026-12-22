@@ -130,13 +130,13 @@ export function useSetLook() {
   };
 }
 
-/** Undoes a change and says so; whether it could be undone. */
+/** Undoes a change and says so, or that nothing of it was left as it made it; whether it could be undone. */
 export function useUndo() {
   const commit = useCommit();
   const { snack } = useFeedback();
   return (id: MutationId, said = tr("已撤销")) => {
-    const undone = commit([{ op: "undo", mutation: id }]) !== null;
-    if (undone) snack(said);
-    return undone;
+    const undone = commit([{ op: "undo", mutation: id }]);
+    if (undone) snack(undone.effects.length ? said : tr("无变化"));
+    return undone !== null;
   };
 }

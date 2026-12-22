@@ -1,10 +1,12 @@
-//! Undoing a change: setting back what it changed, part by part, and leaving what changed since.
+//! Undoing a change: setting back what it changed, part by part, each still as it left it, and leaving what changed
+//! since (docs/design/history.md).
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, Change, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, PluginId, Repeat, Role,
-    Share, Tag, Task, TaskId, Updated,
+    AiJob, Attachment, AttachmentId, Change, Dependency, Due, DueAfter, Effect, Filters, Folder, FolderId, Holder, JobState, Link,
+    MutationId, PluginId, Prefs, Repeat, Role, Share, TagStyles, Task, TaskId, Updated,
 };
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -15,66 +17,153 @@ use crate::store;
 use super::Cx;
 use super::records::still_last;
 
-/// `cur`'s due date with what changed from `b` to `a` set back to `b`, part by part: the date, the
-/// time with the reminders, the start of its span with the reminders by it, and the repeat, the day
-/// this time was moved from going with the date under the same repeat. Undoing moving a repeating task
-/// on so keeps reminders or a repeat changed since, or cleared since with the due date; without a date
-/// to go on, the other parts have nothing to come back to. The parts may not fit together, changed
-/// since (`Due::check_span`).
-fn restore_due(cur: &Option<Due>, b: &Option<Due>, a: &Option<Due>) -> Option<Due> {
-    let (Some(b), Some(a)) = (b, a) else { return if b != a { b.clone() } else { cur.clone() } };
-    let cur = cur.as_ref();
-    let date = if b.date != a.date { Some(&b.date) } else { cur.map(|c| &c.date) };
-    let timed = |d: &Due| (d.at.clone(), d.remind_on.clone());
-    let (at, remind_on) = if timed(b) != timed(a) { timed(b) } else { cur.map(timed).unwrap_or_default() };
-    let from = if b.from != a.from { b.from.clone() } else { cur.and_then(|c| c.from.clone()) };
-    let rule = |d: &Due| d.repeat.clone().map(|r| Repeat { moved_from: None, ..r });
-    let moved = |d: &Due| (d.date.clone(), d.repeat.as_ref().and_then(|r| r.moved_from.clone()));
-    // The day it was moved from comes back with its date, or alone unless changed since.
-    let back = b.date != a.date || moved(b) != moved(a) && cur.map(moved) == Some(moved(a));
-    let repeat = if rule(b) != rule(a) || back && cur.map(rule) == Some(rule(b)) {
-        b.repeat.clone()
-    } else if b.date != a.date {
-        cur.and_then(rule)
-    } else {
-        cur.and_then(|c| c.repeat.clone())
-    };
-    Some(Due { date: date?.clone(), at, remind_on, repeat, from })
+/// What a change made of a thing, undone a step at a time going backwards: the thing as it is now, before the step and
+/// after it; and as undoing found it and the change had left it, which tell whether a part `of` it has been changed
+/// since, however often the change changed it.
+struct Step<'a, X: ?Sized> {
+    cur: &'a X,
+    before: &'a X,
+    after: &'a X,
+    found: &'a X,
+    left: &'a X,
 }
 
-/// `cur` with the people added between `b` and `a` taken off again and those taken off put back,
-/// leaving those changed since.
-fn restore_people(cur: &[String], b: &[String], a: &[String]) -> Vec<String> {
-    let mut people: BTreeSet<String> = cur.iter().filter(|u| !a.contains(u) || b.contains(u)).cloned().collect();
-    people.extend(b.iter().filter(|u| !a.contains(u)).cloned());
-    people.into_iter().collect()
-}
-
-/// Tags `cur` with a change from `b` to `a` undone: those it added off, those it took off back, the
-/// rest as they are now; all as they were, when none changed since.
-fn restore_tags(cur: &[Tag], b: &[Tag], a: &[Tag]) -> Vec<Tag> {
-    if cur == a {
-        return b.to_vec();
+impl<'a, X: ?Sized> Step<'a, X> {
+    /// The same step of a part of it.
+    fn part<Y: ?Sized>(&self, of: impl Fn(&'a X) -> &'a Y) -> Step<'a, Y> {
+        Step { cur: of(self.cur), before: of(self.before), after: of(self.after), found: of(self.found), left: of(self.left) }
     }
-    let mut tags: Vec<Tag> = cur.iter().filter(|t| !a.contains(t) || b.contains(t)).cloned().collect();
-    for t in b.iter().filter(|t| !a.contains(t)) {
-        if !tags.contains(t) {
-            tags.push(t.clone());
+
+    /// Whether the part `of` it is still as the change left it.
+    fn as_left<T: PartialEq>(&self, of: impl Fn(&X) -> T) -> bool {
+        of(self.found) == of(self.left)
+    }
+
+    /// The part `of` it with the step undone: as it was before while it is still as the change left it, as it is once
+    /// changed since; `anyway`, as it was before if the step changed it at all.
+    fn back<T: PartialEq>(&self, anyway: bool, of: impl Fn(&X) -> T) -> T {
+        let was = of(self.before);
+        if was != of(self.after) && (anyway || self.as_left(&of)) { was } else { of(self.cur) }
+    }
+
+    /// As `back`, of a part that is a `main` thing with a detail of it, as the folder a task is in and its place there:
+    /// the step having changed the main thing, that alone tells whether it is still as the change left it, the detail
+    /// going with it.
+    fn back_with<K: PartialEq, T: PartialEq>(&self, anyway: bool, main: impl Fn(&X) -> K, of: impl Fn(&X) -> T) -> T {
+        if main(self.before) != main(self.after) && (anyway || self.as_left(main)) { of(self.before) } else { self.back(false, of) }
+    }
+}
+
+/// Things of a kind the change changed, by their ids, as undoing found each and as the change had left it.
+struct Met<K, X>(HashMap<K, (X, X)>);
+
+impl<K: Eq + Hash, X: Clone> Met<K, X> {
+    fn step<'a>(&'a mut self, id: K, cur: &'a X, before: &'a X, after: &'a X) -> Step<'a, X> {
+        let (found, left) = self.0.entry(id).or_insert_with(|| (cur.clone(), after.clone()));
+        Step { cur, before, after, found, left }
+    }
+}
+
+/// A task's due date with the step undone, part by part (`Step::back`): the date with the day this time was moved from,
+/// the time with the reminders, the start of its span with the reminders by it, and the repeat, which the day moved from
+/// is under. Set or cleared as a whole, it is one part. The parts may not fit together, changed since
+/// (`Due::check_span`). `again`, it is to be due as it was then whatever changed since, being that time of a repeating
+/// task once more: with a date to go on, but not what else was cleared since.
+fn restore_due(step: Step<Option<Due>>, again: bool) -> Option<Due> {
+    fn of<T>(piece: impl Fn(&Due) -> T) -> impl Fn(&Option<Due>) -> Option<T> {
+        move |d| d.as_ref().map(&piece)
+    }
+    if step.before.is_none() || step.after.is_none() || step.cur.is_none() && !again {
+        return step.back(again, Clone::clone);
+    }
+    let rule = |d: &Due| d.repeat.clone().map(|r| Repeat { moved_from: None, ..r });
+    let moved = |d: &Due| d.repeat.as_ref().and_then(|r| r.moved_from.clone()).zip(rule(d));
+    let (date, moved_from) = step.back(again, of(|d| (d.date.clone(), moved(d))))?;
+    let (at, remind_on) = step.back(again, of(|d| (d.at.clone(), d.remind_on.clone()))).unwrap_or_default();
+    let from = step.back(again, of(|d| d.from.clone())).flatten();
+    let repeat = step.back(again, of(rule)).flatten();
+    let moved_from = moved_from.filter(|(_, under)| repeat.as_ref() == Some(under)).map(|(day, _)| day);
+    Some(Due { date, at, remind_on, repeat: repeat.map(|r| Repeat { moved_from, ..r }), from })
+}
+
+/// The part of `t` that is its deadline: a due date set, or how it counts from its prerequisites, which gives its due
+/// date again.
+fn deadline(t: &Task) -> (Option<Due>, Option<DueAfter>) {
+    (t.due.clone().filter(|_| t.due_after.is_none()), t.due_after.clone())
+}
+
+/// A list of tags or people with the step undone, each being in it or not a part of its own, those back last; as it was,
+/// in that order, while the whole is as the change left it.
+fn restore_list<T: Clone + PartialEq>(step: Step<Vec<T>>) -> Vec<T> {
+    if step.as_left(Clone::clone) {
+        return step.before.clone();
+    }
+    let is_in = |x: &&T| step.back(false, |list| list.contains(x));
+    let back = step.before.iter().filter(|x| !step.cur.contains(x));
+    step.cur.iter().chain(back).filter(is_in).cloned().collect()
+}
+
+/// Tag styles or kept filters with the step undone, entry by entry, told apart by `key`: each it changed that is still
+/// as the change left it. One it took away comes back where it was: after the one before it then that is still there,
+/// else first (docs/design/tags.md#颜色和日历标记).
+fn put_back<T: Clone + PartialEq, K: PartialEq>(step: Step<[T]>, key: impl Fn(&T) -> K) -> Vec<T> {
+    let find = |list: &[T], k: &K| list.iter().find(|x| key(x) == *k).cloned();
+    let mut keys: Vec<K> = Vec::new();
+    for k in step.before.iter().chain(step.after).map(&key) {
+        if !keys.contains(&k) {
+            keys.push(k);
         }
     }
-    tags
+    let mut back = step.cur.to_vec();
+    for k in keys {
+        let b = find(step.before, &k);
+        if b == find(step.after, &k) || !step.as_left(|list| find(list, &k)) {
+            continue;
+        }
+        match (b, back.iter().position(|x| key(x) == k)) {
+            (None, Some(i)) => {
+                back.remove(i);
+            }
+            (Some(b), Some(i)) => back[i] = b,
+            (Some(b), None) => {
+                let earlier: Vec<&T> = step.before.iter().take_while(|x| key(x) != k).collect();
+                let at = earlier.iter().rev().find_map(|x| back.iter().position(|y| key(y) == key(x))).map_or(0, |i| i + 1);
+                back.insert(at, b);
+            }
+            (None, None) => {}
+        }
+    }
+    back
+}
+
+/// The user's settings with the step undone: what renaming or deleting a tag changed in the tag styles and kept filters,
+/// and the root's sort, which dragging its tasks made manual (docs/design.md#排序), each while it is still as the change
+/// left it. Put back beside those set since, the styles may be too many; the filters are never taken away.
+fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
+    let mut prefs = step.cur.clone();
+    let styles = step.part(|p| p.tag_styles.as_ref().map_or(&[][..], TagStyles::get));
+    let back = put_back(styles, |s| s.name.clone());
+    if prefs.tag_styles.as_ref().map_or(&[][..], TagStyles::get) != back {
+        prefs.tag_styles = Some(back.try_into()?);
+    }
+    let filters = step.part(|p| p.filters.as_ref().map_or(&[][..], Filters::get));
+    let back = put_back(filters, |f| f.name.clone());
+    if prefs.filters.as_ref().map_or(&[][..], Filters::get) != back {
+        prefs.filters = Some(back.try_into()?);
+    }
+    prefs.root_sort_by = step.back(false, |p| p.root_sort_by);
+    Ok(prefs)
 }
 
 /// A change as undoing reads it: its number, all it did, what the user was given of that when only some of
 /// it, its operations, and the plugin that made it.
 type Logged = (i64, String, Option<String>, String, Option<PluginId>, Option<String>);
 
+/// A thing with these fields as undoing the step leaves them, each a part of its own (`Step::back`).
 macro_rules! restore {
-    ($cur:expr, $before:expr, $after:expr, $($field:ident),*) => {{
-        let mut restored = $cur.clone();
-        $(if $before.$field != $after.$field {
-            restored.$field = $before.$field.clone();
-        })*
+    ($step:expr, $($field:ident),*) => {{
+        let mut restored = $step.cur.clone();
+        $(restored.$field = $step.back(false, |x| x.$field.clone());)*
         restored
     }};
 }
@@ -216,6 +305,9 @@ impl Cx<'_> {
                 _ => None,
             })
             .collect();
+        let so_far = self.done.seen.len();
+        let (mut folders, mut tasks, mut links) = (Met(HashMap::new()), Met(HashMap::new()), Met(HashMap::new()));
+        let (mut attachments, mut shares, mut prefs) = (Met(HashMap::new()), Met(HashMap::new()), Met(HashMap::new()));
         let mut skip = None;
         for (i, effect) in seen.iter().cloned().enumerate().rev() {
             if skip == Some(i) || unseen.contains(&i) {
@@ -245,10 +337,14 @@ impl Cx<'_> {
                 }
                 Effect::Folder(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, owner)) = self.visible_folder(b.id)? {
-                        let mut restored = restore!(cur, b, a, parent_id, name, sort_key, sort_by, color, icon, description);
+                        let step = folders.step(b.id, &cur, &b, &a);
+                        let mut restored = restore!(step, name, sort_by, color, icon, description);
+                        // Where it is, with its place there.
+                        (restored.parent_id, restored.sort_key) =
+                            step.back_with(false, |f| f.parent_id, |f| (f.parent_id, f.sort_key.clone()));
                         // Where it shows, which its plugin set, while it is as that left it: not one made again with
                         // its ID since, nor one whose plugin is gone; a plugin's folder made the user's stays theirs.
-                        if b.plugin.is_some() && a.plugin.is_some() && b.plugin != a.plugin && cur.plugin == a.plugin {
+                        if b.plugin.is_some() && a.plugin.is_some() && b.plugin != a.plugin && step.as_left(|f| f.plugin.clone()) {
                             restored.plugin = b.plugin.clone();
                         }
                         self.update_folder(cur, &owner, restored)?;
@@ -273,73 +369,74 @@ impl Cx<'_> {
                 }
                 Effect::Task(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, owner)) = self.visible_task(b.id)? {
-                        // A date correction may reschedule a repeat even when its summary stays the same.
-                        let moved = edited.contains(&b.id) && (b.due != a.due || b.start != a.start || b.done_at != a.done_at);
-                        if (moved || b.completions != a.completions)
+                        // It is to be that time once more, whatever its dates are now; a date correction may reschedule
+                        // a repeat even when its summary stays the same.
+                        let again = b.completions != a.completions
+                            || edited.contains(&b.id) && (b.due != a.due || b.start != a.start || b.done_at != a.done_at);
+                        if again
                             && (cur.completions != a.completions
-                                || !still_last(&b.completions, &a.completions, self.completions_since(seq, b.id, &seen[i + 1..])?))
+                                || !still_last(&b.completions, &a.completions, self.completions_since(seq, b.id, so_far)?))
                         {
                             return Err(ApiError::conflict(tr!(
                                 "“{{title}}”此后又完成或撤销过，请先撤销之后的那次",
                                 title = cur.title.as_str()
                             )));
                         }
-                        let mut restored = restore!(
-                            cur,
-                            b,
-                            a,
-                            folder_id,
-                            title,
-                            description,
-                            done_at,
-                            dropped,
-                            paused,
-                            starred,
-                            start,
-                            start_time,
-                            start_reminders,
-                            remind_at,
-                            due_after,
-                            unlocked_on,
-                            completions,
-                            sort_key
-                        );
-                        if b.done_at.is_some() && a.done_at.is_some() && b.dropped == a.dropped && cur.done_at != a.done_at {
-                            restored.done_at = cur.done_at;
-                        }
-                        // A time without its date, which was cleared since, goes too; so does the day
-                        // prerequisites were done, without a due date counting from it, and giving up
-                        // one open since.
-                        restored.start_time = restored.start_time.filter(|_| restored.start.is_some());
+                        let step = tasks.step(b.id, &cur, &*b, &*a);
+                        let mut restored =
+                            restore!(step, title, description, paused, starred, start_reminders, remind_at, unlocked_on, completions);
+                        // Where it is, with its place there.
+                        (restored.folder_id, restored.sort_key) =
+                            step.back_with(false, |t| t.folder_id, |t| (t.folder_id, t.sort_key.clone()));
+                        // Ended or not and how, with when.
+                        (restored.done_at, restored.dropped) =
+                            step.back_with(again, |t| (t.done_at.is_some(), t.dropped), |t| (t.done_at, t.dropped));
+                        (restored.start, restored.start_time) = step.back(again, |t| (t.start.clone(), t.start_time.clone()));
                         restored.fit_start_reminders();
+                        // The dates as they are now, before the change and after it: part by part while all are set.
+                        let by_date = |t: &Task| t.due_after.is_none();
+                        (restored.due, restored.due_after) = if by_date(&cur) && by_date(&b) && by_date(&a) {
+                            (restore_due(step.part(|t| &t.due), again), None)
+                        } else {
+                            step.back(again, deadline)
+                        };
+                        // The day prerequisites were done goes without a due date counting from it.
                         restored.unlocked_on = restored.unlocked_on.filter(|_| restored.due_after.is_some());
-                        restored.dropped &= restored.done_at.is_some();
-                        // A due date `due_after` gave is given again.
-                        let set = |t: &Task| t.due.clone().filter(|_| t.due_after.is_none());
-                        restored.due = restore_due(&set(&cur), &set(&b), &set(&a));
                         // Set back part by part, the times may no longer fit together (docs/design/history.md).
                         super::check::check_times(&restored).map_err(|_| ApiError::conflict(tr!("之后又改了时间，无法撤销")))?;
-                        restored.assignees = restore_people(&cur.assignees, &b.assignees, &a.assignees);
-                        restored.tags = restore_tags(&cur.tags, &b.tags, &a.tags);
+                        restored.assignees = restore_list(step.part(|t| &t.assignees));
+                        restored.assignees.sort();
+                        restored.tags = restore_list(step.part(|t| &t.tags));
                         self.update_task(cur, &owner, restored, Some(b.number))?;
                     }
                 }
-                Effect::Dependency(Link::Added(d)) => {
-                    if let Some(d) = store::load_dependency(self.c, d.before, d.after)?
-                        && let Some((t, owner)) = self.visible_task(d.before)?
-                    {
-                        let space = self.space(&owner, t.folder_id)?;
-                        self.delete_dependency(d, &space)?;
-                    }
-                }
-                Effect::Dependency(Link::Removed(d)) => {
-                    let (Some((b, b_owner)), Some((a, a_owner))) = (self.visible_task(d.before)?, self.visible_task(d.after)?) else {
-                        return Err(ApiError::not_found(tr!("待恢复的依赖所关联的事项已删除")));
-                    };
-                    let space = self.space(&b_owner, b.folder_id)?;
-                    // Moved apart since, they can't be linked again.
-                    if store::load_dependency(self.c, d.before, d.after)?.is_none() && space == self.space(&a_owner, a.folder_id)? {
-                        self.create_dependency(d, &space)?;
+                Effect::Dependency(link) => {
+                    let (Link::Added(d) | Link::Removed(d)) = &link;
+                    let now = store::load_dependency(self.c, d.before, d.after)?;
+                    // Cut as its tasks were moved back just now, it was still there.
+                    let same = |x: &Dependency| (x.before, x.after) == (d.before, d.after);
+                    let linked = now.is_some() || self.cut.iter().any(|(_, x)| same(x));
+                    let added = matches!(link, Link::Added(_));
+                    let was_linked = links.step((d.before, d.after), &linked, &!added, &added).back(false, |x| *x);
+                    if added {
+                        if linked && !was_linked {
+                            self.cut.retain(|(_, x)| !same(x));
+                            if let Some(d) = now
+                                && let Some((t, owner)) = self.visible_task(d.before)?
+                            {
+                                let space = self.space(&owner, t.folder_id)?;
+                                self.delete_dependency(d, &space)?;
+                            }
+                        }
+                    } else {
+                        let (Some((b, b_owner)), Some((a, a_owner))) = (self.visible_task(d.before)?, self.visible_task(d.after)?) else {
+                            return Err(ApiError::not_found(tr!("待恢复的依赖所关联的事项已删除")));
+                        };
+                        let space = self.space(&b_owner, b.folder_id)?;
+                        // Moved apart since, they can't be linked again.
+                        if !linked && was_linked && space == self.space(&a_owner, a.folder_id)? {
+                            self.create_dependency(d.clone(), &space)?;
+                        }
                     }
                 }
                 Effect::Completion(Link::Added(r)) => {
@@ -388,8 +485,9 @@ impl Cx<'_> {
                 }
                 Effect::Attachment(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, side)) = self.visible_attachment(b.id)? {
-                        let mut restored = restore!(cur, b, a, name, holder);
-                        if b.file != a.file {
+                        let step = attachments.step(b.id, &cur, &b, &a);
+                        let mut restored = restore!(step, name, holder);
+                        if b.file != a.file && step.as_left(|x| x.file) {
                             if store::load_file(self.c, b.file)?.is_none() {
                                 return Err(ApiError::not_found(tr!("附件“{{name}}”的旧内容已清理，不能撤销", name = b.name.as_str())));
                             }
@@ -424,11 +522,9 @@ impl Cx<'_> {
                         None => self.job_back(*before)?,
                     }
                 }
-                // What renaming or deleting a tag changed in the user's tag styles and kept filters goes
-                // back with it, each as long as it is as it left it (docs/design/tags.md#颜色和日历标记).
                 Effect::Prefs(Updated { before: b, after: a }) if !settings_only => {
                     let cur = store::prefs(self.c, self.user)?;
-                    let back = cur.put_back(&b, &a).map_err(ApiError::conflict)?;
+                    let back = restore_prefs(prefs.step((), &cur, &*b, &*a)).map_err(ApiError::conflict)?;
                     self.set_prefs(cur, back)?;
                 }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names, the
@@ -461,20 +557,22 @@ impl Cx<'_> {
                     let Some((f, owner)) = self.visible_folder(b.folder_id)? else { continue };
                     // Those it added go, those it took off come back as they were, and those whose role it
                     // changed have it back, as far as nothing has done so since.
-                    let (now, viewing) = (store::members(self.c, f.id)?, store::viewers(self.c, f.id)?);
+                    let cur = Share { members: store::members(self.c, f.id)?, viewers: store::viewers(self.c, f.id)?, ..b.clone() };
+                    let step = shares.step(f.id, &cur, &b, &a);
+                    let is_in = |user: &String| cur.members.contains(user);
+                    let was_in = |user: &String| step.back(false, |s| s.members.contains(user));
                     let role = |user: &String| if b.viewers.contains(user) { Role::View } else { Role::Edit };
-                    for user in a.members.iter().filter(|u| !b.members.contains(u) && now.contains(u)) {
+                    for user in a.members.iter().filter(|u| is_in(u) && !was_in(u)) {
                         self.remove_member(&f, &owner, user)?;
                     }
-                    for user in b.members.iter().filter(|u| !a.members.contains(u) && !now.contains(u)) {
+                    for user in b.members.iter().filter(|u| !is_in(u) && was_in(u)) {
                         // Deleted since, they are not back (docs/design.md#账号).
                         let Some(person) = store::person(self.c, user).optional()? else { continue };
                         self.add_member(&f, &owner, person)?;
                         self.set_role(&f, &owner, user, role(user))?;
                     }
-                    for user in b.members.iter().filter(|u| a.members.contains(u) && now.contains(u)) {
-                        let became = a.viewers.contains(user);
-                        if b.viewers.contains(user) != became && viewing.contains(user) == became {
+                    for user in b.members.iter().filter(|u| a.members.contains(u) && is_in(u)) {
+                        if step.back(false, |s| s.viewers.contains(user)) != cur.viewers.contains(user) {
                             self.set_role(&f, &owner, user, role(user))?;
                         }
                     }
@@ -519,11 +617,14 @@ mod tests {
             serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "month", "from": "due", "moved_from": "2026-12-15" } }),
         );
         let done = due(serde_json::json!({ "date": "2027-01-15", "repeat": { "every": 1, "unit": "month", "from": "due" } }));
-        assert_eq!(super::restore_due(&done, &moved, &done), moved);
+        let undo = |cur: &Option<super::Due>, before, after, again| {
+            super::restore_due(super::Step { cur, before, after, found: cur, left: after }, again)
+        };
+        assert_eq!(undo(&done, &moved, &done, true), moved);
         let weekly = due(serde_json::json!({ "date": "2027-01-15", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
         let undone = due(serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
-        assert_eq!(super::restore_due(&weekly, &moved, &done), undone);
+        assert_eq!(undo(&weekly, &moved, &done, true), undone);
         let unmoved = due(serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "month", "from": "due" } }));
-        assert_eq!(super::restore_due(&unmoved, &moved, &unmoved), moved);
+        assert_eq!(undo(&unmoved, &moved, &unmoved, false), moved);
     }
 }

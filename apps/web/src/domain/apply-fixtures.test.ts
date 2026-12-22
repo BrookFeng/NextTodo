@@ -15,7 +15,7 @@ import cases from "../../../../fixtures/apply.json";
 import { Rejected, apply, hiddenIn, localOf } from "./apply";
 import { lastDone } from "./apply/records";
 import { lastKeys } from "./keys";
-import { type Data, emptySnapshot, fromSnapshot } from "./data";
+import { type Data, emptySnapshot, fromSnapshot, replay } from "./data";
 
 // The local times of the cases are UTC's, as the server's tests take them.
 process.env.TZ = "UTC";
@@ -193,6 +193,7 @@ function world(c: Given) {
     const effects = run(m, byPlugin ? PLUGIN : undefined);
     log.set(m.id, effects);
     if (byPlugin) byPlugins.set(m.id, hiddenIn(d, effects));
+    return effects;
   };
   // Installed, as the server's side has it, for the cases with its folders or changes.
   if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [me]).includes(me)) run({ id: "install", ops: [{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }] }, undefined);
@@ -222,6 +223,8 @@ test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
   expect(Object.keys(c.expect)).not.toHaveLength(0);
   const effects = run(m, by);
   if (c.no_effects) expect(effects).toEqual([]);
+  replay(before, effects);
+  expect(before, "its effects on what was there").toEqual(d);
   const now = seen(d);
   for (const what of Object.keys(c.expect) as (keyof Seen)[]) {
     const sorted = (v: unknown) => (what === "deps" ? (v as string[][]).toSorted() : v);
@@ -238,7 +241,8 @@ test("random changes come to what the server's do (docs/random-tests.md)", () =>
     const batches = c.batches.map((m) => {
       const before = structuredClone(d);
       try {
-        make(m);
+        replay(before, make(m));
+        expect(before, `${c.name}, ${m.id}: its effects on what was there`).toEqual(d);
         return { seen: seen(d) };
       } catch (e) {
         if (!(e instanceof Rejected)) throw new Error(`${c.name}, ${m.id}`, { cause: e });

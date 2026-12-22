@@ -1,6 +1,7 @@
 // What a change is made with, and what turning it down throws.
 
 import type { Completion } from "../../api/types/Completion";
+import type { Dependency } from "../../api/types/Dependency";
 import type { Effect } from "../../api/types/Effect";
 import type { FolderId } from "../../api/types/FolderId";
 import type { MutationId } from "../../api/types/MutationId";
@@ -54,6 +55,8 @@ export interface Cx extends Context {
   readonly unplaced: Map<FolderId | null, number>;
   /** Where those go before the others, the keys left for them once the first is made. */
   readonly tops: Map<FolderId | null, string[]>;
+  /** The dependencies cut as one of their tasks moved to another place. */
+  readonly cut: Dependency[];
 }
 
 export function push(cx: Cx, e: Effect) {

@@ -14,7 +14,7 @@ import { movedOn, nextDue, nextStart, occurrence } from "../repeat";
 import { deleteAttachment } from "./attachments";
 import { bothDue, byStart, checkDoneAt, checkRepeat, checkTask, dueAfter, fitStart, listed, retag } from "./check";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
-import { deleteDependency } from "./dependencies";
+import { cutDependency } from "./dependencies";
 import { type Space, areaAt, edits, getFolder, getTask, seenTask, spaceOf, stays } from "./places";
 import { deleteCompletion, nextAgain, recordCompletion } from "./records";
 
@@ -202,7 +202,7 @@ export function createTask(cx: Cx, task: Task) {
   push(cx, { kind: "task", before: null, after: { ...t, assignees: t.assignees.filter((u) => space.root && edits(space, u)) } });
 }
 
-/** Changes a task. One moved into or out of a shared folder loses its dependencies and the
+/** Changes a task. One moved into or out of a shared folder loses its dependencies on what stays behind and the
  * assignees who can't see it now, and belongs to the owner of where it is. */
 export function updateTask(cx: Cx, before: Task, changed: Task) {
   const given = dueAfter(changed);
@@ -214,7 +214,7 @@ export function updateTask(cx: Cx, before: Task, changed: Task) {
   const [from, to] = [spaceOf(cx, before.folder_id), spaceOf(cx, after.folder_id)];
   if (after.folder_id !== before.folder_id) stays(areaAt(cx, before.folder_id), areaAt(cx, after.folder_id));
   if (from.root !== to.root) {
-    for (const dep of [...cx.d.dependencies.values()]) if (dep.before === before.id || dep.after === before.id) deleteDependency(cx, dep);
+    for (const dep of [...cx.d.dependencies.values()]) if (dep.before === before.id || dep.after === before.id) cutDependency(cx, dep);
   }
   const t = { ...after, assignees: after.assignees.filter((u) => to.root && edits(to, u)) };
   // The number the new owner gives it, or gives back, comes with the server's copy.

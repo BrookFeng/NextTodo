@@ -27,10 +27,10 @@ export function deleteCompletion(cx: Cx, c: Completion) {
   push(cx, { kind: "completion", before: c, after: null });
 }
 
-/** How often task `task` was done, as each change since changed it, in order, up to this one so
- * far: `rest`, what came after in mutation `id`, then the mutations after it. */
-export function completionsSince(cx: Cx, id: MutationId, task: TaskId, rest: Effect[]) {
-  return [rest, ...cx.effectsAfter(id), cx.effects].flatMap((batch) => countChanges(batch, task));
+/** How often task `task` was done, as each change after mutation `id` changed it, in order, then as `before`, what this
+ * one did before undoing it, did: what came after in `id` itself is undone by then. */
+export function completionsSince(cx: Cx, id: MutationId, task: TaskId, before: Effect[]) {
+  return [...cx.effectsAfter(id), before].flatMap((batch) => countChanges(batch, task));
 }
 
 export function completionReplacement(previous: Effect | undefined, next: Effect): Completion | undefined {

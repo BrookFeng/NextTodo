@@ -57,4 +57,37 @@ impl Cx<'_> {
         self.push(Effect::Dependency(Link::Removed(d)), space.side(), Side::default(), false);
         Ok(())
     }
+
+    /// Cuts dependency `d`, one of its tasks moving out of `from`: put back once everything has moved, if the other
+    /// came along (`relink`).
+    pub(super) fn cut_dependency(&mut self, d: Dependency, from: &Space) -> Result<(), ApiError> {
+        self.cut.push((self.done.seen.len(), d.clone()));
+        self.delete_dependency(d, from)
+    }
+
+    /// Puts back the dependencies cut whose tasks have come to be in the same place, moved one by one: only what is left
+    /// across is cut (docs/design/sharing.md). To those who saw them there and see them here, they were never gone.
+    pub(super) fn relink(&mut self) -> Result<(), ApiError> {
+        // Those there together before make a cycle only with one added.
+        let added = self.done.seen.iter().any(|s| matches!(s.effect, Effect::Dependency(Link::Added(_))) && !s.kept);
+        // Of a link cut more than once, linked anew in between, the last is the one there was.
+        for (i, d) in std::mem::take(&mut self.cut).into_iter().rev() {
+            let (Some((b, b_owner)), Some((a, a_owner))) = (store::load_task(self.c, d.before)?, store::load_task(self.c, d.after)?) else {
+                continue;
+            };
+            let (space, there) = (self.place(&b_owner, b.folder_id)?, self.place(&a_owner, a.folder_id)?);
+            if (&space.owner, space.root, &space.hidden) != (&there.owner, there.root, &there.hidden)
+                || store::load_dependency(self.c, d.before, d.after)?.is_some()
+                || added && find_path(&store::dependency_edges(self.c, &space.owner)?, d.after, d.before).is_some()
+            {
+                continue;
+            }
+            store::insert_dependency(self.c, &space.owner, &d)?;
+            let cut = &mut self.done.seen[i];
+            cut.kept = true;
+            let from = std::mem::take(&mut cut.before);
+            self.push(Effect::Dependency(Link::Added(d)), from, space.side(), true);
+        }
+        Ok(())
+    }
 }

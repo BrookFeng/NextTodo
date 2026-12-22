@@ -320,9 +320,8 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Changes a task. One moved into or out of a shared folder loses its dependencies, which were
-    /// all on what stays behind, and the assignees who can't see it now, takes its attachments along
-    /// for who sees it now, and belongs to the owner of
+    /// Changes a task. One moved into or out of a shared folder loses its dependencies on what stays behind, and the
+    /// assignees who can't see it now, takes its attachments along for who sees it now, and belongs to the owner of
     /// where it is: numbered anew if that is someone else, or with the number it had there, when that
     /// is `had`, undoing such a move, and still free.
     pub(super) fn update_task(&mut self, before: Task, owner: &str, mut after: Task, had: Option<i64>) -> Result<(), ApiError> {
@@ -345,7 +344,7 @@ impl Cx<'_> {
         };
         if to != from {
             for d in store::task_dependencies(self.c, before.id)? {
-                self.delete_dependency(d, &from)?;
+                self.cut_dependency(d, &from)?;
             }
         }
         after.assignees.retain(|u| to.shared() && to.edits(u));

@@ -200,7 +200,6 @@ pub struct LogBatch {
     items: Option<Vec<LogItem>>,
 }
 
-/// Whether a change the user sees is undone: what it did is not there now, as far as undoing goes.
 /// The changes to folders user `user` was told of after batch `seq`, by batch, to be stepped back over:
 /// the latest first.
 fn folder_changes(c: &Connection, user: &str, seq: i64) -> Result<Vec<(i64, Effect)>, ApiError> {
@@ -217,6 +216,7 @@ fn folder_changes(c: &Connection, user: &str, seq: i64) -> Result<Vec<(i64, Effe
     Ok(found)
 }
 
+/// Whether a change the user sees is undone: what it did is not there now, as far as undoing goes.
 /// A change and the undos of it, each a batch undoing that one change alone, make a line, each
 /// turning it over: a change is undone when it goes the other way from the latest in its line, so
 /// undoing a change again after its undo was undone turns that undo of the undo back too. A batch
@@ -224,7 +224,7 @@ fn folder_changes(c: &Connection, user: &str, seq: i64) -> Result<Vec<(i64, Effe
 /// not undone itself: which of them it changed is not known. Only the undos from batch `from` on can
 /// be the latest of a line with a change from there on in it: what undoes a change comes after it.
 fn undone(c: &Connection, user: &str, from: i64) -> Result<impl Fn(&str) -> bool, ApiError> {
-    // An undo that changed nothing, of a change undone already, undoes nothing.
+    // An undo that changed nothing, of a change undone already or all changed since, undoes nothing.
     const UNDOING: &str = "SELECT m.id, json_extract(o.value, '$.mutation'), json_array_length(m.ops)
          FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(m.ops) o
          WHERE d.user_id = ?1 AND json_array_length(m.effects) > 0 AND json_extract(o.value, '$.op') = 'undo'";

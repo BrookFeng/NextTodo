@@ -15,7 +15,7 @@ import { tr } from "../i18n";
 import { attachmentAdd, attachmentDelete, attachmentSave, attachmentUpdate } from "./apply/attachments";
 import { completionDeleteOrRestore, completionUpdate } from "./apply/completions";
 import { type Context, type Cx, Rejected } from "./apply/cx";
-import { depAdd, depRemove } from "./apply/dependencies";
+import { depAdd, depRemove, relink } from "./apply/dependencies";
 import { deviceAlias, deviceNote, deviceRemove, deviceRequest, deviceSet } from "./apply/devices";
 import { folderCreate, folderDelete, folderUpdate } from "./apply/folders";
 import { aiJobCreate, aiJobDelete, aiJobRetry } from "./apply/jobs";
@@ -48,7 +48,7 @@ export function localOf(m: Mutation, at: number): Now {
 
 /** Applies the operations to `d` and returns what changed. On failure `d` is left as it was. */
 export function apply(d: Data, ops: Op[], context: Context): Effect[] {
-  const cx: Cx = { ...context, d, effects: [], unbarred: false, unplaced: new Map(), tops: new Map() };
+  const cx: Cx = { ...context, d, effects: [], unbarred: false, unplaced: new Map(), tops: new Map(), cut: [] };
   for (const op of ops) {
     // Moved ones too, as mutate/mod.rs counts them.
     if ((op.op === "task.create" || (op.op === "task.update" && op.folder_id !== undefined)) && op.sort_key === undefined) {
@@ -57,6 +57,7 @@ export function apply(d: Data, ops: Op[], context: Context): Effect[] {
   }
   try {
     for (const op of ops) run(cx, op);
+    relink(cx);
     settle(cx);
   } catch (e) {
     revert(d, cx.effects);

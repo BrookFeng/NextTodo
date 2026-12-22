@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 
-use super::{Batch, Case, World, give};
+use super::{Batch, Case, World, give, kept};
 
 /// The batch `fixtures/random/apply.jsonl` holds.
 const SEED: u64 = 1;
@@ -140,6 +140,9 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
         let after = w.t.snapshot(&w.secrets[&me]).await;
         if went {
             let now = w.seen_in(&after);
+            if kept(&snapshot, body["effects"].as_array().unwrap()) != kept(&after, &[]) {
+                broken.push(format!("{name}, {}: its effects on what was there come to something else", b.id));
+            }
             for problem in invalid(&w, &after) {
                 broken.push(format!("{name}, {}: {problem}", b.id));
             }

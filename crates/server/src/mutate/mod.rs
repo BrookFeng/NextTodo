@@ -31,8 +31,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    Access, AiJob, Change, Effect, Folder, FolderId, Holder, Link, MutationId, Person, Plugin, PluginFolder, PluginId, SortKey, Task,
-    TaskId,
+    Access, AiJob, Change, Dependency, Effect, Folder, FolderId, Holder, Link, MutationId, Person, Plugin, PluginFolder, PluginId, SortKey,
+    Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op, TaskCreate, TaskUpdate};
 use nexttodo_core::tr;
@@ -184,6 +184,7 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     if let Some((before, after)) = job {
         cx.update_job(before, after, actor.user)?;
     }
+    cx.relink()?;
     cx.settle(local)?;
     cx.introduce()?;
     Ok(cx.done)
@@ -350,6 +351,8 @@ struct Cx<'a> {
     /// Where those go before the others, the keys left for them once the first is made, the next one
     /// last.
     tops: HashMap<Option<FolderId>, Vec<SortKey>>,
+    /// The dependencies cut as one of their tasks moved to another place, each with where in `done` that is.
+    cut: Vec<(usize, Dependency)>,
 }
 
 impl<'a> Cx<'a> {
@@ -368,6 +371,7 @@ impl<'a> Cx<'a> {
             numbers: HashMap::new(),
             unplaced: HashMap::new(),
             tops: HashMap::new(),
+            cut: Vec::new(),
         }
     }
 

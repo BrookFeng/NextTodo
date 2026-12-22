@@ -1,4 +1,5 @@
-// Undoing a change.
+// Undoing a change: setting back what it changed, part by part, each still as it left it, and leaving what changed since
+// (docs/design/history.md). As mutate/undo.rs.
 
 import type { Due } from "../../api/types/Due";
 import type { Effect } from "../../api/types/Effect";
@@ -7,7 +8,6 @@ import type { MutationId } from "../../api/types/MutationId";
 import type { Repeat } from "../../api/types/Repeat";
 import type { Role } from "../../api/types/Role";
 import type { Share } from "../../api/types/Share";
-import type { Tag } from "../../api/types/Tag";
 import type { Task } from "../../api/types/Task";
 import { tr } from "../../i18n";
 import { completionKey, depKey, same } from "../data";
@@ -46,6 +46,7 @@ function undoEffects(cx: Cx, id: MutationId) {
   const effects = cx.effectsOf(id);
   if (!effects) throw new Rejected("not_found", tr("待撤销的改动不存在或已过期"));
   const now = cx.now;
+  const soFar = [...cx.effects];
   // A folder it made goes empty, in turn, freeing its name for one it deleted. Holding what was put
   // in it since, it waits for the end: what it made goes in turn before, what else stays, and the
   // folder with that.
@@ -69,6 +70,12 @@ function undoEffects(cx: Cx, id: MutationId) {
     const record = completionReplacement(effects[i - 1], e);
     return record ? [record.task_id] : [];
   }));
+  const met = new Map<string, { found: unknown; left: unknown }>();
+  const step = <X>(key: string, cur: X, before: X, after: X): Step<X> => {
+    const { found, left } = (met.get(key) ?? { found: cur, left: after }) as Pick<Step<X>, "found" | "left">;
+    met.set(key, { found, left });
+    return { cur, before, after, found, left };
+  };
   let skip: number | undefined;
   // As `Cx::undo`: undone by others than the plugin that made it, what went on in its hidden folders stays.
   const by = cx.pluginOf(id);
@@ -94,10 +101,15 @@ function undoEffects(cx: Cx, id: MutationId) {
       } else {
         const cur = visibleFolder(cx, e.before.id);
         if (cur) {
-          const restored = restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "sort_by", "color", "icon", "description"]);
+          const s = step(cur.id, cur, e.before, e.after);
+          const restored = {
+            ...restore(s, ["name", "sort_by", "color", "icon", "description"]),
+            // Where it is, with its place there.
+            ...backWith(s, false, (f) => f.parent_id, ({ parent_id, sort_key }) => ({ parent_id, sort_key })),
+          };
           // Where it shows, which its plugin set, while it is as that left it: not one made again with its ID
           // since, nor one whose plugin is gone; a plugin's folder made the user's stays theirs.
-          const shown = !!e.before.plugin && !!e.after.plugin && !same(e.before.plugin, e.after.plugin) && same(cur.plugin, e.after.plugin);
+          const shown = !!e.before.plugin && !!e.after.plugin && !same(e.before.plugin, e.after.plugin) && asLeft(s, (f) => f.plugin);
           updateFolder(cx, cur, shown ? { ...restored, plugin: e.before.plugin } : restored);
         }
       }
@@ -114,37 +126,40 @@ function undoEffects(cx: Cx, id: MutationId) {
         createTask(cx, { ...t, updated_at: now, updated_by: cx.me, updated_via: null });
       } else {
         const cur = visibleTask(cx, e.before.id);
-        const fields = ["folder_id", "title", "description", "done_at", "dropped", "paused", "starred", "start", "start_time", "start_reminders", "remind_at", "due_after", "unlocked_on", "completions", "sort_key"] as const;
         const { before, after } = e;
-        // A date correction may reschedule a repeat even when its summary stays the same.
-        const moved = edited.has(before.id) && (!same(before.due, after.due) || before.start !== after.start || before.done_at !== after.done_at);
+        // It is to be that time once more, whatever its dates are now; a date correction may reschedule a repeat even
+        // when its summary stays the same.
+        const again = !same(before.completions, after.completions) || (edited.has(before.id) && (!same(before.due, after.due) || before.start !== after.start || before.done_at !== after.done_at));
         if (
           cur &&
-          (moved || !same(before.completions, after.completions)) &&
+          again &&
           (!same(cur.completions, after.completions) ||
-            !stillLast(before.completions, after.completions, completionsSince(cx, id, cur.id, effects.slice(i + 1))))
+            !stillLast(before.completions, after.completions, completionsSince(cx, id, cur.id, soFar)))
         ) {
           throw new Rejected("conflict", tr("“{{title}}”此后又完成或撤销过，请先撤销之后的那次", { title: cur.title }));
         }
         if (cur) {
-          const restored = restore(cur, e.before, e.after, fields);
-          if (before.done_at !== null && after.done_at !== null && before.dropped === after.dropped && cur.done_at !== after.done_at) {
-            restored.done_at = cur.done_at;
-          }
-          restored.start_time = restored.start ? restored.start_time : undefined;
-          // A due date `due_after` gave is given again.
-          const set = (t: Task) => (t.due_after ? null : t.due);
+          const s = step(cur.id, cur, before, after);
+          // The dates as they are now, before the change and after it: part by part while all are set.
+          const byDate = ![cur, before, after].some((t) => t.due_after);
+          const deadline = byDate ? { due: restoreDue(part(s, (t) => t.due), again), due_after: undefined } : back(s, again, deadlineOf);
+          const restored = {
+            ...restore(s, ["title", "description", "paused", "starred", "start_reminders", "remind_at", "unlocked_on", "completions"]),
+            // Where it is, with its place there.
+            ...backWith(s, false, (t) => t.folder_id, ({ folder_id, sort_key }) => ({ folder_id, sort_key })),
+            // Ended or not and how, with when.
+            ...backWith(s, again, (t) => [t.done_at !== null, t.dropped], ({ done_at, dropped }) => ({ done_at, dropped })),
+            ...back(s, again, ({ start, start_time }) => ({ start, start_time })),
+            ...deadline,
+          };
           const undone: Task = {
             ...restored,
-            // A time without its date, which was cleared since, goes too, and reminders by when it can be done
-            // from with nothing to go by; so does the day prerequisites were done, without a due date
-            // counting from it, and giving up one open since.
+            // Reminders by when it can be done from go with nothing to go by; so does the day prerequisites were done,
+            // without a due date counting from it.
             start_reminders: fitStart(restored),
             unlocked_on: restored.due_after ? restored.unlocked_on : undefined,
-            dropped: restored.dropped && restored.done_at !== null,
-            due: restoreDue(set(cur), set(e.before), set(e.after)),
-            assignees: restorePeople(cur.assignees, e.before.assignees, e.after.assignees),
-            tags: listed(restoreTags(cur.tags ?? [], e.before.tags ?? [], e.after.tags ?? [])),
+            assignees: [...restoreList(part(s, (t) => t.assignees))].sort(),
+            tags: listed(restoreList(part(s, (t) => t.tags ?? []))),
           };
           // Set back part by part, the times may no longer fit together (docs/design/history.md).
           try {
@@ -170,11 +185,14 @@ function undoEffects(cx: Cx, id: MutationId) {
       } else {
         const cur = visibleAttachment(cx, e.before.id);
         // What it belongs to is one thing, in two fields, as the server has it.
-        const moved = e.before.task_id !== e.after.task_id || e.before.job_id !== e.after.job_id;
-        const holder = moved ? { task_id: e.before.task_id, job_id: e.before.job_id } : {};
-        // The file it had, with what that is; whether it is still kept, only the server knows.
-        const file = e.before.file !== e.after.file ? { file: e.before.file, type: e.before.type, size: e.before.size } : {};
-        if (cur) updateAttachment(cx, cur, { ...restore(cur, e.before, e.after, ["name"]), ...holder, ...file });
+        if (!cur) continue;
+        const s = step(cur.id, cur, e.before, e.after);
+        updateAttachment(cx, cur, {
+          ...restore(s, ["name"]),
+          ...back(s, false, ({ task_id, job_id }) => ({ task_id, job_id })),
+          // The file it had, with what that is; whether it is still kept, only the server knows.
+          ...back(s, false, ({ file, type, size }) => ({ file, type, size })),
+        });
       }
     } else if (e.kind === "ai_job") {
       if (!e.before) {
@@ -197,18 +215,17 @@ function undoEffects(cx: Cx, id: MutationId) {
       // Those it added go, those it took off come back as they were, and those whose role it changed
       // have it back, as far as nothing has done so since.
       const unshared: Pick<Share, "members" | "viewers"> = { members: [], viewers: [] };
-      const [b, a] = [e.before ?? unshared, e.after ?? unshared];
-      const share = cx.d.shares.get(folder_id);
-      const [now, viewing] = [share?.members ?? [], share?.viewers ?? []];
-      const role = (u: string): Role => (b.viewers.includes(u) ? "view" : "edit");
-      for (const u of a.members.filter((u) => !b.members.includes(u) && now.includes(u))) removeMember(cx, folder_id, u);
-      for (const u of b.members.filter((u) => !a.members.includes(u) && !now.includes(u))) {
+      const s = step(`share ${folder_id}`, cx.d.shares.get(folder_id) ?? unshared, e.before ?? unshared, e.after ?? unshared);
+      const isIn = (u: string) => s.cur.members.includes(u);
+      const wasIn = (u: string) => back(s, false, (x) => x.members.includes(u));
+      const role = (u: string): Role => (s.before.viewers.includes(u) ? "view" : "edit");
+      for (const u of s.after.members.filter((u) => isIn(u) && !wasIn(u))) removeMember(cx, folder_id, u);
+      for (const u of s.before.members.filter((u) => !isIn(u) && wasIn(u))) {
         addMember(cx, folder_id, u);
         setRole(cx, folder_id, u, role(u));
       }
-      for (const u of b.members.filter((u) => a.members.includes(u) && now.includes(u))) {
-        const became = a.viewers.includes(u);
-        if (b.viewers.includes(u) !== became && viewing.includes(u) === became) setRole(cx, folder_id, u, role(u));
+      for (const u of s.before.members.filter((u) => s.after.members.includes(u) && isIn(u))) {
+        if (back(s, false, (x) => x.viewers.includes(u)) !== s.cur.viewers.includes(u)) setRole(cx, folder_id, u, role(u));
       }
       // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置), but for what renaming
       // or deleting a tag changed in the tag styles and kept filters, and dragging the root's tasks in its
@@ -217,11 +234,12 @@ function undoEffects(cx: Cx, id: MutationId) {
     } else if (e.kind === "prefs") {
       const cur = cx.d.prefs;
       if (!cur || !e.before || !e.after) continue;
+      const s = step("prefs", cur, e.before, e.after);
       const prefs = {
         ...cur,
-        tag_styles: putBack(cur.tag_styles, e.before.tag_styles, e.after.tag_styles, (s) => s.name),
-        filters: putBack(cur.filters, e.before.filters, e.after.filters, (f) => f.name),
-        root_sort_by: cur.root_sort_by === e.after.root_sort_by ? e.before.root_sort_by : cur.root_sort_by,
+        tag_styles: putBack(part(s, (p) => p.tag_styles), (style) => style.name),
+        filters: putBack(part(s, (p) => p.filters), (f) => f.name),
+        root_sort_by: back(s, false, (p) => p.root_sort_by),
       };
       checkStyles(prefs, "conflict");
       if (!same(cur, prefs)) push(cx, { kind: "prefs", before: cur, after: prefs });
@@ -244,85 +262,117 @@ function undoEffects(cx: Cx, id: MutationId) {
           if (replaced) recordCompletion(cx, replaced);
         }
       } else if (!cur && counted.has(e.before.task_id) && visibleTask(cx, e.before.task_id)) recordCompletion(cx, e.before);
-    } else if (!e.before) {
-      const dep = cx.d.dependencies.get(depKey(e.after!.before, e.after!.after));
-      if (dep && visibleTask(cx, dep.before)) deleteDependency(cx, dep);
-    } else if (!e.after) {
-      const dep = e.before;
-      if (!visibleTask(cx, dep.before) || !visibleTask(cx, dep.after)) {
-        throw new Rejected("not_found", tr("待恢复的依赖所关联的事项已删除"));
+    } else {
+      const dep = (e.before ?? e.after)!;
+      const key = depKey(dep.before, dep.after);
+      const now = cx.d.dependencies.get(key);
+      // Cut as its tasks were moved back just now, it was still there.
+      const cut = cx.cut.filter((x) => depKey(x.before, x.after) === key);
+      const linked = !!now || cut.length > 0;
+      const wasLinked = back(step(key, linked, !!e.before, !!e.after), false, (x) => x);
+      if (!e.before) {
+        if (!linked || wasLinked) continue;
+        for (const x of cut) cx.cut.splice(cx.cut.indexOf(x), 1);
+        if (now && visibleTask(cx, now.before)) deleteDependency(cx, now);
+      } else {
+        const [before, after] = [visibleTask(cx, dep.before), visibleTask(cx, dep.after)];
+        if (!before || !after) throw new Rejected("not_found", tr("待恢复的依赖所关联的事项已删除"));
+        // Moved apart since, they can't be linked again.
+        if (!linked && wasLinked && together(cx, before, after)) createDependency(cx, dep);
       }
-      // Moved apart since, they can't be linked again.
-      if (!cx.d.dependencies.has(depKey(dep.before, dep.after)) && together(cx, dep.before, dep.after)) createDependency(cx, dep);
     }
   }
   for (const id of made) if (cx.d.folders.has(id) && onlyFoldersOf(id, ours)) deleteFolder(cx, id);
 }
 
-/** `cur` with the people added between `before` and `after` taken off again and those taken off put
- * back, leaving those changed since. */
-function restorePeople(cur: string[], before: string[], after: string[]): string[] {
-  const kept = cur.filter((u) => !after.includes(u) || before.includes(u));
-  return [...new Set([...kept, ...before.filter((u) => !after.includes(u))])].sort();
+/** What a change made of a thing, undone a step at a time going backwards: the thing as it is now, before the step and
+ * after it; and as undoing found it and the change had left it, which tell whether a part `of` it has been changed since,
+ * however often the change changed it. */
+interface Step<X> {
+  cur: X;
+  before: X;
+  after: X;
+  found: X;
+  left: X;
 }
 
-/** As in mutate/undo.rs: `cur` with a change from `before` to `after` undone, as it was when none
- * changed since. */
-function restoreTags(cur: Tag[], before: Tag[], after: Tag[]): Tag[] {
-  if (same(cur, after)) return before;
-  return [...new Set([...cur.filter((t) => !after.includes(t) || before.includes(t)), ...before.filter((t) => !after.includes(t))])];
+/** The same step of a part of it. */
+const part = <X, Y>(s: Step<X>, of: (x: X) => Y): Step<Y> => ({ cur: of(s.cur), before: of(s.before), after: of(s.after), found: of(s.found), left: of(s.left) });
+
+/** Whether the part `of` it is still as the change left it. */
+const asLeft = <X>(s: Step<X>, of: (x: X) => unknown) => same(of(s.found), of(s.left));
+
+/** The part `of` it with the step undone: as it was before while it is still as the change left it, as it is once changed
+ * since; `anyway`, as it was before if the step changed it at all. */
+function back<X, T>(s: Step<X>, anyway: boolean, of: (x: X) => T): T {
+  const was = of(s.before);
+  return !same(was, of(s.after)) && (anyway || asLeft(s, of)) ? was : of(s.cur);
 }
 
-/** `cur` with the fields that changed from `before` to `after` set back to `before`, so that undoing
- * a change leaves later changes to other fields alone. */
-function restore<T extends object>(cur: T, before: T, after: T, fields: readonly (keyof T)[]): T {
-  const restored = { ...cur };
-  for (const f of fields) if (!same(before[f], after[f])) restored[f] = before[f];
+/** As `back`, of a part that is a `main` thing with a detail of it, as the folder a task is in and its place there: the
+ * step having changed the main thing, that alone tells whether it is still as the change left it, the detail going with
+ * it. */
+function backWith<X, T>(s: Step<X>, anyway: boolean, main: (x: X) => unknown, of: (x: X) => T): T {
+  if (!same(main(s.before), main(s.after)) && (anyway || asLeft(s, main))) return of(s.before);
+  return back(s, false, of);
+}
+
+/** It with these fields as undoing the step leaves them, each a part of its own (`back`). */
+function restore<T extends object>(s: Step<T>, fields: readonly (keyof T)[]): T {
+  const restored = { ...s.cur };
+  for (const f of fields) restored[f] = back(s, false, (x) => x[f]);
   return restored;
 }
 
-/** `cur`'s due date with what changed from `before` to `after` set back, part by part: the date, the
- * time with the reminders, the start of its span with the reminders by it, and the repeat, the day this
- * time was moved from going with the date under the same repeat. Undoing moving a repeating task on so
- * keeps reminders or a repeat changed since, or cleared since with the due date; without a date to go on,
- * the other parts have nothing to come back to. The parts may not fit together, changed since
- * (`checkTimes`). As `restore_due` in Rust. */
-function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due | null {
-  if (!before || !after) return same(before, after) ? cur : before;
-  const date = before.date !== after.date ? before.date : cur?.date;
-  if (!date) return null;
-  const at = before.time !== after.time || !same(before.reminders, after.reminders) ? before : cur;
-  const from = !same(before.from, after.from) ? before.from : cur?.from;
-  const rule = (d: Due | null): Repeat | undefined => {
-    if (!d?.repeat) return undefined;
+/** A list of tags or people with the step undone, each being in it or not a part of its own, those back last; as it was,
+ * in that order, while the whole is as the change left it. */
+function restoreList<T>(s: Step<T[]>): T[] {
+  if (asLeft(s, (list) => list)) return s.before;
+  const isIn = (x: T) => back(s, false, (list) => list.includes(x));
+  return [...s.cur.filter(isIn), ...s.before.filter((x) => !s.cur.includes(x) && isIn(x))];
+}
+
+/** The part of `t` that is its deadline: a due date set, or how it counts from its prerequisites, which gives its due
+ * date again. */
+const deadlineOf = ({ due, due_after }: Task) => ({ due: due_after ? null : due, due_after });
+
+/** A task's due date with the step undone, part by part (`back`): the date with the day this time was moved from, the
+ * time with the reminders, the start of its span with the reminders by it, and the repeat, which the day moved from is
+ * under. Set or cleared as a whole, it is one part. The parts may not fit together, changed since (`checkTimes`).
+ * `again`, it is to be due as it was then whatever changed since, being that time of a repeating task once more: with a
+ * date to go on, but not what else was cleared since. As `restore_due` in Rust. */
+function restoreDue(s: Step<Due | null>, again: boolean): Due | null {
+  if (!s.before || !s.after || (!s.cur && !again)) return back(s, again, (d) => d);
+  const piece = <T>(of: (d: Due) => T) => back(s, again, (d) => (d ? of(d) : undefined));
+  const rule = (d: Due): Repeat | undefined => {
+    if (!d.repeat) return undefined;
     const { moved_from: _, ...r } = d.repeat;
     return r;
   };
-  const moved = (d: Due | null) => [d?.date, d?.repeat?.moved_from];
-  const dated = before.date !== after.date;
-  // The day it was moved from comes back with its date, or alone unless changed since.
-  const back = dated || (!same(moved(before), moved(after)) && same(moved(cur), moved(after)));
-  const repeat =
-    !same(rule(before), rule(after)) || (back && same(rule(cur), rule(before))) ? before.repeat : dated ? rule(cur) : cur?.repeat;
+  const on = piece((d) => ({ date: d.date, moved: d.repeat?.moved_from ? { from: d.repeat.moved_from, under: rule(d) } : undefined }));
+  if (!on) return null;
+  const at = piece(({ time, reminders }) => ({ time, reminders }));
+  const from = piece((d) => d.from);
+  const repeat = piece(rule);
   return {
-    date,
+    date: on.date,
     ...(at?.time && { time: at.time }),
     ...(at?.reminders && { reminders: at.reminders }),
-    ...(repeat && { repeat }),
+    ...(repeat && { repeat: { ...repeat, ...(on.moved && same(on.moved.under, repeat) && { moved_from: on.moved.from }) } }),
     ...(from && { from }),
   };
 }
 
-/** As `put_back` in crates/core/src/model/prefs.rs: `now`, with what a change made of `before` into `after`
- * put back entry by entry, told apart by `key`: each it changed that is still as it left it. One it took
- * away comes back where it was: after the one before it then that is still there, else first. None stand
- * for an empty list. */
-function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | undefined, key: (x: T) => string): T[] | undefined {
+/** Tag styles or kept filters with the step undone, entry by entry, told apart by `key`: each it changed that is still as
+ * the change left it. One it took away comes back where it was: after the one before it then that is still there, else
+ * first. None stand for an empty list. */
+function putBack<T>(s: Step<T[] | undefined>, key: (x: T) => string): T[] | undefined {
+  const { cur: now, before, after } = s;
   const find = (list: T[] | undefined, k: string) => list?.find((x) => key(x) === k);
   let back = now ?? [];
   for (const k of new Set([...(before ?? []), ...(after ?? [])].map(key))) {
-    const [b, a] = [find(before, k), find(after, k)];
-    if (same(b, a) || !same(find(now, k), a)) continue;
+    const b = find(before, k);
+    if (same(b, find(after, k)) || !asLeft(s, (list) => find(list, k))) continue;
     if (b === undefined) back = back.filter((x) => key(x) !== k);
     else if (find(back, k)) back = back.map((x) => (key(x) === k ? b : x));
     else {

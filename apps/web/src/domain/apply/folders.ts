@@ -9,7 +9,7 @@ import { lastKey } from "../keys";
 import { namedAmong, outOfTree, placesIn } from "../plugins";
 import { deleteAttachment } from "./attachments";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
-import { deleteDependency } from "./dependencies";
+import { cutDependency } from "./dependencies";
 import { deleteJob } from "./jobs";
 import { type Space, areaAt, areaToBe, checkItsPlugins, edits, getFolder, lockedArea, ownerIn, sharedRoot, spaceOf, stays, subtreeOf, subtreeTasks } from "./places";
 import { deleteCompletion } from "./records";
@@ -152,11 +152,11 @@ export function updateFolder(cx: Cx, before: Folder, after: Folder) {
   push(cx, { kind: "folder", before, after: { ...after, updated_at: cx.now } });
 }
 
-/** Removes the dependencies between the tasks in the subtree rooted at `id` and those outside it. */
+/** Cuts the dependencies between the tasks in the subtree rooted at `id` and those outside it. */
 export function cutOff(cx: Cx, id: FolderId) {
   const inside = new Set(subtreeTasks(cx, id).map((t) => t.id));
   for (const dep of [...cx.d.dependencies.values()]) {
-    if (inside.has(dep.before) !== inside.has(dep.after)) deleteDependency(cx, dep);
+    if (inside.has(dep.before) !== inside.has(dep.after)) cutDependency(cx, dep);
   }
 }
 

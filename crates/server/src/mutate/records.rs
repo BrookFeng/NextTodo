@@ -92,16 +92,17 @@ impl Cx<'_> {
         Ok((done && alone && kept && (task.done_at.is_none() || done_by(&seen, task.id) == Some(*i))).then_some(*id))
     }
 
-    /// How often task `id` was done, as each change since changed it, in order, up to this one so far:
-    /// `rest`, what came after in the mutation numbered `seq`, then the mutations after it.
-    pub(super) fn completions_since(&self, seq: i64, id: TaskId, rest: &[Effect]) -> Result<Vec<Counted>, ApiError> {
+    /// How often task `id` was done, as each change after the mutation numbered `seq` changed it, in order, then as this
+    /// one did in what it did before undoing that one, `so_far` parts: what came after in that one itself is undone by
+    /// then.
+    pub(super) fn completions_since(&self, seq: i64, id: TaskId, so_far: usize) -> Result<Vec<Counted>, ApiError> {
         let mut since = self.c.prepare("SELECT effects FROM mutations WHERE seq > ?1 AND effects LIKE ?2 ORDER BY seq")?;
-        let mut changes: Vec<Counted> = counted(rest, id).collect();
+        let mut changes: Vec<Counted> = Vec::new();
         for logged in since.query_map(params![seq, format!("%{id}%")], |r| r.get::<_, String>(0))? {
             let effects: Vec<Effect> = serde_json::from_str(&logged?)?;
             changes.extend(counted(&effects, id));
         }
-        let done: Vec<Effect> = self.done.seen.iter().map(|s| s.effect.clone()).collect();
+        let done: Vec<Effect> = self.done.seen[..so_far].iter().map(|s| s.effect.clone()).collect();
         changes.extend(counted(&done, id));
         Ok(changes)
     }

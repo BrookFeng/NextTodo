@@ -482,7 +482,7 @@ async fn undoing_an_update_keeps_what_the_update_did_not_touch() {
     let update = id();
     t.call("POST", "/mutations", Some(&s), Some(json!({ "id": update, "ops": [{ "op": "task.update", "id": a, "title": "二稿" }] }))).await;
     t.mutate(&s, json!([{ "op": "task.delete", "id": a }])).await;
-    t.mutate(&s, json!([{ "op": "task.create", "id": a, "title": "重建" }])).await;
+    t.mutate(&s, json!([{ "op": "task.create", "id": a, "title": "二稿" }])).await;
 
     t.mutate(&s, json!([{ "op": "task.update", "id": a, "description": "后来写的", "done": true }])).await;
 

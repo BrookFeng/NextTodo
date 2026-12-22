@@ -210,7 +210,7 @@ async fn what_a_computer_saves_back_takes_the_files_place_or_goes_beside_it() {
         t.mutate(&s, json!([{ "op": "attachment.add", "id": f4, "name": "x", "type": "text/plain", "size": 5, "task_id": task }])).await;
     assert_eq!(r.status, StatusCode::CONFLICT);
 
-    // Undone, it has what it had before, while that is kept: three at most.
+    // Undone, it has what it had before.
     assert_eq!(undo(&t, &s, &first).await.status, StatusCode::OK);
     assert_eq!(files(t.snapshot(&s).await)[0], ("报价.txt".to_owned(), a.clone(), 2));
     let mut saved = Vec::new();
@@ -223,10 +223,13 @@ async fn what_a_computer_saves_back_takes_the_files_place_or_goes_beside_it() {
     }
     let (db, store, now) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now());
     assert_eq!(db.call(move |c| attachments::clear(c, &store, now)).await.unwrap(), (2, 0), "{a} and {f2} went");
+    // Saved again since, it stays; undone from the last on, it has what it had, while that is kept: three at most.
+    for (m, size) in [(&saved[0], 7), (&saved[3], 6), (&saved[2], 5), (&saved[1], 4)] {
+        assert_eq!(undo(&t, &s, m).await.status, StatusCode::OK);
+        assert_eq!(files(t.snapshot(&s).await)[0].2, size);
+    }
     let r = undo(&t, &s, &saved[0]).await;
     assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::NOT_FOUND, Some("附件“报价.txt”的旧内容已清理，不能撤销")));
-    assert_eq!(undo(&t, &s, &saved[2]).await.status, StatusCode::OK);
-    assert_eq!(files(t.snapshot(&s).await)[0].2, 5);
 
     // Its task deleted, it is kept nowhere.
     t.mutate(&s, json!([{ "op": "task.delete", "id": task }])).await;
