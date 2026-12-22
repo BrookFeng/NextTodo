@@ -191,7 +191,7 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
       ) : snoozing && task ? (
         <Snooze onSnooze={(later) => onLeave(task, later)} moved={task.movable ? tomorrow(now) : undefined} onMove={() => onLeave(task, "moved")} />
       ) : (
-        <div className={`rc-actions${swap}`}>
+        <div className={`rc-actions rc-main-actions${swap}`}>
           <button className="text-btn" disabled={leaving !== null} onClick={() => void reminderCard.dismiss(r)}>
             {tr("知道了")}
           </button>

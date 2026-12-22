@@ -39,6 +39,7 @@ import { useDev } from "../plugins/dev";
 import { hexOfValue } from "../plugins/variables";
 import { type From, THEME_OPTIONS, type ThemeHere, optionsOf, readFrom, themesHere, useThemeOptions } from "../plugins/theme";
 import { said } from "./plugin-switches";
+import { useLeftHanded, useSystemFont } from "../device-ui";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
@@ -96,6 +97,8 @@ export function Appearance() {
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
+  const [systemFont, setSystemFont] = useSystemFont();
+  const [leftHanded, setLeftHanded] = useLeftHanded();
   const taskColors = useTaskColorsOn();
   const [rowNotes, setRowNotes] = useRowNotes();
   // Each plugin's settings, while it is on here (docs/design/plugins.md#内置插件).
@@ -130,6 +133,7 @@ export function Appearance() {
           value={prefs.language ?? "system"}
           onChange={(l) => setPrefs({ language: l === "system" ? null : l })}
         />
+        <Switch label={tr("字体跟随系统")} sub={tr("始终使用手机系统的字体，不跟随主题字体")} on={systemFont} onChange={setSystemFont} />
       </div>
       <h2 className="group-title">{tr("主题")}</h2>
       <RadioGroup.Root
@@ -215,6 +219,9 @@ export function Appearance() {
           <Select<Region> look="row" label={tr("节假日")} items={HOLIDAYS} value={regionOf(prefs)} onChange={(r) => setPrefs({ holiday_region: r === "CN" ? null : r })} />
         )}
         {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setLook({ time_grid: on })} />}
+      </div>
+      <div className="group settings">
+        <Switch label={tr("左手模式")} sub={tr("APP一些按钮、界面调整到适合左手拿手机时使用")} on={leftHanded} onChange={setLeftHanded} />
       </div>
     </>
   );

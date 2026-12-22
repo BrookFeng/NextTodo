@@ -1,6 +1,6 @@
-name: Build Android debug APK
+name: Build Android release APK
 
-# 产物为免签名的 debug 包，供测试使用：安装在手机上需允许“安装未知应用”。
+# 产物为自签名的 release 正式包（R8 压缩、体积更小），包名与 debug 包相同，安装前需卸载 debug 包。
 on:
   workflow_dispatch:
   push:
@@ -75,19 +75,28 @@ jobs:
       # preBuild 依赖 rust 任务，cargo-ndk 需要正确的 NDK 路径。
       # 注意：runner 的环境变量（如 $ANDROID_HOME）在 actions 表达式 ${{ env.X }} 中取不到，
       # 必须在 run 里用 shell 展开，否则会拼出 /ndk/... 这样的错误路径。
-      - name: 构建 debug APK
+      - name: 生成 release 自签名密钥
+        run: |
+          keytool -genkeypair -v -keystore "$RUNNER_TEMP/nexttodo-release.jks" \
+            -alias nexttodo -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass nexttodo-release -keypass nexttodo-release \
+            -dname "CN=NextTodo, OU=NextTodo, O=NextTodo, L=, ST=, C=CN"
+
+      - name: 构建 release APK
         working-directory: apps/android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          export NEXTTODO_KEYSTORE="$RUNNER_TEMP/nexttodo-release.jks"
+          export NEXTTODO_KEYSTORE_PASSWORD="nexttodo-release"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
           test -d "$ANDROID_NDK_HOME" || { echo "NDK 目录不存在"; ls -la "$ANDROID_HOME/ndk"; exit 1; }
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
         with:
-          name: NextTodo-debug
-          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          name: NextTodo-release
+          path: apps/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

@@ -15,6 +15,7 @@ import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { tr } from "../i18n";
+import { useLeftHanded } from "../device-ui";
 
 const monthOf = (d: Date) => ({ year: d.getFullYear(), month: d.getMonth() });
 /** How many days each arrow key moves a calendar's day by. */
@@ -240,6 +241,7 @@ export function TimeMenu({
 }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
+  const [leftHanded] = useLeftHanded();
   useBack("dialog", open ? () => onOpenChange(false) : null);
   const cols = useRef<HTMLDivElement>(null);
   // Opened, it has a time.
@@ -258,7 +260,7 @@ export function TimeMenu({
     <Popover.Root open={open} onOpenChange={onOpenChange} modal>
       {children}
       <Popover.Portal container={root}>
-        <Popover.Content className="menu time-menu" align="end" sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show} onCloseAutoFocus={onCloseAutoFocus}>
+        <Popover.Content className="menu time-menu" align={leftHanded ? "start" : "end"} sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show} onCloseAutoFocus={onCloseAutoFocus}>
           <TimeInput key={picks} onChange={onChange} onDone={() => onOpenChange(false)} />
           <div ref={cols} className="time-cols">
             <Wheel label={tr("时")} items={HOURS.map(pad)} at={hour} onPick={(i) => pick(`${pad(i)}:${pad(minute)}`)} />

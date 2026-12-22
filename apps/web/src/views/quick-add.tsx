@@ -34,6 +34,7 @@ import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback
 import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
 import { Clock, Folder as FolderIcon, Icon, Paperclip } from "../ui/icons";
+import { useLeftHanded } from "../device-ui";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { addedTo, pickAddTo, useAddTo } from "./add-to";
@@ -180,6 +181,7 @@ export function QuickAdd({
   onLeave?: () => void;
 }) {
   const { board } = useView();
+  const [leftHanded] = useLeftHanded();
   const commit = useCommit();
   const undo = useUndo();
   const { snack } = useFeedback();
@@ -736,9 +738,7 @@ export function QuickAdd({
           <div className="qa-row" inert={shut}>
             <div className="qa-row-in">
               <div className="qa-btns">
-                {clip}
-                {aiOn && spark}
-                {dated}
+                {leftHanded ? <>{dated}{aiOn && spark}{clip}</> : <>{clip}{aiOn && spark}{dated}</>}
                 {unfold}
                 {expand}
               </div>
@@ -752,9 +752,7 @@ export function QuickAdd({
           <div className="qa-side">
             {expand}
             <div className="qa-btns">
-              {clip}
-              {aiOn && spark}
-              {dated}
+              {leftHanded ? <>{dated}{aiOn && spark}{clip}</> : <>{clip}{aiOn && spark}{dated}</>}
               {unfold}
               {pick}
               {send}
