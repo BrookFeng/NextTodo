@@ -259,3 +259,29 @@ test("a copy waiting for a change a tab left that closed before sending it holds
   open.files.stop();
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
 });
+
+test("a file uploaded lets its change go, and the files after it too, even as the device's storage fails", async () => {
+  const u = user(8);
+  const [m, more] = [adding(1), adding(2)];
+  await device(u, [m, more], [{ id: id(6), uploaded: false }, { id: id(7), uploaded: false }]);
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => (asked.push(url.replace(/.*\/files\//, "")), Promise.resolve(new Response('{"size":3}'))));
+  const failure = new DOMException("Connection to Indexed Database server lost", "UnknownError");
+  const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    throw failure;
+  });
+  // The user is told of it as of any failure nothing handled (ui/failures.tsx); here it is the test's.
+  const listeners = process.listeners("unhandledRejection");
+  process.removeAllListeners("unhandledRejection");
+  const told = new Promise((resolve) => process.once("unhandledRejection", resolve));
+  const open = tab(u, [m, more]);
+  expect(await told).toBe(failure);
+  for (const l of listeners) process.on("unhandledRejection", l);
+  await vi.waitFor(() => expect(open.sent).toEqual([m]));
+  open.store.acked(m.id, 0);
+  await vi.waitFor(() => expect(open.sent).toEqual([m, more]), { timeout: 3000 });
+  expect(asked).toEqual([id(6), id(7)]);
+  put.mockRestore();
+  open.files.stop();
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
+});

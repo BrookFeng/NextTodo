@@ -163,18 +163,29 @@ test("a server that takes the connection and never answers is given up on, as a 
   const { socket, statuses } = connect();
   await settled();
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(made[0].closed).toBe(true);
-  made[0].onclose!();
-  expect(statuses.at(-1)).toBe("offline");
+  expect([made[0].closed, statuses.at(-1)]).toEqual([true, "offline"]);
   socket.stop();
 });
 
-test("a connection that opened is kept however long the server takes to answer", async () => {
-  const { socket } = connect();
+test("a connection that opened and brings no answer is made anew, waiting longer each time until one is answered", async () => {
+  const { socket, statuses } = connect();
+  const answer = (s: FakeSocket) => s.onmessage!({ data: JSON.stringify({ type: "changes", seq: 0, changes: [] }) });
   await settled();
   made[0].onopen!();
-  await vi.advanceTimersByTimeAsync(60_000);
-  expect(made[0].closed).toBe(false);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect([made[0].closed, statuses.at(-1)]).toEqual([true, "offline"]);
+  await vi.advanceTimersByTimeAsync(1000);
+  made[1].onopen!();
+  await vi.advanceTimersByTimeAsync(39_000);
+  answer(made[1]);
+  await vi.advanceTimersByTimeAsync(60 * 60_000);
+  expect([made.length, made[1].closed, statuses.at(-1)]).toEqual([2, false, "online"]);
+  // As at first, after one that was.
+  made[1].onclose!();
+  await vi.advanceTimersByTimeAsync(1000);
+  made[2].onopen!();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(made[2].closed).toBe(true);
   socket.stop();
 });
 

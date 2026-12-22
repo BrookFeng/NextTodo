@@ -27,9 +27,10 @@ process.env.TZ = "UTC";
 
 /** The server, which the Rust check builds: without it, in the web app's own `pnpm check`, this is skipped. */
 const SERVER = process.env.SYNC_SERVER;
-/** The batch's seed: given, new runs; not, the fixed batch, which must show every kind of step and case. */
+/** The batch's seed: given, new runs; not, the fixed batch, which must show every kind of step and case: another seed,
+ * when the sync's own steps have changed and it no longer happens to. */
 const SEED = process.env.RANDOM_SEED;
-const BATCH = Number(SEED ?? 1);
+const BATCH = Number(SEED ?? 2);
 const RUNS = Number(process.env.SYNC_RUNS ?? 6);
 const STEPS = 300;
 /** The devices' clock, which only the test moves on; the server keeps its own. */

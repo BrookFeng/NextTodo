@@ -77,8 +77,7 @@ export interface FileHooks {
  * files to show. */
 export class Files {
   private readonly uploaded = new Set<string>();
-  /** Files the server turned out to be missing, until marked so where kept: what is kept says they
-   * are uploaded till then. */
+  /** Files the server turned out to be missing, until uploaded again: what is kept says they are uploaded. */
   private readonly lost = new Set<string>();
   /** Waiting for the lock, so not asking for it again. */
   private requested = false;
@@ -200,12 +199,11 @@ export class Files {
    * holds `m` back, from now on. */
   awaiting = (m: Mutation, missing: boolean) => {
     if (!missing) return this.held && this.timer ? this.retryNow() : this.upload();
-    const files = attaching(m).map(fileOf);
-    for (const id of files) {
+    for (const id of attaching(m).map(fileOf)) {
       this.uploaded.delete(id);
       this.lost.add(id);
     }
-    void this.missing(files);
+    this.upload();
   };
 
   /** Another tab uploaded a file, or did not get to. */
@@ -213,14 +211,6 @@ export class Files {
     if ("stuck" in m) return this.note(m.stuck);
     this.uploaded.add(m.uploaded);
     this.store.flush();
-  }
-
-  private async missing(ids: string[]) {
-    for (const id of ids) {
-      await this.update(id, { uploaded: false });
-      this.lost.delete(id);
-    }
-    this.upload();
   }
 
   private wake = () => {
@@ -239,7 +229,7 @@ export class Files {
   private upload() {
     if (this.requested || this.timer || this.stopped) return;
     this.requested = true;
-    void exclusive(`upload:${this.user}`, async () => {
+    const done = exclusive(`upload:${this.user}`, async () => {
       // From here, work joining the outbox asks again.
       this.requested = false;
       while (!this.stopped) {
@@ -270,14 +260,21 @@ export class Files {
           await this.refused(m, op, copy ? e.message : refusal(e), copy);
           continue;
         }
-        await this.update(id, { uploaded: true });
         if (this.stopped) return;
         this.tell();
         this.uploaded.add(id);
+        this.lost.delete(id);
         this.hooks.broadcast({ uploaded: id });
         this.retry = FIRST_RETRY;
         this.store.flush();
+        // Last: the change goes even as this fails.
+        await this.update(id, { uploaded: true });
       }
+    });
+    // The device's storage failed, say, which the user is told of: what still waits goes later.
+    void done.catch((e: unknown) => {
+      this.later();
+      throw e;
     });
   }
 
@@ -320,11 +317,10 @@ export class Files {
           held = true;
           continue;
         }
-        if (!info?.uploaded) return [m, op, blob ?? info?.from];
-        if (!this.uploaded.has(id) && !this.lost.has(id)) {
-          this.uploaded.add(id);
-          this.store.flush();
-        }
+        if (this.uploaded.has(id)) continue;
+        if (!info?.uploaded || this.lost.has(id)) return [m, op, blob ?? info?.from];
+        this.uploaded.add(id);
+        this.store.flush();
       }
     }
     return held ? "later" : undefined;

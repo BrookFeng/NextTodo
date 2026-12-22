@@ -39,6 +39,9 @@ export interface SocketOptions {
 const FIRST_RETRY = 1000;
 const LAST_RETRY = 30_000;
 
+/** The longest a connection waits to be answered. */
+const LAST_PATIENCE = 10 * 60_000;
+
 export class Socket {
   private ws: WebSocket | WorkerSocket | AppSocket | null = null;
   /** Waiting to connect: until the server may be sent to, or looked for elsewhere. */
@@ -48,6 +51,9 @@ export class Socket {
   private offline = false;
   private retry = FIRST_RETRY;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** How long a connection waits to be answered: longer each time one is not, as what is new may only be much on a
+   * slow line. */
+  private patience = TIMEOUT_MS;
   private stopped = false;
   /** Downloading a fresh copy after `resync`; the connection waits for it. */
   private resyncing = false;
@@ -175,19 +181,27 @@ export class Socket {
     this.ws = ws;
     this.announced = [];
     let opened = false;
-    // A server that takes the connection and never answers would keep it connecting for good, the
+    // A server that takes the connection and never answers, or a line gone dead, would keep it connecting for good, the
     // quick add card waiting on it: lost, as a request would be.
-    const opening = setTimeout(() => ws.close(), TIMEOUT_MS);
+    const answering = setTimeout(() => {
+      this.patience = Math.min(this.patience * 2, LAST_PATIENCE);
+      ws.close();
+      // Now: closing waits for the other side too.
+      lost(null);
+    }, this.patience);
     ws.onopen = () => {
       opened = true;
-      clearTimeout(opening);
       this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
     };
-    ws.onmessage = (e: { data: string }) => this.handle(JSON.parse(e.data) as ServerMessage);
-    ws.onclose = (e?: { code: number }) => {
-      clearTimeout(opening);
+    ws.onmessage = (e: { data: string }) => {
+      clearTimeout(answering);
+      this.handle(JSON.parse(e.data) as ServerMessage);
+    };
+    ws.onclose = (e?: { code: number }) => lost(e?.code ?? null);
+    const lost = (code: number | null) => {
+      clearTimeout(answering);
       if (this.ws !== ws) return;
-      if (!this.stopped) this.failed(e?.code ?? null);
+      if (!this.stopped) this.failed(code);
       this.ws = null;
       this.unsync();
       if (!opened && !this.stopped) this.opts.unopened?.();
@@ -224,6 +238,7 @@ export class Socket {
           this.synced = true;
           this.offline = false;
           this.retry = FIRST_RETRY;
+          this.patience = TIMEOUT_MS;
           appLog({ kind: "online", tries: this.tries, offline_s: Math.round((Date.now() - this.since) / 1000) });
           this.tries = 0;
           this.logged = undefined;
