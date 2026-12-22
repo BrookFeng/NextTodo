@@ -87,11 +87,11 @@ internal fun Card(content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-private val TaskKey = ActionParameters.Key<String>("task")
-private val TitleKey = ActionParameters.Key<String>("title")
+internal val TaskKey = ActionParameters.Key<String>("task")
+internal val TitleKey = ActionParameters.Key<String>("title")
 
 /** The time the widget shows, as JSON, should the task repeat. */
-private val OccurrenceKey = ActionParameters.Key<String>("occurrence")
+internal val OccurrenceKey = ActionParameters.Key<String>("occurrence")
 
 /** Opens the app at `nexttodo://…`, which the web app reads (`apps/web/src/mobile.ts`). */
 internal fun open(context: Context, url: String) =
