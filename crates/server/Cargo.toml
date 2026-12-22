@@ -88,7 +88,8 @@ sha1 = "0.11"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "signal", "fs"] }
 tower-http = { version = "0.7.1", features = ["compression-br", "compression-zstd", "compression-gzip", "fs"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
-ureq = "3.5.0"
+# SOCKS as well, among the proxies a system is set to use (src/proxy.rs).
+ureq = { version = "3.5.0", features = ["socks-proxy"] }
 # What outgoing HTTPS trusts (src/tls.rs); with ring, as ureq. Mozilla's roots twice: as certificates,
 # and as trust anchors, which say what Mozilla limits.
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }

@@ -21,6 +21,8 @@ pub use browser::Http;
 pub(crate) use native::Answered;
 #[cfg(not(target_family = "wasm"))]
 pub use native::Http;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use native::public;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]

@@ -20,7 +20,6 @@ mod main_window;
 mod panel;
 #[cfg(windows)]
 mod processes;
-#[cfg(target_os = "linux")]
 mod proxy;
 mod reminders;
 mod reveal;
@@ -351,6 +350,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn run() {
     log::start();
+    nexttodo_server::proxy::follow(proxy::find);
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
     let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {

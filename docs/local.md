@@ -158,6 +158,15 @@ local/
   - 小组件的请求用 `Proxy.NO_PROXY`。
   - Android 16、17 的模拟器上已实测。
 
+### 系统代理
+
+本机的服务端自己也要上网：装插件和检查插件更新（GitHub）、[借网盘同步](local/drive.md)、AI 整理。电脑上开着代理的，浏览器跟着系统设置走，服务端也一样（`crates/server/src/proxy.rs`），不用另外设置：
+
+- 先看代理环境变量（`HTTPS_PROXY`、`NO_PROXY` 等），没有再看系统设置，每个请求查一次，开关代理立即生效：Windows 和 macOS 读系统的 HTTP、HTTPS 代理（`hyper-util`，不支持 PAC 脚本），Linux [问 gio](desktop.md#linux)。
+- 连这台设备和局域网的一律直连：不公开的 IP 地址、不带点的主机名和 `.local`。家里的 NAS、这台电脑上的模型都不经代理。
+- 手机上的服务端没有系统设置可读，直接连接；VPN 方式的代理照常管用。
+- 服务器不受影响，只看环境变量；用户填的 AI 接口在服务器上一直[直连](ai.md)，才能确定连的就是检查过的地址。
+
 ### agent 接入
 
 端口每次启动都变，agent 的配置里写不了地址，改由命令行去找这次运行的 App。用[一句话接入](design/agent-setup.md)，或在“接入 agent”弹窗里手动生成 API 令牌，鉴权和连服务器时完全一样。

@@ -29,6 +29,8 @@ pub mod mcp;
 pub mod mutate;
 pub mod pairing;
 pub mod plugins;
+#[cfg(not(target_family = "wasm"))]
+pub mod proxy;
 #[cfg(feature = "mail")]
 pub mod push;
 #[cfg(feature = "mail")]

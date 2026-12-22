@@ -3354,6 +3354,7 @@ dependencies = [
  "base64 0.22.1",
  "block2",
  "gio",
+ "hyper-util",
  "libc",
  "mdns-sd",
  "netdev",
