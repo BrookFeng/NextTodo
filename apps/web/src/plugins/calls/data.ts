@@ -16,7 +16,7 @@ import { type CallsOf, asked, denied, Refused, wrote } from "./asking";
 export const dataCalls = {
   data: ({ plugin, user, store, may }) => {
     const { all, board } = store.getView();
-    const s = seenBy(all, plugin.id, may("read"), plugin.scope);
+    const s = seenBy(all, board.me, plugin.id, may("read"), plugin.scope);
     // The states as all the data has them: a task in a folder opened to it may wait on one in a folder not.
     const states = new Board(all, board.now, board.me);
     const plugins = (): InstalledPlugin[] => [
@@ -63,10 +63,10 @@ export const dataCalls = {
     // Taking back the change that completed it, with all else that change did.
     if ((limit || !may("write")) && read.ops.some((op) => op.op === "completion.undo")) throw new Refused("forbidden", tr("只能修改部分事项的插件不能用 completion.undo，请用 completion.delete"));
     // Without `write`, its own folders only; with a scope, those and the folders in it.
-    if (!may("write") && !within(read.ops.filter((op) => NEEDS[op.op] === "write"), was.all, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
-    if (limit && !within(read.ops, was.all, plugin.id, limit)) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
+    if (!may("write") && !within(read.ops.filter((op) => NEEDS[op.op] === "write"), was.all, was.board.me, plugin.id)) throw new Refused("forbidden", tr("插件无修改事项的权限"));
+    if (limit && !within(read.ops, was.all, was.board.me, plugin.id, limit)) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
     // Moved to another task, one it can't read would be read there.
-    const readable = seenBy(was.all, plugin.id, may("read"), limit).attachments;
+    const readable = seenBy(was.all, was.board.me, plugin.id, may("read"), limit).attachments;
     if (read.ops.some((op) => op.op === "attachment.update" && op.task_id !== undefined && !readable.some((a) => a.id === op.id)))
       throw new Refused("forbidden", tr("插件只能移动它读得到的附件"));
     if (!read.ops.length) return;

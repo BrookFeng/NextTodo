@@ -107,6 +107,13 @@ function below(folders: readonly { id: FolderId; parent_id: FolderId | null }[],
   return all;
 }
 
+/** Plugin `plugin`'s own folders: not those the same plugin of someone else made, which they share with the user, `me`;
+ * these go by permissions and scope as all others do (docs/design/plugins/folders.md). */
+function ownOf(s: Base, me: string, plugin: PluginId): FolderId[] {
+  const foreign = below(s.folders, s.shares.filter((sh) => sh.owner !== me).map((sh) => sh.folder_id));
+  return s.folders.filter((f) => f.plugin?.id === plugin && !foreign.has(f.id)).map((f) => f.id);
+}
+
 /** Whether plugin `p` may read what is not in its own folders: `write` lets it read too. */
 export const reads = (p: Plugin) => !!p.package?.manifest.permissions?.some((x) => x === "read" || x === "write");
 
@@ -117,14 +124,14 @@ function readsOpened(api: string) {
   return major > 1 || minor >= 5;
 }
 
-/** What plugin `plugin` sees of `s`: its own folders and all in them, and with `read` all the rest but
+/** What plugin `plugin` sees of `s`, the data of `me`: its own folders and all in them, and with `read` all the rest but
  * other plugins' hidden folders (docs/design/plugins/folders.md), those they opened to other plugins but from API 1.5,
  * or only folders `scope` and all in them (docs/design/plugins/permissions.md). */
-export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, scope?: readonly FolderId[]): S {
+export function seenBy<S extends Base>(s: S, me: string, plugin: PluginId, read: boolean, scope?: readonly FolderId[]): S {
   const api = s.plugins.find((p) => p.id === plugin)?.package?.manifest.api;
   const opened = read && !scope && api !== undefined && readsOpened(api);
   const theirs = below(s.folders, s.folders.filter((f) => f.plugin?.access === "hidden" && f.plugin.id !== plugin && !(opened && f.plugin.plugins)).map((f) => f.id));
-  const own = below(s.folders, s.folders.filter((f) => f.plugin?.id === plugin).map((f) => f.id));
+  const own = below(s.folders, ownOf(s, me, plugin));
   const given = scope && below(s.folders, scope);
   const kept = (f: FolderId | null) =>
     f === null ? read && !given : !theirs.has(f) && (own.has(f) || (read && (!given || given.has(f))));
@@ -144,21 +151,21 @@ export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, sc
 
 /** Whether plugin `p` reads a folder and what is in it as far as its scope goes: anywhere without one, else in the
  * folders chosen and its own, not at the top (docs/design/plugins/permissions.md). */
-export function reach(s: Base, p: Plugin): (f: FolderId | null) => boolean {
+export function reach(s: Base, me: string, p: Plugin): (f: FolderId | null) => boolean {
   if (!p.scope) return () => true;
-  const folders = below(s.folders, [...p.scope, ...s.folders.filter((x) => x.plugin?.id === p.id).map((x) => x.id)]);
+  const folders = below(s.folders, [...p.scope, ...ownOf(s, me, p.id)]);
   return (f) => f !== null && folders.has(f);
 }
 
 /** For each of `changes`, heard together, the tasks and folders it changed of those plugin `plugin` read just before
  * them or reads after, `before` and `after` the data then and now: by its permissions and scope then and now, nothing
  * while it is not installed. Not what it could read only on the way. */
-export function touched(changes: readonly (readonly Effect[])[], before: Base, after: Base, plugin: PluginId): { tasks: TaskId[]; folders: FolderId[] }[] {
+export function touched(changes: readonly (readonly Effect[])[], before: Base, after: Base, me: string, plugin: PluginId): { tasks: TaskId[]; folders: FolderId[] }[] {
   const [tasks, folders] = [new Set<TaskId>(), new Set<FolderId>()];
   for (const s of [before, after]) {
     const p = s.plugins.find((p) => p.id === plugin);
     if (!p) continue;
-    const seen = seenBy(s, plugin, reads(p), p.scope);
+    const seen = seenBy(s, me, plugin, reads(p), p.scope);
     for (const t of seen.tasks) tasks.add(t.id);
     for (const f of seen.folders) folders.add(f.id);
   }
@@ -181,9 +188,9 @@ export function touched(changes: readonly (readonly Effect[])[], before: Base, a
  * (docs/design/plugins/folders.md), and folders `also`, which its scope gives it; and what is in them and the
  * attachments of their tasks; and the settings, which are in none. Not sharing, which a plugin with a scope can't
  * manage. Folders it makes its own on the way count. */
-export function within(ops: readonly Op[], s: Base, plugin: PluginId, also: readonly FolderId[] = []): boolean {
+export function within(ops: readonly Op[], s: Base, me: string, plugin: PluginId, also: readonly FolderId[] = []): boolean {
   const parent = new Map(s.folders.map((f) => [f.id, f.parent_id]));
-  const own = new Set([...s.folders.filter((f) => f.plugin?.id === plugin).map((f) => f.id), ...also]);
+  const own = new Set([...ownOf(s, me, plugin), ...also]);
   const folderOf = new Map(s.tasks.map((t) => [t.id, t.folder_id]));
   // Up the folders as the ops leave them, which may go round, the ops not yet checked.
   const ownFolder = (f: FolderId | null | undefined) => {

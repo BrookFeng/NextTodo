@@ -60,7 +60,7 @@ export const badgeCalls = {
       .board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id)
       .map(({ task, text, color, place, html, rank }) => ({ task, badge: { text, color, ...(place && { place }), ...(html && { html }), ...(rank !== undefined && { rank }) } }));
   },
-  "badges.set": async ({ plugin, k, store, live, writing, commit }, args) => {
+  "badges.set": async ({ plugin, user, k, store, live, writing, commit }, args) => {
     const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
     if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为事项 ID 和小标签，或一组 {事项 ID: 小标签}"));
     const ops: Op[] = Object.entries(given).map(([task, b]) => ({ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task, badge: badge(b) }));
@@ -71,7 +71,7 @@ export const badgeCalls = {
     if (!live()) return;
     const limit = plugin.scope;
     if (limit) {
-      const seen = new Set(seenBy(store.getView().all, plugin.id, true, limit).tasks.map((t) => t.id));
+      const seen = new Set(seenBy(store.getView().all, user.id, plugin.id, true, limit).tasks.map((t) => t.id));
       if (Object.entries(given).some(([task, b]) => b !== null && !seen.has(task))) throw new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
     }
     return void commit(ops);

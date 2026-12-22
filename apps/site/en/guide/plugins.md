@@ -415,7 +415,7 @@ export async function addHabit(title: string) {
   | `view` | Shown as usual | Look only, as a read-only member of a shared folder | Weekly reports, statistics |
   | `hidden` | Not shown | Nothing | Habits and check-ins |
 
-- Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`.
+- Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`. Folders others share with the user are not its own, even made by the same plugin: they go by permissions and scope. A plugin with `read` looking for its own `edit` or `view` folder leaves them out: `!shares.some((s) => s.folder_id === f.id && s.owner !== user.id)` (`shares` and `user` are in `nt.data()` too); `hidden` ones can't be shared and need no such check.
 - With `show`, an `edit` or `view` folder chooses where in NextTodo its tasks appear (since 1.2); everywhere without it:
 
   | In `show` | Appears in |

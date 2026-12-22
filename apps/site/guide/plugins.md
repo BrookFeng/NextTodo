@@ -415,7 +415,7 @@ export async function addHabit(title: string) {
   | `view` | 照常显示 | 只能看，同共享里只读的成员 | 周报、统计 |
   | `hidden` | 不显示 | 什么也做不了 | 习惯和打卡记录 |
 
-- 读写自己的文件夹不要权限：`nt.data()` 里总有它们和里面的一切，没有 `read` 时只有这些；`nt.apply` 只改它们的，不要 `write`。
+- 读写自己的文件夹不要权限：`nt.data()` 里总有它们和里面的一切，没有 `read` 时只有这些；`nt.apply` 只改它们的，不要 `write`。别人共享来的，哪怕是同一个插件建的，也不是自己的，照权限和范围读写。有 `read` 的插件找自己的 `edit`、`view` 文件夹时要去掉它们：`!shares.some((s) => s.folder_id === f.id && s.owner !== user.id)`（`shares`、`user` 也在 `nt.data()` 里）；`hidden` 的不能共享，不用。
 - `edit`、`view` 的可以用 `show` 选里面的事项出现在本体的哪些地方（1.2 起），不写是全部：
 
   | `show` 里的 | 出现在 |

@@ -66,7 +66,7 @@ export function PluginPanels({ at, task, folder, view }: { at: PanelAt; task?: T
   const { board, all } = useView();
   // On a task or a folder, not by a plugin whose scope leaves it out.
   const within = task ? (board.task(task)?.folder_id ?? null) : folder;
-  const plugins = usePanelPlugins(at).filter((plugin) => within === undefined || reach(all, plugin)(within));
+  const plugins = usePanelPlugins(at).filter((plugin) => within === undefined || reach(all, board.me, plugin)(within));
   const panels = panelsAt(plugins, at, order).filter(({ key }) => !hidden.includes(key));
   return panels.map(({ plugin, panel, key }) => (
     <div key={key} className="plugin-panel">

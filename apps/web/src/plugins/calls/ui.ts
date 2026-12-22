@@ -161,7 +161,7 @@ export const uiCalls = {
     if (side !== "left" && side !== "right") throw new Refused("invalid", tr("方向应为 left 或 right"));
     const box = placed((args[2] as { at?: unknown } | null)?.at, frame.getBoundingClientRect());
     const t = board.task(id);
-    if (!t || !seenBy(all, plugin.id, may("read"), plugin.scope).tasks.some((s) => s.id === id)) throw new Refused("not_found", tr("事项不存在"));
+    if (!t || !seenBy(all, board.me, plugin.id, may("read"), plugin.scope).tasks.some((s) => s.id === id)) throw new Refused("not_found", tr("事项不存在"));
     const how = context.swipe[side];
     if (!how) return;
     if (how !== "more" && !board.editable(t.folder_id)) return snack(board.viewed(t.folder_id) ? tr("只能查看插件的文件夹，不能修改") : tr("只能查看该共享文件夹，不能修改"));

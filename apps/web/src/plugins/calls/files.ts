@@ -18,7 +18,7 @@ export const fileCalls = {
     if (!(blob instanceof Blob) || typeof name !== "string") throw new Refused("invalid", tr("应为事项 ID、文件和名字"));
     if (!live()) return;
     // Checked again once kept: the task may have moved meanwhile.
-    const reached = () => !plugin.scope || seenBy(store.getView().all, plugin.id, true, plugin.scope).tasks.some((t) => t.id === task);
+    const reached = () => !plugin.scope || seenBy(store.getView().all, user.id, plugin.id, true, plugin.scope).tasks.some((t) => t.id === task);
     const unreached = () => new Refused("forbidden", tr("插件只能修改选定的文件夹中的事项"));
     if (!reached()) throw unreached();
     // Named as one added in the app is, among those the task has.
@@ -41,9 +41,9 @@ export const fileCalls = {
     }
     return planned.id;
   },
-  "files.read": async ({ plugin, files, store, may }, args) => {
+  "files.read": async ({ plugin, user, files, store, may }, args) => {
     const id = text(args[0], 36);
-    const seen = () => seenBy(store.getView().all, plugin.id, may("read"), plugin.scope).attachments.find((a) => a.id === id);
+    const seen = () => seenBy(store.getView().all, user.id, plugin.id, may("read"), plugin.scope).attachments.find((a) => a.id === id);
     const a = seen();
     if (!a) throw new Refused("not_found", tr("附件不存在"));
     const blob = await asked(tr("读取附件"), files.blob(a));

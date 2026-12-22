@@ -50,9 +50,9 @@ export interface PluginPageOf {
  * out. */
 export function usePluginViews(folder: FolderId | null): PluginPageOf[] {
   const running = useRunning();
-  const { all } = useView();
+  const { all, board } = useView();
   if (folder === null) return [];
-  return running.filter((p) => reach(all, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
+  return running.filter((p) => reach(all, board.me, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
 }
 
 /** The pages of the plugins running here. */

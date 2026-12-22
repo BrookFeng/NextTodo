@@ -482,6 +482,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       theirs.map((e) => e.effects),
       before,
       after,
+      user.id,
       plugin.id,
     ).forEach((did, i) => {
       const e = theirs[i];
@@ -501,7 +502,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       send({ nt: "event", event: "data", value: undefined });
       return;
     }
-    const s = seenBy(all, plugin.id, reading, plugin.scope);
+    const s = seenBy(all, board.me, plugin.id, reading, plugin.scope);
     const states = new Board(all, board.now, board.me);
     const now = [
       ...all.plugin_data.filter((d) => d.plugin === plugin.id),
@@ -513,7 +514,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
     if (!was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
   }, [at.place, reading, all, board, plugin.id, plugin.scope]);
 
-  const reached = plugin.scope && reach(all, plugin);
+  const reached = plugin.scope && reach(all, board.me, plugin);
   // As it is now, its menu too; gone, none.
   const swipedTask = swiped && board.task(swiped.task);
   return (

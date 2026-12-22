@@ -26,7 +26,7 @@ export function usePluginMenu(on: { task: TaskId } | { folder: FolderId } | null
   const kind = "task" in on ? "task" : "folder";
   // Not by a plugin whose scope leaves it out.
   const folder = "task" in on ? (board.task(on.task)?.folder_id ?? null) : on.folder;
-  const reaching = running.filter((plugin) => reach(all, plugin)(folder));
+  const reaching = running.filter((plugin) => reach(all, board.me, plugin)(folder));
   const items = reaching.flatMap((plugin) =>
     (plugin.package!.manifest.menus ?? [])
       .filter((m) => m.on === kind)
