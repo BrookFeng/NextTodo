@@ -1645,7 +1645,7 @@
   "这不是 NextTodo 的备份，或文件已损坏": "This isn't a NextTodo backup, or the file is damaged",
   "这不是 NextTodo 的数据库，或文件已损坏": "This isn't a NextTodo database, or the file is damaged",
   "这不是桌面小组件": "This isn't a desktop widget",
-  "这个插件要求更新版本的 @nexttodo/plugin，请更新后再检查": "This plugin needs a newer @nexttodo/plugin; update it and check again",
+  "这个插件要求更新版本的 @nexttodo/plugin，请先更新它": "This plugin needs a newer @nexttodo/plugin; update it first",
   "这个插件要求更新版本的 NextTodo，请先更新 App": "This plugin needs a newer NextTodo; update the app first",
   "这个插件要求更新版本的 NextTodo，请联系管理员升级服务器": "This plugin needs a newer NextTodo; ask the admin to upgrade the server",
   "这些文件夹中{{from}} 起 {{count}} 天内无截止的事项，也无逾期的事项。_one": "Nothing due in these folders on {{from}}, and nothing overdue.",

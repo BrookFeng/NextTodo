@@ -21,6 +21,10 @@ const TARGET = ["chrome99", "edge111", "firefox114", "safari16.4", "ios16.4"];
 /** Builds each page plugin.json names into one HTML file with its scripts, styles and pictures, and packs them
  * with the other files it names into dist/plugin.zip, unpacked in dist/plugin/ too. */
 async function build() {
+  const { files: named } = await import("../wasm/nexttodo_plugin_check.js");
+  /** @type {{ files: string[] } | { files?: undefined, error: string }} */
+  const has = JSON.parse(named(readFileSync("plugin.json"), zh ? "zh" : "en"));
+  if (!has.files) throw new Error(`✗ ${has.error}`);
   /** @type {Manifest} */
   const manifest = JSON.parse(readFileSync("plugin.json", "utf8"));
   const { build: vite } = await import("vite");
@@ -45,7 +49,7 @@ async function build() {
     });
     files.set(page, readFileSync(join(out, page)));
   }
-  for (const file of [...named(manifest), ...["README.md", "README.en.md"].filter((f) => existsSync(f))]) {
+  for (const file of [...has.files, ...["README.md", "README.en.md"].filter((f) => existsSync(f))]) {
     if (!files.has(file)) files.set(file, readFileSync(file));
   }
   rmSync(join("dist", ".pages"), { recursive: true, force: true });
@@ -65,25 +69,6 @@ function pages(m) {
     ...(m.panels ?? []).map((p) => p.file),
     ...[...(m.menus ?? []), ...(m.dialogs ?? [])].map((p) => p.file),
     ...[m.settings, m.background].filter((f) => f != null),
-  ];
-}
-
-/** The other files plugin.json `m` names: its icons, its screenshots, and its themes' pictures, fonts, sounds and
- * icons.
- * @param {Manifest} m */
-function named(m) {
-  return [
-    m.icon,
-    ...(m.screenshots ?? []),
-    ...[...(m.pages ?? []), ...(m.views ?? [])].map((p) => p.icon),
-    ...(m.themes ?? []).flatMap((t) => [
-      ...[t.images, t.empty, t.header].flatMap((i) => (i ? [i.light, i.dark] : [])),
-      ...(t.options ?? []).flatMap((o) => [o.on, ...(o.choices ?? [])]).flatMap((v) => (v?.images ? [v.images.light, v.images.dark] : [])),
-      ...(t.fonts ?? []).map((f) => f.file),
-      ...(t.sound ? [t.sound] : []),
-      ...Object.values(t.sounds ?? {}),
-      ...Object.values(t.icons ?? {}),
-    ]),
   ];
 }
 
@@ -256,7 +241,11 @@ async function check(args) {
 }
 
 const [command, ...args] = process.argv.slice(2);
-if (command === "build") await build();
+if (command === "build")
+  await build().catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
 else if (command === "dev") await dev(args);
 else if (command === "check") await check(args);
 else {

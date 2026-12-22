@@ -14,7 +14,8 @@
   "pages": [{ "id": "all", "title": { "zh": "接口测试", "en": "API test" }, "icon": "icon.svg", "file": "page.html" }],
   "dialogs": [{ "id": "edit", "file": "page.html" }],
   "background": "page.html",
-  "badges": { "filter": true, "sort": { "zh": "按测试", "en": "By test" } },
+  "badges": { "filter": true, "sort": { "zh": "按测试", "en": "By test" }, "css": "badges.css" },
+  "cards": { "css": "cards.css" },
   "themes": [
     { "id": "paper", "name": { "zh": "测试纸", "en": "Test paper" }, "base": "default", "light": {}, "dark": {}, "images": { "light": "paper.png", "dark": "paper.png" }, "sound": "done.wav" },
     { "id": "forest", "name": { "zh": "测试森林", "en": "Test forest" }, "base": "default",
