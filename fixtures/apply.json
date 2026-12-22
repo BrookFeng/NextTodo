@@ -95,6 +95,15 @@
     "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
+    "name": "只读成员移进共享的文件夹、可做时间又晚于截止，先说只能查看",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["日记", null]],
+    "ops": [{ "op": "task.update", "id": "日记", "folder_id": "装修", "start": "2026-11-22", "due": { "date": "2026-11-15" } }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
     "name": "只读成员不能去掉共享的文件夹里的依赖",
     "me": "bob",
     "folders": [["装修", null]],

@@ -546,6 +546,7 @@ class Applier {
         if (op.sort_key !== undefined) t.sort_key = op.sort_key;
         // Moved in with no place given, it goes where a new task there would, as in mutate/ops.rs.
         else if (t.folder_id !== before.folder_id) {
+          if (t.folder_id) this.folder(t.folder_id);
           t.sort_key = this.newTaskKey(t.folder_id, [...this.d.tasks.values()].filter((x) => x.folder_id === t.folder_id).map((x) => x.sort_key));
         }
         if (op.assign?.length || op.unassign?.length) {
