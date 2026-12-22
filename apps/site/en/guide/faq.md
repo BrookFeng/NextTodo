@@ -25,6 +25,15 @@ The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cl
 
 The Windows installer isn't signed, which costs money, and few people download it, so Edge blocks it. In the downloads list, hover over it, click "…" on its right and choose "Keep"; when asked, click "Show more", then "Keep anyway". Windows asks once more as it runs, see [Windows](./install#windows).
 
+### Microsoft Defender says the installer is a trojan and deletes it {#defender}
+
+The installer isn't signed, which costs money, and while a version is new and few people have downloaded it, Defender may take it for malware. Make sure it came from this site or the [releases page on GitHub](https://github.com/JunieXD/NextTodo/releases/latest), then let it through:
+
+1. Open "Windows Security → Virus & threat protection → Protection history", expand the entry, and choose "Actions → Allow".
+2. Download the installer again and run it: the first one is gone, and allowing it doesn't bring it back.
+
+To check first that the file wasn't changed, run `Get-FileHash NextTodo-windows-x64-setup.exe` in PowerShell: the result should match this file's line in `SHA256SUMS` on the releases page. If it doesn't, don't run it.
+
 ### The app says it's up to date, but GitHub has a newer version? {#app-update}
 
 When connected to a server, the apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
