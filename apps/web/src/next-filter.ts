@@ -44,6 +44,9 @@ export type BadgePicks = Record<PluginId, string[]>;
 /** The filter letting all through. */
 export const ALL: NextFilter = { folders: [null], except_folders: [], starred: false, tags: [], except_tags: [] };
 
+/** What takes a filter back to that, its badges too, which it has only when picked by some. */
+export const NO_FILTER: Partial<NextFilter> = { ...ALL, badges: undefined, except_badges: undefined };
+
 /** Whether `folders` ticked are the root alone, all of them. */
 const everywhere = (folders: readonly (FolderId | null)[]) => folders.length === 1 && folders[0] === null;
 

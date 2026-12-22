@@ -105,7 +105,7 @@
 .tag-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
 .tag-dot.fc { background: var(--fc-accent); box-shadow: none; }
 .tag-rows .row-inner { min-height: 48px; }
-.tag-rows .row-inner > .tag-dot { margin: 0 6px; }
+.tag-rows .row-inner .tag-dot { margin: 0 6px; }
 /* A group's "…" in its title, before the arrow; the calendar icon of a tag marked on it. */
 .group-title:has(> .fold-menu) { position: relative; }
 .fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
@@ -463,6 +463,8 @@ label.row { cursor: pointer; }
 .next-filter { min-height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s, box-shadow .15s; }
 .next-filter:active { opacity: .7; }
 .next-filter span { overflow: hidden; text-overflow: ellipsis; }
+/* A phone's, under its title. */
+.next-filter.filter-note { max-width: calc(100% - 32px); margin: 4px 16px 0; padding: 0 8px 0 14px; }
 /* The phone's calendar has only its icon, tinted while it filters. */
 .icon-btn.filtering { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 /* The calendar's 显示, above the filters kept, as far from them as a widget's 截止 is. */

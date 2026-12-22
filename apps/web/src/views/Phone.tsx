@@ -25,7 +25,7 @@ import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
-import { FilterButton } from "./filter";
+import { FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
 import { addedAt, attachmentsAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
@@ -257,7 +257,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
               <Icon of={Search} />
             </button>
           </Tip>
-          <FilterButton page="next" />
+          <FilterButton page="next" bare />
           <ByFolderButton />
           <NextBatchButton />
           <Tip label={tr("已完成")}>
@@ -270,6 +270,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
       <p className="subtitle">
         {tr("{{v1}}，{{count}} 项可做", { v1: formatToday(now), count: readyIn(board, listed).length })}
       </p>
+      {!batch.on && <FilterNote />}
       {local.inLocalMode() && <SyncLine />}
       <ConnectionNote connection={connection} />
       {app === "android" && <BackgroundTip />}

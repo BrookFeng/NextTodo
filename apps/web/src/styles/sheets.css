@@ -49,6 +49,8 @@
    the whole row, a finger's width for the one at the end. */
 .prop-split > .row-inner { padding: 0; gap: 0; }
 .prop-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 16px; }
+/* The box at the end of a row whose name picks it alone (docs/ui/next.md#接下来的筛选). */
+.check-end { flex: none; align-self: stretch; display: grid; place-items: center; padding: 0 16px; }
 /* A text button at the end of the row instead: locking another device (docs/ui/lock.md), signing one out. */
 .row-end { flex: none; margin: 0 6px; }
 .row-end:disabled { color: var(--outline); }

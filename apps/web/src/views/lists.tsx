@@ -20,7 +20,7 @@ import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
-import { ALL, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
+import { NO_FILTER, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { DoneFold, Fold, FoldTitle } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
@@ -184,7 +184,7 @@ export function NextBody({ now }: { now: Date }) {
         <div className="empty">
           <EmptyArt />
           <p>{none ?? (filter.starred || filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
-          <button className="text-btn" onClick={() => setFilter(board.me, "next", { ...ALL, badges: undefined, except_badges: undefined })}>
+          <button className="text-btn" onClick={() => setFilter(board.me, "next", NO_FILTER)}>
             {tr("查看全部")}
           </button>
         </div>

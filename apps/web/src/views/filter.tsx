@@ -21,6 +21,7 @@ import {
   type FilterPage,
   type FolderPicks,
   MAX_FILTERS,
+  NO_FILTER,
   type NextFilter,
   type Shown,
   type Ticks,
@@ -44,11 +45,11 @@ import {
 } from "../next-filter";
 import { usePaused } from "../plugins/safety";
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { Box, Seg, Switch } from "../ui/controls";
+import { CheckRow, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
-import { Icon, ListFilter, Plus, Search } from "../ui/icons";
+import { Icon, ListFilter, Plus, Search, X } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { BadgeTag } from "./badges";
 import { FolderCheckRows, folderGroups } from "./pickers";
@@ -59,9 +60,26 @@ import { tr } from "../i18n";
 /** More tags than this, the panel can search them. */
 const SEARCHED = 12;
 
+/** What a phone's “接下来” is filtered by, under its title, whose row has no room for it; a tap lets all through again. */
+export function FilterNote() {
+  const { board } = useView();
+  const filter = useFilter(board, "next");
+  const saved = usePrefs().filters ?? [];
+  if (!narrows(filter)) return null;
+  const name = filterName(board, filter, saved, true);
+  return (
+    <Tip label={tr("取消筛选“{{name}}”", { name })}>
+      <button className="next-filter filter-note" onClick={() => setFilter(board.me, "next", NO_FILTER)}>
+        <span>{name}</span>
+        <Icon of={X} size={16} />
+      </button>
+    </Tip>
+  );
+}
+
 /** The button of `page`'s filter: an icon while it lets everything through, else a pill naming what it
- * picks; `bare`, as the phone's calendar has it, an icon on the pill's tint while it filters. `small`
- * among the calendar's small buttons. */
+ * picks; `bare`, as on a phone, an icon on the pill's tint while it filters. `small` among the calendar's
+ * small buttons. */
 export function FilterButton({ page, bare = false, small = false }: { page: FilterPage; bare?: boolean; small?: boolean }) {
   const { board } = useView();
   const filter = useFilter(board, page);
@@ -194,28 +212,22 @@ export function FilterPanel({
   const tagRow = (g: Tag) => {
     const ticked = listTick(tagTicks, [g]);
     return (
-      <button key={g} className="row" role="checkbox" aria-checked={ticked} onClick={() => pickTags(tickList(tagTicks, [g], !ticked))}>
-        <div className="row-inner">
-          <TagDot hex={color(g)} />
-          <span className="folder-main">
-            <span>#{g}</span>
-            {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
-          </span>
-          <Box checked={ticked} />
-        </div>
-      </button>
+      <CheckRow key={g} ticked={ticked} onTick={() => pickTags(tickList(tagTicks, [g], !ticked))} only={alone(tagTicks, [g], pickTags)} name={`#${g}`}>
+        <TagDot hex={color(g)} />
+        <span className="folder-main">
+          <span>#{g}</span>
+          {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
+        </span>
+      </CheckRow>
     );
   };
   // A group's name ticks all of it, or, all ticked, none.
   const groupRow = (group: TagGroup | null, names: Tag[]) => {
     const ticked = listTick(tagTicks, names);
     return (
-      <button className="row tag-group-row" role="checkbox" aria-checked={ticked} onClick={() => pickTags(tickList(tagTicks, names, ticked !== true))}>
-        <div className="row-inner">
-          <span className="folder-main">{group ?? tr("未分组")}</span>
-          <Box checked={ticked} />
-        </div>
-      </button>
+      <CheckRow className="tag-group-row" ticked={ticked} onTick={() => pickTags(tickList(tagTicks, names, ticked !== true))} only={alone(tagTicks, names, pickTags)} name={group ?? tr("未分组")}>
+        <span className="folder-main">{group ?? tr("未分组")}</span>
+      </CheckRow>
     );
   };
   const chosen = none.has("folders") ? { folders: [], except_folders: [] } : filter;
@@ -273,6 +285,7 @@ export function FilterPanel({
       <div className="group filter-starred">
         <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
+      <p className="group-note">{tr("点名称只看这一项，点右边的方框增减")}</p>
       {listed.length > 0 && (
         <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>
           {listed.length > SEARCHED && (
@@ -311,11 +324,11 @@ export function FilterPanel({
       ))}
       {/* The root ticked is no folder picked: all of them. */}
       <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length}>
-        <FolderCheckRows folders={mine} picks={chosen} onChange={pickFolders} />
+        <FolderCheckRows folders={mine} picks={chosen} only onChange={pickFolders} />
       </FilterSection>
       {theirs.length > 0 && (
         <FilterSection group="shared" label={tr("共享给我")} ticked={chosen.folders.filter(among(theirs)).length} out={chosen.except_folders.filter(among(theirs)).length}>
-          <FolderCheckRows folders={theirs} picks={chosen} onChange={pickFolders} />
+          <FolderCheckRows folders={theirs} picks={chosen} only onChange={pickFolders} />
         </FilterSection>
       )}
     </Modal>
@@ -329,19 +342,22 @@ function withTexts(badges: BadgePicks = {}, p: Plugin, texts: string[]) {
   return Object.keys(to).length ? to : undefined;
 }
 
+/** How a name in a list of tags or badges picks `xs` by themselves, or, picked so already, all again. */
+function alone<T>(ticks: Ticks<T>, xs: T[], set: (to: Ticks<T>) => void) {
+  const on = ticks?.only.length === xs.length && !ticks.except.length && xs.every((x) => ticks.only.includes(x));
+  return { on, pick: () => set({ only: on ? [] : xs, except: [] }) };
+}
+
 /** The first row of a list of tags or badges, `label`, all of them: ticked, it is all, unticked none, and
  * half ticked while some are left out or only some picked. */
 function AllRow<T>({ label, ticks, set }: { label: string; ticks: Ticks<T>; set(to: Ticks<T>): void }) {
   const ticked = ticks !== null && ((!ticks.only.length && !ticks.except.length) || "mixed");
   return (
-    <button className="row" role="checkbox" aria-checked={ticked} onClick={() => set(ticked === true ? null : { only: [], except: [] })}>
-      <div className="row-inner">
-        <span className="folder-main">
-          <span>{label}</span>
-        </span>
-        <Box checked={ticked} />
-      </div>
-    </button>
+    <CheckRow ticked={ticked} onTick={() => set(ticked === true ? null : { only: [], except: [] })} only={{ on: ticked === true, pick: () => set({ only: [], except: [] }) }} name={label}>
+      <span className="folder-main">
+        <span>{label}</span>
+      </span>
+    </CheckRow>
   );
 }
 
@@ -360,15 +376,12 @@ function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<str
   const row = (text: string, badge?: PluginBadge) => {
     const ticked = listTick(ticks, [text]);
     return (
-      <button key={text} className="row" role="checkbox" aria-checked={ticked} onClick={() => set(tickList(ticks, [text], !ticked))}>
-        <div className="row-inner">
-          <span className="folder-main">
-            {badge ? <BadgeTag badge={badge} /> : <span>{text}</span>}
-            {!badge && <span className="folder-sub">{tr("暂无事项")}</span>}
-          </span>
-          <Box checked={ticked} />
-        </div>
-      </button>
+      <CheckRow key={text} ticked={ticked} onTick={() => set(tickList(ticks, [text], !ticked))} only={alone(ticks, [text], set)} name={text}>
+        <span className="folder-main">
+          {badge ? <BadgeTag badge={badge} /> : <span>{text}</span>}
+          {!badge && <span className="folder-sub">{tr("暂无事项")}</span>}
+        </span>
+      </CheckRow>
     );
   };
   if (!listed.length && !gone.length) return null;

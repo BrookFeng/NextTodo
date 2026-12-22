@@ -87,6 +87,42 @@ export function Box({ checked }: { checked: boolean | "mixed" }) {
   );
 }
 
+/** A row of a list of choices, its box at the end `ticked`, which `onTick` turns. With `only`, that is the box's alone
+ * and the rest of the row picks it by itself, or, picked so already, all of them again. */
+export function CheckRow({ ticked, onTick, only, name, indent, className = "", children }: {
+  ticked: boolean | "mixed";
+  onTick(): void;
+  only?: { on: boolean; pick(): void };
+  /** What the box alone is of, for screen readers. */
+  name: string;
+  indent?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const style = indent === undefined ? undefined : { paddingLeft: indent };
+  if (!only)
+    return (
+      <button className={`row ${className}`} role="checkbox" aria-checked={ticked} onClick={onTick}>
+        <div className="row-inner" style={style}>
+          {children}
+          <Box checked={ticked} />
+        </div>
+      </button>
+    );
+  return (
+    <div className={`row prop-split ${className}`}>
+      <div className="row-inner">
+        <button className="prop-main" style={style} aria-pressed={only.on} onClick={only.pick}>
+          {children}
+        </button>
+        <button className="check-end" role="checkbox" aria-checked={ticked} aria-label={name} onClick={onTick}>
+          <Box checked={ticked} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** The whole row toggles it, as in the system's settings. */
 export function Switch({ label, sub, icon, on, disabled, onChange }: { label: string; sub?: string; icon?: ReactNode; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
   return (

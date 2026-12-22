@@ -10,7 +10,7 @@ import { find, searching as looksFor } from "../domain/search";
 import { checkTitle } from "../domain/text";
 import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
-import { Box } from "../ui/controls";
+import { CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { DoneFold } from "../ui/fold";
 import { Back, Icon, Plus, Search } from "../ui/icons";
@@ -104,24 +104,30 @@ export function FolderChecks({ title, picks, onChange, onClose }: { title: strin
   );
 }
 
-/** Ticks `folders`, each with the folders inside it, all, some or none, the root being all of them: one
- * with all or some ticks all, one with all ticks none (docs/ui/next.md#接下来的筛选). */
-export function FolderCheckRows({ folders, picks, onChange }: { folders: (FolderId | null)[]; picks: FolderPicks; onChange(to: FolderPicks): void }) {
+/** Ticks `folders`, each with the folders inside it, all, some or none, the root being all of them: a box
+ * with none or some ticks all, one with all ticks none. With `only`, a folder's name picks it alone
+ * (docs/ui/next.md#接下来的筛选). */
+export function FolderCheckRows({ folders, picks, only = false, onChange }: { folders: (FolderId | null)[]; picks: FolderPicks; only?: boolean; onChange(to: FolderPicks): void }) {
   const { board } = useView();
+  const alone = (f: FolderId | null) => picks.folders.length === 1 && picks.folders[0] === f && !picks.except_folders.length;
   const row = (f: FolderId | null) => {
     const ticked = folderTick(board, picks, f);
     return (
-      <button key={f ?? "root"} className="row" role="checkbox" aria-checked={ticked} onClick={() => onChange(tickFolder(board, picks, f, ticked !== true))}>
-        <div className="row-inner" style={{ paddingLeft: 16 + Math.max(0, board.depth(f) - 1) * 22 }}>
-          <FolderGlyph board={board} id={f} size={22} />
-          <span className="folder-main">
-            <span>
-              <FolderName board={board} id={f} />
-            </span>
+      <CheckRow
+        key={f ?? "root"}
+        ticked={ticked}
+        onTick={() => onChange(tickFolder(board, picks, f, ticked !== true))}
+        only={only ? { on: alone(f), pick: () => onChange({ folders: [alone(f) ? null : f], except_folders: [] }) } : undefined}
+        name={board.folderName(f)}
+        indent={16 + Math.max(0, board.depth(f) - 1) * 22}
+      >
+        <FolderGlyph board={board} id={f} size={22} />
+        <span className="folder-main">
+          <span>
+            <FolderName board={board} id={f} />
           </span>
-          <Box checked={ticked} />
-        </div>
-      </button>
+        </span>
+      </CheckRow>
     );
   };
   return <div className="group picker">{folders.map(row)}</div>;
