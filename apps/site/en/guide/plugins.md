@@ -492,7 +492,7 @@ nt.actions.handle("books", async () =>
 - Don't poll: draw again on `data`. When the settings page changes `nt.storage`, the plugin's other pages on show get `data` too: read it again there. Keep background timers to a minute or longer.
 - Don't fix corners: blocks of content go in `<nt-card>`, progress bars and chips as in the filters are `<nt-progress>` and `<nt-chip>` (since 1.4), and what you draw yourself takes `--nt-radius` (cards), `--nt-radius-button` (buttons) or `--nt-radius-small` (fields). A fixed `border-radius` doesn't match NextTodo in the Plain and Paper themes; only dots and circles, which stay round in every theme, are fixed.
 - To do something as the app opens (fetch the weather, say): do it as the background loads, and again on `visibilitychange` when `document.visibilityState` turns `visible`, which is coming back to the front; on phones the background usually doesn't load again then. Back online while open, it gets `online`: do it again then too. Keep when you last asked in `nt.device.storage`, and ask again only after a while, half an hour say.
-- Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops.
+- Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops, 8 MB as JSON at most.
 - A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
 
 ## Writing pages

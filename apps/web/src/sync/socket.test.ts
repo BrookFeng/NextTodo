@@ -56,6 +56,7 @@ function connect(relocate?: () => Promise<boolean>, saved: () => Promise<unknown
   });
   let url = "ws://old";
   const statuses: Connection[] = [];
+  const unopened = vi.fn();
   const looked = vi.fn(async () => {
     const moved = await relocate!();
     if (moved) url = "ws://new";
@@ -66,11 +67,12 @@ function connect(relocate?: () => Promise<boolean>, saved: () => Promise<unknown
     user: "me",
     resync: async () => {},
     signedOut() {},
+    unopened,
     status: (c) => statuses.push(c),
     ...(relocate && { relocate: looked }),
   });
   socket.start();
-  return { socket, store, looked, statuses };
+  return { socket, store, looked, statuses, unopened };
 }
 
 /** Lets what the socket waits on settle, with no time passing. */
@@ -129,6 +131,31 @@ test("without a computer to look for, a server not reached is tried again later"
   expect(made.length).toBe(1);
   await vi.advanceTimersByTimeAsync(1000);
   expect(made.length).toBe(2);
+  socket.stop();
+});
+
+test("a server not reached is offline through the tries that follow, but one made as the page comes back in front", async () => {
+  const { socket, statuses } = connect();
+  await settled();
+  made[0].onclose!();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect([made.length, statuses]).toEqual([2, ["connecting", "offline"]]);
+  made[1].onclose!();
+  document.dispatchEvent(new Event("visibilitychange"));
+  await settled();
+  expect([made.length, statuses.at(-1)]).toEqual([3, "connecting"]);
+  socket.stop();
+});
+
+test("a connection that does not open is told of, for whether the server is reached otherwise; one lost after is not", async () => {
+  const { socket, unopened } = connect();
+  await settled();
+  made[0].onclose!();
+  expect(unopened).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1000);
+  made[1].onopen!();
+  made[1].onclose!();
+  expect(unopened).toHaveBeenCalledOnce();
   socket.stop();
 });
 

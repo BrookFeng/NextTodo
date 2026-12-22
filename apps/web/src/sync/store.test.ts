@@ -5,6 +5,7 @@ import type { ErrorBody } from "../api/types/ErrorBody";
 import type { Folder } from "../api/types/Folder";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Mutation } from "../api/types/Mutation";
+import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import { Rejected } from "../domain/apply";
 import { type Base, emptySnapshot } from "../domain/data";
@@ -247,6 +248,14 @@ test("a change heard turned down before another tab hands it over is not taken",
   await store.drop(made.id);
   store.adopt([made]);
   expect([titles(), store.getView().pending]).toEqual([[], 0]);
+});
+
+test("a change longer than the server takes is refused as it is made, not left to wait for good", () => {
+  const { store } = setup();
+  const long = Array.from({ length: 500 }, (_, n): Op => ({ op: "task.create", id: id(n + 100), title: "长文", description: "长".repeat(6000) }));
+  expect(() => store.commit(long)).toThrow("每次改动不能超过 8 MB");
+  expect(store.queued).toEqual([]);
+  expect(store.getView().board.snapshot.tasks).toEqual([]);
 });
 
 test("a change that no longer applies waits for the server instead of breaking the view", () => {

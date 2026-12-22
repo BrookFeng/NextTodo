@@ -492,7 +492,7 @@ nt.actions.handle("books", async () =>
 - 不轮询：重画等 `data`；设置页改了 `nt.storage`，开着的别的页面也收到 `data`，在里面重读。后台的定时器不短于 1 分钟。
 - 圆角不写死：一块块的内容放进 `<nt-card>`，进度条和筛选那样的小块用 `<nt-progress>`、`<nt-chip>`（1.4 起），自己画的用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框）。写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上；圆点、圆圈这类不跟主题变的才写死。
 - 打开 App 时要做的（比如取天气）：后台加载时做一次，再听 `visibilitychange`，`document.visibilityState` 变成 `visible` 时就是回到了前台；手机上 App 从后台切回来时后台一般不重新加载。开着时断网又联网会收到 `online`，也再做一次。上次请求的时间记在 `nt.device.storage` 里，隔一段时间（比如 30 分钟）才再请求。
-- 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作。
+- 小标签不会自己消失：事项不再符合时传 `null` 去掉；先用 `nt.badges.list()` 看加过哪些。给很多事项加小标签时一次给完，不逐个 `set`；一次最多 1000 项，`nt.apply` 一次也最多 1000 个操作，写成 JSON 不超过 8 MB。
 - 写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.marks`、`nt.cards`、`nt.notify`）每个插件每台设备每分钟最多 60 次，一次调用算一次。
 
 ## 页面怎么写

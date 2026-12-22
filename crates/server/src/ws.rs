@@ -1,4 +1,5 @@
-//! Real-time sync over WebSocket; in the browser, over the page's messages (docs/local/web.md#做法).
+//! Real-time sync over WebSocket; in the browser, and in the desktop app with its own server, over the page's
+//! messages (docs/local/web.md#做法, docs/local.md#页面直连).
 //! See `docs/api.md#同步协议`.
 
 use std::convert::Infallible;
@@ -17,6 +18,8 @@ use axum::http::{HeaderMap, header};
 use axum::response::Response;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{ActionId, Device, Language, MutationId, Plugin, PluginId, Prefs, RunId};
+#[cfg(not(target_family = "wasm"))]
+use nexttodo_core::ops::MAX_BYTES;
 use nexttodo_core::ops::Mutation;
 use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
@@ -44,8 +47,9 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 const USED_EVERY_MS: i64 = 24 * 3600 * 1000;
 /// No pong or message for this long ends the connection.
 const SILENT_LIMIT: Duration = Duration::from_secs(75);
+/// A longer one ends the connection, unanswered: room for the longest mutation, and what `Mutate` puts around it.
 #[cfg(not(target_family = "wasm"))]
-const MAX_MESSAGE: usize = 2 << 20;
+const MAX_MESSAGE: usize = MAX_BYTES + 1024;
 
 #[derive(Deserialize, TS)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -165,8 +169,8 @@ impl Link for WebSocket {
     }
 }
 
-/// The page's side of a sync connection in the browser (docs/local/web.md#做法): what it says comes
-/// through `heard`, which closing ends the connection; the answers go to `say`.
+/// The page's side of a sync connection with no network between: what it says comes through `heard`, which closing
+/// ends the connection; the answers go to `say`.
 pub struct Page<F> {
     heard: mpsc::UnboundedReceiver<String>,
     say: F,
@@ -183,7 +187,7 @@ impl<F: FnMut(String)> Link for Page<F> {
     type Error = Infallible;
 
     async fn recv(&mut self) -> Option<Result<Heard, Infallible>> {
-        // In the same tab, the page is there as long as this runs: a ping is answered at once.
+        // In the same process, whose end or the page's closes `heard`: a ping is answered at once.
         if std::mem::take(&mut self.pong) {
             return Some(Ok(Heard::Other));
         }
@@ -201,11 +205,12 @@ impl<F: FnMut(String)> Link for Page<F> {
     }
 }
 
-/// Serves the page's sync connection in the browser, signed in with `secret`, until either side ends
-/// it.
-pub async fn serve_page(st: AppState, mut page: Page<impl FnMut(String)>, secret: String) {
-    // In Chinese until the account's language is known, as a request (`in_language`).
-    let Ok(()) = i18n::answering(Language::Zh, connection(st, &mut page, Some(secret), None)).await;
+/// Serves the page's sync connection, signed in with `secret` unless its `hello` has a token, until either
+/// side ends it.
+pub async fn serve_page(st: AppState, mut page: Page<impl FnMut(String)>, secret: Option<String>) {
+    // The page asks for its own language, which this process speaks.
+    let language = i18n::speaking();
+    let Ok(()) = i18n::answering(language, connection(st, &mut page, secret, Some(language))).await;
 }
 
 /// Ends the sync connections that came in through a port as it closes: the one other devices connect

@@ -6,7 +6,7 @@ import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
 import { formatToday, isoDate } from "../domain/dates";
-import { useBuiltIn, useConnection, useView } from "../session";
+import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
@@ -32,7 +32,7 @@ import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
 import { addedAt, attachmentsAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
-import { ConnectionNote } from "./status";
+import { UnsentNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
@@ -282,7 +282,6 @@ function BackButton({ label, onClick }: { label: string; onClick(): void }) {
 function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const { board } = useView();
   const listed = useFilter(board, "next");
-  const connection = useConnection();
   const [, navigate] = useLocation();
   const batch = useBatch();
   return (
@@ -309,8 +308,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
         {tr("{{v1}}，{{count}} 项可做", { v1: formatToday(now), count: readyIn(board, listed).length })}
       </p>
       {!batch.on && <FilterNote />}
-      {local.inLocalMode() && <SyncLine />}
-      <ConnectionNote connection={connection} />
+      {local.inLocalMode() ? <SyncLine /> : <UnsentNote />}
       {app === "android" && <BackgroundTip />}
       <NextBody now={now} />
     </Screen>
@@ -440,7 +438,6 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/settings.md#页面).
   const next = useBuiltIn("next");
   const stands = folder === null && !next;
-  const connection = useConnection();
   return (
     <Screen title={title} nav={nav} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
       {by && (
@@ -469,8 +466,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
       </div>
       {stands && (
         <>
-          {local.inLocalMode() && <SyncLine />}
-          <ConnectionNote connection={connection} />
+          {local.inLocalMode() ? <SyncLine /> : <UnsentNote />}
           {app === "android" && <BackgroundTip />}
         </>
       )}

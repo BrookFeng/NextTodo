@@ -1,6 +1,6 @@
 // The WebSocket to the server. See `docs/api.md#同步协议` and `docs/web.md#同步`.
 
-import { TIMEOUT_MS, reachable, webLocal } from "../api/http";
+import { TIMEOUT_MS, app, connectedLocally, reachable, webLocal } from "../api/http";
 import { WorkerSocket } from "../browser/link";
 import type { ClientMessage } from "../api/types/ClientMessage";
 import type { Mutation } from "../api/types/Mutation";
@@ -9,6 +9,7 @@ import type { ServerMessage } from "../api/types/ServerMessage";
 import { onServing, runAction, serving } from "../plugins/actions";
 import { tr } from "../i18n";
 import { appLog } from "../app-log";
+import { AppSocket } from "./app-socket";
 import * as older from "./older";
 import type { Store } from "./store";
 
@@ -28,6 +29,10 @@ export interface SocketOptions {
   /** Looks for the server somewhere else, as it was not reached at all: whether it is there now, to
    * connect to at once. Tells of its own failures, and answers false. */
   relocate?(): Promise<boolean>;
+  /** A connection did not open: a server not reached, or one behind a proxy that passes no WebSocket on. */
+  unopened?(): void;
+  /** `offline` from a try's failing until one connects, or until connecting anew as the page comes back in front,
+   * the device back online, or as asked (`reconnect`). */
   status(c: Connection): void;
 }
 
@@ -35,10 +40,12 @@ const FIRST_RETRY = 1000;
 const LAST_RETRY = 30_000;
 
 export class Socket {
-  private ws: WebSocket | WorkerSocket | null = null;
+  private ws: WebSocket | WorkerSocket | AppSocket | null = null;
   /** Waiting to connect: until the server may be sent to, or looked for elsewhere. */
   private waiting = false;
   private synced = false;
+  /** The last try failed, and is told of until one connects. */
+  private offline = false;
   private retry = FIRST_RETRY;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private stopped = false;
@@ -87,9 +94,11 @@ export class Socket {
   }
 
   /** Connects anew now, but while connecting already: one connected may have died unseen, as while the
-   * computer slept. */
+   * computer slept. Whoever asks waits for how it goes. */
   reconnect() {
-    if (this.waiting || this.resyncing || this.stopped) return;
+    if (this.resyncing || this.stopped) return;
+    this.offline = false;
+    if (this.waiting) return this.opts.status("connecting");
     clearTimeout(this.timer);
     const ws = this.ws;
     this.ws = null;
@@ -126,12 +135,13 @@ export class Socket {
   private wake = () => {
     if (document.visibilityState === "visible" && !this.ws && !this.waiting && !this.resyncing && !this.stopped) {
       clearTimeout(this.timer);
+      this.offline = false;
       this.connect();
     }
   };
 
   private connect() {
-    this.opts.status("connecting");
+    if (!this.offline) this.opts.status("connecting");
     this.waiting = true;
     reachable().then(
       () => {
@@ -161,7 +171,7 @@ export class Socket {
   }
 
   private open() {
-    const ws = webLocal ? new WorkerSocket() : new WebSocket(this.opts.url());
+    const ws = webLocal ? new WorkerSocket() : app === "desktop" && connectedLocally() ? new AppSocket() : new WebSocket(this.opts.url());
     this.ws = ws;
     this.announced = [];
     let opened = false;
@@ -180,6 +190,7 @@ export class Socket {
       if (!this.stopped) this.failed(e?.code ?? null);
       this.ws = null;
       this.unsync();
+      if (!opened && !this.stopped) this.opts.unopened?.();
       // Closed by `stop`, it was not lost.
       if (opened || !this.opts.relocate || this.stopped) return this.retryLater();
       this.waiting = true;
@@ -193,6 +204,7 @@ export class Socket {
 
   private retryLater() {
     if (this.stopped) return;
+    this.offline = true;
     this.opts.status("offline");
     this.timer = setTimeout(() => this.connect(), this.retry);
     this.retry = Math.min(this.retry * 2, LAST_RETRY);
@@ -210,6 +222,7 @@ export class Socket {
           // Caught up: everything still unconfirmed goes again, in order. The server knows the
           // ids, so a change that did arrive before is not applied twice.
           this.synced = true;
+          this.offline = false;
           this.retry = FIRST_RETRY;
           appLog({ kind: "online", tries: this.tries, offline_s: Math.round((Date.now() - this.since) / 1000) });
           this.tries = 0;

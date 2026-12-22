@@ -30,8 +30,9 @@ import { type Data, depKey, revert, tasksOf } from "./data";
 
 export { type Context, Rejected };
 
-/** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
+/** What one change may hold, and take written as JSON, as crates/core/src/ops.rs has them. */
 export const MAX_OPS = 1000;
+export const MAX_BYTES = 8 << 20;
 
 /** What a `task.update` changes. */
 export type TaskFields = Omit<TaskUpdate, "id">;

@@ -1365,7 +1365,7 @@ async fn an_agent_runs_a_plugins_action_on_a_device_of_the_users() {
     // A device that runs its actions gets the queued run; what the plugin changes in it, it changes for the agent.
     let (page, heard_by) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
-    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), Some(s.clone())));
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     heard(&mut said, "changes").await;
     page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();
@@ -1410,7 +1410,7 @@ async fn a_plugins_queued_runs_go_with_it() {
     // Handed out in the order asked: the first, if it were still there, would come first.
     let (page, heard_by) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
-    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), Some(s.clone())));
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     heard(&mut said, "changes").await;
     page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();

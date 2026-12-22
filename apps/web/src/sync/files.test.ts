@@ -141,6 +141,22 @@ test("a file a server from before attachments has nowhere to take is turned down
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
 });
 
+test("a file that does not go for now is told of, in the other tabs too, until it does", async () => {
+  const u = user(9);
+  const m = adding(1);
+  await device(u, [m], [{ id: id(6), uploaded: false }]);
+  const open = tab(u, [m]);
+  const stuck = { name: "图片 1.png", reason: "无法连接服务器，请检查网络后重试" };
+  await vi.waitFor(() => expect(open.files.stuck()).toEqual(stuck));
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 204 })));
+  open.files.retryNow();
+  await vi.waitFor(() => expect(open.sent).toEqual([m]));
+  expect(open.files.stuck()).toBeUndefined();
+  expect(open.told).toEqual([{ stuck }, { stuck: undefined }, { uploaded: id(6) }]);
+  open.files.stop();
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
+});
+
 test("files kept over the limit for changes still to be confirmed make room once they are", async () => {
   const u = user(4);
   const m = adding(1);

@@ -27,6 +27,7 @@ mod reveal;
 mod safety;
 mod seen;
 mod shortcut;
+mod sync;
 mod tray_click;
 mod updates;
 mod widget;
@@ -40,7 +41,7 @@ use nexttodo_core::tr;
 use tauri::ActivationPolicy;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -74,8 +75,9 @@ fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
 
 /// What every window has. Links that would open a new window, like those in descriptions, open in the
 /// default browser or mail app instead; `webcal:` ones in the calendar app, to subscribe to
-/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, timers
-/// going on in a hidden window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
+/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
+/// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
+/// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
 /// And on Windows 10, its page is told so.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
@@ -87,7 +89,7 @@ fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) ->
             NewWindowResponse::Deny
         })
         .additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --process-per-site",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,LocalNetworkAccessChecks --disable-background-timer-throttling --process-per-site",
         )
 }
 
@@ -391,6 +393,7 @@ pub fn run() {
         .manage(reminders::Reminders::default())
         .manage(updates::Downloaded::default())
         .manage(local::Server::default())
+        .manage(sync::Connections::default())
         .manage(panel::Hidden::default())
         .manage(attachments::Watching::default())
         .invoke_handler(tauri::generate_handler![
@@ -431,6 +434,9 @@ pub fn run() {
             local::backup_local,
             local::prepare_restore,
             local::commit_restore,
+            sync::open_sync,
+            sync::say_sync,
+            sync::close_sync,
             lan::lan,
             lan::switch_lan,
             lan::set_lan_port,
@@ -473,6 +479,11 @@ pub fn run() {
             widget::widget_through,
             widget::widget_dock
         ])
+        .on_page_load(|webview, load| {
+            if load.event() == PageLoadEvent::Started {
+                sync::gone(webview.app_handle(), webview.label());
+            }
+        })
         .setup(|app| {
             log::open(app.handle());
             attachments::start(app.handle());
@@ -580,7 +591,10 @@ pub fn run() {
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
-                WindowEvent::Destroyed => log::watch::gone(window.label()),
+                WindowEvent::Destroyed => {
+                    log::watch::gone(window.label());
+                    sync::gone(window.app_handle(), window.label());
+                }
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
                 WindowEvent::Focused(true) => {
                     #[cfg(not(target_os = "linux"))]

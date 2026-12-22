@@ -17,6 +17,8 @@ use crate::model::{
 use crate::tr;
 
 pub const MAX_OPS: usize = 1000;
+/// The most a mutation may take, written as JSON.
+pub const MAX_BYTES: usize = 8 << 20;
 
 /// One or more operations applied together: all of them take effect, or none.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]

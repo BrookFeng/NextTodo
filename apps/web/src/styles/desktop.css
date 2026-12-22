@@ -22,7 +22,7 @@
 .sb-user:hover { background: var(--press); }
 .sb-user.on { background: var(--secondary-container); }
 /* Syncing held up: the reason whole, as on the phone (docs/ui.md#同步状态). */
-.sb-user .folder-sub.warn { color: var(--warn); white-space: normal; overflow-wrap: anywhere; }
+.sb-user .folder-sub.warn { color: var(--warn); }
 /* The panel's and widgets' sync button, held up: no room there to say so in words. */
 .panel-head .icon-btn.warn { color: var(--warn); }
 .sb-user .avatar { width: 32px; height: 32px; margin: 0; font-size: 14px; }

@@ -9,12 +9,13 @@ use std::time::{Duration, Instant};
 
 use axum::extract::Request;
 use axum::middleware::Next;
+use tokio::sync::mpsc;
 
 use super::{StartError, prepare, private_dir, sign_in};
 use crate::ai::{Ai, llm::Http};
 use crate::backup::{self, DB_DIR, DB_FILE};
 use crate::error::{ApiError, Said, Say};
-use crate::{AppState, app, auth, start};
+use crate::{AppState, app, auth, start, ws};
 use nexttodo_core::tr;
 
 /// How long starting waits for an earlier process of the app to let go of the data directory.
@@ -103,6 +104,12 @@ impl Local {
         .await
         .expect("asking panicked");
         asked.is_ok() && self.heard.lock().unwrap_or_else(PoisonError::into_inner).as_deref() == Some(probe.as_str())
+    }
+
+    /// Serves a sync connection of the app's own page, with no network between them (docs/local.md#页面直连), until
+    /// `heard`, what the page says, closes or the server ends it: the answers go to `say`.
+    pub async fn connect(&self, heard: mpsc::UnboundedReceiver<String>, say: impl FnMut(String)) {
+        ws::serve_page(self.state.clone(), ws::Page::new(heard, say), None).await;
     }
 
     /// Writes a backup of the data to `to`, replacing the file there; not in the data directory, where

@@ -6,7 +6,7 @@
 
 ## 做法
 
-服务端本来就是一个 Rust 库（`crates/server`）。本机模式下，App 在自己的进程里启动它，只监听 `127.0.0.1`（桌面上打开[让其他设备连接](local/lan.md)时另有一个局域网端口）；页面和连服务器时一样走 HTTP 和 WebSocket（App 连服务器的那一套），只是地址是本机，令牌由 App 的原生部分交给页面。依赖规则、编号、改动记录和撤销、AI 整理都用同一份代码，前端不另写一套。
+服务端本来就是一个 Rust 库（`crates/server`）。本机模式下，App 在自己的进程里启动它，只监听 `127.0.0.1`（桌面上打开[让其他设备连接](local/lan.md)时另有一个局域网端口）；页面和连服务器时一样走 HTTP 和 WebSocket（App 连服务器的那一套），只是地址是本机，令牌由 App 的原生部分交给页面；桌面上同步连接不走 WebSocket，由 App 传（[页面直连](#页面直连)）。依赖规则、编号、改动记录和撤销、AI 整理都用同一份代码，前端不另写一套。
 
 手机上也走 HTTP，不另做进程内调用：页面和 Android 的小组件都已经用 HTTP，换传输方式两边都要另写一套。
 
@@ -149,7 +149,8 @@ local/
   - reqwest 只要给了显式的代理，就不再用系统代理和环境变量；`noProxy` 又让到 `127.0.0.1` 的请求直连。
   - `noProxy` 要写 IP 本身：`*` 只匹配域名，对 IP 地址不起作用。
   - macOS 和 Windows 上已实测。
-- WebSocket 走 WebView 自己的网络。macOS 的 WebKit 和 Windows 的 WebView2 上实测，连 `127.0.0.1` 都不走代理，给 WebView 单独设了代理也一样。
+- 桌面的同步连接不经网络：页面用 Tauri 的消息和进程里的服务端说话（`src/sync.rs`，网页端是 `sync/app-socket.ts`），服务端处理它的代码和 WebSocket 共用，同[网页端本机模式](local/web.md#做法)。WebView 自己的 WebSocket 靠不住：Chromium 的[本地网络访问](https://github.com/MicrosoftEdge/WebView2Announcements/issues/126)限制打开以后，WebView2 里的页面连 `127.0.0.1` 要先等用户在弹出的提示里允许，没点或拒绝了，改动就一直留在页面里：HTTP 不受影响，网盘也照常同步，看上去一切正常。一个窗口一条连接，页面重新加载或窗口关掉时断开。
+- 手机上的同步连接是 WebView 的 WebSocket，连 `127.0.0.1` 不走代理。
 - Android：系统设了代理（Wi-Fi 代理或全局代理）时，`HttpURLConnection` 默认连 `127.0.0.1` 也走代理。CapacitorHttp 和小组件都用它发请求，而 CapacitorHttp 不能按请求关掉代理。所以本机模式下：
   - 页面的 HTTP 改用 WebView 自己的 `fetch`。Capacitor 给 `fetch` 打补丁之前，把原来的存在了 `window.CapacitorWebFetch`。WebView 连 `127.0.0.1` 不走代理，也不算混合内容。
   - 本机的服务端在手机上允许来源跨域（Android 和鸿蒙的 `https://localhost`，iOS 的 `capacitor://localhost`），请求头 `Authorization` 和 `Content-Type`。
@@ -305,7 +306,8 @@ local/
 
 - 桌面重启：用 `request_restart` 时，单实例插件不会把新进程当成第二个实例；新进程等旧进程退出后拿到锁（Windows 上等了 83 毫秒）。
 - 端口：监听期间别的用户抢不走。macOS 上连同一用户都绑不上同一个地址和端口；Windows 上另一个用户绑同一地址被拒（tokio 不设 `SO_REUSEADDR`），不用设 `SO_EXCLUSIVEADDRUSE`。两边绑 `0.0.0.0`（macOS 上还有 `[::]`）的，都收不到发往 `127.0.0.1` 的连接。
-- 页面直连：HTTP 插件默认会把到 `127.0.0.1` 的请求发给代理环境变量里的代理；带上[页面直连](#页面直连)的设置后直连，也不跟随重定向。WebKit 和 WebView2 的 WebSocket 和 fetch 连 `127.0.0.1` 都不走代理，WebView 单独设了代理也一样。页面（`tauri://localhost`、`http://tauri.localhost`）连 `ws://127.0.0.1` 不算混合内容。
+- 页面直连：HTTP 插件默认会把到 `127.0.0.1` 的请求发给代理环境变量里的代理；带上[页面直连](#页面直连)的设置后直连，也不跟随重定向。
+- 本地网络访问：Windows 11、WebView2 159，用启动参数打开这项限制后，页面到 `ws://127.0.0.1` 的 WebSocket 一直停在连接中，等用户允许；经 App 传的同步连接照常。
 - 命令行连 HTTPS 端口（ureq，只信任这次的 CA，不经代理，不跟随重定向）：连对的运行正常；连另一次运行的端口，握手失败，对方收不到请求；连只收字节的程序，对方只收到握手的开头，没有令牌和路径；有代理环境变量也直连；一个连接不握手，不影响别的连接。生成证书在 macOS 上约 1 毫秒，Windows（ARM 上模拟 x64）上第一次 65 毫秒。
 - 加密后端：桌面现有的依赖加上 `tokio-rustls`（只开 ring）和 `rcgen`，仍然只有 ring，rustls 不会 panic。
 - Windows 上的改名：进程刚退出就改名它用过的目录，200 次都成功；一边读地址文件一边改名替换它，2000 次没有失败，也没读到写了一半的内容。

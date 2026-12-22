@@ -55,8 +55,14 @@ export async function dropFiles(userId: string, ids: string[]) {
 /** What a file is shown by. */
 type Shown = Pick<Attachment, "file" | "type">;
 
-/** What the uploading tab tells the others. */
-export type FileMessage = { uploaded: string };
+/** A file that did not go when last tried, by its attachment's name, and why: the changes after it wait too. */
+export interface Stuck {
+  name: string;
+  reason: string;
+}
+
+/** What the uploading tab tells the others: a file the server has now, or the one stuck, none any more. */
+export type FileMessage = { uploaded: string } | { stuck: Stuck | undefined };
 
 export interface FileHooks {
   /** Tells the other tabs. */
@@ -87,6 +93,9 @@ export class Files {
   private readonly fetching = new Map<string, Promise<Blob>>();
   /** Shown in this session: noted once. */
   private readonly seen = new Set<string>();
+  /** Until it goes or is taken out. */
+  private blocked: Stuck | undefined;
+  private readonly watchers = new Set<() => void>();
 
   constructor(
     private readonly user: string,
@@ -96,6 +105,25 @@ export class Files {
     addEventListener("online", this.wake);
     document.addEventListener("visibilitychange", this.wake);
     void this.load();
+  }
+
+  watch = (f: () => void) => {
+    this.watchers.add(f);
+    return () => void this.watchers.delete(f);
+  };
+
+  stuck = () => this.blocked;
+
+  private note(stuck?: Stuck) {
+    if (stuck === this.blocked) return;
+    this.blocked = stuck;
+    for (const f of this.watchers) f();
+  }
+
+  /** Notes what is stuck, here and in the other tabs. */
+  private tell(stuck?: Stuck) {
+    if (stuck !== this.blocked) this.hooks.broadcast({ stuck });
+    this.note(stuck);
   }
 
   /** Whether the session has ended: nothing more is written for it. */
@@ -180,8 +208,9 @@ export class Files {
     void this.missing(files);
   };
 
-  /** Another tab uploaded a file. */
+  /** Another tab uploaded a file, or did not get to. */
   heard(m: FileMessage) {
+    if ("stuck" in m) return this.note(m.stuck);
     this.uploaded.add(m.uploaded);
     this.store.flush();
   }
@@ -199,7 +228,7 @@ export class Files {
   };
 
   /** Tries again now rather than when the timer says. */
-  private retryNow() {
+  retryNow() {
     if (!this.timer) return;
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -215,7 +244,9 @@ export class Files {
       this.requested = false;
       while (!this.stopped) {
         const next = await this.next();
-        if (!next || this.stopped) return;
+        if (this.stopped) return;
+        if (!next || next === "later") this.tell();
+        if (!next) return;
         if (next === "later") return this.later(true);
         const [m, op, file] = next;
         const id = fileOf(op);
@@ -230,7 +261,10 @@ export class Files {
           if (this.stopped) return;
           if (e.status === 401) return this.hooks.signedOut();
           // Not reached, or a failure that may pass.
-          if (![400, 403, 404, 409, 413].includes(e.status)) return this.later();
+          if (![400, 403, 404, 409, 413].includes(e.status)) {
+            this.tell({ name: this.nameOf(op), reason: e.message });
+            return this.later();
+          }
           // A copy the server would not make says why itself: the attachment copied is gone, say.
           const copy = typeof file === "string";
           await this.refused(m, op, copy ? e.message : refusal(e), copy);
@@ -238,6 +272,7 @@ export class Files {
         }
         await this.update(id, { uploaded: true });
         if (this.stopped) return;
+        this.tell();
         this.uploaded.add(id);
         this.hooks.broadcast({ uploaded: id });
         this.retry = FIRST_RETRY;
@@ -313,15 +348,15 @@ export class Files {
         files: attaching(m).map((a) => ({ id: fileOf(a), name: a.name, type: a.type, size: a.size, ...(a === op && { error: reason }) })),
       },
     );
-    // Saved back, it is known by the name of the attachment it was going into.
-    const [name, failed] =
-      op.op === "attachment.add"
-        ? [op.name, copy ? tr("复制") : tr("上传")]
-        : [(this.store.getView().board.snapshot.attachments.find((a) => a.file === op.file) ?? op).name, tr("保存改动")];
-    const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name, failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
+    const failed = op.op === "attachment.save" ? tr("保存改动") : copy ? tr("复制") : tr("上传");
+    const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name: this.nameOf(op), failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
     await this.unqueue(m.id, told);
     this.hooks.told(told);
   }
+
+  /** The attachment's name; saved back, the name of the one it goes into. */
+  private nameOf = (op: Attaching) =>
+    (op.op === "attachment.add" ? op : (this.store.getView().board.snapshot.attachments.find((a) => a.file === op.file) ?? op)).name;
 
   /** Takes change `id`, noted as withdrawn, out of the outbox, here and in the other tabs, as one the
    * server turned down, with why to tell, should another be where the user is; the note goes once the

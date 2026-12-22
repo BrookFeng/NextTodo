@@ -10,7 +10,7 @@ import type { Board } from "../domain/board";
 import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
-import { useBuiltIn, useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Icon, List, Plus, Puzzle, X } from "../ui/icons";
@@ -33,7 +33,7 @@ import { PluginCardsBody } from "./plugin-cards";
 import { addedAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
-import { ConnectionNote } from "./status";
+import { UnsentNote } from "./status";
 import { tr } from "../i18n";
 import { useDesktopLook, useDragRegion, useNameHere, useThroughHere } from "../widget";
 
@@ -120,7 +120,6 @@ export function usePageTitle(): (path: string) => string {
 export function Panel() {
   const [location, navigate] = useLocation();
   const { board } = useView();
-  const connection = useConnection();
   const batch = useBatch();
   const now = useNow();
   const { selected, close: closeDetail } = useSelection();
@@ -228,7 +227,7 @@ export function Panel() {
             </>
           )}
         </header>
-        <ConnectionNote connection={connection} />
+        <UnsentNote />
         {!batch.on && (view ? (
           <QuickAdd
             key="calendar"

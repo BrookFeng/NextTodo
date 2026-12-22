@@ -23,7 +23,7 @@ import { IcalSettings } from "./ical";
 import { widgetsHere } from "../mobile";
 import { LanIcalSettings } from "./lan";
 import { RemindSettings } from "./RemindSettings";
-import { syncLine, useDriveSync } from "./DriveSync";
+import { useDriveSync, useSyncLine } from "./DriveSync";
 import { LockPage } from "./Lock";
 import { LogPage } from "./Log";
 import { ServerPage } from "./ServerSettings";
@@ -273,12 +273,12 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
 /** In place of the account's row: where the data is, and how syncing it through a drive goes. */
 function LocalCard() {
   const [sync] = useDriveSync(false);
-  // Held up or stopped, the reason whole: it says what to do (docs/ui.md#同步状态).
-  const held = sync?.status?.problem || sync?.stopped;
+  const { text, warn } = useSyncLine(sync);
   return (
     <span className="folder-main">
       <span>{tr("本机模式")}</span>
-      <span className={held ? "folder-sub full" : "folder-sub"}>{sync ? syncLine(sync, new Date()) : " "}</span>
+      {/* Held up or stopped, the reason whole: it says what to do (docs/ui.md#同步状态). */}
+      <span className={warn ? "folder-sub full" : "folder-sub"}>{text}</span>
     </span>
   );
 }

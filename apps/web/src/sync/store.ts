@@ -20,10 +20,11 @@ import type { Prefs } from "../api/types/Prefs";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { AiJobId } from "../api/types/AiJobId";
-import { Rejected, apply, hiddenIn, localOf } from "../domain/apply";
+import { MAX_BYTES, Rejected, apply, hiddenIn, localOf } from "../domain/apply";
 import { lastDone } from "../domain/apply/records";
 import { type Base, type Data, copy, completionKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
 import { Board, before, cmp, nowOf, shown } from "../domain/board";
+import { tr } from "../i18n";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
 export interface Pending {
@@ -234,6 +235,8 @@ export class Store {
     // elsewhere, it would take back another time.
     let n = 0;
     made.ops = ops.map((op) => (op.op === "completion.undo" ? { op: "undo", mutation: undid[n++] } : op));
+    // The server would drop the connection it comes on, and all after it wait for good.
+    if (new TextEncoder().encode(JSON.stringify(made)).length > MAX_BYTES) throw new Rejected("invalid", tr("每次改动不能超过 8 MB，请分几次进行"));
     this.outbox.push(pending);
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,
     // which only works if it is there by then.

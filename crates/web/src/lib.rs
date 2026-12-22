@@ -164,7 +164,7 @@ impl Server {
         });
         let (st, secret) = (self.browser.state.clone(), self.token.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            ws::serve_page(st, page, secret).await;
+            ws::serve_page(st, page, Some(secret)).await;
             _ = ended.call0(&JsValue::NULL);
         });
         Connection { heard }

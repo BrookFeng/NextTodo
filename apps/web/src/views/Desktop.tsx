@@ -9,7 +9,7 @@ import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
 import { lockNow, usePrivacyLock } from "../lock";
 import { useBlankCloses } from "../prefs";
-import { useBuiltIn, useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useSession, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
@@ -41,6 +41,7 @@ import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Se
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
+import { useUnsent } from "./status";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
 import * as local from "../local";
@@ -572,9 +573,8 @@ function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done
 
 /** The sidebar's bottom row: the user, who opens the settings, and the lock. */
 function Foot({ on, go, sub, children }: { on: boolean; go(to: string): void; sub: { text: string; warn: boolean } | null; children?: ReactNode }) {
-  const { pending } = useView();
   const { user } = useSession();
-  const connection = useConnection();
+  const { text, warn } = useUnsent() ?? sub ?? { text: tr("账号和设置"), warn: false };
   const lock = usePrivacyLock();
   return (
     <>
@@ -582,11 +582,7 @@ function Foot({ on, go, sub, children }: { on: boolean; go(to: string): void; su
         <span className="avatar">{[...user.display_name][0]}</span>
         <span className="folder-main">
           <span>{user.display_name}</span>
-          {connection === "offline" ? (
-            <span className="folder-sub">{pending ? tr("离线，{{count}} 项改动待同步", { count: pending }) : tr("离线")}</span>
-          ) : (
-            <span className={`folder-sub${sub?.warn ? " warn" : ""}`}>{sub?.text ?? tr("账号和设置")}</span>
-          )}
+          <span className={`folder-sub full${warn ? " warn" : ""}`}>{text}</span>
         </span>
       </button>
       {children}

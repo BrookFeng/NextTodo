@@ -222,7 +222,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 改动
 
-`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins/data.md) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins/folders.md)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。可选的 `run` 是插件给 agent 的[动作](design/plugins/agent.md)运行时做的改动的运行 ID（同步协议的 `run` 消息的 `id`），由 App 填，要和 `plugin` 一起：来源写成插件和让它运行的令牌。运行不是这个用户的、这个插件的，或者已经结束（设备回答过）的，返回 409。
+`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作（最多 1000 个，写成 JSON 不超过 8 MB），在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins/data.md) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins/folders.md)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。可选的 `run` 是插件给 agent 的[动作](design/plugins/agent.md)运行时做的改动的运行 ID（同步协议的 `run` 消息的 `id`），由 App 填，要和 `plugin` 一起：来源写成插件和让它运行的令牌。运行不是这个用户的、这个插件的，或者已经结束（设备回答过）的，返回 409。
 
 ```json
 { "id": "<uuidv7>", "today": "2026-11-24", "time": "23:30", "ops": [
@@ -340,7 +340,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 客户端 → 服务端 | `{type: "hello", token?, since, user}` | 连接后 10 秒内必须发的第一条。网页靠 Cookie 认证可以不带 `token`；App 的 WebView 不能给 WebSocket 加请求头，所以带在这里。`user` 是本地副本所属的用户 ID：登录的已经是别人（比如在另一个标签页换了账号）时，连接以 `unauthenticated` 失败，这份副本不会收到别人的数据，也不会把改动提交到别人名下 |
 | 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?, plugins?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs`、`devices` 和 `plugins`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)、设备的列表和内置插件的启用：服务端还不能存它们时下载的副本里没有，升级时迁移出来的也不在改动里，连上就有了 |
 | 服务端 → 客户端 | `{type: "resync"}` | `since` 超出保留期或服务端恢复过快照，客户端重新下载 `/snapshot` |
-| 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式同 `POST /mutations` |
+| 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式和大小同 `POST /mutations`；更长的消息会让服务端直接断开连接，没有回应 |
 | 服务端 → 客户端 | `{type: "ack", id, seq}` | 改动已生效，`seq` 是它的序号（重复提交时是第一次生效时的序号） |
 | 服务端 → 客户端 | `{type: "reject", id, code, message, details?}` | 改动本身不成立（格式不对、冲突、事项不存在、只读令牌等），客户端撤回它的本地效果，不再重发。`file_missing` 例外：附件的文件不在服务器上，客户端重新上传后再发同一个改动，见[网页端](web.md#附件) |
 | 客户端 → 服务端 | `{type: "runs", plugins}` | 这台设备现在能运行哪些插件给 agent 的[动作](design/plugins/agent.md)：插件启用着、后台载入了、没锁定的，它们的 ID；有了才发，变了再发，不发等于没有。只有登录的会话能发 |

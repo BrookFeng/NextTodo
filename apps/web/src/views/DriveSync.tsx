@@ -13,6 +13,7 @@ import { Help } from "../ui/help";
 import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Icon } from "../ui/icons";
 import { BETWEEN, tr } from "../i18n";
+import { UnsentNote, useUnsent } from "./status";
 
 /** How often the settings look at how syncing goes while they show it. */
 const LOOK_MS = 5000;
@@ -44,6 +45,7 @@ export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<v
 /** How syncing through a drive goes, in a few words, kept in view, and syncing now (docs/ui.md#同步状态);
  * null without a drive. `stopped` when syncing stopped by itself: the reason is in the settings. */
 export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stopped: boolean; sync(): Promise<void> } | null {
+  const session = useSession();
   const { snack } = useFeedback();
   const [state, , now] = useDriveSync(true);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,7 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
   const sync = async () => {
     if (busy) return;
     setBusy(true);
+    session.retry();
     try {
       await now();
     } catch (e) {
@@ -82,16 +85,15 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
 /** The phone's line under the date on “接下来” (docs/ui.md#同步状态). */
 export function SyncLine() {
   const shown = useSyncNow();
+  const unsent = useUnsent();
   const [dialog, setDialog] = useState(false);
-  if (!shown) return null;
+  if (!shown) return <UnsentNote />;
+  const { text, warn } = unsent ?? shown;
   return (
     <>
-      <button
-        className={`sync-line${shown.warn ? " warn" : ""}${shown.busy ? " spin" : ""}`}
-        onClick={() => (shown.stopped ? setDialog(true) : void shown.sync())}
-      >
+      <button className={`sync-line${warn ? " warn" : ""}${shown.busy ? " spin" : ""}`} onClick={() => (shown.stopped ? setDialog(true) : void shown.sync())}>
         <Icon of={RefreshCw} size={14} />
-        <span>{shown.text}</span>
+        <span>{text}</span>
       </button>
       {dialog && <DriveSyncDialog onClose={() => setDialog(false)} />}
     </>
@@ -101,13 +103,18 @@ export function SyncLine() {
 /** The drive, in a few words: its host or bucket, and the folder. */
 const where = (d: DriveConfigView) => `${driveHost(d)}/${d.folder}`;
 
-/** How syncing goes, in a line: on the settings' card, and over the dialog's buttons. */
-export function syncLine(sync: DriveSync, now: Date): string {
-  if (!sync.drive || !sync.status) return sync.stopped ? tr("同步已停止：{{stopped}}", { stopped: sync.stopped }) : tr("数据仅保存在这台设备上，不同步");
+/** How syncing goes, in a line, once `sync` is known, `warn` where something is to be done about it: on the settings'
+ * card, and over the dialog's buttons. */
+export function useSyncLine(sync: DriveSync | null): { text: string; warn: boolean } {
+  const unsent = useUnsent();
+  if (unsent) return unsent;
+  if (!sync) return { text: " ", warn: false };
+  if (!sync.drive || !sync.status) return sync.stopped ? { text: tr("同步已停止：{{stopped}}", { stopped: sync.stopped }), warn: true } : { text: tr("数据仅保存在这台设备上，不同步"), warn: false };
   const { enabling, problem, synced_at } = sync.status;
-  if (problem) return tr("同步受阻：{{problem}}", { problem });
-  if (enabling) return tr("正在上传数据到网盘 {{v1}}", { v1: where(sync.drive) });
-  return tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: synced_at === null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(synced_at, now) }) });
+  if (problem) return { text: tr("同步受阻：{{problem}}", { problem }), warn: true };
+  if (enabling) return { text: tr("正在上传数据到网盘 {{v1}}", { v1: where(sync.drive) }), warn: false };
+  const last = synced_at === null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(synced_at, new Date()) });
+  return { text: tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: last }), warn: false };
 }
 
 /** Turning syncing on, or how it goes, changing how to reach the drive and stopping it while it is on. */
@@ -124,6 +131,7 @@ export function DriveSyncDialog({ onClose }: { onClose(): void }) {
 
 function Syncing({ sync, onEdit, onStopped, onClose }: { sync: DriveSync; onEdit(): void; onStopped(): void; onClose(): void }) {
   const { confirm, snack } = useFeedback();
+  const { text, warn } = useSyncLine(sync);
   const [busy, setBusy] = useState(false);
   const stop = async () => {
     const body = tr("这台设备的数据保留，之后的改动不再同步，网盘中的数据不变。再次开启时，将用网盘中的数据替换这台设备的数据。");
@@ -153,7 +161,7 @@ function Syncing({ sync, onEdit, onStopped, onClose }: { sync: DriveSync; onEdit
         </>
       }
     >
-      <p className={sync.status?.problem ? "form-error" : "empty"}>{syncLine(sync, new Date())}</p>
+      <p className={warn ? "form-error" : "empty"}>{text}</p>
     </Modal>
   );
 }
