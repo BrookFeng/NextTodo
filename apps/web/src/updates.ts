@@ -2,8 +2,8 @@
 // and connected to a desktop in it from the latest release (docs/local.md#更新), on GitHub or its
 // mirror (`releases.ts`): on Android, newer builds of the web app downloaded for the next
 // start and newer APKs offered to install; on the desktop, newer versions downloaded for the next
-// start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新); on
-// HarmonyOS the same, to install again with a sideloading tool (docs/harmonyos.md#更新).
+// start. On iOS and HarmonyOS, newer versions told of, to install again with a sideloading tool (docs/ios.md#更新,
+// docs/harmonyos.md#更新).
 // In a browser, the service worker's new version of the web app, which the page loads once downloaded.
 
 import { getVersion } from "@tauri-apps/api/app";
@@ -17,7 +17,7 @@ import { tr } from "./i18n";
 import { GITHUB, keep, latestFile, mirrors, on, type Mirror } from "./releases";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
- * update to in SideStore, or to install again with a sideloading tool. */
+ * install again with a sideloading tool, on iOS (`sidestore`) or HarmonyOS (`sideload`). */
 export type Pending = { kind: "apk"; version: string; url: string } | { kind: "restart"; version: string } | { kind: "sidestore"; version: string } | { kind: "sideload"; version: string } | null;
 
 /** Why updates could not be had, as the apps say (`Failure` in apps/desktop/src-tauri/src/updates.rs,

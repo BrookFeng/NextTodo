@@ -76,12 +76,28 @@ NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以�
 
 要求 iOS 16.4 及以上（iPhone 8 及以后的机型）。
 
-NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：它用你自己的 Apple ID 给 App 签名，不用花钱，也不用越狱。
+NextTodo 不上架 App Store，用 [iloader](https://github.com/nab138/iloader) 在电脑上装：它用你自己的 Apple ID 给 App 签名，不用花钱，也不用越狱。
 
-1. 装好 SideStore：按 SideStore 官网的[安装指南](https://docs.sidestore.io/docs/installation/prerequisites)操作，需要用电脑装一次，同时会装上它要用的 LocalDevVPN。
+1. 在电脑上装好 iloader，在它的[发布页](https://github.com/nab138/iloader/releases/latest)下载：Windows 用 `iloader-windows-x64.exe`，还要先装 [iTunes](https://www.apple.com/itunes/)；macOS 用 `iloader-darwin-universal.dmg`。
+2. 下载 NextTodo 的安装包 [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)。
+3. 用数据线连上 iPhone，解锁，点“信任”。在 iloader 里登录 Apple ID，选中这台 iPhone，点“导入 IPA”，选刚下载的安装包。
+4. 在 iPhone 上打开“设置 → 通用 → VPN 与设备管理”，点你的 Apple ID，信任它；再到“设置 → 隐私与安全性 → 开发者模式”，打开后按提示重启。
+5. 打开 NextTodo，[选择用法](./#modes)。
 
-   之后在 SideStore 里安装、更新和续签 App 时，都要先打开 LocalDevVPN。
-2. 在 iPhone 上打开 SideStore，进“Sources”（软件源）页，点 +，填入下面的地址并添加：
+::: warning 每 7 天要再装一次
+免费 Apple ID 签名的 App 7 天后过期，过期后打不开，但数据还在。到期前连上电脑，用同一个 Apple ID 照第 3 步再装一次；更新到新版本也是这样。不要先删掉 App，删了数据也就没了。
+
+免费 Apple ID 同时只能装 3 个这样签名的 App。
+:::
+
+### 在手机上续签（SideStore） {#ios-sidestore}
+
+[SideStore](https://sidestore.io) 装在 iPhone 上，不接电脑就能续签、更新。它要靠一个只连到手机自己的 VPN 才能装 App，原来用的 LocalDevVPN 2026 年 12 月从 App Store 下架了：已经装着的照常能用，别删；没有的改用 WireGuard。中国大陆的 App Store 没有 WireGuard，要用其他地区的 Apple ID 下载，下载不了的用上面的 iloader。
+
+1. 按 SideStore 官网的[安装指南](https://docs.sidestore.io/docs/installation/prerequisites)用电脑装好它，指南里装 LocalDevVPN 的一步换成装 [WireGuard](https://apps.apple.com/app/wireguard/id1441195209)。
+2. 用 WireGuard 的，在 SideStore 的设置里进“User Customizations”，点“Export WireGuard Config”，把导出的文件导入 WireGuard；再打开同一页的“EMProxy (WireGuard) Server”。重新打开 SideStore 后，进设置的“Developer Options”，点“Start EMProxy”。这是 SideStore 社区给出的[做法](https://github.com/SideStore/SideStore/issues/1826)。
+3. 以后在 SideStore 里安装、更新和续签前，都要先打开 LocalDevVPN 或 WireGuard 里的连接。
+4. 在 SideStore 的“Sources”（软件源）页点 +，填入下面的地址并添加，在这个软件源里找到 NextTodo，点击安装：
 
    ```
    https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
@@ -89,14 +105,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
    手机连不上 GitHub、你用的服务器能连上的，改填 `<服务器地址>/app/github/sidestore.json`（如 `https://todo.example.com/app/github/sidestore.json`），安装和更新都经服务器下载。
 
-3. 在这个软件源里找到 NextTodo，点击安装。
-4. 打开 NextTodo，[选择用法](./#modes)。
-
-::: warning 每 7 天续签一次
-用免费 Apple ID 签名的 App 7 天后过期，过期后打不开，但数据还在。SideStore 会在后台自动续签；隔几天打开一次 LocalDevVPN 和 SideStore，在“My Apps”页点“Refresh All”最稳妥。
-
-免费 Apple ID 同时只能装 3 个这样签名的 App，SideStore 自己算一个。
-:::
+SideStore 会在后台自动续签；隔几天打开一次 VPN 和 SideStore，在“My Apps”页点“Refresh All”最稳妥。它自己也算 3 个 App 里的一个。
 
 ### 提醒 {#ios-reminders}
 
@@ -283,7 +292,7 @@ Android 和电脑上的 App 会自己检查更新：
 
 Linux 上的 App 也是这样，连接服务器时最多更新到服务器的版本。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
-iOS 的 App 不能自己更新：有新版本时会提示（连接服务器时同样最多到服务器的版本），到 SideStore 的“My Apps”页更新。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
+iOS 的 App 不能自己更新：有新版本时会提示（连接服务器时同样最多到服务器的版本），照[安装的步骤](#ios)用新的安装包再装一次，用 SideStore 的到它的“My Apps”页更新，数据都还在。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
 
 应用页和用 HTTPS 打开的网页版会自己检查新版本，在后台下载，底部提示“正在下载新版本，完成后自动刷新”；下载完后，等你离开输入框、关掉弹窗、改动都存好，自动刷新。添加到主屏幕的也一样。[直接用 HTTP](./server#http) 打开的网页版，刷新页面就是新版本。
 

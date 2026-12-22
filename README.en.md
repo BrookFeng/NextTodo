@@ -62,7 +62,7 @@ How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/gui
 | Platform | Download | Requires |
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
-| iOS | Add the source `https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json` in SideStore, then install | iOS 16.4 or later |
+| iOS | Install [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa) from a computer, see [Download and install](https://juniexd.github.io/NextTodo/en/guide/install#ios) | iOS 16.4 or later |
 | HarmonyOS | Install [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) with a sideloading tool, see [Download and install](https://juniexd.github.io/NextTodo/en/guide/install#harmonyos) | HarmonyOS 5 or later |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |
@@ -74,7 +74,7 @@ How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/gui
 | Web | Open the [app page](https://juniexd.github.io/NextTodo/app/): no server, the data stays in that browser; on a phone it can be added to the home screen | No sync with other devices |
 | Web | Open the server's address in a browser; it can be installed as a PWA | A server set up first |
 
-The iOS app isn't on the App Store: install it with [SideStore](https://sidestore.io) and your own Apple ID, at no cost, renewing it in SideStore every 7 days. The HarmonyOS app isn't on Huawei's AppGallery: a sideloading tool signs and installs it with your own Huawei account; Huawei phones on HarmonyOS 4 and earlier take the Android installer. The macOS and Windows installers aren't commercially signed. macOS blocks the first launch: click "Open Anyway" in System Settings → Privacy & Security. When Windows shows SmartScreen, click "More info → Run anyway"; a double-click installs for the current user, running as administrator installs for all users. On Linux, install the deb with `sudo apt install ./NextTodo-linux-x64.deb`, on Fedora the rpm with `sudo dnf install ./NextTodo-linux-x64.rpm`; make the AppImage executable and run it. See [Download and install](https://juniexd.github.io/NextTodo/en/guide/install) on the website.
+The iOS app isn't on the App Store: install it from a computer with [iloader](https://github.com/nab138/iloader) and your own Apple ID, at no cost, installing it again every 7 days with your data kept, or refresh it on the phone with [SideStore](https://sidestore.io). The HarmonyOS app isn't on Huawei's AppGallery: a sideloading tool signs and installs it with your own Huawei account; Huawei phones on HarmonyOS 4 and earlier take the Android installer. The macOS and Windows installers aren't commercially signed. macOS blocks the first launch: click "Open Anyway" in System Settings → Privacy & Security. When Windows shows SmartScreen, click "More info → Run anyway"; a double-click installs for the current user, running as administrator installs for all users. On Linux, install the deb with `sudo apt install ./NextTodo-linux-x64.deb`, on Fedora the rpm with `sudo dnf install ./NextTodo-linux-x64.rpm`; make the AppImage executable and run it. See [Download and install](https://juniexd.github.io/NextTodo/en/guide/install) on the website.
 
 ### 2. Choose how to use it
 
@@ -135,7 +135,7 @@ Building the Android, iOS and desktop apps is covered in [Android](docs/android.
 | [Local mode](docs/local.md) | Working without a server, backup and restore, cloud drive sync |
 | [Web](docs/web.md) | The front end's structure, local data and sync |
 | [Android](docs/android.md) | The Android app and widgets |
-| [iOS](docs/ios.md) | The iOS app, reminders and installing with SideStore |
+| [iOS](docs/ios.md) | The iOS app, reminders and installing |
 | [Desktop](docs/desktop.md) | The macOS, Windows and Linux apps |
 | [Deployment](docs/deploy.md) | Running your own server, upgrades, backups, building releases and the website |
 

@@ -16,7 +16,7 @@ QQ 群和 GitHub 上问得多的问题。每条先说结论，详细的步骤点
 | ARM 的 Linux 电脑 | `NextTodo-linux-arm64.deb` 或 `NextTodo-linux-arm64.rpm` |
 | Mac（Apple 芯片） | `NextTodo-macos-arm64.dmg` |
 | Mac（Intel 芯片） | `NextTodo-macos-x64.dmg` |
-| iPhone | 不直接下载，用 SideStore 安装，见 [iOS](./install#ios) |
+| iPhone | `NextTodo-ios.ipa`，要用电脑安装，见 [iOS](./install#ios) |
 | 鸿蒙手机（HarmonyOS 5 及以上） | `NextTodo-harmony.hap`，用侧载工具安装，见[鸿蒙](./install#harmonyos) |
 
 小写的 `nexttodo-` 开头的是给 agent 用的[命令行](./agent#cli)，`nexttodo-server-` 开头的是不用 Docker 时的[服务端](./server#no-docker)，都不是 App；其余的 `.tar.gz`、`.sig`、`.json` 和 `SHA256SUMS` 是自动更新和校验用的。普通用户都不用下。
@@ -42,7 +42,7 @@ Windows 安装程序没有付费签名，下载的人又不多，Edge 会把它�
 
 ### iPhone 能用吗？ {#iphone}
 
-能，但不在 App Store 上架：用 SideStore 以自己的 Apple ID 签名安装，不花钱、不用越狱。免费 Apple ID 签的 App 7 天后过期，要隔几天续签一次。步骤见 [iOS](./install#ios)。App Store 里名字相近的 App 不是它。
+能，但不在 App Store 上架：在电脑上用 iloader 以自己的 Apple ID 签名安装，不花钱、不用越狱。免费 Apple ID 签的 App 7 天后过期，要连上电脑再装一次，数据还在；想在手机上续签的用 SideStore。步骤见 [iOS](./install#ios)。App Store 里名字相近的 App 不是它。
 
 ### 华为鸿蒙能用吗？ {#harmonyos}
 

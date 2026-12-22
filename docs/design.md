@@ -350,7 +350,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 - 和 Android 一样，Capacitor 外壳加载打包在安装包里的前端，有提醒和[本机模式](local.md)，见 [iOS](ios.md)。
 - 提醒用系统的本地通知，到点由系统弹出，App 不用运行。通知上可以直接“完成”，或推迟 15 分钟、1 小时、3 小时、到明天 09:00，推迟[跟着账号](design/dates.md#提醒)。
 - 没有小组件、弹窗提醒和写入系统日历。
-- 不上架 App Store：发布不签名的 IPA，用户用 SideStore 和自己的 Apple ID 安装、更新。
+- 不上架 App Store：发布不签名的 IPA，用户用自己的 Apple ID 签名安装、更新，在电脑上用 iloader，或在手机上用 SideStore。
 
 ### 鸿蒙
 

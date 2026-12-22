@@ -1,6 +1,6 @@
 # iOS
 
-iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外壳加载打包在安装包里的网页端，加上提醒和[本机模式](local.md)，不做小组件。不上架 App Store：发布不签名的 IPA，用户用 SideStore 和自己的 Apple ID 安装。总体要求见[总体设计](design.md#ios)。
+iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外壳加载打包在安装包里的网页端，加上提醒和[本机模式](local.md)，不做小组件。不上架 App Store：发布不签名的 IPA，用户用自己的 Apple ID 签名[安装](#构建和发布)。总体要求见[总体设计](design.md#ios)。
 
 ## 结构
 
@@ -114,8 +114,8 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 - 网页打包在 App 里，随整包更新，不热更新，和桌面一样。
 - 版本：`CFBundleShortVersionString` 是 `<deploy/version>.<提交数>`，`CFBundleVersion` 是提交数，构建时写入；和同一次构建的 Android、桌面 App 一样。Xcode 直接构建的开发版是 0.1.0（构建号 0），和网页端的开发版一致。
-- App 不能自己安装新版本，只提醒：打开 App、回到前台时和运行期间（每 6 小时最多一次），取 SideStore 的软件源 `sidestore.json`：连服务器时取服务器转来的它这个版本的（`<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），本机模式和服务器较旧时取 GitHub 最新 Release 的（`https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，见[下载源](design/updates.md#下载源)）。里面的构建号（`buildVersion`）比已装的（`CFBundleVersion`）大时，设置“关于”里显示“有新版本”，下面写“1.1.N，在 SideStore 里更新”，打开 App 时用提示条提醒一次。检查失败时的处理和“关于”里的显示同[总体设计](design/updates.md)，连不上时写“无法连接服务器”或“无法连接 GitHub”。
-- 安装包由 SideStore 下载，默认从 GitHub 最新 Release，所以 iOS App 可能比服务器新，服务器跟着 Release 升级即可（管理员在设置的“服务器”里一键升级）。想经服务器下载的，在 SideStore 里把软件源换成 `<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)。
+- App 不能自己安装新版本，只提醒：打开 App、回到前台时和运行期间（每 6 小时最多一次），取 SideStore 的软件源 `sidestore.json`：连服务器时取服务器转来的它这个版本的（`<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），本机模式和服务器较旧时取 GitHub 最新 Release 的（`https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，见[下载源](design/updates.md#下载源)）。里面的构建号（`buildVersion`）比已装的（`CFBundleVersion`）大时，设置“关于”里显示“有新版本”，下面写“1.1.N，在 iloader 或 SideStore 中更新”，打开 App 时用提示条提醒一次。检查失败时的处理和“关于”里的显示同[总体设计](design/updates.md)，连不上时写“无法连接服务器”或“无法连接 GitHub”。
+- 安装包由用户或 SideStore 下载，默认从 GitHub 最新 Release，所以 iOS App 可能比服务器新，服务器跟着 Release 升级即可（管理员在设置的“服务器”里一键升级）。想经服务器下载的，在 SideStore 里把软件源换成 `<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)。
 
 ## 构建和发布
 
@@ -123,7 +123,9 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - `pnpm ios:build`（在 `apps/web` 下）：构建网页端、`cap sync ios`，再由 `apps/ios/build.sh` 用 `xcodebuild archive` 构建不签名的正式版（`CODE_SIGNING_ALLOWED=NO`），打成 `apps/ios/build/NextTodo.ipa`。
 - `xcodebuild` 都带 `-packageAuthorizationProvider netrc`：依赖都是公开的，不加的话 SwiftPM 去钥匙串里找 GitHub 的账号，可能停在一个看不见的授权弹窗上。
 - `deploy/build.sh` 把 IPA（`NextTodo-ios.ipa`）和 `sidestore.json` 放进 Release 的文件，见[部署](deploy.md#构建发布)。`sidestore.json` 是 SideStore（AltStore 格式）的软件源，只列这一个版本，下载地址写成这个 Release 的完整地址；权限（`appPermissions`）从构建出的 App 的 `Info.plist` 读：和 IPA 对不上的，SideStore 拒绝安装。
-- **安装**：用户在 iPhone 上装好 SideStore，加入软件源 `sidestore.json` 的地址，在那里安装 NextTodo，以后也在那里更新。SideStore 用用户自己的 Apple ID 给 App 签名，免费账号签的 7 天后到期，SideStore 在到期前续签（打开 SideStore 或它在后台续签），过期了 App 打不开，续签后数据还在。步骤见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install#ios)。
+- **安装**：用用户自己的 Apple ID 给 App 签名，免费账号签的 7 天后到期，过期了 App 打不开，重新签名、覆盖安装后数据还在。两种办法，步骤见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install#ios)：
+  - 在电脑上用 [iloader](https://github.com/nab138/iloader) 装下载好的 IPA，到期前和更新时连上电脑再装一次。官网先教这一种：不用别的 App，国内也能照做。
+  - 用 SideStore，加入软件源 `sidestore.json` 的地址，在手机上安装、更新，到期前续签（打开 SideStore 或它在后台续签）。它要靠一个只连到手机自己的 VPN 工作：LocalDevVPN 2026 年 12 月从 App Store 下架，没装着的改用 WireGuard，中国大陆的 App Store 没有。
 - 不做 App Store 和 TestFlight，不付费开发者账号：上架要审核和年费，TestFlight 每 90 天要重新发。
 
 ## 不做

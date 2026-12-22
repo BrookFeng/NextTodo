@@ -62,7 +62,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 | 平台 | 下载 | 要求 |
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 及以上 |
-| iOS | 在 SideStore 里添加软件源 `https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json` 后安装 | iOS 16.4 及以上 |
+| iOS | 用电脑装 [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)，见[下载和安装](https://juniexd.github.io/NextTodo/guide/install#ios) | iOS 16.4 及以上 |
 | 鸿蒙 | 用侧载工具安装 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，见[下载和安装](https://juniexd.github.io/NextTodo/guide/install#harmonyos) | HarmonyOS 5 及以上 |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple 芯片，macOS 14 及以上 |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel 芯片，macOS 14 及以上 |
@@ -74,7 +74,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 | 网页 | 打开[应用页](https://juniexd.github.io/NextTodo/app/)，不用服务器，数据存在这个浏览器里；手机上可以添加到主屏幕 | 不能和别的设备同步 |
 | 网页 | 用浏览器打开服务器的地址，可以安装为 PWA | 需要先部署服务端 |
 
-iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的 Apple ID 安装，不用花钱，但每 7 天要在 SideStore 里续签一次。鸿蒙 App 不上架华为应用市场，用侧载工具和自己的华为账号签名安装，鸿蒙 4 及以前的华为手机装 Android 的安装包。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。Linux 上用 `sudo apt install ./NextTodo-linux-x64.deb` 安装 deb，Fedora 上用 `sudo dnf install ./NextTodo-linux-x64.rpm` 安装 rpm；AppImage 加上可执行权限后直接运行。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
+iOS App 不上架 App Store，在电脑上用 [iloader](https://github.com/nab138/iloader) 和自己的 Apple ID 安装，不用花钱，但每 7 天要再装一次，数据还在；也可以用 [SideStore](https://sidestore.io) 在手机上续签。鸿蒙 App 不上架华为应用市场，用侧载工具和自己的华为账号签名安装，鸿蒙 4 及以前的华为手机装 Android 的安装包。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。Linux 上用 `sudo apt install ./NextTodo-linux-x64.deb` 安装 deb，Fedora 上用 `sudo dnf install ./NextTodo-linux-x64.rpm` 安装 rpm；AppImage 加上可执行权限后直接运行。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
 
 ### 2. 选择用法
 
@@ -135,7 +135,7 @@ Android、iOS 和桌面 App 的构建见 [Android](docs/android.md#构建和签�
 | [本机模式](docs/local.md) | 不连服务器时的做法、备份和恢复、借网盘同步 |
 | [网页端](docs/web.md) | 前端结构、本地数据和同步 |
 | [Android](docs/android.md) | Android App 和小组件 |
-| [iOS](docs/ios.md) | iOS App、提醒和 SideStore 安装 |
+| [iOS](docs/ios.md) | iOS App、提醒和安装 |
 | [桌面 App](docs/desktop.md) | macOS、Windows 和 Linux App |
 | [部署](docs/deploy.md) | 自己部署、升级、备份、构建发布和官网 |
 

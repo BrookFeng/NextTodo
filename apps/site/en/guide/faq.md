@@ -16,7 +16,7 @@ The questions asked most in the QQ group and on GitHub. Each answer comes first;
 | ARM Linux computer | `NextTodo-linux-arm64.deb` or `NextTodo-linux-arm64.rpm` |
 | Mac (Apple silicon) | `NextTodo-macos-arm64.dmg` |
 | Mac (Intel) | `NextTodo-macos-x64.dmg` |
-| iPhone | Not downloaded directly: install it with SideStore, see [iOS](./install#ios) |
+| iPhone | `NextTodo-ios.ipa`, installed from a computer, see [iOS](./install#ios) |
 | HarmonyOS phone (HarmonyOS 5 or later) | `NextTodo-harmony.hap`, installed with a sideloading tool, see [HarmonyOS](./install#harmonyos) |
 
 The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, and those starting with `nexttodo-server-` the [server](./server#no-docker) without Docker, not the app; the other `.tar.gz`, `.sig` and `.json` files and `SHA256SUMS` are for automatic updates and checking downloads. Most people need none of them.
@@ -42,7 +42,7 @@ Local mode doesn't go through a server and gets its updates from GitHub (from a 
 
 ### Does it work on iPhone? {#iphone}
 
-Yes, though it isn't on the App Store: install it with SideStore, signed with your own Apple ID, at no cost and without jailbreaking. Apps signed with a free Apple ID expire after 7 days, so they need refreshing every few days. See [iOS](./install#ios) for the steps. Apps with similar names on the App Store aren't it.
+Yes, though it isn't on the App Store: install it from a computer with iloader, signed with your own Apple ID, at no cost and without jailbreaking. Apps signed with a free Apple ID expire after 7 days, so connect the computer and install it again before then, keeping your data; SideStore refreshes them on the phone. See [iOS](./install#ios) for the steps. Apps with similar names on the App Store aren't it.
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 

@@ -99,7 +99,7 @@ export function About() {
                 <span className="folder-sub">
                   {progress && pending.kind === "apk"
                     ? progressText(progress)
-                    : tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 中更新"), sideload: tr("用侧载工具重新安装") }[pending.kind] })}
+                    : tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 iloader 或 SideStore 中更新"), sideload: tr("用侧载工具重新安装") }[pending.kind] })}
                 </span>
               </span>
               {pending.kind === "apk" && !progress && (

@@ -76,12 +76,28 @@ Turn on "Add to system calendar" in "Settings → Plugins" and allow access to t
 
 Requires iOS 16.4 or later (iPhone 8 and later models).
 
-NextTodo isn't on the App Store; install it with [SideStore](https://sidestore.io), which signs the app with your own Apple ID, at no cost and without jailbreaking.
+NextTodo isn't on the App Store; install it from a computer with [iloader](https://github.com/nab138/iloader), which signs the app with your own Apple ID, at no cost and without jailbreaking.
 
-1. Set up SideStore as its [installation guide](https://docs.sidestore.io/docs/installation/prerequisites) shows. It needs a computer once, and installs the LocalDevVPN it uses too.
+1. Install iloader on the computer from its [releases page](https://github.com/nab138/iloader/releases/latest): on Windows `iloader-windows-x64.exe`, with [iTunes](https://www.apple.com/itunes/) installed first; on macOS `iloader-darwin-universal.dmg`.
+2. Download the app's package, [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa).
+3. Connect the iPhone with a cable, unlock it and tap "Trust". In iloader, sign in with your Apple ID, select the iPhone, click "Import IPA" and choose the package.
+4. On the iPhone, open "Settings → General → VPN & Device Management", tap your Apple ID and trust it; then turn on "Settings → Privacy & Security → Developer Mode" and restart when asked.
+5. Open NextTodo and [choose how to use it](./#modes).
 
-   From then on, open LocalDevVPN first whenever SideStore installs, updates or refreshes apps.
-2. Open SideStore on the iPhone, go to "Sources", tap +, and add this address:
+::: warning Install it again every 7 days
+Apps signed with a free Apple ID expire after 7 days: they won't open, but their data stays. Before then, connect the computer and install it again as in step 3, with the same Apple ID; updating to a new version works the same way. Don't delete the app first, which deletes its data too.
+
+A free Apple ID can have only 3 apps signed this way at a time.
+:::
+
+### Refreshing on the phone (SideStore) {#ios-sidestore}
+
+[SideStore](https://sidestore.io) runs on the iPhone and refreshes and updates apps without a computer. To install apps it needs a VPN that connects only to the phone itself. The LocalDevVPN it used was removed from the App Store in December 2026: if you still have it, it goes on working, so keep it; otherwise use WireGuard. The App Store in mainland China doesn't have WireGuard; if you can't get it from another region's, use iloader as above.
+
+1. Set up SideStore from a computer as its [installation guide](https://docs.sidestore.io/docs/installation/prerequisites) shows, with [WireGuard](https://apps.apple.com/app/wireguard/id1441195209) where it says LocalDevVPN.
+2. With WireGuard, open "User Customizations" in SideStore's settings, tap "Export WireGuard Config" and import the file into WireGuard; then turn on "EMProxy (WireGuard) Server" on the same page. Open SideStore again and tap "Start EMProxy" under "Developer Options" in its settings. These steps come from the [SideStore community](https://github.com/SideStore/SideStore/issues/1826).
+3. From then on, connect LocalDevVPN, or the tunnel in WireGuard, before SideStore installs, updates or refreshes apps.
+4. On SideStore's "Sources", tap + and add this address, then find NextTodo in this source and install it:
 
    ```
    https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
@@ -89,14 +105,7 @@ NextTodo isn't on the App Store; install it with [SideStore](https://sidestore.i
 
    If the phone can't reach GitHub but your server can, add `<server address>/app/github/sidestore.json` instead (such as `https://todo.example.com/app/github/sidestore.json`), to install and update through the server.
 
-3. Find NextTodo in this source and install it.
-4. Open NextTodo and [choose how to use it](./#modes).
-
-::: warning Refresh every 7 days
-Apps signed with a free Apple ID expire after 7 days: they won't open until refreshed, but their data stays. SideStore refreshes them in the background; to be safe, open LocalDevVPN and SideStore every few days and tap "Refresh All" on "My Apps".
-
-A free Apple ID can have only 3 apps signed this way at a time, SideStore itself being one.
-:::
+SideStore refreshes apps in the background; to be safe, connect the VPN and open SideStore every few days, and tap "Refresh All" on "My Apps". SideStore itself counts as one of the 3 apps.
 
 ### Reminders {#ios-reminders}
 
@@ -283,7 +292,7 @@ The Android and computer apps check for updates themselves:
 
 So does the Linux app, going no further than the server's version when connected to one. The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
 
-The iOS app can't update itself: it tells you of a new version (connected to a server, no further than the server's), to update on SideStore's "My Apps". The HarmonyOS app only tells you too: download the new installer and install it again with the same tool and account; your data stays.
+The iOS app can't update itself: it tells you of a new version (connected to a server, no further than the server's), to install again from the new package [as before](#ios), or, with SideStore, to update on its "My Apps"; your data stays. The HarmonyOS app only tells you too: download the new installer and install it again with the same tool and account; your data stays.
 
 The app page and the web version opened over HTTPS check for new versions themselves and download them in the background, saying "Downloading the new version; the page reloads when it's done" at the bottom; once done, they reload after you leave the input box, close dialogs and your changes are saved. Added to the home screen, they do the same. The web version opened over [plain HTTP](./server#http) is the new version as soon as you refresh.
 

@@ -410,7 +410,7 @@ To know at once, click **Watch** → **Custom** at the top right of the [GitHub 
 There are two ways to upgrade, with the same result, and they can be mixed. The data upgrades by itself, with nothing else to do.
 
 - The Android and computer apps need no manual upgrade: after the server upgrades, they get the new version themselves.
-- The iOS app updates in SideStore, see [Download and install](./install#updates).
+- The iOS app is installed again from the new package, or updated in SideStore, see [Download and install](./install#updates).
 - When an app is newer than the server (the iOS app updated first, say), people who aren't the admin see "The server is older than the app, and some changes may not save; ask the admin to upgrade it".
 
 ### Upgrade in the settings
