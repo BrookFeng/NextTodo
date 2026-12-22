@@ -41,6 +41,7 @@ import { Desktop } from "./Desktop";
 import { UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
+import { Unlocked } from "./unlocked";
 import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
@@ -111,7 +112,10 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
                 {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
               </>
             )}
-            <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
+            <BatchProvider>
+              {inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}
+              <Unlocked />
+            </BatchProvider>
           </Root>
         </MarksProvider>
       </SwipedMenus>

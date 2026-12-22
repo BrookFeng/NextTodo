@@ -180,8 +180,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return here ? [t] : [];
     });
   /** Says what was done, with the undo, and ends the batch. */
-  const done = (r: { id: MutationId }, text: string) => {
-    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+  const done = (r: { id: MutationId }, text: string, view?: () => void) => {
+    snack({ text, view, action: tr("撤销"), onAction: () => undo(r.id) });
     end();
   };
 
@@ -218,14 +218,14 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return end();
     }
     const after = board().next();
-    const unlocked = after.filter((t) => !readyBefore.has(t.id)).map((t) => t.id);
+    const unlocked = after.filter((t) => !readyBefore.has(t.id));
     playDone({ clear: listedBefore && !after.some(listedIn(board(), nextFilter(board()))), unlock: unlocked.length > 0 });
     // As one completed alone: each stays a moment before folding away, a repeating one's time before its next
     // takes its place, and what they unlocked flashes.
     const at = Date.now();
     took.forEach((t) => marking.completed(t.id, [], by.get(t.id), board().task(t.id)?.done_at === null ? { ...t, done_at: at } : undefined));
-    marking.flash(unlocked);
-    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
+    marking.flash(unlocked.map((t) => t.id));
+    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }), marking.viewing(unlocked));
   };
 
   const reopen = async () => {

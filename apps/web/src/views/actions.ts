@@ -122,7 +122,7 @@ export function useTaskActions(): RowActions & {
         { ...t, done_at: Date.now() },
       );
       const text = [tr("下一次：{{v1}}", { v1: formatSpan(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
     marking.completed(
@@ -136,7 +136,7 @@ export function useTaskActions(): RowActions & {
     const text = last
       ? (unlocks ? tr("已完成最后一次，{{unlocks}}", { unlocks }) : tr("“{{title}}”已完成最后一次", { title: t.title }))
       : (unlocks ? [spent, upperFirst(unlocks)] : [tr("已完成“{{title}}”", { title: t.title }), spent]).filter(Boolean).join("\n");
-    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+    snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   /** Takes a paused task up again, a past due date moving on from today (docs/design/repeat.md#暂停). */
@@ -179,7 +179,7 @@ export function useTaskActions(): RowActions & {
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
       const text = [tr("已暂停“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
     endRepeat: (t) => setDone(t, true),
 
@@ -228,7 +228,7 @@ export function useTaskActions(): RowActions & {
         by,
       );
       const text = [going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : tr("已放弃“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Moves `t`'s due date to `date`, at `time`, with none for `null` or as it is for none given
@@ -282,7 +282,7 @@ export function useTaskActions(): RowActions & {
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
       const text = [tr("已跳过，下一次：{{v1}}", { v1: formatSpan(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Moves `t` into `folder`, where new tasks go there. */

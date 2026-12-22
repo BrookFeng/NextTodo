@@ -2310,6 +2310,7 @@
   "解锁“{{title}}”": "unlocking “{{title}}”",
   "解锁事项或完成“接下来”的全部事项时，改为播放主题的音效": "Play the theme's sounds instead when tasks unlock or everything in Next is done",
   "解锁失败：该设备不在线": "Couldn't unlock: that device is offline",
+  "解锁的事项": "Unlocked tasks",
   "触感反馈": "Haptic feedback",
   "计算器": "Calculator",
   "订阅链接已生成": "Subscription link created",
