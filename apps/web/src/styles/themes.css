@@ -35,7 +35,7 @@
 :root[data-theme="plain"] .large-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
 :root[data-controls="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
 :root[data-controls="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
-:root[data-controls="plain"] .rail-list .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 11px); margin-left: 1px; }
+:root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); margin-left: 1px; }
 :root[data-theme="plain"] .tabbar { background: var(--bar-bg); box-shadow: 0 -.5px 0 var(--outline-variant); }
 :root[data-controls="plain"] .tab { gap: 1px; font-size: 11px; }
 :root[data-theme="plain"] .quick-add { border-radius: 14px; background: var(--surface-container); box-shadow: none; }
@@ -102,7 +102,7 @@
 :root[data-controls="paper"] .rail-list .row.task > .row-inner::before { left: calc(var(--gutter) - 2px); }
 :root[data-controls="paper"] .rail-list .row-inner { padding-left: calc(var(--gutter) + 12px); }
 /* Its middle where the round one's is, on the rail. */
-:root[data-controls="paper"] .rail-list .row.task .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 8.5px); margin: 0 0 0 3.5px; }
+:root[data-controls="paper"] .rail-list .row.task .check { top: calc(50% - 8.5px); margin: 0 0 0 3.5px; }
 /* Small boxes in a fine line of ink; the tick written over the box, larger than it. */
 :root[data-controls="paper"] .check { width: 17px; height: 17px; margin: 0 2px 0 3px; border-width: 1.3px; border-radius: 2.5px; background: transparent;
   border-color: color-mix(in oklab, var(--primary) 42%, var(--ink, var(--on-surface))); }
@@ -319,10 +319,11 @@
 :root:not([data-done-effect="none"]) .check.done.pop svg path { stroke-dasharray: 24; animation: ink calc(.3s * var(--pace)) ease-out both; }
 /* Lucide's tick starts at the top right: revealed from the path's far end, it is written from the left. */
 @keyframes ink { from { stroke-dashoffset: -24; } }
-:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
+:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { text-decoration: none; }
+:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title > span {
   background: linear-gradient(var(--strike), var(--strike)) no-repeat 0 55% / 100% 1px; animation: strike calc(.3s * var(--pace)) ease-out calc(.12s * var(--pace)) both; }
 /* Struck through at once where the system asks for less motion: the lengths are cut (base.css), this wait isn't. */
-@media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title > span { animation-delay: 0s; } }
 @keyframes strike { from { background-size: 0 1px; } }
 
 /* ---------- A plugin's theme's choices of the look (docs/design/plugins/theme.md) ----------
@@ -384,18 +385,14 @@
 :root[data-rows="cards"] .tasks .row.chain-open > .row-inner { border-bottom-width: 0; padding-bottom: var(--row-pad-y, 10px); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 :root[data-rows="cards"] .tasks .row.chain-open::after { bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; clip-path: inset(-8px -8px 0); }
 :root[data-rows="cards"] .tasks .chain { margin-bottom: 3px; overflow: hidden; border-radius: 0 0 var(--row-r) var(--row-r); box-shadow: var(--row-edge), var(--row-lift); clip-path: inset(0 -8px -8px); }
-/* Along the rail, the boxes where it has them, not moved down by the band. */
-:root[data-rows="cards"] .tasks .rail-list .row.task .check { margin-top: -3px; }
 :root[data-rows="cards"] .tasks.drag-ghost { border-radius: var(--row-r); }
 :root[data-rows="cards"] .tasks.drag-ghost .row > .row-inner { border-block-width: 0; padding-block: var(--row-pad-y, 10px); border-radius: var(--row-r); }
 :root[data-rows="cards"] .tasks.drag-ghost .row::after { content: none; }
 /* How close the task rows are: never less than a finger takes, 44. Along the rail, as tall as it has them. */
 :root[data-density="compact"] :not(.rail-list) > .row.task > .row-inner { min-height: 48px; --row-pad-y: 6px; }
 :root[data-density="relaxed"] :not(.rail-list) > .row.task > .row-inner { min-height: 64px; --row-pad-y: 14px; }
-:root[data-density="compact"] .rail-list .row { --row-h: 56px; }
-:root[data-density="compact"] .rail-list .row.noted { --row-h: 76px; }
-:root[data-density="relaxed"] .rail-list .row { --row-h: 72px; }
-:root[data-density="relaxed"] .rail-list .row.noted { --row-h: 92px; }
+:root[data-density="compact"] .rail-list .row { --row-h: 56px; --row-pad-y: 6px; }
+:root[data-density="relaxed"] .rail-list .row { --row-h: 72px; --row-pad-y: 14px; }
 /* A task done or given up, its title struck through, faded, or both as in the themes of NextTodo's own. */
 :root[data-done-look="strike"] .task:is(.done, .dropped) .task-title { --strike: currentColor; color: inherit; }
 :root[data-done-look="fade"] .task:is(.done, .dropped) .task-title { text-decoration: none; }

@@ -6,7 +6,6 @@ import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
 import type { Backdrop } from "./api/types/Backdrop";
-import type { Density } from "./api/types/Density";
 import type { GraphEdges } from "./api/types/GraphEdges";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
@@ -526,5 +525,3 @@ export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folder
 
 /** How the graph's lines go: a plugin's theme's, curved if it says nothing. */
 export const useGraphLines = (): GraphEdges => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.graph?.edges ?? "curved");
-/** How close the task rows are, as the plugin's theme has them. */
-export const useDensity = (): Density => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.rows?.density ?? "standard");

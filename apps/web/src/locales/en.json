@@ -2217,6 +2217,7 @@
   "等 {{count}} 个_other": "{{count}} in all",
   "等 {{count}} 项_one": "Waits for {{count}}",
   "等 {{count}} 项_other": "Waits for {{count}}",
+  "等“{{title}}”": "Waits for “{{title}}”",
   "等待上传": "Waiting to upload",
   "等待中": "Waiting",
   "等待整理": "Waiting for AI",

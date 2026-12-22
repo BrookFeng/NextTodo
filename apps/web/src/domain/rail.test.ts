@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Snapshot } from "../api/types/Snapshot";
 import { Board } from "./board";
-import { railLayout } from "./rail";
+import { type RailRow, railLayout } from "./rail";
 import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
@@ -43,6 +43,9 @@ const layout = (n: number, deps: [number, number][]) => {
   return railLayout(list, b, Infinity)!;
 };
 const lanes = (n: number, deps: [number, number][]) => layout(n, deps).lanes;
+
+/** Rows all 64 tall. */
+const rows = (i: number): RailRow => ({ top: i * 64, mid: i * 64 + 32, bottom: (i + 1) * 64, clear: 12 });
 
 describe("rail", () => {
   test("a chain takes one lane", () => {
@@ -94,7 +97,7 @@ describe("rail", () => {
       const { board: b, list } = board(n, deps);
       const rail = railLayout(list, b, Infinity)!;
       const row = new Map(list.map((t, i) => [t.id, i]));
-      for (const p of rail.paths) {
+      for (const p of rail.paths(rows)) {
         const [from, to] = p.key.split(">");
         const [ra, rb] = [row.get(from)!, row.get(to)!];
         // The lane: where the line is just above its second task's row.

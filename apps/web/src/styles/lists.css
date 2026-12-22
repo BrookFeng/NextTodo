@@ -66,7 +66,8 @@
 .task-found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 13px; color: var(--on-surface-variant); }
 .task-found .ref-chip { vertical-align: 0; }
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color calc(.3s * var(--pace)); }
+/* Two lines at most: a phone's holds some 18 Chinese characters, fewer than many titles have. */
+.task-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; transition: color calc(.3s * var(--pace)); }
 /* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
 .title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
 /* A plugin's badge drawn as the HTML it gives (docs/design/plugins/runtime.md#事项上的内容): what is in it stays inside it,
@@ -88,6 +89,10 @@
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
+/* The task it waits for, a long title cut short. */
+.task-meta > .m-wait { min-width: 0; }
+.m-wait svg { flex: none; }
+.m-wait > span { overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
 .below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
@@ -137,11 +142,10 @@
 
 /* rail list: the dependency gutter */
 .rail-list { position: relative; }
-/* As tall as the rail takes each row: 64, 84 with a line of description (domain/rail.ts). */
 .rail-list .row { --row-h: 64px; }
-.rail-list .row.noted { --row-h: 84px; }
-.rail-list .row-inner { height: calc(var(--row-h) * var(--text-scale)); min-height: 0; padding-left: var(--gutter); }
-.rail-list .check { position: absolute; z-index: 2; top: calc(var(--row-h) / 2 * var(--text-scale) - 12px); }
+.rail-list .row-inner { min-height: calc(var(--row-h) * var(--text-scale)); padding-left: var(--gutter); }
+/* In its middle, where the rail runs through it (views/rows.tsx `Rail`). */
+.rail-list .check { position: absolute; z-index: 2; top: calc(50% - 12px); }
 .rail { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; overflow: visible; transition: opacity .2s; }
 /* A completed task fades, then folds away, the rows below moving up; the rail waits for them to settle. */
 .task.leaving { overflow: hidden; animation: fold .4s var(--ease-move) forwards; }

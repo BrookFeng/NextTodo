@@ -1,7 +1,7 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
 import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -16,7 +16,7 @@ import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { readdable } from "../domain/jobs";
-import { folderRows, plainRail, railLayout } from "../domain/rail";
+import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
@@ -46,8 +46,6 @@ import { usePluginMenu } from "./plugin-menus";
 import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
-import { textScale } from "../text-scale";
-import { useDensity } from "../theme";
 import { useRowNotes } from "../prefs";
 
 export interface RowActions {
@@ -188,9 +186,11 @@ export function TaskRow({
     );
   }
   if (status === "waiting" && board.waitingOn(t) > 0) {
+    const on = board.before(t).filter((p) => board.holdsUp(p));
     meta.push(
-      <span key="wait">
-        <Icon of={Inbound} size={14} />{tr("等 {{count}} 项", { count: board.waitingOn(t) })}
+      <span key="wait" className="m-wait">
+        <Icon of={Inbound} size={14} />
+        <span>{on.length === 1 ? tr("等“{{title}}”", { title: on[0].title }) : tr("等 {{count}} 项", { count: on.length })}</span>
       </span>,
     );
   }
@@ -261,7 +261,7 @@ export function TaskRow({
   };
   const rightClick = useRightClick((at) => open("more", at), choosing);
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
-  const cls = ["row", "task", status, note && "noted", doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, doneToday && "done-today", theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", fresh && "fresh", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -273,7 +273,8 @@ export function TaskRow({
   const main = (
     <button type="button" className="task-main">
       <span className="task-head">
-        <span className="task-title">{t.title}</span>
+        {/* Struck through as it is ticked, line by line (styles/themes.css). */}
+        <span className="task-title">{marks.pop.has(t.id) ? <span>{t.title}</span> : t.title}</span>
         <TitleStar task={t} />
         {at && (
           <span className="task-step">
@@ -675,8 +676,7 @@ export function FolderRow({
   );
 }
 
-/** What a row shows of the task's description, when the lists show it: its first line with words on it.
- * A row with it is taller, and the rail goes by it (domain/rail.ts). */
+/** What a row shows of the task's description, when the lists show it: its first line with words on it. */
 const rowNote = (t: Task) => firstWords(t.description);
 
 /** How many lanes the rail may take before the list goes without it: on a phone, on a computer. */
@@ -703,9 +703,7 @@ export function RailList({
   unfolded?: { folder: FolderId; indent: number };
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
-  const [notes] = useRowNotes();
-  const noted = notes ? tasks.map((t) => rowNote(t) !== undefined) : [];
-  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"], folderRows(textScale(), noted, useDensity()));
+  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"]);
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const indent = unfolded?.indent ?? 0;
   const [, setView] = useFolderView();
@@ -771,19 +769,46 @@ export function RailList({
           </button>
         ))}
       <div className={unfolded ? "rail-list reorderable" : "rail-list reorderable tasks"} ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
-        {layout && (
-          <svg className="rail" width={layout.gutter} height={layout.height} style={{ left: indent }}>
-            {layout.paths.map((p) => (
-              <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />
-            ))}
-          </svg>
-        )}
+        {layout && <Rail layout={layout} rows={tasks.length} indent={indent} />}
         {tasks.map((t) => (
           <TaskRow key={t.id} task={t} board={board} now={now} railX={rail.x(t) + indent} leaving={folding.has(t.id)} batchable selected={selected === t.id} actions={actions} />
         ))}
       </div>
     </>
   );
+}
+
+/** The lines of `layout` beside the `rows` rows of the list it is in, through their checks as they are drawn: a title may
+ * take one line or two. */
+function Rail({ layout, rows, indent }: { layout: NonNullable<ReturnType<typeof railLayout>>; rows: number; indent: number }) {
+  const svg = useRef<SVGSVGElement>(null);
+  const [drawn, setDrawn] = useState<RailRow[]>([]);
+  const measure = useCallback(() => {
+    const list = svg.current!.parentElement!;
+    // Not while one done folds away, the rail out of sight till the rows settle.
+    if (list.querySelector(":scope > .leaving")) return;
+    const now = [...list.querySelectorAll<HTMLElement>(":scope > .row.task")].map(railRow);
+    setDrawn((was) => (was.length === now.length && was.every((r, i) => r.mid === now[i].mid && r.bottom === now[i].bottom) ? was : now));
+  }, []);
+  useLayoutEffect(measure);
+  useLayoutEffect(() => {
+    const resized = new ResizeObserver(measure);
+    resized.observe(svg.current!.parentElement!);
+    return () => resized.disconnect();
+  }, [measure]);
+  return (
+    <svg ref={svg} className="rail" width={layout.gutter} height={drawn.at(-1)?.bottom ?? 0} style={{ left: indent }}>
+      {drawn.length === rows && layout.paths((i) => drawn[i]).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)}
+    </svg>
+  );
+}
+
+/** Where row `row` is in its list, and its check, whose middle the rail goes through. */
+function railRow(row: HTMLElement): RailRow {
+  const check = row.querySelector<HTMLElement>(".check")!;
+  const inner = check.offsetParent as HTMLElement;
+  const top = row.offsetTop;
+  return { top, mid: top + inner.offsetTop + inner.clientTop + check.offsetTop + check.offsetHeight / 2, bottom: top + row.offsetHeight, clear: 12 };
 }
 
 /** Where a task is, in its row: the folder's path, after its glyph when the folder has a look. */

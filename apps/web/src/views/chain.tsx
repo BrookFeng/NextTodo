@@ -56,7 +56,7 @@ export function Chain({ task: t, board, now, selected, actions, off }: { task: T
   const item = ITEM * textScale();
   const row = (i: number): RailRow =>
     i === 0 ? { top: 0, mid: 0, bottom: 12, clear: 0 } : { top: (i - 1) * item, mid: (i - 0.5) * item, bottom: i * item, clear: 8 };
-  const layout = railLayout([t, ...shown], board, MAX_LANES[wide ? "wide" : "narrow"], row);
+  const layout = railLayout([t, ...shown], board, MAX_LANES[wide ? "wide" : "narrow"]);
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const chained = new Set(after.map((a) => a.id));
   const unlocks = new Set(board.unlocks(t).map((a) => a.id));
@@ -73,7 +73,7 @@ export function Chain({ task: t, board, now, selected, actions, off }: { task: T
     <div className="chain" inert={off} style={{ "--gutter": `${rail.gutter}px` }}>
       <svg className="rail" width={rail.gutter} height={shown.length * item}>
         {layout ? (
-          layout.paths.map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
+          layout.paths(row).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
         ) : (
           // Without the lines, still on from the row, ready as all in “接下来” are, to the first, which
           // always follows it directly.

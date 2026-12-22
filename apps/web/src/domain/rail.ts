@@ -1,15 +1,10 @@
 // The dependency rail on the left of a folder's list (docs/ui.md#轨道).
 
-import type { Density } from "../api/types/Density";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
 import { type Edge, edgesAmong } from "./graph";
 
-const ROW = 64;
-/** How tall a row is, and one with a line of its description under the title (docs/ui.md#事项行), as close as the
- * theme has rows (styles/themes.css). */
-const ROWS: Record<Density, [row: number, noted: number]> = { compact: [56, 76], standard: [ROW, 84], relaxed: [72, 92] };
 const LANE = 24;
 const laneX = (c: number) => 28 + c * LANE;
 
@@ -22,17 +17,6 @@ export interface RailRow {
   clear: number;
 }
 
-/** A folder's rows, as tall as `density` has them, grown as much as the system enlarges text by `scale`
- * (docs/ui.md#轨道). */
-export function folderRows(scale: number, noted: boolean[] = [], density: Density = "standard"): (i: number) => RailRow {
-  const [row, notedRow] = ROWS[density];
-  const tops = [0];
-  return (i) => {
-    for (let k = tops.length; k <= i + 1; k++) tops.push(tops[k - 1] + (noted[k - 1] ? notedRow : row) * scale);
-    return { top: tops[i], mid: (tops[i] + tops[i + 1]) / 2, bottom: tops[i + 1], clear: 12 };
-  };
-}
-
 /** A line bending from lane `x0` to `x1` between heights `y0` and `y1`. */
 const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + (3 * (y1 - y0)) / 5} ${x1} ${y0 + (2 * (y1 - y0)) / 5} ${x1} ${y1}`;
 
@@ -40,8 +24,8 @@ const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + 
  * second's, in at most `max` lanes; none when it can't be done. Dependencies may share a lane: those
  * of a task with several after it, branching off to each, and those into a task from tasks with one
  * after them, merging. Of sharing both ways, one, or neither, the layout with the fewest crossings
- * is taken, then the one with the fewest lanes. */
-export function railLayout(list: Task[], board: Board, max: number, row = folderRows(1)) {
+ * is taken, then the one with the fewest lanes. Its `paths` go through the rows as `row` has each. */
+export function railLayout(list: Task[], board: Board, max: number) {
   const index = new Map(list.map((t, i) => [t.id, i]));
   const edges = edgesAmong(board, list);
   const outs = new Map<TaskId, number>();
@@ -60,7 +44,7 @@ export function railLayout(list: Task[], board: Board, max: number, row = folder
   if (!fits.length) return null;
   const best = fits.reduce((x, y) => (y.crossings < x.crossings || (y.crossings === x.crossings && y.lanes < x.lanes) ? y : x));
 
-  const paths = edges
+  const paths = (row: (i: number) => RailRow) => edges
     .map(([a, b]) => {
       const [xu, xl, xv] = [laneX(best.col.get(a)!), laneX(best.lane([a, b])), laneX(best.col.get(b)!)];
       const [u, v] = [row(index.get(a)!), row(index.get(b)!)];
@@ -74,7 +58,7 @@ export function railLayout(list: Task[], board: Board, max: number, row = folder
     // Over the others where they share a lane.
     .sort((p, q) => Number(p.live) - Number(q.live));
   const { lanes, crossings: crossed, col } = best;
-  return { lanes, crossings: crossed, gutter: 16 + lanes * LANE + 12, height: row(list.length - 1).bottom, paths, x: (t: Task) => laneX(col.get(t.id)!) };
+  return { lanes, crossings: crossed, gutter: 16 + lanes * LANE + 12, paths, x: (t: Task) => laneX(col.get(t.id)!) };
 }
 
 type Placed = NonNullable<ReturnType<typeof place>>;
@@ -124,6 +108,9 @@ function place(list: Task[], index: Map<TaskId, number>, edges: Edge[], lineOf: 
   }
   return { lanes, col, lane: (e: Edge) => lane.get(lineOf(e))! };
 }
+
+/** How tall a row counts as where only the order of the rows matters. */
+const ROW = 64;
 
 /** How many times a bend between a task and its lane crosses another lane where that runs: below
  * the task for a line leaving it, above for one coming in. */

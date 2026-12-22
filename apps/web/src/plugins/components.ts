@@ -899,7 +899,7 @@ class NtTask extends HTMLElement {
       :host([swipe]) { overflow: hidden; touch-action: pan-y pinch-zoom; }
       .check { flex: none; display: grid; place-items: center; place-content: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
-      .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .title { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
       /* Whole however long the title before it, as in the lists (docs/design/tags.md#星标). */
       .star { flex: none; display: inline-flex; margin-inline-start: -8px; color: var(--nt-warn); }
       .star svg { fill: currentColor; }

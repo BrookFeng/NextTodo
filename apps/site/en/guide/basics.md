@@ -7,7 +7,7 @@
 | Task | Something to do. It has a title, and can have a description, a due time, images and files |
 | Prerequisite, follow-up | "B can be done only after A": A is B's prerequisite, B is A's follow-up |
 | Ready | Its prerequisites are all done or dropped (or it has none), and its available-from time has come: it can be done now |
-| Waiting | A prerequisite isn't over yet (done or dropped), or it isn't available yet; shown in gray, marked "Waits for N" or "available from Nov 14" |
+| Waiting | A prerequisite isn't over yet (done or dropped), or it isn't available yet; shown in gray, marked with the task it waits for ("Waits for N" when there are several) or "available from Nov 14" |
 | Next | The home page, listing every ready task |
 | Folder | Keeps projects apart, nested as deep as you like |
 
@@ -466,7 +466,7 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 ### Dependencies
 
-- Next lists only ready tasks. Tasks still waiting for prerequisites aren't listed in Next on their own: in their folder they're gray, marked "Waits for N", appearing once the prerequisites are all done or dropped. Tasks not available yet are the same, appearing when they are.
+- Next lists only ready tasks. Tasks still waiting for prerequisites aren't listed in Next on their own: in their folder they're gray, marked with the task they wait for, appearing once the prerequisites are all done or dropped. Tasks not available yet are the same, appearing when they are.
 - Prerequisites in other folders count too. A task moved to another folder takes its dependencies with it.
 - When a done task is opened again, the tasks after it that were ready go back to waiting.
 - Deleting a task deletes its dependencies with it; undoing the deletion brings them back too.
