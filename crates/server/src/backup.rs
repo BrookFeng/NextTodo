@@ -243,9 +243,13 @@ pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<FileId, u64>>)
     if let Some(files) = files {
         listed(c, files)?;
     }
-    local::local_user(c, Clock::system().now())?;
-    // Even a backup of this very device's: it is not the history the data has gone on with since.
+    let now = Clock::system().now();
+    local::local_user(c, now)?;
+    // Even a backup of this very device's: it is not the history the data has gone on with since. The copy on a
+    // device that pairs again (docs/local/lan.md#已连接的设备) has a number of that history, below the time, as
+    // `db::restore` has it.
     c.execute("UPDATE epoch SET value = lower(hex(randomblob(16)))", [])?;
+    db::cut_seq(c, now)?;
     // Of a backup taken as the device synced through a drive: it is in no drive's history now.
     c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs;")?;
     // Every device signs in again, those that connect to it pairing again: the backup's sessions

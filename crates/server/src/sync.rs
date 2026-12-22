@@ -87,13 +87,14 @@ pub async fn changes(
 }
 
 /// The changes `user` is to see after `since`, or a `resync` error when they are no longer kept, or
-/// the user has joined or left a shared folder since.
+/// the user has joined or left a shared folder since, or `since` is of another history, a number not given yet.
 pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, ApiError> {
     // One read: the `delete-user` command may write between two, past the point it has copies download
     // everything again (docs/design.md#账号).
     let c = &c.unchecked_transaction()?;
     let pruned: i64 = c.query_row("SELECT pruned_seq FROM users WHERE id = ?1", [user], |r| r.get(0))?;
-    if since < pruned {
+    let latest = store::latest_seq(c, user)?;
+    if since < pruned || since > latest {
         return Err(ApiError::resync());
     }
     let mut stmt = c.prepare_cached(
@@ -111,7 +112,7 @@ pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, 
         let hidden = mutate::hidden_seen(&effects, all, hidden)?;
         changes.push(LogEntry { seq, id, user, actor, plugin, effects, hidden, created_at });
     }
-    Ok(Changes { seq: store::latest_seq(c, user)?, changes })
+    Ok(Changes { seq: latest, changes })
 }
 
 pub async fn mutate(State(st): State<AppState>, auth: Auth, Json(m): Json<Mutation>) -> Result<Json<Applied>, ApiError> {

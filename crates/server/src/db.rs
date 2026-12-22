@@ -303,13 +303,14 @@ pub(crate) fn ours(c: &Connection) -> anyhow::Result<bool> {
     Ok(done > 0 && schema(c)? == schema(&empty)?)
 }
 
-/// Skips a sequence number, past every one given, and returns it, as a restore does: copies older than
-/// it, set to download everything again, miss nothing that comes after.
-pub(crate) fn skip_seq(c: &Connection) -> rusqlite::Result<i64> {
-    let cut = last_seq(c)? + 1;
+/// Skips to a sequence number past every one given, `past` at least, and has every copy of the data, all older than
+/// it, download everything again: they miss nothing that comes after.
+pub(crate) fn cut_seq(c: &Connection, past: i64) -> rusqlite::Result<()> {
+    let cut = past.max(last_seq(c)? + 1);
     c.execute("DELETE FROM sqlite_sequence WHERE name = 'mutations'", [])?;
     c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('mutations', ?1)", [cut])?;
-    Ok(cut)
+    c.execute("UPDATE users SET pruned_seq = ?1", [cut])?;
+    Ok(())
 }
 
 /// The last sequence number given to a mutation.
@@ -373,11 +374,8 @@ pub fn restore(db: &Path, from: &Path, now_ms: i64) -> anyhow::Result<Option<Pat
     let given = if db.try_exists()? { replaced_seq(db)? } else { 0 };
 
     let tx = c.transaction()?;
-    let cut = now_ms.max(given + 1).max(last_seq(&tx)? + 1);
-    tx.execute("DELETE FROM sqlite_sequence WHERE name = 'mutations'", [])?;
-    tx.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('mutations', ?1)", [cut])?;
+    cut_seq(&tx, now_ms.max(given + 1))?;
     // Cleared up to the cut, as `prune` leaves it.
-    tx.execute("UPDATE users SET pruned_seq = ?1", [cut])?;
     tx.execute("UPDATE mutations SET ops = NULL, effects = NULL, reply = NULL WHERE effects IS NOT NULL", [])?;
     tx.execute("DELETE FROM deliveries", [])?;
     tx.execute("UPDATE epoch SET value = lower(hex(randomblob(16)))", [])?;
