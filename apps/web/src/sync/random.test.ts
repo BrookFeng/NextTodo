@@ -18,7 +18,8 @@ import type { Op } from "../api/types/Op";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { ServerMessage } from "../api/types/ServerMessage";
 import type { Session } from "../api/types/Session";
-import { type Base, Rejected, completionKey } from "../domain/apply";
+import { Rejected } from "../domain/apply";
+import { type Base, completionKey } from "../domain/data";
 import { type Connection, Socket } from "./socket";
 import { type Hooks, type Saved, Store } from "./store";
 
@@ -303,7 +304,7 @@ class Device {
     downloading++;
     try {
       const snapshot = await call<SeqSnapshot>("GET", "/snapshot", this.token);
-      this.store.resync(snapshot);
+      this.store.resync({ seq: snapshot.seq, base: snapshot });
       this.base = snapshot.seq;
     } finally {
       downloading--;

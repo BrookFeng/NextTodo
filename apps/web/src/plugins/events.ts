@@ -5,7 +5,7 @@
 import type { Effect } from "../api/types/Effect";
 import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
-import { completionKey } from "../domain/apply";
+import { completionKey } from "../domain/data";
 import type { Store } from "../sync/store";
 import type { Events } from "./api";
 

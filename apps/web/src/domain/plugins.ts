@@ -18,7 +18,7 @@ import type { PluginFolder } from "../api/types/PluginFolder";
 import type { PluginId } from "../api/types/PluginId";
 import type { Show } from "../api/types/Show";
 import type { TaskId } from "../api/types/TaskId";
-import type { Base } from "./apply";
+import { type Base, onTasks } from "./data";
 
 /** The places a plugin's folder may show in, in the order `Show` has them. */
 const PLACES: Show[] = ["tree", "next", "calendar", "reminders"];
@@ -131,15 +131,11 @@ export function seenBy<S extends Base>(s: S, plugin: PluginId, read: boolean, sc
   const tasks = new Set(s.tasks.filter((t) => kept(t.folder_id)).map((t) => t.id));
   const shares = s.shares.filter((sh) => kept(sh.folder_id));
   return {
-    ...s,
+    ...onTasks(s, (id) => tasks.has(id)),
     folders: s.folders.filter((f) => kept(f.id)),
     tasks: s.tasks.filter((t) => tasks.has(t.id)),
-    dependencies: s.dependencies.filter((d) => tasks.has(d.before) && tasks.has(d.after)),
-    completions: s.completions.filter((c) => tasks.has(c.task_id)),
+    // Not those of the user's AI jobs.
     attachments: s.attachments.filter((a) => a.task_id !== null && tasks.has(a.task_id)),
-    plugin_badges: s.plugin_badges.filter((b) => tasks.has(b.task)),
-    reminder_handles: s.reminder_handles.filter((h) => tasks.has(h.task)),
-    next_order: s.next_order.filter((p) => tasks.has(p.task)),
     ai_jobs: s.ai_jobs.filter((j) => kept(j.folder_id)),
     shares,
     people: read && !given ? s.people : s.people.filter((p) => shares.some((sh) => sh.owner === p.id || sh.members.includes(p.id))),

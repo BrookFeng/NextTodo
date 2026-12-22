@@ -9,7 +9,7 @@ import { split } from "../attach";
 import { prefsOf, regionOf } from "../prefs";
 import { tr } from "../i18n";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
-import { newTaskKeys } from "./apply";
+import { newTaskKeys } from "./keys";
 import { type Board, cmp } from "./board";
 import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dates";
 import { WORKDAYS, legalName, repeatLabel, turnOf } from "./repeat";

@@ -3,7 +3,8 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Region } from "../api/types/Region";
 import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
-import { apply, fromSnapshot, toSnapshot } from "../domain/apply";
+import { apply } from "../domain/apply";
+import { emptySnapshot, fromSnapshot, toSnapshot } from "../domain/data";
 import { Board } from "../domain/board";
 import { originalTaskOps, readdable } from "../domain/jobs";
 
@@ -30,7 +31,7 @@ test.each([
     updated_at: 0,
     ...calendar,
   };
-  const snapshot = { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [job], shares: [], people: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [], prefs: { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "09:00" }] } } };
+  const snapshot = { ...emptySnapshot(), ai_jobs: [job], prefs: { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "09:00" }] } } };
   const local = { today: "2026-11-05" };
   const board = new Board(snapshot, local, me);
   const data = fromSnapshot(snapshot);
@@ -68,7 +69,7 @@ test.each([
       created_via: null,
       updated_via: null,
     };
-    const snapshot = { folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [], prefs: { holiday_region: region } };
+    const snapshot = { ...emptySnapshot(), tasks: [t], prefs: { holiday_region: region } };
     expect(readdable(new Board(snapshot, { today: "2026-12-20" }, me), t)).toBe(expected);
   },
 );

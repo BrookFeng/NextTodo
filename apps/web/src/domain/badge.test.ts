@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
-import type { Base } from "./apply";
+import { type Base, emptySnapshot } from "./data";
 import { type Counted, countAt, countedFrom } from "./badge";
 import { Board, nowOf } from "./board";
 
@@ -36,19 +36,11 @@ const at = (date: number, hour: number) => new Date(2026, 10, date, hour).getTim
 
 function snapshot(tasks: Task[], deps: [number, number][]): Base {
   return {
+    ...emptySnapshot(),
     folders: [{ id: OTHER, parent_id: null, name: "其他", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 }],
     tasks,
     dependencies: deps.map(([before, after]) => ({ before: id(before), after: id(after), created_at: 0 })),
-    completions: [],
-    attachments: [],
-    ai_jobs: [],
-    shares: [],
     people: [{ id: ME, username: "me", display_name: "我" }],
-    prefs: {},
-    plugins: [],
-    plugin_data: [],
-    plugin_badges: [], plugin_marks: [], plugin_cards: [],
-    reminder_handles: [], next_order: [],
   };
 }
 

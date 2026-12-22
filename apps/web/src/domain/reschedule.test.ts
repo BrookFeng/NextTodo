@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { movedFromCard, pastUntil, rescheduled } from "./reschedule";
+import { emptySnapshot } from "./data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const ID = "019a4b2c-0000-7000-8000-000000000001";
@@ -35,7 +36,7 @@ function moved(t: Task, date: string, time?: string | null) {
 
 function boardOf(t: Task) {
   const prefs = { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "20:00" }] } };
-  return new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-12-13" }, ME);
+  return new Board({ ...emptySnapshot(), tasks: [t], prefs }, { today: "2026-12-13" }, ME);
 }
 
 test("moving keeps the time and the reminders, and takes the start along", () => {

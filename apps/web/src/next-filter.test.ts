@@ -4,6 +4,7 @@ import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board } from "./domain/board";
 import { ALL, type FolderPicks, chosenFilter, folderTick, listTick, nextFilter, readyIn, savedOne, setFilter, tickFolder, tickList, widgetFilter } from "./next-filter";
+import { emptySnapshot } from "./domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -18,16 +19,13 @@ const task = (n: number, title: string): Task => ({
 const board = (on: Enabled) => {
   const manifest = { name: { en: "Quadrants" }, description: { en: "Important and urgent" }, author: { name: "A" }, version: "1.0.0", api: "1.2", categories: ["tool" as const], icon: "icon.svg", screens: ["phone" as const], badges: { filter: true } };
   const snapshot: Snapshot = {
-    folders: [],
+    ...emptySnapshot(),
     tasks: [task(1, "交报告"), task(2, "买菜"), task(3, "读书")],
-    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [],
     plugins: [{ id: "file/quadrants", on, package: { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) } }],
-    plugin_data: [],
     plugin_badges: [
       { plugin: "file/quadrants", task: id(1), text: "重要且紧急", color: "error", rank: 1 },
       { plugin: "file/quadrants", task: id(2), text: "不重要", color: "neutral", rank: 4 },
     ],
-    plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   };
   return new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
 };

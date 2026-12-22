@@ -5,7 +5,9 @@ import type { Op } from "../api/types/Op";
 import type { Manifest } from "../api/types/Manifest";
 import type { Repeat } from "../api/types/Repeat";
 import cases from "../../../../fixtures/undo-done.json";
-import { type Data, Rejected, apply, badgeKey, cardKey, dataKey, fromSnapshot, markKey, replay, revert, stillLast } from "./apply";
+import { Rejected, apply } from "./apply";
+import { stillLast } from "./apply/records";
+import { type Data, badgeKey, cardKey, dataKey, emptySnapshot, fromSnapshot, markKey, replay, revert } from "./data";
 
 test.each(cases)("a time done is still the last as the fixtures say: $name", ({ done, later, last }) => {
   expect(stillLast(done[0], done[1], later as [number, number][])).toBe(last);
@@ -26,7 +28,7 @@ const cx = {
 };
 
 function empty(): Data {
-  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  return fromSnapshot(emptySnapshot());
 }
 
 /** Applies a mutation and remembers its effects under `mutation`, for undo. */
@@ -80,7 +82,7 @@ test("a failed mutation leaves nothing behind", () => {
   ];
   expect(() => apply(d, ops, cx)).toThrow(new Rejected("cycle", "添加该依赖将形成循环：“开发” → “设计” → “开发”"));
   expect(titles(d)).toEqual(["设计", "开发"]);
-  expect(d.deps.size).toBe(1);
+  expect(d.dependencies.size).toBe(1);
 });
 
 test("deleting a folder takes everything inside, and undo brings it back", () => {
@@ -95,10 +97,10 @@ test("deleting a folder takes everything inside, and undo brings it back", () =>
   const effects = run(d, 103, [{ op: "folder.delete", id: id(1) }]);
   expect(effects.map((e) => e.kind)).toEqual(["dependency", "task", "folder", "folder"]);
   expect(effects.slice(2).map((e) => e.before && "name" in e.before && e.before.name)).toEqual(["答辩", "论文"]);
-  expect([d.folders.size, titles(d), d.deps.size]).toEqual([0, ["外面"], 0]);
+  expect([d.folders.size, titles(d), d.dependencies.size]).toEqual([0, ["外面"], 0]);
 
   run(d, 104, [{ op: "undo", mutation: id(103) }]);
-  expect([d.folders.size, titles(d).sort(), d.deps.size]).toEqual([2, ["PPT", "外面"], 1]);
+  expect([d.folders.size, titles(d).sort(), d.dependencies.size]).toEqual([2, ["PPT", "外面"], 1]);
 });
 
 test("undoing a new folder leaves what was put in it since, and the folders it is in", () => {
@@ -148,7 +150,7 @@ test("undoing a new folder leaves what was put in it since, and the folders it i
   ]);
   run(d, 413, [{ op: "task.update", id: id(13), folder_id: id(14) }]);
   run(d, 414, [{ op: "undo", mutation: id(412) }]);
-  expect([d.attachments.get(id(12))?.task_id, d.tasks.has(id(13)), d.folders.has(id(14)), d.deps.size]).toEqual([id(11), false, false, 0]);
+  expect([d.attachments.get(id(12))?.task_id, d.tasks.has(id(13)), d.folders.has(id(14)), d.dependencies.size]).toEqual([id(11), false, false, 0]);
 
   // One it deleted, its ID taken again by one it made that holds what was put in it since, can't come
   // back: nothing is undone.
@@ -218,10 +220,10 @@ test("attachments go with their task, folder or AI job, and come back with undo"
   ]);
   expect([d.tasks.has(id(2)), d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([false, null, id(7)]);
   run(d, 135, [{ op: "undo", mutation: id(134) }]);
-  expect([d.tasks.has(id(2)), d.jobs.has(id(7)), d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([true, false, id(2), null]);
+  expect([d.tasks.has(id(2)), d.ai_jobs.has(id(7)), d.attachments.get(id(5))!.task_id, d.attachments.get(id(5))!.job_id]).toEqual([true, false, id(2), null]);
   // Not into one being organized, which has read what it is made of.
   run(d, 136, [{ op: "ai_job.create", id: id(8), text: "交发票", local_time: "2026-11-17 09:00 星期二" }]);
-  d.jobs.set(id(8), { ...d.jobs.get(id(8))!, state: "running" });
+  d.ai_jobs.set(id(8), { ...d.ai_jobs.get(id(8))!, state: "running" });
   expect(() => apply(d, [{ op: "attachment.update", id: id(5), job_id: id(8) }], cx)).toThrow(new Rejected("conflict", "正在整理，请稍后再修改"));
 });
 
@@ -588,7 +590,7 @@ test("AI's results don't go in a plugin's hidden folder", () => {
   const job = { op: "ai_job.create", id: id(3), text: "读完第三章", local_time: "2026-11-04 16:30 星期三" } as const;
   expect(() => apply(d, [{ ...job, folder_id: id(1) }], habits)).toThrow("AI 整理不能用在插件隐藏的文件夹里");
   apply(d, [{ ...job, folder_id: id(2) }], habits);
-  d.jobs.set(id(3), { ...d.jobs.get(id(3))!, state: "failed" });
+  d.ai_jobs.set(id(3), { ...d.ai_jobs.get(id(3))!, state: "failed" });
   expect(() => apply(d, [{ op: "ai_job.retry", id: id(3), folder_id: id(1) }], habits)).toThrow("AI 整理不能用在插件隐藏的文件夹里");
 });
 
@@ -638,43 +640,43 @@ test("undoing where a plugin's folder showed leaves one made again with its ID a
 
 test("AI jobs: only a failed one is retried, they go with their folder, and one being organized comes back failed", () => {
   const d = empty();
-  const job = (state: "waiting" | "running" | "failed") => ({ ...d.jobs.get(id(2))!, state, error: state === "failed" ? "接口超时" : null });
+  const job = (state: "waiting" | "running" | "failed") => ({ ...d.ai_jobs.get(id(2))!, state, error: state === "failed" ? "接口超时" : null });
   run(d, 110, [
     { op: "folder.create", id: id(1), name: "读书" },
     { op: "ai_job.create", id: id(2), text: "读完第三章", local_time: "2026-11-04 16:30 星期三", folder_id: id(1), day: "2026-11-30", time: "13:00" },
   ]);
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", day: "2026-11-30", time: "13:00" });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "waiting", day: "2026-11-30", time: "13:00" });
   expect(() => apply(d, [{ op: "ai_job.retry", id: id(2) }], cx)).toThrow("这条请求已在等待整理");
 
   // As the server has it by now: organizing, then failed.
-  d.jobs.set(id(2), job("running"));
+  d.ai_jobs.set(id(2), job("running"));
   expect(() => apply(d, [{ op: "ai_job.retry", id: id(2), text: "改" }], cx)).toThrow("正在整理，请稍后再修改");
-  d.jobs.set(id(2), job("failed"));
+  d.ai_jobs.set(id(2), job("failed"));
   run(d, 111, [{ op: "ai_job.retry", id: id(2), text: "读完第四章", folder_id: null }]);
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", error: null, text: "读完第四章", folder_id: null, day: "2026-11-30", time: "13:00" });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "waiting", error: null, text: "读完第四章", folder_id: null, day: "2026-11-30", time: "13:00" });
 
   // Back in the folder and organizing: deleting the folder takes it, undoing brings it back failed.
-  d.jobs.set(id(2), { ...job("running"), folder_id: id(1) });
+  d.ai_jobs.set(id(2), { ...job("running"), folder_id: id(1) });
   run(d, 113, [{ op: "folder.delete", id: id(1) }]);
-  expect(d.jobs.size).toBe(0);
+  expect(d.ai_jobs.size).toBe(0);
   run(d, 114, [{ op: "undo", mutation: id(113) }]);
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", folder_id: id(1) });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", folder_id: id(1) });
 });
 
 test("AI jobs: undoing what organizing added brings one it left for tidying back as asked, also once gone, and undoing that leaves it as it was left; a retry is not undone", () => {
   const d = empty();
   run(d, 150, [{ op: "ai_job.create", id: id(2), text: "周报已经交了，另外把发票寄给财务", local_time: "2026-11-04 16:30 星期三" }]);
-  const asked = { ...d.jobs.get(id(2))!, state: "running" as const };
+  const asked = { ...d.ai_jobs.get(id(2))!, state: "running" as const };
   // Left before now, so that bringing it back stamps it anew.
   const left = { ...asked, text: "周报已经交了", state: "failed" as const, error: "此处只能新建事项，修改已有事项请用 AI 整理事项", to_tidy: true, updated_at: 500 };
   // As the server did it: the task added, and the job left, in one change.
   const added = run(d, 151, [{ op: "task.create", id: id(3), title: "寄发票" }]);
-  d.jobs.set(id(2), left);
+  d.ai_jobs.set(id(2), left);
   log.set(id(152), [...added, { kind: "ai_job", before: asked, after: left }]);
   const back = () => {
     expect(d.tasks.has(id(3))).toBe(false);
-    expect(d.jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", text: "周报已经交了，另外把发票寄给财务" });
-    expect(d.jobs.get(id(2))!.to_tidy).toBeUndefined();
+    expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", text: "周报已经交了，另外把发票寄给财务" });
+    expect(d.ai_jobs.get(id(2))!.to_tidy).toBeUndefined();
   };
   // Deleted and brought back meanwhile, it is still as it was left.
   run(d, 153, [{ op: "ai_job.delete", id: id(2) }]);
@@ -682,11 +684,11 @@ test("AI jobs: undoing what organizing added brings one it left for tidying back
   run(d, 155, [{ op: "undo", mutation: id(152) }]);
   back();
   run(d, 156, [{ op: "undo", mutation: id(155) }]);
-  expect([d.tasks.has(id(3)), d.jobs.get(id(2))]).toEqual([true, expect.objectContaining({ text: "周报已经交了", to_tidy: true })]);
+  expect([d.tasks.has(id(3)), d.ai_jobs.get(id(2))]).toEqual([true, expect.objectContaining({ text: "周报已经交了", to_tidy: true })]);
   // Its retry is its own course.
   run(d, 157, [{ op: "ai_job.retry", id: id(2) }]);
   run(d, 158, [{ op: "undo", mutation: id(157) }]);
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", text: "周报已经交了" });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "waiting", text: "周报已经交了" });
   // Handed to tidying, it comes back all the same.
   run(d, 159, [{ op: "ai_job.delete", id: id(2) }]);
   run(d, 160, [{ op: "undo", mutation: id(156) }]);
@@ -699,26 +701,26 @@ test("AI jobs: a tidying with suggestions is tidied again from scratch, and come
     { op: "task.create", id: id(1), title: "官网" },
     { op: "ai_job.create", id: id(2), kind: "tidy", text: "整理一下", local_time: "2026-11-07 10:00 星期六", apply: true },
   ]);
-  expect(d.jobs.get(id(2))).toMatchObject({ kind: "tidy", state: "waiting", suggestions: null, apply: true });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ kind: "tidy", state: "waiting", suggestions: null, apply: true });
   // As the server has it by now: ready, with what AI suggests.
-  const ready = { ...d.jobs.get(id(2))!, state: "ready" as const, updated_at: 900, suggestions: [{ task: id(1), title: "建好官网", after: [], reason: "以动作开头", was: { title: "官网", description: "", due: null } }] };
-  d.jobs.set(id(2), ready);
+  const ready = { ...d.ai_jobs.get(id(2))!, state: "ready" as const, updated_at: 900, suggestions: [{ task: id(1), title: "建好官网", after: [], reason: "以动作开头", was: { title: "官网", description: "", due: null } }] };
+  d.ai_jobs.set(id(2), ready);
   run(d, 121, [
     { op: "task.update", id: id(1), title: "建好官网" },
     { op: "ai_job.delete", id: id(2) },
   ]);
-  expect(d.jobs.size).toBe(0);
+  expect(d.ai_jobs.size).toBe(0);
   run(d, 122, [{ op: "undo", mutation: id(121) }]);
   expect(d.tasks.get(id(1))!.title).toBe("官网");
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "ready", suggestions: ready.suggestions });
-  expect(d.jobs.get(id(2))!.apply).toBeUndefined();
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "ready", suggestions: ready.suggestions });
+  expect(d.ai_jobs.get(id(2))!.apply).toBeUndefined();
   // Taken again as seen before the undo, as another device might have, it is turned down whole.
   expect(() =>
     apply(d, [{ op: "task.update", id: id(1), title: "建好官网" }, { op: "ai_job.delete", id: id(2), if_updated_at: ready.updated_at }], cx),
   ).toThrow("整理结果已更新");
   expect(d.tasks.get(id(1))!.title).toBe("官网");
   run(d, 123, [{ op: "ai_job.retry", id: id(2) }]);
-  expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", suggestions: null });
+  expect(d.ai_jobs.get(id(2))).toMatchObject({ state: "waiting", suggestions: null });
 });
 
 const [ALICE, BOB, CAROL] = ["0000000000aa", "0000000000bb", "0000000000cc"].map((n) => `019a4b2c-0000-7000-8000-${n}`);
@@ -766,7 +768,7 @@ test("sharing: moving in or out cuts the links and the assignees that don't fit,
   expect(d.tasks.get(id(3))).toMatchObject({ assignees: [], number: 5 });
   run(d, 212, [{ op: "undo", mutation: id(211) }]);
   expect(d.tasks.get(id(3))).toMatchObject({ folder_id: id(1), assignees: [BOB], number: 5 });
-  expect(d.deps.size).toBe(1);
+  expect(d.dependencies.size).toBe(1);
   // Into Alice's: hers, numbered by the server; and back, the user's again, numbered by it too.
   run(d, 213, [{ op: "task.update", id: id(5), folder_id: id(6) }]);
   expect(d.tasks.get(id(5))!.number).toBe(0);
@@ -784,7 +786,7 @@ test("sharing: undoing a move links nothing again that has been moved to another
   run(d, 231, [{ op: "task.update", id: id(9), folder_id: id(1) }]);
   run(d, 232, [{ op: "task.update", id: id(8), folder_id: id(6) }]);
   run(d, 233, [{ op: "undo", mutation: id(231) }]);
-  expect([d.tasks.get(id(9))!.folder_id, d.deps.size]).toEqual([null, 0]);
+  expect([d.tasks.get(id(9))!.folder_id, d.dependencies.size]).toEqual([null, 0]);
 });
 
 test("sharing: a shared folder is its owner's to change, goes into no other, and people are added online", () => {
@@ -847,7 +849,7 @@ test("no more tag styles are kept than the server takes, as it says before it is
 test("an imported plugin turned on has what it may do agreed to, and off it stays unagreed", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], permissions: ["read"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/pomodoro", on: "none", package: package_ }] });
   const unconfirmed = () => d.plugins.get("file/pomodoro")!.package!.unconfirmed;
   run(d, 1, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "none" }]);
   expect(unconfirmed()).toBe(true);
@@ -863,23 +865,23 @@ test("a plugin keeps data and badges as of its generation, and its removal takes
   expect(d.plugins.get("file/pomodoro")!.package!.generation).toBe(file);
   const set = (key: string, value: unknown, generation = file): Op => ({ op: "plugin.set", plugin: "file/pomodoro", generation, key, value });
   run(d, 11, [set("count", 3), { op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: " 3 ", color: "primary" } }]);
-  expect(d.pluginData.get(dataKey("file/pomodoro", "count"))!.value).toBe(3);
-  expect(d.badges.get(badgeKey("file/pomodoro", task))!.text).toBe("3");
+  expect(d.plugin_data.get(dataKey("file/pomodoro", "count"))!.value).toBe(3);
+  expect(d.plugin_badges.get(badgeKey("file/pomodoro", task))!.text).toBe("3");
   run(d, 11, [{ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "31 岁", color: "neutral", place: "title" } }]);
-  expect(d.badges.get(badgeKey("file/pomodoro", task))!.place).toBe("title");
+  expect(d.plugin_badges.get(badgeKey("file/pomodoro", task))!.place).toBe("title");
   run(d, 11, [{ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } }]);
-  expect(d.badges.get(badgeKey("file/pomodoro", task))).toEqual({ plugin: "file/pomodoro", task, text: "3", color: "primary" });
+  expect(d.plugin_badges.get(badgeKey("file/pomodoro", task))).toEqual({ plugin: "file/pomodoro", task, text: "3", color: "primary" });
   expect(() => run(d, 12, [set("count", 4, id(93))])).toThrow(Rejected);
   expect(() => run(d, 12, [set("big", "x".repeat(1 << 20))])).toThrow(Rejected);
   run(d, 12, [set("count", null)]);
-  expect(d.pluginData.size).toBe(0);
+  expect(d.plugin_data.size).toBe(0);
 
   run(d, 13, [set("goal", 8), { op: "task.delete", id: task }]);
-  expect(d.badges.size).toBe(0);
+  expect(d.plugin_badges.size).toBe(0);
   run(d, 14, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
-  expect([d.plugins.size, d.pluginData.size]).toEqual([0, 1]);
+  expect([d.plugins.size, d.plugin_data.size]).toEqual([0, 1]);
   run(d, 15, [{ op: "plugin.remove", plugin: "file/pomodoro" }]);
-  expect(d.pluginData.size).toBe(0);
+  expect(d.plugin_data.size).toBe(0);
 });
 
 test("a plugin's badge goes only on a task it sees, not on one in another plugin's hidden folder", () => {
@@ -890,7 +892,7 @@ test("a plugin's badge goes only on a task it sees, not on one in another plugin
   apply(d, [{ op: "folder.create", id: id(1), name: "习惯", access: "hidden" }, { op: "task.create", id: task, title: "跑步", folder_id: id(1) }], { ...cx, plugin: "file/habits" });
   const badge: Op = { op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } };
   expect(() => apply(d, [badge], { ...cx, plugin: "file/pomodoro" })).toThrow(new Rejected("not_found", "事项不存在"));
-  expect(d.badges.size).toBe(0);
+  expect(d.plugin_badges.size).toBe(0);
 });
 
 test("a plugin marks days, 2000 at most, which go with it", () => {
@@ -900,10 +902,10 @@ test("a plugin marks days, 2000 at most, which go with it", () => {
   run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }]);
   const mark = (day: string, text = "1"): Op => ({ op: "plugin.mark", plugin: "file/pomodoro", generation: file, day, mark: { text, color: "neutral" } });
   run(d, 11, [mark("2026-12-15", " ✓ ")]);
-  expect(d.marks.get(markKey("file/pomodoro", "2026-12-15"))).toEqual({ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "neutral" });
+  expect(d.plugin_marks.get(markKey("file/pomodoro", "2026-12-15"))).toEqual({ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "neutral" });
   expect(() => run(d, 12, [mark("2026-12-16", "五个字的字")])).toThrow(Rejected);
   run(d, 12, [{ op: "plugin.mark", plugin: "file/pomodoro", generation: file, day: "2026-12-15", mark: null }]);
-  expect(d.marks.size).toBe(0);
+  expect(d.plugin_marks.size).toBe(0);
 
   const days = Array.from({ length: 2001 }, (_, n) => `${2000 + Math.floor(n / 336)}-${String(Math.floor((n % 336) / 28) + 1).padStart(2, "0")}-${String((n % 28) + 1).padStart(2, "0")}`);
   run(d, 13, days.slice(0, 1000).map((day) => mark(day)));
@@ -911,7 +913,7 @@ test("a plugin marks days, 2000 at most, which go with it", () => {
   expect(() => run(d, 15, [mark(days[2000])])).toThrow(new Rejected("invalid", "每个插件最多标记 2000 天"));
   run(d, 15, [mark(days[0], "2")]);
   run(d, 16, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
-  expect(d.marks.size).toBe(0);
+  expect(d.plugin_marks.size).toBe(0);
 });
 
 test("a plugin puts up cards, 8 at most, which go with it", () => {
@@ -921,7 +923,7 @@ test("a plugin puts up cards, 8 at most, which go with it", () => {
   run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }]);
   const card = (name: string, c: Card | null): Op => ({ op: "plugin.card", plugin: "file/pomodoro", generation: file, name, card: c });
   run(d, 11, [card("timer", { title: " 番茄钟 ", text: "专注中\n10:30 结束 ", value: " 25 分钟", progress: 0.4, html: "<b>25</b>" })]);
-  expect(d.cards.get(cardKey("file/pomodoro", "timer"))).toEqual({ plugin: "file/pomodoro", name: "timer", title: "番茄钟", text: "专注中\n10:30 结束", value: "25 分钟", progress: 0.4, html: "<b>25</b>" });
+  expect(d.plugin_cards.get(cardKey("file/pomodoro", "timer"))).toEqual({ plugin: "file/pomodoro", name: "timer", title: "番茄钟", text: "专注中\n10:30 结束", value: "25 分钟", progress: 0.4, html: "<b>25</b>" });
   for (const bad of [
     { title: " ", text: "x" },
     { title: "字".repeat(21), text: "x" },
@@ -936,14 +938,14 @@ test("a plugin puts up cards, 8 at most, which go with it", () => {
   // Trimmed as the server trims, which takes U+0085 and keeps U+FEFF.
   expect(() => run(d, 12, [card("bad", { title: `\uFEFF${"字".repeat(20)}`, text: "x" })])).toThrow(new Rejected("invalid", "卡片的标题应为 1 到 20 个字，仅一行"));
   run(d, 12, [card("timer", { title: `\u0085${"字".repeat(20)}`, text: "x" })]);
-  expect(d.cards.get(cardKey("file/pomodoro", "timer"))?.title).toBe("字".repeat(20));
+  expect(d.plugin_cards.get(cardKey("file/pomodoro", "timer"))?.title).toBe("字".repeat(20));
 
   run(d, 12, Array.from({ length: 7 }, (_, n) => card(`c${n}`, { title: "x", text: "x" })));
   expect(() => run(d, 13, [card("ninth", { title: "x", text: "x" })])).toThrow(new Rejected("invalid", "每个插件最多 8 张卡片"));
   run(d, 13, [card("timer", { title: "x", text: "y" }), card("c0", null), card("ninth", { title: "x", text: "x" })]);
-  expect(d.cards.size).toBe(8);
+  expect(d.plugin_cards.size).toBe(8);
   run(d, 14, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
-  expect(d.cards.size).toBe(0);
+  expect(d.plugin_cards.size).toBe(0);
 });
 
 test("sharing: a member badges what they see, viewing it only, and the badges go with the folder", () => {
@@ -954,9 +956,9 @@ test("sharing: a member badges what they see, viewing it only, and the badges go
   d.shares.set(id(6), { ...d.shares.get(id(6))!, viewers: [ME] });
   const badge = (task: string): Op => ({ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } });
   run(d, 301, [badge(id(7)), badge(id(3))]);
-  expect(d.badges.size).toBe(2);
+  expect(d.plugin_badges.size).toBe(2);
   run(d, 302, [{ op: "folder.delete", id: id(1) }]);
-  expect([...d.badges.values()].map((b) => b.task)).toEqual([id(7)]);
+  expect([...d.plugin_badges.values()].map((b) => b.task)).toEqual([id(7)]);
 });
 
 test("an update keeps the version before with its data and badges, which going back puts in place again", () => {
@@ -989,9 +991,9 @@ test("an update keeps the version before with its data and badges, which going b
   expect(() => run(d, 14, [rollback(v1)])).toThrow(Rejected);
   run(d, 14, [rollback(anew)]);
   expect([k().manifest.version, k().file, k().generation, k().declined, k().previous]).toEqual(["1.0.0", v1, anew, "1.1.0", undefined]);
-  expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))]).toEqual([1, { plugin: "file/pomodoro", task, text: "3", color: "primary", place: "title" }]);
-  expect([...d.marks.values()]).toEqual([{ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "primary" }]);
-  expect([...d.cards.values()]).toEqual([{ plugin: "file/pomodoro", name: "today", title: "番茄", text: "3" }]);
+  expect([d.plugin_data.get(dataKey("file/pomodoro", "count"))!.value, d.plugin_badges.get(badgeKey("file/pomodoro", task))]).toEqual([1, { plugin: "file/pomodoro", task, text: "3", color: "primary", place: "title" }]);
+  expect([...d.plugin_marks.values()]).toEqual([{ plugin: "file/pomodoro", day: "2026-12-15", text: "✓", color: "primary" }]);
+  expect([...d.plugin_cards.values()]).toEqual([{ plugin: "file/pomodoro", name: "today", title: "番茄", text: "3" }]);
   expect(() => run(d, 15, [set(2)])).toThrow(Rejected);
   expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "该插件无可退回的版本"));
 });
@@ -1005,13 +1007,13 @@ test("going back to a version kept before marks were, as an older server or copy
   delete d.plugins.get("file/pomodoro")!.package!.previous!.marks;
   run(d, 12, [{ op: "plugin.mark", plugin: "file/pomodoro", generation: v1, day: "2026-12-15", mark: { text: "✓", color: "primary" } }]);
   run(d, 13, [{ op: "plugin.rollback", plugin: "file/pomodoro", generation: id(93) }]);
-  expect(d.marks.size).toBe(0);
+  expect(d.plugin_marks.size).toBe(0);
 });
 
 test("a plugin whose version the blocklist has is not turned on", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }] });
   expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用"));
   run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
 });
@@ -1019,7 +1021,7 @@ test("a plugin whose version the blocklist has is not turned on", () => {
 test("a plugin from GitHub keeps automatic updates turned off across versions; others have none to turn off", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "all", package: package_ }, { id: "file/pomodoro", on: "all", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "juniexd/pomodoro", on: "all", package: package_ }, { id: "file/pomodoro", on: "all", package: package_ }] });
   run(d, 1, [{ op: "plugin.auto_update", plugin: "juniexd/pomodoro", on: false }]);
   run(d, 2, [{ op: "plugin.install", plugin: "juniexd/pomodoro", manifest: { ...manifest, version: "1.1.0" }, file: id(91), size: 10 }]);
   expect(d.plugins.get("juniexd/pomodoro")!.auto_update).toBe(false);
@@ -1032,7 +1034,7 @@ test("a plugin from GitHub keeps automatic updates turned off across versions; o
 test("an imported plugin's permissions are agreed to as it is turned on, not as it is updated", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/pomodoro", on: "none", package: package_ }] });
   const newer = { ...manifest, version: "1.1.0" };
   run(d, 1, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: newer, file: id(91), size: 10 }]);
   expect(d.plugins.get("file/pomodoro")!.package!.unconfirmed).toBe(true);
@@ -1044,20 +1046,20 @@ test("a reminder put off counts no more once its task is done, reopened or the c
   const d = empty();
   run(d, 900, [{ op: "task.create", id: id(1), title: "交电费" }]);
   run(d, 901, [{ op: "reminder.handle", task: id(1), at: 500, until: 2000 }]);
-  expect(d.handles.get(id(1))).toEqual({ task: id(1), at: 500, until: 2000 });
+  expect(d.reminder_handles.get(id(1))).toEqual({ task: id(1), at: 500, until: 2000 });
   run(d, 902, [{ op: "task.update", id: id(1), done: true }]);
-  expect(d.handles.size).toBe(0);
+  expect(d.reminder_handles.size).toBe(0);
   run(d, 903, [{ op: "undo", mutation: id(902) }]);
   expect(d.tasks.get(id(1))!.done_at).toBeNull();
-  expect(d.handles.size).toBe(0);
+  expect(d.reminder_handles.size).toBe(0);
   // Handled as it was done, sent late: it has none to handle.
   run(d, 904, [{ op: "task.update", id: id(1), done: true }]);
   run(d, 905, [{ op: "reminder.handle", task: id(1), at: 500, until: 2000 }]);
-  expect(d.handles.size).toBe(0);
+  expect(d.reminder_handles.size).toBe(0);
   // A time of a repeating task done: the next's reminder at the same moment is not put off.
   run(d, 906, [{ op: "task.create", id: id(2), title: "背单词", due: { date: "2026-11-20", repeat: { every: 1, unit: "day", from: "due" } } }]);
   run(d, 907, [{ op: "reminder.handle", task: id(2), at: 500, until: 2000 }]);
   run(d, 908, [{ op: "task.update", id: id(2), done: true, today: "2026-11-20" }]);
   expect(d.tasks.get(id(2))!.due!.date).toBe("2026-11-21");
-  expect(d.handles.size).toBe(0);
+  expect(d.reminder_handles.size).toBe(0);
 });

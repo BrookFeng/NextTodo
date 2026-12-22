@@ -5,7 +5,8 @@ import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Permission } from "../api/types/Permission";
 import type { PluginId } from "../api/types/PluginId";
-import { type Base, apply, fromSnapshot, toSnapshot } from "./apply";
+import { apply } from "./apply";
+import { type Base, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { type Enabling, seenBy, touched, turned, within } from "./plugins";
 
 const on = (on: Enabling["on"]): Enabling => ({ on });
@@ -52,7 +53,7 @@ describe("what a plugin sees and changes of the user's todos", () => {
 
   /** The user's 工作 and a task at the root; Pomodoro's hidden 习惯 and view-only 周报; Mood's hidden 心情. */
   function world(): Base {
-    const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+    const d = fromSnapshot(emptySnapshot());
     const by = (plugin: PluginId | undefined, ops: Op[]) =>
       apply(d, ops, { me: ME, plugin, now: 1000, local: { today: "2026-11-20" }, effectsOf: () => undefined, effectsAfter: () => [], pluginOf: () => null, lastDone: () => undefined });
     by(undefined, [

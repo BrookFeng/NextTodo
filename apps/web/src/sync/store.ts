@@ -17,11 +17,12 @@ import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
 import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
-import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { AiJobId } from "../api/types/AiJobId";
-import { type Base, type Data, Rejected, apply, copy, completionKey, fromSnapshot, hiddenIn, lastDone, localOf, replay, toSnapshot } from "../domain/apply";
+import { Rejected, apply, hiddenIn, localOf } from "../domain/apply";
+import { lastDone } from "../domain/apply/records";
+import { type Base, type Data, copy, completionKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
 import { Board, before, cmp, nowOf, shown } from "../domain/board";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
@@ -125,7 +126,7 @@ export class Store {
   }
 
   static empty(): Saved {
-    return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, outbox: [], log: [] };
+    return { seq: 0, base: emptySnapshot(), outbox: [], log: [] };
   }
 
   /** Calls `f` with the changes the server tells of, made here or anywhere else, once the copy has them, what went on
@@ -409,9 +410,9 @@ export class Store {
   }
 
   /** A fresh copy of everything from the server; changes not yet confirmed stay queued. */
-  resync(snapshot: Omit<SeqSnapshot, "prefs" | "devices"> & Partial<Pick<SeqSnapshot, "prefs" | "devices">>) {
-    Object.assign(this.base, fromSnapshot(snapshot));
-    this.seq = snapshot.seq;
+  resync({ seq, base }: Omit<Copy, "log">) {
+    Object.assign(this.base, fromSnapshot(base));
+    this.seq = seq;
     this.log.clear();
     this.fresh++;
     void this.changed();
@@ -494,7 +495,7 @@ function sharedIn(base: Data, d: Data, effects: Effect[], me: string): Map<Folde
   const shared = new Map<FolderId, string>();
   for (const data of [base, d]) {
     const ofTask = (id: TaskId) => (data.tasks.get(id) ?? tasks.get(id))?.folder_id ?? null;
-    const ofJob = (id: AiJobId) => data.jobs.get(id)?.folder_id ?? null;
+    const ofJob = (id: AiJobId) => data.ai_jobs.get(id)?.folder_id ?? null;
     const places = effects.flatMap((e): (FolderId | null)[] => {
       switch (e.kind) {
         case "folder":

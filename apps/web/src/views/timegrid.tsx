@@ -4,7 +4,7 @@
 
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { completionKey } from "../domain/apply";
+import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
 import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, slotOf, slotTime, spanOf, spansBetween, timed, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";

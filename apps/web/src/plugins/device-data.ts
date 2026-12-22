@@ -3,7 +3,7 @@
 // plugin's data it was written in, for a window still showing another not to touch it. Another's stays till sign-out.
 
 import type { PluginId } from "../api/types/PluginId";
-import { dataSize } from "../domain/apply";
+import { dataSize } from "../domain/apply/plugins";
 import type { Json } from "./api";
 
 const PREFIX = "nexttodo.pluginDevice:";

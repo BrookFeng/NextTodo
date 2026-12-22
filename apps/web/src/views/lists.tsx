@@ -12,7 +12,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import { finds, names, searching } from "../domain/tags";
-import { completionKey } from "../domain/apply";
+import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Snapshot } from "../api/types/Snapshot";
 import { Board } from "./board";
 import { railLayout } from "./rail";
+import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -11,7 +12,7 @@ const id = (n: number) => `00000000-0000-7000-8000-${String(n + 1).padStart(12, 
 /** `n` tasks in the root, in this order, with dependencies between them by index. */
 function board(n: number, deps: [number, number][]) {
   const snapshot: Snapshot = {
-    folders: [],
+    ...emptySnapshot(),
     tasks: Array.from({ length: n }, (_, i) => ({
       id: id(i),
       number: i + 1,
@@ -32,10 +33,6 @@ function board(n: number, deps: [number, number][]) {
       updated_via: null,
     })),
     dependencies: deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 })),
-    completions: [],
-    attachments: [], ai_jobs: [],
-    shares: [],
-    people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   };
   const b = new Board(snapshot, { today: "2026-11-12" }, ME);
   return { board: b, list: b.tasksIn(null) };

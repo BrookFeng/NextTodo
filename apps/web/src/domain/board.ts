@@ -3,7 +3,7 @@
 // A twin of `crates/core/src/board.rs`; both are checked against `fixtures/board.json`.
 
 import type { Attachment } from "../api/types/Attachment";
-import type { Base } from "./apply";
+import { type Base, onTasks } from "./data";
 import type { Completion } from "../api/types/Completion";
 import type { Due } from "../api/types/Due";
 import type { Folder } from "../api/types/Folder";
@@ -45,15 +45,9 @@ export function shown<S extends Base>(s: S): S {
   if (!hidden.size) return s;
   const gone = new Set(s.tasks.filter((t) => t.folder_id !== null && hidden.has(t.folder_id)).map((t) => t.id));
   return {
-    ...s,
+    ...onTasks(s, (id) => !gone.has(id)),
     folders: s.folders.filter((f) => !hidden.has(f.id)),
     tasks: s.tasks.filter((t) => !gone.has(t.id)),
-    dependencies: s.dependencies.filter((d) => !gone.has(d.before) && !gone.has(d.after)),
-    completions: s.completions.filter((c) => !gone.has(c.task_id)),
-    attachments: s.attachments.filter((a) => a.task_id === null || !gone.has(a.task_id)),
-    plugin_badges: s.plugin_badges.filter((b) => !gone.has(b.task)),
-    reminder_handles: s.reminder_handles.filter((h) => !gone.has(h.task)),
-    next_order: s.next_order.filter((p) => !gone.has(p.task)),
   };
 }
 

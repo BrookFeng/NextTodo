@@ -623,11 +623,10 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } =
-    await download(user.id);
+  const data = await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } });
+    return new Session(user, id, copy, { ...Store.empty(), ...data });
   });
 }
 
@@ -661,34 +660,9 @@ async function finishSignOut(out: SignOut) {
   if (loggedOut) localStorage.removeItem(SIGNED_OUT);
 }
 
-/** The user's data from the server, unless this browser has signed in as someone else by now. A server
- * from before attachments has none to send, and one from before completion records none of those; one
- * from before settings went with the account sends none, which is not having set any; one from before
- * members could only view, shares without viewers; one from before remote locking, no devices, as it
- * keeps none; one from before folders had descriptions, folders without. */
+/** The user's data from the server, unless this browser has signed in as someone else by now. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "folders" | "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order">> & {
-      folders: older.OlderFolder[];
-      attachments?: older.OlderAttachment[];
-      shares: older.OlderShare[];
-      devices?: older.OlderDevice[];
-    };
-  const snapshot = await api<Sent>("GET", "/snapshot");
-  if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
-  return {
-    ...snapshot,
-    folders: snapshot.folders.map(older.folder),
-    attachments: (snapshot.attachments ?? []).map(older.attachment),
-    completions: snapshot.completions ?? [],
-    shares: snapshot.shares.map(older.share),
-    devices: snapshot.devices?.map(older.device),
-    plugins: snapshot.plugins ?? [],
-    plugin_data: snapshot.plugin_data ?? [],
-    plugin_badges: snapshot.plugin_badges ?? [],
-    plugin_marks: snapshot.plugin_marks ?? [],
-    plugin_cards: snapshot.plugin_cards ?? [],
-    reminder_handles: snapshot.reminder_handles ?? [],
-    next_order: snapshot.next_order ?? [],
-  };
+  const { user: whose, seq, ...data } = await api<Pick<SeqSnapshot, "user" | "seq"> & older.OlderBase>("GET", "/snapshot");
+  if (whose !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
+  return { seq, base: older.base(data) };
 }

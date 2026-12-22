@@ -12,7 +12,7 @@ import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, type Dated, makes } from "../domain/board";
-import { completionKey } from "../domain/apply";
+import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { readdable } from "../domain/jobs";

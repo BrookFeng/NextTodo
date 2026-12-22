@@ -7,7 +7,7 @@
 | 位置 | 内容 |
 |---|---|
 | `src/api/` | HTTP 请求（`http.ts`）；`types/` 是从 Rust 生成的类型，不手改 |
-| `src/domain/` | 派生状态和排序（`board.ts`，与 `crates/core/src/board.rs` 一致）、本地应用操作（`apply.ts`）、关系图和轨道画哪些事项和依赖（`graph.ts`）、日期显示（`dates.ts`）、文本校验（`text.ts`，与服务端规则一致） |
+| `src/domain/` | 派生状态和排序（`board.ts`，与 `crates/core/src/board.rs` 一致）、本地的数据（`data.ts`，每种东西一行，说明它在快照的哪个列表、按什么区分、在哪些事项上）、本地应用操作（`apply.ts` 和 `apply/`，每种东西一个文件）、关系图和轨道画哪些事项和依赖（`graph.ts`）、日期显示（`dates.ts`）、文本校验（`text.ts`，与服务端规则一致） |
 | `src/sync/` | 本地副本和待发队列（`store.ts`）、WebSocket 连接（`socket.ts`）、IndexedDB 持久化（`persist.ts`）、附件的文件和上传（`files.ts`）、快速添加的草稿（`drafts.ts`） |
 | `src/attach.ts` | 添加附件：起名字、压缩图片、引用的写法 |
 | `src/signed-in.ts` | 登录状态：启动时先用本机数据，再向服务端确认；本地副本和连接的创建 |
@@ -32,7 +32,7 @@
 - **待发队列**：本地提交、服务端还没确认的改动，按提交顺序排列。
 - **视图** = 基线 + 依次应用待发队列里的改动。基线或队列变了就重新计算，界面始终显示视图。
 
-本地应用操作的规则和服务端一致（`domain/apply.ts`），也产生同样格式的变化，所以本地也能立即撤销。服务端才知道的东西本地不猜：新事项的编号在同步后才有，界面先不显示编号。本地应用失败的改动（比如要改的事项已经被别的设备删了）在视图里跳过，等服务端拒绝后从队列移除并提示。
+本地应用操作的规则和服务端一致（`domain/apply/` 和服务端的 `crates/server/src/mutate/` 按领域一一对应，改一边就改另一边同名的文件），也产生同样格式的变化，所以本地也能立即撤销。服务端才知道的东西本地不猜：新事项的编号在同步后才有，界面先不显示编号。本地应用失败的改动（比如要改的事项已经被别的设备删了）在视图里跳过，等服务端拒绝后从队列移除并提示。
 
 新建的文件夹和事项总是由客户端给出顺序键（排在最后时用 `generateKeyBetween(最后一个, null)`，新事项按[设置](ui/settings.md)排在最前时用 `generateKeyBetween(null, 第一个)`），这样本地和服务端的顺序一致。
 
@@ -210,10 +210,10 @@ ESLint 拦下两种吞掉错误的写法：
 | `repeat.json` | 重复的下一次 | `domain/repeat.ts` | `crates/core/src/repeat.rs` |
 | `lunar.json` | 农历 | `domain/lunar.ts` | `crates/core/src/lunar.rs` |
 | `holidays.json` | 节日、节气和放假、补班 | `domain/holidays.ts` | `crates/core/src/holidays.rs` |
-| `undo-done.json` | 撤销完成时是否仍是最后一次 | `domain/apply.ts` | `crates/server/src/mutate/undo.rs` |
+| `undo-done.json` | 撤销完成时是否仍是最后一次 | `domain/apply/records.ts` | `crates/server/src/mutate/records.rs` |
 | `ai-pictures.json` | 发给模型的图片 | `attach.ts` | `crates/server/src/ai/organize.rs` |
 | `text.json` | 标题、名称、描述等文本的校验 | `domain/text.ts` | `crates/core/src/model/` |
-| `apply.json` | 应用改动：共享的文件夹里的连线和负责人、移进移出时剪掉的依赖、同级重名、文件夹和依赖成环、删除和移动时的附件、AI 整理请求的状态、被拒的一批什么也不留 | `domain/apply.ts` | `crates/server/src/mutate/` |
+| `apply.json` | 应用改动：共享的文件夹里的连线和负责人、移进移出时剪掉的依赖、同级重名、文件夹和依赖成环、删除和移动时的附件、AI 整理请求的状态、被拒的一批什么也不留 | `domain/apply/` | `crates/server/src/mutate/` |
 
 `text.json` 的每条：`kind` 是哪种文本（`title`、`folder_name`、`description`、`file_name`、`job_text`、`note_text`），`input` 是输入，有 `times` 时重复这么多遍；结果是 `error`（错误信息），或者 `value`（网页端整理后的值，和输入一样时不写）。网页端先去掉控制字符、把标题里的制表符换成空格再交给服务端，所以服务端校验：`value` 原样通过；输入本身得到 `server_error`（网页端要整理、服务端直接收到时拒绝的输入才写），没写时得到 `error`。
 

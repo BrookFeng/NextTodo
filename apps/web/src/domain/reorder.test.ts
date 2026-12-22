@@ -3,6 +3,7 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { asShown, moves, nextMoves, rekey } from "./reorder";
+import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -17,6 +18,7 @@ const id = (i: number) => `00000000-0000-7000-8000-${String(i).padStart(12, "0")
  * dependencies. */
 function board(tasks: { key: string; done?: boolean; other?: boolean; due?: string; next?: string }[], deps: [number, number][]): Board {
   const snapshot: Snapshot = {
+    ...emptySnapshot(),
     folders: [FOLDER, OTHER].map((f, i) => ({ id: f, parent_id: null, name: `f${i}`, sort_key: `a${i}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 })),
     tasks: tasks.map((t, i) => ({
       id: id(i),
@@ -38,10 +40,6 @@ function board(tasks: { key: string; done?: boolean; other?: boolean; due?: stri
       updated_via: null,
     })),
     dependencies: deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 })),
-    completions: [],
-    attachments: [], ai_jobs: [],
-    shares: [],
-    people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [],
     next_order: tasks.flatMap((t, i) => (t.next ? [{ task: id(i), sort_key: t.next }] : [])),
   };
   return new Board(snapshot, { today: "2026-11-12" }, ME);

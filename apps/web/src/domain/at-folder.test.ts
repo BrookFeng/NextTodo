@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Snapshot } from "../api/types/Snapshot";
 import { folderAt, foldersFor, takeFolder } from "./at-folder";
 import { Board } from "./board";
+import { emptySnapshot } from "./data";
 
 // Mine: 工作 (周报), 学习 (周报), 装修, Inbox, My, My Project, İstanbul (longer in lower case); Alice's 装修
 // (水电), shared with me; Bob's 旅行, shared with me only to view.
@@ -21,21 +22,13 @@ const folders: [string, string | null, string][] = [
 ];
 
 const snapshot = {
+  ...emptySnapshot(),
   folders: folders.map(([id, parent_id, name], i) => ({ id, parent_id, name, sort_key: String(i), color: null, icon: null, created_at: 0, updated_at: 0 })),
-  tasks: [],
-  dependencies: [],
-  completions: [],
-  attachments: [],
-  ai_jobs: [],
   shares: [
     { folder_id: "alice-home", owner: "alice", members: ["me"], viewers: [] },
     { folder_id: "bob-trip", owner: "bob", members: ["me"], viewers: ["me"] },
   ],
   people: ["me", "alice", "bob"].map((id) => ({ id, username: id, display_name: id })),
-  prefs: {},
-  plugins: [],
-  plugin_data: [],
-  plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
 } as unknown as Snapshot;
 const board = new Board(snapshot, { today: "2026-12-04" }, "me");
 

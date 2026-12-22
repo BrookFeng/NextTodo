@@ -8,7 +8,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
-import { newTaskKeys } from "../domain/apply";
+import { newTaskKeys } from "../domain/keys";
 import { copyTask } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { checkJobText } from "../domain/text";

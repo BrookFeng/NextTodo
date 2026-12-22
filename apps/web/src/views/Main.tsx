@@ -13,7 +13,7 @@ import type { LogEntry } from "../api/types/LogEntry";
 import type { PluginId } from "../api/types/PluginId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { keptByUndo } from "../domain/apply";
+import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { AI_ACTOR } from "../domain/jobs";

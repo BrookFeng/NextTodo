@@ -4,6 +4,7 @@ import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, type Timed, timed, weekBlocks } from "./timegrid";
 import { showsAll } from "./calendar";
+import { emptySnapshot } from "./data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -14,14 +15,10 @@ const task = (n: number, title: string, extra: Partial<Task>): Task => ({
 const board = (tasks: Task[], deps: [number, number][] = [], completions: Completion[] = []) =>
   new Board(
     {
-      folders: [],
+      ...emptySnapshot(),
       tasks,
       dependencies: deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 })),
       completions,
-      attachments: [],
-      ai_jobs: [],
-      shares: [],
-      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-25", time: "10:20" },
     ME,

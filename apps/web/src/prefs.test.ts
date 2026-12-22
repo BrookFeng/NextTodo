@@ -23,7 +23,7 @@ function following(prefs: Prefs | undefined) {
   });
   const stop = followPrefs({ store, user });
   const made = () => store.queued.flatMap((m) => m.ops);
-  const known = (prefs: Prefs) => store.resync({ ...base, seq: 1, user: ME, prefs });
+  const known = (prefs: Prefs) => store.resync({ seq: 1, base: { ...base, prefs } });
   return { store, made, known, stop };
 }
 

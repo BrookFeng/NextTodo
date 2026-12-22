@@ -3,6 +3,7 @@ import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import notes from "../../../../fixtures/notes.json";
 import { HIDDEN, deviceReminders, digestText, digests, noteOf, reminders } from "./reminders";
+import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -37,6 +38,7 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
   const [alice, bob] = ["019a4b2c-0000-7000-8000-0000000000a1", "019a4b2c-0000-7000-8000-0000000000b0"];
   const board = new Board(
     {
+      ...emptySnapshot(),
       folders: [
         { id: FOLDER, parent_id: null, name: "学习", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 },
         { id: SHARED, parent_id: null, name: "装修", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 },
@@ -54,16 +56,12 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
         task(8, { due: { date: "2026-11-04", reminders: [{ days: 0, time: "09:00" }] } }),
         task(9, { due: { date: "2026-11-05", time: "09:00", reminders: [{ before: 0 }, { days: 0, time: "09:00" }] } }),
       ],
-      dependencies: [],
-      completions: [],
-      attachments: [], ai_jobs: [],
       shares: [{ folder_id: SHARED, owner: alice, members: [bob, ME].sort(), viewers: [] }],
       people: [
         { id: alice, username: "alice", display_name: "Alice" },
         { id: bob, username: "bob", display_name: "Bob" },
         { id: ME, username: "me", display_name: "我" },
       ],
-      prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-03" },
     ME,
@@ -87,7 +85,7 @@ test("reminders by when it can be done from and at times of their own: one at ea
   const weekly = { every: 1, unit: "week", from: "due" } as const;
   const board = new Board(
     {
-      folders: [],
+      ...emptySnapshot(),
       tasks: [
         // The due date's day before at 07:00 and the 07:00 of the day it can be done from are one moment.
         task(1, { start: "2026-11-04", start_time: "08:00", start_reminders: [{ before: 30 }, { days: 0, time: "07:00" }], due: { date: "2026-11-05", time: "18:00", reminders: [{ days: 1, time: "07:00" }] } }),
@@ -96,11 +94,6 @@ test("reminders by when it can be done from and at times of their own: one at ea
         task(4, { start: "2026-11-08", start_reminders: [{ days: 1, time: "20:00" }] }),
         task(5, { due: { date: "2026-11-09", time: "12:00", reminders: [{ before: 0 }], repeat: weekly }, remind_at: [{ date: "2026-11-09", time: "08:00" }] }),
       ],
-      dependencies: [],
-      completions: [],
-      attachments: [], ai_jobs: [],
-      shares: [],
-      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-03" },
     ME,
@@ -120,7 +113,7 @@ test("reminders by when it can be done from and at times of their own: one at ea
 
 test("a daily digest each day from yesterday to a week on lists the open tasks due by then, earliest first, unless there are none", () => {
   const board = (tasks: Task[]) =>
-    new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-11-03" }, ME);
+    new Board({ ...emptySnapshot(), tasks }, { today: "2026-11-03" }, ME);
   const tasks = [
     task(1, { title: "交房租", due: { date: "2026-11-03", time: "18:00" } }),
     task(2, { title: "还花呗", due: { date: "2026-11-01" } }), // overdue
@@ -159,11 +152,9 @@ test("on HarmonyOS a task's reminder put off elsewhere goes once its next one ha
   const board = (handle: { at: number; until?: number }) =>
     new Board(
       {
-        folders: [],
+        ...emptySnapshot(),
         tasks: [task(1, { remind_at: [{ date: "2026-11-03", time: "10:00" }, { date: "2026-11-03", time: "10:05" }] })],
-        dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [],
         reminder_handles: [{ task: task(1, {}).id, ...handle }],
-        next_order: [],
       },
       { today: "2026-11-03" },
       ME,

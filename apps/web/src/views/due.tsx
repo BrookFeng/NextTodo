@@ -12,28 +12,11 @@ import type { Task } from "../api/types/Task";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { day, follow, formatDue, inOrder, isoDate, minutesOf, nthWeekdayCircle, nthWeekdayLong, startInOrder, startLabel, timeAt, upperFirst } from "../domain/dates";
-import { dueAfterOn, sameRule, type TaskFields } from "../domain/apply";
+import type { TaskFields } from "../domain/apply";
+import { dueAfterOn } from "../domain/apply/check";
 import type { Timing } from "../domain/reminders";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import {
-  SIX_DAYS,
-  WEEKEND,
-  WORKDAYS,
-  daysBefore,
-  firstInTurn,
-  firstNth,
-  firstOnShift,
-  firstPicked,
-  mondayOf,
-  nextDue,
-  nthOf,
-  plus,
-  repeatLabel,
-  resized,
-  rotated,
-  turnOf,
-  usual,
-} from "../domain/repeat";
+import { daysBefore, firstInTurn, firstNth, firstOnShift, firstPicked, mondayOf, nextDue, nthOf, plus, repeatLabel, resized, rotated, sameRule, SIX_DAYS, turnOf, usual, WEEKEND, WORKDAYS } from "../domain/repeat";
 import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
