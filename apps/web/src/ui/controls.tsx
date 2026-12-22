@@ -10,7 +10,6 @@ import { Dropped, Icon, Increment } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
-import { useLeftHanded } from "../device-ui";
 import { tr } from "../i18n";
 
 /** The round check box of a task, in `color`, its folder's, or the theme's: solid ring when ready, dashed
@@ -164,7 +163,6 @@ export function Select<T extends string>({
   disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [leftHanded] = useLeftHanded();
   useBack("dialog", open ? () => setOpen(false) : null);
   const text = items.find((i) => i?.[0] === value)![1];
   const chevron = <Icon of={ChevronsUpDown} size={16} />;
@@ -190,7 +188,7 @@ export function Select<T extends string>({
           {chevron}
         </Choice.Trigger>
       )}
-      <SelectMenu items={items} align={leftHanded ? (look ? "start" : "end") : (look ? "end" : "start")} />
+      <SelectMenu items={items} align={look ? "end" : "start"} />
     </Choice.Root>
   );
 }
@@ -263,7 +261,6 @@ export function MultiSelect<T extends string>({
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const [own, setOwn] = useState(false);
-  const [leftHanded] = useLeftHanded();
   const [open, setOpen] = chip ? [chip.open, chip.onOpenChange] : [own, setOwn];
   const tap = useTapOpens(() => setOpen(true));
   useBack("dialog", open ? () => setOpen(false) : null);
@@ -291,7 +288,7 @@ export function MultiSelect<T extends string>({
         )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
-        <DropdownMenu.Content className="menu choose multi" align={leftHanded ? "start" : "end"} sideOffset={4} collisionBoundary={safe} {...tap.content}>
+        <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           <div className="menu-scroll">
             <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
               {none}

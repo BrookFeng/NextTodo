@@ -736,7 +736,7 @@ export function QuickAdd({
           <div className="qa-row" inert={shut}>
             <div className="qa-row-in">
               <div className="qa-btns">
-                {/* 自用：时钟与回形针固定互换为「时钟在前」，不再随左手模式开关变化。 */}
+                {/* 自用：时钟与回形针固定互换为「时钟在前」。 */}
                 <>{dated}{aiOn && spark}{clip}</>
                 {unfold}
                 {expand}
@@ -751,7 +751,7 @@ export function QuickAdd({
           <div className="qa-side">
             {expand}
             <div className="qa-btns">
-              {/* 自用：时钟与回形针固定互换为「时钟在前」，不再随左手模式开关变化。 */}
+              {/* 自用：时钟与回形针固定互换为「时钟在前」。 */}
               <>{dated}{aiOn && spark}{clip}</>
               {unfold}
               {pick}
