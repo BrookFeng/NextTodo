@@ -8,6 +8,7 @@ import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/data";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
+import { plus } from "../domain/repeat";
 import type { Slot } from "../domain/timegrid";
 import type { Task } from "../api/types/Task";
 import { inPanel, openMain, widgetLabel, widgetTitlesKey } from "../desktop";
@@ -463,37 +464,21 @@ export function AgendaBody({ now }: { now: Date }) {
   const shows = useCalendarShows(board);
   const actions = useTaskActions();
   const { linger, was, leaving } = useMarks();
-  const { overdue, days } = agenda(board, board.now.today, 7, shows);
-  const today = day(board.now.today);
-  const dateIn = (n: number) => isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n));
-  const tomorrow = dateIn(1);
-  const last = dateIn(6);
-  // A repeating task's next time once its time just done has gone, which meanwhile is where it was.
-  const late = overdue.filter((t) => !was.has(t.id));
-  const groups = new Map(days.map(([date, due]) => [date, due.filter((o) => o.later || !was.has(o.task.id))]));
-  for (const id of linger.keys()) {
-    const task = was.get(id) ?? board.task(id);
-    if (!task?.due || task.done_at === null || !shows.task(task)) continue;
-    const { date } = task.due;
-    if (date < board.now.today) late.push(task);
-    else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false, due: date }]);
-  }
-  const shown = [...groups].filter(([, due]) => due.length > 0).sort(([a], [b]) => a.localeCompare(b));
-  if (!late.length && !shown.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
+  const just = [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null && shows.task(t));
+  const { overdue, days } = agenda(board, board.now.today, 7, shows, just);
+  const tomorrow = plus(board.now.today, 1);
+  if (!overdue.length && !days.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
   const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
   return (
     <>
-      {late.length > 0 && (
+      {overdue.length > 0 && (
         <section>
-          <Overdue tasks={late}>{board.byDue(late).map(row)}</Overdue>
+          <Overdue tasks={overdue}>{overdue.map(row)}</Overdue>
         </section>
       )}
-      {shown.map(([date, due]) => {
+      {days.map(([date, due]) => {
         const d = day(date);
         const heading = date === board.now.today ? tr("今天") : date === tomorrow ? tr("明天") : tr("{{weekday}} {{date}}", { weekday: weekdayName(d), date: monthDay(d) });
-        const order = new Map(board.sort(due.map(({ task }) => task)).map((task, i) => [task.id, i]));
-        const time = (o: DueOn) => o.task.due?.time ?? "24:00";
-        due.sort((a, b) => time(a).localeCompare(time(b)) || order.get(a.task.id)! - order.get(b.task.id)!);
         return (
           <section key={date}>
             <h2 className="group-title day">{heading}</h2>

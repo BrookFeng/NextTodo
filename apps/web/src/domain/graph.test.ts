@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskId } from "../api/types/TaskId";
-import { type Edge, reduce } from "./graph";
+import { type Edge, reduce, widest } from "./graph";
 
 test("reduce drops exactly the dependencies that a longer path implies", () => {
   let seed = 7;
@@ -15,6 +15,20 @@ test("reduce drops exactly the dependencies that a longer path implies", () => {
       edges.some((e) => e !== without && e[0] === from && (e[1] === to || reaches(e[1], to, without)));
     expect(reduce(edges)).toEqual(edges.filter((e) => !reaches(e[0], e[1], e)));
   }
+});
+
+test("a layer holds those right after the longest way to them", () => {
+  const ids = ["a", "b", "c", "d", "e", "f"] as TaskId[];
+  const edges = [["a", "b"], ["b", "c"], ["a", "c"], ["a", "d"], ["d", "e"]] as Edge[];
+  // a and f, b and d, c and e.
+  expect(widest(ids, edges)).toBe(2);
+  expect(widest(ids, [])).toBe(6);
+  expect(widest([], [])).toBe(1);
+});
+
+test("the widest layer of a long chain is found, whatever order its tasks were made in", () => {
+  const ids = Array.from({ length: 20_000 }, (_, i) => `t${i}` as TaskId);
+  expect(widest(ids, ids.slice(1).map((id, i): Edge => [id, ids[i]]))).toBe(1);
 });
 
 test("reduce copes with a long chain", () => {

@@ -5,7 +5,7 @@ import type { Task } from "../api/types/Task";
 import { apply } from "./apply";
 import { emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
-import { completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
+import { agenda, completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -30,6 +30,39 @@ test("a repeating task is due each time on, as if done on the day, up to the day
     ["2026-11-28", ["换滤芯（以后）"]],
     ["2026-12-08", ["换滤芯（以后）"]],
   ]);
+});
+
+test("those just done stay in the agenda where they were till they go, each day in the order of the calendar's list", () => {
+  const meeting = { due: { date: "2026-11-20", time: "12:00", from: { date: "2026-11-20", time: "10:00" } } };
+  const trip = { due: { date: "2026-11-21", from: { date: "2026-11-20" } } };
+  const drink = { date: "2026-11-20", time: "11:30", repeat: { every: 1, unit: "day", from: "due", until: "2026-11-22" } } as const;
+  const tasks = [
+    task(1, "电话", { due: { date: "2026-11-20", time: "11:00" } }),
+    task(2, "会议", meeting),
+    task(3, "出差", trip),
+    task(4, "喝水", { due: { ...drink, date: "2026-11-21" } }),
+    task(5, "还书", { due: { date: "2026-11-19" } }),
+    task(6, "交表", { due: { date: "2026-11-18" } }),
+  ];
+  const listed = (tasks: Task[], just: Task[], later = true) => {
+    const b = board(tasks);
+    const { overdue, days } = agenda(b, "2026-11-20", 7, { ...showsAll(b), later }, just);
+    return [["已逾期", overdue.map((t) => t.title)], ...days.map(([day, list]) => [day.slice(8), list.map((d) => `${d.task.title}${d.later ? "（以后）" : ""}`)])];
+  };
+  // As it was before they were done.
+  const was = tasks.map((t) => (t.number === 4 ? { ...t, due: drink } : t));
+  const before = [
+    ["已逾期", ["交表", "还书"]],
+    ["20", ["出差", "会议", "电话", "喝水"]],
+    ["21", ["出差", "喝水（以后）"]],
+    ["22", ["喝水（以后）"]],
+  ];
+  expect(listed(was, [])).toEqual(before);
+  const done = (n: number, from = tasks) => ({ ...from.find((t) => t.number === n)!, done_at: 1 });
+  const just = [done(2), done(3), done(4, was), done(6)];
+  const now = tasks.map((t) => (t.number !== 4 && just.some((j) => j.id === t.id) ? done(t.number) : t));
+  expect(listed(now, just)).toEqual(before);
+  expect(listed(now, just, false)).toEqual([before[0], before[1], ["21", ["出差"]]]);
 });
 
 test("the calendar can leave out the times repeating tasks will be due later, and what has ended", () => {

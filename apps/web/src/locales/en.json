@@ -1716,6 +1716,7 @@
   "日期": "Date",
   "日期“{{s}}”格式错误，应为 YYYY-MM-DD": "The date “{{s}}” is malformed; it should be YYYY-MM-DD",
   "日期和提醒": "Dates and reminders",
+  "日期已在别处修改，以下为最新设置": "The dates were changed elsewhere; these are the latest",
   "日程": "Agenda",
   "日程会随账号 {{account}} 同步到云端。": "Events sync to the cloud with the account {{account}}.",
   "时": "Hour",

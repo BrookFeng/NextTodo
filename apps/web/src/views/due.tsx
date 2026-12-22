@@ -77,6 +77,19 @@ function freshFrom(time: string): [number, string] {
   return m < 0 ? [1, timeAt(m + 1440)] : [0, timeAt(m)];
 }
 
+interface EditorProps {
+  task: Timing & Pick<Task, "unlocked_on">;
+  tab: DatesTab;
+  prereqs: boolean;
+  endedAs: string | null;
+  adding?: { day?: string; time?: string };
+  onSave(fields: TaskFields): void;
+  onClose(): void;
+}
+
+/** What the dialog sets of `t`, to be compared. */
+const settable = (t: Timing) => [listless(t.due) ?? null, listless(t.due_after) ?? null, t.start, t.start_time ?? null, t.start_reminders ?? [], t.remind_at ?? []];
+
 /** The dialog setting a task's due date and how it repeats, the start of its span, when it can be done from
  * and its reminders together, open on `tab` (docs/ui/dialogs.md). `task` is the task as it is, or as it is being `adding`, from an add box:
  * opened on a calendar's day and time, the due starts there. With `prereqs` the due date may count from
@@ -85,21 +98,21 @@ function freshFrom(time: string): [number, string] {
  * (docs/design/dates.md#时段); when it can be done from is picked, or counted back from the due date, as a
  * repeating task's opens (docs/design/dates.md#可做时间). A side not set is set by picking a day; set, or timed, or cleared, the
  * reminders by it follow it (docs/design/dates.md#提醒). `onSave` is given what changed; adding, the due
- * always, for the draft to keep what the dialog showed. */
-export function DatesEditor(props: {
-  task: Timing & Pick<Task, "unlocked_on">;
-  tab: DatesTab;
-  prereqs: boolean;
-  endedAs: string | null;
-  adding?: { day?: string; time?: string };
-  onSave(fields: TaskFields): void;
-  onClose(): void;
-}) {
+ * always, for the draft to keep what the dialog showed. Set anew elsewhere while it is open, a repeating task done on
+ * another device and on to its next time say, it starts over from what is set now, saying so: what it opened on is not
+ * written back over that. */
+export function DatesEditor(props: EditorProps) {
+  const [of, setOf] = useState({ task: props.task, anew: 0 });
+  if (!same(settable(of.task), settable(props.task))) setOf({ task: props.task, anew: of.anew + 1 });
+  return <Dates key={of.anew} {...props} anew={of.anew > 0} />;
+}
+
+/** The dialog on the dates as they are as it is drawn first; `anew`, in place of others changed elsewhere. */
+function Dates(props: EditorProps & { anew: boolean }) {
   const now = useNow();
   const { board } = useView();
   const { choose } = useFeedback();
-  // As it opened: what changes elsewhere meanwhile, to the task, its prerequisites or its being done, is
-  // left as it is.
+  // As it opened: what changes elsewhere meanwhile, to its prerequisites or its being done, is left as it is.
   const [{ task: t, tab: opened, prereqs, endedAs, adding }] = useState(props);
   const { onSave, onClose } = props;
   const [tab, setTab] = useState(opened);
@@ -798,6 +811,11 @@ export function DatesEditor(props: {
         </>
       }
     >
+      {props.anew && (
+        <p className="group-note" role="status">
+          {tr("日期已在别处修改，以下为最新设置")}
+        </p>
+      )}
       <div className="due-mode">
         <Seg<DatesTab>
           label={tr("日期")}

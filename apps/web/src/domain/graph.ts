@@ -105,3 +105,25 @@ export function lineage(edges: Edge[], id: TaskId): { up: Set<TaskId>; down: Set
   };
   return { up: walk(1), down: walk(0) };
 }
+
+/** The most tasks side by side in one layer, which sets how wide nodes can be on a phone. */
+export function widest(tasks: TaskId[], edges: Edge[]): number {
+  const after = new Map<TaskId, TaskId[]>(tasks.map((id) => [id, []]));
+  const waiting = new Map<TaskId, number>(tasks.map((id) => [id, 0]));
+  for (const [a, b] of edges) {
+    after.get(a)!.push(b);
+    waiting.set(b, waiting.get(b)! + 1);
+  }
+  // Each layer is of those with nothing left before them once the layers before are taken away.
+  let most = 1;
+  for (let layer = tasks.filter((id) => !waiting.get(id)); layer.length; ) {
+    most = Math.max(most, layer.length);
+    layer = layer.flatMap((id) =>
+      after.get(id)!.filter((b) => {
+        waiting.set(b, waiting.get(b)! - 1);
+        return !waiting.get(b);
+      }),
+    );
+  }
+  return most;
+}
