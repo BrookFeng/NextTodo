@@ -573,6 +573,7 @@ fn attachments(attachments: Option<Value>, shown: &HashMap<String, AttachmentId>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nexttodo_core::ops::TaskCreate;
 
     #[test]
     fn what_a_task_handed_back_had_set_is_kept_and_other_texts_go_as_before() {
@@ -666,10 +667,10 @@ mod tests {
         let placed = |home: Option<FolderId>, answer: Value| -> Vec<(String, Option<FolderId>)> {
             let answer = parse(&answer.to_string(), &shown).unwrap().tasks;
             let ops = plan(&b, home, &answer, &shown, 0, None).unwrap().ops;
-            assert!(!ops.iter().any(|op| matches!(op, Op::FolderCreate { .. })), "{ops:?}");
+            assert!(!ops.iter().any(|op| matches!(op, Op::FolderCreate(_))), "{ops:?}");
             ops.iter()
                 .filter_map(|op| match op {
-                    Op::TaskCreate { title, folder_id, .. } => Some((title.as_str().into(), *folder_id)),
+                    Op::TaskCreate(TaskCreate { title, folder_id, .. }) => Some((title.as_str().into(), *folder_id)),
                     _ => None,
                 })
                 .collect()
@@ -703,7 +704,7 @@ mod tests {
         let now = 86_400_000;
         let b = Board::new(&snap, nexttodo_core::board::Now::utc(now), "me");
         let plan = plan(&b, None, &answer, &shown, now, None).unwrap();
-        assert!(matches!(plan.ops.as_slice(), [Op::TaskCreate { done: true, done_at: Some(0), .. }]));
+        assert!(matches!(plan.ops.as_slice(), [Op::TaskCreate(TaskCreate { done: true, done_at: Some(0), .. })]));
     }
 
     #[test]
@@ -717,9 +718,9 @@ mod tests {
         let b = Board::new(&snap, nexttodo_core::board::Now::utc(now), "me");
         let plan = plan(&b, None, &answer, &shown, now, None).unwrap();
         let [
-            Op::TaskCreate { id: first, done: false, .. },
-            Op::TaskCreate { id: second, done: true, done_at: Some(at), .. },
-            Op::TaskCreate { id: third, done: false, .. },
+            Op::TaskCreate(TaskCreate { id: first, done: false, .. }),
+            Op::TaskCreate(TaskCreate { id: second, done: true, done_at: Some(at), .. }),
+            Op::TaskCreate(TaskCreate { id: third, done: false, .. }),
         ] = plan.ops.as_slice()
         else {
             panic!("{:?}", plan.ops)
@@ -754,7 +755,9 @@ mod tests {
         let holders = |kept| {
             let shown = Shown { tasks: HashMap::new(), attachments: attachments.to_vec(), pictures: attachments[..2].to_vec(), kept };
             let plan = plan(&b, None, &parse(answer, &shown).unwrap().tasks, &shown, now, None).unwrap();
-            let [Op::TaskCreate { id: a, .. }, Op::TaskCreate { id: b, .. }] = plan.ops.as_slice() else { panic!("{:?}", plan.ops) };
+            let [Op::TaskCreate(TaskCreate { id: a, .. }), Op::TaskCreate(TaskCreate { id: b, .. })] = plan.ops.as_slice() else {
+                panic!("{:?}", plan.ops)
+            };
             let (a, b) = (Some(*a), Some(*b));
             (attachments.map(|x| plan.holder(x, &shown)), a, b)
         };

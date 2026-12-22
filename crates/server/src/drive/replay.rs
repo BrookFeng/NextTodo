@@ -3,7 +3,7 @@
 //! every device ends up with the same, whatever version of the app each runs.
 
 use nexttodo_core::model::{AiJob, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated};
-use nexttodo_core::ops::Op;
+use nexttodo_core::ops::{DeviceSet, Op};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 
@@ -45,7 +45,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
     // devices, was rolled back. From elsewhere too: the sessions are this device's own.
     for op in &ops {
         match op {
-            Op::DeviceSet { id, .. } => store::link_device(c, *id, actor.token_id)?,
+            Op::DeviceSet(DeviceSet { id, .. }) => store::link_device(c, *id, actor.token_id)?,
             Op::DeviceAlias { id, alias } => {
                 if let Some(session) = store::device_session(c, *id)? {
                     store::rename_session(c, &session, alias.as_ref())?;

@@ -14,7 +14,7 @@ use nexttodo_core::model::{
     MutationId, Name, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, SortBy, Tag, TagPlace, Task, TaskId, Time, Title,
     Updated, follow,
 };
-use nexttodo_core::ops::{FolderUpdate, MAX_OPS, Op, PrefsSet, TaskUpdate};
+use nexttodo_core::ops::{FolderCreate, FolderUpdate, MAX_OPS, Op, PrefsSet, TaskCreate, TaskUpdate};
 use nexttodo_core::sort_key::SortKey;
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -338,7 +338,7 @@ impl Folders<'_, '_> {
                 None => {
                     let id = FolderId(Uuid::now_v7());
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
-                    ops.push(Op::FolderCreate {
+                    ops.push(Op::FolderCreate(FolderCreate {
                         access: None,
                         show: None,
                         plugins: None,
@@ -350,7 +350,7 @@ impl Folders<'_, '_> {
                         color: None,
                         icon: None,
                         description: Default::default(),
-                    });
+                    }));
                     self.made.insert(full.clone(), id);
                     id
                 }
@@ -466,7 +466,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
         });
         let (start_reminders, remind_at) = others(remind.start, remind.at, start.as_ref().map(|s| (s, start_time.as_ref())), b.now())?;
         let (due, due_after) = new_due(due_text, due_after, remind.due, remind.from, repeat, start.as_ref(), b.now())?;
-        ops.push(Op::TaskCreate {
+        ops.push(Op::TaskCreate(TaskCreate {
             id,
             title,
             folder_id,
@@ -483,7 +483,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             assignees: people(b, &assign)?,
             tags,
             starred,
-        });
+        }));
         for r in &after {
             links.push((resolve(r)?, id));
         }
@@ -1057,7 +1057,7 @@ pub fn mkdir(w: &WriteCx, a: MkdirArgs) -> Result<Write, ApiError> {
         return Err(ApiError::conflict(tr!("文件夹 {{path}} 已存在", path = path)));
     }
     // The last made is the folder at the end of the path.
-    if let Some(Op::FolderCreate { description, .. }) = ops.last_mut() {
+    if let Some(Op::FolderCreate(FolderCreate { description, .. })) = ops.last_mut() {
         *description = a.description;
     }
     Ok(ops.into())
@@ -1399,7 +1399,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
     let shared_root = |f: Option<FolderId>| b.share(f).map(|s| s.folder_id);
 
     let root = FolderId(Uuid::now_v7());
-    let mut ops = vec![Op::FolderCreate {
+    let mut ops = vec![Op::FolderCreate(FolderCreate {
         access: None,
         show: None,
         plugins: None,
@@ -1411,7 +1411,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         color: source.color,
         icon: source.icon,
         description: source.description.clone(),
-    }];
+    })];
     // Each task with its copy's id and folder, folder by folder.
     let mut tasks: Vec<(&Task, TaskId, FolderId)> = Vec::new();
     let mut stack = vec![(from, root)];
@@ -1419,7 +1419,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
         tasks.extend(b.contents(Some(old)).iter().map(|t| (*t, TaskId(Uuid::now_v7()), new)));
         for f in b.subfolders(Some(old)) {
             let id = FolderId(Uuid::now_v7());
-            ops.push(Op::FolderCreate {
+            ops.push(Op::FolderCreate(FolderCreate {
                 access: None,
                 show: None,
                 plugins: None,
@@ -1431,7 +1431,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
                 color: f.color,
                 icon: f.icon,
                 description: f.description.clone(),
-            });
+            }));
             stack.push((f.id, id));
         }
     }
@@ -1477,7 +1477,7 @@ fn task_copy(
     for (a, copy, _) in attachments.iter().filter(|(_, _, holder)| *holder == id) {
         description = description.replace(&format!("attachment:{}", a.id), &format!("attachment:{copy}"));
     }
-    Op::TaskCreate {
+    Op::TaskCreate(TaskCreate {
         id,
         title: t.title.clone(),
         folder_id: folder,
@@ -1495,7 +1495,7 @@ fn task_copy(
         assignees: if assignees { t.assignees.clone() } else { Vec::new() },
         tags: t.tags.clone(),
         starred: t.starred,
-    }
+    })
 }
 
 /// `ops` and then the attachments `copies`, their files copied first.

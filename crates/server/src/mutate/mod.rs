@@ -7,22 +7,35 @@
 //! change goes to whoever sees it, before or after; someone who sees only one side of it sees
 //! something made or deleted.
 
+mod attachments;
 mod check;
-mod ops;
+mod completions;
+mod dependencies;
+mod devices;
+mod done;
+mod folders;
+mod import;
+mod jobs;
+mod own;
+mod places;
+mod plugins;
+mod prefs;
+mod records;
+mod shares;
+mod tags;
+mod tasks;
 mod undo;
-mod writes;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    Access, AiJob, AiJobId, Attachment, CARDS_MAX, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, Holder, JobState,
-    Link, MARKS_MAX, MutationId, Name, NextOrder, NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginCard, PluginData,
-    PluginFolder, PluginId, PluginMark, Share, SortKey, Task, TaskId,
+    Access, AiJob, Change, Effect, Folder, FolderId, Holder, Link, MutationId, Person, Plugin, PluginFolder, PluginId, SortKey, Task,
+    TaskId,
 };
-use nexttodo_core::ops::{MAX_OPS, Mutation, Op, TaskUpdate};
-use nexttodo_core::{i18n, tr};
+use nexttodo_core::ops::{MAX_OPS, Mutation, Op, TaskCreate, TaskUpdate};
+use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
@@ -30,9 +43,13 @@ use uuid::Uuid;
 
 use crate::error::ApiError;
 use crate::store;
-use crate::tools::write::copy_name;
+
+use done::{Seen, Side};
 
 pub(crate) use check::{at_times, both_due, check_completion_date};
+pub use done::Done;
+pub use import::{Import, import};
+pub use jobs::{job_change, report_written, set_job_state};
 
 /// Who is making the change.
 pub struct Actor<'a> {
@@ -155,7 +172,7 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     let mut cx = Cx::new(c, actor, now);
     for op in ops {
         // Moved ones too, whether or not they move: those that don't leave a key unused.
-        if let Op::TaskCreate { folder_id, sort_key: None, .. }
+        if let Op::TaskCreate(TaskCreate { folder_id, sort_key: None, .. })
         | Op::TaskUpdate(TaskUpdate { folder_id: Some(folder_id), sort_key: None, .. }) = op
         {
             *cx.unplaced.entry(*folder_id).or_default() += 1;
@@ -286,82 +303,6 @@ pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &
     Ok(Recorded { seq, to })
 }
 
-/// Moves a job from state `from` to `to`, as the server does when it starts organizing one and when
-/// that fails: a change of its own, with no operations, as nobody asked for it. Returns the job as it
-/// is now and the change's sequence number; nothing when the job is gone or no longer `from`.
-pub fn set_job_state(
-    c: &mut Connection,
-    actor: &Actor,
-    id: AiJobId,
-    from: JobState,
-    to: JobState,
-    error: Option<String>,
-    now: i64,
-) -> Result<Option<(AiJob, i64)>, ApiError> {
-    change_job(c, actor, id, from, |j| AiJob { state: to, error, ..j }, now)
-}
-
-fn change_job(
-    c: &mut Connection,
-    actor: &Actor,
-    id: AiJobId,
-    from: JobState,
-    change: impl FnOnce(AiJob) -> AiJob,
-    now: i64,
-) -> Result<Option<(AiJob, i64)>, ApiError> {
-    let tx = c.transaction()?;
-    let Some((after, done)) = job_change(&tx, actor, id, from, change, now)? else { return Ok(None) };
-    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], &done, now)?.seq;
-    tx.commit()?;
-    Ok(Some((after, seq)))
-}
-
-/// Moves job `id` on from state `from` in the caller's transaction, as `change` has it: the job after,
-/// and what that did. Nothing when the job is gone or no longer `from`.
-pub fn job_change(
-    c: &Connection,
-    actor: &Actor,
-    id: AiJobId,
-    from: JobState,
-    change: impl FnOnce(AiJob) -> AiJob,
-    now: i64,
-) -> Result<Option<(AiJob, Done)>, ApiError> {
-    let Some(before) = store::load_job(c, actor.user, id)? else { return Ok(None) };
-    if before.state != from {
-        return Ok(None);
-    }
-    let mut cx = Cx::new(c, actor, now);
-    let after = change(before.clone());
-    cx.update_job(before, after.clone(), actor.user)?;
-    Ok(Some((after, cx.done)))
-}
-
-/// Puts `report` on recap job `id` as written, in the caller's transaction, in place of those asked for before on the
-/// same days, written or not (docs/ai.md#回顾总结): what that did. Nothing when the job is gone or no longer being
-/// written.
-pub fn report_written(c: &Connection, actor: &Actor, id: AiJobId, report: String, now: i64) -> Result<Option<Done>, ApiError> {
-    let Some(before) = store::load_job(c, actor.user, id)? else { return Ok(None) };
-    if before.state != JobState::Running {
-        return Ok(None);
-    }
-    let days = before.recap.as_ref().map(|o| (&o.from, &o.to));
-    let older: Vec<AiJob> = store::recap_jobs(c, actor.user)?
-        .into_iter()
-        .filter(|j| j.created_at < before.created_at && j.recap.as_ref().map(|o| (&o.from, &o.to)) == days)
-        .collect();
-    let mut cx = Cx::new(c, actor, now);
-    // No suggestions, an empty list, which apps not updated yet read on every job ready.
-    cx.update_job(
-        before.clone(),
-        AiJob { state: JobState::Ready, suggestions: Some(Vec::new()), report: Some(report), ..before },
-        actor.user,
-    )?;
-    for j in older {
-        cx.delete_job(j, actor.user)?;
-    }
-    Ok(Some(cx.done))
-}
-
 /// Puts the user's plugin `after` in place of `before`, then runs `ops` on it, in the caller's transaction, as
 /// the daily check of plugins' updates does: what that did, in one change.
 pub fn plugin_checked(c: &Connection, actor: &Actor, before: Plugin, after: Plugin, ops: &[Op], now: i64) -> Result<Done, ApiError> {
@@ -381,347 +322,6 @@ pub fn renamed(c: &Connection, actor: &Actor, before: Person, after: Person, now
     let side = Side { users, root_of: None };
     done.seen.push(Seen { effect: Effect::Person(Change::Updated { before, after }), before: side.clone(), after: side, kept: false });
     record(c, actor, MutationId(Uuid::now_v7()), &[], &done, now)
-}
-
-/// What an import adds to a user's data (docs/local/backup.md#导入): all of it new here, with ids of its own,
-/// each folder after the one it is in, the tasks in the order to number them, the dependencies in no
-/// circle.
-pub struct Import {
-    pub folders: Vec<Folder>,
-    pub tasks: Vec<Task>,
-    pub dependencies: Vec<Dependency>,
-    pub completions: Vec<Completion>,
-    pub jobs: Vec<AiJob>,
-    pub attachments: Vec<Attachment>,
-    pub notes: Vec<(Option<FolderId>, NoteText)>,
-    /// Plugins installed, each with the file its package was uploaded as.
-    pub plugins: Vec<Plugin>,
-    /// What those keep, and their badges on the tasks.
-    pub plugin_data: Vec<PluginData>,
-    pub plugin_badges: Vec<PluginBadge>,
-    pub plugin_marks: Vec<PluginMark>,
-    pub plugin_cards: Vec<PluginCard>,
-    /// Where the user put the tasks in 接下来.
-    pub next_order: Vec<NextOrder>,
-}
-
-/// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
-/// theirs, a folder at the root whose name is taken called as a copy would be, each attachment taking
-/// the file uploaded for it, as the backup has it, or none is. Made already, it is what it did then. The notes are not part of the
-/// change, as they never are; a global one already there stays.
-pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Import, now: i64) -> Result<(Applied, Vec<String>), ApiError> {
-    let tx = conn.transaction()?;
-    if let Some(applied) = earlier(&tx, actor, id)? {
-        return Ok((applied, Vec::new()));
-    }
-    let user = actor.user;
-    let mut cx = Cx::new(&tx, actor, now);
-    // The user's own data back, in plugins' folders too.
-    cx.unbarred = true;
-    // Those the account has already, or keeps the data of, stay as they are; the others come off, to be agreed
-    // to as they are turned on (docs/design/plugins/data.md). Not undone with the rest, as plugins never
-    // are.
-    let mut fresh = Vec::new();
-    for p in import.plugins {
-        if store::load_plugin(&tx, user, &p.id)?.is_none() && !store::has_plugin_data(&tx, user, &p.id)? {
-            fresh.push(p);
-        }
-    }
-    // In the order they were installed, after those here, for what they add to be listed as before.
-    fresh.sort_by_key(|p| p.package.as_ref().map(|k| k.installed_at));
-    let mut roots = store::root_folder_names(&tx, user)?;
-    for mut f in import.folders {
-        // A plugin's not here nor coming leaves them as removing it does.
-        if !f.plugin.as_ref().is_some_and(|p| fresh.iter().any(|n| n.id == p.id && n.package.is_some())) {
-            f = cx.unclaimed(f, user)?;
-        }
-        if f.parent_id.is_none() {
-            let names = f.named_among().to_owned();
-            f.name =
-                Name::try_from(copy_name(f.name.as_str(), |n| roots.contains(&(names.clone(), n.to_owned())))).expect("cut short to fit");
-            roots.insert((names, f.name.as_str().to_owned()));
-        }
-        cx.create_folder(f, user)?;
-    }
-    for mut t in import.tasks {
-        t.number = store::take_task_number(&tx, user)?;
-        (t.created_by, t.updated_by) = (user.to_owned(), user.to_owned());
-        (t.created_via, t.updated_via) = (cx.via.clone(), cx.via.clone());
-        cx.create_task(t, user)?;
-    }
-    for p in import.next_order {
-        cx.put_own(None, p)?;
-    }
-    // Between tasks new here, which no one else sees: none closes a circle with those already here, and
-    // the caller found none among them.
-    let side = cx.space(user, None)?.side();
-    for d in import.dependencies {
-        store::insert_dependency(&tx, user, &d)?;
-        cx.push(Effect::Dependency(Link::Added(d)), Side::default(), side.clone(), false);
-    }
-    for r in import.completions {
-        cx.record_completion(r)?;
-    }
-    for j in import.jobs {
-        cx.create_job(j)?;
-    }
-    let mut not_uploaded = Vec::new();
-    let uploaded = |file, size| -> rusqlite::Result<bool> {
-        Ok(store::load_file(&tx, file)?.is_some_and(|f| f.owner == user && f.size == size) && !store::file_taken(&tx, file)?)
-    };
-    for a in &import.attachments {
-        if !uploaded(a.file, a.size)? {
-            not_uploaded.push(a.name.as_str().to_owned());
-            continue;
-        }
-        // Uploaded as bytes alone: what they are is what the backup says.
-        store::set_file_type(&tx, a.file, &a.media_type)?;
-        let side = cx.holder_side(a.holder)?;
-        cx.create_attachment(a.clone(), side)?;
-    }
-    for (i, p) in fresh.into_iter().enumerate() {
-        let Some(k) = p.package else { continue };
-        if !uploaded(k.file, k.size)? {
-            not_uploaded.push(k.manifest.name.of(i18n::speaking()).to_owned());
-            continue;
-        }
-        store::set_file_type(&tx, k.file, &Package::media_type())?;
-        // Their files are not in the backup.
-        let package = Package {
-            installed_at: now + i as i64,
-            updated_at: now + i as i64,
-            generation: k.file,
-            unconfirmed: true,
-            previous: None,
-            pending: None,
-            ..k
-        };
-        let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
-        if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
-            return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
-        }
-        for d in data {
-            cx.put_own(None, d.clone())?;
-        }
-        for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
-            cx.put_own(None, b.clone())?;
-        }
-        for m in import.plugin_marks.iter().filter(|m| m.plugin == p.id).take(MARKS_MAX) {
-            cx.put_own(None, m.clone())?;
-        }
-        for k in import.plugin_cards.iter().filter(|k| k.plugin == p.id).take(CARDS_MAX) {
-            cx.put_own(None, k.clone())?;
-        }
-        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package), scope: p.scope, auto_update: p.auto_update })?;
-    }
-    if !not_uploaded.is_empty() {
-        return Err(ApiError::not_uploaded(&not_uploaded));
-    }
-    let had = store::ai_notes(&tx, user)?;
-    for (folder, text) in import.notes.into_iter().filter(|(folder, _)| folder.is_some() || !had.contains_key(&None)) {
-        store::set_ai_note(&tx, user, folder, &text, now)?;
-    }
-    let done = cx.done;
-    let recorded = record(&tx, actor, id, &[], &done, now)?;
-    tx.commit()?;
-    Ok((Applied { seq: recorded.seq, effects: done.view(user) }, recorded.to))
-}
-
-/// What a change did, and who sees each part of it.
-#[derive(Default)]
-pub struct Done {
-    seen: Vec<Seen>,
-    /// Who is to download everything again: those who joined or left a shared folder.
-    resync: Vec<String>,
-    /// The changes `completion.undo` undid, in order.
-    undid: Vec<MutationId>,
-}
-
-/// One part of a change, with who saw it before and who sees it after.
-struct Seen {
-    effect: Effect,
-    before: Side,
-    after: Side,
-    /// Nothing changed but who sees it: something moved into or out of a shared folder along with
-    /// the folder it is in.
-    kept: bool,
-}
-
-#[derive(Clone, Default)]
-struct Side {
-    users: Vec<String>,
-    /// When this is a shared folder, its owner, the only one who sees where it is, and the plugin's
-    /// fenced folder it is in: to the others it is at the top, as that folder is (docs/api.md#共享).
-    root_of: Option<(String, Option<PluginFolder>)>,
-}
-
-impl Side {
-    fn of(users: Vec<String>) -> Side {
-        Side { users, root_of: None }
-    }
-
-    fn has(&self, user: &str) -> bool {
-        self.users.iter().any(|u| u == user)
-    }
-
-    /// `user` alone, if on this side.
-    fn only(&self, user: &str) -> Side {
-        Side::of(if self.has(user) { vec![user.to_owned()] } else { Vec::new() })
-    }
-
-    /// The folder as `user` sees it.
-    fn folder(&self, f: &Folder, user: &str) -> Folder {
-        match &self.root_of {
-            Some((owner, area)) if owner != user => {
-                Folder { parent_id: None, plugin: f.plugin.clone().or_else(|| area.clone()), ..f.clone() }
-            }
-            _ => f.clone(),
-        }
-    }
-}
-
-impl Done {
-    /// A change read from the drive, as its effects were written here: local mode has one user,
-    /// who sees all of it (docs/local/drive.md#读入).
-    pub(crate) fn replayed(effects: Vec<Effect>, user: &str) -> Done {
-        let side = Side::of(vec![user.to_owned()]);
-        let seen = effects.into_iter().map(|effect| Seen { effect, before: side.clone(), after: side.clone(), kept: false }).collect();
-        Done { seen, resync: Vec::new(), undid: Vec::new() }
-    }
-
-    /// Everything it did.
-    /// `ops`, which made it, as they went: each `completion.undo` run here as the `undo` it was, for the history to tell
-    /// what it undid. Those replayed from the drive went as they were written there.
-    pub(crate) fn ops(&self, ops: &[Op]) -> Vec<Op> {
-        let mut undid = self.undid.iter();
-        ops.iter()
-            .map(|op| match matches!(op, Op::CompletionUndo { .. }).then(|| undid.next()).flatten() {
-                Some(&mutation) => Op::Undo { mutation },
-                None => op.clone(),
-            })
-            .collect()
-    }
-
-    pub fn effects(&self) -> Vec<Effect> {
-        self.seen.iter().filter(|s| !s.kept).map(|s| s.effect.clone()).collect()
-    }
-
-    /// Everyone it concerns, `actor` too.
-    fn users<'a>(&'a self, actor: &'a str) -> BTreeSet<&'a str> {
-        let mut users: BTreeSet<&str> =
-            self.seen.iter().flat_map(|s| s.before.users.iter().chain(&s.after.users)).map(String::as_str).collect();
-        users.insert(actor);
-        users
-    }
-
-    /// What `user` sees of it.
-    pub fn view(&self, user: &str) -> Vec<Effect> {
-        self.seen
-            .iter()
-            .filter_map(|s| {
-                let (b, a) = (s.before.has(user), s.after.has(user));
-                match &s.effect {
-                    Effect::Folder(change) => {
-                        let seen = sided(change, b, a, s.kept)?;
-                        let masked = match seen {
-                            Change::Created(f) => Change::Created(s.after.folder(&f, user)),
-                            Change::Deleted(f) => Change::Deleted(s.before.folder(&f, user)),
-                            Change::Updated { before, after } => {
-                                let (before, after) = (s.before.folder(&before, user), s.after.folder(&after, user));
-                                if before == after {
-                                    return None;
-                                }
-                                Change::Updated { before, after }
-                            }
-                        };
-                        Some(Effect::Folder(masked))
-                    }
-                    Effect::Task(change) => sided(change, b, a, s.kept).map(Effect::Task),
-                    Effect::Attachment(change) => sided(change, b, a, s.kept).map(Effect::Attachment),
-                    Effect::AiJob(change) => sided(change, b, a, s.kept).map(Effect::AiJob),
-                    Effect::Share(change) => sided(change, b, a, s.kept).map(Effect::Share),
-                    Effect::Person(change) => sided(change, b, a, s.kept).map(Effect::Person),
-                    Effect::Prefs(u) => (b && a && !s.kept).then(|| Effect::Prefs(u.clone())),
-                    Effect::Device(change) => sided(change, b, a, s.kept).map(Effect::Device),
-                    Effect::Plugin(change) => sided(change, b, a, s.kept).map(Effect::Plugin),
-                    Effect::PluginData(change) => sided(change, b, a, s.kept).map(Effect::PluginData),
-                    Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
-                    Effect::PluginMark(change) => sided(change, b, a, s.kept).map(Effect::PluginMark),
-                    Effect::PluginCard(change) => sided(change, b, a, s.kept).map(Effect::PluginCard),
-                    Effect::ReminderHandle(change) => sided(change, b, a, s.kept).map(Effect::ReminderHandle),
-                    Effect::NextOrder(change) => sided(change, b, a, s.kept).map(Effect::NextOrder),
-                    Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
-                    Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),
-                }
-            })
-            .collect()
-    }
-}
-
-/// A link as someone sees it who saw it before (`before`) or sees it after (`after`): one `kept`,
-/// carried along with its task, comes to whoever sees it now and goes from whoever doesn't.
-fn linked<T: Clone>(l: &Link<T>, before: bool, after: bool, kept: bool) -> Option<Link<T>> {
-    match (l, kept, before, after) {
-        (Link::Added(x), true, false, true) | (Link::Added(x), false, _, true) => Some(Link::Added(x.clone())),
-        (Link::Added(x), true, true, false) | (Link::Removed(x), false, true, _) => Some(Link::Removed(x.clone())),
-        _ => None,
-    }
-}
-
-/// A change as someone sees it who saw what it changed (`before`) or sees what it made (`after`).
-fn sided<T: Clone>(c: &Change<T>, before: bool, after: bool, kept: bool) -> Option<Change<T>> {
-    match (c, before, after) {
-        (Change::Updated { .. }, true, true) if kept => None,
-        (Change::Updated { before: b, after: a }, true, true) => Some(Change::Updated { before: b.clone(), after: a.clone() }),
-        (Change::Updated { before: b, .. }, true, false) => Some(Change::Deleted(b.clone())),
-        (Change::Updated { after: a, .. }, false, true) => Some(Change::Created(a.clone())),
-        (Change::Created(x), _, true) => Some(Change::Created(x.clone())),
-        (Change::Deleted(x), true, _) => Some(Change::Deleted(x.clone())),
-        _ => None,
-    }
-}
-
-/// Where something is, as far as who can see it: its owner's own data, or a folder its owner shares.
-#[derive(Clone, PartialEq, Eq)]
-struct Space {
-    owner: String,
-    /// The shared folder.
-    root: Option<FolderId>,
-    members: Vec<String>,
-    /// Those of the members who can only view it.
-    viewers: Vec<String>,
-    /// The plugin whose hidden folder it is in (docs/design/plugins/folders.md).
-    hidden: Option<PluginId>,
-    /// What the one making the change can't do there, being another than the plugin whose folder it is:
-    /// change it, in a view-only one, or see it, in a hidden one.
-    barred: Option<Access>,
-}
-
-impl Space {
-    fn shared(&self) -> bool {
-        self.root.is_some()
-    }
-
-    fn sees(&self, user: &str) -> bool {
-        self.barred != Some(Access::Hidden) && (self.owner == user || self.members.iter().any(|m| m == user))
-    }
-
-    fn edits(&self, user: &str) -> bool {
-        self.sees(user) && !self.viewers.iter().any(|v| v == user) && self.barred.is_none()
-    }
-
-    fn people(&self) -> Vec<String> {
-        std::iter::once(&self.owner).chain(&self.members).cloned().collect()
-    }
-
-    fn side(&self) -> Side {
-        Side::of(self.people())
-    }
-
-    /// As shared, it being folder `id`.
-    fn share(&self, id: FolderId) -> Share {
-        Share { folder_id: id, owner: self.owner.clone(), members: self.members.clone(), viewers: self.viewers.clone() }
-    }
 }
 
 struct Cx<'a> {
@@ -768,6 +368,59 @@ impl<'a> Cx<'a> {
             numbers: HashMap::new(),
             unplaced: HashMap::new(),
             tops: HashMap::new(),
+        }
+    }
+
+    fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
+        match op {
+            Op::FolderCreate(op) => self.folder_create(op),
+            Op::FolderUpdate(op) => self.folder_update(op),
+            Op::FolderDelete { id } => self.folder_delete(*id),
+            Op::TaskCreate(op) => self.task_create(op),
+            Op::TaskUpdate(op) => self.task_update(op),
+            Op::TaskDrop { id } => self.task_drop(*id),
+            Op::TaskDelete { id } => self.task_delete(*id),
+            Op::CompletionUpdate { task_id, due, again, done } => self.completion_update(*task_id, due, *again, done, local),
+            Op::CompletionDelete { task_id, due, again } => self.set_deleted(*task_id, due, *again, true),
+            Op::CompletionRestore { task_id, due, again } => self.set_deleted(*task_id, due, *again, false),
+            Op::CompletionUndo { task_id } => self.completion_undo(*task_id),
+            Op::DepAdd { before, after } => self.dep_add(*before, *after),
+            Op::DepRemove { before, after } => self.dep_remove(*before, *after),
+            Op::AttachmentAdd { id, name, media_type, size, task_id, job_id } => {
+                self.attachment_add(*id, name, media_type, *size, *task_id, *job_id)
+            }
+            Op::AttachmentUpdate { id, name, task_id, job_id } => self.attachment_update(*id, name.as_ref(), *task_id, *job_id),
+            Op::AttachmentSave { file, was, media_type, size, task_id, name } => {
+                self.attachment_save(*file, *was, media_type, *size, *task_id, name)
+            }
+            Op::AttachmentDelete { id } => self.attachment_delete(*id),
+            Op::AiJobCreate(op) => self.ai_job_create(op),
+            Op::AiJobRetry { id, text, folder_id, reminders } => self.ai_job_retry(*id, text.as_ref(), *folder_id, reminders.as_ref()),
+            Op::AiJobDelete { id, if_updated_at } => self.ai_job_delete(*id, *if_updated_at),
+            Op::ShareAdd { folder_id, username, role } => self.share_add(*folder_id, username, *role),
+            Op::ShareRemove { folder_id, user_id } => self.share_remove(*folder_id, user_id),
+            Op::ShareRole { folder_id, user_id, role } => self.share_role(*folder_id, user_id, *role),
+            Op::TagRename { from, to } => self.retag_all(from, Some(to)),
+            Op::TagDelete { name } => self.retag_all(name, None),
+            Op::PrefsSet(op) => self.prefs_set(op),
+            Op::DeviceSet(op) => self.device_set(op),
+            Op::DeviceAlias { id, alias } => self.device_alias(*id, alias.as_ref()),
+            Op::DeviceNote { id, note } => self.device_note(*id, note.as_ref()),
+            Op::DeviceRequest { id, lock, by, at } => self.device_request(*id, *lock, by, *at),
+            Op::DeviceRemove { id } => self.device_remove(*id),
+            Op::PluginEnable { plugin, on } => self.plugin_enable(plugin, on),
+            Op::PluginScope { plugin, folders } => self.plugin_scope(plugin, folders.as_ref()),
+            Op::PluginAutoUpdate { plugin, on } => self.plugin_auto_update(plugin, *on),
+            Op::PluginInstall { plugin, manifest, file, size, on } => self.plugin_install(plugin, manifest, *file, *size, on.as_ref()),
+            Op::PluginRollback { plugin, generation } => self.plugin_rollback(plugin, *generation),
+            Op::PluginRemove { plugin, keep_data } => self.plugin_remove(plugin, *keep_data),
+            Op::PluginSet { plugin, generation, key, value } => self.plugin_set(plugin, *generation, key, value),
+            Op::PluginBadge { plugin, generation, task, badge } => self.plugin_badge(plugin, *generation, *task, badge.as_ref()),
+            Op::PluginMark { plugin, generation, day, mark } => self.plugin_mark(plugin, *generation, day, mark.as_ref()),
+            Op::PluginCard { plugin, generation, name, card } => self.plugin_card(plugin, *generation, name, card.as_ref()),
+            Op::ReminderHandle { task, at, until } => self.reminder_handle(*task, *at, *until),
+            Op::NextOrder { task, sort_key } => self.next_order(*task, sort_key),
+            Op::Undo { mutation } => self.undo(*mutation),
         }
     }
 

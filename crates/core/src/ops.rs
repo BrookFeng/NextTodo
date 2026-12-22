@@ -78,94 +78,13 @@ impl TryFrom<MutationFields> for Mutation {
 #[ts(export)]
 pub enum Op {
     #[serde(rename = "folder.create")]
-    FolderCreate {
-        id: FolderId,
-        name: Name,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        parent_id: Option<FolderId>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        sort_key: Option<SortKey>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        sort_by: Option<SortBy>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        color: Option<FolderColor>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        icon: Option<FolderIcon>,
-        #[serde(default, skip_serializing_if = "is_empty")]
-        #[ts(as = "Option<Description>", optional)]
-        description: Description,
-        /// Makes it the plugin's own folder for good (docs/design/plugins/folders.md): from a plugin only.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        access: Option<Access>,
-        /// Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        show: Option<BTreeSet<Show>>,
-        /// What other plugins may do in it, `hidden` as it is; nothing without.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        plugins: Option<Opened>,
-    },
+    FolderCreate(FolderCreate),
     #[serde(rename = "folder.update")]
     FolderUpdate(FolderUpdate),
     #[serde(rename = "folder.delete")]
     FolderDelete { id: FolderId },
     #[serde(rename = "task.create")]
-    TaskCreate {
-        id: TaskId,
-        title: Title,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        folder_id: Option<FolderId>,
-        #[serde(default, skip_serializing_if = "is_empty")]
-        #[ts(as = "Option<Description>", optional)]
-        description: Description,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        start: Option<Date>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        start_time: Option<Time>,
-        /// Reminders by the start (docs/design/dates.md#提醒).
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[ts(as = "Option<Vec<Remind>>", optional)]
-        start_reminders: Vec<Remind>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[ts(as = "Option<Vec<RemindAt>>", optional)]
-        remind_at: Vec<RemindAt>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        due: Option<Due>,
-        /// In place of `due` (docs/design/dates.md#前置完成后的截止).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        due_after: Option<DueAfter>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        sort_key: Option<SortKey>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        #[ts(as = "Option<bool>", optional)]
-        done: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        done_at: Option<i64>,
-        /// User ids, in a shared folder only.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[ts(as = "Option<Vec<String>>", optional)]
-        assignees: Vec<String>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        #[ts(as = "Option<Vec<Tag>>", optional)]
-        tags: Vec<Tag>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        #[ts(as = "Option<bool>", optional)]
-        starred: bool,
-    },
+    TaskCreate(TaskCreate),
     #[serde(rename = "task.update")]
     TaskUpdate(TaskUpdate),
     /// Ends the task given up, a repeating one for good (docs/design.md#放弃).
@@ -243,36 +162,7 @@ pub enum Op {
     #[serde(rename = "attachment.delete")]
     AttachmentDelete { id: AttachmentId },
     #[serde(rename = "ai_job.create")]
-    AiJobCreate {
-        id: AiJobId,
-        /// Organizing when not given.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        kind: Option<JobKind>,
-        text: JobText,
-        local_time: LocalTime,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        folder_id: Option<FolderId>,
-        /// The device's own (docs/ai.md#提示词和结果).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        reminders: Option<DefaultReminders>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        day: Option<Date>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        time: Option<Time>,
-        /// A tidying's suggestions to be taken as they come.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        #[ts(optional, as = "Option<bool>")]
-        apply: bool,
-        /// What a recap's report goes over; only a recap's, which has it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        recap: Option<RecapOf>,
-    },
+    AiJobCreate(AiJobCreate),
     /// Puts a failed job, or a tidying with suggestions, back in the queue, with its text or folder
     /// changed if given.
     #[serde(rename = "ai_job.retry")]
@@ -323,29 +213,7 @@ pub enum Op {
     /// This device, as the user's other devices are to see it; the request it `answered`, the one asked at
     /// that time, goes (docs/design.md#远程锁定和解锁).
     #[serde(rename = "device.set")]
-    DeviceSet {
-        id: DeviceId,
-        name: DeviceName,
-        /// Said since devices have an app and a kind, which older apps leave out.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        app: Option<DeviceApp>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        kind: Option<DeviceKind>,
-        /// Older apps': the desktop app, not a browser.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        #[ts(as = "Option<bool>", optional)]
-        desktop: bool,
-        /// Left out with the privacy lock on, for an older server, which knows no other, to take it.
-        #[serde(default = "with_pin")]
-        #[ts(as = "Option<bool>", optional)]
-        pin: bool,
-        locked: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        answered: Option<i64>,
-    },
+    DeviceSet(DeviceSet),
     /// Asks another of the user's devices, from the device `by`, to lock or unlock; `at`, in milliseconds,
     /// is when that was asked, which a change waiting to be sent keeps.
     #[serde(rename = "device.request")]
@@ -461,6 +329,43 @@ pub enum Op {
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct FolderCreate {
+    pub id: FolderId,
+    pub name: Name,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub parent_id: Option<FolderId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort_key: Option<SortKey>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort_by: Option<SortBy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<FolderColor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub icon: Option<FolderIcon>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    #[ts(as = "Option<Description>", optional)]
+    pub description: Description,
+    /// Makes it the plugin's own folder for good (docs/design/plugins/folders.md): from a plugin only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub access: Option<Access>,
+    /// Where in the app what is in it shows, `edit` or `view` as it is; everywhere without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub show: Option<BTreeSet<Show>>,
+    /// What other plugins may do in it, `hidden` as it is; nothing without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugins: Option<Opened>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct FolderUpdate {
     pub id: FolderId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -521,6 +426,58 @@ impl FolderUpdate {
             plugins: None,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TaskCreate {
+    pub id: TaskId,
+    pub title: Title,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folder_id: Option<FolderId>,
+    #[serde(default, skip_serializing_if = "is_empty")]
+    #[ts(as = "Option<Description>", optional)]
+    pub description: Description,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_time: Option<Time>,
+    /// Reminders by the start (docs/design/dates.md#提醒).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Remind>>", optional)]
+    pub start_reminders: Vec<Remind>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<RemindAt>>", optional)]
+    pub remind_at: Vec<RemindAt>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due: Option<Due>,
+    /// In place of `due` (docs/design/dates.md#前置完成后的截止).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due_after: Option<DueAfter>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort_key: Option<SortKey>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub done: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub done_at: Option<i64>,
+    /// User ids, in a shared folder only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<String>>", optional)]
+    pub assignees: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub starred: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
@@ -639,6 +596,65 @@ impl TaskUpdate {
             starred: None,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AiJobCreate {
+    pub id: AiJobId,
+    /// Organizing when not given.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<JobKind>,
+    pub text: JobText,
+    pub local_time: LocalTime,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folder_id: Option<FolderId>,
+    /// The device's own (docs/ai.md#提示词和结果).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub reminders: Option<DefaultReminders>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub day: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time: Option<Time>,
+    /// A tidying's suggestions to be taken as they come.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub apply: bool,
+    /// What a recap's report goes over; only a recap's, which has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub recap: Option<RecapOf>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceSet {
+    pub id: DeviceId,
+    pub name: DeviceName,
+    /// Said since devices have an app and a kind, which older apps leave out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub app: Option<DeviceApp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<DeviceKind>,
+    /// Older apps': the desktop app, not a browser.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub desktop: bool,
+    /// Left out with the privacy lock on, for an older server, which knows no other, to take it.
+    #[serde(default = "with_pin")]
+    #[ts(as = "Option<bool>", optional)]
+    pub pin: bool,
+    pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub answered: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, TS, JsonSchema)]

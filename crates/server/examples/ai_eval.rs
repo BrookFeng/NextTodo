@@ -18,7 +18,7 @@ use nexttodo_core::model::{
     AiJob, AiPictures, AttachmentId, CompletionMark, Date, Due, Monthdays, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion,
     TaskId, Time, days_in_month,
 };
-use nexttodo_core::ops::{MAX_OPS, Op};
+use nexttodo_core::ops::{MAX_OPS, Op, TaskCreate};
 use nexttodo_server::ai::llm::{Api, Config, Format, Http, Picture, Prompt, Thinking};
 use nexttodo_server::ai::{organize, tidy};
 use nexttodo_server::tools::due_typed;
@@ -599,7 +599,9 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<_> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, done: true, done_at: Some(at), .. } if squash(title.as_str()).contains(&squash(word)) => {
+                Op::TaskCreate(TaskCreate { title, done: true, done_at: Some(at), .. })
+                    if squash(title.as_str()).contains(&squash(word)) =>
+                {
                     Some(Date::utc(*at).as_str().to_owned())
                 }
                 _ => None,
@@ -611,7 +613,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     }
     if let Some(want) = &e.due {
         let got: Vec<String> = sorted(ops.iter().filter_map(|op| match op {
-            Op::TaskCreate { due, remind_at, .. } if due.is_some() || !remind_at.is_empty() => {
+            Op::TaskCreate(TaskCreate { due, remind_at, .. }) if due.is_some() || !remind_at.is_empty() => {
                 Some(format!("{}{}", due_text(due.as_ref()), more_text(None, &[], remind_at)).trim().to_owned())
             }
             _ => None,
@@ -625,7 +627,9 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<String> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, due, .. } if squash(title.as_str()).contains(&squash(word)) => Some(due_text(due.as_ref())),
+                Op::TaskCreate(TaskCreate { title, due, .. }) if squash(title.as_str()).contains(&squash(word)) => {
+                    Some(due_text(due.as_ref()))
+                }
                 _ => None,
             })
             .collect();
@@ -635,7 +639,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     }
     if let Some(want) = &e.start {
         let got: Vec<String> = sorted(ops.iter().filter_map(|op| match op {
-            Op::TaskCreate { start: Some(date), start_time, start_reminders, .. } => {
+            Op::TaskCreate(TaskCreate { start: Some(date), start_time, start_reminders, .. }) => {
                 let time = start_time.as_ref().map_or(String::new(), |t| format!(" {}", t.as_str()));
                 Some(format!("{}{time}{}", date.as_str(), more_text(start_time.as_ref(), start_reminders, &[])))
             }
@@ -650,7 +654,9 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<(String, String)> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, due: Some(d), .. } if d.repeat.is_some() => Some((squash(title.as_str()), due_text(Some(d)))),
+                Op::TaskCreate(TaskCreate { title, due: Some(d), .. }) if d.repeat.is_some() => {
+                    Some((squash(title.as_str()), due_text(Some(d))))
+                }
                 _ => None,
             })
             .collect();
@@ -664,7 +670,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<(String, Vec<&str>)> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, tags, .. } if !tags.is_empty() => {
+                Op::TaskCreate(TaskCreate { title, tags, .. }) if !tags.is_empty() => {
                     Some((squash(title.as_str()), tags.iter().map(|t| t.as_str()).collect()))
                 }
                 _ => None,
@@ -682,7 +688,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<(String, String)> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, folder_id, .. } if b.path(*folder_id) != input["folder"] => {
+                Op::TaskCreate(TaskCreate { title, folder_id, .. }) if b.path(*folder_id) != input["folder"] => {
                     Some((squash(title.as_str()), b.path(*folder_id)))
                 }
                 _ => None,
@@ -698,7 +704,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
     let created: Vec<(TaskId, String)> = ops
         .iter()
         .filter_map(|op| match op {
-            Op::TaskCreate { id, title, .. } => Some((*id, squash(title.as_str()))),
+            Op::TaskCreate(TaskCreate { id, title, .. }) => Some((*id, squash(title.as_str()))),
             _ => None,
         })
         .collect();
@@ -730,7 +736,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         let got: Vec<(String, String)> = ops
             .iter()
             .filter_map(|op| match op {
-                Op::TaskCreate { title, due_after: Some(a), .. } => {
+                Op::TaskCreate(TaskCreate { title, due_after: Some(a), .. }) => {
                     let time = a.at.as_ref().map_or(String::new(), |at| format!(" {}", at.time.as_str()));
                     Some((squash(title.as_str()), format!("{}d{time}", a.days)))
                 }
@@ -743,7 +749,7 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             problems.push(format!("前置完成后 {got:?}，应为 {want:?}"));
         }
         let alone = ops.iter().filter_map(|op| match op {
-            Op::TaskCreate { id, title, due_after: Some(_), .. } if !edges.iter().any(|(_, a)| a == id) => Some(title.as_str()),
+            Op::TaskCreate(TaskCreate { id, title, due_after: Some(_), .. }) if !edges.iter().any(|(_, a)| a == id) => Some(title.as_str()),
             _ => None,
         });
         for title in alone {
