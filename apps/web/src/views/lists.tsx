@@ -35,6 +35,7 @@ import { Chain, goesOn, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
+import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { said } from "./plugin-switches";
@@ -171,12 +172,14 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {empty && !jobs.length && !narrows(filter) && (
+      {empty && !jobs.length && !narrows(filter) && (!widgetLabel && !board.snapshot.tasks.length ? (
+        <FirstPlan />
+      ) : (
         <p className="empty">
           <EmptyArt />
           {none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}
         </p>
-      )}
+      ))}
       {empty && narrows(filter) && (
         <div className="empty">
           <EmptyArt />

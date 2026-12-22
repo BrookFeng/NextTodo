@@ -50,8 +50,10 @@ The two keep their data apart. You can start on the device and move to a server 
 ## 3. Start
 
 1. Write something to do in the add box and press Enter. The add box is at the bottom of the screen on phones, and under the title on computers.
-2. Open it, and pick the tasks that come first under "Prerequisites".
+2. Open it, press "+ Prerequisite", and pick the tasks that come first.
 3. Go back to Next, which lists only what you can do now.
+
+To see how it works first, press "Add an example plan" in Next (there while you have no tasks): tick the first task, and the two waiting for it show up. When you're done trying, delete the "Weekend camping (example)" folder.
 
 See [The basics](./basics).
 
