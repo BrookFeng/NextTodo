@@ -17,7 +17,7 @@ docker compose logs nexttodo | grep "setup code"
 然后打开网页，创建第一个管理员，见下面的[第一个管理员](#第一个管理员)。
 
 - 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。
-- 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。
+- 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。[直接用 HTTP](#直接用-http) 时不能用[浏览器禁止连接的端口](design.md#连不上的端口)，如 6666；反向代理对外的端口也是。
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
 - Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
 - [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。

@@ -431,6 +431,10 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
   - Windows 的页面本身就是 `http://tauri.localhost`，没有混合内容的问题。
 - macOS 和 iOS 的页面（`tauri://localhost`、`capacitor://localhost`）是安全上下文，但 WebKit 不拦它们连局域网的 `ws://` 和 `http://`。2026-11-22 用 macOS 上的 WKWebView 实测过。
 
+### 连不上的端口
+
+浏览器和各个 App 里的 WebView 出于安全不连一批端口（Fetch 标准的 [bad ports](https://fetch.spec.whatwg.org/#port-blocking)，`apps/web/src/api/ports.ts`），如 6000、6666、10080。App 登录走原生网络，在这些端口上登得进去，同步连接却永远连不上。所以登录页填了这样的端口就不登录，提示换端口；“让其他设备连接”的端口也不能改成这些；已经登录着的，在[没有送达的改动](ui.md#没有送达的改动)里写明。
+
 ### 对外请求的证书
 
 服务端（包括本机模式下 App 里的那个）连 AI 接口、群机器人和 Webhook、QQ 机器人、发信服务器、网盘和镜像仓库时，HTTPS 证书除了内置的 Mozilla 根证书（`webpki-root-certs`），也认系统信任的根证书，好让用自己的 CA 签发证书的内网服务也连得上。证书链、有效期和域名照样校验。

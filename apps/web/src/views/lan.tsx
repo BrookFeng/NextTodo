@@ -4,6 +4,7 @@
 import { Monitor } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/http";
+import { isBlocked } from "../api/ports";
 import type { TokenInfo } from "../api/types/TokenInfo";
 import { Action, Copyable, Switch } from "../ui/controls";
 import type { Checked } from "../domain/text";
@@ -131,7 +132,9 @@ export function LanIcalSettings() {
 
 function checkPort(s: string): Checked {
   const port = Number(s.trim());
-  return Number.isInteger(port) && port >= 1 && port <= 65535 ? { ok: true, value: String(port) } : { ok: false, error: tr("端口须在 1–65535 之间") };
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: tr("端口须在 1–65535 之间") };
+  if (isBlocked(port)) return { ok: false, error: tr("浏览器内核禁止连接端口 {{port}}，请换一个", { port }) };
+  return { ok: true, value: String(port) };
 }
 
 /** The codes made, one after another: each voids the one before, and a dialog made anew on another

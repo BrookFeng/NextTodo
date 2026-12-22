@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { connectedLocally, serverUrl } from "../api/http";
+import { blockedPort } from "../api/ports";
 import { sentences, tr } from "../i18n";
 import { useConnection, useSession, useView } from "../session";
 
@@ -36,6 +37,8 @@ export function useUnsent(): { text: string; warn: boolean } | null {
   const told = (why: string, warn: boolean) => ({ text: sentences([why, waiting]), warn });
   if (connection === "offline") {
     if (connectedLocally()) return told(tr("本机的服务端无响应，请重新打开 NextTodo。"), true);
+    const port = blockedPort(serverUrl() ?? "");
+    if (port) return told(tr("浏览器内核禁止连接端口 {{port}}，请将服务器改用其他端口后重新登录。", { port }), true);
     if (barred) return told(tr("服务器可以访问，但同步连接无法建立，请检查反向代理是否已开启 WebSocket。"), true);
     // Away from the computer is where a phone often is.
     if (user.local) return told(tr("无法连接电脑（{{host}}），请打开电脑上的 NextTodo，并确认在同一网络。", { host: (serverUrl() || location.origin).replace(/^https?:\/\//, "") }), false);
