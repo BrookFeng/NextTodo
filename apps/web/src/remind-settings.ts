@@ -36,6 +36,23 @@ function kept<T>(key: string, none: string): () => T {
 
 export const defaultReminders = (board: Board): DefaultReminders => prefsOf(board).reminders ?? { timed: [], dated: [] };
 
+// 自用：上次在提醒菜单里选的提醒，按设备记住；日期和提醒弹窗默认勾上它们，优先于账号的默认提醒。
+const LAST_REMIND = "nexttodo.lastRemind";
+
+export interface LastReminders {
+  due: Remind[];
+  from: Remind[];
+  start: Remind[];
+}
+
+const lastReminders = kept<LastReminders | null>(LAST_REMIND, "null");
+
+/** 自用：上次选的提醒；从未选过则为 null，此时才用账号的默认提醒。 */
+export const lastPickedReminders = () => lastReminders();
+
+/** 自用：记住这次选的提醒。 */
+export const setLastPickedReminders = (v: LastReminders) => keep(LAST_REMIND, JSON.stringify(v));
+
 /** The defaults by a due date at a time (`true`) or on a date alone, to `follow` it with. */
 export const dueDefaults =
   (board: Board) =>

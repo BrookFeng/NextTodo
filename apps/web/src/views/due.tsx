@@ -35,7 +35,7 @@ import {
   turnOf,
   usual,
 } from "../domain/repeat";
-import { dueDefaults, fromDefaults, startDefaults } from "../remind-settings";
+import { dueDefaults, fromDefaults, startDefaults, lastPickedReminders } from "../remind-settings";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
@@ -121,7 +121,12 @@ export function DatesEditor(props: {
   const { onSave, onClose } = props;
   const [tab, setTab] = useState(opened);
   const timing = t.due_after ?? t.due;
-  const given = { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
+  // 自用：上次选的提醒优先于账号默认提醒；本地没记过（null）时才退回账号默认。
+  const picked = lastPickedReminders();
+  const byTime = (list: Remind[]) => (timed: boolean) => list.filter((r) => (timed ? "before" in r : "days" in r));
+  const given = picked
+    ? { due: byTime(picked.due), from: byTime(picked.from), start: byTime(picked.start) }
+    : { due: dueDefaults(board), from: fromDefaults(board), start: startDefaults(board) };
 
   const [dueOn, setDueOn] = useState(timing !== null || opened === "due");
   // The day picked on the calendar, or the due date as it was: days a rule picks move the due date to the first of

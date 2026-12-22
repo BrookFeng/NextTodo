@@ -32,6 +32,7 @@ import { type Timing, reminderLabels } from "../domain/reminders";
 import { MultiSelect, Seg, Select, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Calendar, Controls, TimeRow } from "./day-time";
+import { setLastPickedReminders } from "../remind-settings";
 import { tr } from "../i18n";
 
 /** A task's reminders of each kind, as they are kept (`inOrder`, `startInOrder`, `timesInOrder`): by the due
@@ -78,6 +79,8 @@ export function Reminders({ task: t, now, update, text, chip }: { task: Timing; 
   ];
   const save = (to: Picked) => {
     if (to.due.length + to.from.length + to.start.length + to.at.length > MAX_REMINDERS) return snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS }));
+    // 自用：记住这次选的提醒，供下次打开时默认勾选。"指定时间"跟着具体日期走，不作为默认。
+    setLastPickedReminders({ due: to.due, from: to.from, start: to.start });
     const changed = <T,>(a: T[], b: T[]) => JSON.stringify(a) !== JSON.stringify(b);
     const fields: TaskFields = {};
     if (t.due_after) {

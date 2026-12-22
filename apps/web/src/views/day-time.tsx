@@ -244,6 +244,8 @@ export function TimeMenu({
   const [leftHanded] = useLeftHanded();
   useBack("dialog", open ? () => onOpenChange(false) : null);
   const cols = useRef<HTMLDivElement>(null);
+  // 自用：打开时间弹窗直接进输入框，唤起输入法，而不是聚焦滚轮。
+  const input = useRef<HTMLInputElement>(null);
   // Opened, it has a time.
   const hour = value ? Number(value.slice(0, 2)) : 0;
   const minute = value ? Number(value.slice(3)) : 0;
@@ -251,17 +253,17 @@ export function TimeMenu({
   // Picked from the columns, what was typed is no longer the time: the field starts afresh.
   const [picks, setPicks] = useState(0);
   const pick = (time: string) => (onChange(time), setPicks((n) => n + 1));
-  // The hour picked takes the focus, for the arrow keys.
+  // 自用：默认聚焦输入框，唤起输入法；输入框尚未挂载时才退回滚轮。
   const show = (e: Event) => {
     e.preventDefault();
-    cols.current!.querySelector<HTMLElement>(".on")!.focus({ preventScroll: true });
+    (input.current ?? cols.current!.querySelector<HTMLElement>(".on"))?.focus({ preventScroll: true });
   };
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange} modal>
       {children}
       <Popover.Portal container={root}>
         <Popover.Content className="menu time-menu" align={leftHanded ? "start" : "end"} sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show} onCloseAutoFocus={onCloseAutoFocus}>
-          <TimeInput key={picks} onChange={onChange} onDone={() => onOpenChange(false)} />
+          <TimeInput key={picks} inputRef={input} onChange={onChange} onDone={() => onOpenChange(false)} />
           <div ref={cols} className="time-cols">
             <Wheel label={tr("时")} items={HOURS.map(pad)} at={hour} onPick={(i) => pick(`${pad(i)}:${pad(minute)}`)} />
             <Wheel
@@ -341,23 +343,32 @@ function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; it
 
 /** A time typed, taken as it is typed, since the number pads of some phones have no Enter; Enter is
  * done with it. */
-function TimeInput({ onChange, onDone }: { onChange(time: string): void; onDone(): void }) {
+function TimeInput({ inputRef, onChange, onDone }: { inputRef?: React.RefObject<HTMLInputElement | null>; onChange(time: string): void; onDone(): void }) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
+  // 自用：输入合法时间 0.5 秒后自动确定；期间再次输入则重新计时，卸载时清掉未走的计时。
+  const settle = useRef<number>(undefined);
+  useEffect(() => () => clearTimeout(settle.current), []);
   const type = (typed: string) => {
     setText(typed);
     setBad(false);
+    clearTimeout(settle.current);
     const time = parseTime(typed);
-    if (time) onChange(time);
+    if (time) {
+      onChange(time);
+      settle.current = window.setTimeout(onDone, 500);
+    }
   };
   const enter = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter" || composing(e)) return;
     e.preventDefault();
+    clearTimeout(settle.current);
     if (parseTime(text)) onDone();
     else setBad(true);
   };
   return (
     <input
+      ref={inputRef}
       className="time-input"
       value={text}
       onChange={(e) => type(e.target.value)}
