@@ -56,7 +56,7 @@ export interface Cx extends Context {
   /** Where those go before the others, the keys left for them once the first is made. */
   readonly tops: Map<FolderId | null, string[]>;
   /** The dependencies cut as one of their tasks moved to another place. */
-  readonly cut: Dependency[];
+  cut: Dependency[];
 }
 
 export function push(cx: Cx, e: Effect) {

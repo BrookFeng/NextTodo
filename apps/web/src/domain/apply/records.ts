@@ -27,11 +27,10 @@ export function deleteCompletion(cx: Cx, c: Completion) {
   push(cx, { kind: "completion", before: c, after: null });
 }
 
-/** How often task `task` was done, as each change after mutation `id` changed it, in order, then as `before`, what this
- * one did before undoing it, did: what came after in `id` itself is undone by then. */
-export function completionsSince(cx: Cx, id: MutationId, task: TaskId, before: Effect[]) {
-  return [...cx.effectsAfter(id), before].flatMap((batch) => countChanges(batch, task));
-}
+/** How often task `task` was done, as each change after mutation `id` changed it (`counted`), in order, then as `before`,
+ * what this one did before undoing it, did. */
+export const completionsSince = (cx: Cx, id: MutationId, task: TaskId, before: Effect[]) =>
+  [...cx.effectsAfter(id), before].map((batch) => counted(batch, task));
 
 export function completionReplacement(previous: Effect | undefined, next: Effect): Completion | undefined {
   if (previous?.kind !== "completion" || !previous.before || previous.after || next.kind !== "completion" || next.before || !next.after) return;
@@ -39,31 +38,38 @@ export function completionReplacement(previous: Effect | undefined, next: Effect
   if (completionKey(b) === completionKey(a) && (b.done !== a.done || !b.deleted !== !a.deleted)) return b;
 }
 
-/** How `effects`, one change, took how often task `id` was done, in order: before each change of it and after. */
-function countChanges(effects: Effect[], id: TaskId): [Task["completions"], Task["completions"]][] {
+/** How `effects`, one change, took how often task `id` was done, in order: before each time it changed that and after. */
+function counted(effects: Effect[], id: TaskId): [Task["completions"], Task["completions"]][] {
   return effects.flatMap((e): [Task["completions"], Task["completions"]][] =>
     e.kind === "task" && e.before && e.after?.id === id && !same(e.before.completions, e.after.completions) ? [[e.before.completions, e.after.completions]] : [],
   );
 }
 
-/** Whether a change that took how often a task was done from `before` to `after` is still the last
- * that counts, as `later`, how changes since took it, have it: each since took back the one before it
- * that still counted, or counted itself (docs/design/history.md). As `still_last` in
+/** Whether a change that took how often a task was done from `before` to `after` is still the last that counts, as `later`,
+ * how each change since took it step by step, has it (docs/design/history.md). As `still_last` in
  * crates/server/src/mutate/records.rs; both are checked against fixtures/undo-done.json. */
-export function stillLast<T>(before: T, after: T, later: [T, T][]): boolean {
-  const counting = stillCounting([[before, after], ...later]);
-  return counting.length === 1 && counting[0] === 0;
-}
+export const stillLast = <T>(before: T, after: T, later: [T, T][][]): boolean => lastCounting([[[before, after]], ...later]) === 0;
 
-/** Which of `changes`, in order, still count: those no change after took back. */
-function stillCounting<T>(changes: [T, T][]): number[] {
-  const counting: number[] = [];
-  changes.forEach(([b, a], i) => {
-    const top = counting.at(-1);
-    if (top !== undefined && same(changes[top], [a, b])) counting.pop();
-    else counting.push(i);
-  });
-  return counting;
+/** Of `changes`, how each in order took how often a task was done, step by step, the last that still counts. One undoing the
+ * last takes it back, with what that had taken back counting again; what else a change did counts, as one. */
+function lastCounting<T>(changes: [T, T][][]): number | undefined {
+  interface Turn {
+    at: number;
+    from: T;
+    to: T;
+    /** The last that counted before it. */
+    before?: Turn;
+  }
+  let last: Turn | undefined;
+  for (const [at, steps] of changes.entries()) {
+    const before = last;
+    for (const [from, to] of steps) {
+      if (last?.at === at) last.to = to;
+      else if (last && same([last.to, last.from], [from, to])) last = last.before;
+      else last = { at, from: steps[0][0], to, before };
+    }
+  }
+  return last?.at;
 }
 
 /** The change of `log` (in order, with what each did) whose undoing takes back the last time task `t` was done,
@@ -80,10 +86,11 @@ export function lastDone(
   record: (c: Completion) => Completion | undefined,
 ): MutationId | undefined {
   if (t.done_at === null ? t.due?.repeat === undefined : t.dropped) return;
-  const changes = log.flatMap(([id, effects]) => countChanges(effects, t.id).map((c) => ({ id, effects, c })));
-  const last = stillCounting(changes.map(({ c }) => c)).at(-1);
+  const changes = log.map(([, effects]) => counted(effects, t.id));
+  const last = lastCounting(changes);
   if (last === undefined) return;
-  const { id, effects, c: [was, now] } = changes[last];
+  const [id, effects] = log[last];
+  const [was, now] = changes[last].at(-1)!;
   const its = (e: Effect) =>
     (e.kind === "task" && e.before && e.after?.id === t.id) ||
     (e.kind === "completion" && (e.before ?? e.after)!.task_id === t.id) ||

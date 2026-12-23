@@ -25,6 +25,7 @@ export function depRemove(cx: Cx, op: OpOf<"dep.remove">) {
   getTask(cx, op.before);
   const dep = cx.d.dependencies.get(depKey(op.before, op.after));
   if (!dep) throw new Rejected("not_found", tr("该依赖不存在"));
+  stayCut(cx, dep);
   deleteDependency(cx, dep);
 }
 
@@ -58,6 +59,14 @@ export function cutDependency(cx: Cx, dep: Dependency) {
   cx.cut.push(dep);
   deleteDependency(cx, dep);
 }
+
+const sameLink = (a: Dependency, b: Dependency) => a.before === b.before && a.after === b.after;
+
+/** Whether dependency `dep` is cut, to be put back if its tasks come to be in the same place. */
+export const isCut = (cx: Cx, dep: Dependency) => cx.cut.some((x) => sameLink(x, dep));
+
+/** Has dependency `dep`, if cut, stay so: taken off as such, too, it isn't put back. */
+export const stayCut = (cx: Cx, dep: Dependency) => void (cx.cut = cx.cut.filter((x) => !sameLink(x, dep)));
 
 /** As `Cx::relink`: puts back the dependencies cut whose tasks have come to be in the same place, moved one by one, as if
  * never gone: only what is left across is cut (docs/design/sharing.md). */

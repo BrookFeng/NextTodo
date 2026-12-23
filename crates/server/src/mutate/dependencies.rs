@@ -36,6 +36,7 @@ impl Cx<'_> {
         let (b, owner) = self.task(before)?;
         let d = store::load_dependency(self.c, before, after)?.ok_or_else(|| ApiError::not_found(tr!("该依赖不存在")))?;
         let space = self.space(&owner, b.folder_id)?;
+        self.stay_cut(&d);
         self.delete_dependency(d, &space)
     }
 
@@ -63,6 +64,16 @@ impl Cx<'_> {
     pub(super) fn cut_dependency(&mut self, d: Dependency, from: &Space) -> Result<(), ApiError> {
         self.cut.push((self.done.seen.len(), d.clone()));
         self.delete_dependency(d, from)
+    }
+
+    /// Whether dependency `d` is cut, to be put back if its tasks come to be in the same place.
+    pub(super) fn is_cut(&self, d: &Dependency) -> bool {
+        self.cut.iter().any(|(_, x)| (x.before, x.after) == (d.before, d.after))
+    }
+
+    /// Has dependency `d`, if cut, stay so: taken off as such, too, it isn't put back.
+    pub(super) fn stay_cut(&mut self, d: &Dependency) {
+        self.cut.retain(|(_, x)| (x.before, x.after) != (d.before, d.after));
     }
 
     /// Puts back the dependencies cut whose tasks have come to be in the same place, moved one by one: only what is left

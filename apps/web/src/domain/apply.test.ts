@@ -10,7 +10,7 @@ import { stillLast } from "./apply/records";
 import { type Data, badgeKey, cardKey, dataKey, emptySnapshot, fromSnapshot, markKey, replay, revert } from "./data";
 
 test.each(cases)("a time done is still the last as the fixtures say: $name", ({ done, later, last }) => {
-  expect(stillLast(done[0], done[1], later as [number, number][])).toBe(last);
+  expect(stillLast(done[0], done[1], later as [number, number][][])).toBe(last);
 });
 
 /** The user whose data it is. */

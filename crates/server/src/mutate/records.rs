@@ -49,23 +49,17 @@ impl Cx<'_> {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<(MutationId, String, Option<String>, Option<PluginId>, Option<String>)>>>()?;
-        let mut seen = Vec::new();
-        let mut changes: Vec<(usize, Counted)> = Vec::new();
-        for (i, (_, all, own, _, _)) in logged.iter().enumerate() {
-            let effects: Vec<Effect> = serde_json::from_str(own.as_ref().unwrap_or(all))?;
-            changes.extend(counted(&effects, task.id).map(|c| (i, c)));
-            seen.push(effects);
-        }
-        let pairs: Vec<Counted> = changes.iter().map(|(_, c)| c.clone()).collect();
-        let Some(&last) = still_counting(&pairs).last() else { return Ok(None) };
-        let (i, (was, now)) = &changes[last];
+        let seen: Vec<Vec<Effect>> =
+            logged.iter().map(|(_, all, own, _, _)| serde_json::from_str(own.as_ref().unwrap_or(all))).collect::<Result<_, _>>()?;
+        let changes: Vec<Vec<Counted>> = seen.iter().map(|effects| counted(effects, task.id)).collect();
+        let Some(i) = last_counting(&changes) else { return Ok(None) };
         let count = |c: &Option<Completions>| c.as_ref().map_or(0, |c| c.count.get());
-        let done = count(now) > count(was) && *now == task.completions;
-        let (id, all, own, plugin, hidden) = &logged[*i];
+        let done = changes[i].last().is_some_and(|(was, now)| count(now) > count(was) && *now == task.completions);
+        let (id, all, own, plugin, hidden) = &logged[i];
         // What undoing it leaves, in a plugin's hidden folders, is no other change.
         // As undoing it leaves them.
         let left = if plugin.is_some() && *plugin != self.plugin {
-            super::hidden_seen(&seen[*i], own.as_ref().map(|_| all.clone()), hidden.clone())?
+            super::hidden_seen(&seen[i], own.as_ref().map(|_| all.clone()), hidden.clone())?
         } else {
             Vec::new()
         };
@@ -75,10 +69,10 @@ impl Cx<'_> {
             Effect::ReminderHandle(Change::Created(h) | Change::Deleted(h) | Change::Updated { before: h, .. }) => h.task == task.id,
             _ => false,
         };
-        let alone = seen[*i].iter().enumerate().all(|(n, e)| left.contains(&n) || its(e));
+        let alone = seen[i].iter().enumerate().all(|(n, e)| left.contains(&n) || its(e));
         // The records it left as it left them: else undoing it fails.
         let mut left: BTreeMap<(&Date, u32), Option<&Completion>> = BTreeMap::new();
-        for e in &seen[*i] {
+        for e in &seen[i] {
             match e {
                 Effect::Completion(Link::Added(r)) if r.task_id == task.id => left.insert((&r.due, r.again), Some(r)),
                 Effect::Completion(Link::Removed(r)) if r.task_id == task.id => left.insert((&r.due, r.again), None),
@@ -89,21 +83,20 @@ impl Cx<'_> {
         for r in left.into_values().flatten() {
             kept &= store::load_completion(self.c, r.task_id, &r.due, r.again)?.as_ref() == Some(r);
         }
-        Ok((done && alone && kept && (task.done_at.is_none() || done_by(&seen, task.id) == Some(*i))).then_some(*id))
+        Ok((done && alone && kept && (task.done_at.is_none() || done_by(&seen, task.id) == Some(i))).then_some(*id))
     }
 
-    /// How often task `id` was done, as each change after the mutation numbered `seq` changed it, in order, then as this
-    /// one did in what it did before undoing that one, `so_far` parts: what came after in that one itself is undone by
-    /// then.
-    pub(super) fn completions_since(&self, seq: i64, id: TaskId, so_far: usize) -> Result<Vec<Counted>, ApiError> {
+    /// How often task `id` was done, as each change after the mutation numbered `seq` changed it (`counted`), in order,
+    /// then as this one did in what it did before undoing that one, `so_far` parts.
+    pub(super) fn completions_since(&self, seq: i64, id: TaskId, so_far: usize) -> Result<Vec<Vec<Counted>>, ApiError> {
         let mut since = self.c.prepare("SELECT effects FROM mutations WHERE seq > ?1 AND effects LIKE ?2 ORDER BY seq")?;
-        let mut changes: Vec<Counted> = Vec::new();
+        let mut changes = Vec::new();
         for logged in since.query_map(params![seq, format!("%{id}%")], |r| r.get::<_, String>(0))? {
             let effects: Vec<Effect> = serde_json::from_str(&logged?)?;
-            changes.extend(counted(&effects, id));
+            changes.push(counted(&effects, id));
         }
         let done: Vec<Effect> = self.done.seen[..so_far].iter().map(|s| s.effect.clone()).collect();
-        changes.extend(counted(&done, id));
+        changes.push(counted(&done, id));
         Ok(changes)
     }
 }
@@ -111,22 +104,22 @@ impl Cx<'_> {
 /// How often a task was done before a change and after it.
 pub(super) type Counted = (Option<Completions>, Option<Completions>);
 
-/// How `effects`, one change, took how often task `id` was done, in order: before each change of it and after.
-pub(super) fn counted(effects: &[Effect], id: TaskId) -> impl Iterator<Item = Counted> + '_ {
-    effects.iter().filter_map(move |e| match e {
+/// How `effects`, one change, took how often task `id` was done, in order: before each time it changed that and after.
+fn counted(effects: &[Effect], id: TaskId) -> Vec<Counted> {
+    let steps = effects.iter().filter_map(|e| match e {
         Effect::Task(Change::Updated { before, after }) if after.id == id && before.completions != after.completions => {
             Some((before.completions.clone(), after.completions.clone()))
         }
         _ => None,
-    })
+    });
+    steps.collect()
 }
 
-/// Whether a change that took how often a task was done from `before` to `after` is still the last
-/// that counts, as `later`, how changes since took it, have it: each since took back the one before
-/// it that still counted, or counted itself (docs/design/history.md).
-pub(super) fn still_last<T: PartialEq>(before: &T, after: &T, later: Vec<(T, T)>) -> bool {
-    let changes: Vec<(&T, &T)> = std::iter::once((before, after)).chain(later.iter().map(|(b, a)| (b, a))).collect();
-    still_counting(&changes) == [0]
+/// Whether a change that took how often a task was done from `before` to `after` is still the last that counts, as `later`,
+/// how each change since took it step by step, has it (docs/design/history.md).
+pub(super) fn still_last<T: Clone + PartialEq>(before: &T, after: &T, later: &[Vec<(T, T)>]) -> bool {
+    let changes = [&[vec![(before.clone(), after.clone())]], later].concat();
+    last_counting(&changes) == Some(0)
 }
 
 /// Of `seen`, the change that marked task `task` done as it is now, as `doneBy` in
@@ -162,17 +155,33 @@ fn done_by(seen: &[Vec<Effect>], task: TaskId) -> Option<usize> {
     turns.last().filter(|t| t.was.is_none()).map(|t| t.at)
 }
 
-/// Which of `changes`, in order, still count: those no change after took back. As `stillCounting` in
-/// apps/web/src/domain/apply/records.ts.
-fn still_counting<T: PartialEq>(changes: &[(T, T)]) -> Vec<usize> {
-    let mut counting: Vec<usize> = Vec::new();
-    for (i, (b, a)) in changes.iter().enumerate() {
-        match counting.last() {
-            Some(&top) if changes[top].0 == *a && changes[top].1 == *b => _ = counting.pop(),
-            _ => counting.push(i),
+/// Of `changes`, how each in order took how often a task was done, step by step, the last that still counts. One undoing the
+/// last takes it back, with what that had taken back counting again; what else a change did counts, as one. As
+/// `lastCounting` in apps/web/src/domain/apply/records.ts.
+fn last_counting<T: PartialEq>(changes: &[Vec<(T, T)>]) -> Option<usize> {
+    struct Turn<'a, T> {
+        at: usize,
+        from: &'a T,
+        to: &'a T,
+        /// The last that counted before it, by its place in `turns`.
+        before: Option<usize>,
+    }
+    let mut turns: Vec<Turn<T>> = Vec::new();
+    let mut last = None;
+    for (at, steps) in changes.iter().enumerate() {
+        let before = last;
+        for (from, to) in steps {
+            match last.map(|i: usize| &mut turns[i]) {
+                Some(turn) if turn.at == at => turn.to = to,
+                Some(turn) if turn.to == from && turn.from == to => last = turn.before,
+                _ => {
+                    last = Some(turns.len());
+                    turns.push(Turn { at, from: &steps[0].0, to, before });
+                }
+            }
         }
     }
-    counting
+    last.map(|i| turns[i].at)
 }
 
 #[cfg(test)]
@@ -183,12 +192,12 @@ mod tests {
         struct Case {
             name: String,
             done: (i64, i64),
-            later: Vec<(i64, i64)>,
+            later: Vec<Vec<(i64, i64)>>,
             last: bool,
         }
         let cases: Vec<Case> = serde_json::from_str(include_str!("../../../../fixtures/undo-done.json")).unwrap();
         for c in cases {
-            assert_eq!(super::still_last(&c.done.0, &c.done.1, c.later), c.last, "{}", c.name);
+            assert_eq!(super::still_last(&c.done.0, &c.done.1, &c.later), c.last, "{}", c.name);
         }
     }
 }
