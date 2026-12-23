@@ -136,8 +136,8 @@ private fun CalListContent(context: Context, week: Week, picked: LocalDate?, fir
         val day = picked?.takeIf { it.year == first.year && it.month == first.month } ?: if (atThisMonth) today else first
         Row(GlanceModifier.fillMaxWidth().defaultWeight()) {
             // Left: the list of the picked day's tasks. Both halves share the width equally.
-            // Shifted up and right so the last row's circle clears the card's rounded bottom.
-            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 3.8f.dp, end = 4.dp, top = (-4.5f).dp)) {
+            // Shifted up 2.5dp and right so the last row's circle clears the card's rounded bottom.
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(start = 3.8f.dp, end = 4.dp, top = (-2.5f).dp)) {
                 val overdue = if (day == today) week.overdue else emptyList()
                 val all = overdue + week.due[day].orEmpty()
                 val entries = all.take(CAL_MOST)
@@ -331,7 +331,6 @@ private fun CalMonth(context: Context, week: Week, first: LocalDate, picked: Loc
                                         style = TextStyle(
                                             color = if (chosen || isToday) colors.onPrimary else colors.text,
                                             fontSize = 11.sp * scale,
-                                            fontWeight = FontWeight.Bold,
                                             fontFamily = colors.font,
                                         ),
                                         maxLines = 1,
