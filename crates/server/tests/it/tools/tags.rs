@@ -86,6 +86,14 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     assert_eq!(filters[0]["tags"], json!(["早上"]), "the filter comes back with it");
     assert_eq!(styles[0], json!({ "name": "早上", "open": 2, "all": 2, "color": "red", "mark": true, "countdown": true }));
 
+    // Its tasks' tags changed since, only the settings go back, and undoing says so.
+    let renamed = t.ok(&bob, "tag", json!({ "name": "早上", "rename": "晨间" })).await;
+    t.ok(&bob, "edit", json!({ "task": 1, "untag": ["晨间"], "tag": ["早上", "户外"] })).await;
+    let undone = t.ok(&bob, "undo", json!({ "batch": renamed["data"]["batch"] })).await;
+    assert!(text(&undone).ends_with("\n保留之后的修改：#1 跑步（标签）"), "{}", text(&undone));
+    t.ok(&bob, "edit", json!({ "task": 1, "untag": ["早上", "运动", "户外"] })).await;
+    t.ok(&bob, "edit", json!({ "task": 1, "tag": ["早上", "运动"] })).await;
+
     // Deleted, a filter keeps it rather than show more than it did; its style goes, and comes back.
     let deleted = t.ok(&bob, "tag", json!({ "name": "早上", "delete": true })).await;
     assert_eq!(tags(&bob, json!(1)).await, json!(["运动"]));

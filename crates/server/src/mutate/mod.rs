@@ -131,6 +131,16 @@ pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<A
     Ok(Some(Applied { seq, effects }))
 }
 
+/// What `user` was given of what mutation `id` did, while it is kept.
+pub(crate) fn delivered(c: &Connection, user: &str, id: MutationId) -> Result<Vec<Effect>, ApiError> {
+    let effects: Option<String> = c.query_row(
+        "SELECT coalesce(d.effects, m.effects) FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2 WHERE m.id = ?1",
+        params![id, user],
+        |r| r.get(0),
+    )?;
+    Ok(effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default())
+}
+
 /// The day and time on the device that made `m` (docs/api.md#改动): as given with it, or with a task
 /// done in it, or else UTC's.
 pub fn local(m: &Mutation, now: i64) -> Now {

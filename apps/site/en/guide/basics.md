@@ -397,9 +397,9 @@ Missed the bar, or want to take back something earlier? Find it in [History](#lo
 
 "Settings → History" lists every change in the last 90 days, whichever device made it, by you or by an agent; others' changes in shared folders are there too.
 
-- Grouped by day, newest first. Each says what changed, with who did it, the time and the batch number in small print below.
-- Tap "Undo" on the right to take that one back: what it changed goes back unless it was changed again since, and later changes stay; if what it changed is gone, already changed back or changed again since, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
-- Tap elsewhere on one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
+- Grouped by day, newest first, starting with the last 7 days. Each says what changed, with how and by whom in small print below, and the time on the right; the same change made to several tasks in a row goes as one, which a tap opens up.
+- Tap one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
+- Tap "Undo" in "Change details" to take that one back. What was changed again since stays as it is now, and the bar says which; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
 - Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, to get back what was deleted by mistake.
 
 Connected to a server, it needs a connection.

@@ -87,7 +87,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `plugin_run` | `plugin-run <插件> <动作> [JSON 参数]` | `plugin`、`action`、`args?` | 运行插件给 agent 的[动作](design/plugins/agent.md)：`plugin` 是 `plugins` 里的 ID 或名称，`action` 是动作的 ID，`args` 是参数对象，按动作的 `params`。在用户开着 NextTodo、插件启用着、没锁定的一台设备上运行，最多等 30 秒，回答动作的结果；没有这样的设备时，能排队的（`queue`）排着等，回答“已排队”，其余报错，请用户打开 NextTodo 后再试。只读的动作（`changes: false`）只读的令牌也能用。动作做的改动同插件自己做的一样，按[插件的文件夹](design/plugins/folders.md)的规则进改动记录、能撤销，来源写插件和令牌名；一个动作可能分几批改，不保证全做或全不做。没有改动 ID，见[重试](#重试) |
 | `device` | `device <设备> [--name 名称 \| --no-name] [--note 备注 \| --no-note]` | `device`、`name?`、`note?` | 改一台设备的名称或备注，`device` 同 `lock` 的。`name` 是新名称，`null` 改回设备自己报的名称；`note` 是备注（最多 100 字，如“办公室的电脑”），`null` 去掉；至少给一个。改了名的，经它登录的会话在已登录的设备里也是这个名字。不进改动记录，不能撤销 |
 | `lock` | `lock <设备> [--unlock]` | `device`、`unlock?` | [远程锁定或解锁](design.md#远程锁定和解锁)一台设备，`device` 是 `devices` 里写的名称（起了名的是起的名）或 ID，同名的几台用 ID。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。锁屏上写的请求方是令牌名，用本人登录的命令行（如本机模式）写“命令行”。不进改动记录，不能撤销 |
-| `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
+| `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；那批改过、之后又改过的地方[保留现在的](design/history.md)，输出里列出；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
 
 - 命令行里 `mv`、`rm` 的参数像编号的是事项，其余是文件夹。
 - `list`、`next`、`search`、`attachments` 最多列出 `limit` 项，默认 50，最多 500；没列完时最后一行说明还有多少项。`list` 先列未完成的，再列已完成的。
@@ -213,7 +213,7 @@ $ nexttodo graph 工作
 | `plugin_run` | `{result}`，`result` 是动作给的 JSON；排队的是 `{queued: true}` |
 | `ai_usage` | 同接口 `GET /ai/usage` 的回复，见[用量](ai.md#用量) |
 | `sync` | `{syncing, done, synced_at}`：`syncing` 是在不在借网盘同步，为 false 时没有另外两项；`done` 是这次在 15 秒内同步完没有；`synced_at` 是上次同步完的时间，毫秒 |
-| 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；完成事项后有事项因此可做时另有 `unlocked: [事项]` |
+| 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；完成事项后有事项因此可做时另有 `unlocked: [事项]`；`undo` 保留了之后的修改时另有 `kept`，每样东西一项 `{task, fields, text}`、`{folder, fields, text}` 或 `{attachment, task, fields, text}`：`task` 是编号（别人的另有 `owner`），`folder` 是路径，`attachment` 是附件 ID；`fields` 是那批改过、撤销以后仍和那之前不一样的字段，写法同 `log` 的 `field`，另有 `status`（完成、放弃和完成时间）和 `content`（附件的内容），因为之后又放了东西而留下的文件夹是空的；`text` 是文字里的写法 |
 | `device`、`lock` | `{batch, device}`，`device` 同 `devices` 的一项 |
 | `attach`（命令行） | 每个文件一项写操作的数据，按给出的顺序组成一个数组；中途失败时只列已经加上的，再报错，退出码为 1 |
 | `download`（命令行） | `{id, name, path}`：附件 ID、附件的名称、实际存到的路径 |

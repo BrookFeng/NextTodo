@@ -721,6 +721,17 @@ async fn a_tool_preview_changes_nothing_anywhere() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn undoing_through_a_drive_says_what_it_left_alone() {
+    let (_store, devices) = devices(1).await;
+    let tool = |name, args| devices[0].tool(name, args, MutationId(Uuid::now_v7()));
+    tool("add", json!({ "title": "一", "due": "2026-12-10" })).await.unwrap();
+    let edited = tool("edit", json!({ "task": 1, "title": "二", "due": "2026-12-12" })).await.unwrap();
+    tool("edit", json!({ "task": 1, "due": "2026-12-15" })).await.unwrap();
+    let undone = tool("undo", json!({ "batch": edited.output.data["batch"] })).await.unwrap().output;
+    assert!(undone.text.contains("\n保留之后的修改：#1 一（截止）\n"), "{}", undone.text);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_tool_names_and_answers_in_its_requests_language() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);

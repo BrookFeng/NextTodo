@@ -122,7 +122,7 @@ async fn reminders_go_by_the_due_the_start_or_times_of_their_own() {
     assert_eq!((&data["start_reminders"], &data["remind_at"]), (&Value::Null, &json!([{ "date": "2026-12-05", "time": "12:00" }])));
     // Cleared since, undoing what set it before leaves it so.
     let undone = t.ok(&s, "undo", json!({ "batch": moved["data"]["batch"] })).await;
-    assert_eq!(undone["data"]["changes"], json!([]));
+    assert_eq!((&undone["data"]["changes"], &undone["data"]["kept"][0]["fields"]), (&json!([]), &json!(["start"])));
     // At most 100 of all kinds together.
     t.ok(&s, "edit", json!({ "task": 1, "start": "2026-12-01 20:00" })).await;
     let many: Vec<String> = (0..100).map(|i| format!("2026-12-{:02} 10:{:02}", 20 + i / 60, i % 60)).collect();

@@ -3,26 +3,43 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::model::{Change, Device, Effect, Plugin, Task, Updated};
 use nexttodo_core::tr;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::reminders::Local;
 use crate::tools::Output;
 use crate::tools::log::{self, Names};
 use crate::tools::text::{self, task_view};
 
-/// What a change did, read with the `names` from after it.
-pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], now: i64, batch: Option<i64>, effects: &[Effect]) -> Output {
+/// How many items a line names, at most.
+const LISTED: usize = 20;
+
+/// What a change did, read with the `names` from after it; of undoing one, what it `kept` as it was.
+pub(super) fn report(
+    b: &Board,
+    mut names: Names,
+    devices: &[Device],
+    now: i64,
+    batch: Option<i64>,
+    effects: &[Effect],
+    (kept, kept_data): (Vec<String>, Vec<Value>),
+) -> Output {
     let mut lines = Vec::new();
     if batch.is_none() {
         lines.push(tr!("预览（未保存）："));
     }
-    let (said, changes) = log::changes(effects, &mut names, 20);
+    let (said, changes) = log::changes(effects, &mut names, LISTED);
     lines.extend(said);
+    let kept = (!kept.is_empty()).then(|| tr!("保留之后的修改：{{items}}", items = log::listed(&kept, LISTED)));
+    let mut data = json!({ "batch": batch, "changes": changes });
+    if kept.is_some() {
+        data["kept"] = kept_data.into();
+    }
     // Settings, which are not undone: as they are now.
     if let [Effect::Prefs(Updated { after, .. })] = effects {
         lines.push(tr!("设置已修改，当前为："));
         lines.extend(text::prefs(after, b).0);
-        return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
+        lines.extend(kept);
+        return Output { text: lines.join("\n"), data };
     }
     // A reminder put off or asked for, or no more, which is not undone either.
     if let [Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. })] = effects
@@ -148,7 +165,6 @@ pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], now: i64, 
         }
     }
     b.sort(&mut unlocked);
-    let mut data = json!({ "batch": batch, "changes": changes });
     match unlocked.as_slice() {
         [] => {}
         [t] => lines.push(tr!("解锁 {{task}}", task = text::item(b, t))),
@@ -160,6 +176,7 @@ pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], now: i64, 
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
     }
+    lines.extend(kept);
     // One that changed nothing has nothing to undo.
     if let Some(batch) = batch
         && !effects.is_empty()

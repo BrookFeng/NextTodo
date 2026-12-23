@@ -86,7 +86,7 @@ pub fn run(
         Attempt::Made { ops, done } => (ops, done),
     };
     let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
-    let output = reported(&tx, &auth.user_id, now, local, recorded.seq, &done.view(&auth.user_id))?;
+    let output = reported(&tx, &auth.user_id, now, local, recorded.seq, &ops, &done.view(&auth.user_id))?;
     tx.commit()?;
     Ok((output, recorded.to))
 }
@@ -135,7 +135,7 @@ pub(crate) fn attempt(
     let done = mutate::run(c, actor, &write.ops, now, board.now())?;
     if write.preview {
         // Rendered before rolling back, so it still sees what it would have made.
-        return Ok(Attempt::Preview(rendered(c, user, now, local, None, &done.view(user))?));
+        return Ok(Attempt::Preview(rendered(c, user, now, local, None, &write.ops, &done.view(user))?));
     }
     Ok(Attempt::Made { ops: write.ops, done })
 }
@@ -148,21 +148,34 @@ pub(crate) fn reported(
     now: i64,
     local: Option<Now>,
     batch: i64,
+    ops: &[Op],
     effects: &[Effect],
 ) -> Result<Output, ApiError> {
-    let output = rendered(c, user, now, local, Some(batch), effects)?;
+    let output = rendered(c, user, now, local, Some(batch), ops, effects)?;
     c.execute("UPDATE mutations SET reply = ?1 WHERE seq = ?2", params![serde_json::to_string(&output)?, batch])?;
     Ok(output)
 }
 
-fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Option<i64>, effects: &[Effect]) -> Result<Output, ApiError> {
+fn rendered(
+    c: &Connection,
+    user: &str,
+    now: i64,
+    local: Option<Now>,
+    batch: Option<i64>,
+    ops: &[Op],
+    effects: &[Effect],
+) -> Result<Output, ApiError> {
     // As the history tells it: without what went on in plugins' hidden folders.
     let hidden = mutate::hidden(c, user, effects)?;
     let effects: Vec<Effect> = effects.iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e.clone()).collect();
     let after = store::shown(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
     let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
-    Ok(report(&b, names, &after.devices, now, batch, &effects))
+    let kept = match ops {
+        [Op::Undo { mutation }] => log::kept(&mutate::delivered(c, user, *mutation)?, &after, &names),
+        _ => (Vec::new(), Vec::new()),
+    };
+    Ok(report(&b, names, &after.devices, now, batch, &effects, kept))
 }
 
 /// The user ids of people in shared folders given by username.

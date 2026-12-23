@@ -851,11 +851,11 @@ pub(super) fn read_in(
         match item {
             Item::Mutation(m) => {
                 let token_id = tokens.get(&m.id).map_or("", String::as_str);
-                let reply = tools.get(&m.id).map(|(local, language)| (local.clone(), *language, m.effects.clone()));
+                let reply = tools.get(&m.id).map(|(local, language)| (local.clone(), *language, m.ops.clone(), m.effects.clone()));
                 let at = m.at;
                 let seq = replay::mutation(&tx, user, token_id, m)?.seq;
-                if let Some((local, language, effects)) = reply {
-                    i18n::answering_blocking(language, || write::reported(&tx, user, at, local, seq, &effects))?;
+                if let Some((local, language, ops, effects)) = reply {
+                    i18n::answering_blocking(language, || write::reported(&tx, user, at, local, seq, &ops, &effects))?;
                 }
             }
             Item::Note(n) => store::set_ai_note(&tx, user, n.folder_id, &n.text, n.at)?,
