@@ -66,6 +66,9 @@
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
 .tab { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
 .tab-ic { width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background calc(.25s * var(--pace)); }
+/* 更多's arrow stands beside the icon, which stays in the middle. */
+.tab-ic > * { grid-area: 1 / 1; }
+.tab-up { justify-self: end; margin-right: 4px; display: grid; opacity: .7; }
 .tab.on { color: var(--on-surface); }
 .tab.on .tab-ic { background: var(--secondary-container); color: var(--on-secondary-container); }
 /* On one line, as `--tabbar-h` has room for under the quick add, the largest text on a narrow phone too;

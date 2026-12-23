@@ -50,7 +50,7 @@ import { language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
 import { FolderGlyph } from "./folder-look";
 import { PictureViewer } from "./picture-viewer";
-import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
+import { pluginPageUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { PluginIcon } from "./PluginPages";
 import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
@@ -448,6 +448,13 @@ export function InstalledPage({ id }: { id: PluginId }) {
             sub={installed.auto_update === false ? tr("已关闭自动更新，确认后才会更新") : tr("有新版本，确认后才会更新")}
             onClick={() => update.offer({ plugin: id, ...k.pending! })}
           />
+        </div>
+      )}
+      {running && m.pages && (
+        <div className="group settings">
+          {m.pages.map((p) => (
+            <Action key={p.id} label={tr("打开“{{title}}”", { title: said(p.title) })} onClick={() => navigate(pluginPageUrl(id, p.id))} />
+          ))}
         </div>
       )}
       {running && <PanelSwitches plugin={running} />}

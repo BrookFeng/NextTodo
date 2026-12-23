@@ -1,6 +1,7 @@
 // On a phone, the tab bar's 更多 item, and the grid of the pages in 更多 it opens to go to another, as a phone's home
 // screen has (docs/ui/plugins.md#更多网格).
 
+import { ChevronUp } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { type RefObject, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -18,8 +19,9 @@ import { type Page, PageIcon, isPlugins, pageKey, pageTitle, usePages } from "./
 import { named } from "./PluginPages";
 
 /** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page in 更多 (`on`), or with none, a tap
- * opens the grid, as a long press does anywhere: the finger slid on to a page, letting go opens it. */
-export function MoreTab({ of, on, onOpen }: { of: Page | null; on: boolean; onOpen(p: Page): void }) {
+ * opens the grid, as a long press does anywhere: the finger slid on to a page, letting go opens it. With `others` in
+ * 更多 than the page it shows, an arrow up tells of them. */
+export function MoreTab({ of, others, on, onOpen }: { of: Page | null; others: boolean; on: boolean; onOpen(p: Page): void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // Where across the screen the grid grows from: the item's middle.
@@ -52,7 +54,14 @@ export function MoreTab({ of, on, onOpen }: { of: Page | null; on: boolean; onOp
   return (
     <>
       <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : onOpen(of))}>
-        <span className="tab-ic">{of ? <PageIcon p={of} size={22} /> : <Icon of={Ellipsis} size={22} />}</span>
+        <span className="tab-ic">
+          {of ? <PageIcon p={of} size={22} /> : <Icon of={Ellipsis} size={22} />}
+          {of && others && (
+            <span className="tab-up">
+              <Icon of={ChevronUp} size={12} width={2.4} />
+            </span>
+          )}
+        </span>
         <span className="tab-label">{of ? pageTitle(of) : tr("更多")}</span>
       </button>
       <MoreGrid open={open} from={from} item={button} onOpen={onOpen} onClose={() => setOpen(false)} />

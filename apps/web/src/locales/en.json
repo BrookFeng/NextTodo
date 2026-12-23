@@ -1459,6 +1459,7 @@
   "打开 NextTodo": "Open NextTodo",
   "打开 NextTodo 登录": "Open NextTodo to sign in",
   "打开 QQ": "Open QQ",
+  "打开“{{title}}”": "Open “{{title}}”",
   "打开主窗口": "Open main window",
   "打开所在事项": "Open its task",
   "打开本机数据": "Open local data",

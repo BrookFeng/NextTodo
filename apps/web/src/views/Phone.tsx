@@ -200,7 +200,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <BatchBar />
       ) : away ? null : (
         <nav className={`tabbar${on ? "" : " unpicked"}`} ref={lens} style={{ "--n": bar.length, "--i": bar.findIndex((e) => pageKey(e) === on) }}>
-          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} on={on === MORE} onOpen={open} /> : tabButton(e)))}
+          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} others={pages.shown.more.some((p) => !pages.tab || pageKey(p) !== pageKey(pages.tab))} on={on === MORE} onOpen={open} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (
