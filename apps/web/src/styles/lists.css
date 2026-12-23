@@ -20,7 +20,7 @@
 /* Batch operations: the box on the right, the row tinted once chosen; what cannot be chosen fades. */
 .row.chosen > .row-inner { background: var(--secondary-container); }
 .folder-row, .row.job, .add-row, .rail-note, .chain { transition: opacity .2s; }
-.choosing .folder-row, .choosing .row.job, .choosing .add-row, .choosing .rail-note, .choosing .chain { opacity: .4; pointer-events: none; }
+.choosing :is(.folder-row, .row.job, .add-row, .rail-note, .chain, .row.occurrence, .row.task.off) { opacity: .4; pointer-events: none; }
 .row.task .box, .group-title .box { width: 20px; height: 20px; animation: box-in .2s var(--ease); }
 .group-title .box { margin-left: auto; }
 @keyframes box-in { from { transform: scale(.5); opacity: 0; } }

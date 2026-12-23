@@ -65,6 +65,9 @@
 .main > :not(.main-tools) { animation: fade .2s var(--ease); }
 .main-scroll .group-title:first-child { margin-top: 6px; }
 .desk .quick-add { position: relative; inset: auto; margin: 4px 28px 6px; box-shadow: none; border: 1px solid var(--outline-variant); }
+/* Choosing in the calendar (docs/ui/batch.md), in that bar's place and as high, for the days to stay where they are. */
+.batch-row { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 4px 28px 6px; }
+.batch-row .batch-title { font-size: 17px; font-weight: 600; white-space: nowrap; }
 .desk .graph-tools { padding: 0 28px 10px; }
 /* The graph is outside the scroll's padding: its note starts with the title all the same. */
 .desk .graph-area .empty { margin-inline: 28px; }

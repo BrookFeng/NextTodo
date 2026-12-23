@@ -386,6 +386,7 @@ function CalendarPage({ now }: { now: Date }) {
   const [view, setView] = useCalendarView();
   const pick = useCalendarPick(now, view);
   const [titled] = useMonthTitles();
+  const batch = useBatch();
   // Where the month and the buttons beside it go: the title row, the month the title, to leave the
   // calendar the height.
   const [head, setHead] = useState<HTMLDivElement | null>(null);
@@ -399,7 +400,17 @@ function CalendarPage({ now }: { now: Date }) {
           </div>
         </>
       }
-      add={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} onDay={pick.pick} />}
+      // While choosing, the month and the way to another stay: what is done to those chosen goes in the bar's place.
+      add={
+        batch.on ? (
+          <div className="batch-row">
+            <span className="batch-title">{batchTitle(batch.tasks.length)}</span>
+            <BatchTools />
+          </div>
+        ) : (
+          <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} onDay={pick.pick} />
+        )
+      }
       narrow={view !== "time" && !(view === "month" && titled) ? "calendar" : undefined}
     >
       <CalendarBody now={now} view={view} onView={setView} pick={pick} head={head} />

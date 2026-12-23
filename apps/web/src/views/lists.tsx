@@ -26,7 +26,7 @@ import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersG
 import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
 import { useDrawn } from "../ui/places";
 import { Fold, FoldTitle, RowFold } from "../ui/fold";
-import { Box, Select, Seg } from "../ui/controls";
+import { Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Icon, List, Workflow } from "../ui/icons";
@@ -34,7 +34,7 @@ import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
-import { BatchButton, useChoice, useListed } from "./batch";
+import { BatchButton, GroupChoice, useChoice, useListed } from "./batch";
 import { Chain, goesOn, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, type PageGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
@@ -334,26 +334,6 @@ function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: Read
   const [open, setOpen] = useKeptOn(keptOf("nexttodo.todayDoneOpen", page));
   const today = off ? [] : doneIn(board, filter, doneByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "next")).get(isoDate(now)) ?? []);
   return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id) && !(staying.has(d.task.id) && !d.record))), open, setOpen };
-}
-
-/** A group's title while tasks are being chosen: choosing all of its `tasks`, unfolded first, or letting
- * them go. */
-function GroupChoice({ label, className, tasks, open, onOpen }: { label: string; className: string; tasks: Task[]; open: boolean; onOpen(): void }) {
-  const choice = useChoice();
-  const ids = tasks.map((t) => t.id);
-  const chosen = ids.filter((id) => choice.has(id)).length;
-  const choose = () => {
-    if (!open) onOpen();
-    choice.group(ids);
-  };
-  return (
-    <h2 className={`group-title ${className}`}>
-      <button className="fold-title" aria-pressed={chosen === ids.length} onClick={choose}>
-        {label}
-        <Box checked={chosen === ids.length ? true : chosen > 0 && "mixed"} />
-      </button>
-    </h2>
-  );
 }
 
 /** What a folder holds to list: its pending tasks in dependency order and its sort, or a plugin's here,

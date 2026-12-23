@@ -4,9 +4,11 @@
 
 import { type ComponentProps, type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import type { Board } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, type Slot, slotTime, spanOf, spansBetween, timed, weekBlocks } from "../domain/timegrid";
+import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, type Slot, slotTime, spanOf, spansBetween, timed } from "../domain/timegrid";
+import { widgetLabel } from "../desktop";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
@@ -15,8 +17,9 @@ import { Modal } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
 import { Icon, Plus } from "../ui/icons";
 import { ContextMenu } from "../ui/menu";
-import { blockTint } from "../ui/tint";
+import { type Tint, blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useChoice } from "./batch";
 import { across, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
@@ -49,11 +52,12 @@ const dayName = (date: string) => {
   return tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) });
 };
 
-/** The week of `days`, or three of them, `picked` among them; `at`, what is picked on it to add to. `onPick` picks a
- * day, and a half hour of it or none; `onWrite`, a tap on the frame of what is picked, or a mouse's click picking it, is
- * to write what to add there. A stretch is dragged out by `useStretchDrag`. */
+/** The week of `days`, or three of them, `picked` among them, with the `blocks` of each (`weekBlocks`); `at`, what is
+ * picked on it to add to. `onPick` picks a day, and a half hour of it or none; `onWrite`, a tap on the frame of what is
+ * picked, or a mouse's click picking it, is to write what to add there. A stretch is dragged out by `useStretchDrag`. */
 export function TimeGrid({
   days,
+  blocks: week,
   today,
   picked,
   at,
@@ -63,6 +67,7 @@ export function TimeGrid({
   corner,
 }: {
   days: string[];
+  blocks: Map<string, Block[]>;
   today: string;
   picked: string;
   at: Slot | null;
@@ -78,7 +83,6 @@ export function TimeGrid({
   const actions = useTaskActions();
   const { selected } = useSelection();
   const shows = useCalendarShows(board);
-  const week = weekBlocks(board, days, now, shows);
   const marked = useMarked(days[0], days[days.length - 1]);
   /** The half hours of blocks gone together, open in a panel. */
   const [cell, setCell] = useState<{ date: string; from: number; to: number } | null>(null);
@@ -219,15 +223,14 @@ export function TimeGrid({
                   "block" in p ? (
                     blockButton(p.block, place(p.from, p.to, p.i, p.k))
                   ) : (
-                    <button
+                    <MergedBlock
                       key={`merged ${p.from}`}
-                      type="button"
-                      className={`tg-block merged ${firstLook(p.merged)}${p.merged.every((b) => b.theirs) ? " theirs" : ""}`}
+                      blocks={p.merged}
                       style={place(p.from, p.to, p.i, p.k)}
-                      onClick={(e) => (e.stopPropagation(), setCell({ date: d, from: p.from, to: p.to }))}
+                      onOpen={() => setCell({ date: d, from: p.from, to: p.to })}
                     >
-                      <span>{p.k > 1 ? `+${p.merged.length}` : tr("{{count}} 项", { count: p.merged.length })}</span>
-                    </button>
+                      {p.k > 1 ? `+${p.merged.length}` : tr("{{count}} 项", { count: p.merged.length })}
+                    </MergedBlock>
                   ),
                 )}
               </div>
@@ -257,6 +260,26 @@ export function TimeGrid({
   );
 }
 
+/** The tasks of `blocks` that can be chosen with others (docs/ui/batch.md): as they are now, not other times of them,
+ * where the user may change them; none in a desktop widget, which keeps to its view. */
+export const choosable = (board: Board, blocks: Block[]) => (widgetLabel !== null ? [] : blocks.filter((b) => !b.later && !b.record && board.editable(b.task.folder_id)).map((b) => b.task));
+
+/** Blocks at one time with no room each, together: opening them, or, while choosing, choosing all of them that can be, or
+ * letting them go. */
+function MergedBlock({ blocks, style, onOpen, children }: { blocks: Block[]; style: CSSProperties; onOpen(): void; children: ReactNode }) {
+  const { board } = useView();
+  const choice = useChoice();
+  const ids = choice.on ? choosable(board, blocks).map((t) => t.id) : [];
+  const chosen = ids.filter((id) => choice.has(id)).length;
+  const all = chosen > 0 && chosen === ids.length;
+  const look = all ? "chosen" : `${firstLook(blocks)}${chosen > 0 ? " some" : ""}${blocks.every((b) => b.theirs) ? " theirs" : ""}${choice.on && !ids.length ? " off" : ""}`;
+  return (
+    <button type="button" className={`tg-block merged ${look}`} style={style} aria-pressed={choice.on ? all : undefined} onClick={(e) => (e.stopPropagation(), choice.on ? choice.group(ids) : onOpen())}>
+      <span>{children}</span>
+    </button>
+  );
+}
+
 /** What is on a day, which opens its task: a block at its time, or a `label`, for one due on the day
  * alone or in the month with titles. That of a task as it is now has the task's menu on a right click. */
 export function DayBlock({
@@ -274,7 +297,7 @@ export function DayBlock({
  * in the first of them. Rounded where it starts and is due, else to the edge, going on in the week before or
  * after. On a phone, as the labels, not one to aim at; on a computer it opens its task. */
 export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Piece; now: Date; actions: RowActions; precise: boolean; tabIndex: number }) {
-  const color = useTaskColor();
+  const lookOf = useBlockLook();
   const { block } = piece.span;
   const className = `tg-span${piece.from ? " from" : ""}${piece.to ? " to" : ""}`;
   // The days' width, the 2 each day keeps on either side between them, and out to the edge at an open end.
@@ -283,7 +306,7 @@ export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Pie
     marginLeft: piece.from ? 0 : -2,
   };
   if (precise) return <DayBlock block={block} now={now} actions={actions} label className={className} style={style} tabIndex={tabIndex} />;
-  const look = blockTint(`tg-label ${className} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
+  const look = lookOf(block, `tg-label ${className}`);
   return (
     <span data-task={block.later || block.record ? undefined : block.task.id} className={look.className} style={{ ...style, ...look.style }}>
       {block.task.title}
@@ -291,14 +314,36 @@ export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Pie
   );
 }
 
-/** A block or a label; `rest`, where it goes and what a menu around it adds. */
-function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
+/** How a block or a label of `block` looks: by its state, in its folder's colour; or, while choosing, as chosen, or faint
+ * where it can't be. */
+export function useBlockLook(): (block: Block, kind: string) => Tint {
   const color = useTaskColor();
   const { board } = useView();
+  const choice = useChoice();
+  return (block, kind) => {
+    const can = choice.on && choosable(board, [block]).length > 0;
+    if (can && choice.has(block.task.id)) return { className: `${kind} chosen` };
+    return blockTint(`${kind} ${block.look}${block.theirs ? " theirs" : ""}${choice.on && !can ? " off" : ""}`, color(block.task));
+  };
+}
+
+/** A block or a label; `rest`, where it goes and what a menu around it adds. While choosing, a press chooses it. */
+function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
+  const { board } = useView();
+  const choice = useChoice();
+  const { id } = block.task;
   // Its edges dragged, longer or shorter (docs/ui/drag.md): the task as it is; of a span ending the next day,
   // where its piece starts or ends it.
-  const edges = !label && !block.later && !block.record && sizable(board, block.task, block.part);
-  const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
+  const edges = !choice.on && !label && !block.later && !block.record && sizable(board, block.task, block.part);
+  const look = useBlockLook()(block, label ? "tg-label" : "tg-block");
+  const press = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const can = choosable(board, [block]).length > 0;
+    if (choice.on) return void (can && choice.tap(id, e.shiftKey));
+    // Ctrl, or ⌘ on a Mac, where Control with a click is a right click, as on a row.
+    if (can && (e.ctrlKey || e.metaKey)) choice.start(id);
+    else onOpen();
+  };
   return (
     <button
       {...rest}
@@ -307,9 +352,10 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
       style={{ ...rest.style, ...look.style }}
       title={block.task.title}
       // Dragged to another day or time (docs/ui/drag.md): the task as it is, not another time of it.
-      data-task={block.later || block.record ? undefined : block.task.id}
+      data-task={block.later || block.record ? undefined : id}
       data-part={block.part}
-      onClick={(e) => (e.stopPropagation(), onOpen())}
+      aria-pressed={choice.on ? choice.has(id) : undefined}
+      onClick={press}
     >
       <span key={block.task.title} ref={label ? undefined : fitTitle}>
         {block.task.title}
@@ -335,10 +381,11 @@ function fitTitle(span: HTMLSpanElement) {
 /** The task's menu around `children`, on a right click. */
 function TaskMenu({ block, now, actions, children }: { block: Block; now: Date; actions: RowActions; children: React.ReactElement }) {
   const { selected } = useSelection();
+  const choice = useChoice();
   const { menu, picker } = useTaskMenu(block.task, now, actions, { selected: selected === block.task.id, path: true });
   return (
     <>
-      <ContextMenu items={menu}>{children}</ContextMenu>
+      <ContextMenu items={menu} off={choice.on}>{children}</ContextMenu>
       {picker}
     </>
   );

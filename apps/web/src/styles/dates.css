@@ -128,7 +128,9 @@
 .cal-mini .heat-3::before { opacity: .7; }
 .cal-mini .heat-4::before { opacity: 1; }
 .cal-mini [aria-current="date"], :where([data-keys]) .cal-mini button:focus-visible { box-shadow: 0 0 0 1.5px var(--primary); }
-.cal-date { margin: 20px 32px 0; font-size: 16px; font-weight: 600; }
+.cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 20px 0 32px; }
+.cal-day-head .icon-btn { margin: -10px 0; }
+.cal-date { margin: 0; font-size: 16px; font-weight: 600; }
 .cal-lunar { margin-left: 8px; font-size: 14px; font-weight: var(--text-weight); color: var(--on-surface-variant); }
 /* Festivals, solar terms, 休 and 班 (docs/ui/calendar.md). */
 :is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note, .cal-date .day-note { color: var(--primary); }
@@ -283,6 +285,10 @@
 :is(.tg-block, .tg-label).waiting.fc { background: var(--tc-wait); color: var(--tc-text); }
 :is(.tg-block, .tg-label).later.fc { color: var(--tc-text); }
 :is(.tg-block, .tg-label):is(.done, .dropped).fc { background: var(--tc-faint); }
+/* Chosen with others (docs/ui/batch.md), of a few together some of them; and what can't be. */
+:is(.tg-block, .tg-label).chosen { background: var(--primary); color: var(--on-primary); }
+.tg-block.some { box-shadow: inset 0 0 0 2px var(--primary); }
+:is(.tg-block, .tg-label).off { opacity: .4; pointer-events: none; }
 /* Others' (docs/ui/sharing.md): under a wash of what they are on, half through; solid, so that no line
    behind shows. */
 :is(.tg-block, .tg-label).theirs::before { content: ""; position: absolute; inset: 0; background: var(--surface); opacity: .5; pointer-events: none; }

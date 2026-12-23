@@ -117,6 +117,7 @@
 /* The calendar's is wider, for its title row to take one line: the month, its buttons and the views. */
 .main-head.cal-narrow { max-width: 704px; }
 .desk .main-head.cal-narrow + .quick-add { max-width: 648px; }
+.main-head.cal-narrow + .batch-row { width: calc(100% - 56px); max-width: 648px; margin-inline: auto; }
 .secret { margin: 0 16px 12px; padding: 6px 6px 6px 14px; border-radius: 12px; background: var(--surface-container); font: 13px/1.5 ui-monospace, Menlo, monospace; display: flex; align-items: center; gap: 8px; }
 .secret span { flex: 1; padding: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 .field .secret { margin: 0; font-weight: var(--text-weight); color: var(--on-surface); }

@@ -383,8 +383,9 @@ function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: D
 
 function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: Date; view: CalendarView; onView(v: CalendarView): void; pick: CalendarPick }) {
   const [titled] = useMonthTitles();
+  const batch = useBatch();
   return (
-    <Screen title={tr("日历")} anim={anim} pinned={view !== "year"} art={view !== "time" && !(view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
+    <Screen title={tr("日历")} anim={anim} pinned={view !== "year"} art={view !== "time" && !(view === "month" && titled)} choosing={batch.on} after={!batch.on && <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
       <CalendarBody now={now} view={view} onView={onView} pick={pick} hero />
     </Screen>
   );
