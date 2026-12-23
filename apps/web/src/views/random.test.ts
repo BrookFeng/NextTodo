@@ -364,8 +364,10 @@ async function run(n: number) {
     }
     if (offline) first.offline(false);
     await page.waitForTimeout(2000);
-    // On the first page, which lists tasks: the run may have ended, and compared, where none are. Opened once:
-    // reloading it as it loads, WebKit tells of the imports it then gives up as failed.
+    // On the first page, which lists tasks, by no filter: the run may have ended, and compared, where none are, or have
+    // picked one that leaves none. Opened once: reloading it as it loads, WebKit tells of the imports it then gives up as
+    // failed.
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("next-")).forEach((k) => localStorage.removeItem(k)));
     await compare(base);
   } catch (e) {
     problems.push({ kind: "the run stopped", step: at(), text: String(e) });
