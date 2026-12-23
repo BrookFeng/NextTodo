@@ -201,7 +201,7 @@ for (const { plugin, name } of chosen) {
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn.
 - With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). `data-action` does nothing on a card: it is clicked on another plugin's page.
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
-- Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends.
+- Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends. When several devices record, work them out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
 - Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
 
 #### Designing a card {#card-design}
@@ -281,7 +281,7 @@ nt.on("context", show);
 - `value` is at the right, up to 12 characters. `items` holds 20 at most, which the user can fold away; `id` is yours, up to 64 characters, no two the same; `title` up to 30 characters; `icon` and `color` are as folders have them, a color alone showing as a dot, and both are optional.
 - When the user goes to another one on your page, call `nt.ui.go("page", { id: "main", item: "words" })` for the sidebar to follow.
 - Take an `item` you don't know, a project deleted since, say, as none, and show everything.
-- Don't change it every second: write when a countdown ends, and put numbers that tick in a panel.
+- Don't change it every second: write when a countdown ends, and put numbers that tick in a panel. When several devices record, work it out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
 
 **A block of your own**: a panel with `at` set to `sidebar` in `panels` of `plugin.json`, its content your web page, written like any other panel.
 
@@ -473,6 +473,7 @@ Decide where the data goes before you start, and you will redo less later.
 
 - When several devices write the same `nt.storage` key, the last to reach the server wins, and what was written offline gets there once back online. So keep one thing in a key, not a whole list or a count: when two devices each record one, the later whole replaces the earlier.
 - For something to be recorded once (a pomodoro ending, say), give it an ID fixed when it starts, and write one record keyed by that ID: written from several devices and pages, it is still the same value under the same key. Count from the records rather than keeping a count.
+- What you work out from the records for people to see (`nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`) is synced too. A device records something offline, and once it is online the records come together, but what is shown is still what one device worked out before, for someone to write anew. Do it in the background: work it out as the background loads and once a minute after that, and write only what differs from what is there (`nt.sidebar.get`, `nt.cards.list` and the like); still don't write on `data`. Every device has to work out the same, or they keep undoing each other: devices may be in different time zones, so write in each record the day it counts for (`YYYY-MM-DD`) rather than sorting them into days by the time zone each time, and keep which day the figure of "today" is of, leaving it alone when that is a later day already.
 - For what should happen on one device only (syncing with another service, say), set `"one_device": true` in `plugin.json`.
 
 **Data for other plugins**
