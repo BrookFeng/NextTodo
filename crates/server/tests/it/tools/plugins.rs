@@ -34,7 +34,7 @@ async fn an_agent_turns_plugins_on_by_the_devices_names_or_kinds() {
             "倒数日（countdown）：未启用",
             "AI 整理（ai）：所有手机",
             &format!("每日汇总（daily_summary）：{}", if both[0] == phone { "iPhone、MacBook" } else { "MacBook、iPhone" }),
-            "附件（attachments）：所有设备",
+            "附件页（attachments）：所有设备",
             "回顾（recap）：所有设备",
             "日历订阅（ical）：已启用",
             "邮件和推送（push）：未启用",

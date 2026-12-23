@@ -29,7 +29,7 @@ impl BuiltIn {
             Self::Countdown => tr!("倒数日"),
             Self::Ai => tr!("AI 整理"),
             Self::DailySummary => tr!("每日汇总"),
-            Self::Attachments => tr!("附件"),
+            Self::Attachments => tr!("附件页"),
             Self::Recap => tr!("回顾"),
             Self::Ical => tr!("日历订阅"),
             Self::Push => tr!("邮件和推送"),

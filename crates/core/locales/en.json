@@ -1772,6 +1772,7 @@
   "附件的名称，默认为文件名；只能与单个文件一起指定": "The attachment's name, the file's by default; only with one file",
   "附件的文件不在服务器上，请重新上传": "The attachment's file isn't on the server; upload it again",
   "附件的类型或大小与上传的文件不一致": "The attachment's type or size doesn't match the uploaded file",
+  "附件页": "Attachments page",
   "附件须属于一个事项或一条 AI 整理请求": "An attachment belongs to one task or one AI request",
   "附件须属于一个事项或一条 AI 整理请求：task_id 和 job_id 须且只能指定一个": "An attachment belongs to one task or one AI request: give exactly one of task_id and job_id",
   "附件：": "Attachments:",
