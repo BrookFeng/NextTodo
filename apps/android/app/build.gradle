@@ -31,16 +31,15 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Self-signed; the keystore and its password stay outside the repository. See docs/android.md.
+    // Self-signed; the keystore is committed at apps/android/nexttodo-release.p12 so every build
+    // uses the same key and new APKs install over the old ones. See docs/android.md.
     signingConfigs {
         release {
-            def keystore = System.getenv('NEXTTODO_KEYSTORE')
-            if (keystore) {
-                storeFile file(keystore)
-                storePassword System.getenv('NEXTTODO_KEYSTORE_PASSWORD')
-                keyAlias 'nexttodo'
-                keyPassword System.getenv('NEXTTODO_KEYSTORE_PASSWORD')
-            }
+            storeFile rootProject.file('nexttodo-release.p12')
+            storeType 'PKCS12'
+            storePassword 'nexttodo-release'
+            keyAlias 'nexttodo'
+            keyPassword 'nexttodo-release'
             // Android 7+ verifies v2 alone; v1 is for installers that look for its certificate
             // (a vivo phone refused a v2-only APK).
             enableV1Signing = true
