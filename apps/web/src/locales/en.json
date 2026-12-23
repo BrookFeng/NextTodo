@@ -2619,7 +2619,7 @@
   "选项应为 {limit, before, batch, plugin, deleted}": "Options are {limit, before, batch, plugin, deleted}",
   "选项应为 1 到 100 个 {value, label}": "Options should be 1 to 100 {value, label}",
   "选项的 value 不能重复": "Each option needs a value of its own",
-  "逐项处理": "Go through them",
+  "逐项处理": "Go through",
   "通知": "Notifications",
   "通知中不显示事项的标题和文件夹": "Notifications don't show task titles or folders",
   "通知中显示事项描述的第一行": "Notifications show the first line of the description",

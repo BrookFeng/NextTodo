@@ -20,6 +20,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed the "Week" widget set to this week staying on yesterday past midnight.
 
+#### Appearance
+
+- Fixed "Done" while writing a description and labels in the filter breaking over two lines on narrow phones.
+
 ## 1.3.1261 · 2026-12-24
 
 ### New features

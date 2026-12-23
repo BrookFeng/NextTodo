@@ -241,6 +241,16 @@ function misplaced(page: Page) {
       const labelled = el.getAttribute("aria-labelledby")?.split(" ").some((id) => document.getElementById(id)?.textContent?.trim());
       const named = labelled || [el.getAttribute("aria-label"), el.textContent, el.title, el.getAttribute("placeholder")].some((s) => s?.trim()) || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
       if (!named) found.push(`no name: ${el.outerHTML.slice(0, 160)}`);
+      // A short label broken over two lines: a word in Chinese, or one word.
+      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const text = texts.currentNode.textContent!.trim();
+        if (!text || text.length > (/[\u4e00-\u9fff]/.test(text) ? 6 : 12) || /\s/.test(text)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        const [first, ...others] = [...range.getClientRects()].filter((r) => r.width);
+        if (others.some((r) => r.top >= first.bottom - 2)) found.push(`“${text}” on two lines: ${el.outerHTML.slice(0, 160)}`);
+      }
     }
     return found;
   });
