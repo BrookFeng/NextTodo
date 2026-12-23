@@ -15,7 +15,7 @@ import type { ThemeImages } from "./api/types/ThemeImages";
 import type { ThemeStyle } from "./api/types/ThemeStyle";
 import { type Accent, backdrop, colors, corners, hueOf, nearestPreset, primaryOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
-import type { FolderPalette } from "./domain/folder-color";
+import { type FolderPalette, lateOn } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
@@ -377,7 +377,9 @@ export function applyTheme() {
   const bar = pluginLook()?.style?.bar?.look;
   root.toggleAttribute("data-floating", bar ? bar === "floating" : g?.floating === true);
   // Older engines keep the space before a custom property's value.
-  const surface = hexOfValue(getComputedStyle(root).getPropertyValue("--surface").trim());
+  const shown = (name: string) => hexOfValue(getComputedStyle(root).getPropertyValue(name).trim());
+  const surface = shown("--surface");
+  root.style.setProperty("--late", lateOn(shown("--error"), night));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
   if (app === "desktop" && !inPanel && !inReminderCard) {
     logLook(t, night, g);

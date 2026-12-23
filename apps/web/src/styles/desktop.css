@@ -190,15 +190,15 @@
   --secondary-container: var(--w-divider); --on-secondary-container: var(--w-text);
   /* The time grid's blocks, in its colours, as the text on them is: the theme's would be off it. */
   --primary-container: var(--w-primary-container); --on-primary-container: var(--w-on-primary-container);
-  --error-container: var(--w-error-container); --surface-highest: var(--w-divider);
+  --error-container: var(--w-error-container); --late: var(--w-late); --surface-highest: var(--w-divider);
   color: var(--w-text);
 }
 @supports (color: color-mix(in srgb, red, red)) { .in-widget :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out, .login) { --press: color-mix(in srgb, var(--w-text) 8%, transparent); } }
 /* The lock screen's fields, clear, are seen by their edges. */
 .in-widget .login { --outline-variant: var(--w-done); }
 /* Tasks in their folders' colours, those for the widget's marks: the theme's light or dark may be off it. */
-.in-widget[data-w-tone="light"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-faint: var(--tc-faint-l); }
-.in-widget[data-w-tone="dark"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-faint: var(--tc-faint-d); }
+.in-widget[data-w-tone="light"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-wait: var(--tc-wait-l); --tc-faint: var(--tc-faint-l); }
+.in-widget[data-w-tone="dark"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-wait: var(--tc-wait-d); --tc-faint: var(--tc-faint-d); }
 /* Swiped, the row is opaque over its actions (styles/lists.css). */
 .in-widget .row.swiping > .row-inner { background: var(--surface); }
 /* The page's name starts where the groups do; pressed, the button around it reaches further out. */

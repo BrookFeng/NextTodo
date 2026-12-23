@@ -1,7 +1,7 @@
 // The colours folders can have (docs/ui.md#文件夹的颜色和图标), and the one tasks in a folder take
 // (docs/ui.md#事项的颜色).
 
-import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
+import { Contrast, Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
 import type { ColorPreset } from "../api/types/ColorPreset";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
@@ -53,14 +53,28 @@ export function folderColor(board: Board, f: FolderId | null, palette: FolderPal
   return null;
 }
 
+/** The tone of a block's ground in the calendar, light and dark, of whatever hue. */
+const GROUND = { light: 90, dark: 30 };
+
+/** What is overdue is written in on such a ground, at `night` the dark one: the theme's `error`, lighter or darker where text
+ * wouldn't be clear on it (docs/ui.md#颜色). */
+export function lateOn(error: Hex, night: boolean): Hex {
+  const { hue, chroma, tone } = Hct.fromInt(argbFromHex(error));
+  const least = night ? Contrast.lighterUnsafe(GROUND.dark, 4.6) : Contrast.darkerUnsafe(GROUND.light, 4.6);
+  return (night ? tone >= least : tone <= least) ? error : hexOfArgb(Hct.from(hue, chroma, least).toInt());
+}
+
 /** The colours a block in the calendar of a task in colour `hex` takes, light and dark: the tones
- * primary-container and the text on it have, and that of a later time's text, of its hue and, up to 48,
- * its chroma. */
+ * primary-container and the text on it have, that of a waiting one's ground, nearer the surface's, and that of its
+ * text and of a later time's, of its hue and, up to 48, its chroma. */
 export function blockTones(hex: Hex) {
   const hct = Hct.fromInt(argbFromHex(hex));
   const p = TonalPalette.fromHueAndChroma(hct.hue, Math.min(hct.chroma, 48));
   const at = (tone: number) => hexOfArgb(p.tone(tone));
   // What has ended keeps a trace of it: paler, near the surface's tones.
   const faint = TonalPalette.fromHueAndChroma(hct.hue, Math.min(hct.chroma, 16));
-  return { light: at(90), onLight: at(10), textLight: at(40), dark: at(30), onDark: at(90), textDark: at(80), faintLight: hexOfArgb(faint.tone(94)), faintDark: hexOfArgb(faint.tone(20)) };
+  return {
+    light: at(GROUND.light), onLight: at(10), textLight: at(40), waitLight: at(95), faintLight: hexOfArgb(faint.tone(94)),
+    dark: at(GROUND.dark), onDark: at(90), textDark: at(80), waitDark: at(22), faintDark: hexOfArgb(faint.tone(20)),
+  };
 }

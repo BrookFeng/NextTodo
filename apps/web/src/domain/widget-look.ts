@@ -3,6 +3,7 @@
 // desktop widget takes its colours from the same (docs/desktop.md#桌面小组件).
 
 import { type Hex, luminance, parseHex, rgbOf } from "./color";
+import { lateOn } from "./folder-color";
 
 export type WidgetTextSize = "small" | "standard" | "large";
 
@@ -100,6 +101,8 @@ export function widgetColors(look: Pick<WidgetLook, "background" | "opacity" | "
     primaryContainer: tone.primaryContainer,
     onPrimaryContainer: tone.onPrimaryContainer,
     errorContainer: tone.errorContainer,
+    /** What is overdue on a block of its folder's colour. */
+    late: lateOn(tone.error, tone === palettes.dark),
     /** Under the text where the desktop widget can't be see-through: a row as it is swiped. */
     surface: tone.surface,
     /** Which of the accent's palettes those are of: the folders' colours of tasks go by it too. */

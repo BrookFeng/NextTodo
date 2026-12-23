@@ -411,7 +411,7 @@ In "Settings → Appearance" you can set:
 - **Theme**: Default, Plain, Paper, Glass, each with its own colors, fonts, corners and cards; with Glass you can also pick the background and set the blur and the cards' opacity.
 - **Light or dark**: Follow system, Light, Dark.
 - **Accent color**: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own.
-- **Tasks in folder colors**: on by default. Check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one.
+- **Tasks in folder colors**: on by default. Check circles, the calendar's dots and task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is. In the calendar, an overdue block has its title in red and a waiting one is paler; the dot of an overdue task stays red. Folders without a color take their parent's, and the accent color when none has one, overdue and waiting blocks then keeping the colors that show their state.
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.
 - **Show description**: tasks with a description get a small line under the title, with the description's first line.
 - **Calendar**: whether the week starts on Monday or Sunday, whose holidays, and "Timeline view".

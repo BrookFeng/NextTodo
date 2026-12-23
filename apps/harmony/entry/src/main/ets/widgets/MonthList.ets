@@ -169,18 +169,14 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     written?.days[Math.round((day(date).getTime() - day(written.from).getTime()) / 86_400_000)];
   const blockTone = (state: number, e: Entry | undefined, theirs: boolean, dark: boolean): BlockTone => {
     const colors = new Colors(look, kept.colors, dark, theirs);
-    if (state === OVERDUE) {
-      return { ground: colors.late, text: colors.overdue };
-    } else if (state === READY) {
-      const ready = colors.ready(e?.folder);
-      return { ground: ready[0], text: ready[1] };
-    } else if (state === WAITING) {
-      return { ground: colors.waiting, text: colors.onWaiting };
+    if (state === DONE) {
+      return { ground: colors.ended(e?.folder), text: colors.secondary };
     } else if (state === LATER) {
       // A ring in the time grid, a faint ground here.
       return { ground: colors.divider, text: colors.later(e?.folder) };
     }
-    return { ground: colors.ended(e?.folder), text: colors.secondary };
+    const tones = state === OVERDUE ? colors.late(e?.folder) : state === READY ? colors.ready(e?.folder) : colors.waiting(e?.folder);
+    return { ground: tones[0], text: tones[1] };
   };
   const bar = (text: string, state: number, e: Entry | undefined, theirs: boolean): Bar =>
     ({ text: text, done: state === DONE, light: blockTone(state, e, theirs, false), dark: blockTone(state, e, theirs, true) });

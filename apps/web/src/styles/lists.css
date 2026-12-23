@@ -200,8 +200,8 @@
 .group-title .fold-all::before { content: ""; position: absolute; inset: -8px; }
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
-.fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-faint: var(--tc-faint-l); }
-:root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-faint: var(--tc-faint-d); }
+.fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-wait: var(--tc-wait-l); --tc-faint: var(--tc-faint-l); }
+:root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-wait: var(--tc-wait-d); --tc-faint: var(--tc-faint-d); }
 /* A task's marks in its folder's colour (docs/ui.md#事项的颜色). */
 :is(.check, .dot, .rail circle, .cal-dots i).fc { --primary: var(--fc-accent); --on-primary: var(--fc-on); }
 .node.ready.fc { --ring: var(--tc); background: var(--tc); color: var(--tc-on); }

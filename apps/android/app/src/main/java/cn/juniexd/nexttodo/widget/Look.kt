@@ -241,17 +241,16 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
     }
 
     /** The time grid's blocks, by state, as the app's: the ground of one to do and the text on it, as the
-     * folder at `path` has them should tasks have its colours; of one overdue (in `overdue`), and of one
-     * waiting; a later time is in the primary colour or its folder's, `rail` around it. Several in one
-     * block, `path` none, are as the theme has them. */
+     * folder at `path` has them should tasks have its colours; of one overdue, in red on the same ground, and of
+     * one waiting; a later time is in the primary colour or its folder's, `rail` around it. Several in one
+     * block, `path` none, are as the theme has them, by the state alone. */
     fun ready(path: String?) = of { tint(path)?.block ?: primaryContainer } to of { tint(path)?.onBlock ?: onPrimaryContainer }
-    fun later(path: String?) = of { tint(path)?.later ?: primary }
+    fun late(path: String?) = of { tint(path)?.block ?: errorContainer } to of { tint(path)?.late ?: error }
+    fun waiting(path: String?) = of { tint(path)?.waiting ?: surfaceHighest } to of { tint(path)?.takeIf { it.waiting != null }?.soft ?: onSurfaceVariant }
+    fun later(path: String?) = of { tint(path)?.soft ?: primary }
 
     /** The ground of a block that has ended: faintly its folder's colour, as the app's, or else `divider`. */
     fun ended(path: String?) = if (tones.first.tint(path)?.ended == null) divider else of { tint(path)!!.ended!! }
-    val late = of { errorContainer }
-    val waiting = of { surfaceHighest }
-    val onWaiting = of { onSurfaceVariant }
 
     /** Today's column of the time grid. */
     val todayColumn = of { primary.copy(alpha = 0.06f) }

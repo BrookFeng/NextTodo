@@ -97,9 +97,9 @@ internal fun stateOf(entry: Entry, now: LocalDateTime) = when {
 internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<ImageProvider, ColorProvider, ColorProvider> {
     val colors = LocalColors.current.let { if (theirs) it.theirs else it }
     val (ground, text) = when (state) {
-        State.OVERDUE -> colors.late to colors.overdue
+        State.OVERDUE -> colors.late(path)
         State.READY -> colors.ready(path)
-        State.WAITING -> colors.waiting to colors.onWaiting
+        State.WAITING -> colors.waiting(path)
         State.LATER -> colors.rail to colors.later(path)
         State.DONE -> colors.ended(path) to colors.secondary
     }

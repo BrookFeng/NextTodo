@@ -28,6 +28,7 @@ export function paintWidget() {
     root.setProperty("--w-primary-container", c.primaryContainer);
     root.setProperty("--w-on-primary-container", c.onPrimaryContainer);
     root.setProperty("--w-error-container", c.errorContainer);
+    root.setProperty("--w-late", c.late);
   };
   paint();
   onLook(paint);

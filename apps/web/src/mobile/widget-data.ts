@@ -8,7 +8,7 @@ import type { Board } from "../domain/board";
 import { agenda, endedBetween, showsAll } from "../domain/calendar";
 import { roles } from "../domain/color";
 import { day as parseDay, isoDate, monthGrid } from "../domain/dates";
-import { type FolderPalette, blockTones, folderColor, hexOfColor } from "../domain/folder-color";
+import { type FolderPalette, blockTones, folderColor, hexOfColor, lateOn } from "../domain/folder-color";
 import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
 import { moveTo, nextStart, plus } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
@@ -157,9 +157,10 @@ export const labelledFrom = (today: string, start: WeekStart) => agendaSpan(toda
  * the month that has a colour; the presets as `palette` has them. */
 export function nativeColors(board: Board, look: NativeLook, palette: FolderPalette) {
   const prefs = prefsOf(board);
+  const late = { lateLight: lateOn(look.light.error, false), lateDark: lateOn(look.dark.error, true) };
   const folders = !taskColorsOn() ? [] : board.everyFolder().flatMap((f) => {
     const hex = folderColor(board, f, palette);
-    return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
+    return hex ? [[board.folderPath(f), { mark: roles(hex), block: { ...blockTones(hex), ...late } }]] : [];
   });
   const tags = (prefs.tag_styles ?? []).flatMap((s) => {
     const hex = s.mark && s.color && hexOfColor(s.color, palette);

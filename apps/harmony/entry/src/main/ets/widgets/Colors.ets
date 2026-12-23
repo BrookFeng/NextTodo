@@ -30,7 +30,12 @@ export interface Block {
   dark: string;
   onDark: string;
   textDark: string;
-  /** Of one ended; none in colours kept before there were these. */
+  /** The text of one overdue, and the grounds of one waiting and of one ended; none in colours kept before there were
+   * these. */
+  lateLight?: string;
+  lateDark?: string;
+  waitLight?: string;
+  waitDark?: string;
   faintLight?: string;
   faintDark?: string;
 }
@@ -182,13 +187,28 @@ export class Colors {
 
   /** The time grid's blocks, as the app's: of one to do, the ground and the text on it, as the folder at
    * `path` has them should tasks have its colours, or else the theme's, as several in one are; of one
-   * overdue, the ground (`overdue` on it), and of one waiting; a later time's text, `rail` around it. */
+   * overdue, on the same ground, and of one waiting; a later time's text, `rail` around it. */
   ready(path?: string): string[] {
     const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
     if (block === undefined) {
       return [this.of('primaryContainer'), this.of('onPrimaryContainer')];
     }
     return this.tone === 'light' ? [this.ink(block.light), this.ink(block.onLight)] : [this.ink(block.dark), this.ink(block.onDark)];
+  }
+
+  late(path?: string): string[] {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    if (block === undefined) {
+      return [this.of('errorContainer'), this.overdue];
+    }
+    const text = this.tone === 'light' ? block.lateLight : block.lateDark;
+    return [this.ready(path)[0], text === undefined ? this.overdue : this.ink(text)];
+  }
+
+  waiting(path?: string): string[] {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    const ground = this.tone === 'light' ? block?.waitLight : block?.waitDark;
+    return ground === undefined ? [this.of('surfaceHighest'), this.of('onSurfaceVariant')] : [this.ink(ground), this.later(path)];
   }
 
   later(path?: string): string {
@@ -201,18 +221,6 @@ export class Colors {
     const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
     const faint = this.tone === 'light' ? block?.faintLight : block?.faintDark;
     return faint === undefined ? this.divider : this.ink(faint);
-  }
-
-  get late(): string {
-    return this.of('errorContainer');
-  }
-
-  get waiting(): string {
-    return this.of('surfaceHighest');
-  }
-
-  get onWaiting(): string {
-    return this.of('onSurfaceVariant');
   }
 
   /** Today's column of the time grid. */
