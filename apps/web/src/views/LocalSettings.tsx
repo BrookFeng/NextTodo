@@ -40,7 +40,7 @@ export function LocalMode() {
       <p className="empty">
         {tr("{{v1}}请定期备份，更换设备时使用备份恢复。", { v1: sync?.drive ? tr("数据存在这台设备上，通过网盘与其他设备同步。") : tr("数据仅保存在这台设备上，可通过网盘与其他设备同步。") })}
         {BETWEEN}
-        <Help to="local">{tr("说明")}</Help>
+        <Help to="local">{tr("说明", { context: "guide" })}</Help>
       </p>
       <div className="group">
         <Action label={tr("借网盘同步")} value={sync ? (sync.drive ? tr("已开启") : tr("未开启")) : undefined} onClick={() => setSyncing(true)} />

@@ -670,7 +670,7 @@ function Dates(props: EditorProps & { anew: boolean }) {
                     <Days
                       label={tr("第几个")}
                       nth
-                      texts={["1", "2", "3", "4", tr("最后")]}
+                      texts={["1", "2", "3", "4", tr("最后", { context: "nth" })]}
                       name={(_, i) => [tr("第一个"), tr("第二个"), tr("第三个"), tr("第四个"), tr("最后一个")][i]}
                       value={nth.map((o) => (o === -1 ? 5 : o))}
                       onChange={(o) => nths(o.map((i) => (i === 5 ? -1 : i)), shownDays)}

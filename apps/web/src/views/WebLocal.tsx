@@ -325,7 +325,7 @@ export function WebLocalMode() {
       <p className="empty">
         {tr("数据仅保存在该浏览器中，清除浏览器数据时将一并删除。请定期备份，更换设备时使用备份恢复。")}
         {BETWEEN}
-        <Help to="local">{tr("说明")}</Help>
+        <Help to="local">{tr("说明", { context: "guide" })}</Help>
       </p>
       <div className="group">
         <Action label={tr("存储")} value={where.reliable ? tr("可靠") : tr("可能丢失")} onClick={() => setExplaining(true)} />
