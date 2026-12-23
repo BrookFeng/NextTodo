@@ -13,10 +13,11 @@ use crate::files::{attach, download, export, ics, import, install};
 use crate::mcp::mcp;
 use crate::server::{Call, Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use nexttodo_core::{i18n, tr};
 use serde::Serialize;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -355,13 +356,29 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
+/// The command line's arguments, long options taken with underscores too: `--end_repeat`, as the tools' arguments, and with them
+/// the server's errors, are named.
+fn parse(line: impl IntoIterator<Item = OsString>) -> Result<Cli, clap::Error> {
+    fn also_with_underscores(command: clap::Command) -> clap::Command {
+        let args = command.mut_args(|a| match a.get_long().filter(|long| long.contains('-')) {
+            Some(long) => {
+                let alias = long.replace('-', "_");
+                a.alias(alias)
+            }
+            None => a,
+        });
+        args.mut_subcommands(also_with_underscores)
+    }
+    Cli::from_arg_matches(&also_with_underscores(Cli::command()).try_get_matches_from(line)?)
+}
+
 fn main() -> ExitCode {
     i18n::speak(i18n::system());
     #[cfg(windows)]
     if std::env::args_os().len() == 1 && explorer::alone() {
         return explorer::explain();
     }
-    let code = match Cli::try_parse() {
+    let code = match parse(std::env::args_os()) {
         // `mcp` says it in its first tool's answer; `skill` is about them.
         Ok(cli) if matches!(cli.command, Command::Mcp | Command::Skill { .. }) => return ran(run(cli)),
         Ok(cli) => ran(run(cli)),
@@ -394,7 +411,7 @@ mod tests {
     /// Servers of earlier versions turn down arguments they don't know, even unset.
     #[test]
     fn only_what_is_given_is_sent() {
-        let sent = |line: &str| match Cli::parse_from(line.split(' ')).command {
+        let sent = |line: &str| match parse(line.split(' ').map(Into::into)).unwrap().command {
             Command::Next(args) => given(args),
             Command::Agenda(args) => given(args),
             Command::Recap(args) => given(args),
@@ -402,6 +419,7 @@ mod tests {
             Command::Tag(args) => given(args),
             Command::Add(args) => given(args),
             Command::Edit(args) => given(args),
+            Command::Done(args) => given(args),
             _ => unreachable!("not among those below"),
         };
         for (line, args) in [
@@ -412,6 +430,8 @@ mod tests {
             ("nexttodo tag a", json!({ "name": "a" })),
             ("nexttodo add a", json!({ "title": "a" })),
             ("nexttodo edit 1 --no-due", json!({ "task": "1", "due": null })),
+            // As the server's errors name it.
+            ("nexttodo done 1 --end_repeat", json!({ "tasks": ["1"], "end_repeat": true })),
         ] {
             assert_eq!(sent(line), args, "{line}");
         }
