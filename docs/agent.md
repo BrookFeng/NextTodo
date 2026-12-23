@@ -63,7 +63,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `reopen` | `reopen <事项…>` | `tasks` | 重新打开已完成或放弃的事项；还在重复的事项撤销最近一次完成，同详情里的[“撤销上一次完成”](ui/dialogs.md)，找不到能撤销的那次时报错 |
 | `mkdir` | `mkdir <路径> [-d 描述]` | `path`、`description?` | 新建文件夹，路径上缺的层级一起建；已存在时报错；`description` 是最后一层的描述 |
 | `rename` | `rename <文件夹> <新名字>`、`rename --attachment <附件 ID> <新名字>` | `folder?`、`attachment?`、`name` | 文件夹或附件改名，`folder` 和 `attachment` 正好给一个；`/` 是根目录，只改界面上显示的名字（跟着账号的设置，不进改动记录），空的改回“根目录” |
-| `move` | `mv <事项或文件夹…> <目标文件夹>` | `tasks?`、`folders?`、`to` | 移动到已有的文件夹，`/` 是根目录；移进、移出共享的文件夹时去掉连到外面的依赖（一起移的几项之间的留着）和看不到的负责人，并换成新主人的编号，输出里写明 |
+| `move` | `mv <事项或文件夹…> <目标文件夹>` | `tasks?`、`folders?`、`to` | 移动到已有的文件夹，`/` 是根目录；移进、移出共享的文件夹时去掉连到外面的依赖（一起移的几项之间的留着）和看不到的负责人，并换成新主人的编号：移动事项的，新编号写在输出里（`#1 查库存 → @zhou/发布会（@zhou#41）`）；移动文件夹的，里面事项的新编号用 `ls` 看 |
 | `style` | `style <文件夹> [--color 颜色 \| --no-color] [--icon 图标 \| --no-icon]` | `folder`、`color?`、`icon?` | 设文件夹的[颜色和图标](ui.md#文件夹的颜色和图标)，`null`（`--no-color`、`--no-icon`）改回默认；颜色和图标的取值见[数据模型](data-model.md#folders)。`/` 是根目录：颜色只用在它的图标上，跟着账号的设置，不进改动记录 |
 | `sort` | `sort <文件夹> <manual\|due\|start\|created>` | `folder`、`by` | 设文件夹（`/` 是根目录）里事项的[排序方式](design.md#排序)：`manual` 自定义（手动顺序），`due` 按截止，`start` 按可做时间，`created` 按创建时间（新的在前）；有先后关系的一串照样排在一起。根目录的跟着账号的设置，不进改动记录 |
 | `describe` | `describe <文件夹> <描述>`、`describe <文件夹> --clear` | `folder`、`description` | 改文件夹的[描述](design.md#文件夹)，Markdown，整段换掉；空字符串是清除 |
@@ -230,7 +230,7 @@ $ nexttodo graph 工作
 | `folder_described` | `folder`：路径 |
 | `folder_shown` | `folder`：路径；`show`：插件改成的[出现的位置](design/plugins/folders.md)，全部是 `null` |
 | `task_created`、`task_done`、`task_dropped`、`task_reopened`、`task_paused`、`task_resumed`、`task_starred`、`task_unstarred`、`task_deleted` | `task`：编号；`task_paused`、`task_resumed` 是[暂停](design/repeat.md#暂停)和恢复，`task_starred`、`task_unstarred` 是[标星](design/tags.md#星标)和取消 |
-| `task_moved` | `task`；`to`：文件夹路径；换了编号时另有 `number`：新编号 |
+| `task_moved` | `task`；`to`：文件夹路径；换了主人时另有 `number`：新编号 |
 | `task_repeated` | `task`；`due`：重复事项完成、跳过或[恢复](design/repeat.md#暂停)后顺延到的截止日期；按完成日算的提前完成时，可能和原来同一天或更早 |
 | `task_edited` | `task`；`fields`：改了的字段，`title`、`description`、`start`（可做时间的日期或时刻）、`due`（含时段的开始和按截止、开始算的提醒）、`reminders`（按可做时间算的和指定时间的提醒）、`completions`（重复事项完成的次数，撤销一次完成时会变）、`assignees`、`order`（在同一文件夹里的顺序）。改一条完成记录的，`fields` 是 `["completion"]`，另有 `number`（事项编号）、`due`、`again`、`done`：改日子的还有 `before`（原来的日子），删除、恢复的还有 `deleted` |
 | `attachment_added`、`attachment_deleted` | `attachment`：附件 ID；`name`：名称；`task`：所属事项的编号，属于 AI 整理请求的是 `null` |

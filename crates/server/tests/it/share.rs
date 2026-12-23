@@ -178,6 +178,7 @@ async fn moving_into_a_shared_folder_cuts_links_and_renumbers_until_undone() {
 
     let moved = t.ok(&s.bob, "move", json!({ "tasks": [2], "to": "@alice/装修" })).await;
     assert!(text(&moved).contains("删除依赖"), "{}", text(&moved));
+    assert!(text(&moved).contains("移动 #2 买灯 → @alice/装修（@alice#3）"), "{}", text(&moved));
     let snap = t.snapshot(&s.alice).await;
     let lamp = task(&snap, "买灯");
     assert_eq!((lamp["number"].as_i64(), lamp["folder_id"].as_str()), (Some(3), Some(s.home.as_str())));

@@ -550,10 +550,13 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             if before.folder_id != t.folder_id {
                 let to = n.path(t.folder_id);
                 let mut v = with(n.task(before), "to", json!(to));
-                if t.number != before.number {
+                let mut text = format!("{} → {to}", n.item(before));
+                // Someone else's now, or no longer: by another number from here on.
+                if n.label(t) != n.label(before) {
                     v["number"] = t.number.into();
+                    text = tr!("{{v1}}（{{v2}}）", v1 = text, v2 = n.label(t));
                 }
-                found.push((Kind::TaskMoved, format!("{} → {to}", n.item(before)), v));
+                found.push((Kind::TaskMoved, text, v));
             }
             let fields = edited(before, t);
             if !fields.is_empty() {
