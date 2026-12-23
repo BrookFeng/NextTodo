@@ -27,7 +27,7 @@ In the sharing panel, the owner clicks "Can edit ▾" on a member's right and pi
 
 ## Shared with me
 
-Folders others share with you are in a group of their own, "Shared with me": under the folder tree in the left column on computers, on the "Folders" page on phones. Each says who shared it.
+Folders others share with you are in a group of their own, "Shared with me": under the folder tree in the sidebar on computers, on the "Folders" page on phones. Each says who shared it.
 
 When the owner lets you "Can edit", you can see and change everything in it: add, change, complete and delete tasks and subfolders, set their order, and assign them. Only the owner can rename the folder itself, change its color and icon, move or delete it, and manage its members.
 

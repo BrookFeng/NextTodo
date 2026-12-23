@@ -1,6 +1,4 @@
-// The plugins' pages (docs/ui/plugins.md#页面), among the app's own as this device arranges them (pages.tsx): on a
-// computer in the sidebar, shown in the middle column; on a phone pages of the tab bar, or of its 更多 item
-// (MoreGrid.tsx).
+// The plugins' pages (docs/ui/plugins.md#页面), among the app's own as this device arranges them (pages.tsx).
 
 import { Fragment, useRef, useState } from "react";
 import type { Package } from "../api/types/Package";

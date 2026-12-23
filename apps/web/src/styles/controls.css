@@ -195,6 +195,7 @@
 /* The parts of the 页面 list, headings among its rows (views/pages.tsx). */
 .group.settings > .row.part { padding: 14px 16px 4px; background: var(--group-bg); font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .group.settings > .row.part::before, .group.settings > .row.part + .row::before { display: none; }
+.row.part > small { margin-left: 6px; font-size: inherit; font-weight: 400; color: var(--on-surface-faint); }
 /* A part with nothing in it, where something can be dragged to. */
 .part-empty { margin: 0; padding: 4px 16px 14px; font-size: 14px; color: var(--on-surface-faint); }
 /* The settings of the row above, as the repeat's: a step in, their text and the lines between them. */

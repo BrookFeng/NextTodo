@@ -40,9 +40,8 @@ import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
-import { MoreTab } from "./MoreGrid";
-import { MORE, keyAt } from "./page-order";
-import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useFilterPageAt, useKeepLast, usePages } from "./pages";
+import { keyAt } from "./page-order";
+import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
@@ -74,8 +73,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
   const next = useBuiltIn("next");
-  const pages = usePages(location);
-  useKeepLast(location);
+  const pages = usePages();
   const pluginPage = usePluginPageAt(location);
   const filterPage = useFilterPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
@@ -161,9 +159,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  // On the bar, the page here; or 更多, which a page in it is under, hidden there too.
-  const bar = pages.shown.bar;
-  const on = bar.some((e) => e !== MORE && pageKey(e) === key) ? key : pages.more.some((p) => pageKey(p) === key) ? MORE : undefined;
+  // No 更多 among them, a computer's.
+  const bar = pages.shown.bar as Page[];
   const root = useContext(RootContext);
   // The tab one is on goes to its first page, or there already, to its top; the calendar, to today.
   const again = (p: Page) => {
@@ -196,16 +193,17 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     go(to);
   };
   const tabButton = (p: Page) => (
-    <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => (pageKey(p) === on ? again(p) : open(p))}>
+    <button key={pageKey(p)} className={`tab${pageKey(p) === key ? " on" : ""}`} onClick={() => (pageKey(p) === key ? again(p) : open(p))}>
       <span className="tab-ic">
         <PageIcon p={p} size={22} />
       </span>
       <span className="tab-label">{pageTitle(p)}</span>
     </button>
   );
-  // The keyboard up, or a search going on, has the bottom of the page to itself: what sat on the tab bar,
-  // the snackbar too, goes down to it.
-  const away = !batch.on && (keyboard || searching);
+  // The keyboard up, or a search going on, has the bottom of the page to itself, as with no page on the tab bar: what
+  // sat on it, the snackbar too, goes down to it.
+  const away = !batch.on && (keyboard || searching || !bar.length);
+  const at = bar.findIndex((p) => pageKey(p) === key);
   useLayoutEffect(() => {
     if (!root || !away) return;
     root.style.setProperty("--tabbar-h", "var(--safe-bottom)");
@@ -219,8 +217,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className={`tabbar${on ? "" : " unpicked"}`} ref={lens} style={{ "--n": bar.length, "--i": bar.findIndex((e) => pageKey(e) === on) }}>
-          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={pages.tab} others={pages.shown.more.some((p) => !pages.tab || pageKey(p) !== pageKey(pages.tab))} on={on === MORE} onOpen={open} /> : tabButton(e)))}
+        <nav className={`tabbar${at < 0 ? " unpicked" : ""}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
+          {bar.map(tabButton)}
         </nav>
       )}
       {selected && board.task(selected) && (

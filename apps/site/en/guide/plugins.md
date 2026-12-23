@@ -21,7 +21,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
-3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, under More in the bottom bar).
+3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, tap the button left of the title to open it).
 4. Turn on [developer mode](#dev-mode): a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
@@ -79,7 +79,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 
 | Extension point | How | Where |
 |---|---|---|
-| Page | `pages: [{id, title, icon, file}]` | In the sidebar on a computer, under More in the bottom bar on a phone (which can be moved onto the bar) |
+| Page | `pages: [{id, title, icon, file}]` | In the sidebar (on a phone it can be on the bottom bar too) |
 | Folder view | `views: [{id, title, icon, file}]` | Beside List and Graph on a folder's page; `nt.context.folder` is the folder |
 | Panel | `panels: [{id, at, file, description}]`, `at` being `detail`, `next`, `tray` (since 1.2), `folder`, `calendar` or `done` (since 1.5); `description` is optional (since 1.6): a sentence on what it shows, written under the switch users hide the panel with | Under the description in a task's details, above the list in Next, above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens), above the list on a folder's page (`nt.context.folder` being the folder, none at the top), under the month, week, year or timeline in the calendar, or above the list in Done |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |

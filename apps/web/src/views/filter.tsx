@@ -517,7 +517,7 @@ function SaveFilter({ filter, named, onBack, onClose }: { filter: NextFilter; na
 
 const PagedSwitch = ({ on, onChange }: { on: boolean; onChange(on: boolean): void }) => (
   <div className="group settings filter-paged">
-    <Switch label={tr("显示为页面")} sub={tr("放在左栏和“更多”里，还不能做的也列出")} on={on} onChange={onChange} />
+    <Switch label={tr("显示为页面")} sub={tr("放在左栏里，还不能做的也列出")} on={on} onChange={onChange} />
   </div>
 );
 

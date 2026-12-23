@@ -34,7 +34,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   const [location] = useLocation();
   const builtIn = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") };
   const at = searching || addedAt(location) !== undefined ? null : location === "/done" ? "done" : keyAt(location, builtIn);
-  const { bar, more, shown } = usePages(location);
+  const { bar, more, shown } = usePages();
   const showing = new Set([...shown.bar, ...shown.more].map(pageKey));
   const { filters } = usePrefs();
   const counts = useMemo(() => pageCounts(board, pagedFilters(filters)), [board, filters]);
@@ -59,8 +59,9 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
       </Fragment>
     );
   const scroll = useRef<HTMLDivElement>(null);
-  // On a phone the tree is last wherever the tab bar has 文件夹: long, it would have the pages after it out of sight.
-  const parts = wide ? bar : [...bar.filter((e) => e !== "folders"), "folders" as const];
+  // On a phone all the pages, the tab bar's first, and the tree last wherever 文件夹 is among them: long, it would have
+  // those after it out of sight.
+  const parts = wide ? bar : [...[...bar, ...more].filter((e) => e !== "folders"), "folders" as const];
   return (
     <div className="sb-inner">
       <div className="sb-head" data-tauri-drag-region="deep">

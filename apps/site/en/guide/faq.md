@@ -123,7 +123,7 @@ When both devices already have many tasks, copy the tasks on the device joining 
 
 ### Does cloud drive sync happen by itself? {#auto-sync}
 
-Yes. Changes reach other devices within tens of seconds, and the app syncs once right away when it comes back to the foreground. To sync now: on phones, tap the line with the sync time under the large title of Next; on computers, the sync button at the right end of that line at the bottom left of the left column.
+Yes. Changes reach other devices within tens of seconds, and the app syncs once right away when it comes back to the foreground. To sync now: on phones, tap the line with the sync time under the large title of Next; on computers, the sync button at the right end of that line at the bottom left of the sidebar.
 
 ### Is Nutstore's free plan enough? {#free-plan}
 

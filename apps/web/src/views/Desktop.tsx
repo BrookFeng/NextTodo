@@ -26,7 +26,7 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { EditFilterButton, FilterButton } from "./filter";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
-import { NextGone, useFilterPageAt, useKeepLast, usePages } from "./pages";
+import { NextGone, useFilterPageAt, usePages } from "./pages";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { type PagedFilter, pageLine, useListedBy } from "../next-filter";
@@ -133,8 +133,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
   const next = useBuiltIn("next");
-  const { home } = usePages(location);
-  useKeepLast(location);
+  const { home } = usePages();
   const [doneView] = useDoneView();
   const pluginPage = usePluginPageAt(location);
   const filterPage = useFilterPageAt(location);

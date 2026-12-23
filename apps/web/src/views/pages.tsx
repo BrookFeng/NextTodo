@@ -1,9 +1,8 @@
 // The app's pages (docs/ui/pages.md): its own, “接下来”, 日历, 文件夹 and 设置, the plugins' pages here and those of the
-// filters kept, in the two parts this device keeps for each user: the tab bar's, the 更多 item among them, which the
-// sidebar lists itself too; and the others, in 更多.
+// filters kept, in the two parts this device keeps for each user (page-order.ts).
 
 import { CalendarOff, CalendarRange, Inbox, Star, Sunrise } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useCallback, useLayoutEffect, useRef } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { inCard } from "../api/http";
 import type { FilterPageId } from "../api/types/FilterPageId";
@@ -15,7 +14,6 @@ import { type PagedFilter, pagedFilters } from "../next-filter";
 import { useBuiltIn, usePrefs, useView } from "../session";
 import { useWide } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Folder, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
-import { rearranged } from "./drag";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
 import { type Kept, MORE, OWN, type Own, PAGES, arranged, arrangedAs, filterKey, keyAt } from "./page-order";
 import { PluginIcon, keyOf, named } from "./PluginPages";
@@ -23,7 +21,7 @@ import { PluginIcon, keyOf, named } from "./PluginPages";
 /** A page here: NextTodo's own, a plugin's, or a filter's. */
 export type Page = Own | PluginPageOf | PagedFilter;
 
-/** On the tab bar: a page, or the 更多 item. */
+/** In the first part: a page, or on a computer the group 更多. */
 export type Entry = Page | typeof MORE;
 
 const ICONS: Record<Own, typeof Folder> = { next: CircleCheck, calendar: CalendarDays, folders: Folder, settings: Settings };
@@ -55,7 +53,7 @@ export function PageIcon({ p, size }: { p: Page; size: number }) {
   return isPlugins(p) ? <PluginIcon k={p.plugin.package!} path={p.page.icon} size={size} /> : <Icon of={filterIcon(p)} size={size} />;
 }
 
-const read = (kept: string | null): Kept => ({ order: [], hidden: [], last: null, ...(kept && JSON.parse(kept)) });
+const read = (kept: string | null): Kept => ({ order: [], hidden: [], ...(kept && JSON.parse(kept)) });
 
 function useKeptPages(): [Kept, (change: Partial<Kept>) => void] {
   const { board } = useView();
@@ -65,12 +63,10 @@ function useKeptPages(): [Kept, (change: Partial<Kept>) => void] {
   return [read(useKept(key)[0]), change];
 }
 
-/** The pages here as this device arranges them, with those turned off or hidden, as the settings list them; and as the
- * tab bar, the sidebar and the 更多 grid show them, without those, nor the 更多 item with nothing shown in it. `opened`
- * is the page at `location` when in 更多, hidden or not, but not a built-in's turned off here, whose address goes
- * elsewhere; `tab`, the page the 更多 item shows: that one, else the one opened last there, else its only one shown.
- * `home`, the address of the first shown on the tab bar but 设置, the 更多 item's page for it; 文件夹 without any. */
-export function usePages(location: string) {
+/** The pages here as this device arranges them, with those turned off or hidden, as the settings list them; and those
+ * `shown`, on the tab bar and in the sidebar, 更多 only with any shown in it. `home`, the address of the first shown but
+ * 设置, the tab bar's before the others; 文件夹 without any. */
+export function usePages() {
   const wide = useWide();
   const plugins = usePluginPages();
   const filters = pagedFilters(usePrefs().filters);
@@ -85,25 +81,17 @@ export function usePages(location: string) {
   const shows = (k: string) => on(k) && !kept.hidden.includes(k);
   const page = (k: string) => pages.get(k)!;
   const shownMore = more.filter(shows);
-  const at = keyAt(location, { next, calendar });
-  const opened = more.includes(at) && on(at) ? at : null;
-  const last = kept.last !== null && more.includes(kept.last) && shows(kept.last) ? kept.last : null;
-  const current = opened ?? last ?? (shownMore.length === 1 ? shownMore[0] : null);
-  const tab = current === null ? null : page(current);
-  const shownBar: Entry[] = bar.filter((k) => (k === MORE ? shownMore.length > 0 : shows(k))).map((k) => (k === MORE ? MORE : page(k)));
-  const first = shownBar.map((e) => (e === MORE ? tab : e)).find((p) => p !== null && p !== "settings");
+  const shownBar = bar.filter((k) => (k === MORE ? shownMore.length > 0 : shows(k)));
+  const all = wide ? shownBar.flatMap((k) => (k === MORE ? shownMore : [k])) : [...shownBar, ...shownMore];
+  const entry = (k: string): Entry => (k === MORE ? MORE : page(k));
   return {
     kept,
     change,
     here,
-    bar: bar.map((k): Entry => (k === MORE ? MORE : page(k))),
+    bar: bar.map(entry),
     more: more.map(page),
-    shown: { bar: shownBar, more: shownMore.map(page) },
-    opened,
-    tab,
-    home: pageUrl(first ?? "folders"),
-    /** Puts the pages in 更多 shown, by key, in the order `now`, in the places they had: those hidden keep theirs. */
-    arrange: (now: string[]) => change({ order: rearranged(kept.order, more, now) }),
+    shown: { bar: shownBar.map(entry), more: shownMore.map(page) },
+    home: pageUrl(page(all.find((k) => k !== "settings") ?? "folders")),
   };
 }
 
@@ -116,15 +104,15 @@ export function useFilterPageAt(location: string): PagedFilter | null | undefine
 }
 
 /** Gives the page of a filter just made one its place: on a computer in the sidebar itself, before 更多 and the
- * folders; on a phone, whose tab bar has little room, last in 更多, as any page new here (docs/ui/pages.md#添加). */
+ * folders; on a phone in the sidebar alone, last, as any page new here (docs/ui/pages.md#添加). */
 export function usePlacePage(): (page: FilterPageId) => void {
   const wide = useWide();
-  const { bar, more, here, kept, change } = usePages("");
+  const { bar, more, here, kept, change } = usePages();
   return (page) => {
     if (!wide) return;
     const keys = bar.map(pageKey);
     const at = keys.findIndex((k) => k === MORE || k === "folders");
-    change(arrangedAs(kept, here, wide, { bar: [...keys.slice(0, at), filterKey(page), ...keys.slice(at)], more: more.map(pageKey) }));
+    change(arrangedAs(kept, here, { bar: [...keys.slice(0, at), filterKey(page), ...keys.slice(at)], more: more.map(pageKey) }));
   };
 }
 
@@ -132,7 +120,7 @@ export function usePlacePage(): (page: FilterPageId) => void {
 export function OpenHome() {
   const [location, navigate] = useLocation();
   const [params] = useSearchParams();
-  const { home } = usePages(location);
+  const { home } = usePages();
   const opened = useRef(location === "/" && !params.toString());
   useLayoutEffect(() => {
     if (opened.current && home !== "/") navigate(home, { replace: true });
@@ -152,16 +140,7 @@ export function useGoingHome(location: string): boolean {
 /** In place of “接下来” off here: home, with the address's parameters; quick add, to the root's. */
 export function NextGone() {
   const [params] = useSearchParams();
-  const { home } = usePages("/");
+  const { home } = usePages();
   const search = params.toString();
   return <Redirect to={params.has("add") ? `${folderUrl(null)}?${search}` : search ? `${home}?${search}` : home} replace />;
-}
-
-/** Keeps the page at `location`, when in 更多, as the one opened there last, which its item shows: as this window opens
- * it, not again as another window keeps its own. */
-export function useKeepLast(location: string) {
-  const { opened, change } = usePages(location);
-  useEffect(() => {
-    if (opened) change({ last: opened });
-  }, [opened, change]);
 }

@@ -16,7 +16,7 @@ import { Ellipsis, Icon } from "../ui/icons";
 import { moved, nearest, useRowDrag } from "./drag";
 import { EditFilter, FilterPanel, checkNew } from "./filter";
 import { NameInput } from "./name-field";
-import { MORE, arrangedAs, placesOf } from "./page-order";
+import { MAX, MORE, arrangedAs, placesOf } from "./page-order";
 import { type Entry, PageIcon, isPlugins, pageKey, pageTitle, usePages, usePlacePage } from "./pages";
 import { named } from "./PluginPages";
 import { useTurn } from "./plugin-switches";
@@ -29,7 +29,7 @@ export function PageSettings() {
   return (
     <>
       <PageRows onEdit={(f) => setEditing(f.name)} />
-      <p className="group-note">{wide ? tr("拖动可调整顺序。仅对这台设备生效") : tr("长按拖动可调整顺序，底部栏最多 5 项。仅对这台设备生效")}</p>
+      <p className="group-note">{wide ? tr("拖动可调整顺序。仅对这台设备生效") : tr("长按拖动：拖到上面就放进底部栏。左栏里有全部页面，按这里的顺序。仅对这台设备生效")}</p>
       <div className="group settings">
         <Action label={tr("添加筛选页面")} onClick={() => setAdding(true)} />
       </div>
@@ -42,7 +42,8 @@ export function PageSettings() {
 function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const { board } = useView();
   const wide = useWide();
-  const { bar, more, kept, change, here } = usePages("");
+  const { bar, more, kept, change, here } = usePages();
+  const { snack } = useFeedback();
   const [next, calendar] = [useBuiltIn("next"), useBuiltIn("calendar")];
   const [turnNext, turnCalendar] = [useTurn("next"), useTurn("calendar")];
   const list = useRef<HTMLDivElement>(null);
@@ -55,16 +56,19 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
     places: placesFor,
     drop(from, to) {
       const places = placesFor(from);
-      if (to < places[0].at || to > places.at(-1)!.at) return;
+      if (to < places[0].at || to > places.at(-1)!.at) {
+        // Dragged up to the tab bar, full.
+        if (!wide && from > barKeys.length && to <= barKeys.length + 1) snack(tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
+        return;
+      }
       const now = moved(rows.length, from, nearest(places, to).at).map((i) => rows[i]);
       const heading = now.indexOf(null, 1);
-      change(arrangedAs(kept, here, wide, { bar: now.slice(1, heading) as string[], more: now.slice(heading + 1) as string[] }));
+      change(arrangedAs(kept, here, { bar: now.slice(1, heading) as string[], more: now.slice(heading + 1) as string[] }));
     },
     canInto: () => false,
     into() {},
   });
-  // Hidden, it is no longer what 更多 shows either.
-  const show = (key: string, on: boolean) => change(on ? { hidden: kept.hidden.filter((k) => k !== key) } : { hidden: [...kept.hidden, key], last: kept.last === key ? null : kept.last });
+  const show = (key: string, on: boolean) => change({ hidden: on ? kept.hidden.filter((k) => k !== key) : [...kept.hidden, key] });
   const row = (e: Entry) => {
     if (e === MORE) return <Plain key={MORE} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} />;
     const icon = <PageIcon p={e} size={20} />;
@@ -77,17 +81,20 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
     const { title, name } = named(e);
     return <Switch key={key} icon={icon} label={title} sub={name === title ? undefined : name} {...shown} />;
   };
+  const empty = <p className="part-empty">{tr("暂无页面，可拖到此处")}</p>;
   return (
     <div className="group settings reorderable" ref={list}>
       <div className="row part" data-fixed="">
         {wide ? tr("左栏") : tr("底部栏")}
+        {!wide && <small>{tr("最多 {{MAX}} 项", { MAX })}</small>}
       </div>
       {bar.map(row)}
+      {bar.length === 0 && empty}
       <div className="row part" data-fixed="">
-        {tr("更多")}
+        {wide ? tr("更多") : tr("只在左栏")}
       </div>
       {more.map(row)}
-      {more.length === 0 && <p className="part-empty">{tr("暂无页面，可拖到此处")}</p>}
+      {more.length === 0 && empty}
     </div>
   );
 }
@@ -143,7 +150,6 @@ function useAddPage() {
   const saved = usePrefs().filters ?? [];
   const setPrefs = useSetPrefs();
   const place = usePlacePage();
-  const wide = useWide();
   const { snack } = useFeedback();
   return (f: Filter) => {
     const kept = saved.some((x) => x.name === f.name);
@@ -154,7 +160,7 @@ function useAddPage() {
     const page = uuidv7();
     if (!setPrefs({ filters: kept ? saved.map((x) => (x.name === f.name ? { ...x, page } : x)) : [...saved, { ...f, page }] })) return false;
     place(page);
-    snack(wide ? tr("已将“{{name}}”添加到左栏", { name: f.name }) : tr("已将“{{name}}”添加到“更多”", { name: f.name }));
+    snack(tr("已将“{{name}}”添加到左栏", { name: f.name }));
     return true;
   };
 }
