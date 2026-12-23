@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploys NextTodo to a server of your own over ssh, built with build.sh unless just built for this
-# commit (by a release): the image is loaded there and started with docker compose in NEXTTODO_DIR, next
+# Deploys NextTodo to a server of your own over ssh, built with build.sh, or as it was built for this
+# commit before (by a release): the image is loaded there and started with docker compose in NEXTTODO_DIR, next
 # to `data/`, listening on 127.0.0.1:NEXTTODO_PORT for the reverse proxy in front. Nothing is compiled on
 # the server. See docs/deploy.md#用部署脚本.
 #
@@ -30,10 +30,7 @@ if [[ ! $PORT =~ ^[0-9]+$ ]]; then
 fi
 
 cd "$(dirname "$0")/.."
-# Right after a release of this commit, what it built; build.sh stops at uncommitted changes.
-if [[ -n $(git status --porcelain) || $(cat target/deploy/commit 2> /dev/null) != $(git rev-parse HEAD) ]]; then
-  deploy/build.sh
-fi
+deploy/build.sh
 TAG=$(git rev-parse --short HEAD)
 case $(ssh "$HOST" uname -m) in
   x86_64) platform=linux/amd64 ;;
