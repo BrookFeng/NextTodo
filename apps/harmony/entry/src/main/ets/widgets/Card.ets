@@ -375,7 +375,7 @@ struct Card {
                 .fontSize(15 * v.scale)
                 .fontColor(row.ticked ? t.done : row.doneToday ? t.secondary : t.text)
                 .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-                .maxLines(1)
+                .maxLines(row.lines)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
               if (row.step !== undefined && !v.narrow) {
@@ -415,7 +415,7 @@ struct Card {
         .onClick(() => this.open(`nexttodo://task/${row.task}`))
       }
       .width('100%')
-      .height((v.oneLine ? 34 : 50) * v.scale)
+      .height(row.high)
     }
   }
 
@@ -541,7 +541,7 @@ struct Card {
                 .fontSize(15 * v.scale)
                 .fontColor(row.circle?.ticked ? t.done : r.text)
                 .decoration({ type: row.circle?.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-                .maxLines(1)
+                .maxLines(row.lines)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
               this.badges(v, row.badges, dark)

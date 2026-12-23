@@ -2,11 +2,9 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.SystemClock
-import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -65,7 +63,6 @@ import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.forUser
 import cn.juniexd.nexttodo.upperFirst
 import java.time.LocalDateTime
-import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -159,6 +156,12 @@ private fun Content(context: Context, shown: Shown) {
     val compact = tiny || look.oneLine(LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder(shown.items.map { it.folder }))
     val narrow = LocalSize.current.width < NARROW_BELOW
     val circle = LocalSize.current.width >= NO_CIRCLE_BELOW
+    val rows = shown.items.map { Said(context, it, now, shown.countdown.of(it.dueTags), compact, narrow, tiny) }
+    val lines = titleLines(
+        rows.mapIndexed { i, said -> said.row(context, circle, i == 0, look.scale, LocalColors.current) } + listOfNotNull(moreRow(context, shown.more, look.scale)),
+        LocalSize.current.height - headerHeight(look, look.add),
+        look.scale,
+    )
     Card {
         Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
         when {
@@ -169,7 +172,7 @@ private fun Content(context: Context, shown: Shown) {
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 Box(GlanceModifier.fillMaxSize().clickable(open(context, "nexttodo://home"))) {}
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
-                    itemsIndexed(shown.items) { i, item -> TaskItem(context, item, i == 0, (item.id to item.occurrence) in shown.ticked, now, shown.countdown.of(item.dueTags), compact, narrow, tiny, circle, look.scale) }
+                    itemsIndexed(rows) { i, said -> TaskItem(context, said, lines[i], i == 0, (said.item.id to said.item.occurrence) in shown.ticked, circle, look.scale) }
                     if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (circle) CIRCLE else 0.dp, look.scale) }
                 }
             }
@@ -185,76 +188,97 @@ internal fun Divider(indent: Dp = CIRCLE) {
     }
 }
 
-/** A task; one `ticked` off is shown done, while it is being completed. The circle completes it; the
- * rest of the item, the line above it too, opens it. The two are side by side in the tree, the circle
+/** What a row says of task `item`, `compact` on a line, its folder left out, else on two: `tiny`, the title alone;
+ * `narrow`, on a line, its deadline short and nothing else. */
+private class Said(context: Context, val item: Item, now: LocalDateTime, countdown: Boolean, val compact: Boolean, narrow: Boolean, private val tiny: Boolean) {
+    // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
+    val doneToday = item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true
+    val step = item.step?.takeIf { !narrow }
+
+    /** Its own deadline is later than that of a task after it. */
+    val late = context.getString(R.string.later_than_follow_up).takeIf { item.due != null && item.dueBy != null && !(compact && narrow) }
+    val overdue = (item.due ?: item.dueBy)?.overdue(now) == true
+    val today = (item.due ?: item.dueBy)?.today(now) == true
+    val badges = if (tiny) emptyList() else item.badges
+
+    /** Beside the title on a line, or under it: its folder, unless on a line, where it gives way to the title; that it is
+     * done for today; and its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止). */
+    val meta: String? = when {
+        compact && tiny -> null
+        compact && narrow -> item.due?.shortLabel(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.shortLabel(context, now, countdown)) }
+        else -> {
+            val due = item.due?.label(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.label(context, now, countdown)) }
+            listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), context.getString(R.string.done_today).takeIf { doneToday }, due).joinToString(" · ").ifEmpty { null }
+        }
+    }
+
+    /** What is not the title's of its line but for its badges, `indent` in. */
+    fun beside(context: Context, indent: Dp, scale: Float, colors: Colors): Dp {
+        val plain = colors.face()
+        val step = EDGE * 2 + indent + taken(context, step, 6.dp, scale, plain)
+        return if (compact) step + taken(context, meta, 8.dp, scale, plain) + taken(context, late, 6.dp, scale, colors.face(colors.medium)) else step
+    }
+
+    /** The row as it is laid out, with a `circle` or not. */
+    @Composable
+    fun row(context: Context, circle: Boolean, first: Boolean, scale: Float, colors: Colors): ListRow {
+        val beside = beside(context, if (circle) CIRCLE else 0.dp, scale, colors)
+        return taskRow(context, item.title, beside + badgesWide(context, badges, beside, scale), !compact && (meta != null || late != null), SPACE(compact) * scale, circle, first, scale, colors.face())
+    }
+
+    companion object {
+        /** The space over and under what a row says. */
+        @Suppress("FunctionName")
+        fun SPACE(compact: Boolean) = if (compact) 7.dp else 8.dp
+    }
+}
+
+/** The row `More` is, should there be one. */
+@Composable
+private fun moreRow(context: Context, more: Int, scale: Float) =
+    if (more > 0) ListRow(textLine(context, 13f * scale, LocalColors.current.face()) + 16.dp * scale + 1.dp) else null
+
+/** A task, its title on up to `lines`; one `ticked` off is shown done, while it is being completed. The circle completes it;
+ * the rest of the item, the line above it too, opens it. The two are side by side in the tree, the circle
  * drawn over the start of the other, which comes first and leaves no gap: HyperOS's launcher takes a
  * tap on a clickable with another inside as a tap on the inner one, and a tap on none as a tap on
- * the first in the item. `tiny`, it is the title alone; narrower still, not `circle`, it has no circle. */
+ * the first in the item. In the narrowest, not `circle`, it has no circle. */
 @Composable
-private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, circle: Boolean, scale: Float) {
+private fun TaskItem(context: Context, said: Said, lines: Int, first: Boolean, ticked: Boolean, circle: Boolean, scale: Float) {
+    val item = said.item
     val colors = LocalColors.current
     val indent = if (circle) CIRCLE else 0.dp
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${item.id}"))) {
             if (!first) Divider(indent)
-            // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
-            val isDoneToday = item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true
             val title = TextStyle(
                 // Done for today, fainter, as in the app.
-                color = if (ticked) colors.done else if (isDoneToday) colors.secondary else colors.text,
-                fontSize = 15.sp * scale,
+                color = if (ticked) colors.done else if (said.doneToday) colors.secondary else colors.text,
+                fontSize = TITLE_SIZE.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
                 fontFamily = colors.font,
             )
-            val doneToday = context.getString(R.string.done_today).takeIf { isDoneToday }
-            // In a line, the folder gives way to the title.
-            // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
-            val due = item.due?.label(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.label(context, now, countdown)) }
-            val meta = listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), doneToday, due).joinToString(" · ")
-            // Narrow, in a line, the deadline alone and short; too narrow, the title alone.
-            val short = if (tiny) null else item.due?.shortLabel(context, now, countdown)?.upperFirst()
-                ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.shortLabel(context, now, countdown)) }
-            val color = when {
-                (item.due ?: item.dueBy)?.overdue(now) == true -> colors.overdue
-                (item.due ?: item.dueBy)?.today(now) == true -> colors.today
-                else -> colors.secondary
-            }
-            val metaStyle = TextStyle(color = color, fontSize = 12.sp * scale, fontFamily = colors.font)
-            val late = item.due != null && item.dueBy != null
+            val metaStyle = TextStyle(color = if (said.overdue) colors.overdue else if (said.today) colors.today else colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
             val lateStyle = TextStyle(color = colors.today, fontSize = 12.sp * scale, fontWeight = colors.medium, fontFamily = colors.font)
             val stepStyle = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
-            if (compact) {
-                val step = item.step?.takeIf { !narrow }
-                val due = if (narrow) short else meta.ifEmpty { null }
-                val warning = context.getString(R.string.later_than_follow_up).takeIf { late && !narrow }
-                Row(GlanceModifier.fillMaxWidth().padding(start = indent, top = 7.dp * scale, bottom = 7.dp * scale), verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                    step?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = stepStyle, maxLines = 1) }
-                    if (!tiny && item.badges.isNotEmpty()) {
-                        val plain = colors.face()
-                        val beside = taken(context, step, 6.dp, scale, plain) + taken(context, due, 8.dp, scale, plain) + taken(context, warning, 6.dp, scale, colors.face(colors.medium))
-                        TitleBadges(item.badges, EDGE * 2 + indent + beside, scale)
+            Column(GlanceModifier.fillMaxWidth().padding(start = indent, top = Said.SPACE(said.compact) * scale, bottom = Said.SPACE(said.compact) * scale)) {
+                // What is beside the title whole, however long that is.
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = lines)
+                    said.step?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = stepStyle, maxLines = 1) }
+                    if (said.badges.isNotEmpty()) TitleBadges(said.badges, said.beside(context, indent, scale, colors), scale)
+                    if (said.compact) {
+                        said.meta?.let { Text(it, GlanceModifier.padding(start = 8.dp), style = metaStyle, maxLines = 1) }
+                        said.late?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1) }
                     }
-                    due?.let { Text(it, GlanceModifier.padding(start = 8.dp), style = metaStyle, maxLines = 1) }
-                    warning?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1) }
                 }
-            } else {
-                Column(GlanceModifier.fillMaxWidth().padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale)) {
-                    // The step whole, however long the title.
+                // The warning at the end, as the step above it, however long the folder.
+                if (!said.compact && said.late != null) {
                     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                        val step = item.step?.takeIf { !narrow }
-                        step?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = stepStyle, maxLines = 1) }
-                        if (!tiny && item.badges.isNotEmpty()) TitleBadges(item.badges, EDGE * 2 + indent + taken(context, step, 6.dp, scale, colors.face()), scale)
+                        Text(said.meta.orEmpty(), GlanceModifier.defaultWeight(), style = metaStyle, maxLines = 1)
+                        Text(said.late, GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
                     }
-                    // The warning at the end, as the step above it, however long the folder.
-                    if (late) {
-                        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(meta, GlanceModifier.defaultWeight(), style = metaStyle, maxLines = 1)
-                            Text(context.getString(R.string.later_than_follow_up), GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
-                        }
-                    } else if (meta.isNotEmpty()) Text(meta, style = metaStyle, maxLines = 1)
-                }
+                } else if (!said.compact && said.meta != null) Text(said.meta, style = metaStyle, maxLines = 1)
             }
         }
         if (circle) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
@@ -285,13 +309,22 @@ internal fun TitleBadges(badges: List<Badge>, beside: Dp, scale: Float) {
 
 private val BADGE_SPACE = 6.dp
 
+/** How wide `TitleBadges` is. */
+@Composable
+internal fun badgesWide(context: Context, badges: List<Badge>, beside: Dp, scale: Float): Dp {
+    val face = LocalColors.current.let { it.face(it.medium) }
+    return fitting(context, badges, (LocalSize.current.width - beside) / 2, scale, face).fold(0.dp) { sum, b -> sum + badgeWide(context, b, scale, face) }
+}
+
+private fun badgeWide(context: Context, b: Badge, scale: Float, face: Typeface) = taken(context, b.text, BADGE_SPACE + 12.dp * scale, scale, face)
+
 /** Of `badges`, those that fit in `room` in their order, as drawn in `face`, each with its space before; five at most,
  * a row drawing ten. */
 private fun fitting(context: Context, badges: List<Badge>, room: Dp, scale: Float, face: Typeface): List<Badge> {
     var left = room
     val fit = mutableListOf<Badge>()
     for (b in badges.take(5)) {
-        left -= taken(context, b.text, BADGE_SPACE + 12.dp * scale, scale, face)
+        left -= badgeWide(context, b, scale, face)
         if (left < 0.dp) break
         fit += b
     }
@@ -300,15 +333,8 @@ private fun fitting(context: Context, badges: List<Badge>, room: Dp, scale: Floa
 
 /** What text `text`, should there be one, takes of a line drawn at 12sp × `scale` in `face`, `space` before it: as wide
  * as a TextView makes itself, in whole pixels. */
-internal fun taken(context: Context, text: String?, space: Dp, scale: Float, face: Typeface): Dp {
-    if (text == null) return 0.dp
-    val metrics = context.resources.displayMetrics
-    val paint = Paint().apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f * scale, metrics)
-        typeface = face
-    }
-    return space + (ceil(paint.measureText(text)) / metrics.density).dp
-}
+internal fun taken(context: Context, text: String?, space: Dp, scale: Float, face: Typeface): Dp =
+    if (text == null) 0.dp else space + wide(context, text, 12f * scale, face)
 
 /** The circle at the start of a task's row, drawn over the start of what opens it, in the colours of
  * its `folder`: it completes the task, its time `occurrence` should it repeat; `ticked` off, it shows

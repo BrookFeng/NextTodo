@@ -259,12 +259,13 @@ export function updateApp(change: (kept: AppKept) => void): void {
 }
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
- * it was put there; how high, in vp, as the system said then for each row it has, which the “月历” and “插件卡片”
- * cards' lines go by. */
+ * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines go by,
+ * no width where 1.2 put it there. */
 export interface Card {
   kind: string;
   dimension: number;
   placed: number;
+  width?: number;
   height: number;
 }
 

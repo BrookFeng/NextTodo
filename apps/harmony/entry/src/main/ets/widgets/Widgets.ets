@@ -3,11 +3,16 @@ import { display } from '@kit.ArkUI';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, shown, tell } from './Draw';
-import { rowsOf } from './Frame';
 import { fetchLists, forUser, HttpError } from './Fetch';
 import { Files, remove, write } from './Files';
 import { app, Card, card, Ended, forgetList } from './Kept';
 import { speaking } from './Say';
+
+/** Of a card's rectangle, in vp. */
+interface Size {
+  width: number;
+  height: number;
+}
 
 /** The cards' extension, in a process of its own (docs/harmonyos.md#实现): it keeps which cards are on the
  * home screen, and fetches their lists itself as the system wakes it, the app's process not running. */
@@ -21,13 +26,15 @@ export default class Widgets extends FormExtensionAbility {
     this.here();
     const params = want.parameters!;
     const id = params[formInfo.FormParam.IDENTITY_KEY] as string;
+    const density = display.getDefaultDisplaySync().densityPixels;
     const c: Card = {
       kind: params[formInfo.FormParam.NAME_KEY] as string,
       dimension: params[formInfo.FormParam.DIMENSION_KEY] as number,
       // Added again by the system, at times, as the app is installed anew (measured): first placed then.
       placed: card(id)?.placed ?? Date.now(),
       // In px, as measured.
-      height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / display.getDefaultDisplaySync().densityPixels,
+      width: (params[formInfo.FormParam.WIDTH_KEY] as number) / density,
+      height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / density,
     };
     write(`card-${id}`, c);
     this.refresh([id], false);
@@ -46,12 +53,11 @@ export default class Widgets extends FormExtensionAbility {
     this.refresh(undefined, true);
   }
 
-  onSizeChanged(id: string, dimension: formInfo.FormDimension): void {
+  onSizeChanged(id: string, dimension: formInfo.FormDimension, rect: Size): void {
     this.here();
     const c = card(id);
     if (c !== undefined) {
-      // As high as it was a row, for the rows it has now.
-      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, height: c.height / rowsOf(c.dimension) * rowsOf(dimension) };
+      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, width: rect.width, height: rect.height };
       write(`card-${id}`, resized);
       this.drawn(draw([id]));
     }

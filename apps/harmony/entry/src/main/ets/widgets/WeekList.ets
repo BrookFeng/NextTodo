@@ -1,11 +1,12 @@
 import { resourceManager } from '@kit.LocalizationKit';
-import { dated, MOST, sameTime, titled } from './AgendaList';
+import { dated, lined, MOST, sameTime, titled } from './AgendaList';
 import { Colors } from './Colors';
 import { day, isoDay, label, midnight, overdue, timeLabel, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Completing, Entry, listOf, occurrence, timeDue, writtenDays } from './Kept';
 import { PlacedEntry, same, Spot, Ticked } from './NextList';
 import { languageOf } from './Say';
+import { DAYS_HIGH, headerHeight } from './Titles';
 import { CardView, Circle, DayGroup, DayHead, DayList, DayTone, DueRow, DueTone, Mark, WeekDay } from './View';
 
 /** The “一周” card (docs/android/widgets.md#一周, docs/harmonyos.md#小组件): seven days to pick one of, and
@@ -125,9 +126,9 @@ export function weekdays(language: string): string[] {
 }
 
 /** What each day of a card listing `l` lists at `now`, at most `most` tasks: today what is overdue first, in a group of
- * its own. */
+ * its own. On card `c`, with its header and the days `over` the list, their titles may take two lines (`lined`). */
 export function dayLists(l: Lists, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
-  ticking: Map<string, Ticked>, most: number): (date: string) => DayList {
+  ticking: Map<string, Ticked>, most: number, c?: Card, over: number = 0): (date: string) => DayList {
   const look = kept.look;
   const today = isoDay(now);
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === kept.session?.token);
@@ -156,6 +157,7 @@ export function dayLists(l: Lists, kept: AppKept, say: resourceManager.ResourceM
     return {
       task: e.id,
       title: e.title,
+      lines: 1,
       later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
       // Overdue from a day before the one it is listed on, it says which.
       time: e.later !== true && e.due.date < on ? upperFirst(label(e.due, now, countdown(kept, e.tags), say, language, e.due.from)) :
@@ -181,6 +183,9 @@ export function dayLists(l: Lists, kept: AppKept, say: resourceManager.ResourceM
     if (shown.length > late.length) {
       groups.push({ title: titled(date, now, say, language), overdue: false, rows: shown.slice(late.length).map((e) => row(e, date, oneLine)) });
     }
+    if (c !== undefined && entries.length <= most) {
+      lined(groups, oneLine, false, c, scaleOf(look), over);
+    }
     return {
       groups: groups,
       oneLine: oneLine,
@@ -198,7 +203,8 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
   const shows = signedIn(kept);
   const today = isoDay(now);
   const l = lists(id, kept, now, ticking);
-  const list = dayLists(l, kept, say, now, ticking, MOST);
+  const title = titleOf(id, card, kept, $r('app.string.widget_week'), say);
+  const list = dayLists(l, kept, say, now, ticking, MOST, card, headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look));
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const colorsOf = (e: Entry, isDark: boolean): Colors => new Colors(look, kept.colors, isDark, e.mine === false);
@@ -208,7 +214,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     kind: 'week',
     light: toneOf(light),
     dark: toneOf(dark),
-    title: titleOf(id, card, kept, $r('app.string.widget_week'), say),
+    title: title,
     refresh: look.refresh,
     add: look.add,
     opens: 'nexttodo://calendar',

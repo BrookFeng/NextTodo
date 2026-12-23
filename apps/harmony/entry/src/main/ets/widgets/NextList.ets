@@ -5,6 +5,7 @@ import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upp
 import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Chosen, Completing, Dated, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
+import { badgesTaken, headerHeight, nextHigh, taken, taskRow, titleLines } from './Titles';
 import { CardView, RowTone, TaskRow } from './View';
 
 /** The “接下来” card (docs/android/widgets.md#接下来, docs/harmonyos.md#小组件): what can be done now. */
@@ -83,6 +84,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : auto;
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === token);
   const language = languageOf(say);
+  const scale = scaleOf(look);
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const tones = (t: Task, colors: Colors): RowTone => {
@@ -112,6 +114,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     return {
       task: t.id,
       title: t.title,
+      lines: 1,
+      high: nextHigh(oneLine, 1, scale),
       ticked: ticked.some((e) => e[0] === t.id && same(e[1].at, at)),
       doneToday,
       step: t.step === undefined ? undefined : `${t.step[0]}/${t.step[1]}`,
@@ -130,19 +134,30 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   } else if (rows.length === 0 && more === 0) {
     note = say.getStringSync(nothing(kept.filters[id]).id);
   }
+  const title = titleOf(id, card, kept, $r('app.string.widget_next'), say);
+  const views = rows.map(row);
+  const laid = views.map((r) => taskRow(r.title,
+    badgesTaken(r.badges, scale) + (narrow(card) ? 0 : taken(r.step, 6, scale)) + (oneLine ? taken(r.meta, 8, scale) + (narrow(card) ? 0 : taken(r.late, 6, scale)) : 0),
+    r.high, true));
+  if (more === 0) {
+    titleLines(laid, card, scale, headerHeight(title, look.refresh || look.add)).forEach((n, i) => {
+      views[i].lines = n;
+      views[i].high = nextHigh(oneLine, n, scale);
+    });
+  }
   return {
     kind: 'next',
     light: toneOf(light),
     dark: toneOf(dark),
-    title: titleOf(id, card, kept, $r('app.string.widget_next'), say),
+    title: title,
     refresh: look.refresh && !low(card),
     add: look.add && !low(card),
     opens: 'nexttodo://home',
-    scale: scaleOf(look),
+    scale: scale,
     oneLine,
     narrow: narrow(card),
     note,
-    rows: note === undefined ? rows.map(row) : [],
+    rows: note === undefined ? views : [],
     more: note === undefined && more > 0 ? say.getPluralStringValueSync($r('app.plural.more').id, more) : undefined,
     told: told,
   };

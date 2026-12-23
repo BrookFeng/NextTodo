@@ -262,7 +262,7 @@ private fun ColumnScope.DotMonth(context: Context, week: Week, first: LocalDate,
         }
     }
     val list: @Composable ColumnScope.(DpSize) -> Unit = { size ->
-        CompositionLocalProvider(LocalSize provides size) { DayTasks(context, week, picked, MOST, calendar) }
+        CompositionLocalProvider(LocalSize provides size) { DayTasks(context, week, picked, MOST, calendar, 0.dp) }
     }
     if (stacked) {
         Column(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow + row * weeks), content = grid)
@@ -587,17 +587,6 @@ private fun Lane(bars: List<Bar>, top: Dp, wide: Dp, high: Dp, scale: Float) {
             Label(e.title, b.span.state, e.folder, !e.mine, 0, scale, GlanceModifier.width(right(b) - left(b)), high, LABEL_PADDING + if (b.starts) 0.dp else ROUND)
         }
     }
-}
-
-/** How high a line of `sp` large text in `face` is, with the system's font size: as a `TextView` with its font
- * padding has it. */
-private fun textLine(context: Context, sp: Float, face: Typeface): Dp {
-    val metrics = context.resources.displayMetrics
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-        typeface = face
-    }
-    return (paint.fontMetricsInt.let { it.bottom - it.top } / metrics.density).dp
 }
 
 /** How high the first line of `text` is, `width` pixels wide, in `sp` large text in `face`, with the system's font

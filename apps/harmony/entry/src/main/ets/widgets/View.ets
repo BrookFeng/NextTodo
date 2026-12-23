@@ -57,6 +57,9 @@ export interface Tone {
 export interface TaskRow {
   task: string;
   title: string;
+  /** How many lines its title may take, and how high the row is with them. */
+  lines: number;
+  high: number;
   /** Ticked off, shown done while it is being completed. */
   ticked: boolean;
   /** Done for today, a repeating task waiting for its next time: its title fainter, as in the app. */
@@ -107,6 +110,7 @@ export interface DayGroup {
 export interface DueRow {
   task: string;
   title: string;
+  lines: number;
   later?: string;
   time?: string;
   folder?: string;

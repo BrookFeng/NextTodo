@@ -104,14 +104,15 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
             return@Card
         }
         Days(week, day, today, look.scale, { actionRunCallback<PickDayAction>(actionParametersOf(DayKey to it.toString())) })
-        DayTasks(context, week, day, Agenda.MOST, calendar)
+        DayTasks(context, week, day, Agenda.MOST, calendar, headerHeight(look, look.add) + daysHeight(context, look.scale))
     }
 }
 
 /** What is due on `day`, to tick off, `most` of it at most, in the rest of the column, which opens `calendar`: laid out for
- * the room it has, `LocalSize`. Today's starts with what is overdue, in a group of its own, as the agenda's does. */
+ * the room it has, `LocalSize`, `over` it what takes some of its height. Today's starts with what is overdue, in a group of
+ * its own, as the agenda's does. */
 @Composable
-internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, most: Int, calendar: Action) {
+internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, most: Int, calendar: Action, over: Dp) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
@@ -126,20 +127,32 @@ internal fun ColumnScope.DayTasks(context: Context, week: Week, day: LocalDate, 
     // The grey circle of what waits, or of a later time, tells no folder.
     val told = shown.all { it.folder == "/" || it.ready && !it.later } && LocalColors.current.byFolder(shown.map { it.folder })
     val compact = look.oneLine(LocalSize.current.height < COMPACT_BELOW || told)
-    val late = shown.take(overdue.size)
-    val due = shown.drop(overdue.size)
+    val narrow = LocalSize.current.width < NARROW_BELOW
+    val said = shown.map { DaySaid(context, it, day, now, week.countdown.of(it.tags), compact, narrow) }
+    val (late, due) = said.take(overdue.size) to said.drop(overdue.size)
+    val group = @Composable { rows: List<DaySaid> -> if (rows.isEmpty()) emptyList() else listOf(dayRow(context, look.scale)) + rows.mapIndexed { i, r -> r.row(context, i == 0, look.scale) } }
+    val lines = titleLines(
+        group(late) + group(due) + listOfNotNull(if (entries.size > most) agendaMoreRow(context, look.scale) else null),
+        LocalSize.current.height - over,
+        look.scale,
+    )
     // Under the list, all the rest of the widget, as in the “接下来” widget.
     Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
         Box(GlanceModifier.fillMaxSize().clickable(calendar)) {}
         LazyColumn(GlanceModifier.fillMaxWidth()) {
             if (late.isNotEmpty()) item { DayTitle(context, null, today, look.scale) }
-            itemsIndexed(late) { i, entry -> DayEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown.of(entry.tags), compact, look.scale) }
+            itemsIndexed(late) { i, it -> DayEntry(context, it, lines[1 + i], i == 0, week.ticked.any(it.entry::same), look.scale) }
             if (due.isNotEmpty()) item { DayTitle(context, day, today, look.scale) }
-            itemsIndexed(due) { i, entry -> DayEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown.of(entry.tags), compact, look.scale) }
+            val first = 1 + if (late.isEmpty()) 0 else late.size + 1
+            itemsIndexed(due) { i, it -> DayEntry(context, it, lines[first + i], i == 0, week.ticked.any(it.entry::same), look.scale) }
             if (entries.size > most) item { AgendaMore(context, entries.size - most, look.scale) }
         }
     }
 }
+
+/** How high `Days` is, with dots. */
+@Composable
+private fun daysHeight(context: Context, scale: Float) = textLine(context, 12f * scale, LocalColors.current.face()) + 40.dp * scale + 4.dp
 
 /** The seven days, side by side, each doing what `pick` gives for it: what day of the week, `五`, `Fri`, or
  * `今`, `Today`; its number, filled in the day `picked`, should there be one; and, with `dots`, a dot for each of up to three tasks due
@@ -225,46 +238,70 @@ internal const val HOLIDAY_MARK = 8f
 /** How large `sp` large text is in dp, as the system's font size has it. */
 internal fun em(context: Context, sp: Float): Dp = context.resources.displayMetrics.let { (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, it) / it.density).dp }
 
+/** What a row says of a task on `day`: when it is due, and that it is a later time; `narrow`, under its title, which has the
+ * line to itself; and under that its folder, unless `compact`. */
+private class DaySaid(context: Context, val entry: Entry, day: LocalDate, now: LocalDateTime, countdown: Boolean, val compact: Boolean, val narrow: Boolean) {
+    // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
+    val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.timeLabel(context, now)
+    val later = context.getString(R.string.a_later_time).takeIf { entry.later }
+
+    // A later time is due when the one now is done: it is late only by that one, which is not its own.
+    val late = !entry.later && entry.due.overdue(now)
+    val badges = if (narrow) emptyList() else entry.badges
+    val folder = entry.folder.takeIf { !compact && it != "/" }?.let(::folderName)
+
+    /** What is not the title's of its line but for its badges. */
+    fun beside(context: Context, scale: Float, colors: Colors): Dp {
+        val start = EDGE * 2 + CIRCLE
+        return if (narrow) start else start + taken(context, later, 6.dp, scale, colors.face()) + taken(context, time, 8.dp, scale, colors.face())
+    }
+
+    @Composable
+    fun row(context: Context, first: Boolean, scale: Float): ListRow {
+        val colors = LocalColors.current
+        val beside = beside(context, scale, colors)
+        val under = narrow && (time != null || later != null)
+        val row = taskRow(context, entry.title, beside + badgesWide(context, badges, beside, scale), folder != null || under, entrySpace(compact) * scale, true, first, scale, colors.face())
+        return if (folder != null && under) ListRow(row.high + textLine(context, 12f * scale, colors.face()), row.title, row.beside) else row
+    }
+}
+
 /** A task on the day picked, as the agenda's, with a circle: one to do ticks it off, as in the “接下来”
  * widget, `ticked` showing it done meanwhile, unless only to view; one waiting, or a later time, can't be,
- * and is open to see why, as the app's are. The rest of it, the line above it too, opens the task. Narrow, the title
- * has the line to itself, its time under it. */
+ * and is open to see why, as the app's are. The rest of it, the line above it too, opens the task. Its title is on up to
+ * `lines`. */
 @Composable
-private fun DayEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, countdown: Boolean, compact: Boolean, scale: Float) {
+private fun DayEntry(context: Context, said: DaySaid, lines: Int, first: Boolean, ticked: Boolean, scale: Float) {
+    val entry = said.entry
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
             if (!first) Divider()
             val title = TextStyle(
                 color = if (ticked) colors.done else colors.text,
-                fontSize = 15.sp * scale,
+                fontSize = TITLE_SIZE.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
                 fontFamily = colors.font,
             )
             val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
-            // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
-            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.timeLabel(context, now)
-            // A later time is due when the one now is done: it is late only by that one, which is not its own.
-            val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
-            val space = (if (compact) 6.dp else 8.dp) * scale
-            val narrow = LocalSize.current.width < NARROW_BELOW
-            val later = context.getString(R.string.a_later_time).takeIf { entry.later }
+            val timeStyle = TextStyle(color = if (said.late) colors.overdue else colors.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
+            val space = entrySpace(said.compact) * scale
             Column(GlanceModifier.fillMaxWidth().padding(start = CIRCLE, top = space, bottom = space)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                    if (!narrow) {
-                        if (entry.badges.isNotEmpty()) TitleBadges(entry.badges, EDGE * 2 + CIRCLE + taken(context, later, 6.dp, scale, colors.face()) + taken(context, time, 8.dp, scale, colors.face()), scale)
-                        later?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1) }
-                        if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
+                    Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = lines)
+                    if (!said.narrow) {
+                        if (said.badges.isNotEmpty()) TitleBadges(said.badges, said.beside(context, scale, colors), scale)
+                        said.later?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1) }
+                        said.time?.let { Text(it, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1) }
                     }
                 }
-                if (narrow && (later != null || time != null)) {
+                if (said.narrow && (said.later != null || said.time != null)) {
                     Row(GlanceModifier.fillMaxWidth()) {
-                        if (time != null) Text(time, GlanceModifier.padding(end = 6.dp), style = timeStyle, maxLines = 1)
-                        later?.let { Text(it, style = faint, maxLines = 1) }
+                        said.time?.let { Text(it, GlanceModifier.padding(end = 6.dp), style = timeStyle, maxLines = 1) }
+                        said.later?.let { Text(it, style = faint, maxLines = 1) }
                     }
                 }
-                if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
+                said.folder?.let { Text(it, style = faint, maxLines = 1) }
             }
         }
         val todo = entry.ready && !entry.later
