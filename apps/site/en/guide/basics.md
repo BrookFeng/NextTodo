@@ -36,7 +36,7 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 
 "Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 pages at most) and "Sidebar only": the sidebar always has every page, and those you drag to the top are on the bottom bar too. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
 
-On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead.
+On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
 ## Add tasks
 
@@ -107,7 +107,7 @@ For linked tasks, Next and the widgets show which step it is out of how many aft
 Tap the circle on the left of a task to complete it. Then:
 
 - It stays in place a moment before going.
-- The tasks it unlocked appear in Next, and the bar says what it unlocked.
+- The tasks it unlocked appear in Next, and the bar says what it unlocked, with "View" to open them.
 - "Undo" on the bar takes the completion back.
 - The bar also says how long it took from adding to completing, like "Took 6 days 8 hours"; open the task, and it says "Took" below the title too. Under a minute isn't shown, nor for repeating or dropped tasks.
 
@@ -183,7 +183,7 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 
 ## Due dates and reminders
 
-Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07. In the same dialog, "Start" at the top sets the start of a [span](#span), "Available" sets [Available from](#available), and the "Reminders" row sets reminders along the way; they're all saved together.
+Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07. In the same dialog, "Start" at the top sets the start of a [span](#span), "Available" sets [Available from](#available), and the "Reminders" row sets reminders along the way; they're all saved together. To change just the day, tap "Today", "Tomorrow" or "Next Monday" above the month: it's saved at once.
 
 Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: give it the prerequisites, then choose "After prerequisites" for its due date and set "Within" how many days (0 is the same day).
 
@@ -411,6 +411,7 @@ In "Settings → Appearance" you can set:
 - **Language**: Follow system, 简体中文, English.
 - **Theme**: Default, Plain, Paper, Glass, each with its own colors, fonts, corners and cards; with Glass you can also pick the background and set the blur and the cards' opacity.
 - **Light or dark**: Follow system, Light, Dark.
+- **Font**: goes with the theme, with no setting of its own. On phones with a font of your own set, the app's text uses it too (Android 12 and later; not in themes that bring a font, like Paper).
 - **Accent color**: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own.
 - **Tasks in folder colors**: on by default. Check circles, the calendar's dots and task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is. In the calendar, an overdue block has its title in red and a waiting one is paler; the dot of an overdue task stays red. Folders without a color take their parent's, and the accent color when none has one, overdue and waiting blocks then keeping the colors that show their state.
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.

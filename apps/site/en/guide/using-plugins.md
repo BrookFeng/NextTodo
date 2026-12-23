@@ -16,7 +16,7 @@ The web app used on this device can only install from a file.
 
 Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust.
 
-<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its introduction and lists the page, panel and menu item it adds and the access it needs">
+<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its screenshot and introduction and lists the page and panel it adds">
 
 | Permission | What it means |
 |---|---|
@@ -30,7 +30,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 ## Where plugins show up
 
-<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under More in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
+<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the button left of the title opens the sidebar, where the plugins' pages are; Focus on this as a menu item under More at the bottom of a task's details">
 
 | What a plugin adds | Where |
 |---|---|
@@ -38,7 +38,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |
-| Menu items | In tasks' and folders' menus; on a phone, under "…" at the top right of a task's details |
+| Menu items | In tasks' and folders' menus; on a phone, under "More" at the bottom of a task's details |
 | Badges | On tasks' rows and in their details |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 

@@ -32,7 +32,7 @@ The app can work on its own device, with no server or account, and sync between 
 
 - **Only what you can do now**: Next lists the tasks you can start; finish one, and the tasks it unlocks show up.
 - **Order at a glance**: a folder's tasks are listed in order, with a rail on the left drawing the dependencies; in the graph, draw lines to add more.
-- **Folders and tags**: nest folders as deep as you like to keep projects apart; tags sort and filter tasks across folders.
+- **Folders and tags**: nest folders as deep as you like to keep projects apart; tags sort and filter tasks across folders; the filters you use often can be pages like Today and Inbox.
 - **Due dates, repeats and reminders**: set due times and spans, Available from, repeats (by the lunar calendar and days off too) and several reminders, with a notification on time.
 - **Calendar**: your schedule by month, by week or as a timeline, with lunar dates, festivals, days off and made-up workdays.
 - **Shared folders**: share a folder to split up a project, and assign tasks to people; everyone sees only what's theirs.
