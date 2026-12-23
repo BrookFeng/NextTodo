@@ -319,7 +319,7 @@ With days of the week or month picked, the next time is the nearest one after: w
 
 ### By the lunar calendar
 
-For lunar birthdays, the Mid-Autumn Festival, the 1st and 15th of lunar months and the like, choose "Every month" or "Every year", then turn on "By lunar calendar":
+For lunar birthdays, the Mid-Autumn Festival, the 1st and 15th of lunar months and the like, first turn on "Lunar calendar" in [Plugins](./using-plugins) (off by default in English); then choose "Every month" or "Every year" and turn on "By lunar calendar":
 
 - In the month calendar for picking dates, each day has its lunar day below it, with the month written on the first day, so you needn't look it up elsewhere.
 - To pick a day some months ahead, tap the month at the top of the calendar to pick a month first, then the day; on phones you can also swipe left and right between months.
@@ -360,7 +360,7 @@ Once a repeating task is done this time, tasks after it can be done; when its ne
 To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the sidebar (where it is by default; move it in Settings → Pages).
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back (on a phone, a calendar icon with a 1 in it).
-- Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
+- Each day in the month calendar has its festival when there is one, and with "Lunar calendar" on in [Plugins](./using-plugins), its lunar day or solar term; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
 - On phones, scroll up and the month folds to the week of the day picked, leaving more room for the list below; scroll back to the top for the whole month.
 - Days you completed tasks on are colored, darker the more you did, so you can see at a glance which days moved things forward.
 - In the month view, tap the "Show titles" button on the month's row to write each day's tasks right in the cells. [Spans](#span) across days are drawn as bars from the start day to the due day.

@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Localized, Manifest, MediaType, PluginVersion, TaskId};
-use crate::tr;
+use super::{Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, Manifest, MediaType, PluginVersion, TaskId};
+use crate::{i18n, tr};
 
 text_enum!(
     /// NextTodo's own plugins whose being on goes with the account (docs/design/plugins.md#内置插件). The
@@ -36,10 +36,12 @@ impl BuiltIn {
         }
     }
 
-    /// Where it is on until the user says otherwise: as things were before it was a plugin.
+    /// Where it is on until the user says otherwise: as things were before it was a plugin, but for the lunar
+    /// calendar, on where Chinese is spoken alone, its days being written in it.
     pub fn default_on(self) -> Enabled {
         match self {
             Self::Countdown | Self::DailySummary => Enabled::OFF,
+            Self::Lunar if i18n::speaking() != Language::Zh => Enabled::OFF,
             _ => Enabled::Kind(EnabledKind::All),
         }
     }

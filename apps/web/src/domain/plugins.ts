@@ -18,6 +18,7 @@ import type { PluginFolder } from "../api/types/PluginFolder";
 import type { PluginId } from "../api/types/PluginId";
 import type { Show } from "../api/types/Show";
 import type { TaskId } from "../api/types/TaskId";
+import { language } from "../i18n";
 import { type Base, onTasks } from "./data";
 
 /** The places a plugin's folder may show in, in the order `Show` has them. */
@@ -56,8 +57,10 @@ export function defaultOn(m: Manifest): EnabledKind {
 
 export const builtIn = (id: PluginId): BuiltIn | undefined => (Object.hasOwn(BUILT_INS, id) ? (id as BuiltIn) : undefined);
 
-/** Where built-in plugin `b` is turned on, of the user's `plugins`. */
-export const builtInOn = (plugins: readonly Plugin[], b: BuiltIn): Enabled => plugins.find((p) => p.id === b)?.on ?? BUILT_INS[b].on;
+/** Where built-in plugin `b` is turned on, of the user's `plugins`, or until the user says, as `BuiltIn::default_on`:
+ * the lunar calendar where the interface is in Chinese alone. */
+export const builtInOn = (plugins: readonly Plugin[], b: BuiltIn): Enabled =>
+  plugins.find((p) => p.id === b)?.on ?? (b === "lunar" && language !== "zh" ? "none" : BUILT_INS[b].on);
 
 /** How a plugin is turned on: where; whether the server runs it, for all devices or none; whether, turned on
  * from nowhere, it goes on the one turning it on alone. */
