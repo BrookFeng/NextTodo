@@ -675,7 +675,7 @@ Primary, selection, toasts, charts and graph come with the colours, as the gradi
 
 The 14 preset colours of folders go in `folders`, the same in light and dark, such as `{"red": "#C0392B", "blue": "#2E6DB4"}`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown`, `gray`, any of them. Folders, tasks and tags in such a colour, the colour picker and plugins' `--nt-color-*` take the theme's; they are drawn as the user's own colours are, darker or lighter wherever they would be hard to see, so no contrast is checked.
 
-Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark; a theme gives either these or a gradient. Over glass, the background is the glass's.
+Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark, up to 70% and 65% at the very top, where titles and buttons are; a theme gives either these or a gradient. Over glass, the background is the glass's.
 
 `style` holds for light and dark alike, each entry optional:
 
@@ -714,7 +714,7 @@ From API 1.3, a theme can also bring icons and decorative pictures:
 
 - `icons`: such as `{"add": "icons/add.svg"}`, replacing NextTodo's icons by the names below; those not given stay. As a plugin page's icon, only the SVG's shape is taken, drawn in the text's colour, in the line width you drew (`style.icons` only changes those not replaced). Folders' own icons stay.
 - `empty`: the picture over what is said when Next has nothing to do, a folder or Done has no tasks, or a search found nothing, 160×160 at most.
-- `header`: a strip above each page's large title on phones, as wide as the page and 120 high at most, scrolling away with it; not on pages whose title stays at the top (the timeline, the month with titles) or that fill the screen (the graph, plugins' pages), nor in computers' wide windows, which have no large titles.
+- `header`: a strip above each page's large title on phones, as wide as the page and 120 high at most, scrolling away with it; not on pages whose title stays at the top (the calendar) or that fill the screen (the graph, plugins' pages), nor in computers' wide windows, which have no large titles.
 
 `empty` and `header` are each `{light, dark}`, as background pictures are. The icons' names, and where they are used:
 

@@ -143,10 +143,10 @@ function showPicture(picked: number | undefined) {
 }
 
 /** The picture at `url` on `surface`, toned down for what is written on it between the cards, in light or
- * `night`; the surface alone until it is read. */
+ * `night`, more so at the top, where a page's title and buttons are; the surface alone until it is read. */
 export function veiled(url: string | undefined, night: boolean, surface: string) {
-  const veil = night ? "rgba(0, 0, 0, .35)" : "rgba(255, 255, 255, .3)";
-  return url ? `linear-gradient(${veil}, ${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface;
+  const veil = night ? "rgba(0, 0, 0, .65), rgba(0, 0, 0, .35) 18%" : "rgba(255, 255, 255, .7), rgba(255, 255, 255, .3) 18%";
+  return url ? `linear-gradient(${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface;
 }
 
 /** The glass's background of `kind`, with the colour under it, the `surface`, in light or `night`; a
