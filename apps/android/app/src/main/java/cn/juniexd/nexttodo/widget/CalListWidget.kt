@@ -236,7 +236,7 @@ private fun CalHeader(context: Context, week: Week, first: LocalDate, add: Actio
 @Composable
 private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: LocalDate, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
-    // Circle as tall as the 13sp title (~15dp); one space of gap after it.
+    // Circle as tall as the 12sp title (~15dp); one space of gap after it.
     val circle = 15.dp
     val gap = 7.dp
     val indent = circle + gap
@@ -245,7 +245,7 @@ private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: Local
         Column(GlanceModifier.fillMaxWidth().padding(end = 4.dp).clickable(open(context, "nexttodo://task/${entry.id}"))) {
             val title = TextStyle(
                 color = if (ticked) colors.done else colors.text,
-                fontSize = 13.sp * scale,
+                fontSize = 12.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
                 fontFamily = colors.font,
             )
