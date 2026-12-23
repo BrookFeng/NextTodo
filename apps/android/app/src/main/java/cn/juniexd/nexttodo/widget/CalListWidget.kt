@@ -238,7 +238,7 @@ private fun CalEntry(context: Context, entry: Entry, ticked: Boolean, day: Local
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
     // Circle as tall as the 12sp title (~15dp); one space of gap after it.
     val circle = 15.dp
-    val gap = 7.dp
+    val gap = 5.dp
     val indent = circle + gap
     val rowPad = 3.dp * scale // 60% of the stock 5.dp
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
