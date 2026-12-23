@@ -40,6 +40,9 @@
     <string name="mark_done">Mark done</string>
     <string name="refresh">Refresh</string>
     <string name="add_task">Add task</string>
+    <string name="switch_folder">Switch folder</string>
+    <string name="all_folders">All</string>
+    <string name="shown_now">Shown now</string>
     <plurals name="more">
         <item quantity="one">%d more</item>
         <item quantity="other">%d more</item>

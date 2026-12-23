@@ -351,9 +351,9 @@ export function QuickAdd({
   const [expanded, setExpanded] = useState(false);
   // Until one is picked or fixed, the first folder the page's filter lists, so that a new task shows there.
   const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
-  // In a folder, itself and those in it to add to.
-  const inside = folder === undefined ? [] : board.folderTree().filter((f) => board.inSubtree(f, folder) && board.editable(f));
-  const into = folder === undefined ? (target ?? null) : set.into && inside.includes(set.into) ? set.into : folder;
+  // In a folder, itself and those in it to add to; in the quick add card, opened from a widget showing one, any.
+  const inside = folder === undefined ? [] : board.folderTree().filter((f) => (inCard || board.inSubtree(f, folder)) && board.editable(f));
+  const into = folder === undefined ? (target ?? null) : set.into !== undefined && inside.includes(set.into) ? set.into : folder;
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
@@ -898,9 +898,9 @@ export function QuickAdd({
       {picking && (
         <FolderPicker
           mode="add"
-          top={folder ?? undefined}
+          top={inCard ? undefined : (folder ?? undefined)}
           current={into}
-          onPick={(f) => (folder === undefined ? pickAddTo(user.id, page, f) : keepSet({ ...set, into: f && f !== folder ? f : undefined }))}
+          onPick={(f) => (folder === undefined ? pickAddTo(user.id, page, f) : keepSet({ ...set, into: f === folder ? undefined : f }))}
           onClose={() => setPicking(false)}
         />
       )}

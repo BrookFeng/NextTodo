@@ -1,5 +1,5 @@
 import {
-  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DueRow, DueTone, Mark, MonthDay, MonthLists, MonthPage, MonthView, MonthWeek,
+  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DueRow, DueTone, FolderRow, Mark, MonthDay, MonthLists, MonthPage, MonthView, MonthWeek,
   PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
 } from './View';
 
@@ -26,12 +26,24 @@ let storage = new LocalStorage();
 @Entry(storage)
 @Component
 struct Card {
-  @LocalStorageProp('view') view: string = '';
+  @LocalStorageProp('view') @Watch('putAway') view: string = '';
+  /** The folders the card can be switched to are in place of what it shows: until one is picked, or the card is drawn again. */
+  @State picking: boolean = false;
   /** The day picked on the “一周” card, or on the “月历” card without titles, there on the day `turnedOn`: past it, today. */
   @State picked: string = '';
   /** How many months the “月历” card was turned from this one, on the day `turnedOn`: past it, this one again. */
   @State turned: number = 0;
   @State turnedOn: string = '';
+
+  putAway(): void {
+    this.picking = false;
+  }
+
+  /** Switches the card to the folder `to`, by its ID, none for all it lists. */
+  turnTo(to?: string): void {
+    this.putAway();
+    postCardAction(this, { action: 'message', params: { turn: to ?? '' } });
+  }
 
   /** Opens the app at `url`, `nexttodo://…`, as it opens links. */
   open(url: string): void {
@@ -134,7 +146,9 @@ struct Card {
         } else if (v.plugin === undefined) {
           Blank().width('100%').height(TOP).onClick(() => this.open(v.opens))
         }
-        if (v.note !== undefined) {
+        if (this.picking && v.folders !== undefined) {
+          this.folders(v, v.folders)
+        } else if (v.note !== undefined) {
           this.note(v, v.note)
         } else if (v.plugin !== undefined) {
           Stack() {
@@ -200,16 +214,45 @@ struct Card {
   @Builder
   header(v: CardView, t: Tone) {
     Row() {
-      Text(v.title ?? '')
-        .fontSize(17 * v.scale)
-        .fontWeight(FontWeight.Bold)
-        .fontColor(t.text)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (v.folders !== undefined) {
+        // The title lists the folders, or puts them away; the space after it opens the app still.
+        Flex({ alignItems: ItemAlign.Center }) {
+          Text(v.title ?? '')
+            .fontSize(17 * v.scale)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(t.text)
+            .maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis })
+            .height('100%')
+            .onClick(() => {
+              this.picking = !this.picking;
+            })
+          SymbolGlyph(this.picking ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(16)
+            .fontColor([t.secondary])
+            .flexShrink(0)
+            .height('100%')
+            .padding({ left: 4, right: 8 })
+            .onClick(() => {
+              this.picking = !this.picking;
+            })
+        }
         .layoutWeight(1)
         .height('100%')
         .padding({ left: EDGE })
         .onClick(() => this.open(v.opens))
+      } else {
+        Text(v.title ?? '')
+          .fontSize(17 * v.scale)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(t.text)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+          .height('100%')
+          .padding({ left: EDGE })
+          .onClick(() => this.open(v.opens))
+      }
       if (v.refresh) {
         SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
           .fontSize(20)
@@ -227,12 +270,67 @@ struct Card {
           // The “一周” card's adds to the day picked, in the calendar, as the “月历” card's without titles, and the others' to today.
           .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).head.date}?add` :
             v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` :
-            v.month !== undefined ? `nexttodo://calendar/month/${this.pickedOf(v.month)}?add` : 'nexttodo://page/?add'))
+            v.month !== undefined ? `nexttodo://calendar/month/${this.pickedOf(v.month)}?add` :
+            v.into !== undefined ? `nexttodo://page/folders/${v.into}?add` : 'nexttodo://page/?add'))
       }
     }
     .width('100%')
     .height('100%')
     .padding({ top: v.title !== undefined ? TOP : 0 })
+  }
+
+  /** In place of what the card shows, what it can be switched to, the one shown now ticked. Tapped beside them, they are
+   * put away. */
+  @Builder
+  folders(v: CardView, rows: FolderRow[]) {
+    Stack({ alignContent: Alignment.Top }) {
+      Column().width('100%').height('100%').onClick(() => this.putAway())
+      List() {
+        ForEach(rows, (row: FolderRow) => {
+          ListItem() {
+            Stack() {
+              Column() {
+                this.folder(v, row, row.light, v.light)
+              }.opacity($r('app.float.in_light'))
+              Column() {
+                this.folder(v, row, row.dark, v.dark)
+              }.opacity($r('app.float.in_dark'))
+            }
+          }
+        }, (row: FolderRow) => `${row.id} ${row.shown}`)
+      }
+      .width('100%')
+      .scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.None)
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  @Builder
+  folder(v: CardView, row: FolderRow, dot: string | undefined, t: Tone) {
+    Row() {
+      Stack({ alignContent: Alignment.Start }) {
+        if (dot !== undefined) {
+          Circle({ width: 8, height: 8 }).fill(dot)
+        }
+      }
+      .width(20)
+      Text(row.name)
+        .fontSize(15 * v.scale)
+        .fontWeight(row.shown ? FontWeight.Medium : FontWeight.Normal)
+        .fontColor(row.shown ? t.primary : t.text)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .layoutWeight(1)
+      if (row.shown) {
+        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([t.primary])
+      }
+    }
+    .width('100%')
+    .height(40 * v.scale)
+    .padding({ left: EDGE, right: EDGE })
+    .onClick(() => this.turnTo(row.id))
   }
 
   /** The “插件卡片” card's, as Android draws it: the title, the value, the text and the progress, as much as fits; tapped,

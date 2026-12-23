@@ -46,7 +46,7 @@ type Create = Extract<Op, { op: "task.create" }>;
 
 /** What is set in an add box for the task to add, besides its title (docs/ui.md#其他): as it is added
  * with; the tasks to come `before` it, of which those `made` there are added with it; the times written
- * in the text to be `plain` words; and in a folder's box, the one of those in it to go `into`. */
+ * in the text to be `plain` words; and in a folder's box, another one to go `into`, the root `null`. */
 export type Setting = Partial<Pick<Create, "due_after" | "start" | "start_time" | "start_reminders" | "remind_at" | "tags" | "description" | "assignees">> & {
   /** None, `null`, once cleared in the dialog of dates, or set to come after the prerequisites
    * (`due_after`). */
@@ -54,7 +54,7 @@ export type Setting = Partial<Pick<Create, "due_after" | "start" | "start_time" 
   before?: TaskId[];
   made?: { id: TaskId; title: string; folder: FolderId | null }[];
   plain?: string[];
-  into?: FolderId;
+  into?: FolderId | null;
 };
 
 interface Drafts {

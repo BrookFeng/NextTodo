@@ -29,8 +29,25 @@ export const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: 7 } : filter.due && { due: filter.due }),
 });
 
+/** What a widget of `filter` can be switched to at its title (docs/android/widgets.md#切换文件夹): the folders ticked, or
+ * those in the only one, the top ones with all listed; but those it leaves out, and for “接下来” (`next`) those hidden
+ * from it or with nothing for the user to do. And that only one, `into`, where what is added from the widget goes. */
+export function switchOf(board: Board, filter: WidgetFilter, next: boolean) {
+  const { folders, direct } = filter;
+  const only = folders.includes(null) ? null : folders.length === 1 ? folders[0] : undefined;
+  const among = board.folderTree().filter(
+    (f) =>
+      f !== null && f !== only && (folders.includes(f) || (!direct && board.parent(f) === only)) && board.picks(f, filter, next) && (!next || board.editable(f)),
+  );
+  return {
+    ...(only && { into: only }),
+    folders: among.map((f) => ({ id: f, path: board.folderPath(f), name: only ? board.folderName(f) : board.place(f) })),
+  };
+}
+
 /** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
- * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda; with what `plugins` keep. */
+ * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda, each with what they can be switched to
+ * (`switchOf`); with what `plugins` keep. */
 export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
   const listing = widgets.filter((w) => w.kind !== "card");
   return [...new Set(listing.map((w) => w.filter))].map((chosen) => {
@@ -39,8 +56,8 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
     return {
       ...(chosen !== undefined && { filter: chosen }),
       ...serverFilter(board, filter),
-      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter, plugins) }),
-      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins) }),
+      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter, plugins), tasks_switch: switchOf(board, filter, true) }),
+      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),
     };
   });
 }

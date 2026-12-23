@@ -1,7 +1,7 @@
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, isoDay, overdue } from './Due';
-import { scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, timeDue } from './Kept';
 import { Ticked } from './NextList';
 import { Block, BlockTone, CardView, TimeRow } from './View';
@@ -117,6 +117,7 @@ export function timelineView(id: string, card: Card, kept: AppKept, say: resourc
     light: toneOf(light),
     dark: toneOf(dark),
     title: titleOf(id, card, kept, $r('app.string.widget_timeline'), say),
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh,
     add: look.add,
     opens: `nexttodo://calendar/time/${today}`,

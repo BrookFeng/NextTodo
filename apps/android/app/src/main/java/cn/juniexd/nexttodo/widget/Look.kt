@@ -19,6 +19,7 @@ import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -294,28 +295,45 @@ internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EM
 
 /** The header as `look` has it: the title, which `onTitle` opens, the refresh button, and the add
  * button where the widget has `add`. Lower with the buttons alone, which keep to the right; the space
- * before them still opens what the title does, as the widget leaves no gap (see `EDGE`). With nothing
+ * before them still opens what the title does, as the widget leaves no gap (see `EDGE`). With folders to
+ * `switch` among, the title lists them (`Folders`), and the space after it does what `onTitle` does. With nothing
  * in it, only the space above the list, which does too: the list's own padding would take a tap there
  * and do nothing. */
 @Composable
-internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?) {
+internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?, switch: Switch = Switch()) {
     val height = headerHeight(look, add != null && look.add)
     if (height == TOP) {
         Box(GlanceModifier.fillMaxWidth().height(TOP).clickable(onTitle)) {}
         return
     }
     val top = if (look.title) TOP else LOW_TOP
+    val bottom = if (look.title) UNDER_HEADER else 0.dp
+    val colors = LocalColors.current
+    val said = @Composable { modifier: GlanceModifier ->
+        Text(title, modifier, style = TextStyle(color = colors.text, fontSize = TITLE_SP.sp * look.scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
+    }
     Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            GlanceModifier.defaultWeight().fillMaxHeight().padding(start = EDGE, top = top, bottom = if (look.title) UNDER_HEADER else 0.dp).clickable(onTitle),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (look.title) Text(title, style = TextStyle(color = LocalColors.current.text, fontSize = 17.sp * look.scale, fontWeight = FontWeight.Bold, fontFamily = LocalColors.current.font))
+        val rest = GlanceModifier.defaultWeight().fillMaxHeight()
+        if (look.title && switch.folders.isNotEmpty()) {
+            // As wide as it is written; cut off, it takes all there is.
+            val fits = EDGE + wide(context, title, TITLE_SP * look.scale, colors.face(FontWeight.Bold)) + ARROW <= LocalSize.current.width - buttonsWide(look, add != null)
+            Row(
+                (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = EDGE, top = top, bottom = bottom).clickable(actionRunCallback<PickFolderAction>()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                said(if (fits) GlanceModifier else GlanceModifier.defaultWeight())
+                Arrow(context, switch.picking)
+            }
+            if (fits) Box(rest.clickable(onTitle)) {}
+        } else {
+            Box(rest.padding(start = EDGE, top = top, bottom = bottom).clickable(onTitle), contentAlignment = Alignment.CenterStart) { if (look.title) said(GlanceModifier) }
         }
-        val bottom = if (look.title) UNDER_HEADER else 0.dp
         Buttons(context, look, refresh, add, top, bottom)
     }
 }
+
+/** How large the header's title is. */
+private const val TITLE_SP = 17f
 
 /** How high `Header` is, `adding` should it have the add button: only the room above the list, `TOP`,
  * with nothing in it or in a widget too small for it. */
@@ -331,9 +349,20 @@ internal fun headerHeight(look: Look, adding: Boolean): Dp = when {
 @Composable
 internal fun Buttons(context: Context, look: Look, refresh: Action, add: Action?, top: Dp, bottom: Dp) {
     val adding = add != null && look.add
-    if (look.refresh) Icon(R.drawable.ic_widget_refresh, context.getString(R.string.refresh), refresh, top, bottom, if (adding) 4.dp else EDGE)
+    if (look.refresh) Icon(R.drawable.ic_widget_refresh, context.getString(R.string.refresh), refresh, top, bottom, if (adding) BETWEEN else EDGE)
     if (adding) Icon(R.drawable.ic_add, context.getString(R.string.add_task), add!!, top, bottom, EDGE)
 }
+
+/** How wide `Buttons` is. */
+private fun buttonsWide(look: Look, adds: Boolean): Dp = when (listOf(look.refresh, adds && look.add).count { it }) {
+    0 -> 0.dp
+    1 -> ICON + EDGE
+    else -> ICON + BETWEEN + ICON + EDGE
+}
+
+/** A button of the header, across, and the space between two. */
+private val ICON = 32.dp
+private val BETWEEN = 4.dp
 
 /** A button of the header, 22dp across, tapped anywhere in the header's height, `top` and `bottom`
  * the header's own, and `end` beyond it. */
@@ -344,7 +373,7 @@ private fun Icon(drawable: Int, label: String, onClick: Action, top: Dp, bottom:
         ImageProvider(drawable),
         label,
         alpha = colors.iconAlpha,
-        modifier = GlanceModifier.width(32.dp + end).fillMaxHeight().padding(start = 5.dp, top = top + 5.dp, end = 5.dp + end, bottom = bottom + 5.dp).clickable(onClick),
+        modifier = GlanceModifier.width(ICON + end).fillMaxHeight().padding(start = 5.dp, top = top + 5.dp, end = 5.dp + end, bottom = bottom + 5.dp).clickable(onClick),
         colorFilter = ColorFilter.tint(colors.icon),
     )
 }

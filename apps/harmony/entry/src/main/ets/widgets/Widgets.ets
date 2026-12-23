@@ -8,6 +8,15 @@ import { Files, remove, write } from './Files';
 import { app, Card, card, Ended, forgetList } from './Kept';
 import { speaking } from './Say';
 
+/** What a card's `message` says. */
+interface Message {
+  params: MessageParams;
+}
+
+interface MessageParams {
+  turn?: string;
+}
+
 /** Of a card's rectangle, in vp. */
 interface Size {
   width: number;
@@ -35,6 +44,7 @@ export default class Widgets extends FormExtensionAbility {
       // In px, as measured.
       width: (params[formInfo.FormParam.WIDTH_KEY] as number) / density,
       height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / density,
+      turned: card(id)?.turned,
     };
     write(`card-${id}`, c);
     this.refresh([id], false);
@@ -47,17 +57,32 @@ export default class Widgets extends FormExtensionAbility {
     this.refresh([id], false);
   }
 
-  /** The refresh button. */
+  /** The refresh button; or a folder picked at the title, `turn` its ID, or empty for all the card lists. */
   onFormEvent(id: string, message: string): void {
     this.here();
-    this.refresh(undefined, true);
+    const to = (JSON.parse(message) as Message).params.turn;
+    const c = card(id);
+    if (to === undefined || c === undefined) {
+      this.refresh(undefined, true);
+      return;
+    }
+    const turned: Card = {
+      kind: c.kind, dimension: c.dimension, placed: c.placed, width: c.width, height: c.height,
+      turned: { to: to === '' ? undefined : to, at: Date.now() },
+    };
+    write(`card-${id}`, turned);
+    this.drawn(draw([id]));
+    if (c.kind === 'next' && to !== '') {
+      // Only the first were fetched, of any folder: the rest of this one's.
+      this.refresh([id], false);
+    }
   }
 
   onSizeChanged(id: string, dimension: formInfo.FormDimension, rect: Size): void {
     this.here();
     const c = card(id);
     if (c !== undefined) {
-      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, width: rect.width, height: rect.height };
+      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, width: rect.width, height: rect.height, turned: c.turned };
       write(`card-${id}`, resized);
       this.drawn(draw([id]));
     }

@@ -62,7 +62,9 @@ import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.forUser
 import cn.juniexd.nexttodo.upperFirst
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,6 +99,16 @@ private val OccurrenceKey = ActionParameters.Key<String>("occurrence")
 /** Opens the app at `nexttodo://…`, which the web app reads (`apps/web/src/mobile/links.ts`). */
 internal fun open(context: Context, url: String) =
     actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java))
+
+/** Opens the quick add card: what is added goes `into` that folder, where the card has it by default, due `on` a day, at a
+ * time `at` on it. */
+internal fun quickAdd(context: Context, into: String?, on: LocalDate? = null, at: LocalTime? = null): Action {
+    val intent = Intent(context, QuickAddActivity::class.java)
+    into?.let { intent.putExtra(QuickAddActivity.INTO, it) }
+    on?.let { intent.putExtra(QuickAddActivity.ON, it.toString()) }
+    at?.let { intent.putExtra(QuickAddActivity.AT, it.toString()) }
+    return actionStartActivity(intent)
+}
 
 /** The home-screen widget: what can be done now. See docs/android/widgets.md#小组件. */
 class NextWidget : GlanceAppWidget() {
@@ -163,9 +175,10 @@ private fun Content(context: Context, shown: Shown) {
         look.scale,
     )
     Card {
-        Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
+        Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), quickAdd(context, shown.switch.into), shown.switch)
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            shown.switch.picking -> Folders(context, shown.switch, look.scale)
             shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(shown.nothing), open(context, "nexttodo://home"))
             // Under the list, all the rest of the widget, so that a tap below the last task opens the app:
             // beside the list rather than around it, whose actions it would take.

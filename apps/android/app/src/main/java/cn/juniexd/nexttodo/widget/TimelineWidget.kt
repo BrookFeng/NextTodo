@@ -1,7 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
 import android.content.Context
-import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -30,7 +29,6 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
@@ -49,7 +47,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -118,13 +115,6 @@ private fun gutter(context: Context, scale: Float, face: Typeface): Dp {
     return (maxOf(paint.measureText("20:00"), paint.measureText(context.getString(R.string.all_day))) / metrics.density).dp + 6.dp
 }
 
-/** The quick add card, adding to `day`, at `hour` should there be one. */
-private fun add(context: Context, day: LocalDate, hour: Int?): Action {
-    val intent = Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, day.toString())
-    if (hour != null) intent.putExtra(QuickAddActivity.AT, LocalTime.of(hour, 0).toString())
-    return actionStartActivity(intent)
-}
-
 @Composable
 private fun TimelineContent(context: Context, week: Week) {
     val now = week.now
@@ -133,9 +123,13 @@ private fun TimelineContent(context: Context, week: Week) {
     val scale = look.scale
     val grid = open(context, "nexttodo://calendar/time/$today")
     Card {
-        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), add(context, today, null))
+        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, today), week.switch)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            return@Card
+        }
+        if (week.switch.picking) {
+            Folders(context, week.switch, scale)
             return@Card
         }
         val gutter = gutter(context, scale, LocalColors.current.face(FontWeight.Bold))
@@ -159,7 +153,7 @@ private fun TimelineContent(context: Context, week: Week) {
                     item {
                         Row(GlanceModifier.fillMaxWidth().height(22.dp * grow)) {
                             Hour(context.getString(R.string.all_day), false, gutter, grid, scale)
-                            week.days.forEachIndexed { i, d -> Cell(GlanceModifier.defaultWeight(), context, d, null, allDay[i], d == today, now, scale) }
+                            week.days.forEachIndexed { i, d -> Cell(GlanceModifier.defaultWeight(), context, d, null, allDay[i], week.switch.into, d == today, now, scale) }
                         }
                     }
                 }
@@ -167,7 +161,7 @@ private fun TimelineContent(context: Context, week: Week) {
                     Row(line.fillMaxWidth().height(40.dp * grow)) {
                         Hour("$hour:00", hour == now.hour, gutter, grid, scale)
                         week.days.forEachIndexed { i, d ->
-                            Cell(GlanceModifier.defaultWeight(), context, d, hour, timed[i].filter { hour in it.second }.map { it.first }, d == today, now, scale)
+                            Cell(GlanceModifier.defaultWeight(), context, d, hour, timed[i].filter { hour in it.second }.map { it.first }, week.switch.into, d == today, now, scale)
                         }
                     }
                 }
@@ -210,13 +204,13 @@ private fun Hour(label: String, now: Boolean, width: Dp, grid: Action, scale: Fl
 }
 
 /** A day's `hour`, or its row of what is due that day with no time: empty, it adds to the hour, or to
- * the day; with what is due in it, a block of one opens it, of a few, the time grid on that day. */
+ * the day, `into` the folder the widget shows; with what is due in it, a block of one opens it, of a few, the time grid on that day. */
 @Composable
-private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hour: Int?, entries: List<Entry>, today: Boolean, now: LocalDateTime, scale: Float) {
+private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hour: Int?, entries: List<Entry>, into: String?, today: Boolean, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
     // One element each, few as they are: the widget's views go to the launcher at once, which takes so much.
     if (entries.isEmpty()) {
-        Box(modifier.background(if (today) colors.todayColumn else colors.none).fillMaxHeight().clickable(add(context, day, hour))) {}
+        Box(modifier.background(if (today) colors.todayColumn else colors.none).fillMaxHeight().clickable(quickAdd(context, into, day, hour?.let { LocalTime.of(it, 0) }))) {}
         return
     }
     val one = entries.singleOrNull()

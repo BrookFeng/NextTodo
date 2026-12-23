@@ -35,7 +35,7 @@ If notifications come without sound or a banner, the phone most likely made a ne
 Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are six:
 
 - **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder. The settings can also show or hide folders whatever the size, see below.
-- **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the title "Agenda" to open the calendar.
+- **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the empty part of the top line to open the calendar.
 - **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
 - **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
 - **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month. Days can have just dots instead: tap the widget under "On the home screen" at the top of "Settings → Widgets" and turn off "Show titles"; then tap a day to list its tasks beside the month, tick them off there, or add one to that day with +.
@@ -46,6 +46,8 @@ Next and Agenda can shrink to 1 cell, dropping the check circles and buttons whe
 Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
+
+You can also switch folders right on the widget: where the title of Next, Agenda, Week or Timeline has a small arrow down after it, tap the title, then a folder, to list only what's in it; tap "All" to go back. To switch among just a few folders, tick only those in the filter. While a widget shows one folder, + adds to it (on HarmonyOS only in Next: the + of Week and Timeline opens the calendar).
 
 ### Quick add {#android-quick-add}
 
@@ -134,7 +136,7 @@ HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo wri
 
 ### Home screen cards {#harmonyos-widgets}
 
-Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets); set their look in the app's "Settings → Widgets".
+Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets), and tap a title to switch folders the same way; set their look in the app's "Settings → Widgets".
 
 ## macOS
 

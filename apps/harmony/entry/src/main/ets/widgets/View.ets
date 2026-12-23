@@ -10,8 +10,12 @@ export interface CardView {
   dark: Tone;
   /** The header's: the title, none when the look leaves it out, and the buttons. */
   title?: string;
+  /** What the title switches among (docs/android/widgets.md#切换文件夹), all the card lists first; none for nothing to. */
+  folders?: FolderRow[];
   refresh: boolean;
   add: boolean;
+  /** The folder the “接下来” card's + adds to, by its ID: the one it shows, or the only one it lists. */
+  into?: string;
   /** What the title, the note and the count of more tasks open: `nexttodo://home`. */
   opens: string;
   /** How much larger or smaller than standard the text is. */
@@ -39,6 +43,15 @@ export interface CardView {
   /** What went wrong, at the bottom until the card is drawn again: a completion turned down, a refresh that
    * failed. */
   told?: string;
+}
+
+/** What a card can be switched to: a folder, its dot in its colour, or all the card lists; `shown` now or not. */
+export interface FolderRow {
+  id?: string;
+  name: string;
+  shown: boolean;
+  light?: string;
+  dark?: string;
 }
 
 export interface Tone {

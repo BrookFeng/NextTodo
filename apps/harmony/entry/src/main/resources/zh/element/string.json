@@ -221,6 +221,10 @@
       "value": "打开 NextTodo 登录"
     },
     {
+      "name": "all_folders",
+      "value": "全部"
+    },
+    {
       "name": "nothing_ready",
       "value": "暂无可做的事项"
     },

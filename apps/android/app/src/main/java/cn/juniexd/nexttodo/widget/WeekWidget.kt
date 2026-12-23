@@ -1,7 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
 import android.content.Context
-import android.content.Intent
 import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,7 +26,6 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.cornerRadius
@@ -51,7 +49,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
-import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.hhmm
 import cn.juniexd.nexttodo.upperFirst
@@ -96,11 +93,14 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     val day = picked?.takeIf { it in week.days } ?: today
     val look = week.look
     val calendar = open(context, "nexttodo://calendar")
-    val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, day.toString()))
     Card {
-        Header(context, look, week.title ?: context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), add)
+        Header(context, look, week.title ?: context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, day), week.switch)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            return@Card
+        }
+        if (week.switch.picking) {
+            Folders(context, week.switch, look.scale)
             return@Card
         }
         Days(week, day, today, look.scale, { actionRunCallback<PickDayAction>(actionParametersOf(DayKey to it.toString())) })

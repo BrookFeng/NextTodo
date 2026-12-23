@@ -5,7 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
+import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
 
@@ -171,12 +171,15 @@ function tasksOf(data: NextData): Task[] {
   return tasks;
 }
 
+/** The most tasks the server gives. */
+const SERVER_MOST = 500;
+
 /** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now, with the
- * badges and marks of `plugins`. */
-async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[]): Promise<Listed> {
+ * badges and marks of `plugins`; of the “接下来” ones', the first tasks, or `all` it gives. */
+async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
   const now = new Date();
   if (next) {
-    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, MOST, plugins))) as Read<NextData>;
+    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST, plugins))) as Read<NextData>;
     return {
       chosen: filter.chosen,
       data: dataOf(session),
@@ -237,7 +240,8 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
     const next = card(by[0])?.kind === 'next';
     let list: Listed;
     try {
-      list = await fetchList(session, next, filter, plugins);
+      // A card switched to a folder finds that folder's among them.
+      list = await fetchList(session, next, filter, plugins, by.some((id) => folderShown(id, kept) !== undefined));
     } catch (e) {
       if (e instanceof HttpError && e.status === 404 && (filter.folders !== undefined || filter.except_folders !== undefined)) {
         continue;

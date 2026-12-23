@@ -233,6 +233,10 @@
       "value": "Open NextTodo to sign in"
     },
     {
+      "name": "all_folders",
+      "value": "All"
+    },
+    {
       "name": "nothing_ready",
       "value": "Nothing ready"
     },

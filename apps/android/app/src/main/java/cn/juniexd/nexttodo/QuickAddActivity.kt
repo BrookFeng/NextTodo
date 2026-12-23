@@ -54,13 +54,15 @@ class QuickAddActivity : BridgeActivity() {
         open()
     }
 
-    /** The page, with `?add` for typing at once, the keyboard up; `on`, the day it adds to, when opened
-     * from a day of the “一周” or “时间轴” widget; and `at`, the time on it, from an hour of the latter. */
+    /** The page, with `?add` for typing at once, the keyboard up; `into`, the folder it adds to, from a widget that shows
+     * one; `on`, the day it adds to, when opened from a day of the “一周” or “时间轴” widget; and `at`, the time on it, from
+     * an hour of the latter. */
     private fun open() {
         // From another app, as the activity is exported for sharing, they may be anything.
         val on = intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }
         val at = on?.let { intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) } }
         val url = Uri.parse(bridge.appUrl).buildUpon().path(PAGE).appendQueryParameter("add", "")
+        intent.getStringExtra(INTO)?.let { url.appendQueryParameter("into", it) }
         on?.let { url.appendQueryParameter("on", it.toString()) }
         at?.let { url.appendQueryParameter("at", it.truncatedTo(ChronoUnit.MINUTES).toString()) }
         bridge.webView.loadUrl(url.build().toString())
@@ -161,6 +163,9 @@ class QuickAddActivity : BridgeActivity() {
     companion object {
         /** The card's page in the web app. */
         private const val PAGE = "/quick-add"
+
+        /** The ID of the folder to add to, which the page checks. */
+        const val INTO = "into"
 
         /** The day, `2026-11-26`, to add a task due on. */
         const val ON = "on"

@@ -2,8 +2,8 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { dated, lined, MOST, sameTime, titled } from './AgendaList';
 import { Colors } from './Colors';
 import { day, isoDay, label, midnight, overdue, timeLabel, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, Entry, listOf, occurrence, timeDue, writtenDays } from './Kept';
+import { badgeViews, countdown, folderName, foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { AppKept, Card, Completing, Entry, listOf, occurrence, showing, timeDue, writtenDays } from './Kept';
 import { PlacedEntry, same, Spot, Ticked } from './NextList';
 import { languageOf } from './Say';
 import { DAYS_HIGH, headerHeight } from './Titles';
@@ -18,10 +18,12 @@ export interface Lists {
   due: Map<string, Entry[]>;
 }
 
-/** The tasks ticked off in the session and being completed, where they were in the card `id`'s lists. */
+/** The tasks ticked off in the session and being completed, where they were in the card `id`'s lists: those it shows
+ * still. */
 function placedIn(id: string, kept: AppKept, ticking: Map<string, Ticked>): PlacedEntry[] {
+  const has = showing(id, kept);
   return Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.entries.has(id))
-    .map((t) => t.entries.get(id) as PlacedEntry);
+    .map((t) => t.entries.get(id) as PlacedEntry).filter((p) => has(p.entry.folder));
 }
 
 /** A task being completed, put back at one of its places. */
@@ -215,6 +217,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     light: toneOf(light),
     dark: toneOf(dark),
     title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh,
     add: look.add,
     opens: 'nexttodo://calendar',

@@ -2,8 +2,8 @@ import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Chosen, Completing, Dated, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
+import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { AppKept, Card, Chosen, Completing, Dated, Entry, folderShown, hidden, Listed, listOf, Occurrence, occurrence, showing, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
 import { badgesTaken, headerHeight, nextHigh, taken, taskRow, titleLines } from './Titles';
 import { CardView, RowTone, TaskRow } from './View';
@@ -52,8 +52,9 @@ const current = (kept: AppKept, list: Listed | undefined, now: Date): Task[] =>
  * completed where they were; and how many more there are. */
 export function listed(id: string, kept: AppKept, list: Listed | undefined, now: Date, ticking: Map<string, Ticked>): Placed[] {
   const shown = current(kept, list, now).slice(0, MOST);
+  const has = showing(id, kept);
   const back = Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.rows.has(id))
-    .map((t) => t.rows.get(id) as Placed).sort((a, b) => a.index - b.index);
+    .map((t) => t.rows.get(id) as Placed).filter((p) => has(p.task.folder)).sort((a, b) => a.index - b.index);
   for (const b of back) {
     if (!shown.some((t) => t.id === b.task.id && same(occurrence(t.due, t.completions), occurrence(b.task.due, b.task.completions)))) {
       shown.splice(Math.min(b.index, shown.length), 0, b.task);
@@ -150,8 +151,10 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     light: toneOf(light),
     dark: toneOf(dark),
     title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh && !low(card),
     add: look.add && !low(card),
+    into: folderShown(id, kept)?.id ?? kept.switches?.[id]?.into,
     opens: 'nexttodo://home',
     scale: scale,
     oneLine,

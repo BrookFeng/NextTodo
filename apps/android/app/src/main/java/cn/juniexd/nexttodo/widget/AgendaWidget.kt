@@ -82,9 +82,10 @@ private fun AgendaContent(context: Context, shown: Agendas) {
         look.scale,
     )
     Card {
-        Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
+        Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null, shown.switch)
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            shown.switch.picking -> Folders(context, shown.switch, look.scale)
             shown.days.isEmpty() && shown.more == 0 -> Note(context.resources.getQuantityString(R.plurals.nothing_due_in_days, Agenda.DAYS, Agenda.DAYS), calendar)
             // Under the list, all the rest of the widget, as in the “接下来” widget.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {

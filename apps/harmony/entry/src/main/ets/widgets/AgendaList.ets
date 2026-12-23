@@ -2,7 +2,7 @@ import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, overdue, shortLabel, startOf, timeLabel, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, hidden, Listed, listOf, occurrence, timeDue } from './Kept';
 import { same } from './NextList';
 import { languageOf } from './Say';
@@ -174,6 +174,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
     light: toneOf(light),
     dark: toneOf(dark),
     title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh && !low(card),
     add: false,
     opens: 'nexttodo://calendar',

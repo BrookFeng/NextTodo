@@ -1,7 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
 import android.content.Context
-import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.text.LineBreaker
@@ -36,7 +35,6 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
@@ -61,7 +59,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.formatDate
 import cn.juniexd.nexttodo.weekdays
@@ -136,7 +133,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, picked: LocalDat
     // in another.
     val day = picked?.takeIf { !week.titled && it >= start && it < start.plusDays(7L * weeks) } ?: if (by == 0) today else first
     val calendar = open(context, "nexttodo://calendar/month/$day")
-    val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, (if (week.titled) today else day).toString()))
+    val add = quickAdd(context, week.switch.into, if (week.titled) today else day)
     val refresh = actionRunCallback<AgendaRefreshAction>()
     Card {
         // Signing out, the list is emptied after the token is gone.

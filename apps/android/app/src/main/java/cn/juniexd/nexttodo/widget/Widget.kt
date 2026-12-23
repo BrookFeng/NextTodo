@@ -172,7 +172,7 @@ data class Countdown(val all: Boolean, val tags: Set<String>) {
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
  * alone moves on. Its `title` as `Widget.title` has it, and `nothing`, what it says with nothing to list. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val nothing: Int = R.string.nothing_ready)
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val nothing: Int = R.string.nothing_ready, val switch: Switch = Switch())
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -208,8 +208,12 @@ object Widget {
 
     fun name(prefs: SharedPreferences): String? = prefs.getString(NAME, null)
 
-    /** The widget's title: its name, or else the folder it lists, should it list one (`Filter.folder`); none for its kind's. */
-    fun title(prefs: SharedPreferences): String? = name(prefs) ?: Filter.read(prefs).folder
+    /** The widget's title: the folder it is switched to, its name, or else the folder it lists, should it list one
+     * (`Filter.folder`); none for its kind's. */
+    fun title(prefs: SharedPreferences): String? = Switch.read(prefs).shows?.title ?: name(prefs) ?: Filter.read(prefs).folder
+
+    /** What is over the widget's list: its title, and what it can be switched to there. */
+    internal fun head(prefs: SharedPreferences) = title(prefs) to Switch.read(prefs)
 
     /** Whether a “月历” widget writes titles, as its settings have it (docs/android/widgets.md#不显示标题的月历). */
     private const val TITLED = "titled"
@@ -232,6 +236,9 @@ object Widget {
     /** The most tasks the widget lists, the rest only counted: the launcher is handed all of them at
      * once (docs/android/widgets.md#接下来). */
     private const val MOST = 20
+
+    /** The most the server gives. */
+    private const val SERVER_MOST = 500
 
     /** How many tasks there are past the list kept: those the server did not give. */
     private const val MORE = "more"
@@ -271,9 +278,13 @@ object Widget {
         if (Server.token(context) == token) prefs(context).edit().putString(PLUGINS, plugins).apply()
     }
 
-    suspend fun setLook(context: Context, look: Look) = restyle(context) {
-        look.write(it.edit()).apply()
-        true
+    suspend fun setLook(context: Context, look: Look) {
+        restyle(context) {
+            look.write(it.edit()).apply()
+            true
+        }
+        // Without its title, none could be switched back.
+        if (!look.title) for (id in ids(context) + Agenda.ids(context)) if (Switch.read(of(context, id)).let { it.picking || it.shows != null }) turn(context, id, null)
     }
 
     /** The palettes of the app's theme colour, with its folders' colours: as it last handed them over, or emerald. */
@@ -389,32 +400,50 @@ object Widget {
     }
 
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
-        writing.withLock { filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS)).apply() }
+        writing.withLock { Switch.forget(filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS))).apply() }
         started(context)
         // Its title may change.
         NextWidget().updateAll(context)
         Agenda.redraw(context, anyway = true)
     }
 
+    /** Lists the folders the widget `id` can be switched to in place of what it shows, `picking`, or puts them away. */
+    suspend fun pick(context: Context, id: Int, picking: Boolean) {
+        switch(context, id) { Switch.pick(it, picking) }
+        if (picking) PutAwayWorker.enqueue(context, id)
+    }
+
+    /** Switches the widget `id` to the folder `to`, none for all it lists. */
+    suspend fun turn(context: Context, id: Int, to: String?) {
+        switch(context, id) { Switch.turn(it, to) }
+        // Only the first were fetched, of any folder (`refresh`): the rest of this one's now.
+        if (to != null && of(context, id).getInt(MORE, 0) > 0) started(context)
+    }
+
+    private suspend fun switch(context: Context, id: Int, change: (SharedPreferences.Editor) -> SharedPreferences.Editor) {
+        val own = of(context, id)
+        val turned = { prefs: SharedPreferences -> (prefs === own).also { if (it) change(prefs.edit()).apply() } }
+        if (id in ids(context)) update(context, turned) else Agenda.update(context, turned)
+    }
+
     /** Shows `tasks`, the app's list of what `chosen` lets through, as JSON in the shape of the `next`
      * tool's `tasks`, as of the change `seq` its copy has, in each widget listing that, which asks for
-     * `filter` from then on, the paths of its folders as they are now. The app's lists come in the order
+     * `filter` from then on, the paths of its folders as they are now, and can be switched to what `switch` has (`Switch`). The app's lists come in the order
      * of its sign-ins and sign-outs. Drawn again only when the tasks it lists change, it signs in or out,
      * or what it says of the time no longer holds: the app hands its lists over each time it starts, and
      * Glance draws on the main thread, which holds back the app's first frame. None once session `token`,
      * the app's as it handed them over, has ended (`ended`). Whether any took it. */
-    suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, seq: Long, token: String): Boolean {
+    suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, switch: String?, seq: Long, token: String): Boolean {
         var taken = false
         update(context) { prefs ->
             if (Server.token(context) != token || chosen(prefs) != chosen) return@update false
-            // The folder, a title, renamed.
-            val retitled = Filter.read(prefs).folder != filter.folder
-            filter.write(prefs.edit()).apply()
+            val head = head(prefs)
+            Switch.write(filter.write(prefs.edit()), switch).apply()
             val was = drawn(prefs)
             // A list older than the one kept is not taken, but what that one says of the time may be stale.
             val kept = keep(prefs, tasks, 0, seq)
             taken = taken || kept
-            retitled || kept && drawn(prefs) != was || prefs.getString(UNTIL, null) != until(listed(prefs).first, LocalDateTime.now()).toString()
+            head(prefs) != head || kept && drawn(prefs) != was || prefs.getString(UNTIL, null) != until(listed(prefs).first, LocalDateTime.now()).toString()
         }
         return taken
     }
@@ -422,16 +451,18 @@ object Widget {
     /** What the widget draws of the preferences, but for what it says of the time. */
     private fun drawn(prefs: SharedPreferences) = listed(prefs) to prefs.contains(SEQ)
 
-    /** The tasks the widget lists, the first of those kept but for those done here, with the rows of
+    /** The tasks the widget lists, the first of those kept but for those done here, in the folder it is switched to, with the rows of
      * those being completed where they were, `back`; and how many more there are. */
     private fun listed(prefs: SharedPreferences, back: List<IndexedValue<Item>> = emptyList()): Pair<List<Item>, Int> {
-        val items = items(prefs)
+        val switch = Switch.read(prefs)
+        val items = items(prefs).filter { switch.has(it.folder) }
         val listed = items.take(MOST).toMutableList()
         val shown = { item: Item -> listed.any { it.id == item.id && it.occurrence == item.occurrence } }
-        for ((i, item) in back.sortedBy { it.index }) {
+        for ((i, item) in back.filter { switch.has(it.value.folder) }.sortedBy { it.index }) {
             if (!shown(item)) listed.add(minOf(i, listed.size), item)
         }
-        return listed to items.count { !shown(it) } + prefs.getInt(MORE, 0)
+        // Those the server didn't give may be in any folder: `turn` has them fetched.
+        return listed to items.count { !shown(it) } + if (switch.shows == null) prefs.getInt(MORE, 0) else 0
     }
 
     private fun items(prefs: SharedPreferences): List<Item> {
@@ -491,7 +522,7 @@ object Widget {
         val ticked = ticked.value.filterValues { it.token == token }
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), Filter.read(prefs).nothing)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), Filter.read(prefs).nothing, Switch.read(prefs))
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -534,9 +565,11 @@ object Widget {
         val plugins = plugins(context)
         try {
             var fetched = false
-            for (picked in ids(context).map { Filter.read(of(context, it)) }.distinct()) {
+            for ((picked, by) in ids(context).map { of(context, it) }.groupBy { Filter.read(it) }) {
+                // For one switched to a folder, all of them, or as many as the server gives: it finds that folder's here.
+                val limit = if (by.any { Switch.read(it).shows != null }) SERVER_MOST else MOST
                 val (data, seq) = try {
-                    Server.next(context, token, MOST, picked, plugins)
+                    Server.next(context, token, limit, picked, plugins)
                 } catch (e: HttpError) {
                     if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null)) continue
                     throw e
@@ -603,7 +636,10 @@ object Widget {
 
     /** `forget`'s writing, holding `writing`: all at once, not to have the next session show what is left. */
     private fun empty(context: Context) {
-        write(context) { keep(it, "[]", 0, null) }
+        write(context) {
+            Switch.forget(it.edit()).apply()
+            keep(it, "[]", 0, null)
+        }
         Agenda.emptied(context)
         Cards.emptied(context)
         prefs(context).edit().remove(START_SEQ).remove(PLUGINS).apply()

@@ -91,13 +91,13 @@
 /* The widgets' preview, kept in view as the settings scroll, over a wallpaper half light and half dark
    rounded as the groups are, on the page's colour that hides what scrolls under it; laid out as the
    widget is (NextWidget.kt). */
-.settings-page > .widget-stage { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 16px; background: var(--surface); }
+.settings-page > .widget-stage { position: sticky; top: 0; z-index: 4; margin: 0; padding: 12px 16px; background: var(--surface); }
 .settings-page > .widget-stage + .group-title { margin-top: 10px; }
 .widget-wall { padding: 16px; border-radius: 14px; background: linear-gradient(90deg, #e3e9e5 50%, #1d2420 50%); }
 .widget-card { position: relative; max-width: 340px; margin: 0 auto; background: var(--w-bg); padding-bottom: 6px; border-radius: 20px; font-size: calc(15px * var(--scale)); }
 .widget-head { display: flex; align-items: center; height: 46px; padding: 10px 14px 4px; }
 .widget-head.low { height: 36px; padding: 4px 14px 0; }
-.widget-head b { flex: 1; font-size: calc(17px * var(--scale)); }
+.widget-head b { flex: 1; display: flex; align-items: center; gap: 4px; font-size: calc(17px * var(--scale)); }
 .widget-buttons { display: flex; align-items: center; gap: 14px; }
 .widget-row { position: relative; display: flex; align-items: center; gap: 8px; padding: calc(7px * var(--scale)) 14px calc(7px * var(--scale)) 50px; }
 .widget-row + .widget-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 14px; height: 1px; background: var(--w-divider); }

@@ -422,7 +422,8 @@ class NextTodoPlugin : Plugin() {
 
     /** Hands the widgets their lists, `lists`, as JSON `[{filter?, …, tasks?, agenda?}]`, the filter also as `Filter.of` takes it: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
-     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
+     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's, each with what they can be
+     * switched to, `tasks_switch` and `agenda_switch` (`Switch`), none from a page from before that; and the cards, `cards`,
      * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of
      * the change `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists
      * themselves. */
@@ -445,8 +446,8 @@ class NextTodoPlugin : Plugin() {
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
                 val filter = Filter.of(list)
-                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq, token) || kept }
-                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq, token) || kept }
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
+                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
             cards?.let { Cards.show(context, it, names!!, seq, token) }

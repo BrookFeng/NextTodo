@@ -76,13 +76,16 @@ export function Card() {
     return { promise: new Promise<void>((r) => (done = r)), done };
   });
   const [sent, setSent] = useState<Sent>();
-  /** The day it adds to, and the time on it, opened from a day of the “一周” widget or an hour of the
-   * “时间轴” one: as the calendar's quick add. */
-  const [{ on, at }] = useState(() => {
+  /** The folder it adds to, opened from a widget that shows one (docs/android/widgets.md#切换文件夹): as that folder's
+   * quick add. The day it adds to, and the time on it, from a day of the “一周” widget or an hour of the “时间轴”
+   * one: as the calendar's. */
+  const [{ into, on, at }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return { on: params.get("on") ?? undefined, at: params.get("at") };
+    return { into: params.get("into"), on: params.get("on") ?? undefined, at: params.get("at") };
   });
-  const place = quickAddPlace(undefined, on);
+  // Gone since the widget last heard, or from another app, which may name anything.
+  const folder = into !== null && board.inTree(into) && board.editable(into) ? into : undefined;
+  const place = quickAddPlace(folder, on);
   /** The server would not start the AI job sent with the settings on this device. */
   const [unstarted, setUnstarted] = useState(false);
   /** Left, or asked to close. */
@@ -171,6 +174,7 @@ export function Card() {
       ) : taken ? (
         <div ref={keepBar}>
           <QuickAdd
+            folder={folder}
             on={on}
             at={at ? { time: at } : null}
             onSent={(s) => {

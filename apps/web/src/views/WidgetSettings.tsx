@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { Check, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Fragment, useContext, useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
@@ -13,6 +13,7 @@ import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
 import { checkWidgetName } from "../domain/text";
 import type { PlacedWidget, WidgetKind } from "../mobile";
+import { switchOf } from "../mobile/widget-data";
 import { setWidgetCard, setWidgetFilter } from "../mobile/widgets";
 import { NextTodo } from "../native";
 import { type WidgetFilter, chosenFilter, filterText, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
@@ -258,7 +259,7 @@ function AndroidWidgets() {
       <Colors look={look} change={change} />
       <h2 className="group-title">{tr("标题栏")}</h2>
       <div className="group settings">
-        <Switch label={tr("标题")} sub={tr("点按打开 App")} on={look.title} onChange={(title) => change({ title })} />
+        <Switch label={tr("标题")} sub={tr("点按切换文件夹，点右侧空白处打开 App")} on={look.title} onChange={(title) => change({ title })} />
         <Switch label={tr("刷新按钮")} sub={tr("关闭后仍将定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
         <Switch label={tr("添加按钮")} sub={tr("“日程”无添加按钮")} on={look.add} onChange={(add) => change({ add })} />
       </div>
@@ -383,7 +384,11 @@ function PlacedWidgets() {
           </div>
         )}
       </div>
-      <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
+      <p className="group-note">
+        {app === "harmony"
+          ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
+          : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
+      </p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>
           {nameField(chosen)}
@@ -562,13 +567,15 @@ function Preview({
   desktop?: boolean;
 }) {
   const { board } = useView();
-  const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
+  const filter = widgetFilter(board);
+  const tasks = readyIn(board, filter).slice(0, 3);
   const c = widgetColors(look, dark, useNativeLook());
   const taskColor = useTaskColor();
   const counts = useCountdown();
   const countdown = (t: Task) => (written === "follow" ? counts(t) : written === "countdown");
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
+  const switches = head.title && !desktop && switchOf(board, filter, true).folders.length > 0;
   return (
     <div className="widget-stage" aria-label={tr("小组件预览")} role="img">
       <div className="widget-wall">
@@ -588,7 +595,10 @@ function Preview({
         >
           {headed && (
             <div className={`widget-head${head.title ? "" : " low"}`}>
-              <b>{head.title && tr("接下来")}</b>
+              <b>
+                {head.title && tr("接下来")}
+                {switches && <ChevronDown size={18} strokeWidth={1.8} color={c.secondary} />}
+              </b>
               <span className="widget-buttons" style={{ color: c.secondary }}>
                 {head.refresh && <Icon of={RefreshCw} size={18} />}
                 {head.add && <Icon of={Plus} size={20} />}
