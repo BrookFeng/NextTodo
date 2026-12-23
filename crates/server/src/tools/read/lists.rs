@@ -2,7 +2,7 @@
 
 use nexttodo_core::board::{Board, Status, making};
 use nexttodo_core::filter;
-use nexttodo_core::model::{FilterDue, Folder, FolderId, JobKind, JobState, Show, Task};
+use nexttodo_core::model::{FilterDue, FilterState, Folder, FolderId, JobKind, JobState, Show, Task};
 use nexttodo_core::search::Query;
 use nexttodo_core::tags::{Uses, used};
 use nexttodo_core::tr;
@@ -150,7 +150,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let steps = b.steps();
     let by = b.due_by();
     let badges = title_badges(&snap, &a.plugins);
-    let (picks, due) = asked(&snap, &b, a.asked())?;
+    let (picks, due, state) = asked(&snap, &b, a.asked())?;
     let passes = filter::passes(&b, &picks, &snap.plugin_badges, true);
     let due = a.due.or(due);
     let made = due.map(|due| filter::made_by(due, &by, &b.now().today));
@@ -160,6 +160,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let pick = |mut tasks: Vec<_>| {
         tasks.retain(|&t| {
             passes(t)
+                && state.is_none_or(|state| filter::in_state(&b, state, t))
                 && made.as_ref().is_none_or(|made| made(t))
                 && last.as_ref().is_none_or(|last| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()))
         });
@@ -228,7 +229,8 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
             })
             .collect();
     }
-    if a.waiting {
+    // Asked for by a filter of those alone too.
+    if a.waiting || state == Some(FilterState::Waiting) {
         let (waiting, total, _) = pick(b.waiting());
         if total > 0 {
             text += &format!("\n\n{}\n{}", tr!("等待中 {{count}} 项：", count = total), lines(&waiting, total, true));

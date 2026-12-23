@@ -19,14 +19,14 @@ pub use task::{attachment, attachments, show};
 use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot};
-use nexttodo_core::model::{BadgePlace, Enabled, FilterDue, Filters, Package, Picks, PluginId, Share, TaskId};
+use nexttodo_core::model::{BadgePlace, Enabled, FilterDue, FilterState, Filters, Package, Picks, PluginId, Share, TaskId};
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::args::Asked;
-use super::find_folder;
 use super::text::{self, usernames};
+use super::{assignee, find_folder};
 use crate::error::ApiError;
 use crate::store;
 
@@ -73,11 +73,12 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
     by
 }
 
-/// What is asked for, as a filter, and by when that is to be done: what a kept one picks, by its name, or one of the
-/// folders and tags given.
-fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDue>), ApiError> {
+/// What is asked for, as a filter, and by when that is to be done and in which state, as a filter's page has them: what a
+/// kept one picks, by its name, or one of the folders and tags given.
+fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDue>, Option<FilterState>), ApiError> {
     if let Some(name) = a.filter {
-        if a.folders.is_some() || a.direct || a.starred || !(a.except_folders.is_empty() && a.tags.is_empty() && a.except_tags.is_empty()) {
+        let others = a.folders.is_some() || a.direct || a.starred || a.every_tag || a.assignee.is_some() || a.idle.is_some();
+        if others || !(a.except_folders.is_empty() && a.tags.is_empty() && a.except_tags.is_empty()) {
             return Err(only_filter());
         }
         return kept(snap, b, name.trim());
@@ -95,9 +96,12 @@ fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDu
         tags: a.tags.to_vec(),
         except_folders,
         except_tags: a.except_tags.to_vec(),
+        every_tag: a.every_tag,
+        assignee: a.assignee.map(|who| assignee(b, who)).transpose()?,
+        idle: a.idle,
         ..Picks::default()
     };
-    Ok((picks, None))
+    Ok((picks, None, None))
 }
 
 fn only_filter() -> ApiError {
@@ -105,7 +109,7 @@ fn only_filter() -> ApiError {
 }
 
 /// What the filter kept as `name` picks, its page showing the same (docs/ui/pages.md#筛选页面).
-fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterDue>), ApiError> {
+fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterDue>, Option<FilterState>), ApiError> {
     let kept = b.prefs().filters.as_ref().map_or(&[][..], Filters::get);
     let Some(f) = kept.iter().find(|f| f.name.as_str() == name) else {
         let names: Vec<&str> = kept.iter().map(|f| f.name.as_str()).collect();
@@ -127,14 +131,15 @@ fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterD
     for badges in [&mut picks.badges, &mut picks.except_badges] {
         badges.retain(|p, texts| !texts.is_empty() && filters(p));
     }
-    Ok((picks, f.due))
+    Ok((picks, f.due, f.state))
 }
 
-/// As `asked`, where the days are given: no kept filter that has a deadline of its own.
+/// As `asked`, where the days are given: no kept filter that has a deadline of its own, or a state.
 fn asked_of_days(snap: &Snapshot, b: &Board, a: Asked) -> Result<Picks, ApiError> {
     match asked(snap, b, a)? {
-        (picks, None) => Ok(picks),
-        (_, Some(_)) => Err(ApiError::invalid(tr!("该筛选带有截止条件，仅能用于 next"), Some("filter".into()))),
+        (picks, None, None) => Ok(picks),
+        (_, _, Some(_)) => Err(ApiError::invalid(tr!("该筛选只看可做或等待中的，仅能用于 next"), Some("filter".into()))),
+        (_, Some(_), _) => Err(ApiError::invalid(tr!("该筛选带有截止条件，仅能用于 next"), Some("filter".into()))),
     }
 }
 

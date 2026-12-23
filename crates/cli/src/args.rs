@@ -213,6 +213,13 @@ pub struct FilterArgs {
     #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
     #[serde(skip_serializing_if = "unset")]
     pub except_tags: Vec<String>,
+    #[arg(long, requires = "tags", help = tr!("须带 --tag 中的全部标签，而不是任一个"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub every_tag: bool,
+    #[arg(long, value_name = tr!("用户名"), help = tr!("按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的"))]
+    pub assignee: Option<String>,
+    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出这么多天没有改动过的事项"))]
+    pub idle: Option<u16>,
 }
 
 #[derive(Args, Serialize)]
@@ -395,7 +402,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"，截止写 due:today（或 tomorrow、week、none），不含子文件夹写 direct，显示为页面写 page，如 \"收集箱=/,direct,page\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"，截止写 due:today（或 tomorrow、week、none），不含子文件夹写 direct，显示为页面写 page，如 \"收集箱=/,direct,page\"；还可以写 state:ready 或 state:waiting（只看可做的、等待中的，仅用于页面）、every_tag（标签全部都带）、assignee:me（或 nobody、用户名）、idle:30（30 天没有改动过）；不带值即全部清除")
     )]
     #[serde(skip)]
     pub filters: Option<Vec<String>>,

@@ -181,7 +181,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
                 "remind_at": t.get("remind_at").cloned().unwrap_or_else(|| json!([])),
                 "assignees": people(names, &t["assignees"]),
                 "tags": t.get("tags").cloned().unwrap_or_else(|| json!([])), "starred": t["starred"].as_bool().unwrap_or(false),
-                "created_at": t["created"].as_i64().unwrap_or(0), "updated_at": 0, "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
+                "created_at": t["created"].as_i64().unwrap_or(0), "updated_at": t["updated"].as_i64().unwrap_or(0), "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
             })
         })
         .collect();
@@ -397,9 +397,14 @@ fn board_matches_fixtures() {
                     *f = json!(folder(&mut names, f.as_str().unwrap()));
                 }
             }
+            if let Some(who) = kept["assignee"].as_str() {
+                kept["assignee"] = names.id(who).into();
+            }
             let kept: Filter = serde_json::from_value(kept).unwrap();
             let (picks, by) = (kept.picks(), board.due_by());
-            let passes = filter::passes(&board, &picks, &[], true);
+            let passes = |t: &Task| {
+                filter::passes(&board, &picks, &[], true)(t) && kept.state.is_none_or(|state| filter::in_state(&board, state, t))
+            };
             let made = kept.due.map(|due| filter::made_by(due, &by, &board.now().today));
             let ahead = matches!(kept.due, Some(FilterDue::Tomorrow | FilterDue::Week));
             let through = |mut tasks: Vec<_>| {

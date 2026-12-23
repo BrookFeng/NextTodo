@@ -3,15 +3,17 @@ import type { BadgeText } from "./BadgeText.js";
 import type { FilterDue } from "./FilterDue.js";
 import type { FilterName } from "./FilterName.js";
 import type { FilterPageId } from "./FilterPageId.js";
+import type { FilterState } from "./FilterState.js";
 import type { FolderId } from "./FolderId.js";
+import type { IdleDays } from "./IdleDays.js";
 import type { PluginId } from "./PluginId.js";
 import type { Tag } from "./Tag.js";
 
 /**
  * A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders
  * and those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any
- * of some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin
- * (docs/design/plugins/runtime.md).
+ * of some tags, or with `every_tag` all of them, when any is given (docs/design/tags.md#筛选), and with any of the badges
+ * given of each plugin (docs/design/plugins/runtime.md); and by the rest of a page's (docs/ui/pages.md#更多条件).
  */
 export type Filter = { name: FilterName, 
 /**
@@ -42,4 +44,16 @@ except_folders?: Array<FolderId>,
 /**
  * Those with any of these left out.
  */
-except_tags?: Array<Tag>, except_badges?: { [key in PluginId]: Array<BadgeText> }, };
+except_tags?: Array<Tag>, except_badges?: { [key in PluginId]: Array<BadgeText> }, state?: FilterState, 
+/**
+ * Those with all of `tags`, not any.
+ */
+every_tag?: boolean, 
+/**
+ * Those assigned to this user, or, `null`, to nobody though they could be.
+ */
+assignee?: string | null, 
+/**
+ * Those nothing of was changed in so many days.
+ */
+idle?: IdleDays, };

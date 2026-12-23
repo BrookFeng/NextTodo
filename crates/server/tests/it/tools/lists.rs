@@ -406,7 +406,11 @@ async fn lists_search_and_the_log() {
     assert_eq!(numbers(&t.ok(&s, "list", json!({ "folder": "/论文" })).await["data"]["tasks"]), vec![2]);
     assert_eq!(numbers(&t.ok(&s, "list", json!({ "folder": "/论文", "all": true })).await["data"]["tasks"]), vec![2, 1]);
     t.ok(&s, "edit", json!({ "task": 2, "title": "改第 1 稿" })).await;
-    assert_eq!(numbers(&t.ok(&s, "search", json!({ "query": "1" })).await["data"]["tasks"]), vec![1, 2], "the one by its number first, done too");
+    assert_eq!(
+        numbers(&t.ok(&s, "search", json!({ "query": "1" })).await["data"]["tasks"]),
+        vec![1, 2],
+        "the one by its number first, done too"
+    );
 
     let log = t.ok(&s, "log", json!({})).await["data"].clone();
     assert_eq!((log[1]["actor"].clone(), log[2]["actor"].as_str()), (Value::Null, Some("Claude Code")));

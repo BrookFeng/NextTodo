@@ -10,8 +10,9 @@ import { keep, onKept } from "../kept";
 /** A group of “接下来”: by when its tasks are due, or with none. */
 export type DueGroup = DueKind | "none";
 
-/** A group of a filter's page: a day by how far away it is, 1 tomorrow; and those that can't be done yet. */
-export type PageGroup = `in:${number}` | "waiting";
+/** A group of a filter's page: a day by how far away it is, 1 tomorrow; those that can't be done yet; and, not grouped,
+ * all the others. */
+export type PageGroup = `in:${number}` | "waiting" | "all";
 
 /** A group of “接下来” by folder: by its ID, `root` for the root. */
 export type FolderGroup = `folder:${string}`;
@@ -25,7 +26,7 @@ export type CalendarGroup = "calendar-overdue";
 /** A group of the change log, by when (docs/ui/history.md). */
 export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
 
-/** A group of the user's tags in the settings, by its name; none for those in none. */
+/** A group of the user's tags in the settings, by its name, none for those in none; on a filter's page by tag, a tag. */
 export type TagsGroup = `tag:${string}`;
 
 /** A group of the plugins in the settings (docs/ui/settings.md#插件). */

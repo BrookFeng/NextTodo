@@ -4,8 +4,8 @@
 
 use std::collections::HashMap;
 
-use crate::board::{Board, FolderPicks, making};
-use crate::model::{BadgeText, Date, Due, FilterDue, Picks, PluginBadge, PluginId, Task, TaskId};
+use crate::board::{Board, FolderPicks, Status, making};
+use crate::model::{BadgeText, Date, Due, FilterDue, FilterState, Picks, PluginBadge, PluginId, Task, TaskId};
 
 /// Whether `filter`, as kept, lets each task through, going by `badges`: folders ticked that were deleted, are
 /// no longer shared or are out of the folder tree count no more, all of them when none is left
@@ -23,10 +23,22 @@ pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], ne
         b.picks(t.folder_id, by, next)
             && (t.starred || !filter.starred)
             && (filter.tags.is_empty() || filter.tags.iter().any(|g| t.tags.contains(g)))
+            && (!filter.every_tag || filter.tags.iter().all(|g| t.tags.contains(g)))
             && !filter.except_tags.iter().any(|g| t.tags.contains(g))
             && filter.badges.iter().all(has)
             && !filter.except_badges.iter().any(has)
+            && filter.assignee.as_ref().is_none_or(|who| match who {
+                Some(who) => t.assignees.contains(who),
+                None => t.assignees.is_empty() && b.share(t.folder_id).is_some(),
+            })
+            // By the days in UTC, for it to be the same wherever it is worked out.
+            && filter.idle.is_none_or(|n| b.now().today.days_after(&Date::utc(t.updated_at)) >= i64::from(u16::from(n)))
     }
+}
+
+/// Whether task `t` is, as a filter's page has it, one that can be done, as those ended were, or one that can't yet.
+pub fn in_state(b: &Board, state: FilterState, t: &Task) -> bool {
+    matches!(b.status(t), Status::Waiting { .. }) == (state == FilterState::Waiting)
 }
 
 /// Whether “接下来” leaves repeating task `t` out today, but where it is picked by the days to come: done today, it is next

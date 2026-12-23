@@ -27,10 +27,12 @@ To see how far each project has got, press the "Group by folder" button (a folde
 
 If you're used to looking at "Today" or "Inbox", make each a page: open "Settings → Pages" and tap "Add a filter page".
 
-- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day) and "Inbox" (right at the top level, not filed in a folder yet); one tap adds it.
+- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite or not available yet) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
 - Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
+- "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
 - They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, drag it into the "Bottom bar" part in "Settings → Pages".
 - Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
+- The "Group" button right of the title groups them by due date, folder or tag, or not at all.
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
 - To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
 

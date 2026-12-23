@@ -184,8 +184,9 @@ fn tidy_prompt(prompt: &str) -> anyhow::Result<Value> {
 }
 
 /// A saved filter, written as its name and what it picks: folders by path, also those shared with the user
-/// (`@alice/装修`), tags, those it leaves out after a `-`, `due:today`, and what is a tag only with its `#`: ⭐ for the
-/// starred, `direct` for what is right in the folders, `page` to show it as one.
+/// (`@alice/装修`), tags, those it leaves out after a `-`, `due:today`, `state:waiting`, `assignee:me`, `idle:30`, and what
+/// is a tag only with its `#`: ⭐ for the starred, `direct` for what is right in the folders, `every_tag` for all of the
+/// tags, `page` to show it as one.
 fn filter(filter: &str) -> anyhow::Result<Value> {
     let (name, picks) = filter.split_once('=').ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))?;
     let mut filter = json!({ "name": name });
@@ -193,10 +194,13 @@ fn filter(filter: &str) -> anyhow::Result<Value> {
     for pick in picks.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         match pick {
             "⭐" | "⭐\u{fe0f}" => filter["starred"] = true.into(),
-            "direct" | "page" => filter[pick] = true.into(),
-            _ => match pick.strip_prefix("due:") {
-                Some(due) => filter["due"] = due.into(),
-                None => listed.push(pick),
+            "direct" | "page" | "every_tag" => filter[pick] = true.into(),
+            _ => match pick.split_once(':') {
+                Some((by @ ("due" | "state" | "assignee"), to)) => filter[by] = to.into(),
+                Some(("idle", days)) => {
+                    filter["idle"] = days.parse::<u16>().map_err(|_| anyhow!(tr!("idle: 后面须是天数，如 idle:30")))?.into()
+                }
+                _ => listed.push(pick),
             },
         }
     }

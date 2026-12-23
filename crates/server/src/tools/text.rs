@@ -3,9 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FolderId, Language,
-    Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy,
-    Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState, FolderId,
+    Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site,
+    SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -238,10 +238,17 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .chain(f.direct.then(|| tr!("不含子文件夹")))
             .chain(f.except_folders.iter().filter_map(path).map(out))
             .chain(f.starred.then(|| tr!("标星", context = "filter")))
-            .chain(f.tags.iter().map(tag))
+            .chain(if f.every_tag { vec![f.tags.iter().map(tag).collect::<Vec<_>>().join("+")] } else { f.tags.iter().map(tag).collect() })
             .chain(f.except_tags.iter().map(tag).map(out))
             .chain(f.badges.values().flatten().map(text))
             .chain(f.except_badges.values().flatten().map(text).map(out))
+            .chain(f.state.map(|s| if s == FilterState::Ready { tr!("可做") } else { tr!("等待中") }))
+            .chain(f.assignee.as_ref().map(|who| match who.as_deref() {
+                None => tr!("无人负责"),
+                Some(id) if id == b.me() => tr!("我负责"),
+                Some(id) => tr!("{{name}}负责", name = usernames(b, &[id.to_owned()])[0]),
+            }))
+            .chain(f.idle.map(|n| tr!("{{count}} 天没动", count = u16::from(n))))
             .collect();
         let picks = if parts.is_empty() { tr!("全部") } else { parts.join(&tr!("、")) };
         let said = tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = picks);
@@ -337,6 +344,22 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 }
                 if !f.except_badges.is_empty() {
                     v["except_badges"] = json!(f.except_badges);
+                }
+                if f.every_tag {
+                    v["every_tag"] = json!(true);
+                }
+                if let Some(state) = f.state {
+                    v["state"] = json!(state);
+                }
+                if let Some(who) = &f.assignee {
+                    v["assignee"] = match who.as_deref() {
+                        None => json!("nobody"),
+                        Some(id) if id == b.me() => json!("me"),
+                        Some(id) => json!(usernames(b, &[id.to_owned()])[0]),
+                    };
+                }
+                if let Some(n) = f.idle {
+                    v["idle"] = json!(n);
                 }
                 v
             })

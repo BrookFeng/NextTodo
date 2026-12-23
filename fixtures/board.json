@@ -1188,5 +1188,35 @@
       "order": { "work": ["周报", "报销", "跑步"] },
       "agenda": { "days": 3, "overdue": [], "due": { "2026-11-20": ["交电费", "买菜", "报销", "周报"] } }
     }
+  },
+  {
+    "name": "筛选页面的更多条件：只看等待中或可做的，标签全部都带，负责人是谁或无人负责（只算共享的文件夹里的），多少天没动过",
+    "today": "2026-11-12",
+    "folders": [{ "id": "home", "name": "装修", "key": "a0" }, { "id": "own", "name": "自己", "key": "a1" }],
+    "tasks": [
+      { "id": "measure", "folder": "home", "key": "a0", "assignees": ["me"], "tags": ["周末", "在家"], "updated": 1794474000000 },
+      { "id": "order", "folder": "home", "key": "a1", "assignees": ["me", "alice"], "updated": 1788249600000 },
+      { "id": "paint", "folder": "home", "key": "a2", "updated": 1788249600000 },
+      { "id": "lamp", "folder": "home", "key": "a3", "assignees": ["alice"], "updated": 1794474000000 },
+      { "id": "read", "folder": "own", "key": "a0", "tags": ["在家"], "updated": 1791935940000 },
+      { "id": "ticket", "folder": "own", "key": "a1", "start": "2026-11-20", "tags": ["周末"], "updated": 1794474000000 }
+    ],
+    "deps": [["measure", "order"]],
+    "shares": [{ "folder": "home", "owner": "me", "members": ["alice"] }],
+    "expect": {
+      "next": ["measure", "paint", "read"],
+      "next_start": "2026-11-20",
+      "filtered": [
+        { "filter": { "state": "ready" }, "next": ["measure", "paint", "read"], "waiting": [] },
+        { "filter": { "state": "waiting" }, "next": [], "waiting": ["order", "ticket"] },
+        { "filter": { "tags": ["周末", "在家"] }, "next": ["measure", "read"], "waiting": ["ticket"] },
+        { "filter": { "tags": ["周末", "在家"], "every_tag": true }, "next": ["measure"], "waiting": [] },
+        { "filter": { "assignee": "me" }, "next": ["measure"], "waiting": ["order"] },
+        { "filter": { "assignee": null }, "next": ["paint"], "waiting": [] },
+        { "filter": { "idle": 30 }, "next": ["paint", "read"], "waiting": ["order"] },
+        { "filter": { "idle": 31 }, "next": ["paint"], "waiting": ["order"] },
+        { "filter": { "state": "waiting", "idle": 7 }, "next": [], "waiting": ["order"] }
+      ]
+    }
   }
 ]

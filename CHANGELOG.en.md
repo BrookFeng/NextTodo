@@ -13,6 +13,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Paste several lines into the add box to make each one a task, or a chain in that order.
 - Search finds a task by its number, such as 178 or #178, also when picking prerequisites and follow-ups.
 
+#### Next
+
+- "Add a filter page" offers two more common ones, "Waiting" and "Long untouched".
+- Filter pages can show only what is ready or waiting, what is assigned to someone, or what was untouched for some days, and can ask for all of the tags picked.
+- Filter pages can be grouped by due date, folder or tag, or not at all.
+
 #### Widgets and quick windows
 
 - The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.
@@ -20,6 +26,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - Agents' search takes a task's number too.
+- Agents can filter by state, assignee and how long tasks were untouched too.
 
 ### Improvements
 

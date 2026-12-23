@@ -10,6 +10,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import type { Filter } from "./api/types/Filter";
 import type { FilterDue } from "./api/types/FilterDue";
 import type { FilterPageId } from "./api/types/FilterPageId";
+import type { FilterState } from "./api/types/FilterState";
 import type { FolderId } from "./api/types/FolderId";
 import type { PluginId } from "./api/types/PluginId";
 import type { Tag } from "./api/types/Tag";
@@ -17,7 +18,7 @@ import type { Task } from "./api/types/Task";
 import type { Board, FolderPicks } from "./domain/board";
 import type { DoneOn, Shows } from "./domain/calendar";
 import { day, formatToday } from "./domain/dates";
-import { plus } from "./domain/repeat";
+import { daysBefore, plus } from "./domain/repeat";
 import { widgetLabel } from "./desktop";
 import { keep, keysFrom, onKept } from "./kept";
 import { pluginsHere } from "./plugins/on-device";
@@ -38,7 +39,22 @@ export interface NextFilter extends FolderPicks {
    * the plugins here that filter by them, none in a widget (docs/design/plugins/runtime.md). */
   badges?: BadgePicks;
   except_badges?: BadgePicks;
+  /** What only a filter's page picks by (docs/ui/pages.md#更多条件): those with all of its tags, not any; those assigned to
+   * someone, `null` to nobody though they could be; those nothing of was changed in so many days; and of what the page
+   * lists, what can be done now or what can't yet. */
+  every_tag?: boolean;
+  assignee?: string | null;
+  idle?: number;
+  state?: FilterState;
 }
+
+/** What only a filter's page picks by. */
+const MORE = ["every_tag", "assignee", "idle", "state"] as const;
+type More = Pick<NextFilter, (typeof MORE)[number]>;
+const moreOf = (f: More): More => Object.fromEntries(MORE.flatMap((k) => (f[k] === undefined || (k === "every_tag" && !f[k]) ? [] : [[k, f[k]]])));
+
+/** Whether `f` picks by what only a page does, so that the lists' own filters don't offer it. */
+export const pageOnly = (f: More) => Object.keys(moreOf(f)).length > 0;
 
 export type BadgePicks = Record<PluginId, string[]>;
 
@@ -46,7 +62,7 @@ export type BadgePicks = Record<PluginId, string[]>;
 export const ALL: NextFilter = { folders: [null], except_folders: [], direct: false, starred: false, tags: [], except_tags: [] };
 
 /** What takes a filter back to that, by when and its badges too, which it has only when picked by some. */
-export const NO_FILTER: Partial<NextFilter> = { ...ALL, due: undefined, badges: undefined, except_badges: undefined };
+export const NO_FILTER: Partial<NextFilter> = { ...ALL, due: undefined, badges: undefined, except_badges: undefined, every_tag: undefined, assignee: undefined, idle: undefined, state: undefined };
 
 /** Whether `folders` ticked are the root alone, all of them unless `direct`. */
 const everywhere = (folders: readonly (FolderId | null)[]) => folders.length === 1 && folders[0] === null;
@@ -92,7 +108,7 @@ export function tickList<T>(ticks: Ticks<T>, xs: T[], on: boolean): Ticks<T> {
 }
 
 /** What a widget lists: a filter by no badges. */
-export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges">;
+export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges" | keyof More>;
 
 /** Whose filter: “接下来”'s, the calendar's or the recap's. */
 export type FilterPage = "next" | "calendar" | "recap";
@@ -106,7 +122,7 @@ const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile/calendar.ts`).
 const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter", recap: "recap-filter" };
 
-type Part = keyof Required<NextFilter>;
+type Part = Exclude<keyof Required<NextFilter>, keyof More>;
 
 /** Where each part of a filter is kept, by user: each page's; the desktop widget `label`'s own, whatever it
  * shows (docs/desktop.md#桌面小组件). */
@@ -169,6 +185,7 @@ function live(board: Board, f: NextFilter, paused: Paused): NextFilter {
     except_tags: f.except_tags,
     ...(badges && { badges }),
     ...(except_badges && { except_badges }),
+    ...moreOf(f),
   };
 }
 
@@ -298,7 +315,7 @@ export const narrowsFolders = (f: NextFilter) => !everywhere(f.folders) || f.exc
 
 /** Whether it leaves some out of the folders it picks. */
 export const narrowsWithin = (f: NextFilter) =>
-  f.due !== undefined || f.starred || f.tags.length > 0 || f.except_tags.length > 0 || f.badges !== undefined || f.except_badges !== undefined;
+  f.due !== undefined || f.starred || f.tags.length > 0 || f.except_tags.length > 0 || f.badges !== undefined || f.except_badges !== undefined || pageOnly(f);
 
 /** What a task added where `filter` picks is to be for it to show there, besides being in one of its folders
  * (docs/ui/next.md#接下来的筛选): due today for any day up to some, or tomorrow, starred, with its tags. */
@@ -308,9 +325,18 @@ export const addingFor = ({ due, starred, tags }: NextFilter, today: string): { 
   tags,
 });
 
+/** Whether a task just added can show where `filter` picks: none is waiting, assigned or long untouched yet. */
+export const takesNew = (f: NextFilter) => f.state !== "waiting" && f.assignee === undefined && f.idle === undefined;
+
 const starredIn = (f: NextFilter, t: Task) => !f.starred || !!t.starred;
 
-const tagged = ({ tags, except_tags }: NextFilter, t: Task) => (!tags.length || tags.some((g) => t.tags?.includes(g))) && !except_tags.some((g) => t.tags?.includes(g));
+const tagged = ({ tags, except_tags, every_tag }: NextFilter, t: Task) =>
+  (!tags.length || (every_tag ? tags.every((g) => t.tags?.includes(g)) : tags.some((g) => t.tags?.includes(g)))) && !except_tags.some((g) => t.tags?.includes(g));
+
+/** By who it is assigned to, and by how long it was left alone: by the days in UTC, as the server counts them. */
+const others = (board: Board, { assignee, idle }: NextFilter, t: Task) =>
+  (assignee === undefined || (assignee === null ? !t.assignees.length && !!board.share(t.folder_id) : t.assignees.includes(assignee))) &&
+  (idle === undefined || daysBefore(new Date(t.updated_at).toISOString().slice(0, 10), board.now.today) >= idle);
 
 function badged(board: Board, { badges = {}, except_badges = {} }: NextFilter, t: Task) {
   const has = ([p, texts]: [PluginId, string[]]) => board.badges(t.id).some((b) => b.plugin === p && texts.includes(b.text));
@@ -320,7 +346,7 @@ function badged(board: Board, { badges = {}, except_badges = {} }: NextFilter, t
 /** Whether `filter` lets task `t` through, whenever it is due; for “接下来” (`next`), not from within a folder hidden
  * from it, unless picked there. */
 export const passes = (board: Board, filter: NextFilter, t: Task, next = false) =>
-  board.picks(t.folder_id, filter, next) && starredIn(filter, t) && tagged(filter, t) && badged(board, filter, t);
+  board.picks(t.folder_id, filter, next) && starredIn(filter, t) && tagged(filter, t) && badged(board, filter, t) && others(board, filter, t);
 
 /** What the calendars show: of the tasks on the user's calendar, those the calendar's filter lets
  * through, and what it is set to show besides. */
@@ -369,10 +395,11 @@ export function restsIn(board: Board, filter: NextFilter) {
   return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
 }
 
-/** Whether “接下来” lists a task by `filter`. */
+/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, as it has it. */
 export function listedIn(board: Board, filter: NextFilter) {
   const [lets, rests] = [letsThrough(board, filter), restsIn(board, filter)];
-  return (t: Task) => lets(t) && !rests(t);
+  const { state } = filter;
+  return (t: Task) => (state === undefined || (board.status(t) === "waiting") === (state === "waiting")) && lets(t) && !rests(t);
 }
 
 /** The ready tasks `filter` lets through to “接下来”. */
@@ -405,6 +432,7 @@ const asSaved = (f: Saved): NextFilter => ({
   except_tags: f.except_tags ?? [],
   badges: f.badges,
   except_badges: f.except_badges,
+  ...moreOf(f),
 });
 
 /** Filter `f` saved as one to go by, its folders deleted or no longer shared left out. */
@@ -442,6 +470,7 @@ export const keptFilter = (f: NextFilter): Saved => ({
   ...(f.except_tags.length > 0 && { except_tags: f.except_tags }),
   ...(f.badges && { badges: f.badges }),
   ...(f.except_badges && { except_badges: f.except_badges }),
+  ...moreOf(f),
 });
 
 /** A filter saved that is shown as a page. */
@@ -466,7 +495,8 @@ export const sameFilter = (a: NextFilter, b: NextFilter) =>
   same(a.tags, b.tags) &&
   same(a.except_tags, b.except_tags) &&
   sameBadges(a.badges, b.badges) &&
-  sameBadges(a.except_badges, b.except_badges);
+  sameBadges(a.except_badges, b.except_badges) &&
+  MORE.every((k) => a[k] === b[k]);
 
 const out = (what: string) => tr("不含 {{what}}", { what });
 
@@ -480,16 +510,26 @@ export const folderParts = (board: Board, picks: FolderPicks) => [
 
 export const dueName = (due: FilterDue) => ({ today: tr("今天"), tomorrow: tr("明天"), week: tr("7 天内"), none: tr("无截止") })[due];
 
-/** What `filter` picks: by when it is due, the folders, then `标星`, the tags as `#早上`, then the badges' texts, each
- * with those taken out after those ticked, as `不含 #广告`. */
+export const stateName = (state: FilterState) => (state === "ready" ? tr("可做") : tr("等待中"));
+
+/** What `filter` picks: by when it is due, the folders, then `标星`, the tags as `#早上`, all of them joined as
+ * `#早上+#电话`, then the badges' texts, each with those taken out after those ticked, as `不含 #广告`; then `moreParts`. */
 export const filterParts = (board: Board, filter: NextFilter) => [
   ...(filter.due ? [dueName(filter.due)] : []),
   ...folderParts(board, filter),
   ...(filter.starred ? [tr("标星", { context: "filter" })] : []),
-  ...filter.tags.map((g) => `#${g}`),
+  ...(filter.every_tag ? [filter.tags.map((g) => `#${g}`).join("+")] : filter.tags.map((g) => `#${g}`)),
   ...filter.except_tags.map((g) => out(`#${g}`)),
   ...Object.values(filter.badges ?? {}).flat(),
   ...Object.values(filter.except_badges ?? {}).flat().map(out),
+  ...moreParts(board, filter),
+];
+
+/** What only a filter's page picks by, in words, but for the tags: `等待中`, `我负责`, `30 天没动`. */
+export const moreParts = (board: Board, { state, assignee, idle }: More) => [
+  ...(state ? [stateName(state)] : []),
+  ...(assignee === undefined ? [] : [assignee === null ? tr("无人负责") : assignee === board.me ? tr("我负责") : tr("{{name}}负责", { name: board.name(assignee) })]),
+  ...(idle ? [tr("{{count}} 天没动", { count: idle })] : []),
 ];
 
 /** What `filter` picks, all of it in words: `今天、工作、#早上`, or `全部`. */

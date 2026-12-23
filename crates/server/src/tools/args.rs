@@ -3,8 +3,9 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FolderColor,
-    FolderIcon, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, Title, WeekStart,
+    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
+    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup,
+    Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -56,6 +57,13 @@ macro_rules! filtered {
             #[serde(default)]
             #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
             pub except_tags: Vec<Tag>,
+            #[serde(default)]
+            #[schemars(description = "true：须带 tags 中的全部标签，而不是任一个")]
+            pub every_tag: bool,
+            #[schemars(description = "按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的，或某人的用户名")]
+            pub assignee: Option<String>,
+            #[schemars(with = "Option<u16>", description = "仅列出这么多天没有改动过的事项，1 到 365")]
+            pub idle: Option<IdleDays>,
             $($last)*
         }
 
@@ -69,6 +77,9 @@ macro_rules! filtered {
                     starred: self.starred,
                     tags: &self.tags,
                     except_tags: &self.except_tags,
+                    every_tag: self.every_tag,
+                    assignee: self.assignee.as_deref(),
+                    idle: self.idle,
                 }
             }
         }
@@ -86,6 +97,9 @@ pub struct Asked<'a> {
     pub starred: bool,
     pub tags: &'a [Tag],
     pub except_tags: &'a [Tag],
+    pub every_tag: bool,
+    pub assignee: Option<&'a str>,
+    pub idle: Option<IdleDays>,
 }
 
 filtered! {
@@ -691,6 +705,18 @@ pub struct FilterArg {
     #[serde(default)]
     #[schemars(with = "BTreeMap<String, Vec<String>>", description = "不看带这些插件小标签的事项，写法同 badges")]
     pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    #[serde(default)]
+    #[schemars(description = "true：须带 tags 中的全部标签，而不是任一个")]
+    pub every_tag: bool,
+    #[schemars(
+        with = "Option<String>",
+        description = "只用于显示为页面的筛选：ready 仅查看可做的，waiting 仅查看还不能做的（等前置完成或未到可做时间）；未提供则都看"
+    )]
+    pub state: Option<FilterState>,
+    #[schemars(description = "按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的，或某人的用户名")]
+    pub assignee: Option<String>,
+    #[schemars(with = "Option<u16>", description = "仅查看这么多天没有改动过的事项，1 到 365")]
+    pub idle: Option<IdleDays>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

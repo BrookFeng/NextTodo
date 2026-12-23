@@ -2,7 +2,7 @@
 // filters kept, and among them in the sidebar the plugins' panels there, in the two parts this device keeps for each user
 // (page-order.ts).
 
-import { CalendarOff, CalendarRange, Inbox, Star, Sunrise } from "lucide-react";
+import { CalendarOff, CalendarRange, Inbox, Snail, Star, Sunrise, UserRound } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { inCard } from "../api/http";
@@ -14,7 +14,7 @@ import { keep, useKept } from "../kept";
 import { type PagedFilter, pagedFilters } from "../next-filter";
 import { useBuiltIn, usePrefs, useView } from "../session";
 import { useWide } from "../ui/hooks";
-import { CalendarDays, CircleCheck, Folder, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
+import { CalendarDays, CircleCheck, Folder, Hourglass, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
 import { type Kept, MORE, OWN, type Own, PAGES, TAB, arranged, arrangedAs, filterKey, isPanelKey, keyAt, panelKey } from "./page-order";
 import { type PanelOf, panelsAt, useKeptPanels } from "./PluginPanels";
@@ -46,10 +46,12 @@ export function pageTitle(p: Page): string {
 }
 
 /** A filter's icon, by the first of what it picks by that has one (docs/ui/pages.md#图标). */
-function filterIcon({ due, folders, direct, starred, tags }: PagedFilter) {
+function filterIcon({ due, folders, direct, starred, tags, state, idle, assignee }: PagedFilter) {
   if (due) return DUE_ICONS[due];
   if (direct && (!folders?.length || (folders.length === 1 && folders[0] === null))) return Inbox;
-  return starred ? Star : tags?.length ? Tag : ListFilter;
+  if (starred) return Star;
+  if (tags?.length) return Tag;
+  return state === "waiting" ? Hourglass : assignee !== undefined ? UserRound : idle ? Snail : ListFilter;
 }
 
 export function PageIcon({ p, size }: { p: Page; size: number }) {

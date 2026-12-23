@@ -12,8 +12,8 @@ use crate::error::ApiError;
 use crate::store;
 use crate::tools::args::{DeviceArgs, FilterArg, LockArgs, SetPrefsArgs, TagArgs};
 use crate::tools::dates::on_days;
-use crate::tools::find_folder;
 use crate::tools::typed::RemindText;
+use crate::tools::{assignee, find_folder};
 
 /// Renames or deletes a tag, or sets its place among the others, its colour, mark and countdown; given only
 /// its name, makes it, for it to be there before any task has it (docs/design/tags.md#标签是什么).
@@ -165,6 +165,10 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
             except_folders,
             except_tags: f.except_tags,
             except_badges: f.except_badges,
+            state: f.state,
+            every_tag: f.every_tag,
+            assignee: f.assignee.map(|who| assignee(w.board, &who)).transpose()?,
+            idle: f.idle,
         })
     };
     let filters = match a.filters {

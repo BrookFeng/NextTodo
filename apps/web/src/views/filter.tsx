@@ -7,6 +7,7 @@ import { Fragment, type ReactNode, useId, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import type { Filter } from "../api/types/Filter";
 import type { FilterDue } from "../api/types/FilterDue";
+import type { FilterState } from "../api/types/FilterState";
 import type { FolderId } from "../api/types/FolderId";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
@@ -43,11 +44,14 @@ import {
   tickList,
   useFilter,
   useShown,
+  moreParts,
+  pageOnly,
+  stateName,
 } from "../next-filter";
 import { usePaused } from "../plugins/safety";
 import { prefsOf } from "../prefs";
 import { usePrefs, useSession, useSetPrefs, useView } from "../session";
-import { CheckRow, Seg, Switch } from "../ui/controls";
+import { CheckRow, Seg, Select, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
@@ -143,8 +147,8 @@ function preset(board: Board, f: Filter, byBadges: boolean): NextFilter {
   return byBadges ? { ...picked, ...(f.badges && { badges: f.badges }), ...(f.except_badges && { except_badges: f.except_badges }) } : picked;
 }
 
-/** The panel picking `filter`'s folders and tags, by when its tasks are `due` where that goes, and `byBadges` the
- * plugins' badges, each change `set`; with the filters `kept` to switch to, and to keep it as one, to `save`; above
+/** The panel picking `filter`'s folders and tags, by when its tasks are `due` where that goes, `byBadges` the
+ * plugins' badges, and for a filter kept, `more` that only its page goes by, each change `set`; with the filters `kept` to switch to, and to keep it as one, to `save`; above
  * them, for the calendar, what it shows `besides` (docs/ui/calendar.md). */
 export function FilterPanel({
   title = tr("筛选"),
@@ -153,6 +157,7 @@ export function FilterPanel({
   kept: offers,
   due: dues = false,
   byBadges = false,
+  more = false,
   besides,
   head,
   footer,
@@ -165,6 +170,7 @@ export function FilterPanel({
   kept?: "pick" | "save";
   due?: boolean;
   byBadges?: boolean;
+  more?: boolean;
   besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
   /** What goes above it all: the name of what goes by it. */
   head?: ReactNode;
@@ -174,7 +180,7 @@ export function FilterPanel({
 }) {
   const { board } = useView();
   const prefs = usePrefs();
-  const saved = offers ? (prefs.filters ?? []).filter((f) => dues || !f.due) : [];
+  const saved = offers ? (prefs.filters ?? []).filter((f) => (dues || !f.due) && !pageOnly(f)) : [];
   const { snack } = useFeedback();
   const tags = useTags();
   const styles = prefs.tag_styles ?? [];
@@ -193,7 +199,7 @@ export function FilterPanel({
   };
   const pickTags = (to: Ticks<Tag>) => {
     nothing("tags", !to);
-    set({ tags: to?.only ?? [], except_tags: to?.except ?? [] });
+    set({ tags: to?.only ?? [], except_tags: to?.except ?? [], ...((to?.only.length ?? 0) < 2 && { every_tag: undefined }) });
   };
   const pickBadges = (p: Plugin, to: Ticks<string>) => {
     nothing(`badges:${p.id}`, !to);
@@ -290,6 +296,11 @@ export function FilterPanel({
       <p className="group-note">{tr("点名称只看这一项，点右边的方框增减")}</p>
       {listed.length > 0 && (
         <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>
+          {more && filter.tags.length > 1 && (
+            <div className="group filter-inside">
+              <Switch label={tr("须带全部选中的标签")} on={!!filter.every_tag} onChange={(on) => set({ every_tag: on || undefined })} />
+            </div>
+          )}
           {listed.length > SEARCHED && (
             <label className="search">
               <Icon of={Search} size={18} />
@@ -336,7 +347,55 @@ export function FilterPanel({
           <FolderCheckRows folders={theirs} picks={chosen} only onChange={pickFolders} />
         </FilterSection>
       )}
+      {more && <MoreSection filter={filter} set={set} />}
     </Modal>
+  );
+}
+
+const STATES: FilterState[] = ["ready", "waiting"];
+const IDLE = [7, 30, 90];
+
+/** 更多条件: what only the page of a filter goes by (docs/ui/pages.md#更多条件), folded away, saying what is set. */
+function MoreSection({ filter, set }: { filter: NextFilter; set(to: Partial<NextFilter>): void }) {
+  const { board } = useView();
+  const [open, setOpen] = useState(false);
+  const [section, reveal] = useReveal<HTMLElement>();
+  const { state, assignee, idle } = filter;
+  const people = [...new Set(board.snapshot.shares.flatMap((s) => [s.owner, ...s.members]))].filter((id) => id !== board.me);
+  const shared = people.length > 0 || assignee !== undefined;
+  return (
+    <section ref={section}>
+      <FoldTitle
+        label={tr("更多条件")}
+        open={open}
+        folded={moreParts(board, filter).join(tr("、")) || undefined}
+        onToggle={() => {
+          setOpen(!open);
+          if (!open) reveal();
+        }}
+      />
+      <Fold open={open}>
+        <div className="group settings">
+          <Select look="row" label={tr("状态")} items={[["all", tr("全部")], ...STATES.map((s): [string, string] => [s, stateName(s)])]} value={state ?? "all"} onChange={(v) => set({ state: STATES.find((s) => s === v) })} />
+          {shared && (
+            <Select
+              look="row"
+              label={tr("负责人")}
+              items={[["any", tr("不限")], [board.me, tr("我")], ...[...new Set([...people, ...(assignee ? [assignee] : [])])].filter((id) => id !== board.me).map((id): [string, string] => [id, board.name(id)]), ["nobody", tr("无人负责")]]}
+              value={assignee === undefined ? "any" : (assignee ?? "nobody")}
+              onChange={(v) => set({ assignee: v === "any" ? undefined : v === "nobody" ? null : v })}
+            />
+          )}
+          <Select
+            look="row"
+            label={tr("没动过")}
+            items={[["any", tr("不限")], ...[...new Set([...IDLE, ...(idle ? [idle] : [])])].sort((a, b) => a - b).map((n): [string, string] => [`${n}`, tr("{{count}} 天", { count: n })])]}
+            value={idle === undefined ? "any" : `${idle}`}
+            onChange={(v) => set({ idle: v === "any" ? undefined : Number(v) })}
+          />
+        </div>
+      </Fold>
+    </section>
   );
 }
 
@@ -570,6 +629,7 @@ export function EditFilter({ name: opened, onBack, onClose }: { name: string; on
       set={(to) => void change({ name: f.name, ...(f.page && { page: f.page }), ...editedFilter(f, to) })}
       due
       byBadges
+      more
       head={head}
       footer={
         <>

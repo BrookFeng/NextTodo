@@ -271,6 +271,15 @@ fn person<'a>(b: &Board<'a>, username: &str) -> Result<&'a Person, ApiError> {
     b.person_named(username.trim()).ok_or_else(|| ApiError::not_found(tr!("共享文件夹中无成员“{{username}}”", username = username.trim())))
 }
 
+/// Whose tasks `who` asks a filter for: `me`, `nobody` or the username of someone in the user's shared folders.
+fn assignee(b: &Board, who: &str) -> Result<Option<String>, ApiError> {
+    match who.trim() {
+        "me" => Ok(Some(b.me().to_owned())),
+        "nobody" => Ok(None),
+        name => person(b, name).map(|p| Some(p.id.clone())),
+    }
+}
+
 /// Runs a tool. `id`, the `Idempotency-Key` sent with it, makes a write idempotent, as `request_id` in
 /// `args` does: the same id returns the first result.
 pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Option<MutationId>) -> Result<Reply, ApiError> {

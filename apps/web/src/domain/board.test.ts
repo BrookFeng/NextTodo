@@ -25,7 +25,7 @@ interface Case {
   today?: string;
   time?: string;
   folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy; plugin?: PluginFolder }[];
-  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"]; tags?: string[]; starred?: boolean }[];
+  tasks: { id: string; folder?: string; key: string; created?: number; updated?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"]; tags?: string[]; starred?: boolean }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
@@ -138,7 +138,7 @@ function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapsh
     tags: t.tags,
     starred: t.starred,
     created_at: t.created ?? 0,
-    updated_at: 0,
+    updated_at: t.updated ?? 0,
     created_by: id("me"),
     updated_by: id("me"),
     created_via: null,
@@ -231,7 +231,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   });
   test.runIf(c.expect.filtered)("filtered", () => {
     for (const { filter, next, waiting } of c.expect.filtered!) {
-      const by = savedFilter(board, { ...filter, folders: filter.folders?.map((f) => folder(f!)), except_folders: filter.except_folders?.map(id) });
+      const by = savedFilter(board, { ...filter, folders: filter.folders?.map((f) => folder(f!)), except_folders: filter.except_folders?.map(id), ...(filter.assignee && { assignee: id(filter.assignee) }) });
       expect([titles(readyIn(board, by)), titles(waitingIn(board, by))], JSON.stringify(filter)).toEqual([next, waiting]);
     }
   });

@@ -29,10 +29,10 @@ import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { type PagedFilter, pageLine, readyIn, useFilter, useListedBy, waitingIn } from "../next-filter";
+import { type PagedFilter, pageLine, readyIn, takesNew, useFilter, useListedBy, waitingIn } from "../next-filter";
 import { addedAt, attachmentsAt, byItem, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { UnsentNote } from "./status";
@@ -387,19 +387,19 @@ function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: D
   const listed = useListedBy(board, of);
   const waiting = waitingIn(board, listed).length;
   return (
-    <Screen title={of.name} anim={anim} choosing={batch.on} after={!batch.on && <QuickAdd of={of} floats />}>
+    <Screen title={of.name} anim={anim} choosing={batch.on} after={takesNew(listed) ? !batch.on && <QuickAdd of={of} floats /> : undefined}>
       <div className="hero">
         <h1 className="large-title">{of.name}</h1>
         {!batch.on && (
           <span className="hero-actions">
             <EditFilterButton of={of} />
-            <ByFolderButton of={of} />
+            <GroupingButton of={of} />
             <NextBatchButton of={of} />
           </span>
         )}
       </div>
       <p className="subtitle">
-        {[pageLine(board, of.name, listed), tr("{{count}} 项可做", { count: readyIn(board, listed).length }), waiting > 0 && tr("{{count}} 项等待中", { count: waiting })].filter(Boolean).join(tr("，"))}
+        {[pageLine(board, of.name, listed), listed.state !== "waiting" && tr("{{count}} 项可做", { count: readyIn(board, listed).length }), waiting > 0 && tr("{{count}} 项等待中", { count: waiting })].filter(Boolean).join(tr("，"))}
       </p>
       <NextBody now={now} of={of} />
     </Screen>

@@ -66,7 +66,8 @@ use crate::ai::settings::Synced;
 /// 34: a task may be starred, `starred`, and a kept filter, a way reminders go out by and a recap pick the starred ones.
 /// 35: an AI job may have the start of a stretch of the day, `from_time`.
 /// 36: the items are packed (`Packed`).
-pub(crate) const FORMAT: i64 = 36;
+/// 37: a kept filter may pick by `state`, `assignee`, `idle` and `every_tag`.
+pub(crate) const FORMAT: i64 = 37;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

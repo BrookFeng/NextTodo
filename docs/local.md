@@ -299,6 +299,7 @@ local/
 - 格式 34：事项可以[标星](design/tags.md#星标)（`starred`），[保存的筛选](design/tags.md#保存的筛选)、[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以只看标星的。数据库升到版本 92，事项多了 `starred`。
 - 格式 35：[日历里的 AI 整理](ai.md#提示词和结果)请求可以带拖出的一段时间的开始 `from_time`。数据库升到版本 93，保存它。
 - 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。[保存的筛选](design/tags.md#保存的筛选)可以按截止（`due`）、不含子文件夹（`direct`），可以做成一页（`page`），[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以不含子文件夹。处理提醒的 `reminder.handle` 和变化可以带 `asked`，即[稍后提醒](design/dates.md#提醒)。插件的[卡片](design/plugins/runtime.md#卡片)的 `html` 最多 16 KB，以前是 4 KB。数据库升到版本 94，处理提醒的记录记下它（`reminder_handles.asked`）。
+- 格式 37：保存的筛选可以按状态（`state`）、负责人（`assignee`）、多少天没动过（`idle`）选，标签可以要全部都带（`every_tag`），见[更多条件](ui/pages.md#更多条件)。
 
 ## 不做
 
