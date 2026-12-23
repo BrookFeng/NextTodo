@@ -322,6 +322,12 @@ No, and you don't need a server either: it works in local mode too. It uses an A
 
 AI is a feature in the app: write a passage, and the model you set up turns it into tasks. Agents are AI coding assistants on your computer like Claude Code and Codex, managing your tasks through the command line or MCP; see [Connect agents](./agent). If you don't use such tools, you can ignore "Agents" in the settings.
 
+### I have ChatGPT Plus or Claude Pro. Can I use it without buying API access? {#ai-subscription}
+
+Yes, by [connecting an agent](./agent). AI in the app goes through an API, paid for separately by use, and these subscriptions can't be entered there. But they come with an agent that runs commands on your computer: Codex with ChatGPT Plus, Claude Code with Claude Pro (see their own plan pages for what is included). Install it, sign in with your subscription's account, then click "Copy the connect message" in NextTodo's Settings → Agents and send it to the agent, which sets itself up. After that, just tell it "add what this notice asks for to my tasks" or "move everything due tomorrow to the day after"; its changes reach all your devices and can be undone.
+
+ChatGPT on the web can't connect to it with a custom connector for now: it asks for OAuth, and NextTodo's MCP takes a token in a request header.
+
 ### Can AI change tasks I already have? {#ai-edit}
 
 Yes, with "AI organize": open the folder, tap the wand button before "…" by its title, and write what to change, say "Move the weekly meeting to Thursday and delete Buy milk". Once you tap "Organize", AI suggests first and changes them only once you confirm; with "Apply when done" ticked, it changes them as soon as it's done. See [Organize existing tasks](./ai#tidy). ✦ in the quick add bar is AI adding, which only makes new tasks.
