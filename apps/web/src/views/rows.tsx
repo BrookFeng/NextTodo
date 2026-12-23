@@ -657,26 +657,30 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
 }
 
 /** Folder `folder`'s row in a list, `depth` levels in from the page's own folders, with the arrow that
- * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局). */
+ * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `found` by a search, with
+ * where it is instead. */
 export function FolderRow({
   folder,
   board,
   depth = 0,
-  unfold,
+  unfold = null,
+  found = false,
   onOpen,
 }: {
   folder: Folder;
   board: Board;
   depth?: number;
-  unfold: { open: boolean; toggle(): void } | null;
+  unfold?: { open: boolean; toggle(): void } | null;
+  found?: boolean;
   onOpen(): void;
 }) {
   const pending = board.within(folder.id).filter((t) => t.done_at === null);
   const ready = pending.filter((t) => board.status(t) === "ready").length;
-  const sub = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
+  const holds = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
+  const parent = board.parent(folder.id);
   return (
     <FolderContextMenu folder={folder.id}>
-      <button className="row folder-row" data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
+      <button className={`row folder-row${found ? " found" : ""}`} data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
         <div className="row-inner">
           <span
             className={`unfold${unfold?.open ? " open" : ""}`}
@@ -686,14 +690,14 @@ export function FolderRow({
               unfold.toggle();
             }}
           >
-            <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>
+            {!found && <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>}
             <FolderGlyph board={board} id={folder.id} size={22} />
           </span>
           <span className="folder-main">
             <span>
               <FolderName board={board} id={folder.id} />
             </span>
-            <span className="folder-sub">{sub}</span>
+            <span className="folder-sub">{found && parent ? `${board.place(parent)} · ${holds}` : holds}</span>
           </span>
           <span className="chev">
             <Icon of={ChevronRight} size={18} />

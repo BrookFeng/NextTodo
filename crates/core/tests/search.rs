@@ -1,13 +1,19 @@
 //! What a search finds as `fixtures/search.json` has it; the web app checks the same.
 
-use nexttodo_core::model::{Attachment, Task};
+use nexttodo_core::model::{Attachment, Folder, Task};
 use nexttodo_core::search::Query;
 use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
 #[derive(Deserialize)]
-struct Case {
+struct Cases {
+    tasks: Vec<TaskCase>,
+    folders: Vec<FolderCase>,
+}
+
+#[derive(Deserialize)]
+struct TaskCase {
     name: String,
     query: String,
     title: String,
@@ -22,10 +28,20 @@ struct Case {
     names: Vec<String>,
 }
 
+#[derive(Deserialize)]
+struct FolderCase {
+    name: String,
+    query: String,
+    folder: String,
+    #[serde(default)]
+    description: String,
+    found: bool,
+}
+
 #[test]
 fn searches_find_what_the_fixtures_say() {
-    let cases: Vec<Case> = serde_json::from_str(include_str!("../../../fixtures/search.json")).unwrap();
-    for c in cases {
+    let cases: Cases = serde_json::from_str(include_str!("../../../fixtures/search.json")).unwrap();
+    for c in cases.tasks {
         let task: Task = serde_json::from_value(json!({
             "id": Uuid::now_v7(), "number": 1, "title": c.title, "description": c.description, "tags": c.tags, "sort_key": "a0",
             "assignees": [], "created_at": 0, "updated_at": 0, "created_by": "me", "updated_by": "me",
@@ -36,6 +52,13 @@ fn searches_find_what_the_fixtures_say() {
         assert_eq!(query.finds(&task, &files.iter().collect::<Vec<_>>()), c.found, "{}", c.name);
         let names: Vec<&str> = files.iter().filter(|a| query.names(a)).map(|a| a.name.as_str()).collect();
         assert_eq!(names, c.names, "{}", c.name);
+    }
+    for c in cases.folders {
+        let folder: Folder = serde_json::from_value(json!({
+            "id": Uuid::now_v7(), "name": c.folder, "description": c.description, "sort_key": "a0", "created_at": 0, "updated_at": 0,
+        }))
+        .unwrap();
+        assert_eq!(Query::new(&c.query).folders(std::iter::once(&folder)).len(), usize::from(c.found), "{}", c.name);
     }
 }
 

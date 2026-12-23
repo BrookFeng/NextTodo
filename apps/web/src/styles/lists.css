@@ -185,6 +185,9 @@
    (docs/ui.md#布局): the glyph stands where the tick of a task one level further out does. */
 .folder-row { --sep-left: calc(64px + var(--depth) * 16px); }
 .folder-row > .row-inner { padding-left: calc(8px + var(--depth) * 16px); }
+/* Found by a search, with no arrow: in line with the tasks found under it. */
+.folder-row.found { --sep-left: 52px; }
+.folder-row.found > .row-inner { padding-left: 16px; }
 .unfold { flex: none; align-self: stretch; display: flex; align-items: center; gap: 4px; margin: -10px 0; padding: 10px 0; }
 .unfold .tw { width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
 .unfold.open .tw { transform: rotate(90deg); }
@@ -305,9 +308,9 @@
 .look-value { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .look-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--fc-accent); }
 .chev { color: var(--outline); }
-.done-toggle .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
-.done-toggle .chev { transition: transform .2s; margin-left: auto; }
-.done-toggle.open .chev { transform: rotate(90deg); }
+.fold-row .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
+.fold-row .chev { transition: transform .2s; margin-left: auto; }
+.fold-row.open .chev { transform: rotate(90deg); }
 /* Unfolding into place and folding away (ui/fold.tsx); clipped only meanwhile, so that a folder
    dragged out of its place in the tree still shows. */
 .fold { display: grid; grid-template-rows: 1fr; }

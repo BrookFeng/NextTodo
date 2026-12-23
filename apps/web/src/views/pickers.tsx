@@ -13,7 +13,7 @@ import { useView } from "../session";
 import { CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { Batches } from "../ui/batches";
-import { DoneFold } from "../ui/fold";
+import { RowFold } from "../ui/fold";
 import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
@@ -260,9 +260,9 @@ export function TaskPicker({
           ))}
           <Batches>{open(here).map((t) => row(t, false))}</Batches>
           {ended.length > 0 && (
-            <DoneFold label={tr("已完成 {{count}} 项", { count: ended.length })} open={!!nav.ended} onToggle={() => setNav({ folder: at, ended: !nav.ended })}>
+            <RowFold label={tr("已完成 {{count}} 项", { count: ended.length })} open={!!nav.ended} onToggle={() => setNav({ folder: at, ended: !nav.ended })}>
               <Batches>{ended.map((t) => row(t, false))}</Batches>
-            </DoneFold>
+            </RowFold>
           )}
         </div>
         {subs.length + here.length === 0 && (

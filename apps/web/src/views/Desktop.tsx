@@ -80,6 +80,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setQuery(q);
     batch.end();
   };
+  const go = (to: string) => (search(""), navigate(to));
   // Quick add (`/?add`) is on the page of what to do next and the calendar on a day (`/calendar?view=`)
   // on theirs, which a search covers; as is the page of tasks just added, opened.
   const [params] = useSearchParams();
@@ -161,7 +162,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   if (query.trim()) {
     main = (
       <Page title={tr("搜索")}>
-        <SearchResults query={query} now={now} />
+        <SearchResults query={query} now={now} go={go} />
       </Page>
     );
   } else if (listing !== undefined) {
@@ -305,7 +306,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
             </label>
           }
           searching={!!query.trim()}
-          go={(to) => (search(""), navigate(to))}
+          go={go}
         />
       </nav>
       <main

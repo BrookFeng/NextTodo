@@ -381,10 +381,10 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 - On computers: "Search" in the left column.
 - On phones: the search box at the top of the "Folders" page, or the search icon right of Next's title.
 
-It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder.
+It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
 
 - Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
-- Chinese in titles and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
+- Chinese in titles and in folders' and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
 
 ## Undo
 

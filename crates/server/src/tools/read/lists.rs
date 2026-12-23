@@ -2,7 +2,7 @@
 
 use nexttodo_core::board::{Board, Status, making};
 use nexttodo_core::filter;
-use nexttodo_core::model::{FilterDue, FolderId, JobKind, JobState, Show, Task};
+use nexttodo_core::model::{FilterDue, Folder, FolderId, JobKind, JobState, Show, Task};
 use nexttodo_core::search::Query;
 use nexttodo_core::tags::{Uses, used};
 use nexttodo_core::tr;
@@ -25,6 +25,12 @@ fn counts(b: &Board, f: Option<FolderId>, name: &str) -> (String, usize, usize) 
     let ready = tasks.iter().filter(|t| b.status(t) == Status::Ready).count();
     let said = if pending == 0 { tr!("无待办") } else { tr!("待办 {{pending}}，可做 {{ready}}", pending = pending, ready = ready) };
     (tr!("{{v1}}（{{v2}}）", v1 = name, v2 = said), pending, ready)
+}
+
+/// Folder `f` in a list, its line by `name` and as data.
+fn folder_line(b: &Board, f: &Folder, name: &str) -> (String, Value) {
+    let (text, pending, ready) = counts(b, Some(f.id), name);
+    (text, json!({ "path": b.path(Some(f.id)), "name": f.name, "pending": pending, "ready": ready }))
 }
 
 pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
@@ -112,9 +118,9 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
     }
     let mut folders = Vec::new();
     for sub in b.subfolders(f) {
-        let (text, pending, ready) = counts(&b, Some(sub.id), &format!("{}/", sub.name.as_str()));
+        let (text, view) = folder_line(&b, sub, &format!("{}/", sub.name.as_str()));
         lines.push(format!("  {text}"));
-        folders.push(json!({ "path": b.path(Some(sub.id)), "name": sub.name, "pending": pending, "ready": ready }));
+        folders.push(view);
     }
     let mut tasks: Vec<&Task> = b.tasks_in(f).into_iter().filter(|t| a.all || t.done_at.is_none()).collect();
     let total = tasks.len();
@@ -227,6 +233,9 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     }
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let mut folders = query.folders(b.folder_tree().into_iter().flatten().filter_map(|f| b.folder(f)));
+    let folders_total = folders.len();
+    folders.truncate(limit);
     let mut found: Vec<&Task> =
         snap.tasks.iter().filter(|t| b.shows(t.folder_id, Show::Tree) && query.finds(t, b.attachments(t))).collect();
     b.sort(&mut found);
@@ -235,15 +244,23 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     found.truncate(limit);
     // Those whose names have what was looked for, under their task.
     let named = |t: &Task| b.attachments(t).iter().copied().filter(|at| query.names(at)).collect::<Vec<_>>();
-    let text = match total {
-        0 => tr!("未找到符合“{{query}}”的事项。", query = a.query.trim()),
-        _ => {
-            let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total)).chain(found.iter().flat_map(|t| {
-                let attached = named(t).into_iter().map(|at| format!("  {} {}", at.id, attachment_line(at)));
-                std::iter::once(task_line(&b, t, t.folder_id.is_some(), true, None)).chain(attached)
-            }));
-            listed(lines.collect(), found.len(), total).join("\n")
-        }
+    let (folder_lines, folders): (Vec<String>, Vec<Value>) = folders.into_iter().map(|f| folder_line(&b, f, &b.path(Some(f.id)))).unzip();
+    let mut parts = Vec::new();
+    if folders_total > 0 {
+        let lines = std::iter::once(tr!("找到 {{count}} 个文件夹：", count = folders_total)).chain(folder_lines);
+        parts.push(listed(lines.collect(), folders.len(), folders_total).join("\n"));
+    }
+    if total > 0 {
+        let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total)).chain(found.iter().flat_map(|t| {
+            let attached = named(t).into_iter().map(|at| format!("  {} {}", at.id, attachment_line(at)));
+            std::iter::once(task_line(&b, t, t.folder_id.is_some(), true, None)).chain(attached)
+        }));
+        parts.push(listed(lines.collect(), found.len(), total).join("\n"));
+    }
+    let text = if parts.is_empty() {
+        tr!("未找到符合“{{query}}”的事项或文件夹。", query = a.query.trim())
+    } else {
+        parts.join("\n\n")
     };
     let tasks: Vec<Value> = found
         .iter()
@@ -256,7 +273,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
             v
         })
         .collect();
-    Ok(Output { text, data: json!({ "tasks": tasks, "total": total }) })
+    Ok(Output { text, data: json!({ "folders": folders, "folders_total": folders_total, "tasks": tasks, "total": total }) })
 }
 
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置).

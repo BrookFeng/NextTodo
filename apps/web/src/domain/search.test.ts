@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/search.json";
 import type { Attachment } from "../api/types/Attachment";
+import type { Folder } from "../api/types/Folder";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { emptySnapshot } from "./data";
-import { find, holds, names, searching } from "./search";
+import { find, findFolders, holds, names, searching } from "./search";
 
 /** The titles a search for `query` finds among `tasks`, in order. */
 function found(query: string, tasks: (Partial<Task> & { title: string; files?: string[] })[]) {
@@ -21,10 +22,22 @@ function found(query: string, tasks: (Partial<Task> & { title: string; files?: s
   return find(board, searching(query), board.snapshot.tasks).map((t) => t.title);
 }
 
+/** The names of the folders a search for `query` finds among `folders`, in order. */
+const foundFolders = (query: string, folders: { name: string; description?: string }[]) =>
+  findFolders(searching(query), folders.map(({ name, description = "" }) => ({ name, description }) as Folder)).map((f) => f.name);
+
 // As crates/core/tests/search.rs.
-test.each(cases)("searches find what the fixtures say: $name", (c) => {
+test.each(cases.tasks)("searches find what the fixtures say: $name", (c) => {
   expect(found(c.query, [c])).toEqual(c.found ? [c.title] : []);
   expect((c.files ?? []).filter((name) => names(searching(c.query), { name } as Attachment))).toEqual(c.names ?? []);
+});
+
+test.each(cases.folders)("searches find folders as the fixtures say: $name", (c) => {
+  expect(foundFolders(c.query, [{ name: c.folder, description: c.description }])).toEqual(c.found ? [c.folder] : []);
+});
+
+test("folders are found by the name first, as written before only read so, then by the description, which is not found by pinyin", () => {
+  expect(foundFolders("ma", [{ name: "采购", description: "找 Mark 报价" }, { name: "妈妈" }, { name: "Mac 软件" }, { name: "家里", description: "妈妈的事" }])).toEqual(["Mac 软件", "妈妈", "采购"]);
 });
 
 test("Chinese is found by its pinyin: whole, the first letters, or both, the last cut short", () => {

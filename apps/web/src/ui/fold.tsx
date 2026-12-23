@@ -22,11 +22,12 @@ export function Fold({ open, instant = false, children, ref }: { open: boolean; 
   );
 }
 
-/** The row folding away the tasks done, `label` saying how many, and them under it while it is `open`. */
-export function DoneFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
+/** A row folding the rest of a list away, the tasks done say, `label` saying how many, and them under it while it is
+ * `open`. */
+export function RowFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
   return (
     <>
-      <button className={`row done-toggle${open ? " open" : ""}`} onClick={onToggle}>
+      <button className={`row fold-row${open ? " open" : ""}`} onClick={onToggle}>
         <div className="row-inner">
           {label}
           <span className="chev">

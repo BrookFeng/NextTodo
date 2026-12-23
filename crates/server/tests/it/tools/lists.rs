@@ -398,6 +398,25 @@ async fn lists_stop_at_the_limit_and_say_how_many_more() {
 }
 
 #[tokio::test]
+async fn search_finds_folders_too_by_their_names_then_descriptions() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    t.ok(&bob, "add", json!({ "title": "刷墙", "folder": "/装修" })).await;
+    t.ok(&bob, "share", json!({ "folder": "/装修", "users": ["alice"] })).await;
+    t.ok(&alice, "mkdir", json!({ "path": "/归档", "description": "装修的旧资料" })).await;
+    t.ok(&alice, "add", json!({ "title": "比较装修报价" })).await;
+    let found = t.ok(&alice, "search", json!({ "query": "装修" })).await;
+    assert_eq!(text(&found), "找到 2 个文件夹：\n@bob/装修（待办 1，可做 1）\n/归档（无待办）\n\n找到 1 项：\n#1 [可做] 比较装修报价");
+    assert_eq!(found["data"]["folders"][0], json!({ "path": "@bob/装修", "name": "装修", "pending": 1, "ready": 1 }));
+    let one = t.ok(&alice, "search", json!({ "query": "装修", "limit": 1 })).await;
+    assert!(text(&one).starts_with("找到 2 个文件夹：\n@bob/装修（待办 1，可做 1）\n另有 1 项未列出，可调大 limit\n\n"), "{}", text(&one));
+    assert_eq!((&one["data"]["folders_total"], one["data"]["folders"].as_array().map(Vec::len)), (&json!(2), Some(1)));
+    assert_eq!(text(&t.ok(&alice, "search", json!({ "query": "归档" })).await), "找到 1 个文件夹：\n/归档（无待办）");
+    assert_eq!(text(&t.ok(&alice, "search", json!({ "query": "搬家" })).await), "未找到符合“搬家”的事项或文件夹。");
+}
+
+#[tokio::test]
 async fn search_finds_tasks_by_their_attachments_names_and_lists_those() {
     let t = TestApp::new();
     let s = t.admin().await;

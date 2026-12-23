@@ -2,6 +2,7 @@
 // web app has; both are checked against `fixtures/search.json`.
 
 import type { Attachment } from "../api/types/Attachment";
+import type { Folder } from "../api/types/Folder";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { Board } from "./board";
@@ -9,7 +10,7 @@ import { readsAs } from "./pinyin";
 import { takeTags } from "./tags";
 
 /** What a search looks for: tasks with each of the tags written in it as `#早上`, and each of its words in the
- * title, the description or the name of an attachment. */
+ * title, the description or the name of an attachment; and folders with each word in the name or the description. */
 export interface Query {
   tags: Tag[];
   words: string[];
@@ -37,4 +38,13 @@ export function find(board: Board, q: Query, tasks: Task[]): Task[] {
   const exact = new Set(tasks.filter(by(written)));
   const rank = (t: Task) => (t.done_at === null ? 0 : 2) + (exact.has(t) ? 0 : 1);
   return board.sort(tasks.filter((t) => exact.has(t) || by(holds)(t))).sort((a, b) => rank(a) - rank(b));
+}
+
+/** Those of `folders` that `q` finds, by the name alone first, as it is written, then only read so. Folders have no
+ * tags. */
+export function findFolders(q: Query, folders: Folder[]): Folder[] {
+  if (q.tags.length) return [];
+  const ways: ((f: Folder, w: string) => boolean)[] = [(f, w) => written(f.name, w), (f, w) => holds(f.name, w), (f, w) => holds(f.name, w) || written(f.description, w)];
+  const found = ways.map((way) => folders.filter((f) => q.words.every((w) => way(f, w))));
+  return [...new Set(found.flat())];
 }

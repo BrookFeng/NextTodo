@@ -216,7 +216,7 @@ ESLint 拦下两种吞掉错误的写法：
 | `lunar.json` | 农历 | `domain/lunar.ts` | `crates/core/src/lunar.rs` |
 | `holidays.json` | 节日、节气和放假、补班 | `domain/holidays.ts` | `crates/core/src/holidays.rs` |
 | `undo-done.json` | 撤销完成时是否仍是最后一次 | `domain/apply/records.ts` | `crates/server/src/mutate/records.rs` |
-| `search.json` | 搜索找到哪些事项和附件 | `domain/search.ts` | `crates/core/src/search.rs` |
+| `search.json` | 搜索找到哪些事项、附件和文件夹 | `domain/search.ts` | `crates/core/src/search.rs` |
 | `ai-pictures.json` | 发给模型的图片 | `attach.ts` | `crates/server/src/ai/organize.rs` |
 | `text.json` | 标题、名称、描述等文本的校验 | `domain/text.ts` | `crates/core/src/model/` |
 | `apply.json` | 应用改动：共享的文件夹里的连线和负责人、移进移出时剪掉的依赖、同级重名、文件夹和依赖成环、删除和移动时的附件、AI 整理请求的状态、被拒的一批什么也不留 | `domain/apply/` | `crates/server/src/mutate/` |

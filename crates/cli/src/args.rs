@@ -40,7 +40,7 @@ pub enum Command {
     Recap(RecapArgs),
     #[command(about = tr!("事项详情"))]
     Show(ShowArgs),
-    #[command(about = tr!("搜索事项的标题、描述和附件的名称"))]
+    #[command(about = tr!("搜索事项（标题、描述和附件的名称）和文件夹（名称和描述）"))]
     Search(SearchArgs),
     #[command(about = tr!("文件夹中的事项和依赖"))]
     Graph(GraphArgs),

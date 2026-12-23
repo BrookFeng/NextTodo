@@ -552,7 +552,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
               onChange={(e) => setQuery(e.target.value)}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
-              placeholder={tr("搜索全部事项")}
+              placeholder={tr("搜索全部事项和文件夹")}
               autoComplete="off"
             />
           </label>
@@ -575,7 +575,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
       ) : plugin && f ? (
         <PluginViewBody of={plugin} folder={f.id} onLevels={setLevels} />
       ) : query.trim() && !batch.on ? (
-        <SearchResults query={query} now={now} />
+        <SearchResults query={query} now={now} go={navigate} />
       ) : (
         <FolderBody folder={folder} now={now} />
       )}

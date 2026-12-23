@@ -13,7 +13,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import type { FilterPageId } from "../api/types/FilterPageId";
-import { find, names, searching } from "../domain/search";
+import { find, findFolders, names, searching } from "../domain/search";
 import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
@@ -25,7 +25,7 @@ import { useKeptOn } from "../kept";
 import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersGone, narrows, narrowsWithin, readyIn, setFilter, useListedBy, waitingIn } from "../next-filter";
 import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
 import { useDrawn } from "../ui/places";
-import { DoneFold, Fold, FoldTitle } from "../ui/fold";
+import { Fold, FoldTitle, RowFold } from "../ui/fold";
 import { Box, Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
@@ -283,7 +283,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
       ) : (
         doneToday.done.length > 0 && (
           <div className="group tasks">
-            <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
+            <RowFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
               <Batches name="done">
                 {doneToday.done.map((d) =>
                   d.record ? (
@@ -293,7 +293,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
                   ),
                 )}
               </Batches>
-            </DoneFold>
+            </RowFold>
           </div>
         )
       )}
@@ -483,13 +483,13 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
             {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
-              <DoneFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
+              <RowFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
                 <Batches name="done" to={done.findIndex((t) => t.id === show)}>
                   {done.map((t) => (
                     <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
                   ))}
                 </Batches>
-              </DoneFold>
+              </RowFold>
             )}
           </div>
         </>
@@ -708,39 +708,71 @@ export function DoneBody({ now }: { now: Date }) {
   );
 }
 
-export function SearchResults({ query, now }: { query: string; now: Date }) {
+/** Of more folders found than this, one less shows till the others are unfolded: the tasks are under them. */
+const FOLDERS_FOUND = 4;
+
+/** What a search for `query` finds, folders and tasks (docs/design.md#搜索). `go` opens a folder's page, which ends it. */
+export function SearchResults({ query, now, go }: { query: string; now: Date; go(to: string): void }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
   const q = searching(query);
+  const folders = findFolders(q, board.folderTree().flatMap((f) => (f ? [board.folder(f)!] : [])));
   const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
-  if (!hits.length)
+  // The search whose other folders are unfolded: another one starts with them folded.
+  const [unfolded, setUnfolded] = useState<string>();
+  if (!folders.length && !hits.length)
     return (
       <p className="empty">
         <EmptyArt />
-        {tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}
+        {tr("未找到符合“{{v1}}”的事项或文件夹。", { v1: query.trim() })}
       </p>
     );
+  const few = folders.length > FOLDERS_FOUND ? FOLDERS_FOUND - 1 : folders.length;
+  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} found onOpen={() => go(folderUrl(f.id))} />;
   return (
     <>
-      <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
-      <IntoGroup tasks={hits}>
-        <Batches name="found">
-          {hits.map((t) => (
-            <TaskRow
-              key={t.id}
-              task={t}
-              board={board}
-              now={now}
-              path
-              selected={selected === t.id}
-              found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
-              actions={actions}
-            />
-          ))}
-        </Batches>
-      </IntoGroup>
+      {folders.length > 0 && (
+        <>
+          <h2 className="group-title">
+            <span>{tr("文件夹")}</span>
+            <span>{tr("{{count}} 个", { count: folders.length, context: "folders" })}</span>
+          </h2>
+          <div className="group">
+            {folders.slice(0, few).map(folderRow)}
+            {folders.length > few && (
+              <RowFold label={tr("另有 {{count}} 个文件夹", { count: folders.length - few })} open={unfolded === query} onToggle={() => setUnfolded(unfolded === query ? undefined : query)}>
+                {folders.slice(few).map(folderRow)}
+              </RowFold>
+            )}
+          </div>
+        </>
+      )}
+      {hits.length > 0 && (
+        <>
+          <h2 className="group-title">
+            <span>{tr("事项")}</span>
+            <span>{tr("{{count}} 项", { count: hits.length })}</span>
+          </h2>
+          <IntoGroup tasks={hits}>
+            <Batches name="found">
+              {hits.map((t) => (
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  board={board}
+                  now={now}
+                  path
+                  selected={selected === t.id}
+                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+                  actions={actions}
+                />
+              ))}
+            </Batches>
+          </IntoGroup>
+        </>
+      )}
       {attachment.viewer}
     </>
   );

@@ -1,12 +1,21 @@
-[
-  { "name": "标题里有", "query": "报告", "title": "提交实验报告", "found": true },
-  { "name": "描述里有，不分大小写", "query": "figma", "title": "出设计稿", "description": "规范见 Figma。", "found": true },
-  { "name": "附件的名称里有，列出那个附件", "query": "合同", "title": "寄出去", "files": ["合同.pdf", "照片.jpg"], "found": true, "names": ["合同.pdf"] },
-  { "name": "几个词都要有，先后不限", "query": "报告 实验", "title": "提交实验报告", "found": true },
-  { "name": "几个词可以分在标题、描述和附件里", "query": "报告  老师 数据", "title": "提交实验报告", "description": "给李老师", "files": ["数据.xlsx", "报告.docx", "封面.png"], "found": true, "names": ["数据.xlsx", "报告.docx"] },
-  { "name": "少一个词就不算", "query": "报告 预算", "title": "提交实验报告", "found": false },
-  { "name": "全角空格也隔开词", "query": "报告　实验", "title": "提交实验报告", "found": true },
-  { "name": "标签要带着，剩下的词照样找", "query": "#早上 电话", "title": "给家里打电话", "tags": ["早上"], "found": true },
-  { "name": "没带这个标签的不算", "query": "#早上 电话", "title": "给家里打电话", "tags": ["晚上"], "found": false },
-  { "name": "只有标签时不列附件", "query": "#早上", "title": "给家里打电话", "tags": ["早上"], "files": ["早上.png"], "found": true }
-]
+{
+  "tasks": [
+    { "name": "标题里有", "query": "报告", "title": "提交实验报告", "found": true },
+    { "name": "描述里有，不分大小写", "query": "figma", "title": "出设计稿", "description": "规范见 Figma。", "found": true },
+    { "name": "附件的名称里有，列出那个附件", "query": "合同", "title": "寄出去", "files": ["合同.pdf", "照片.jpg"], "found": true, "names": ["合同.pdf"] },
+    { "name": "几个词都要有，先后不限", "query": "报告 实验", "title": "提交实验报告", "found": true },
+    { "name": "几个词可以分在标题、描述和附件里", "query": "报告  老师 数据", "title": "提交实验报告", "description": "给李老师", "files": ["数据.xlsx", "报告.docx", "封面.png"], "found": true, "names": ["数据.xlsx", "报告.docx"] },
+    { "name": "少一个词就不算", "query": "报告 预算", "title": "提交实验报告", "found": false },
+    { "name": "全角空格也隔开词", "query": "报告　实验", "title": "提交实验报告", "found": true },
+    { "name": "标签要带着，剩下的词照样找", "query": "#早上 电话", "title": "给家里打电话", "tags": ["早上"], "found": true },
+    { "name": "没带这个标签的不算", "query": "#早上 电话", "title": "给家里打电话", "tags": ["晚上"], "found": false },
+    { "name": "只有标签时不列附件", "query": "#早上", "title": "给家里打电话", "tags": ["早上"], "files": ["早上.png"], "found": true }
+  ],
+  "folders": [
+    { "name": "名称里有", "query": "改版", "folder": "网站改版", "found": true },
+    { "name": "描述里有，不分大小写", "query": "figma", "folder": "设计", "description": "规范见 Figma。", "found": true },
+    { "name": "几个词可以分在名称和描述里", "query": "李老师 论文", "folder": "毕业论文", "description": "给李老师看过再交", "found": true },
+    { "name": "少一个词就不算", "query": "论文 预算", "folder": "毕业论文", "found": false },
+    { "name": "文件夹没有标签", "query": "#早上 论文", "folder": "毕业论文", "found": false }
+  ]
+}
