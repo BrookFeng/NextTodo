@@ -106,6 +106,19 @@ impl ApiError {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "too_many", message)
     }
 
+    /// GitHub isn't reached from where the server is, or, `on_device`, from the device whose app has it, a computer's
+    /// serving others too (docs/design/plugins/install.md): the app points to what helps.
+    pub fn github_unreachable(on_device: bool) -> Self {
+        let message = if on_device && cfg!(feature = "lan") {
+            tr!("电脑无法连接 GitHub，请检查电脑的网络后重试")
+        } else if on_device {
+            tr!("这台设备无法连接 GitHub，请检查网络后重试")
+        } else {
+            tr!("服务器无法连接 GitHub，请检查服务器的网络后重试")
+        };
+        Self::new(StatusCode::BAD_GATEWAY, "github_unreachable", message)
+    }
+
     pub fn upstream(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_GATEWAY, "upstream", message)
     }

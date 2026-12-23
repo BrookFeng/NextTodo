@@ -37,6 +37,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Plugins
+
+- When a plugin can't be installed because GitHub can't be reached, the message says whether it's the server or this device, with a link to what helps.
+
 #### Appearance
 
 - On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
