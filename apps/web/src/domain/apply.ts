@@ -26,7 +26,7 @@ import { retagAll } from "./apply/tags";
 import { nextOrder, reminderHandle, taskCreate, taskDelete, taskDrop, taskUpdate, updateTask } from "./apply/tasks";
 import { completionUndo, undo } from "./apply/undo";
 import { type Now, comesRound, holdsUp } from "./board";
-import { type Data, depKey, revert, tasksOf } from "./data";
+import { type Data, depKey, revert, same, tasksOf } from "./data";
 
 export { type Context, Rejected };
 
@@ -173,7 +173,7 @@ function settle(cx: Cx) {
   const turned: [TaskId, boolean][] = [];
   for (const e of cx.effects) {
     if (e.kind === "task" && e.after) {
-      if (e.after.due_after) concerned.add(e.after.id);
+      if (!same(e.before?.due_after, e.after.due_after)) concerned.add(e.after.id);
       const holds = holdsUp(e.after, local);
       if (e.before && holds !== holdsUp(e.before, local)) turned.push([e.after.id, holds]);
     } else if (e.kind === "dependency") {

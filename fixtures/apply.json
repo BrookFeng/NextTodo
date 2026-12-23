@@ -599,6 +599,17 @@
     "expect": { "due": { "复诊": "2026-11-23" } }
   },
   {
+    "name": "等着重复的前置时只改标题，在日期还没到它这一次的设备上改，也不定下截止日期",
+    "prior": [
+      { "id": "made", "ops": [{ "op": "task.create", "id": "浇花", "title": "浇花", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } }] },
+      { "id": "done", "today": "2026-11-20", "ops": [{ "op": "task.update", "id": "浇花", "done": true, "today": "2026-11-20" }] },
+      { "id": "waits", "today": "2026-11-21", "ops": [{ "op": "task.create", "id": "施肥", "title": "施肥", "due_after": { "days": 1 } }, { "op": "dep.add", "before": "浇花", "after": "施肥" }] }
+    ],
+    "ops": [{ "op": "task.update", "id": "施肥", "title": "给月季施肥" }],
+    "today": "2026-11-20",
+    "expect": { "due": { "浇花": "2026-11-21" } }
+  },
+  {
     "name": "截止日期和前置完成后几天内只能给一个",
     "ops": [{ "op": "task.create", "id": "付款", "title": "付款", "due": { "date": "2026-11-20" }, "due_after": { "days": 3 } }],
     "error": { "code": "invalid", "message": "due 和 due_after 只能指定一个：截止日期，或前置完成后几天内" }

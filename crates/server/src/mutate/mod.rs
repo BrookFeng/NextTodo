@@ -444,8 +444,8 @@ impl<'a> Cx<'a> {
 
     /// Of the tasks due some days after their prerequisites are done that this change concerns, gives
     /// those with all of them done the day it was made, `local`'s, and takes that back from those a
-    /// prerequisite came to hold up in it (docs/design/dates.md#前置完成后的截止). Only on such changes, and
-    /// not for a repeating prerequisite done before: its time come round again, by the clock or by an
+    /// prerequisite came to hold up in it (docs/design/dates.md#前置完成后的截止). Only on such changes, not as the task
+    /// itself is edited, maybe on a day before the last one, and not for a repeating prerequisite done before: its time come round again, by the clock or by an
     /// undo, it leaves its tasks be.
     fn settle(&mut self, local: &Now) -> Result<(), ApiError> {
         let mut concerned = BTreeSet::new();
@@ -458,7 +458,7 @@ impl<'a> Cx<'a> {
             match &s.effect {
                 Effect::Task(Change::Created(t)) if t.due_after.is_some() => _ = concerned.insert(t.id),
                 Effect::Task(Change::Updated { before, after }) => {
-                    if after.due_after.is_some() {
+                    if before.due_after != after.due_after {
                         concerned.insert(after.id);
                     }
                     let holds = holds_up(after, local);
