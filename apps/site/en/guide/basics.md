@@ -448,7 +448,7 @@ Connected to a server, they're kept on it; used on the device, they sync with th
 
 Others sometimes use your work computer? Turn on the privacy lock in the web and computer versions, and NextTodo locks itself when you're away a while, unlocked with a PIN when you're back.
 
-1. In "Settings → Plugins", turn on "Privacy lock".
+1. In "Settings → Plugins", turn on "Privacy lock" (or on its own page, where the settings have a "Privacy lock" page already).
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
