@@ -865,10 +865,11 @@ class NextTodoPlugin : Plugin() {
 
     /** Before the bridge loads the page: the attachments opened in the last run go, as the app's page loads,
      * not the quick add card's, which would take away a file just handed to another app; and what the page's
-     * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面). */
+     * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面), as is the phone's font. */
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
+        ChosenFont.use(bridge.webView, bridge.localUrl)
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)

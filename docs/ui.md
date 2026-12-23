@@ -59,7 +59,7 @@
 
 ## 字体和字号
 
-- 系统字体：`-apple-system, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", Roboto, sans-serif`。
+- 系统字体：`-apple-system, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", Roboto, sans-serif`。Android 上用户给手机换了字体的，先用它，见[跟随系统的字体](android.md#跟随系统的字体)。
 - 时间和数字用等宽数字（`tabular-nums`）。
 - Android 的系统字号在 App 里只放大文字和行高，不放大 px、rem 写的宽高；本文档写的尺寸都是默认字号下的。装文字的格子、按钮和标签，字放大到 2 倍（Android 系统字号的最大值）也要放得下：放不下的只定最小高度，字大了跟着撑高；必须定死的高（先后链的行、关系图的节点、顶上的导航栏、底部的标签栏、带标题的月视图的格子）按字放大的倍数加高，倍数在页面打开时量一次（Android 改了字号会重新打开页面）。时间轴每小时的高度是时间的刻度，不放大。
 
