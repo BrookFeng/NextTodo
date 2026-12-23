@@ -25,11 +25,12 @@ import { tr } from "../i18n";
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
  * a note for AI organizing, any; for a plugin, any but the root. The folders others share with the user
- * follow, apart. */
+ * follow, apart. With `top`, that folder and those in it alone. */
 export function FolderPicker({
   mode,
   current,
   exclude,
+  top,
   only,
   onPick,
   onClose,
@@ -37,17 +38,19 @@ export function FolderPicker({
   mode: "add" | "move" | "note" | "plugin";
   current?: FolderId | null;
   exclude?: FolderId;
+  top?: FolderId;
   /** For a plugin limited to some folders, those it reads. */
   only?: (f: FolderId) => boolean;
   onPick(f: FolderId | null): void;
   onClose(): void;
 }) {
   const { board } = useView();
+  const depth = (f: FolderId | null) => Math.max(0, board.depth(f) - (top ? board.depth(top) : 1));
   const row = (f: FolderId | null) => {
     const disabled = (mode === "move" && f === current) || (exclude !== undefined && !board.canMove(exclude, f));
     return (
       <button key={f ?? "root"} className="row" disabled={disabled} onClick={() => (onPick(f), onClose())}>
-        <div className="row-inner" style={{ paddingLeft: 16 + Math.max(0, board.depth(f) - 1) * 22 }}>
+        <div className="row-inner" style={{ paddingLeft: 16 + depth(f) * 22 }}>
           <FolderGlyph board={board} id={f} size={22} />
           <span className="folder-main">
             <span>
@@ -65,11 +68,11 @@ export function FolderPicker({
   };
   // Those it can be put in: not where the user can only view (docs/ui/sharing.md); for a plugin, any but
   // the root.
-  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)));
-  const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
+  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)) && (!top || board.inSubtree(f, top)));
+  const theirs = top ? [] : tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
     <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]} onClose={onClose}>
-      <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
+      <div className="group picker">{tree.filter((f) => !theirs.includes(f)).map(row)}</div>
       {theirs.length > 0 && (
         <>
           <h2 className="group-title">{tr("共享给我")}</h2>

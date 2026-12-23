@@ -152,9 +152,9 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
 
 /** Adds tasks by typing, or, switched to AI organizing with ✦, has AI organize what is written into
  * tasks; that text can be expanded to write at length. Files pasted or dropped in go with what is
- * added. In a folder (`null` for the root) it adds there; elsewhere to a folder picked beside it, as
- * `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there: “接下来”'s, or that of
- * the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
+ * added. In a folder (`null` for the root) it adds there, or once to a folder in it picked beside it; elsewhere to any
+ * folder picked, as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
+ * “接下来”'s, or that of the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
  * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then, or a stretch, which is its span; the field takes the focus each time `writing`
@@ -304,7 +304,9 @@ export function QuickAdd({
   const [expanded, setExpanded] = useState(false);
   // Until one is picked or fixed, the first folder the page's filter lists, so that a new task shows there.
   const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
-  const into = folder !== undefined ? folder : (target ?? null);
+  // In a folder, itself and those in it to add to.
+  const inside = folder === undefined ? [] : board.folderTree().filter((f) => board.inSubtree(f, folder) && board.editable(f));
+  const into = folder === undefined ? (target ?? null) : set.into && inside.includes(set.into) ? set.into : folder;
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
@@ -633,13 +635,14 @@ export function QuickAdd({
     stage([]);
     keepSet({});
     if (folder === undefined) addedTo(board, page, into);
+    const here = folder === undefined ? into : folder;
     // Undone, the files added to it go with it.
     snack({
       text: long
-        ? to === into
+        ? to === here
           ? tr("已添加，标题过长，全文已放进描述")
           : tr("已添加到“{{folder}}”，全文已放进描述", { folder: board.folderName(to) })
-        : to === into
+        : to === here
           ? tr("已添加“{{value}}”", { value: c.value })
           : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
       action: tr("撤销"),
@@ -661,7 +664,8 @@ export function QuickAdd({
       e.currentTarget.form!.requestSubmit();
     }
   };
-  const pick = folder === undefined && (
+  const picks = folder === undefined || inside.length > 1;
+  const pick = picks && (
     <button type="button" className="qa-btn folder" onClick={() => setPicking(true)}>
       <Icon of={FolderIcon} size={16} />
       <span>{board.folderName(into)}</span>
@@ -806,7 +810,7 @@ export function QuickAdd({
           due={dueAdded}
           onDates={fixDates}
           into={goes}
-          onFolder={folder === undefined ? () => setPicking(true) : undefined}
+          onFolder={picks ? () => setPicking(true) : undefined}
           onDating={setDating}
           staged={staged}
           onStage={(list) => void addFiles(list)}
@@ -827,7 +831,15 @@ export function QuickAdd({
           onClose={() => setDating(null)}
         />
       )}
-      {picking && <FolderPicker mode="add" current={into} onPick={(f) => pickAddTo(user.id, page, f)} onClose={() => setPicking(false)} />}
+      {picking && (
+        <FolderPicker
+          mode="add"
+          top={folder ?? undefined}
+          current={into}
+          onPick={(f) => (folder === undefined ? pickAddTo(user.id, page, f) : keepSet({ ...set, into: f && f !== folder ? f : undefined }))}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </>
   );
 }
