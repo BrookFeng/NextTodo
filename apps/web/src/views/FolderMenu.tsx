@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { ArrowDownUp, Copy, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
+import { ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -335,7 +335,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   };
 
   const theirs = sharer(board, f.id);
-  const copying = { icon: Copy, label: tr("复制…"), onSelect: () => void copy(f) };
+  const copying = { icon: CopyPlus, label: tr("复制…"), onSelect: () => void copy(f) };
   // Shown on the folder's page, which the menu bar panel and the desktop widgets have no room for.
   const describing = inPanel ? [] : [{ icon: FileText, label: f.description ? tr("编辑描述") : tr("添加描述"), onSelect: () => describe(f.id) }];
   // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).

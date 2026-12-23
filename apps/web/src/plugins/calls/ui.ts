@@ -164,6 +164,7 @@ export const uiCalls = {
     if (!t || !seenBy(all, board.me, plugin.id, may("read"), plugin.scope).tasks.some((s) => s.id === id)) throw new Refused("not_found", tr("事项不存在"));
     const how = context.swipe[side];
     if (!how) return;
+    if (how === "copy") return taskActions.copyTitle(t);
     if (how !== "more" && !board.editable(t.folder_id)) return snack(board.viewed(t.folder_id) ? tr("只能查看插件的文件夹，不能修改") : tr("只能查看该共享文件夹，不能修改"));
     // As a row in the lists swipes: not done paused, nor moved to another day once done.
     if (how === "done") return t.paused ? undefined : taskActions.toggle(t);

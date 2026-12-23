@@ -523,7 +523,7 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 
 ### Swiping a task does nothing {#swipe}
 
-By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, More or Delete.
+By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, Copy title, More or Delete.
 
 ### I turned a plugin off on one device and it's still on on the others {#plugin-per-device}
 

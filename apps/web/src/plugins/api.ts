@@ -68,13 +68,13 @@ export interface Context {
    * window (`Notification.window`). */
   can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
-   * none is set, or this plugin can't do it: without `write` all but `more`, `star` with no “⭐” among the user's tags.
+   * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
   swipe: { left: SwipeAction | null; right: SwipeAction | null };
 }
 
-/** What swiping a task row one way does, as set on a device (docs/ui.md#交互细节). Since 1.5. */
-export type SwipeAction = "done" | "reschedule" | "move" | "star" | "more" | "delete";
+/** What swiping a task row one way does, as set on a device (docs/ui.md#交互细节). Since 1.5; `copy`, its title, since 1.6. */
+export type SwipeAction = "done" | "reschedule" | "move" | "star" | "copy" | "more" | "delete";
 
 /** “接下来”, grouped by folder or not; the calendar, as the month, a week, the year or the timeline, and the day picked
  * in it. */
@@ -380,9 +380,9 @@ export interface Nt {
     sound(sound: "done" | "unlock" | "clear"): Promise<void>;
     /** Does what swiping task `task`'s row to `side` does on this device (`nt.context.swipe`), as in NextTodo's lists:
      * done, deleted and starred at once, as those can be undone; the days to move it to or its menu under element
-     * `at`; the folder picker to move it. Nothing where that side does nothing, or the task can't have it done, as one
-     * paused can't be done; one only to view tells the user it can't be changed. All but `more` within its scope
-     * only. Not in the background. Since 1.5. */
+     * `at`; the folder picker to move it; its title copied. Nothing where that side does nothing, or the task can't have it
+     * done, as one paused can't be done; one only to view tells the user it can't be changed. All but `copy` and `more`
+     * within its scope only. Not in the background. Since 1.5. */
     swipe(task: TaskId, side: "left" | "right", how: { at: Element }): Promise<void>;
   };
   /** This device's filters of “接下来” and the calendar (docs/ui/next.md#接下来的筛选), as a saved filter is without

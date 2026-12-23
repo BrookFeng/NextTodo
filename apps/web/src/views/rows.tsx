@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
@@ -75,6 +75,8 @@ export interface RowActions {
   remindLater(t: Task, until: number | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */
   copy(t: Task): void;
+  /** Puts its title on the clipboard. */
+  copyTitle(t: Task): void;
   /** Hands it back to AI add, as a job (docs/ai.md#重新添加). */
   readd(t: Task): void;
   remove(t: Task): void;
@@ -262,6 +264,7 @@ export function TaskRow({
     if (a === "reschedule") return can.days ? (row) => open("reschedule", row) : null;
     if (a === "move") return can.move ? (row) => open("move", row) : null;
     if (a === "star") return () => actions.star(acted);
+    if (a === "copy") return () => actions.copyTitle(acted);
     if (a === "more") return (row) => open("more", row);
     return null;
   };
@@ -452,8 +455,9 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
       {plugins.dialog}
     </>
   );
+  const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
   // Reminders are each user's own, of what they can only view too.
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...later.items, ...plugins.items], days: null, move: null, picker: dialogs };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...later.items, title, ...plugins.items], days: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const heads: MenuItem[] = [
@@ -476,7 +480,8 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
     ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
-    { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
+    title,
+    { icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) },
     ...plugins.items,
   ];
   const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
@@ -557,6 +562,7 @@ export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
   reschedule: [CalendarArrowRight, tr("改期")],
   move: [FolderInput, tr("移动到")],
   star: [Star, tr("标星")],
+  copy: [Copy, tr("复制标题")],
   more: [Ellipsis, tr("更多")],
   delete: [Trash2, tr("删除")],
 };

@@ -841,6 +841,7 @@ const SWIPES: Record<SwipeAction, [string, string, string, string]> = {
   reschedule: ["calendar-arrow-right", "改期", "Reschedule", "var(--nt-warn)"],
   move: ["folder-input", "移动到", "Move to", "var(--nt-outline)"],
   star: ["star", "标星", "Star", "var(--nt-warn)"],
+  copy: ["copy", "复制标题", "Copy title", "var(--nt-outline)"],
   more: ["ellipsis", "更多", "More", "var(--nt-outline)"],
   delete: ["trash-2", "删除", "Delete", "var(--nt-error)"],
 };

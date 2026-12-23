@@ -111,8 +111,8 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   const dark = useDark();
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
-  // All but the task's menu change it.
-  const may = (a: SwipeAction | null) => (a === "more" || writes ? a : null);
+  // All but copying the task's title and its menu change it.
+  const may = (a: SwipeAction | null) => (a === "copy" || a === "more" || writes ? a : null);
   const swipe = { left: may(left), right: may(right) };
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }

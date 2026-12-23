@@ -6,7 +6,7 @@ import { still } from "./motion";
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
  * swiped by mistake (docs/ui.md#交互细节). */
-export const SWIPE_ACTIONS: readonly SwipeAction[] = ["done", "reschedule", "move", "star", "more", "delete"];
+export const SWIPE_ACTIONS: readonly SwipeAction[] = ["done", "reschedule", "move", "star", "copy", "more", "delete"];
 export function useSwipeAction(side: "left" | "right"): [SwipeAction | null, (a: SwipeAction | null) => void] {
   const [kept, keep] = useKept(side === "left" ? "nexttodo.swipeLeft" : "nexttodo.swipeRight");
   return [SWIPE_ACTIONS.find((a) => a === kept) ?? null, (a) => keep(a ?? "none")];

@@ -28,6 +28,7 @@ import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue } from "./reschedule";
 import { lost } from "./share";
 import { tr } from "../i18n";
+import { useCopy } from "../ui/clipboard";
 import { playDone } from "../ui/sounds";
 import { listedIn, nextFilter } from "../next-filter";
 
@@ -45,6 +46,7 @@ export function useTaskActions(): RowActions & {
   const commitCopy = useCommitCopy();
   const undo = useUndo();
   const { snack, confirm, choose } = useFeedback();
+  const copyText = useCopy();
   const marking = useMarking();
   const { selected, select, close } = useSelection();
   const [location, navigate] = useLocation();
@@ -322,6 +324,8 @@ export function useTaskActions(): RowActions & {
       if (!inWidget) select(id);
       snack({ text: tr("已复制“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
+
+    copyTitle: (t) => void copyText(t.title, tr("标题")),
 
     async readd(task) {
       if (!(await aiReady(user.id))) {

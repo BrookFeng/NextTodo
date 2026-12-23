@@ -40,7 +40,7 @@
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }
 .row.swiping .swipe-bg :is(.reschedule, .star) { background: var(--warn); }
-.row.swiping .swipe-bg :is(.move, .more) { background: var(--outline); }
+.row.swiping .swipe-bg :is(.move, .copy, .more) { background: var(--outline); }
 .row.swiping .row-inner { transition: none; }
 
 .check { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--outline); display: grid; place-items: center; place-content: center; color: transparent; flex: none; background: var(--group-bg); transition: background .2s, border-color .2s, color .15s; }
