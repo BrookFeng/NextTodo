@@ -51,7 +51,7 @@ Write the title in the add box and press Enter. The add box is at the bottom of 
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
 - If the add box takes too much room, choose "Folded in the calendar" or "Folded everywhere" for "Quick add bar" in "Settings → Lists and adding": folded, only a + is left, at the bottom right on phones, right of the title on computers. Tap it to write; tap elsewhere, and it folds again.
 - Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
-- Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; see the [FAQ](./faq#typed-time).
+- Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; write "every day" or "every friday 3pm", and it repeats that way; see the [FAQ](./faq#typed-time).
 - A long piece of text (shared from elsewhere, say) added as it is takes its first 200 characters as the title, and the whole text goes into the description.
 
 To write a long passage and have AI split it into tasks, see [AI](./ai).

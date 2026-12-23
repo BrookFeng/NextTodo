@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Tasks
+
+- The add box reads how often something repeats without AI, as in "practice every day", "team meeting every friday 3pm", "gym every mon, wed and fri" or "standup every weekday at 9:30am", and the task repeats that way.
+
 #### Widgets and quick windows
 
 - The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.

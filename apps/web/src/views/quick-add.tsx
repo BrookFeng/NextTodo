@@ -309,7 +309,7 @@ export function QuickAdd({
   const taken: Span[] = [...tagged, ...(named ? [named] : [])];
   // Not once the due is set or cleared in its panel, which it then goes by.
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
-  const due = written ? dueWithDefaults(board, written.date, written.time, written.starts) : (set.due ?? undefined);
+  const due = written ? { ...dueWithDefaults(board, written.date, written.time, written.starts), ...(written.repeat && { repeat: written.repeat }) } : (set.due ?? undefined);
   // The calendar's, the panel's agenda too, apart from “接下来”'s.
   const inCalendar = on !== undefined;
   const page: AddsOn = inCalendar ? "calendar" : (of ?? "next");
