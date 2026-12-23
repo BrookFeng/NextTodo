@@ -14,9 +14,12 @@ export function useLeave(refs: RefObject<HTMLElement | null>[], replaced = () =>
       const scrolled = els.flatMap((el) => [...el.querySelectorAll("*")]).filter((e) => e.scrollTop).map((e) => [e, e.scrollTop] as const);
       // A frame put back would load its page again, running it a second time: a blank as tall in its place.
       const frames = els.flatMap((el) => [...el.querySelectorAll("iframe")]).map((f) => [f, f.offsetHeight] as const);
+      // What a portal has in one goes as the portal does, before it.
+      const held = els.flatMap((el) => [...el.querySelectorAll(".sheet-foot > *")]).map((e) => [e.parentNode!, e] as const);
       // Once React has taken them out, which it doesn't in StrictMode's rehearsal of unmounting.
       queueMicrotask(() => {
         if (els[0].isConnected || replaced()) return;
+        for (const [at, e] of held) at.append(e);
         for (const [f, height] of frames) {
           const blank = document.createElement("div");
           blank.style.height = `${height}px`;

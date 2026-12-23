@@ -3,15 +3,22 @@
 .scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-.sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
+/* The pane and, over it at the bottom of the screen, the foot (ui/Sheet.tsx). `--shown`: how much of the screen it takes. */
+.sheet { --shown: calc(100 * var(--dvh) - var(--safe-top) - 10px); position: absolute; z-index: 21; inset: 0; outline: none; pointer-events: none; transition: transform var(--in-panel) var(--ease); }
+.sheet.half { --shown: calc(60 * var(--dvh)); }
+.sheet > * { pointer-events: auto; }
+.sheet-pane { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
   background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform var(--in-panel) var(--ease); }
-/* `--down`: how much of it is below the screen. */
-.sheet.half { --down: calc(40 * var(--dvh) - var(--safe-top) - 10px); transform: translateY(var(--down)); }
-.sheet.enter { animation: sheet-in var(--in-panel) var(--ease); }
-.sheet.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
+.sheet.half > .sheet-pane { transform: translateY(calc(40 * var(--dvh) - var(--safe-top) - 10px)); }
+.sheet-foot { position: absolute; left: 0; right: 0; bottom: 0; }
+.sheet.enter { animation: panel-in var(--in-panel) var(--ease); }
+.sheet.leave { animation: panel-out var(--out-panel) var(--ease-exit) forwards; }
+@keyframes panel-in { from { transform: translateY(var(--shown)); } }
+@keyframes panel-out { to { transform: translateY(var(--shown)); } }
+/* What comes up from the bottom as tall as it is. */
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
-.sheet.dragging { transition: none; }
+.sheet.dragging, .sheet.dragging > .sheet-pane { transition: none; }
 .sheet-grab { flex: none; height: 26px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--outline-variant); }
 .sheet-scroll { --pad: calc(24px + var(--safe-bottom)); flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--pad); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
@@ -23,14 +30,15 @@
 .detail.from-succ { animation: from-succ .24s var(--ease); }
 @keyframes from-pred { from { transform: translateY(-24px); opacity: 0; } }
 @keyframes from-succ { from { transform: translateY(24px); opacity: 0; } }
-/* What is done with the task, at the bottom of what of the panel is on screen, over what it scrolls: it has the panel's
-   own room at the bottom above it. */
-:is(.sheet-scroll, .pane-inner) > .detail { display: flex; flex-direction: column; min-height: calc(100% + var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: 0; }
-:is(.sheet-scroll, .pane-inner) > .detail > .d-body { flex: 1 0 auto; padding-bottom: var(--pad); }
-/* Sticking, it would stay above the panel's room at the bottom. */
-.d-bar { position: sticky; z-index: 3; bottom: calc(-1 * var(--pad)); display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 16px calc(6px + var(--safe-bottom)) 8px; transform: translateY(calc(-1 * var(--down, 0px))); transition: transform var(--in-panel) var(--ease);
+/* What is done with the task: on a phone at the panel's foot, over the end of what it scrolls; on a computer at the bottom
+   of the pane, over what that scrolls, which has the pane's own room at the bottom above it. */
+.sheet-scroll > .detail.barred { padding-bottom: 60px; }
+.pane-inner > .detail { display: flex; flex-direction: column; min-height: calc(100% + var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: 0; }
+.pane-inner > .detail > .d-body { flex: 1 0 auto; padding-bottom: var(--pad); }
+/* Sticking, it would stay above the pane's room at the bottom. */
+.pane-inner .d-bar { position: sticky; z-index: 3; bottom: calc(-1 * var(--pad)); }
+.d-bar { display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 16px calc(6px + var(--safe-bottom)) 8px;
   background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
-.sheet.dragging .d-bar { transition: none; }
 .d-act { flex: 0 1 auto; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--on-surface-variant); }
 .d-act:active, .d-act[data-state="open"] { background: var(--surface-highest); }
 @media (hover: hover) { .d-act:hover { background: var(--surface-highest); } }

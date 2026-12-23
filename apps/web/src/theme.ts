@@ -337,7 +337,9 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
     // The plugin's theme's background in place of the accent's gradient.
     const kind = kindHere(g);
     const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night, picture?.url);
-    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
+    // What opens over the page is on a gradient, whatever is behind the page: a picture would be sharp under its text.
+    const pane = theirs !== undefined && !look?.images ? theirs : behind(a, "gradient", night).backdrop;
+    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane": pane }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
     // the gradient the widget has.
     if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;

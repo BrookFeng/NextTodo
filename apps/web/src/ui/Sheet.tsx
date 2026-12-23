@@ -11,6 +11,10 @@ import { useLeave } from "./leave";
  * written there would go out of sight. */
 export const OpenFully = createContext(() => {});
 
+/** What stays at the foot of the screen while the panel is half or fully open, for what is in it to put its own bar in: none
+ * out of a panel, `null` till it is there. */
+export const SheetFoot = createContext<HTMLElement | null | undefined>(undefined);
+
 /** How many full sheets cover each element: inert while any does, though the one that covered it first
  * closes before the others. */
 const covers = new Map<HTMLElement, number>();
@@ -29,8 +33,12 @@ function cover(els: HTMLElement[], by: 1 | -1) {
  * open, as the snackbar's 查看 leaves it with what is written in it, and the snackbar. */
 export function Sheet({ label, full: opensFull = false, onClose, children }: { label: string; full?: boolean; onClose(): void; children: ReactNode }) {
   const [full, setFull] = useState(opensFull);
+  const [foot, setFoot] = useState<HTMLElement | null>(null);
   const scrim = useRef<HTMLDivElement>(null);
+  // The whole comes, goes and follows a finger lower than half open; the pane moves in it between half and full, for the
+  // foot to stay put: held there by moving back as much, it jumped on phones, the two a few frames apart.
   const sheet = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const state = useRef({ full, onClose });
   useBack("panel", onClose);
@@ -59,11 +67,12 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
 
   useEffect(() => {
     const el = sheet.current!;
+    const inner = pane.current!;
     let drag: { startY: number; startTop: number; fullTop: number; top: number | null; v: number; lastY: number; lastT: number } | null = null;
     let touch: { y: number; mode: "drag" | "scroll" | null } | null = null;
 
     const start = (y: number) => {
-      drag = { startY: y, startTop: el.getBoundingClientRect().top, fullTop: innerHeight - el.offsetHeight, top: null, v: 0, lastY: y, lastT: performance.now() };
+      drag = { startY: y, startTop: inner.getBoundingClientRect().top, fullTop: innerHeight - inner.offsetHeight, top: null, v: 0, lastY: y, lastT: performance.now() };
       el.classList.add("dragging");
     };
     const move = (y: number) => {
@@ -74,9 +83,9 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
       drag.lastT = now;
       drag.top = Math.max(drag.fullTop, drag.startTop + y - drag.startY);
       const down = drag.top - drag.fullTop;
-      el.style.transform = `translateY(${down}px)`;
-      // What stays at the bottom of the screen meanwhile goes no higher in it than half open.
-      el.style.setProperty("--down", `${Math.min(down, el.offsetHeight - innerHeight * 0.6)}px`);
+      const within = Math.min(down, inner.offsetHeight - innerHeight * 0.6);
+      inner.style.transform = `translateY(${within}px)`;
+      el.style.transform = `translateY(${down - within}px)`;
     };
     const end = () => {
       if (!drag) return;
@@ -87,8 +96,8 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
       const { full, onClose } = state.current;
       // Closed, it goes on down from where it was let go. Opened only fully, it stops nowhere between.
       if (opensFull ? v > 0.6 || (v >= -0.6 && top > innerHeight / 2) : v > 0.6 ? !full : v >= -0.6 && top > innerHeight * 0.72) return onClose();
+      inner.style.transform = "";
       el.style.transform = "";
-      el.style.removeProperty("--down");
       const toFull = opensFull || v < -0.6 || (v <= 0.6 && top < innerHeight * 0.3);
       // Half open, what is written would go out of sight: writing stops, and opens it fully again.
       const focused = document.activeElement;
@@ -174,12 +183,17 @@ export function Sheet({ label, full: opensFull = false, onClose, children }: { l
     <>
       <div ref={scrim} className="scrim enter" onClick={onClose} />
       <div ref={sheet} className={`sheet ${mode} enter`} role="dialog" aria-label={label} aria-modal={opensFull || undefined} tabIndex={-1}>
-        <div className="sheet-grab" data-drag>
-          <span className="handle" />
+        <div ref={pane} className="sheet-pane">
+          <div className="sheet-grab" data-drag>
+            <span className="handle" />
+          </div>
+          <div ref={scroller} className="sheet-scroll">
+            <SheetFoot value={foot}>
+              <OpenFully value={openFully}>{children}</OpenFully>
+            </SheetFoot>
+          </div>
         </div>
-        <div ref={scroller} className="sheet-scroll">
-          <OpenFully value={openFully}>{children}</OpenFully>
-        </div>
+        <div ref={setFoot} className="sheet-foot" />
       </div>
     </>
   );

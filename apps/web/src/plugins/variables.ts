@@ -107,8 +107,9 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
     ...(values["graph-edge"] && { "--graph-edge-opacity": "1" }),
   });
   // As styles/themes.css has glass's own: the cards as opaque as set (`--glass-alpha`), the bars' tint under
-  // their blur, and what the list fades to under them.
-  if (glass === "solid") Object.assign(own, { "--bar-bg": v("surface-low"), "--bar-tint": v("group"), "--edge-fade": alpha("surface", 0.82) });
+  // their blur, and what is over the background of what opens over the page.
+  if (glass) own["--pane-veil"] = alpha("surface-high", dark ? 0.72 : 0.5);
+  if (glass === "solid") Object.assign(own, { "--bar-bg": v("surface-low"), "--bar-tint": v("group") });
   if (glass === "frosted") {
     Object.assign(own, {
       "--group-bg": `rgba(${rgb("group").join(", ")}, var(--glass-alpha))`,
@@ -119,7 +120,6 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
       "--seg-on": dark ? alpha("surface-high", 0.9) : alpha("group", 0.95),
       "--bar-bg": alpha("surface", dark ? 0.7 : 0.74),
       "--bar-tint": alpha("surface", dark ? 0.5 : 0.46),
-      "--edge-fade": alpha("surface", dark ? 0.78 : 0.82),
     });
   }
   return own;

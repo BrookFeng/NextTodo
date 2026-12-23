@@ -43,7 +43,7 @@
 :root[data-theme="plain"] :is(.filled-btn, .tonal-btn) { border-radius: 10px; }
 :root[data-theme="plain"] .seg { border-radius: 9px; }
 :root[data-theme="plain"] :is(.seg button, .seg::before) { border-radius: 7px; }
-:root[data-theme="plain"] :is(.modal, .sheet) { border-radius: 14px 14px 0 0; }
+:root[data-theme="plain"] :is(.modal, .sheet-pane) { border-radius: 14px 14px 0 0; }
 :root[data-theme="plain"] .drawer { border-radius: 0 14px 14px 0; }
 :root[data-theme="plain"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 14px; }
 :root[data-theme="plain"] .menu { border-radius: 10px; }
@@ -121,7 +121,7 @@
 :root[data-controls="paper"] .switch { border-radius: 7px; }
 :root[data-controls="paper"] .switch span { border-radius: 5px; }
 :root[data-theme="paper"] :is(.field input, .field textarea, .select, .search) { border-radius: 6px; }
-:root[data-theme="paper"] :is(.modal, .sheet) { border-radius: 10px 10px 0 0; }
+:root[data-theme="paper"] :is(.modal, .sheet-pane) { border-radius: 10px 10px 0 0; }
 :root[data-theme="paper"] .drawer { border-radius: 0 10px 10px 0; }
 :root[data-theme="paper"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 10px; }
 :root[data-theme="paper"] .menu { border-radius: 6px; }
@@ -136,7 +136,7 @@
   --surface-high: rgba(255, 255, 255, .82); --outline-variant: rgba(0, 0, 0, .1);
   --secondary-container: rgba(255, 255, 255, .8); --seg-on: rgba(255, 255, 255, .95);
   --bar-bg: rgba(255, 255, 255, .74); --bar-tint: rgba(255, 255, 255, .46);
-  --edge-fade: rgba(246, 244, 248, .82);
+  --pane-veil: rgba(255, 255, 255, .5);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 .5px rgba(255, 255, 255, .7);
   --glass-shadow: 0 10px 30px -12px rgba(10, 30, 25, .28);
 }
@@ -146,7 +146,7 @@
   --surface-high: rgba(40, 44, 50, .82); --outline-variant: rgba(255, 255, 255, .1);
   --secondary-container: rgba(255, 255, 255, .16); --seg-on: rgba(255, 255, 255, .2);
   --bar-bg: rgba(30, 34, 38, .7); --bar-tint: rgba(36, 40, 46, .5);
-  --edge-fade: rgba(10, 10, 14, .78);
+  --pane-veil: rgba(34, 38, 43, .72);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 .5px rgba(255, 255, 255, .1);
   --glass-shadow: 0 10px 30px -12px rgba(0, 0, 0, .7);
 }
@@ -168,26 +168,15 @@
 /* Rows clear on their card, not a second layer of it; pressed and chosen as ever. */
 :root[data-theme="glass"] :where(.row-inner, .chain-item:not(.selected)) { background: transparent; }
 :root[data-theme="glass"] .row.swiping > .row-inner { background: var(--surface); }
-:root[data-theme="glass"] :is(.group, .modal, .sheet, .drawer, .editor, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
+:root[data-theme="glass"] :is(.group, .modal, .sheet-pane, .drawer, .editor, .dialog, .menu) { box-shadow: var(--glass-edge), var(--glass-shadow); }
+:root[data-theme="glass"] .menu { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 :root[data-theme="glass"] .group { border-radius: 24px; -webkit-backdrop-filter: var(--card-glass); backdrop-filter: var(--card-glass); }
 :root[data-theme="glass"] .group-title { margin-inline: 30px; }
-/* What opens over the page is thicker glass than the cards, whatever their opacity: what is under it doesn't
-   read through, nor does the dimming under a sheet made full darken it. */
-:root[data-theme="glass"] :is(.modal, .sheet, .drawer, .editor, .dialog) { background: var(--surface-high); }
-/* Moving, it is not frosted, but that glass on the colour under the background, a layer of it over its own: frosted anew
-   each frame as it slid, it took a third of the frames on phones (docs/ui/themes.md#玻璃). The layer comes and goes by
-   its opacity, which the page needn't draw again for. Frosted once a phone's panel has slid up; not as anything goes. */
-:root[data-theme="glass"] :is(.modal, .sheet, .drawer, .editor)::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit;
-  background: linear-gradient(var(--surface-high), var(--surface-high)), var(--surface); opacity: 0; pointer-events: none; }
-:root[data-theme="glass"] .phone :is(.modal, .sheet, .editor).enter { animation: sheet-in var(--in-panel) var(--ease), glass-unfrosted var(--in-panel); }
-:root[data-theme="glass"] .drawer.enter { animation: drawer-in var(--in-panel) var(--ease), glass-unfrosted var(--in-panel); }
-:root[data-theme="glass"] .phone :is(.modal, .sheet, .drawer, .editor).enter::before { animation: glass-covered var(--in-panel); }
-:root[data-theme="glass"] :is(:is(.modal, .sheet, .drawer, .editor).leave, .drawer.dragging) { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-theme="glass"] :is(:is(.modal, .sheet, .drawer, .editor).leave, .drawer.dragging)::before { opacity: 1; }
-/* None at both ends: from none to a blur, it goes through blur(0), which costs as much. */
-@keyframes glass-unfrosted { from, to { -webkit-backdrop-filter: none; backdrop-filter: none; } }
-@keyframes glass-covered { from, to { opacity: 1; } }
-:root[data-theme="glass"] :is(.modal, .sheet) { border-radius: 28px 28px 0 0; }
+/* What opens over the page is glass as thick as to be solid, tinted as the background is (`--pane`, theme.ts): frosted,
+   it would have to be so anew each frame as it slides, which took a third of the frames on phones, or change its colour
+   as it stops (docs/ui/themes.md#玻璃). */
+:root[data-theme="glass"] :is(.modal, .sheet-pane, .drawer, .editor, .dialog) { background: linear-gradient(var(--pane-veil), var(--pane-veil)), var(--pane); }
+:root[data-theme="glass"] :is(.modal, .sheet-pane) { border-radius: 28px 28px 0 0; }
 :root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 28px; }
 :root[data-controls="glass"] .check { border-width: 1.5px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08); }
 :root[data-controls="glass"][data-scheme="dark"] .check { background: rgba(255, 255, 255, .08); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 1px 3px rgba(0, 0, 0, .08); }
@@ -209,9 +198,6 @@
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }
 :root[data-theme="glass"] .quick-add .qa-field { border-radius: 21px; background: transparent; }
-/* The list fades out as it goes under the bars. */
-:root[data-theme="glass"] .screen::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + 90px);
-  background: linear-gradient(to bottom, transparent, var(--edge-fade) 62%); pointer-events: none; }
 :root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { box-shadow: inset 0 0 0 100vmax var(--hover), inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 12px -4px rgba(0, 0, 0, .2); }
 /* On a computer, the sidebar and the details panes of glass, floating apart from the window's edges unless the
    plugin's theme has them against them (the bar's and panes' places at the end). */
@@ -222,7 +208,7 @@
   :root[data-theme="glass"] { --group-bg: #FFFFFF; --surface-low: #F5FBF6; --surface-high: #FFFFFF; --bar-bg: #F5FBF6; --bar-tint: #FFFFFF; }
   :root[data-theme="glass"][data-scheme="dark"] { --group-bg: #1B211E; --surface-low: #171D1A; --surface-high: #252B28; --bar-bg: #171D1A; --bar-tint: #1B211E; }
   /* Whatever blur this device's glass is set to (theme.ts). */
-  :root[data-theme="glass"] :is(.group, .modal, .sheet, .drawer, .editor, .dialog, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-theme="glass"] :is(.group, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* ---------- Motion ---------- */
@@ -340,7 +326,7 @@
 :root[data-r-control] :is(.field input, .field textarea, .select, .search) { border-radius: var(--r-field); }
 :root[data-r-control] .menu:not(.more-grid) { border-radius: var(--r-menu); }
 :root[data-r-control] :is(.menu-item, .menu-tile) { border-radius: var(--r-menu-item); }
-:root[data-r-dialog] :is(.modal, .sheet) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
+:root[data-r-dialog] :is(.modal, .sheet-pane) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
 :root[data-r-dialog] .drawer { border-radius: 0 var(--r-dialog) var(--r-dialog) 0; }
 :root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .more-grid, .reminder-card) { border-radius: var(--r-dialog); }
 /* The groups edge to edge, their titles over their rows' text; or inside the page's edges. */
