@@ -13,7 +13,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import type { FilterPageId } from "../api/types/FilterPageId";
-import { find, findFolders, names, searching } from "../domain/search";
+import { find, findFolders, names, numbers, searching } from "../domain/search";
 import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
@@ -745,7 +745,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
                   now={now}
                   path
                   selected={selected === t.id}
-                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), number: numbers(q, board.label(t)) !== null, open: (a) => attachment.open(a, t.id) }}
                   actions={actions}
                 />
               ))}

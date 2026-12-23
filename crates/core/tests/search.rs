@@ -10,6 +10,7 @@ use uuid::Uuid;
 struct Cases {
     tasks: Vec<TaskCase>,
     folders: Vec<FolderCase>,
+    numbers: Vec<NumberCase>,
 }
 
 #[derive(Deserialize)]
@@ -38,6 +39,14 @@ struct FolderCase {
     found: bool,
 }
 
+#[derive(Deserialize)]
+struct NumberCase {
+    name: String,
+    query: String,
+    label: String,
+    rank: Option<u8>,
+}
+
 #[test]
 fn searches_find_what_the_fixtures_say() {
     let cases: Cases = serde_json::from_str(include_str!("../../../fixtures/search.json")).unwrap();
@@ -52,6 +61,9 @@ fn searches_find_what_the_fixtures_say() {
         assert_eq!(query.finds(&task, &files.iter().collect::<Vec<_>>()), c.found, "{}", c.name);
         let names: Vec<&str> = files.iter().filter(|a| query.names(a)).map(|a| a.name.as_str()).collect();
         assert_eq!(names, c.names, "{}", c.name);
+    }
+    for c in cases.numbers {
+        assert_eq!(Query::new(&c.query).numbers(&c.label), c.rank, "{}", c.name);
     }
     for c in cases.folders {
         let folder: Folder = serde_json::from_value(json!({

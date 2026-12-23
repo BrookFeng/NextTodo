@@ -6,6 +6,7 @@ use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FolderColor,
     FolderIcon, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, Title, WeekStart,
 };
+use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer};
@@ -198,16 +199,6 @@ impl std::fmt::Display for TaskRef {
     }
 }
 
-/// A task number written as text: `"42"` or `"#42"`, or `"@alice#42"` with whose it is.
-pub fn task_ref(s: &str) -> Option<(Option<&str>, i64)> {
-    let s = s.trim();
-    let (user, number) = match s.strip_prefix('@') {
-        Some(rest) => rest.split_once('#').map(|(user, n)| (Some(user.trim()), n))?,
-        None => (None, s.strip_prefix('#').unwrap_or(s)),
-    };
-    Some((user, number.trim().parse().ok()?))
-}
-
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ShowArgs {
@@ -218,7 +209,9 @@ pub struct ShowArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchArgs {
-    #[schemars(description = "关键词，空格隔开；写 #标签名 的是带这个标签的事项，如 \"#早上 电话\"")]
+    #[schemars(
+        description = "关键词，空格隔开；写 #标签名 的是带这个标签的事项，如 \"#早上 电话\"；写事项编号（42 或 #42）的，那一项排在最前"
+    )]
     pub query: String,
     #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,

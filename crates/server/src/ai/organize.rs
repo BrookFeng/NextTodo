@@ -9,6 +9,7 @@ use nexttodo_core::model::{
     AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, FileId, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -17,7 +18,7 @@ use super::llm::{Picture, Prompt};
 use crate::attachments::showable_image;
 use crate::error::{ApiError, from_value};
 use crate::files::Files;
-use crate::tools::args::{PlanRef, PlanTask, task_ref};
+use crate::tools::args::{PlanRef, PlanTask};
 use crate::tools::defaults_for;
 use crate::tools::typed::{DueText, due_after_text, due_typed};
 

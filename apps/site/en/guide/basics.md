@@ -388,6 +388,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
 
 - Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
+- Know a task's number (`#178` at the top right of its details)? Search for `178` or `#178`: it comes first.
 - Chinese in titles and in folders' and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
 
 ## Undo

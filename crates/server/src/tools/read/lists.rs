@@ -253,10 +253,14 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     let mut folders = query.folders(b.folder_tree().into_iter().flatten().filter_map(|f| b.folder(f)));
     let folders_total = folders.len();
     folders.truncate(limit);
-    let mut found: Vec<&Task> =
-        snap.tasks.iter().filter(|t| b.shows(t.folder_id, Show::Tree) && query.finds(t, b.attachments(t))).collect();
+    let mut found: Vec<&Task> = snap
+        .tasks
+        .iter()
+        .filter(|t| b.shows(t.folder_id, Show::Tree) && (query.numbers(&b.label(t)).is_some() || query.finds(t, b.attachments(t))))
+        .collect();
     b.sort(&mut found);
-    found.sort_by_key(|t| t.done_at.is_some());
+    // The one with the number looked for before all others, done or not.
+    found.sort_by_key(|t| (query.numbers(&b.label(t)).unwrap_or(2), t.done_at.is_some()));
     let total = found.len();
     found.truncate(limit);
     // Those whose names have what was looked for, under their task.

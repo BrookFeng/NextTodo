@@ -405,11 +405,13 @@ async fn lists_search_and_the_log() {
     t.ok(&s, "done", json!({ "tasks": [1] })).await;
     assert_eq!(numbers(&t.ok(&s, "list", json!({ "folder": "/论文" })).await["data"]["tasks"]), vec![2]);
     assert_eq!(numbers(&t.ok(&s, "list", json!({ "folder": "/论文", "all": true })).await["data"]["tasks"]), vec![2, 1]);
+    t.ok(&s, "edit", json!({ "task": 2, "title": "改第 1 稿" })).await;
+    assert_eq!(numbers(&t.ok(&s, "search", json!({ "query": "1" })).await["data"]["tasks"]), vec![1, 2], "the one by its number first, done too");
 
     let log = t.ok(&s, "log", json!({})).await["data"].clone();
-    assert_eq!((log[0]["actor"].clone(), log[1]["actor"].as_str()), (Value::Null, Some("Claude Code")));
-    assert!(log[1]["summary"].as_str().unwrap().contains("添加 2 项"), "{}", log[1]);
-    let undo = t.ok(&s, "undo", json!({ "batch": log[0]["batch"] })).await;
+    assert_eq!((log[1]["actor"].clone(), log[2]["actor"].as_str()), (Value::Null, Some("Claude Code")));
+    assert!(log[2]["summary"].as_str().unwrap().contains("添加 2 项"), "{}", log[2]);
+    let undo = t.ok(&s, "undo", json!({ "batch": log[1]["batch"] })).await;
     assert!(text(&undo).contains("重新打开 #1 写初稿"), "{}", text(&undo));
     assert!(t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["summary"].as_str().unwrap().starts_with("撤销批次"));
 }

@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{FolderId, Name, TaskId};
 use nexttodo_core::ops::{FolderCreate, Op, TaskCreate};
+use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use uuid::Uuid;
 
 use super::{Write, WriteCx, people};
 use crate::error::ApiError;
-use crate::tools::args::{AddArgs, ApplyArgs, Plan, PlanRef, PlanTask, TaskRef, task_ref};
+use crate::tools::args::{AddArgs, ApplyArgs, Plan, PlanRef, PlanTask, TaskRef};
 use crate::tools::dates::{RepeatGiven, defaults_for, new_due, others, when};
 use crate::tools::typed::DueText;
 use crate::tools::{find_folder, find_task};

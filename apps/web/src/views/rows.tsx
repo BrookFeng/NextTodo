@@ -136,8 +136,8 @@ export function TaskRow({
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
   /** In a search's results, its attachments whose names have what was looked for, which open from a line
-   * of their own (docs/ui/attachments.md#搜索附件). */
-  found?: { list: Attachment[]; open(a: Attachment): void };
+   * of their own (docs/ui/attachments.md#搜索附件); and whether it is its `number` that was. */
+  found?: { list: Attachment[]; number: boolean; open(a: Attachment): void };
   actions: RowActions;
 }) {
   const marks = useMarks();
@@ -149,6 +149,7 @@ export function TaskRow({
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
+  if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
   if (status === "paused") meta.push(<span key="paused">{tr("已暂停")}</span>);
   // Its time, should it have been, is no time to do it in while it is paused.

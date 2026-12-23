@@ -13,6 +13,7 @@ use nexttodo_core::model::{
     Weekdays,
 };
 use nexttodo_core::ops::MAX_OPS;
+use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -22,7 +23,7 @@ use super::asked;
 use super::llm::Prompt;
 use super::organize::{chat, descriptions, unwrap};
 use crate::error::{ApiError, from_value};
-use crate::tools::args::{EditArgs, PlanRef, TaskRef, task_ref};
+use crate::tools::args::{EditArgs, PlanRef, TaskRef};
 use crate::tools::typed::{
     ALTERNATE, BY_DAYS_OFF, DueText, PeriodText, RemindText, RepeatText, WEEKDAY_CODES, WORKWEEKS, WhenText, by_remind_text,
     due_after_text, due_typed, remind_text,
