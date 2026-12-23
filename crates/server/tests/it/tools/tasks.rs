@@ -570,3 +570,42 @@ async fn a_span_is_written_in_its_due_date_and_never_holds_it_back() {
         (Some("2026-12-28"), &json!("2026-12-28"), &json!("14:00"))
     );
 }
+
+#[tokio::test]
+async fn several_tasks_are_edited_rescheduled_or_chained_in_one_batch() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "写提纲" })).await;
+    t.ok(&s, "add", json!({ "title": "评审", "due": "2026-12-28 14:00-15:00", "start": "2026-12-27", "remind": "30m" })).await;
+    t.ok(&s, "add", json!({ "title": "周报", "due": "2026-12-29", "repeat": "1w", "repeat_until": "2027-01-10" })).await;
+    let show = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"].clone();
+
+    t.ok(&s, "edit", json!({ "tasks": [1, 2, 3], "tag": ["早上"], "starred": true })).await;
+    for n in 1..=3 {
+        let shown = show(n).await;
+        assert_eq!((&shown["tags"], &shown["starred"]), (&json!(["早上"]), &json!(true)));
+    }
+    let r = t.tool(&s, "edit", json!({ "tasks": [1, 2], "due": "2026-12-30" })).await;
+    assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("due")));
+
+    let moved = t.ok(&s, "reschedule", json!({ "tasks": [1, 2, 3], "to": "2026-12-30" })).await;
+    let meeting = json!({ "date": "2026-12-30", "time": "15:00", "reminders": [{ "before": 30 }], "from": { "date": "2026-12-30", "time": "14:00" } });
+    assert_eq!((&show(1).await["due"], &show(2).await["due"]), (&json!({ "date": "2026-12-30" }), &meeting));
+    assert_eq!(show(2).await["start"], "2026-12-29");
+    // Next week's is due when it was to be.
+    assert_eq!(show(3).await["due"]["repeat"]["moved_from"], "2026-12-29");
+    // Past what one repeats until, none is.
+    let r = t.tool(&s, "reschedule", json!({ "tasks": [1, 3], "to": "2027-01-11" })).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(show(1).await["due"]["date"], "2026-12-30");
+    t.ok(&s, "undo", json!({ "batch": moved["data"]["batch"] })).await;
+    assert_eq!((&show(1).await["due"], &show(2).await["due"]["date"]), (&Value::Null, &json!("2026-12-28")));
+
+    // The link there already stays the one it is.
+    t.ok(&s, "dep_add", json!({ "before": 1, "after": 2 })).await;
+    let chained = t.ok(&s, "dep_add", json!({ "tasks": [1, 2, 3] })).await;
+    assert_eq!(chained["data"]["changes"].as_array().unwrap().len(), 1, "{chained}");
+    assert_eq!(show(3).await["status"], "waiting");
+    let r = t.tool(&s, "dep_add", json!({ "tasks": [1] })).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+}

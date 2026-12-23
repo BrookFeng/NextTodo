@@ -23,7 +23,7 @@ use super::asked;
 use super::llm::Prompt;
 use super::organize::{chat, descriptions, unwrap};
 use crate::error::{ApiError, from_value};
-use crate::tools::args::{EditArgs, PlanRef, TaskRef};
+use crate::tools::args::{EditArgs, PlanRef};
 use crate::tools::typed::{
     ALTERNATE, BY_DAYS_OFF, DueText, PeriodText, RemindText, RepeatText, WEEKDAY_CODES, WORKWEEKS, WhenText, by_remind_text,
     due_after_text, due_typed, remind_text,
@@ -824,7 +824,7 @@ impl Reading<'_> {
                 None => None,
             };
             let args = EditArgs {
-                task: TaskRef { user: None, number: n },
+                tasks: Vec::new(),
                 title,
                 description,
                 replace: Vec::new(),

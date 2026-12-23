@@ -9,18 +9,46 @@ use nexttodo_core::model::{
 use nexttodo_core::ops::{Op, TaskUpdate};
 use nexttodo_core::tr;
 
+use super::tasks::each;
 use super::{Write, WriteCx, people};
 use crate::error::ApiError;
 use crate::mutate;
 use crate::reminders::Local;
 use crate::tools::args::{EditArgs, Replace};
 use crate::tools::dates::{RepeatGiven, due, due_after, lunar_days, no_span, on_days, others, repeat, repeating_after, when, when_due};
-use crate::tools::find_task;
 use crate::tools::text;
 use crate::tools::typed::{Monthly, PeriodText, RepeatText};
 
 pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
-    let t = find_task(w.board, &a.task)?;
+    if a.tasks.len() > 1 {
+        let alone = [
+            ("title", a.title.is_some()),
+            ("description", a.description.is_some()),
+            ("replace", !a.replace.is_empty()),
+            ("append", a.append.is_some()),
+            ("due", a.due.is_some()),
+            ("due_after", a.due_after.is_some()),
+            ("repeat", a.repeat.is_some()),
+            ("repeat_from", a.repeat_from.is_some()),
+            ("repeat_until", a.repeat_until.is_some()),
+            ("this_time", a.this_time),
+            ("done_at", a.done_at.is_some()),
+        ];
+        if let Some((field, _)) = alone.iter().find(|(_, given)| *given) {
+            return Err(ApiError::invalid(
+                tr!("{{field}} 只能一项一项改；几项一起改到同一天用 reschedule", field = field),
+                Some((*field).into()),
+            ));
+        }
+    }
+    let mut ops = Vec::new();
+    for (_, t) in each(w, &a.tasks)? {
+        ops.extend(edit_one(w, t, a.clone())?);
+    }
+    Ok(ops.into())
+}
+
+fn edit_one(w: &WriteCx, t: &Task, a: EditArgs) -> Result<Vec<Op>, ApiError> {
     let mut completion = None;
     let mut done_at = None;
     let record = a.record.as_ref();
@@ -82,7 +110,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         starred,
         ..TaskUpdate::of(id)
     });
-    Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
+    Ok(std::iter::once(op).chain(completion).collect())
 }
 
 /// The fields `edit` sets on a task, the due date in full; `None` where it leaves one as it is; and

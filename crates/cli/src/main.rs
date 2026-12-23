@@ -55,6 +55,19 @@ fn given(args: impl Serialize) -> Value {
         .collect()
 }
 
+/// What `edit` was given; one task alone under the name servers of earlier versions know.
+fn edited(args: EditArgs) -> Value {
+    let mut edit = given(&args);
+    match &args.tasks[..] {
+        [task] => edit["task"] = task.as_str().into(),
+        tasks => edit["tasks"] = tasks.into(),
+    }
+    if args.unstar {
+        edit["starred"] = false.into();
+    }
+    edit
+}
+
 /// Calls read tool `name` and prints what it gives.
 fn read(name: &str, args: Value, out: &Out) -> anyhow::Result<()> {
     call(name, Call::Read, args, out)
@@ -298,13 +311,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::Sync => read("sync", json!({}), j),
         Command::Add(args) => write("add", given(args), j),
-        Command::Edit(args) => {
-            let mut edit = given(&args);
-            if args.unstar {
-                edit["starred"] = false.into();
-            }
-            write("edit", edit, j)
-        }
+        Command::Edit(args) => write("edit", edited(args), j),
+        Command::Reschedule(args) => write("reschedule", given(args), j),
         Command::Done(args) => write("done", given(args), j),
         Command::Drop(args) => write("drop", given(args), j),
         Command::Reopen(args) => write("reopen", given(args), j),
@@ -344,7 +352,13 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let (tasks, folders) = items(&list);
             write("delete", json!({ "tasks": tasks, "folders": folders }), j)
         }
-        Command::Dep { command: Dep::Add { before, after } } => write("dep_add", json!({ "before": before, "after": after }), j),
+        Command::Dep { command: Dep::Add { tasks } } => {
+            let args = match &tasks[..] {
+                [before, after] => json!({ "before": before, "after": after }),
+                _ => json!({ "tasks": tasks }),
+            };
+            write("dep_add", args, j)
+        }
         Command::Dep { command: Dep::Rm { before, after } } => write("dep_remove", json!({ "before": before, "after": after }), j),
         Command::Apply(ApplyArgs { file, dry_run }) => write("apply", json!({ "plan": plan(&file)?, "dry_run": dry_run }), j),
         Command::Share(args) => write("share", given(args), j),
@@ -422,7 +436,7 @@ mod tests {
             Command::Prefs(args) => given(args),
             Command::Tag(args) => given(args),
             Command::Add(args) => given(args),
-            Command::Edit(args) => given(args),
+            Command::Edit(args) => edited(args),
             Command::Done(args) => given(args),
             _ => unreachable!("not among those below"),
         };
@@ -434,6 +448,7 @@ mod tests {
             ("nexttodo tag a", json!({ "name": "a" })),
             ("nexttodo add a", json!({ "title": "a" })),
             ("nexttodo edit 1 --no-due", json!({ "task": "1", "due": null })),
+            ("nexttodo edit 1 2 --tag a", json!({ "tasks": ["1", "2"], "tag": ["a"] })),
             // As the server's errors name it.
             ("nexttodo done 1 --end_repeat", json!({ "tasks": ["1"], "end_repeat": true })),
         ] {

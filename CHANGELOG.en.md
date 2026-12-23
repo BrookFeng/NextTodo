@@ -58,6 +58,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Agents can pause any open task and say what it's waiting for.
 - When an agent doesn't say what day it is, the time zone of the device you last opened NextTodo on is used, no longer UTC.
+- The command line and agents can reschedule, tag, assign or chain several tasks at once, undone in one step.
 
 #### Apps
 

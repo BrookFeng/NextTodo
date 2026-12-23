@@ -10,7 +10,9 @@ use nexttodo_core::model::{
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
+use serde::de::Error;
 use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -320,8 +322,13 @@ pub struct AddArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditArgs {
-    #[schemars(description = "事项编号")]
-    pub task: TaskRef,
+    /// Under its name while only one could be given, too.
+    #[serde(alias = "task", deserialize_with = "one_or_more")]
+    #[schemars(
+        description = "事项编号。几项一起改时，只能改 start、remind、assign、unassign、tag、untag、starred，其余的一项一项改；几项一起改到同一天用 reschedule",
+        length(min = 1)
+    )]
+    pub tasks: Vec<TaskRef>,
     #[schemars(with = "Option<String>", description = "新标题")]
     pub title: Option<Title>,
     #[schemars(with = "Option<String>", description = "新描述，Markdown，整段替换；仅修改其中一段时用 replace 或 append")]
@@ -412,6 +419,24 @@ pub struct Replace {
 pub struct TasksArgs {
     #[schemars(description = "事项编号", length(min = 1))]
     pub tasks: Vec<TaskRef>,
+}
+
+/// The tasks given in a list, or one alone.
+fn one_or_more<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<TaskRef>, D::Error> {
+    let tasks = match Value::deserialize(d)? {
+        Value::Array(tasks) => tasks,
+        one => vec![one],
+    };
+    tasks.into_iter().map(|t| serde_json::from_value(t).map_err(D::Error::custom)).collect()
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RescheduleArgs {
+    #[schemars(description = "事项编号", length(min = 1))]
+    pub tasks: Vec<TaskRef>,
+    #[schemars(description = "改到哪天，YYYY-MM-DD")]
+    pub to: Date,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -793,6 +818,18 @@ pub struct DeleteArgs {
     #[serde(default)]
     #[schemars(description = "要删除的文件夹路径，其中的内容一并删除")]
     pub folders: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DepAddArgs {
+    #[schemars(description = "前置事项的编号")]
+    pub before: Option<TaskRef>,
+    #[schemars(description = "后续事项的编号")]
+    pub after: Option<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "代替 before 和 after：至少两项，按先后连成一串，每一项须等前一项完成；已经连着的不重复连")]
+    pub tasks: Vec<TaskRef>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

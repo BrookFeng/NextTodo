@@ -82,6 +82,8 @@ pub enum Command {
     Add(AddArgs),
     #[command(about = tr!("修改事项"))]
     Edit(EditArgs),
+    #[command(about = tr!("改期：一项或几项的截止改到某一天，各自的时刻、时段、提醒和重复不变"))]
+    Reschedule(RescheduleArgs),
     #[command(about = tr!("标为完成"))]
     Done(DoneArgs),
     #[command(about = tr!("放弃：不再执行，与完成一样不再阻挡后续；重复的事项整体结束"))]
@@ -479,8 +481,9 @@ pub struct AddArgs {
 
 #[derive(Args, Serialize)]
 pub struct EditArgs {
-    #[arg(value_parser = task, help = task_help())]
-    pub task: String,
+    #[arg(required = true, value_parser = task, help = tr!("事项编号：12 或 #12；他人共享的文件夹中的写作 @alice#42。几项一起改时，只能改标签、负责人、标星、可做时间和提醒"))]
+    #[serde(skip)]
+    pub tasks: Vec<String>,
     #[arg(long)]
     pub title: Option<String>,
     #[arg(short, long, allow_hyphen_values = true, help = tr!("描述，整段替换"))]
@@ -601,6 +604,14 @@ pub struct DropArgs {
     #[arg(long, help = tr!("连同尚未结束的后续（含后续的后续）一并放弃"))]
     #[serde(skip_serializing_if = "unset")]
     pub with_after: bool,
+}
+
+#[derive(Args, Serialize)]
+pub struct RescheduleArgs {
+    #[arg(required = true, value_parser = task, help = task_help())]
+    pub tasks: Vec<String>,
+    #[arg(long, value_name = tr!("日期"), help = tr!("改到哪天，如 2026-12-30"))]
+    pub to: String,
 }
 
 #[derive(Args, Serialize)]
@@ -914,12 +925,10 @@ pub enum Skill {
 
 #[derive(Subcommand)]
 pub enum Dep {
-    #[command(about = tr!("添加依赖：前置完成后才能做后续"))]
+    #[command(about = tr!("添加依赖：前置完成后才能做后续；多写几项时按先后连成一串"))]
     Add {
-        #[arg(value_parser = task)]
-        before: String,
-        #[arg(value_parser = task)]
-        after: String,
+        #[arg(required = true, num_args = 2.., value_name = tr!("事项"), value_parser = task, help = task_help())]
+        tasks: Vec<String>,
     },
     #[command(about = tr!("删依赖"))]
     Rm {

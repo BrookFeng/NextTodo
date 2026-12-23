@@ -161,7 +161,8 @@ tools! {
     Read "attachments"(AttachmentsArgs) => read::attachments, "文件夹（含子文件夹，默认根目录 /，即看得到的全部）中事项的附件，已完成、已放弃的事项的也在，按添加时间从新到旧：ID、名称、类型、大小、添加时间和所在事项；给了 name 只列出名称中包含它的。找以前的文件时使用，读取内容用 attachment。默认最多列出 50 项（limit 最多 500）。";
     Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读取网盘中其他设备的改动、写入这台设备的改动后再返回，最多等待 15 秒，届时仍未完成的返回“仍在同步”，之后读到的可能不是最新的。用户说刚在其他设备上修改过时，先调用它再读取。连接服务器时无需使用。";
     Write "add"(AddArgs) => write::add, "添加一个事项；文件夹不存在时一并新建。一次添加多个或带依赖的事项时用 apply。";
-    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他完成记录（结束了重复的也可以）再用 record 指定那一次的截止日期。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
+    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒、标签或负责人，标签、负责人、标星、可做时间和提醒可以几项一起改；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他完成记录（结束了重复的也可以）再用 record 指定那一次的截止日期。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
+    Write "reschedule"(RescheduleArgs) => write::reschedule, "改期：将一项或几项的截止改到某一天，各自的时刻、时段、提醒和重复不变，可做时间一起挪；重复事项仅改这一次，没有截止的改为那天截止。全部改或全不改。要换时刻、去掉截止或以后每次都改，用 edit 的 due。";
     Write "done"(DoneArgs) => write::done, "将事项标为完成，结果中会列出因此变为可做的事项。重复事项不会完成，而是将截止时间顺延到下一次（repeat_until 当天及之前的最后一次直接完成）：提供 at 时按它的日期，否则按今天；用 at 补记实际完成的当地日期或时刻；打卡类的长期事项全部完成时用 end_repeat 结束重复并完成。";
     Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不再做，与完成一样结束、不再阻挡后续，结果中会列出因此变为可做的事项；重复事项整体结束，仅本次不做时用 skip。with_after 连同尚未结束的后续一并放弃。";
     Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项；还在重复的事项撤销最近一次完成。";
@@ -179,7 +180,7 @@ tools! {
     Write "tag"(TagArgs) => write::tag, "修改标签的名称（改为已有的即合并）、颜色、是否在月历上标出和倒数日，或删除标签；仅提供 name 时新建该标签（已存在则报错），即使尚无事项带有该标签，也列在我的标签中；改名和删除仅修改我能编辑的事项，可撤销。给事项添加、移除标签用 add 的 tags 和 edit 的 tag、untag。";
     Write "copy"(CopyArgs) => write::copy, "复制一个事项，或复制文件夹，连同其中的子文件夹、事项、附件和它们之间的依赖。副本中的事项均为待办，截止时间（连同时段）、可做时间、提醒和重复不变（due_after 的截止时间按副本的前置重新计算）；复制单个事项时附带附件，不带依赖。用于再记一件相似的事，或将一套流程当作模板反复使用。";
     Destructive "delete"(DeleteArgs) => write::delete, "删除事项或文件夹；文件夹连同其中的子文件夹和事项一并删除。可用 undo 撤销。";
-    Write "dep_add"(DepArgs) => write::dep_add, "添加一条依赖：before 完成后才能做 after。只能连接私人的事项，或同一个共享的文件夹中的事项；会成环时拒绝，并列出环上的事项。";
+    Write "dep_add"(DepAddArgs) => write::dep_add, "添加依赖：before 完成后才能做 after；几项要按先后一项接一项做时，用 tasks 一次连成一串。只能连接私人的事项，或同一个共享的文件夹中的事项；会成环时拒绝，并列出环上的事项。";
     Write "dep_remove"(DepArgs) => write::dep_remove, "删除一条依赖。";
     Write "attach"(AttachArgs) => write::attach, "给事项添加一个附件，文件内容以 base64 提供，最多 20 MB，原样保存。";
     Destructive "detach"(DetachArgs) => write::detach, "删除附件。可用 undo 撤销。";

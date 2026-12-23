@@ -6,13 +6,16 @@ use std::collections::HashSet;
 use nexttodo_core::model::{Due, MutationId, Task};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
 use nexttodo_core::reminders::{self, Zone};
+use nexttodo_core::reschedule::rescheduled;
 use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Write, WriteCx, folder_id};
 use crate::error::ApiError;
 use crate::reminders::Local;
-use crate::tools::args::{DeleteArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, PauseArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs};
+use crate::tools::args::{
+    DeleteArgs, DepAddArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, PauseArgs, RescheduleArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs,
+};
 use crate::tools::dates::when;
 use crate::tools::typed::{DoneWhen, LaterText};
 use crate::tools::{find_folder, find_task};
@@ -196,7 +199,7 @@ pub fn resume(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
 }
 
 /// The tasks `refs`, at least one, each once.
-fn each<'a>(w: &'a WriteCx, refs: &'a [TaskRef]) -> Result<Vec<(&'a TaskRef, &'a Task)>, ApiError> {
+pub(super) fn each<'a>(w: &'a WriteCx, refs: &'a [TaskRef]) -> Result<Vec<(&'a TaskRef, &'a Task)>, ApiError> {
     if refs.is_empty() {
         return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
     }
@@ -255,9 +258,34 @@ pub fn delete(w: &WriteCx, a: DeleteArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-pub fn dep_add(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {
+/// Has tasks due on another day, each as the app's 改期 has one (docs/ui.md#事项菜单): all of them, or none.
+pub fn reschedule(w: &WriteCx, a: RescheduleArgs) -> Result<Write, ApiError> {
+    let mut ops = Vec::new();
+    for (r, t) in each(w, &a.tasks)? {
+        if t.done_at.is_some() {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 已结束，不能改期", r = r)));
+        }
+        let until = t.due.as_ref().and_then(|d| d.repeat.as_ref()?.until.as_ref());
+        if let Some(until) = until.filter(|until| **until < a.to) {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 重复到 {{until}}，不能改到这以后", r = r, until = until.as_str())));
+        }
+        ops.extend(rescheduled(w.board, t, &a.to).map(Op::TaskUpdate));
+    }
+    Ok(ops.into())
+}
+
+pub fn dep_add(w: &WriteCx, a: DepAddArgs) -> Result<Write, ApiError> {
     let b = w.board;
-    Ok(vec![Op::DepAdd { before: find_task(b, &a.before)?.id, after: find_task(b, &a.after)?.id }].into())
+    match (&a.before, &a.after, &a.tasks[..]) {
+        (Some(before), Some(after), []) => Ok(vec![Op::DepAdd { before: find_task(b, before)?.id, after: find_task(b, after)?.id }].into()),
+        (None, None, [_, _, ..]) => {
+            let tasks = each(w, &a.tasks)?;
+            let pairs = tasks.windows(2).map(|pair| (pair[0].1, pair[1].1));
+            let lacking = pairs.filter(|(before, after)| b.before(after).iter().all(|t| t.id != before.id));
+            Ok(lacking.map(|(before, after)| Op::DepAdd { before: before.id, after: after.id }).collect::<Vec<_>>().into())
+        }
+        _ => Err(ApiError::invalid(tr!("指定 before 和 after，或用 tasks 指定至少两项"), None)),
+    }
 }
 
 pub fn dep_remove(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {
