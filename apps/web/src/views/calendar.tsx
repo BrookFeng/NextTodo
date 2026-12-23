@@ -507,12 +507,13 @@ export function AgendaBody({ now }: { now: Date }) {
   useListed([...new Set([...overdue, ...days.flatMap(([, due]) => dueTasks(due))])].filter((t) => board.editable(t.folder_id)));
   const tomorrow = plus(board.now.today, 1);
   if (!overdue.length && !days.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
-  const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
+  /** `overdue`, it says which day it was due, which no heading does. */
+  const row = (task: Task, overdue = false) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} batchable={widgetLabel === null && task.done_at === null} dueTimeOnly={!overdue} leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
   return (
     <>
       {overdue.length > 0 && (
         <section>
-          <Overdue tasks={overdue}>{overdue.map(row)}</Overdue>
+          <Overdue tasks={overdue}>{overdue.map((t) => row(t, true))}</Overdue>
         </section>
       )}
       {days.map(([date, due]) => {
