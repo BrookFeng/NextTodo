@@ -2,7 +2,7 @@
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
 import { CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, desktopOs, fetchScreenshot, fileRequest, serverUrl, webLocal } from "../api/http";
@@ -37,7 +37,7 @@ import { Cut, Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
-import { Action, Info, Select, Switch } from "../ui/controls";
+import { Action, CheckRow, Info, Select, Switch } from "../ui/controls";
 import { useUpdateNextTodo } from "./About";
 import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
@@ -53,7 +53,7 @@ import { PictureViewer } from "./picture-viewer";
 import { pluginPageUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { PluginIcon } from "./PluginPages";
-import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
+import { EnableGroup, PluginRow, added, allows, caution, installedName, isAdded, said } from "./plugin-switches";
 
 const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机") : tr("电脑"))).join(tr("、"));
 
@@ -77,12 +77,91 @@ export function InstalledGroup() {
         onToggle={() => setGroupClosed(board.me, "plugins-installed", shown)}
       />
       <Fold open={shown}>
+        <UpdateAll />
         <div className="group settings">
           {installed.map(({ id, k }) => (
             <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} icon={<PluginIcon k={k} path={k.manifest.icon} size={24} />} blocked={!!k.blocked} />
           ))}
         </div>
       </Fold>
+    </>
+  );
+}
+
+/** A row to update all the plugins whose new versions wait for the user to agree to, should there be a few that this
+ * NextTodo can run: what each asks for more is listed, to leave any of them out (docs/ui/settings.md#插件). */
+function UpdateAll() {
+  const { board } = useView();
+  const { store } = useSession();
+  const { snack } = useFeedback();
+  const [open, setOpen] = useState(false);
+  // Those left out, by the version.
+  const [left, setLeft] = useState<ReadonlySet<FileId>>(new Set());
+  const waiting = board.snapshot.plugins.flatMap(({ id, package: k }) => {
+    if (!k?.pending || !supports(k.pending.manifest.api)) return [];
+    const [had, to] = [k.manifest, k.pending];
+    return [{ id, had, to, more: [...allows(to.manifest, had), ...adds(to.manifest, had)].filter(isAdded) }];
+  });
+  if (waiting.length < 2) return null;
+  const picked = waiting.filter((w) => !left.has(w.to.file));
+  const tick = (file: FileId) => setLeft((s) => new Set(s.has(file) ? [...s].filter((f) => f !== file) : [...s, file]));
+  const close = () => (setOpen(false), setLeft(new Set()));
+  const update = () => {
+    close();
+    // Each a change of its own: one turned down leaves the others updated.
+    const failed = picked.flatMap(({ id, had, to }) => {
+      try {
+        store.commit([{ op: "plugin.install", plugin: id, manifest: to.manifest, file: to.file, size: to.size }]);
+        return [];
+      } catch (e) {
+        if (!(e instanceof Rejected)) throw e;
+        return [tr("“{{name}}”更新失败：{{reason}}", { name: installedName(had), reason: e.message })];
+      }
+    });
+    const done = picked.length - failed.length;
+    snack([...(done ? [tr("已更新 {{count}} 个插件", { count: done })] : []), ...failed].join(tr("，")));
+  };
+  const footer = (
+    <>
+      <button className="text-btn" onClick={close}>
+        {tr("取消")}
+      </button>
+      <button className="filled-btn" disabled={!picked.length} onClick={update}>
+        {tr("更新")}
+      </button>
+    </>
+  );
+  return (
+    <>
+      <div className="group settings">
+        <Action label={tr("全部更新")} sub={tr("{{count}} 个插件有新版本，须确认后更新", { count: waiting.length })} onClick={() => setOpen(true)} />
+      </div>
+      {open && (
+        <Modal title={tr("更新 {{count}} 个插件？", { count: picked.length })} onClose={close} footer={footer}>
+          <div className="group settings">
+            {waiting.map(({ id, had, to, more }) => (
+              <CheckRow key={id} name={installedName(had)} ticked={!left.has(to.file)} onTick={() => tick(to.file)}>
+                <span className="folder-main">
+                  <span>{tr("{{name}} {{from}} → {{to}}", { name: installedName(had), from: had.version, to: to.manifest.version })}</span>
+                  {(more.length ? more : [tr("无新增权限")]).map((m) => (
+                    <span key={m} className="folder-sub full">
+                      {m}
+                    </span>
+                  ))}
+                </span>
+              </CheckRow>
+            ))}
+          </div>
+          <p className="group-note">
+            {[...new Set(picked.flatMap((w) => (w.more.length ? [caution(w.to.manifest)] : [])))].map((c) => (
+              <Fragment key={c}>
+                {c}
+                <br />
+              </Fragment>
+            ))}
+          </p>
+        </Modal>
+      )}
     </>
   );
 }

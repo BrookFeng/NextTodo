@@ -90,8 +90,11 @@ function allowed(p: Exclude<Permission, "network">): string {
   }
 }
 
+const NEW = tr("（新增）");
 /** After what an update asks for that the version installed didn't. */
-export const added = (had: boolean) => (had ? "" : tr("（新增）"));
+export const added = (had: boolean) => (had ? "" : NEW);
+/** Whether `what`, as `allows` has it, says so of any of it. */
+export const isAdded = (what: string) => what.includes(NEW);
 
 /** The caution installing plugin `m` gives, by what it may read and where it may send it. */
 export function caution(m: Manifest): string {

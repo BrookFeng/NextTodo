@@ -51,7 +51,7 @@ The desktop app's menu bar mini window has only the panels plugins put there; pl
 
 ## Updates and rolling back
 
-- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there: the app tells you once when it opens, and the Plugins row in Settings says "1 update to approve". To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too. When the daily check couldn't get through (say, the server can't reach GitHub), the plugin's page says why under Check for updates.
+- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there: the app tells you once when it opens, and the Plugins row in Settings says "1 update to approve"; with a few of them, tap Update all on the Plugins page, which lists what each asks for more: untick any you'd rather not update. To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too. When the daily check couldn't get through (say, the server can't reach GitHub), the plugin's page says why under Check for updates.
 - If a new version has problems, roll back to the one before on the plugin's page: the plugin's data goes back to what it was before the update, and it won't update again to the version you rolled back from.
 - Plugins found to be malicious go on a block list: they turn off on every device, and their page says why.
 
