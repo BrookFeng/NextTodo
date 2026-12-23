@@ -151,7 +151,7 @@ function PanelRows({ panels }: { panels: PanelOf[] }) {
             key={key}
             icon={<PluginIcon k={k} path={k.manifest.icon} />}
             label={installedName(k.manifest)}
-            sub={several ? panel.id : undefined}
+            sub={panel.description ? said(panel.description) : several ? panel.id : undefined}
             on={!hidden.includes(key)}
             onChange={(on) => keep({ hidden: on ? hidden.filter((h) => h !== key) : [...hidden, key] })}
           />

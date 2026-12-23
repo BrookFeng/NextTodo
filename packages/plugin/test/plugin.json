@@ -12,6 +12,7 @@
   "network": ["login.example.com"],
   "network_reason": { "zh": "登录测试网站", "en": "Signs in to a test site" },
   "pages": [{ "id": "all", "title": { "zh": "接口测试", "en": "API test" }, "icon": "icon.svg", "file": "page.html" }],
+  "panels": [{ "id": "task", "at": "detail", "file": "page.html", "description": { "zh": "列出这个事项的测试结果", "en": "Lists this task's test results" } }],
   "dialogs": [{ "id": "edit", "file": "page.html" }],
   "background": "page.html",
   "badges": { "filter": true, "sort": { "zh": "按测试", "en": "By test" }, "css": "badges.css" },

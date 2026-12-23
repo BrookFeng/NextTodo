@@ -81,7 +81,7 @@
 |---|---|---|
 | 页面 | `pages: [{id, title, icon, file}]` | 电脑左栏，手机底部栏的“更多”里（可以放到底部栏上） |
 | 文件夹视图 | `views: [{id, title, icon, file}]` | 文件夹页“列表、关系图”的切换里，`nt.context.folder` 是这个文件夹 |
-| 面板 | `panels: [{id, at, file}]`，`at` 是 `detail`、`next`、`tray`（1.2 起）、`folder`、`calendar` 或 `done`（1.5 起） | 事项详情里描述下面，“接下来”的列表上面，桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载），文件夹页的列表上面（`nt.context.folder` 是这个文件夹，根目录没有），日历里月、周、年或时间轴下面，或“已完成”的列表上面 |
+| 面板 | `panels: [{id, at, file, description}]`，`at` 是 `detail`、`next`、`tray`（1.2 起）、`folder`、`calendar` 或 `done`（1.5 起）；`description` 可以不写（1.6 起），一句话说它显示什么，写在用户关掉这个面板的开关下面 | 事项详情里描述下面，“接下来”的列表上面，桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载），文件夹页的列表上面（`nt.context.folder` 是这个文件夹，根目录没有），日历里月、周、年或时间轴下面，或“已完成”的列表上面 |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
 | 对话框 | `dialogs: [{id, file}]`（1.2 起） | 插件用 `nt.ui.dialog` 打开，盖住整个窗口，同 NextTodo 的对话框（手机上是底部面板）；表单这类放进来，不放在页面的一半里 |
 | 小标签 | `nt.badges.set(事项 ID, {text, color, place?, html?})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画；给了 `html` 的画插件自己的样子 |

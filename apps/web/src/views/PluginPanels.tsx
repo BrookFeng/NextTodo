@@ -18,6 +18,7 @@ import { usePanelPlugins } from "../plugins/here";
 import { useView } from "../session";
 import { PluginBlock } from "../plugins/host";
 import { Switch } from "../ui/controls";
+import { said } from "./plugin-switches";
 
 const PREFIX = "nexttodo.pluginPanels:";
 /** The panels turned off here before each user had their own: for all users on this device at once. */
@@ -112,6 +113,7 @@ export function PanelSwitches({ plugin }: { plugin: Plugin }) {
           <Switch
             key={panel.id}
             label={LABELS[panel.at]()}
+            sub={panel.description && said(panel.description)}
             on={!hidden.includes(keyOf(plugin, panel))}
             onChange={(on) => keep({ hidden: on ? hidden.filter((k) => k !== keyOf(plugin, panel)) : [...hidden, keyOf(plugin, panel)] })}
           />

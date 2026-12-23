@@ -2885,6 +2885,10 @@
         "at": {
           "$ref": "#/$defs/PanelAt"
         },
+        "description": {
+          "description": "What it shows, by the switch that hides it. Since 1.6.",
+          "$ref": "#/$defs/Localized"
+        },
         "file": {
           "$ref": "#/$defs/PackagePath"
         },
