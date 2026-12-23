@@ -1640,9 +1640,12 @@
       ]
     },
     {
-      "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow (docs/design/dates.md#提醒).",
+      "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow; or saw it and `asked` for one more `until` then (docs/design/dates.md#提醒).",
       "type": "object",
       "properties": {
+        "asked": {
+          "type": "boolean"
+        },
         "at": {
           "type": "integer",
           "format": "int64"

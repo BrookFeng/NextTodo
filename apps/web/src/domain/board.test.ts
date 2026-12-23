@@ -37,7 +37,7 @@ interface Case {
   root_sort?: SortBy;
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number; deleted?: boolean }[];
-  handles?: { task: string; at: string; until?: string }[];
+  handles?: { task: string; at: string; until?: string; asked?: boolean }[];
   /** Where the user put tasks in “接下来” by hand: the sort key there of each, by name. */
   next_order?: Record<string, string>;
   expect: {
@@ -149,9 +149,14 @@ function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapsh
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0, ...(r.deleted && { deleted: true }) }));
   const moment = (s: string) => new Date(s.replace(" ", "T")).getTime();
-  const handles = (c.handles ?? []).map((h) => ({ task: id(h.task), at: moment(h.at), ...(h.until && { until: moment(h.until) }) }));
+  const handles = (c.handles ?? []).map((h) => ({ task: id(h.task), at: moment(h.at), ...(h.until && { until: moment(h.until) }), ...(h.asked && { asked: true }) }));
   return { ...emptySnapshot(), folders, tasks, dependencies, completions, shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id), ...(c.root_sort && { root_sort_by: c.root_sort }) }, reminder_handles: handles, next_order: Object.entries(c.next_order ?? {}).map(([t, sort_key]) => ({ task: id(t), sort_key })) };
 }
+
+/** The moment it is on `board`: midnight where a case gives no time. */
+const momentOf = ({ now }: Board) => new Date(`${now.today}T${now.time ?? "00:00"}`).getTime();
+
+const minute = (ms: number) => `${isoDate(new Date(ms))} ${isoTime(new Date(ms))}`;
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
   const id = ids();
@@ -193,7 +198,7 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     }
   });
   test("reminders", () => {
-    const got = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);
+    const got = reminders(board, "brief", momentOf(board)).map((r) => [r.task.title, minute(r.at.getTime()), r.body]);
     got.sort(([ta, a], [tb, b]) => (a === b ? (ta < tb ? -1 : 1) : a < b ? -1 : 1));
     expect(got).toEqual(c.expect.reminders ?? []);
   });
@@ -201,10 +206,8 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     const today = digests(board, "21:00").find((d) => isoDate(d.at) === board.now.today);
     expect(today?.tasks.map((t) => t.title) ?? []).toEqual(c.expect.digest);
   });
-  const minute = (ms: number) => `${isoDate(new Date(ms))} ${isoTime(new Date(ms))}`;
   test.runIf(c.expect.device)("device reminders", () => {
-    const now = new Date(`${board.now.today}T${board.now.time}`).getTime();
-    const device = deviceReminders(board, "brief", { now });
+    const device = deviceReminders(board, "brief", { now: momentOf(board) });
     const got = device.map((r) => [
       board.task(r.task)!.title,
       minute(r.at),
@@ -426,7 +429,7 @@ function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => st
   const folders: [string, string | null][] = [["/", null], ...c.folders.filter((f) => board.folder(id(f.id))).map((f): [string, string] => [f.id, id(f.id)])];
   const perFolder = (of: (f: string | null) => unknown) => Object.fromEntries(folders.map(([n, f]) => [n, of(f)]));
   const start = board.nextStart();
-  const told = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);
+  const told = reminders(board, "brief", momentOf(board)).map((r): [string, string, string, string | null, boolean] => [r.task.title, minute(r.at.getTime()), r.body, r.until === undefined ? null : minute(r.until), r.seen]);
   told.sort(([ta, a], [tb, b]) => (a === b ? (ta < tb ? -1 : 1) : a < b ? -1 : 1));
   const today = board.now.today;
   const d = day(today);

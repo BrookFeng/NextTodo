@@ -167,6 +167,7 @@ tools! {
     Write "skip"(TasksArgs) => write::skip, "跳过重复事项的本次：截止时间顺延到下一次，但不算完成，须提供 today。已是最后一次的不能跳过，不再做时用 done 的 end_repeat。";
     Write "pause"(TasksArgs) => write::pause, "暂停重复事项：一段时间不做，期间不在 next 和日历中、不提醒、不阻挡后续，截止时间不变；以后用 resume 恢复。仅本次不做用 skip，不再做用 done 的 end_repeat。";
     Write "resume"(TasksArgs) => write::resume, "恢复暂停的重复事项，须提供 today：截止已过的从今天接着算下一次（按完成日算的改为今天）。";
+    Write "snooze"(SnoozeArgs) => write::snooze, "稍后提醒：到时候提醒用户一次，不改事项的提醒设置，须提供 today 和 time。重复事项完成、跳过或改了这一次后作废。只提醒用户自己，不记入改动记录，用 until 为 null 取消。以后每次都要的提醒用 edit 的 remind。";
     Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺少的层级一并新建。";
     Write "rename"(RenameArgs) => write::rename, "重命名文件夹或附件；根目录 / 只改界面上显示的名字，存在账号的设置里，不进改动记录。";
     Write "move"(MoveArgs) => write::move_to, "将事项或文件夹移到一个已有的文件夹，/ 即根目录。移入、移出共享的文件夹时，移除连到外部的依赖和无法查看新位置的负责人，并改用新主人的编号。";

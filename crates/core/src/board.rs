@@ -320,9 +320,9 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// How the user last handled the reminder of `task` at `at`, elsewhere too.
-    pub fn handle(&self, task: TaskId, at: i64) -> Option<&'a ReminderHandle> {
-        self.handles.get(&task).copied().filter(|h| h.at == at)
+    /// How the user last handled a reminder of `task`, elsewhere too.
+    pub fn handled(&self, task: TaskId) -> Option<&'a ReminderHandle> {
+        self.handles.get(&task).copied()
     }
 
     /// The times repeating tasks were done.

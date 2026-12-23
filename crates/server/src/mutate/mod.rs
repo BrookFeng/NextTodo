@@ -422,7 +422,7 @@ impl<'a> Cx<'a> {
             Op::PluginBadge { plugin, generation, task, badge } => self.plugin_badge(plugin, *generation, *task, badge.as_ref()),
             Op::PluginMark { plugin, generation, day, mark } => self.plugin_mark(plugin, *generation, day, mark.as_ref()),
             Op::PluginCard { plugin, generation, name, card } => self.plugin_card(plugin, *generation, name, card.as_ref()),
-            Op::ReminderHandle { task, at, until } => self.reminder_handle(*task, *at, *until),
+            Op::ReminderHandle { task, at, until, asked } => self.reminder_handle(*task, *at, *until, *asked),
             Op::NextOrder { task, sort_key } => self.next_order(*task, sort_key),
             Op::Undo { mutation } => self.undo(*mutation),
         }

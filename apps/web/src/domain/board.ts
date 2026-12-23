@@ -249,10 +249,9 @@ export class Board {
       .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
   }
 
-  /** How the user last handled the reminder of task `t` at `at`, elsewhere too. */
-  handle(t: TaskId, at: number): ReminderHandle | undefined {
-    const h = this.handles.get(t);
-    return h?.at === at ? h : undefined;
+  /** How the user last handled a reminder of task `t`, elsewhere too. */
+  handled(t: TaskId): ReminderHandle | undefined {
+    return this.handles.get(t);
   }
 
   /** The plugins' badges on task `t`, in the order the plugins were installed. */

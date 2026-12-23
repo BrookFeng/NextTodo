@@ -312,7 +312,7 @@ pub enum Op {
         card: Option<Card>,
     },
     /// Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the
-    /// others to follow (docs/design/dates.md#提醒).
+    /// others to follow; or saw it and `asked` for one more `until` then (docs/design/dates.md#提醒).
     #[serde(rename = "reminder.handle")]
     ReminderHandle {
         task: TaskId,
@@ -320,6 +320,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         until: Option<i64>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
+        asked: bool,
     },
     /// Puts `task` in “接下来” by hand among the tasks due at once with it, by `sort_key`: in the user's
     /// order there alone (docs/design.md#排序).

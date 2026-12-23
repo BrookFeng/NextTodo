@@ -23,6 +23,7 @@ import { useWide } from "../ui/hooks";
 import { useMarking } from "./marks";
 import { folderUrl, settingsUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
+import { momentLabel, remindLater, toCome } from "../domain/reminders";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue } from "./reschedule";
 import { lost } from "./share";
@@ -243,6 +244,21 @@ export function useTaskActions(): RowActions & {
       if (!r) return;
       const at = time === undefined ? (t.due ?? t.due_after)?.time : time;
       snack({ text: tr("已移到 {{when}}", { when: [dayLabel(date), at].filter(Boolean).join(" ") }), action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
+    remindLater(task, until) {
+      const t = board().task(task.id);
+      // Ended or paused elsewhere while a time was being picked, say.
+      if (!t || t.done_at !== null || t.paused) return;
+      const now = new Date();
+      const was = toCome(board(), t, now)?.handle;
+      const off = (at: number): Op => ({ op: "reminder.handle", task: t.id, at });
+      const op = until === null ? was && off(was.at) : remindLater(board(), t, until, now.getTime());
+      if (!op || !commit([op])) return;
+      const made = board().handled(t.id)!;
+      const text = until === null ? tr("已取消稍后提醒") : tr("将在 {{when}} 提醒", { when: momentLabel(until, now) });
+      // In no change log to undo (docs/design/dates.md#提醒): what there was before is made so again.
+      snack({ text, action: tr("撤销"), onAction: () => void commit([was ? { op: "reminder.handle", ...was } : off(made.at)]) });
     },
 
     /** Its span to start at `start` (as it does for none) and be due at `due`, on their days: its block on the

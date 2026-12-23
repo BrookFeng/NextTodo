@@ -37,6 +37,7 @@ import { FolderContextMenu } from "./FolderMenu";
 import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
+import { useLater } from "./later";
 import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
@@ -70,6 +71,8 @@ export interface RowActions {
   move(t: Task, folder: FolderId | null): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
   reschedule(t: Task, date: string, time?: string | null): void;
+  /** Reminds of it once more at `until`, or for `null` no more (docs/design/dates.md#提醒). */
+  remindLater(t: Task, until: number | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */
   copy(t: Task): void;
   /** Hands it back to AI add, as a job (docs/ai.md#重新添加). */
@@ -435,6 +438,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
   const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
+  const later = useLater(board, t, now, (until) => actions.remindLater(t, until));
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
@@ -442,7 +446,14 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     // In the lists of tasks from many folders; not in a desktop widget, which keeps to its own view.
     ...(path && !inWidget && listed ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], days: null, move: null, picker: plugins.dialog };
+  const dialogs = (
+    <>
+      {later.dialog}
+      {plugins.dialog}
+    </>
+  );
+  // Reminders are each user's own, of what they can only view too.
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...later.items, ...plugins.items], days: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const heads: MenuItem[] = [
@@ -458,6 +469,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     t.starred ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) },
   ];
   const rest: MenuItem[] = [
+    ...later.items,
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
     ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
@@ -472,7 +484,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
       {dates.dialog}
-      {plugins.dialog}
+      {dialogs}
     </>
   );
   const can = opens(board, t);

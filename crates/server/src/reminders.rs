@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::Auth;
 use crate::error::ApiError;
+use crate::tools::typed::utc_offset;
 use crate::{AppState, store};
 
 /// A time zone of the database here.
@@ -24,6 +25,14 @@ impl Local {
         return ANDROID_ZONES.as_ref()?.get(name).ok().map(Local);
         #[cfg(not(target_os = "android"))]
         tz::TimeZone::get(name).ok().map(Local)
+    }
+
+    /// Where the user of a tool is: as far from UTC `now` as the day and time they gave; none without a time, or
+    /// where it is nowhere so.
+    pub(crate) fn of(b: &Board, now: i64) -> Option<Local> {
+        b.now().time.as_ref()?;
+        let ahead = i32::try_from(utc_offset(b.now(), now) / 1000).ok()?;
+        tz::Offset::from_seconds(ahead).ok().map(|ahead| Local(tz::TimeZone::fixed(ahead)))
     }
 
     /// The date and time it is at moment `ms`; none before the first date there is.

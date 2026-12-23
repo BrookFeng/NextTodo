@@ -43,6 +43,8 @@ pub const MAX_REMIND_BEFORE: u32 = 30 * 24 * 60;
 pub const MAX_REMIND_DAYS: u32 = 30;
 /// Only against misuse: the app sets no limit.
 pub const MAX_REMINDERS: usize = 100;
+/// The last moment a reminder can be put off to: the last there is a date for in every time zone.
+pub const MAX_UNTIL: i64 = 253_402_207_200_000;
 
 /// A reminder so many minutes before the due time, as JSON has it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
@@ -100,6 +102,11 @@ pub struct ReminderHandle {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub until: Option<i64>,
+    /// The one at `at`, if any, is seen, and the user asked to be reminded once more at `until`, whatever reminders of
+    /// the task's come before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub asked: bool,
 }
 
 /// The reminders a task gets as it is given a due date, the start of a span, or a time it can be done

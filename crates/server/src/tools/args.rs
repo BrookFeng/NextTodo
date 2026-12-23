@@ -1,6 +1,6 @@
 //! Tool arguments. Descriptions are written for the agents that read the tool list.
 
-use super::typed::{DoneWhen, DueAfterText, DueText, RemindInput, RemindText, RepeatText, WhenText};
+use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FolderColor,
@@ -417,6 +417,20 @@ pub struct DoneArgs {
         description = "补记完成时间：当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时使用当前的时刻，重复事项按 at 的日期而非 today 计算；未同时提供 today 和 time 时按 UTC 换算"
     )]
     pub at: Option<DoneWhen>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SnoozeArgs {
+    #[schemars(description = "事项编号")]
+    pub task: TaskRef,
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schemars(
+        required,
+        with = "Option<RemindItem>",
+        description = "什么时候再提醒：多久以后，如 \"30m\"、\"2h\"、\"1d\" 或分钟数；或当地时间 YYYY-MM-DD HH:MM。null 取消还没到的那次"
+    )]
+    pub until: Option<LaterText>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

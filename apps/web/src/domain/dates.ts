@@ -400,6 +400,9 @@ export const MAX_REMIND = 30 * 1440;
 /** How many reminders a due date may have, as the server has it. */
 export const MAX_REMINDERS = 100;
 
+/** The last moment a reminder can be put off to, as the server has it: the last there is a date for in every time zone. */
+export const MAX_UNTIL = 253_402_207_200_000;
+
 export type RemindUnit = "minute" | "hour" | "day";
 
 export const REMIND_UNITS: Record<RemindUnit, { minutes: number; name(n: number): string; amount(n: number): string }> = {

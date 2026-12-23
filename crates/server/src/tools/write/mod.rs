@@ -22,7 +22,7 @@ pub(crate) use plan::{PlannedTask, plan_into};
 pub use plan::{add, apply};
 pub(crate) use plugins::plugin_named;
 pub use plugins::{auto_update, enable, install, rollback, scope, uninstall};
-pub use tasks::{delete, dep_add, dep_remove, done, drop_tasks, move_to, pause, reopen, resume, skip, undo};
+pub use tasks::{delete, dep_add, dep_remove, done, drop_tasks, move_to, pause, reopen, resume, skip, snooze, undo};
 
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{Date, Effect, FolderId, MutationId};
@@ -162,7 +162,7 @@ fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Opt
     let after = store::shown(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
     let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
-    Ok(report(&b, names, &after.devices, batch, &effects))
+    Ok(report(&b, names, &after.devices, now, batch, &effects))
 }
 
 /// The user ids of people in shared folders given by username.

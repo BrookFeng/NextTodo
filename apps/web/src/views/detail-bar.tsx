@@ -9,7 +9,7 @@ import { tr } from "../i18n";
 import { type RowActions, useTaskMenu } from "./rows";
 
 /** 改期, 移动 (`onMove`) and 更多, then what its check does, `onToggle`, named `toggle`; those that can be, for one only viewed
- * nothing but its plugins' items. `away` while the keyboard is up. */
+ * nothing but 更多, with 稍后提醒 and its plugins' items. `away` while the keyboard is up. */
 export function DetailBar({ task: t, now, actions, away, toggle, onToggle, onMove }: { task: Task; now: Date; actions: RowActions; away: boolean; toggle: string; onToggle?: () => void; onMove?: () => void }) {
   const { board } = useView();
   const { menu, days, picker } = useTaskMenu(t, now, actions, { details: true });

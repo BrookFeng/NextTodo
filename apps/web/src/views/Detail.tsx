@@ -227,7 +227,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
             {t.due?.repeat?.moved_from && <span>{tr("仅修改本次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}</span>}
           </div>
           {/* Anew for another task, as on a phone: its reminders' menu and dialog are this one's. */}
-          <PropChips key={`${t.id} chips`} board={board} task={t} now={now} shared={!!shared} onOpen={viewing ? undefined : setPanel} update={update} />
+          <PropChips key={`${t.id} chips`} board={board} task={t} now={now} shared={!!shared} onOpen={viewing ? undefined : setPanel} update={update} onNotLater={() => actions.remindLater(t, null)} />
         </div>
       </div>
       <Links dir="succ" task={t} list={after} board={board} now={now} onOpen={(o) => onGo(o, "succ")} onRemove={viewing ? undefined : (o) => actions.unlink(t.id, o.id)} />

@@ -213,6 +213,8 @@ On Android, reminders pop up at the top of the screen:
 - Tap "Done" right there, without opening the app.
 - Or tap "Snooze" to put it off 5 minutes to 24 hours, or to 09:00 tomorrow: only this time, without changing the due time, and on your other devices too.
 
+Swiped the notification away, or want to be reminded once more a little later? The app can do it too: right-click the task (on phones, it's under "More" when swiping, or "More" in its details), choose "Snooze", then how long from now, or any day and time. It works for tasks without reminders too and reminds you just that once; to call it off, choose "Cancel the snooze" in the same place.
+
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
 The Mac and Windows apps use such cards by default too: one pops up in the bottom right corner of the screen (top right on a Mac) on time and stays until you deal with it, without taking the focus from the window you're using. Plugins' notifications, like the end of a Pomodoro, do the same. For system notifications instead, turn off "Pop-up reminders" in "Settings → Reminders".

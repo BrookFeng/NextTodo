@@ -6,7 +6,8 @@ use std::iter::successors;
 use std::num::NonZeroU32;
 
 use nexttodo_core::model::{
-    Change, Completion, Completions, Effect, FolderId, Link, NewTasks, NextOrder, PluginBadge, ReminderHandle, SortKey, Task, TaskId,
+    Change, Completion, Completions, Effect, FolderId, Link, MAX_UNTIL, NewTasks, NextOrder, PluginBadge, ReminderHandle, SortKey, Task,
+    TaskId,
 };
 use nexttodo_core::ops::{TaskCreate, TaskUpdate};
 use nexttodo_core::tr;
@@ -270,16 +271,23 @@ impl Cx<'_> {
         self.delete_task(id)
     }
 
-    pub(super) fn reminder_handle(&mut self, task: TaskId, at: i64, until: Option<i64>) -> Result<(), ApiError> {
-        if until.is_some_and(|until| until <= at) {
-            return Err(ApiError::invalid(tr!("推迟到的时刻要晚于提醒的时刻"), Some("until".into())));
+    pub(super) fn reminder_handle(&mut self, task: TaskId, at: i64, until: Option<i64>, asked: bool) -> Result<(), ApiError> {
+        if until.is_some_and(|until| until <= at || until > MAX_UNTIL) {
+            return Err(ApiError::invalid(tr!("推迟到的时刻须晚于提醒的时刻，不晚于 9999 年"), Some("until".into())));
         }
         // Ended, it has none to handle, nor once reopened.
         if self.seen_task(task)?.done_at.is_some() {
             return Ok(());
         }
         let before = store::load_reminder_handle(self.c, self.user, task)?;
-        self.put_own(before, ReminderHandle { task, at, until })
+        // One asked for still comes once one before it is seen, unless that is the one it was asked for with, as it is
+        // called off; and put off, it is still asked for. A notification says neither.
+        let (until, asked) = match before.as_ref().filter(|h| h.asked) {
+            Some(h) if until.is_none() && h.at != at && h.until > Some(at) => (h.until, true),
+            Some(h) if until.is_some() && h.until == Some(at) => (until, true),
+            _ => (until, asked && until.is_some()),
+        };
+        self.put_own(before, ReminderHandle { task, at, until, asked })
     }
 
     pub(super) fn next_order(&mut self, task: TaskId, sort_key: &SortKey) -> Result<(), ApiError> {

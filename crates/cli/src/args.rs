@@ -90,6 +90,8 @@ pub enum Command {
     Reopen(TasksArgs),
     #[command(about = tr!("跳过重复事项的这一次：顺延到下一次，不算完成"))]
     Skip(TasksArgs),
+    #[command(about = tr!("稍后提醒：到时候提醒我一次，不改事项的提醒设置"))]
+    Snooze(SnoozeArgs),
     #[command(about = tr!("暂停重复事项：一段时间不做，期间不提醒、不阻挡后续"))]
     Pause(TasksArgs),
     #[command(about = tr!("恢复暂停的重复事项：截止已过的从今天接着算"))]
@@ -567,6 +569,17 @@ pub struct DoneArgs {
     #[arg(long, num_args = 1..=2, value_name = tr!("时间"), help = tr!("补记完成：YYYY-MM-DD 或 YYYY-MM-DD HH:MM"))]
     #[serde(skip_serializing_if = "unset", serialize_with = "spaced")]
     pub at: Vec<String>,
+}
+
+#[derive(Args, Serialize)]
+pub struct SnoozeArgs {
+    #[arg(value_parser = task, help = task_help())]
+    pub task: String,
+    #[arg(required_unless_present = "no_until", conflicts_with = "no_until", help = tr!("什么时候再提醒：多久以后，如 30m、2h、1d；或日期和时间，如 \"2026-12-15 10:00\""))]
+    pub until: Option<String>,
+    #[arg(long = "off", help = tr!("取消还没到的那次"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_until: bool,
 }
 
 #[derive(Args, Serialize)]

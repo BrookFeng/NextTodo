@@ -158,6 +158,7 @@ const seen = (d: Data) => ({
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   sort_keys: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.sort_key])),
   next_order: Object.fromEntries([...d.next_order.values()].map((p) => [p.task, p.sort_key])),
+  handles: Object.fromEntries([...d.reminder_handles.values()].map((h) => [h.task, [h.at, h.until ?? null, h.asked ?? false]])),
   prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
   theme: { theme: d.prefs?.theme ?? null, plugin_theme: d.prefs?.plugin_theme ?? null },
   devices: Object.fromEntries(

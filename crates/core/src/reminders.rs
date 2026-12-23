@@ -5,12 +5,12 @@
 //! `fixtures/board.json` and `fixtures/notes.json` hold both to the same.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use ts_rs::TS;
 
 use crate::board::{Board, Now};
 use crate::i18n;
-use crate::model::{Date, Occurrence, Remind, RemindOn, Show, Task, TaskId, Time};
+use crate::model::{Date, Occurrence, Remind, RemindOn, ReminderHandle, Show, Task, TaskId, Time};
+use crate::ops::Op;
 use crate::repeat::{day_number, parts};
 use crate::tr;
 
@@ -29,6 +29,10 @@ pub struct Reminder<'a> {
     pub task: &'a Task,
     /// Milliseconds since 1970-01-01.
     pub at: i64,
+    /// When it comes again, put off, elsewhere too (docs/design/dates.md#提醒).
+    pub until: Option<i64>,
+    /// Whether the user saw it, elsewhere too.
+    pub seen: bool,
     pub body: String,
     /// Of what the body says, when the task is due, starts or can be done from, and its folder.
     pub when: Option<String>,
@@ -43,9 +47,9 @@ fn reminded(b: &Board, t: &Task) -> bool {
     (b.mine(t) || b.viewed(t.folder_id).is_some()) && b.shows(t.folder_id, Show::Reminders)
 }
 
-/// Every reminder there is, those past too, earliest first.
-pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone) -> Vec<Reminder<'a>> {
-    let mut all: Vec<Reminder> = b.tasks().flat_map(|t| reminders_of(b, t, zone)).collect();
+/// Every reminder there is, those past too, earliest first, as handled by moment `now`.
+pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone, now: i64) -> Vec<Reminder<'a>> {
+    let mut all: Vec<Reminder> = b.tasks().flat_map(|t| reminders_of(b, t, zone, now)).collect();
     all.sort_by_key(|r| r.at);
     all
 }
@@ -104,21 +108,11 @@ pub struct DeviceReminder {
 /// `telling` says; `now`, the moment it is, the prerequisites of those past counted as of then. Those the
 /// user saw are left out, and those put off say until when.
 pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64) -> Vec<DeviceReminder> {
-    let list = reminders(b, zone);
-    // A reminder put off is so no more once the next of its task's has come (docs/design/dates.md#提醒).
-    let mut last_come = HashMap::new();
-    for r in list.iter().filter(|r| r.at <= now) {
-        let last = last_come.entry(r.task.id).or_insert(r.at);
-        *last = (*last).max(r.at);
-    }
-    list.into_iter()
+    reminders(b, zone, now)
+        .into_iter()
+        .filter(|r| !r.seen)
         .filter_map(|r| {
             let t = r.task;
-            let handle = b.handle(t.id, r.at);
-            if handle.is_some_and(|h| h.until.is_none()) {
-                return None;
-            }
-            let until = handle.and_then(|h| h.until).filter(|_| last_come.get(&t.id).is_none_or(|&last| last <= r.at));
             // Of a repeating task, one at a time of its own is of none of its times.
             let completable = b.viewed(t.folder_id).is_none() && !(r.own && t.due.as_ref().is_some_and(|d| d.repeat.is_some()));
             let (title, body, note) = match telling {
@@ -137,7 +131,7 @@ pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64)
                 waiting: b.waiting_on(t, &zone.now(r.at.max(now))?),
                 start: t.start.clone(),
                 start_time: t.start_time.clone(),
-                until,
+                until: r.until,
             })
         })
         .collect()
@@ -411,9 +405,22 @@ enum By {
     Start,
 }
 
+/// What reminds the user of `t` at `until`, once, whatever reminders of its own (docs/design/dates.md#提醒): the latest of
+/// them come by `now` is seen with it. As the web app's `remindLater`.
+pub fn later(b: &Board, t: &Task, zone: &impl Zone, now: i64, until: i64) -> Op {
+    let at = reminders_of(b, t, zone, now).iter().map(|r| r.at).filter(|&at| at <= now).max().unwrap_or(now);
+    Op::ReminderHandle { task: t.id, at, until: Some(until), asked: true }
+}
+
+/// The user's handling of `t` by which a reminder of it is still to come after `now`: put off, or asked for.
+pub fn to_come<'a>(b: &Board<'a>, t: &Task, zone: &impl Zone, now: i64) -> Option<&'a ReminderHandle> {
+    let h = b.handled(t.id).filter(|h| h.until > Some(now))?;
+    reminders_of(b, t, zone, now).iter().any(|r| if h.asked { Some(r.at) == h.until } else { r.until == h.until }).then_some(h)
+}
+
 /// The reminders of `t`, one at each moment, but for those before the first date there is.
-fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminder<'a>> {
-    if t.done_at.is_some() || t.paused || !reminded(b, t) {
+fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone, now: i64) -> Vec<Reminder<'a>> {
+    if t.done_at.is_some() || t.paused {
         return Vec::new();
     }
     let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.time(), by: By::Due });
@@ -429,31 +436,42 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
             None => moments.push((at, says, own)),
         }
     };
-    if let (Some(d), Some(u)) = (&t.due, &due) {
-        for r in d.reminders() {
-            add(remind_at(zone, u, &r), Some(u), false);
+    if reminded(b, t) {
+        if let (Some(d), Some(u)) = (&t.due, &due) {
+            for r in d.reminders() {
+                add(remind_at(zone, u, &r), Some(u), false);
+            }
+        }
+        if let (Some(d), Some(u)) = (&t.due, &from) {
+            for r in d.from_reminders() {
+                add(remind_at(zone, u, &r), Some(u), false);
+            }
+        }
+        if let Some(u) = &start {
+            for r in &t.start_reminders {
+                add(remind_at(zone, u, r), Some(u), false);
+            }
+        }
+        for r in &t.remind_at {
+            add(zone.moment(&r.date, &r.time), due.as_ref(), true);
         }
     }
-    if let (Some(d), Some(u)) = (&t.due, &from) {
-        for r in d.from_reminders() {
-            add(remind_at(zone, u, &r), Some(u), false);
-        }
+    let handled = b.handled(t.id);
+    if let Some(h) = handled.filter(|h| h.asked) {
+        add(h.until, due.as_ref(), false);
     }
-    if let Some(u) = &start {
-        for r in &t.start_reminders {
-            add(remind_at(zone, u, r), Some(u), false);
-        }
-    }
-    for r in &t.remind_at {
-        add(zone.moment(&r.date, &r.time), due.as_ref(), true);
-    }
+    // One put off is so no more once the next has come (docs/design/dates.md#提醒).
+    let last = moments.iter().map(|m| m.0).filter(|&at| at <= now).max();
     let place = t.folder_id.map(|f| b.place(f));
     let times =
         t.due.as_ref().filter(|d| d.repeat.is_some()).and(b.completions_of(t)).map(|c| tr!("已完成 {{count}} 次", count = c.count.get()));
     moments
         .into_iter()
         .filter_map(|(at, says, own)| {
-            let today = zone.now(at)?.today;
+            let h = handled.filter(|h| h.at == at);
+            let until = h.filter(|h| !h.asked).and_then(|h| h.until).filter(|_| last.is_none_or(|last| last <= at));
+            let seen = h.is_some_and(|h| h.asked || h.until.is_none());
+            let today = zone.now(until.unwrap_or(at))?.today;
             let when = says.map(|u| {
                 let when = format_due(u.date, u.time, &today);
                 i18n::upper_first(&match (u.by, u.time.is_some()) {
@@ -466,7 +484,7 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
                 })
             });
             let body = [when.clone(), place.clone(), times.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-            Some(Reminder { task: t, at, body, when, place: place.clone(), own })
+            Some(Reminder { task: t, at, until, seen, body, when, place: place.clone(), own })
         })
         .collect()
 }

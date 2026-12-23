@@ -286,6 +286,11 @@ impl World {
         let next_order: Map<String, Value> =
             all("next_order").iter().map(|p| (self.names[p["task"].as_str().unwrap()].clone(), p["sort_key"].clone())).collect();
         seen.insert("next_order".into(), next_order.into());
+        let handles: Map<String, Value> = all("reminder_handles")
+            .iter()
+            .map(|h| (self.names[h["task"].as_str().unwrap()].clone(), json!([h["at"], h["until"], h["asked"].as_bool().unwrap_or(false)])))
+            .collect();
+        seen.insert("handles".into(), handles.into());
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
@@ -458,7 +463,7 @@ async fn changes_go_as_the_fixtures_say() {
 
 /// What the effects of each kind change in a snapshot, by what names one: all but who is seen, which goes along with
 /// the changes.
-const LISTS: [(&str, &str, &[&str]); 9] = [
+const LISTS: [(&str, &str, &[&str]); 10] = [
     ("folder", "folders", &["id"]),
     ("task", "tasks", &["id"]),
     ("dependency", "dependencies", &["before", "after"]),
@@ -468,6 +473,7 @@ const LISTS: [(&str, &str, &[&str]); 9] = [
     ("share", "shares", &["folder_id"]),
     ("plugin", "plugins", &["id"]),
     ("next_order", "next_order", &["task"]),
+    ("reminder_handle", "reminder_handles", &["task"]),
 ];
 
 /// The lists of `snapshot` with `effects` on them, as the apps keep theirs by what they are sent (docs/web.md#同步).

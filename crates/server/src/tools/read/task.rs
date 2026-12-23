@@ -4,6 +4,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{Attachment, Completion, Holder, Show, Task};
+use nexttodo_core::reminders::to_come;
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use super::{limit, listed, who};
 use crate::attachments::showable_image;
 use crate::error::ApiError;
+use crate::reminders::Local;
 use crate::store;
 use crate::tools::args::{AttachmentArgs, AttachmentsArgs, ShowArgs};
 use crate::tools::text::{self, ago, mention, status_tag, task_brief, task_view, usernames};
@@ -37,7 +39,14 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
     if let Some(deadline) = text::deadline(t) {
         lines.push(tr!("截止：{{when}}", when = deadline));
     }
-    let reminders = text::reminders(t);
+    let mut reminders = text::reminders(t);
+    let later = Local::of(&b, cx.now).and_then(|zone| {
+        let h = to_come(&b, t, &zone, cx.now)?;
+        zone.clock(h.until?).map(|(date, time)| (h.asked, text::moment(&date, Some(&time))))
+    });
+    if let Some((asked, when)) = &later {
+        reminders.insert(0, if *asked { tr!("{{when}} 提醒一次", when = when) } else { tr!("已推迟到 {{v1}}", v1 = when) });
+    }
     if !reminders.is_empty() {
         lines.push(tr!("提醒：{{reminders}}", reminders = reminders.join(&tr!("、"))));
     }
@@ -85,6 +94,9 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
         lines.push(t.description.as_str().to_owned());
     }
     let mut data = task_view(&b, t);
+    if let Some((_, when)) = later {
+        data["remind_later"] = when.into();
+    }
     data["created_at"] = t.created_at.into();
     data["updated_at"] = t.updated_at.into();
     if !t.description.as_str().is_empty() {

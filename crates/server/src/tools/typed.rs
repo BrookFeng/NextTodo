@@ -360,6 +360,38 @@ impl TryFrom<RemindInput> for RemindText {
     }
 }
 
+/// When to be reminded again as typed: so long from now, `30`, `"30m"`, `"2h"`, or at a date and time,
+/// `"2026-12-15 10:00"`.
+#[derive(Clone, Deserialize)]
+#[serde(try_from = "RemindItem")]
+pub enum LaterText {
+    /// In so many minutes.
+    In(u32),
+    /// With its time.
+    At(WhenText),
+}
+
+impl TryFrom<RemindItem> for LaterText {
+    type Error = String;
+
+    fn try_from(item: RemindItem) -> Result<Self, String> {
+        let s = match item {
+            RemindItem::Minutes(minutes) => return Ok(LaterText::In(minutes)),
+            RemindItem::Text(s) => s,
+        };
+        if let Some(minutes) = s.trim().parse().ok().or_else(|| minutes(&s)) {
+            return Ok(LaterText::In(minutes));
+        }
+        match WhenText::try_from(s.trim().to_owned()) {
+            Ok(at) if at.time.is_some() => Ok(LaterText::At(at)),
+            _ => Err(tr!(
+                "稍后提醒的时间“{{s}}”格式错误，应为多久以后如 \"30m\"、\"2h\"、\"1d\"，或日期和时间如 \"2026-12-15 10:00\"",
+                s = s
+            )),
+        }
+    }
+}
+
 /// `r` as it is typed: the other way round from `remind`.
 pub fn remind_text(r: &Remind) -> serde_json::Value {
     match r {

@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
+import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import notes from "../../../../fixtures/notes.json";
-import { HIDDEN, deviceReminders, digestText, digests, noteOf, reminders } from "./reminders";
+import { HIDDEN, deviceReminders, digestText, digests, noteOf, remindLater, reminders, toCome } from "./reminders";
 import { emptySnapshot } from "./data";
 
 /** The user whose data it is. */
@@ -66,7 +67,8 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
     { today: "2026-11-03" },
     ME,
   );
-  expect(reminders(board, "brief").map((r) => [r.task.number, r.at.getDate(), r.at.getHours(), r.at.getMinutes(), r.body])).toEqual([
+  const now = new Date("2026-11-03T00:00").getTime();
+  expect(reminders(board, "brief", now).map((r) => [r.task.number, r.at.getDate(), r.at.getHours(), r.at.getMinutes(), r.body])).toEqual([
     [1, 2, 20, 0, "明天 18:00 截止 · 学习"],
     [3, 3, 8, 55, "今天 09:10 截止"],
     [2, 3, 12, 0, "今天 12:00 截止 · 已完成 12 次"],
@@ -76,9 +78,9 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
     [9, 5, 9, 0, "今天 09:00 截止"],
   ]);
   // A repeating task's are of its time now; a task that does not repeat has only the one.
-  expect(reminders(board, "brief").flatMap((r) => (r.occurrence ? [[r.task.number, r.occurrence]] : []))).toEqual([[2, { due: "2026-11-03", completions: 12 }]]);
+  expect(reminders(board, "brief", now).flatMap((r) => (r.occurrence ? [[r.task.number, r.occurrence]] : []))).toEqual([[2, { due: "2026-11-03", completions: 12 }]]);
   // Hidden, they say only that there is something.
-  expect(new Set(reminders(board, "hidden").map((r) => `${r.title}|${r.body}`))).toEqual(new Set([`${HIDDEN}|`]));
+  expect(new Set(reminders(board, "hidden", now).map((r) => `${r.title}|${r.body}`))).toEqual(new Set([`${HIDDEN}|`]));
 });
 
 test("reminders by when it can be done from and at times of their own: one at each moment, saying the due date, else when it can be done from; a repeating task's at a time of its own is of none of its times", () => {
@@ -98,7 +100,8 @@ test("reminders by when it can be done from and at times of their own: one at ea
     { today: "2026-11-03" },
     ME,
   );
-  expect(reminders(board, "brief").map((r) => [r.task.number, r.at.getDate(), r.at.getHours(), r.at.getMinutes(), r.body, r.completable, r.occurrence !== undefined])).toEqual([
+  const now = new Date("2026-11-03T00:00").getTime();
+  expect(reminders(board, "brief", now).map((r) => [r.task.number, r.at.getDate(), r.at.getHours(), r.at.getMinutes(), r.body, r.completable, r.occurrence !== undefined])).toEqual([
     [1, 4, 7, 0, "明天 18:00 截止", true, false],
     [1, 4, 7, 30, "今天 08:00 起可做", true, false],
     [3, 6, 9, 0, "明天 12:00 截止", false, false],
@@ -166,4 +169,29 @@ test("on HarmonyOS a task's reminder put off elsewhere goes once its next one ha
   // Elsewhere each reminder is listed, the one taken over no longer put off.
   expect(listed(putOff, at("10:06"))).toEqual([[0, undefined], [5, undefined]]);
   expect(listed(board({ at: at("10:05") }), at("10:06"), false)).toEqual([]);
+});
+
+test("a reminder still to come, put off until the task's next has come or asked for whatever comes before, says when", () => {
+  const on = (date: string, time: string) => new Date(`${date}T${time}`);
+  const day = "2026-11-03";
+  const t = task(1, { remind_at: [{ date: day, time: "10:00" }, { date: day, time: "10:30" }] });
+  const board = (handles: ReminderHandle[] = []) => new Board({ ...emptySnapshot(), tasks: [t], reminder_handles: handles }, { today: day }, ME);
+  const said = (b: Board, now: Date) => toCome(b, t, now)?.text;
+
+  const putOff = board([{ task: t.id, at: on(day, "10:00").getTime(), until: on(day, "11:00").getTime() }]);
+  expect(said(putOff, on(day, "10:10"))).toBe("已推迟到 11:00");
+  expect(said(putOff, on(day, "10:40"))).toBeUndefined();
+
+  // Asked for, with the latest come by then seen; of a task with none come, as of now.
+  const later = (now: Date, until: Date) => {
+    const { op: _, ...handle } = remindLater(board(), t, until.getTime(), now.getTime());
+    return handle;
+  };
+  const before = later(on(day, "09:00"), on("2026-11-04", "09:00"));
+  expect(before.at).toBe(on(day, "09:00").getTime());
+  const asked = later(on(day, "10:10"), on(day, "11:00"));
+  expect(asked.at).toBe(on(day, "10:00").getTime());
+  expect(said(board([asked]), on(day, "10:40"))).toBe("11:00 提醒一次");
+  expect(said(board([asked]), on(day, "11:00"))).toBeUndefined();
+  expect(said(board([before]), on(day, "10:40"))).toBe("11月4日 09:00 提醒一次");
 });

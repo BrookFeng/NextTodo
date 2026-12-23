@@ -216,9 +216,10 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
     let picks = ch.filter.picks();
     let passes = filter::passes(&board, &picks, &[], false);
     let mut due = i18n::answering_blocking(store::language(c, user)?, || {
-        let all: Vec<Reminder> = reminders::reminders(&board, zone)
+        let all: Vec<Reminder> = reminders::reminders(&board, zone, now)
             .into_iter()
-            .filter(|r| r.at <= now && r.at > now - DAY && !sent.contains(&(r.task.id, r.at)) && passes(r.task))
+            .map(|r| Reminder { at: r.until.unwrap_or(r.at), ..r })
+            .filter(|r| !r.seen && r.at <= now && r.at > now - DAY && !sent.contains(&(r.task.id, r.at)) && passes(r.task))
             .collect();
         let mut messages = Vec::new();
         if ch.remind {

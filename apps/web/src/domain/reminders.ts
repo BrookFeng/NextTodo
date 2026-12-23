@@ -8,8 +8,9 @@ import type { DeviceReminder } from "../api/types/DeviceReminder";
 import type { DigestTask } from "../api/types/DigestTask";
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
+import type { Op } from "../api/types/Op";
+import type { ReminderHandle } from "../api/types/ReminderHandle";
 import type { Task } from "../api/types/Task";
-import type { TaskId } from "../api/types/TaskId";
 import type { Telling } from "../api/types/Telling";
 import { type Board, nowOf } from "./board";
 import {
@@ -31,6 +32,12 @@ import { tr } from "../i18n";
 
 export interface Reminder {
   at: Date;
+  /** When it comes again, put off, elsewhere too (docs/design/dates.md#提醒). */
+  until?: number;
+  /** Whether the user saw it, elsewhere too. */
+  seen: boolean;
+  /** Whether a later one of its task's has come, which takes over from it. */
+  passed: boolean;
   /** The time reminded of, should the task repeat: done from one reminder, the others of that time
    * go too, and a time done already is not done again (docs/api.md#改动). */
   occurrence?: Occurrence;
@@ -102,10 +109,9 @@ export function firstWords(description: string): string | undefined {
  * in a plugin's folder that leaves it out of reminders (docs/design/plugins/folders.md). */
 const reminded = (board: Board, t: Task) => (board.mine(t) || !!board.viewed(t.folder_id)) && board.shows(t.folder_id, "reminders");
 
-/** The reminders of an unfinished task reminded of, one at each moment,
- * saying as much as `telling` says. */
-function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
-  if (t.done_at !== null || t.paused || !reminded(board, t)) return [];
+/** The reminders of an unfinished task, one at each moment, as handled by `now`, saying as much as `telling` says. */
+function remindersOf(board: Board, t: Task, telling: Telling, now: number): Reminder[] {
+  if (t.done_at !== null || t.paused) return [];
   const due = t.due;
   const from = fromOf(t);
   const start = startOf(t);
@@ -123,51 +129,57 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
     if (m) m.own ||= own;
     else moments.set(at.getTime(), { says, own });
   };
-  if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, "due"), false);
-  if (from) for (const r of due?.from?.reminders ?? []) add(remindAt(from, r), until(from, "from"), false);
-  if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, "start"), false);
-  for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, "due") : () => "", true);
+  if (reminded(board, t)) {
+    if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, "due"), false);
+    if (from) for (const r of due?.from?.reminders ?? []) add(remindAt(from, r), until(from, "from"), false);
+    if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, "start"), false);
+    for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, "due") : () => "", true);
+  }
+  const handled = board.handled(t.id);
+  if (handled?.asked) add(new Date(handled.until!), due ? until(due, "due") : () => "", false);
+  // One put off is so no more once the next has come (docs/design/dates.md#提醒).
+  const last = Math.max(...[...moments.keys()].filter((at) => at <= now));
   const where = t.folder_id ? board.place(t.folder_id) : "";
   const done = due?.repeat && board.completionsOf(t);
   const times = done ? tr("已完成 {{count}} 次", { count: done.count }) : "";
   const note = telling === "described" ? noteOf(t.description) : undefined;
   const viewed = board.viewed(t.folder_id);
-  return [...moments].map(([ms, { says: when, own }]) => {
-    const at = new Date(ms);
+  return [...moments].map(([at, { says: when, own }]) => {
+    const h = handled?.at === at ? handled : undefined;
+    const passed = last > at;
+    const until = passed || h?.asked ? undefined : h?.until;
+    const comes = new Date(until ?? at);
     const says =
-      telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [upperFirst(when(at)), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
+      telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [upperFirst(when(comes)), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
     const completable = !viewed && !(own && due?.repeat);
-    return { at, occurrence: completable ? occurrence(t) : undefined, completable, task: t, ...says };
+    return { at: new Date(at), until, seen: !!h && (h.asked || h.until === undefined), passed, occurrence: completable ? occurrence(t) : undefined, completable, task: t, ...says };
   });
 }
 
-/** What says `t`'s reminder put off, elsewhere too, comes again (docs/design/dates.md#提醒): `已推迟到 15:30`, with
- * the date when not today; none once that has come, or another of its reminders has since. */
-export function snoozed(board: Board, t: Task, now: Date): string | undefined {
-  const list = remindersOf(board, t, "brief");
-  const last = lastCome(list, now.getTime());
-  for (const r of list) {
-    const until = putOff(board, r, last);
-    if (until === undefined || until <= now.getTime()) continue;
-    const d = new Date(until);
-    return tr("已推迟到 {{v1}}", { v1: isoDate(d) === isoDate(now) ? isoTime(d) : formatMoment(until, now) });
-  }
+/** What reminds the user of `t` at `until`, once, whatever reminders of its own (docs/design/dates.md#提醒): the latest of
+ * them come by `now` is seen with it. As `later` in Rust. */
+export function remindLater(board: Board, t: Task, until: number, now: number): Extract<Op, { op: "reminder.handle" }> {
+  const come = remindersOf(board, t, "brief", now).map((r) => r.at.getTime());
+  const last = Math.max(...come.filter((at) => at <= now));
+  return { op: "reminder.handle", task: t.id, at: Number.isFinite(last) ? last : now, until, asked: true };
 }
 
-/** The latest of each task's reminders come by `now`. */
-function lastCome(list: Reminder[], now: number): Map<TaskId, number> {
-  const last = new Map<TaskId, number>();
-  for (const r of list) {
-    const at = r.at.getTime();
-    if (at <= now && at > (last.get(r.task.id) ?? -Infinity)) last.set(r.task.id, at);
-  }
-  return last;
+/** The user's handling of `t`, here or elsewhere, by which a reminder of it is still to come after `now`, put off or asked
+ * for: with when it does, and what says so. As `to_come` in Rust. */
+export function toCome(board: Board, t: Task, now: Date): { handle: ReminderHandle; when: string; text: string } | undefined {
+  const handle = board.handled(t.id);
+  const { until, asked } = handle ?? {};
+  if (!handle || until === undefined || until <= now.getTime()) return;
+  if (!remindersOf(board, t, "brief", now.getTime()).some((r) => (asked ? r.at.getTime() : r.until) === until)) return;
+  const when = momentLabel(until, now);
+  return { handle, when, text: asked ? tr("{{when}} 提醒一次", { when }) : tr("已推迟到 {{v1}}", { v1: when }) };
 }
 
-/** When `r` was put off to, elsewhere too; not once the next of its task's has come, `last` saying the latest of
- * each task's come (docs/design/dates.md#提醒). */
-const putOff = (board: Board, r: Reminder, last: Map<TaskId, number>) =>
-  (last.get(r.task.id) ?? -Infinity) > r.at.getTime() ? undefined : board.handle(r.task.id, r.at.getTime())?.until;
+/** `15:30`, or on another day than today with the date. */
+export function momentLabel(ms: number, now: Date): string {
+  const d = new Date(ms);
+  return isoDate(d) === isoDate(now) ? isoTime(d) : formatMoment(ms, now);
+}
 
 /** What a task's reminders go by, and those reminders: a task, or one being written. */
 export type Timing = Pick<Task, "due" | "due_after" | "start" | "start_time" | "start_reminders" | "remind_at">;
@@ -193,9 +205,9 @@ export function reminderLabels(t: Timing, now: Date): string[] {
   return [...dated.sort(([a], [b]) => a - b).map(([, label]) => label), ...undated];
 }
 
-/** Every reminder there is, those past too, earliest first. */
-export function reminders(board: Board, telling: Telling): Reminder[] {
-  return board.snapshot.tasks.flatMap((t) => remindersOf(board, t, telling)).sort((a, b) => a.at.getTime() - b.at.getTime());
+/** Every reminder there is, those past too, earliest first, as handled by `now`. */
+export function reminders(board: Board, telling: Telling, now: number): Reminder[] {
+  return board.snapshot.tasks.flatMap((t) => remindersOf(board, t, telling, now)).sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /** A daily digest (docs/design/dates.md#提醒): of a day, the tasks left to do by its end, each with its
@@ -231,28 +243,22 @@ export function digests(board: Board, time: string): DailyDigest[] {
  * are left out, and those put off say until when (docs/design/dates.md#提醒). Unless `takenOver`, so are those
  * the next of their task's come has taken over: HarmonyOS's calendar would remind of them again. */
 export function deviceReminders(board: Board, says: Telling, { now = Date.now(), takenOver = true }: { now?: number; takenOver?: boolean } = {}): DeviceReminder[] {
-  const list = reminders(board, says);
-  const last = lastCome(list, now);
-  return list.flatMap((r) => {
-    const handle = board.handle(r.task.id, r.at.getTime());
-    if ((handle && handle.until === undefined) || (!takenOver && (last.get(r.task.id) ?? -Infinity) > r.at.getTime())) return [];
-    return [
-      {
-        task: r.task.id,
-        at: r.at.getTime(),
-        occurrence: r.occurrence,
-        completable: r.completable,
-        title: r.title,
-        body: r.body,
-        note: r.note,
-        // By the clock, not the board's moment, which may lag behind it.
-        waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
-        start: r.task.start,
-        start_time: r.task.start_time,
-        until: putOff(board, r, last),
-      },
-    ];
-  });
+  return reminders(board, says, now)
+    .filter((r) => !r.seen && (takenOver || !r.passed))
+    .map((r) => ({
+      task: r.task.id,
+      at: r.at.getTime(),
+      occurrence: r.occurrence,
+      completable: r.completable,
+      title: r.title,
+      body: r.body,
+      note: r.note,
+      // By the clock, not the board's moment, which may lag behind it.
+      waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
+      start: r.task.start,
+      start_time: r.task.start_time,
+      until: r.until,
+    }));
 }
 
 /** The daily digests at `time` the device shows (docs/android/reminders.md), none for none, and whether

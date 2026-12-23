@@ -5,13 +5,16 @@ use std::collections::HashSet;
 
 use nexttodo_core::model::{Due, MutationId};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
+use nexttodo_core::reminders::{self, Zone};
 use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Write, WriteCx, folder_id};
 use crate::error::ApiError;
-use crate::tools::args::{DeleteArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, TaskRef, TasksArgs, UndoArgs};
-use crate::tools::typed::DoneWhen;
+use crate::reminders::Local;
+use crate::tools::args::{DeleteArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs};
+use crate::tools::dates::when;
+use crate::tools::typed::{DoneWhen, LaterText};
 use crate::tools::{find_folder, find_task};
 
 /// Marks `tasks` done or open again; a repeating task done is due next time, counted from `today`,
@@ -87,6 +90,44 @@ pub fn drop_tasks(w: &WriteCx, a: DropArgs) -> Result<Write, ApiError> {
         }
     }
     Ok(ops.into())
+}
+
+/// Reminds the user of `task` once more `until` then, or no more (docs/design/dates.md#提醒).
+pub fn snooze(w: &WriteCx, a: SnoozeArgs) -> Result<Write, ApiError> {
+    let (b, r) = (w.board, &a.task);
+    let zone = w
+        .today
+        .as_ref()
+        .and_then(|_| Local::of(b, w.now))
+        .ok_or_else(|| ApiError::invalid(tr!("稍后提醒须提供 today 和 time：用户当地现在的日期和时间"), Some("time".into())))?;
+    let t = find_task(b, r)?;
+    if t.done_at.is_some() {
+        return Err(ApiError::conflict(tr!("事项 {{task}} 已结束，不再提醒", task = r)));
+    }
+    if t.paused {
+        return Err(ApiError::conflict(tr!("事项 {{r}} 已暂停，请先用 resume 恢复", r = r)));
+    }
+    let op = match a.until {
+        None => {
+            let h = reminders::to_come(b, t, &zone, w.now)
+                .ok_or_else(|| ApiError::conflict(tr!("事项 {{task}} 没有还没到的稍后提醒", task = r)))?;
+            Op::ReminderHandle { task: t.id, at: h.at, until: None, asked: false }
+        }
+        Some(until) => {
+            let until = match until {
+                LaterText::In(minutes) => w.now + i64::from(minutes) * 60_000,
+                LaterText::At(at) => {
+                    let (date, time) = when(at, b.now(), None, "until")?;
+                    zone.moment(&date, &time.expect("read with its time")).unwrap_or_default()
+                }
+            };
+            if until <= w.now {
+                return Err(ApiError::invalid(tr!("稍后提醒的时间须晚于现在"), Some("until".into())));
+            }
+            reminders::later(b, t, &zone, w.now, until)
+        }
+    };
+    Ok(vec![op].into())
 }
 
 /// Moves repeating tasks on to their next time without counting them done (docs/design/repeat.md#重复).

@@ -48,6 +48,7 @@ type Added = { by: "due" | "from" | "start"; r: Remind } | { by: "at"; r: Remind
 
 /** The units of a reminder `n` of them ahead. */
 const aheadUnits = (n: number) => (["minute", "hour", "day"] as const).map((u): [RemindUnit, string] => [u, REMIND_UNITS[u].name(n)]);
+const LATER = "later";
 const remindKey = (r: Remind) => ("before" in r ? `${r.before}` : `${r.days} ${r.time}`);
 const atKey = (r: RemindAt) => `at ${r.date} ${r.time}`;
 const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
@@ -56,8 +57,23 @@ const listed = (reminders: Remind[]) => (reminders.length ? { reminders } : {});
 /** A task's reminders, of all kinds, ticked in their menu and saved at once by `update`: a row, or the
  * chip of them in the details, whose menu `chip.open` holds (`MultiSelect`); without any, the chip shows
  * only while that is open. */
-/** `text`, what the chip says, put off as it may be; as the reminders are by default. */
-export function Reminders({ task: t, now, update, text, chip }: { task: Timing; now: Date; update(fields: TaskFields): void; text?: string; chip?: { open: boolean; onOpenChange(open: boolean): void } }) {
+/** `text`, what the chip says, as the reminders are by default; `later`, when the user is reminded once more, put off or
+ * asked for, ticked too, which unticking calls off. */
+export function Reminders({
+  task: t,
+  now,
+  update,
+  text,
+  chip,
+  later,
+}: {
+  task: Timing;
+  now: Date;
+  update(fields: TaskFields): void;
+  text?: string;
+  chip?: { open: boolean; onOpenChange(open: boolean): void };
+  later?: { when: string; onCancel(): void };
+}) {
   const { snack } = useFeedback();
   const [adding, setAdding] = useState(false);
   const timing = t.due_after ?? t.due;
@@ -71,6 +87,7 @@ export function Reminders({ task: t, now, update, text, chip }: { task: Timing; 
   const start = (t.start ? offered(t.start_time, have.start) : []).map((r) => ({ value: `start ${remindKey(r)}`, text: startRemindLabel(r), r }));
   const at = have.at.map((r) => ({ value: atKey(r), text: remindAtLabel(r, now), r, ...(remindAtTime(r) < now && { note: tr("已过") }) }));
   const groups = [
+    ...(later ? [{ label: tr("稍后提醒"), options: [{ value: LATER, text: later.when }] }] : []),
     ...(timing ? [{ label: tr("截止"), options: due }] : []),
     ...(span ? [{ label: tr("开始"), options: from }] : []),
     ...(t.start ? [{ label: tr("可做时间"), options: start }] : []),
@@ -90,6 +107,7 @@ export function Reminders({ task: t, now, update, text, chip }: { task: Timing; 
     if (Object.keys(fields).length) update(fields);
   };
   const pick = (values: string[]) => {
+    if (later && !values.includes(LATER)) later.onCancel();
     const of = <R,>(options: { value: string; r: R }[]) => options.filter((o) => values.includes(o.value)).map((o) => o.r);
     save({ due: inOrder(of(due), timing?.time), from: inOrder(of(from), span?.time), start: startInOrder(of(start)), at: of(at) });
   };
@@ -104,6 +122,7 @@ export function Reminders({ task: t, now, update, text, chip }: { task: Timing; 
             : { ...have, due: inOrder([...have.due, a.r], timing?.time) },
     );
   const value = [
+    ...(later ? [LATER] : []),
     ...have.due.map((r) => `due ${remindKey(r)}`),
     ...have.from.map((r) => `from ${remindKey(r)}`),
     ...have.start.map((r) => `start ${remindKey(r)}`),
@@ -158,15 +177,12 @@ function CustomReminder({
   const [byDay, setByDay] = useState(false);
   const [beforeRows, before] = useRemindBefore();
   const [onDayRows, onDay] = useRemindOn();
-  const [date, setDate] = useState(() => isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)));
-  const [time, setTime] = useState("09:00");
-  // A time of its own refused as past when adding it, by the clock then, until another is picked.
-  const [past, setPast] = useState<string | null>(null);
+  const own = useRemindAt(now, { date: isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)), time: "09:00" });
   const timed = kinds.find((k) => k.by === by)?.timed ?? false;
   const ahead = timed && !byDay;
   const add = () => {
-    if (by === "at" && remindAtTime({ date, time }) < new Date()) return setPast(`${date} ${time}`);
-    onAdd(by === "at" ? { by, r: { date, time } } : { by, r: ahead ? before : onDay });
+    if (by === "at" && own.refuses()) return;
+    onAdd(by === "at" ? { by, r: own.at } : { by, r: ahead ? before : onDay });
     onClose();
   };
   return (
@@ -175,11 +191,7 @@ function CustomReminder({
       onClose={onClose}
       footer={
         <>
-          {by === "at" && past === `${date} ${time}` && (
-            <p className="form-error" role="alert">
-              {tr("该时间已过")}
-            </p>
-          )}
+          {by === "at" && own.error}
           <button className="text-btn" onClick={onClose}>
             {tr("取消")}
           </button>
@@ -195,12 +207,7 @@ function CustomReminder({
         </div>
       )}
       {by === "at" ? (
-        <>
-          <Calendar value={date} min={isoDate(now)} onChange={setDate} />
-          <div className="group settings">
-            <TimeRow label={tr("时间")} value={time} onChange={setTime} />
-          </div>
-        </>
+        own.rows
       ) : (
         <>
           {timed && (
@@ -221,6 +228,36 @@ function CustomReminder({
       )}
     </Modal>
   );
+}
+
+/** The month and the row choosing a day and a time, `first` to begin with, and that reminder. One that has passed, by the
+ * clock then, it `refuses` when picked, saying so by `error` until another is chosen. */
+export function useRemindAt(now: Date, first: RemindAt): { rows: ReactNode; at: RemindAt; refuses(): boolean; error: ReactNode } {
+  const [date, setDate] = useState(first.date);
+  const [time, setTime] = useState(first.time);
+  const [past, setPast] = useState<string | null>(null);
+  const chosen = `${date} ${time}`;
+  return {
+    rows: (
+      <>
+        <Calendar value={date} min={isoDate(now)} onChange={setDate} />
+        <div className="group settings">
+          <TimeRow label={tr("时间")} value={time} onChange={setTime} />
+        </div>
+      </>
+    ),
+    at: { date, time },
+    refuses() {
+      const passed = remindAtTime({ date, time }) < new Date();
+      if (passed) setPast(chosen);
+      return passed;
+    },
+    error: past === chosen && (
+      <p className="form-error" role="alert">
+        {tr("该时间已过")}
+      </p>
+    ),
+  };
 }
 
 /** The rows choosing a reminder so far ahead of the time, and that reminder. */

@@ -60,7 +60,7 @@ impl OnTask for NextOrder {}
 columns!(PluginBadge { task as "task_id", plugin as "plugin_id", text, color, place, html, rank });
 columns!(PluginMark { day, plugin as "plugin_id", text, color });
 columns!(PluginCard { plugin as "plugin_id", name, title, text, value, progress, html });
-columns!(ReminderHandle { task as "task_id", at, until });
+columns!(ReminderHandle { task as "task_id", at, until, asked });
 columns!(NextOrder { task as "task_id", sort_key });
 
 /// Its value has a text of its own, by which its size counts.

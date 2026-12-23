@@ -6,7 +6,7 @@
 import { AlarmClock, ArrowLeft, CalendarArrowRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type OnCard, type Reminder, type TaskReminder, isNotice, ready, reminderCard, starts } from "../desktop";
-import { REMIND_UNITS, hoursText, isoDate, minutesText, startLabel, upperFirst } from "../domain/dates";
+import { REMIND_UNITS, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import { tr } from "../i18n";
 import { playDone } from "../ui/sounds";
@@ -14,6 +14,7 @@ import type { DeviceNotice } from "../plugins/here";
 import { cardsAtOnce, useCardsAtOnce } from "../remind-settings";
 import { Check, Seg, Stepper } from "../ui/controls";
 import { Icon, X } from "../ui/icons";
+import { LATER, type Later, laterText, laterTime } from "./later";
 import { LINGER_MS } from "./marks";
 import { dayLabel } from "./reschedule";
 
@@ -27,13 +28,6 @@ function meta(r: Reminder, now: Date) {
   const waits = r.waiting > 0 ? tr("等 {{count}} 项", { count: r.waiting }) : r.start !== null && starts(r, now) ? upperFirst(startLabel(r.start, r.start_time, now)) : "";
   return [r.body, waits].filter(Boolean).join(" · ");
 }
-
-/** How long a reminder is put off: so many minutes, or until 09:00 tomorrow. */
-type Later = number | "tomorrow";
-
-/** When a reminder put off `later` at `now` comes again. */
-const until = (later: Later, now: Date) =>
-  later === "tomorrow" ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9).getTime() : now.getTime() + later * 60_000;
 
 /** How a reminder handled here goes: its task done or moved to tomorrow, or it put off. */
 type How = "done" | "moved" | Later;
@@ -87,7 +81,7 @@ export function ReminderCard() {
       // what it no longer has, and it may come again, put off.
       const there = latest.current?.some((o) => keyOf(o) === keyOf(r)) ?? false;
       setLeaving((ls) => (there ? ls.map((o) => (o === l ? { ...l, told: true } : o)) : ls.filter((o) => o !== l)));
-      void (how === "done" ? reminderCard.complete(r) : how === "moved" ? reminderCard.move(r, date) : reminderCard.snooze(r, until(how, now)));
+      void (how === "done" ? reminderCard.complete(r) : how === "moved" ? reminderCard.move(r, date) : reminderCard.snooze(r, laterTime(how, now)));
     }, LINGER_MS);
   }, []);
   const staying = leaving.filter((l) => !l.told || listed(l.r));
@@ -186,7 +180,7 @@ function Card({ r, more, next, leaving, closable, onLeave }: { r: Reminder; more
             ? tr("已改期到明天")
             : leaving.how === "tomorrow"
               ? tr("明天 09:00 再提醒")
-              : tr("{{time}}后再提醒", { time: leaving.how < 60 ? minutesText(leaving.how) : hoursText(leaving.how / 60) })}
+              : tr("{{time}}后再提醒", { time: laterText(leaving.how) })}
         </p>
       ) : snoozing && task ? (
         <Snooze onSnooze={(later) => onLeave(task, later)} moved={task.movable ? tomorrow(now) : undefined} onMove={() => onLeave(task, "moved")} />
@@ -266,14 +260,11 @@ function Snooze({ onSnooze, moved, onMove }: { onSnooze(later: Later): void; mov
     return (
       <div key="choices" className="rc-swap">
         <div className="rc-snooze">
-          {[15, 30, 60, 180].map((m) => (
-            <button key={m} className="tonal-btn" onClick={() => onSnooze(m)}>
-              {m < 60 ? minutesText(m) : hoursText(m / 60)}
+          {LATER.map((l) => (
+            <button key={l} className="tonal-btn" onClick={() => onSnooze(l)}>
+              {laterText(l)}
             </button>
           ))}
-          <button className="tonal-btn" onClick={() => onSnooze("tomorrow")}>
-            {tr("明天 09:00")}
-          </button>
           <button className="tonal-btn" onClick={() => setCustom(true)}>
             {tr("自定义")}
           </button>

@@ -8,7 +8,7 @@ import type { Task } from "../../api/types/Task";
 import type { TaskId } from "../../api/types/TaskId";
 import { tr } from "../../i18n";
 import { same } from "../data";
-import { timesInOrder } from "../dates";
+import { MAX_UNTIL, timesInOrder } from "../dates";
 import { firstKeys, lastKey } from "../keys";
 import { movedOn, nextDue, nextStart, occurrence } from "../repeat";
 import { deleteAttachment } from "./attachments";
@@ -170,13 +170,20 @@ export function taskDelete(cx: Cx, op: OpOf<"task.delete">) {
 }
 
 export function reminderHandle(cx: Cx, op: OpOf<"reminder.handle">) {
-  if (op.until !== undefined && op.until <= op.at) throw new Rejected("invalid", tr("推迟到的时刻要晚于提醒的时刻"));
+  if (op.until !== undefined && (op.until <= op.at || op.until > MAX_UNTIL)) throw new Rejected("invalid", tr("推迟到的时刻须晚于提醒的时刻，不晚于 9999 年"));
   const t = seenTask(cx, op.task);
   if (!t) throw new Rejected("not_found", tr("事项不存在"));
   // Ended, it has none to handle, nor once reopened.
   if (t.done_at !== null) return;
   const was = cx.d.reminder_handles.get(op.task);
-  const after: ReminderHandle = { task: op.task, at: op.at, ...(op.until !== undefined && { until: op.until }) };
+  let { until, asked } = op;
+  // One asked for still comes once one before it is seen, unless that is the one it was asked for with, as it is
+  // called off; and put off, it is still asked for. A notification says neither.
+  if (was?.asked) {
+    if (until === undefined && was.at !== op.at && was.until! > op.at) ({ until, asked } = was);
+    else if (until !== undefined && was.until === op.at) asked = true;
+  }
+  const after: ReminderHandle = { task: op.task, at: op.at, ...(until !== undefined && { until, ...(asked && { asked }) }) };
   if (!same(was, after)) push(cx, { kind: "reminder_handle", before: was ?? null, after });
 }
 

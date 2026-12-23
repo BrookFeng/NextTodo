@@ -241,6 +241,8 @@ Up to 100, more than you'll need. In the details, tap the reminders chip ("+" th
 
 Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).
 
+To have just one task remind you again later: tap "Snooze" on its notification or reminder card; if the notification is already gone, right-click the task in the app (on phones, it's under "More" when swiping or in its details) and choose "Snooze".
+
 ### When is the daily digest sent? {#digest}
 
 "Daily digest" is a built-in plugin, off by default: turn it on in "Settings → Plugins", and change its time in "Settings → Reminders" (21:00 by default). At that time, if any tasks due today or overdue are still open, one notification lists them; with all of them done, none comes.

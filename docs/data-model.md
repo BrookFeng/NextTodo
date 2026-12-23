@@ -262,6 +262,7 @@
 | task_id | TEXT → tasks | 和 `owner_id` 一起是主键：每人每个事项只记一条，后来的换掉先前的 |
 | at | INTEGER | 处理的那条提醒的时刻（毫秒） |
 | until | INTEGER | 推迟到的时刻（毫秒），晚于 `at`；“知道了”的为空 |
+| asked | INTEGER | 1 是在 App 里或由 agent 要的[稍后提醒](design/dates.md#提醒)：到 `until` 另外提醒一次，不是 `at` 那条再弹一次。只在有 `until` 时 |
 
 ### next_order
 

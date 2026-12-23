@@ -234,6 +234,44 @@ async fn reminders_go_out_once_as_they_come_by_the_users_clock_while_not_too_lat
 }
 
 #[tokio::test]
+async fn a_reminder_put_off_is_sent_again_then_one_asked_for_too_and_one_seen_not_at_all() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    verify(&t, &alice, "alice@example.com").await;
+    // In Shanghai the clock is at 2025-11-01 20:26:40.
+    assert_eq!(t.mutate(&alice, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    t.ok(&alice, "add", json!({ "title": "交周报", "due": "2025-11-01 20:30", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "打电话", "due": "2025-11-01 20:31", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "取快递" })).await;
+    let tasks = t.snapshot(&alice).await["tasks"].clone();
+    let id = |title: &str| tasks.as_array().unwrap().iter().find(|t| t["title"] == title).unwrap()["id"].clone();
+    // 20:30 and 21:00 there.
+    let (at, later) = (1_762_000_200_000_i64, 1_762_002_000_000_i64);
+
+    t.advance(4 * 60_000);
+    send_due(&t.state).await;
+    let footer = "可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。";
+    let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}{footer}"));
+    assert_eq!(take(&t), [sent("交周报", "今天 20:30 截止\n\n")]);
+
+    // On her phone: that one put off, the next seen before it was sent, and one asked for.
+    let handled = json!([
+        { "op": "reminder.handle", "task": id("交周报"), "at": at, "until": later },
+        { "op": "reminder.handle", "task": id("打电话"), "at": at + 60_000 },
+        { "op": "reminder.handle", "task": id("取快递"), "at": at, "until": later, "asked": true },
+    ]);
+    assert_eq!(t.mutate(&alice, handled).await.status, StatusCode::OK);
+    t.advance(60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), []);
+    t.advance(29 * 60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [sent("交周报", "今天 20:30 截止\n\n"), sent("取快递", "")]);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [], "sent once");
+}
+
+#[tokio::test]
 async fn a_reminder_is_written_in_its_users_language() {
     let t = TestApp::with_mail();
     let alice = t.admin().await;

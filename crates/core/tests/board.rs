@@ -41,7 +41,7 @@ struct Case {
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
-    /// How the user handled reminders elsewhere: `{task, at, until?}`, the task by name, the moments
+    /// How the user handled reminders elsewhere: `{task, at, until?, asked?}`, the task by name, the moments
     /// as `2026-11-12 20:00`.
     #[serde(default)]
     handles: Vec<Value>,
@@ -216,7 +216,12 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     let handles: Vec<Value> = case
         .handles
         .iter()
-        .map(|h| json!({ "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment) }))
+        .map(|h| {
+            json!({
+                "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment),
+                "asked": h["asked"].as_bool().unwrap_or(false),
+            })
+        })
         .collect();
     let next_order: Vec<Value> = case.next_order.iter().map(|(t, key)| json!({ "task": names.id(t), "sort_key": key })).collect();
     serde_json::from_value(json!({
@@ -329,7 +334,7 @@ fn board_matches_fixtures() {
             assert_eq!(done, want.done, "{c}: recap");
             assert_eq!(got.overdue.iter().map(|t| names.name(t)).collect::<Vec<_>>(), want.overdue, "{c}: recap overdue");
         }
-        let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc)
+        let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc, moment(&board))
             .into_iter()
             .map(|r| {
                 let at = Now::utc(r.at);
@@ -347,8 +352,7 @@ fn board_matches_fixtures() {
             format!("{} {}", at.today.as_str(), at.time.unwrap().as_str())
         };
         if let Some(want) = &case.expect.device {
-            let now = Utc.moment(&board.now().today, board.now().time.as_ref().unwrap()).unwrap();
-            let device = reminders::device_reminders(&board, &Utc, Telling::Brief, now);
+            let device = reminders::device_reminders(&board, &Utc, Telling::Brief, moment(&board));
             let mut got: Vec<_> = device
                 .iter()
                 .map(|r| {
@@ -427,6 +431,13 @@ impl Zone for Utc {
     fn now(&self, ms: i64) -> Option<Now> {
         Some(Now::utc(ms))
     }
+}
+
+/// The moment it is on `board`: midnight where a case gives no time.
+fn moment(board: &Board) -> i64 {
+    let now = board.now();
+    let midnight = Time::try_from("00:00".to_owned()).unwrap();
+    Utc.moment(&now.today, now.time.as_ref().unwrap_or(&midnight)).unwrap()
 }
 
 #[test]

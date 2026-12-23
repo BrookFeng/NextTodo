@@ -1645,3 +1645,12 @@ table ai_jobs:
         recap TEXT CHECK ((recap IS NOT NULL) = (kind = 'recap') AND (recap IS NULL OR json_valid(recap))),
         report TEXT CHECK ((report IS NOT NULL) = (state = 'ready' AND kind = 'recap'))
     , from_time TEXT CHECK (from_time IS NULL OR (time IS NOT NULL AND from_time < time))) STRICT
+-- migration 94
+table reminder_handles:
+    CREATE TABLE reminder_handles (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        until INTEGER CHECK (until > at), asked INTEGER NOT NULL DEFAULT 0 CHECK (asked = 0 OR (asked = 1 AND until IS NOT NULL)),
+        PRIMARY KEY (owner_id, task_id)
+    ) STRICT, WITHOUT ROWID

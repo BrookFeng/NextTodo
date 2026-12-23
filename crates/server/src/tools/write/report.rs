@@ -5,12 +5,13 @@ use nexttodo_core::model::{Change, Device, Effect, Plugin, Task, Updated};
 use nexttodo_core::tr;
 use serde_json::json;
 
+use crate::reminders::Local;
 use crate::tools::Output;
 use crate::tools::log::{self, Names};
 use crate::tools::text::{self, task_view};
 
 /// What a change did, read with the `names` from after it.
-pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, effects: &[Effect]) -> Output {
+pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], now: i64, batch: Option<i64>, effects: &[Effect]) -> Output {
     let mut lines = Vec::new();
     if batch.is_none() {
         lines.push(tr!("预览（未保存）："));
@@ -22,6 +23,18 @@ pub(super) fn report(b: &Board, mut names: Names, devices: &[Device], batch: Opt
         lines.push(tr!("设置已修改，当前为："));
         lines.extend(text::prefs(after, b).0);
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
+    }
+    // A reminder put off or asked for, or no more, which is not undone either.
+    if let [Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. })] = effects
+        && let Some(t) = b.task(h.task)
+    {
+        let comes = h.until.and_then(|at| Local::of(b, now)?.clock(at)).map(|(date, time)| text::moment(&date, Some(&time)));
+        let task = text::mention(b, t, false);
+        lines.push(match &comes {
+            Some(when) => tr!("将在 {{when}} 提醒：{{task}}", when = when, task = task),
+            None => tr!("已取消稍后提醒：{{task}}", task = task),
+        });
+        return Output { text: lines.join("\n"), data: json!({ "batch": batch, "task": t.number, "remind_later": comes }) };
     }
     if let [Effect::Device(Change::Updated { before, after })] = effects
         && let Some(r) = &after.request

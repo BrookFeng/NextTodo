@@ -304,6 +304,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Drop(args) => write("drop", given(args), j),
         Command::Reopen(args) => write("reopen", given(args), j),
         Command::Skip(args) => write("skip", given(args), j),
+        Command::Snooze(args) => write("snooze", given(args), j),
         Command::Pause(args) => write("pause", given(args), j),
         Command::Resume(args) => write("resume", given(args), j),
         Command::Mkdir(args) => write("mkdir", given(args), j),
