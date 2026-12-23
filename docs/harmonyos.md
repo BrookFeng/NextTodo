@@ -127,7 +127,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 - 需要 DevEco Studio（里面带着 HarmonyOS SDK、hvigor 和 ohpm；路径默认 `/Applications/DevEco-Studio.app`，可以用 `DEVECO_HOME` 另指）和 `rustup target add aarch64-unknown-linux-ohos`。
 - `pnpm harmony:build`（在 `apps/web` 下）：构建网页端，复制进 `apps/harmony` 的资源目录，编译 `crates/harmony`，再用 hvigor 构建不签名的正式版 `NextTodo-harmony.hap`。
-- `pnpm harmony:install`：构建调试版，装到 `hdc` 连着的设备或模拟器上并启动。用 DevEco 的自动签名：开发者自己的华为账号，在 DevEco 里打开工程签一次，签名文件在 `apps/harmony/.sign/`，不进仓库；调试证书到期后（没实名认证的 14 天）再签一次。
+- `pnpm harmony:install`：构建调试版，装到 `hdc` 连着的设备或模拟器上并启动。模拟器不用签名；设备用 DevEco 的自动签名：开发者自己的华为账号，在 DevEco 里打开工程签一次，签名文件在 `apps/harmony/.sign/`，不进仓库；调试证书到期后（没实名认证的 14 天）再签一次。装着的签名不同时要先卸载。
 - `deploy/build.sh` 把它和 `harmony.json`（版本，App 查新版本用）放进 Release 的文件，见[部署](deploy.md#构建发布)。
 - **安装**：用户用侧载工具（小白调试助手、轻启安装器等）登录自己的华为开发者账号，在手机上打开开发者模式和无线调试，选下载的 HAP 安装；工具用用户的调试证书重新签名。调试证书没实名认证的 14 天、实名后 180 天到期，到期前用同一个证书重签，数据还在。步骤写进官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
 - 不上架华为应用市场：要软著、APP 备案，个人开发者也难申请。

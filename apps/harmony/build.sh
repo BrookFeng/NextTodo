@@ -3,8 +3,9 @@
 # `pnpm harmony:build` in apps/web builds first, and crates/harmony:
 #   build.sh            the release, unsigned, as build/NextTodo-harmony.hap: sideloading tools sign it
 #                       with the user's own Huawei account;
-#   build.sh --install  a debug build, signed with DevEco's automatic signing (.sign/, the developer's own
-#                       Huawei account), installed on the device or emulator hdc is connected to, and started.
+#   build.sh --install  a debug build installed on the emulator or device hdc is connected to, and started; for
+#                       a device signed with DevEco's automatic signing (.sign/, the developer's own Huawei
+#                       account), which an emulator doesn't ask for.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -31,9 +32,13 @@ cp -R ../web/dist entry/src/main/resources/rawfile/web
 hvigor() { "$tools/hvigor/bin/hvigorw" --no-daemon "$@"; }
 
 if [ "${1:-}" = --install ]; then
-  hvigor assembleHap --mode module -p product=default -p buildMode=debug
   hdc=$sdk/toolchains/hdc
-  "$hdc" install -r entry/build/default/outputs/default/entry-default-signed.hap
+  case $("$hdc" list targets) in
+    127.0.0.1:*) task=default@PackingCheck hap=unsigned ;;
+    *) task=assembleHap hap=signed ;;
+  esac
+  hvigor "$task" --mode module -p product=default -p buildMode=debug
+  "$hdc" install -r "entry/build/default/outputs/default/entry-default-$hap.hap"
   "$hdc" shell aa start -a EntryAbility -b cn.juniexd.nexttodo
   exit
 fi
