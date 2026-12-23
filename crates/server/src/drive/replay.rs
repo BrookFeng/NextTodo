@@ -60,7 +60,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
 fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -> Result<(), ApiError> {
     match effect {
         Effect::Folder(Change::Created(f)) => store::insert_folder(c, user, f)?,
-        Effect::Folder(Change::Updated { after, .. }) => store::update_folder(c, after)?,
+        Effect::Folder(Change::Updated { after, .. }) => store::update_folder(c, user, after)?,
         Effect::Folder(Change::Deleted(f)) => store::delete_folder(c, f.id)?,
         Effect::Task(Change::Created(t)) => {
             store::insert_task(c, user, t)?;

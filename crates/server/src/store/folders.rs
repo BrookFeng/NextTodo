@@ -87,8 +87,9 @@ pub fn insert_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Resul
     insert(c, "folders", owner, f)
 }
 
-pub fn update_folder(c: &Connection, f: &Folder) -> rusqlite::Result<()> {
-    update(c, "folders", None, f)
+/// Its owner along with it: moved to someone else's, it takes none of the names among those it was with.
+pub fn update_folder(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<()> {
+    update(c, "folders", Some(owner), f)
 }
 
 /// Deletes the folder; its tasks, with their dependencies and completion records, go with it (foreign

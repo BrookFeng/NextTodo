@@ -510,6 +510,23 @@ async fn a_folder_moved_in_is_the_owners_even_where_numbers_coincide() {
 }
 
 #[tokio::test]
+async fn a_folder_changes_hands_by_a_name_the_other_has_at_the_root() {
+    let s = shared().await;
+    let t = &s.t;
+    // Alice's own /装修 and /合同, unseen by Bob, are by the names of what he moves out and in.
+    t.ok(&s.bob, "mkdir", json!({ "path": "@alice/装修/装修" })).await;
+    t.ok(&s.bob, "add", json!({ "title": "选瓷砖", "folder": "@alice/装修/装修" })).await;
+    let out = t.ok(&s.bob, "move", json!({ "folders": ["@alice/装修/装修"], "to": "/" })).await;
+    assert!(t.ok(&s.bob, "list", json!({ "folder": "/装修" })).await["data"]["tasks"][0]["title"] == "选瓷砖", "{out}");
+    t.ok(&s.bob, "undo", json!({ "batch": batch(&out) })).await;
+    assert!(titles(&t.snapshot(&s.alice).await).contains(&"选瓷砖"));
+    t.ok(&s.alice, "mkdir", json!({ "path": "/合同" })).await;
+    t.ok(&s.bob, "add", json!({ "title": "签字", "folder": "/合同" })).await;
+    t.ok(&s.bob, "move", json!({ "folders": ["/合同"], "to": "@alice/装修" })).await;
+    assert!(titles(&t.snapshot(&s.alice).await).contains(&"签字"));
+}
+
+#[tokio::test]
 async fn deleting_a_folder_with_a_shared_one_inside_tells_its_members_and_undoes_whole() {
     let t = TestApp::new();
     let alice = t.admin().await;

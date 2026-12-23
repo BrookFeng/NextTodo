@@ -206,7 +206,7 @@ impl Cx<'_> {
             self.cut_off(before.id, &from)?;
         }
         after.updated_at = self.now;
-        store::update_folder(self.c, &after)?;
+        store::update_folder(self.c, &new_owner, &after)?;
         if new_owner != owner {
             store::give_subtree(self.c, after.id, &new_owner)?;
         }
