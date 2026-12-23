@@ -211,7 +211,7 @@ To focus on the next few days, you can also tap the title of the "Later" group t
 
 ### How do I set up a meeting, with a start and an end? {#meetings}
 
-Set the due time to when it ends, then tap "Start" at the top of the "Dates and reminders" dialog and set when it begins: that makes a [span](./basics#span); typing "meeting 2pm to 3pm" in the add box works too. On the calendar's timeline it's a block from start to end, across days it's a bar in the month view, and so it is in the system calendar and calendar subscriptions. Before its start it's still in Next, grouped by its due date. For reminders, pick "At start", "15 min before start" and the like, which go by the start. A meeting time set as a start time before is now Available from: tap its chip and choose "Make it the start".
+Set the due time to when it ends, then tap "Start" at the top of the panel you picked the date in and set when it begins: that makes a [span](./basics#span); typing "meeting 2pm to 3pm" in the add box works too. On the calendar's timeline it's a block from start to end, across days it's a bar in the month view, and so it is in the system calendar and calendar subscriptions. Before its start it's still in Next, grouped by its due date. For reminders, pick "At start", "15 min before start" and the like, which go by the start. A meeting time set as a start time before is now Available from: tap its chip and choose "Make it the start".
 
 ### How do I archive finished projects? {#archive}
 

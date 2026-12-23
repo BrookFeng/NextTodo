@@ -270,7 +270,7 @@ A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "
 
 ## Spans {#span}
 
-Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the "Dates and reminders" dialog, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
+Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the panel that opens, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
 
 - The details and lists write it as "Dec 21 14:00–15:00"; before the start it says "starts in 3 days", after it "Under way · 40 min left".
 - The calendar draws spans: a block from start to end in the timeline, and a bar across the days in the month view; what goes into the system calendar and calendar subscriptions is the span too.
@@ -280,7 +280,7 @@ Things that take up a stretch of time, like meetings, trips and classes, can hav
 
 ## Available from {#available}
 
-Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap "+" in the details and choose "Available from" (or "Available" at the top of the "Dates and reminders" dialog), pick a date, set the hour on the "Time" row if needed, and tap "Save":
+Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap "+" in the details and choose "Available from" (or tap the due date's chip, then "Available" at the top of the panel that opens), pick a date, set the hour on the "Time" row if needed, and tap "Save":
 
 - Until then it's not in Next or the Next widget, and it's gray in its folder, marked "available from Nov 14" or "available from 20:00"; it appears when the time comes. Tasks after it wait too. Without an hour it's available from 0:00 that day.
 

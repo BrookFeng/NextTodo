@@ -498,9 +498,9 @@ export function useCloseModals() {
 
 /** A panel for choosing or settings: a bottom sheet on phones, a centred card on desktops. Back goes
  * to `onBack` when given, such as the page the panel came from, otherwise closes it. `focus` is what
- * takes the focus as it opens, rather than its first button: also when a menu opened the panel, where
- * a field's `autoFocus` loses it. `wide` for reading, wider on desktops; `footer`, its buttons, stays
- * below the content as it scrolls. */
+ * takes the focus as it opens, rather than its ×: also when a menu opened the panel, where a field's
+ * `autoFocus` loses it. `wide` for reading, wider on desktops; `head`, what is picked first, stands in its
+ * title's place, which still names it; `footer`, its buttons, stays below the content as it scrolls. */
 export function Modal(p: ModalProps) {
   // One open when the app is opened from outside makes way for what that opens, in that very render, as those of
   // `FeedbackProvider` do.
@@ -521,14 +521,16 @@ interface ModalProps {
   onBack?: () => void;
   focus?: RefObject<HTMLElement | null>;
   wide?: boolean;
+  head?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }
 
-function ModalPanel({ title, onClose, onBack, focus, wide, footer, children }: ModalProps) {
+function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, children }: ModalProps) {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const x = useRef<HTMLButtonElement>(null);
   // Shown in place of another, as one page of the settings for the next, the panel stays put and its
   // content moves on, or back to the first page. Not over those it is in, as a plugin's dialog opens one of its own.
   const within = useContext(InModals);
@@ -557,7 +559,7 @@ function ModalPanel({ title, onClose, onBack, focus, wide, footer, children }: M
           className={`modal${wide ? " wide" : ""} ${replacing ? (onBack ? "forth" : "back") : "enter"}`}
           aria-describedby={undefined}
           // Without scrolling: the panel is still sliding in, and the app would scroll to where it is now.
-          onOpenAutoFocus={focus && ((e) => (e.preventDefault(), focus.current!.focus({ preventScroll: true })))}
+          onOpenAutoFocus={(e) => (e.preventDefault(), (focus ?? x).current!.focus({ preventScroll: true }))}
           onCloseAutoFocus={back}
           // The snackbar over it tells of what was done in it, such as adding someone in the share panel,
           // and its undo leaves the panel open.
@@ -573,10 +575,11 @@ function ModalPanel({ title, onClose, onBack, focus, wide, footer, children }: M
         >
           <div className="modal-head">
             <Dialog.Title asChild>
-              <h3>{title}</h3>
+              <h3 className={head ? "sr-only" : undefined}>{title}</h3>
             </Dialog.Title>
+            {head}
             <Tip label={tr("关闭")}>
-              <Dialog.Close className="icon-btn">
+              <Dialog.Close ref={x} className="icon-btn">
                 <Icon of={X} />
               </Dialog.Close>
             </Tip>

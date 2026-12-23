@@ -793,6 +793,18 @@ function Dates(props: EditorProps & { anew: boolean }) {
     <Modal
       title={tr("日期和提醒")}
       onClose={onClose}
+      head={
+        <Seg<DatesTab>
+          label={tr("日期")}
+          items={[
+            ["due", tr("截止")],
+            ["from", tr("开始")],
+            ["start", tr("可做", { context: "tab" })],
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+      }
       footer={
         <>
           {tried && wrong && (
@@ -816,18 +828,6 @@ function Dates(props: EditorProps & { anew: boolean }) {
           {tr("日期已在别处修改，以下为最新设置")}
         </p>
       )}
-      <div className="due-mode">
-        <Seg<DatesTab>
-          label={tr("日期")}
-          items={[
-            ["due", tr("截止")],
-            ["from", tr("开始")],
-            ["start", tr("可做", { context: "tab" })],
-          ]}
-          value={tab}
-          onChange={setTab}
-        />
-      </div>
       {tab === "due" ? duePane : tab === "from" ? fromPane : startPane}
     </Modal>
   );
