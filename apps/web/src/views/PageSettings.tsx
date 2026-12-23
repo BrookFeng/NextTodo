@@ -16,7 +16,7 @@ import { Ellipsis, Icon } from "../ui/icons";
 import { moved, nearest, useRowDrag } from "./drag";
 import { EditFilter, FilterPanel, checkNew } from "./filter";
 import { NameInput } from "./name-field";
-import { MAX, MORE, arrangedAs, isPanelKey, placesOf } from "./page-order";
+import { MAX, MORE, TAB, arrangedAs, isPanelKey, placesOf } from "./page-order";
 import { type Entry, PageIcon, isPanel, isPlugins, pageKey, pageTitle, usePages, usePlacePage } from "./pages";
 import { PluginIcon, named } from "./PluginPages";
 import { useKeptPanels } from "./PluginPanels";
@@ -43,7 +43,7 @@ export function PageSettings() {
 function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const { board } = useView();
   const wide = useWide();
-  const { bar, more, kept, change, here } = usePages();
+  const { bar, more, tab, kept, change, here } = usePages();
   const [{ hidden: off }, keepPanels] = useKeptPanels();
   const { snack } = useFeedback();
   const [next, calendar] = [useBuiltIn("next"), useBuiltIn("calendar")];
@@ -53,7 +53,7 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const moreKeys = more.map(pageKey);
   // The headings are the rows without keys.
   const rows = [null, ...barKeys, null, ...moreKeys];
-  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide).map((at) => ({ at, rows: () => moved(rows.length, from, Math.max(at, 1)) }));
+  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide, tab).map((at) => ({ at, rows: () => moved(rows.length, from, Math.max(at, 1)) }));
   useRowDrag(list, ".row", {
     places: placesFor,
     drop(from, to) {
@@ -71,6 +71,7 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const show = (key: string, on: boolean) => change({ hidden: on ? kept.hidden.filter((k) => k !== key) : [...kept.hidden, key] });
   const row = (e: Entry) => {
     if (e === MORE) return <Plain key={MORE} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} />;
+    if (e === TAB) return <Switch key={TAB} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} sub={tr("显示上次打开的，再点一下弹出其余的")} on={tab} onChange={(on) => change({ tab: on })} />;
     if (isPanel(e)) {
       const { manifest } = e.plugin.package!;
       return (
@@ -104,7 +105,7 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
       {bar.map(row)}
       {bar.length === 0 && empty}
       <div className="row part" data-fixed="">
-        {wide ? tr("更多") : tr("只在左栏")}
+        {wide || tab ? tr("更多") : tr("只在左栏")}
       </div>
       {more.map(row)}
       {more.length === 0 && empty}

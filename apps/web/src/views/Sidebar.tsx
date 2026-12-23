@@ -23,7 +23,7 @@ import { useSyncNow } from "./DriveSync";
 import { FolderGlyph, LookGlyph } from "./folder-look";
 import { FolderContextMenu, usePlaceFolder } from "./FolderMenu";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
-import { MORE, keyAt } from "./page-order";
+import { MORE, TAB, keyAt } from "./page-order";
 import { type Entry, type Page, PageIcon, isPanel, isPlugins, pageKey, pageTitle, pageUrl, usePages } from "./pages";
 import { SidebarPanel } from "./PluginPanels";
 import { FolderName, sharer } from "./share";
@@ -76,7 +76,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   // “接下来” has 已完成 along, in its place with it off here; 文件夹 is the tree, 设置 at the foot.
   const lists = (p: Entry) => p === "next" || (p !== "folders" && p !== "settings" && showing.has(pageKey(p)));
   const count = (p: Page) => (p === "next" ? readyIn(board, listed).length : typeof p === "string" || isPlugins(p) ? undefined : counts.get(p.page));
-  const items = (p: Exclude<Entry, typeof MORE>) =>
+  const items = (p: Exclude<Entry, typeof MORE | typeof TAB>) =>
     lists(p) &&
     (isPanel(p) ? (
       <SidebarPanel key={pageKey(p)} of={p} />
@@ -91,7 +91,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   const scroll = useRef<HTMLDivElement>(null);
   // On a phone all the pages, the tab bar's first, and the tree last wherever 文件夹 is among them: long, it would have
   // those after it out of sight.
-  const parts = wide ? bar : [...[...bar, ...more].filter((e) => e !== "folders"), "folders" as const];
+  const parts = (wide ? bar : [...[...bar, ...more].filter((e) => e !== "folders"), "folders" as const]).filter((e) => e !== TAB);
   return (
     <div className="sb-inner">
       <div className="sb-head" data-tauri-drag-region="deep">

@@ -40,7 +40,8 @@ import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
-import { keyAt } from "./page-order";
+import { MoreTab } from "./MoreGrid";
+import { TAB, keyAt } from "./page-order";
 import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
@@ -161,7 +162,14 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  const bar = pages.shown.bar.filter(isPage);
+  const bar = pages.shown.bar.filter((e) => e === TAB || isPage(e));
+  // The page here behind 更多, hidden or not: the one opened there last from now on. “接下来” off here goes home.
+  const behind = pages.more.filter(isPage).find((p) => pageKey(p) === key && (p !== "next" || next));
+  const { change } = pages;
+  const isBehind = behind !== undefined;
+  useEffect(() => {
+    if (isBehind) change({ last: key });
+  }, [isBehind, change, key]);
   const root = useContext(RootContext);
   // The tab one is on goes to its first page, or there already, to its top; the calendar, to today.
   const again = (p: Page) => {
@@ -197,6 +205,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     if (path !== location) setFromSide({ ...fromSide, asked: path });
     go(to);
   };
+  const shows = behind ?? pages.last;
   const tabButton = (p: Page) => (
     <button key={pageKey(p)} className={`tab${pageKey(p) === key ? " on" : ""}`} onClick={() => (pageKey(p) === key ? again(p) : open(p))}>
       <span className="tab-ic">
@@ -208,7 +217,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // The keyboard up, or a search going on, has the bottom of the page to itself, as with no page on the tab bar: what
   // sat on it, the snackbar too, goes down to it.
   const away = !batch.on && (keyboard || searching || !bar.length);
-  const at = bar.findIndex((p) => pageKey(p) === key);
+  const at = bar.findIndex((e) => (e === TAB ? isBehind : pageKey(e) === key));
   useLayoutEffect(() => {
     if (!root || !away) return;
     root.style.setProperty("--tabbar-h", "var(--safe-bottom)");
@@ -223,7 +232,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <BatchBar />
       ) : away ? null : (
         <nav className={`tabbar${at < 0 ? " unpicked" : ""}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
-          {bar.map(tabButton)}
+          {bar.map((e) => (e === TAB ? <MoreTab key={TAB} of={shows} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (

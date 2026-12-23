@@ -34,7 +34,9 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
 - To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
 
-"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 pages at most) and "Sidebar only": the sidebar always has every page, and those you drag to the top are on the bottom bar too. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
+"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 at most) and "More": those you drag to the top are on the bottom bar. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
+
+Once you have a plugin with a page, a phone's bottom bar also has "More", for the pages it has no room for: it shows the one you opened last, a tap away. Tap it again while you are on that page, or press and hold it at any time, for the others: tap one to go to it, or press and hold to put them in another order. If you don't want it, turn "More" off in "Settings → Pages", and those pages are in the sidebar only; if you have only added filter pages and want it, turn it on there.
 
 On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
