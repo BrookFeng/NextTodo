@@ -27,7 +27,7 @@
     <string name="pick_card">Tap to pick a card</string>
     <string name="card_gone">The card is gone; tap to pick another</string>
     <string name="choose_card">Pick a card</string>
-    <string name="no_cards">The plugins on this device have put up no cards yet</string>
+    <string name="no_cards">The plugins on this device have put up no cards yet. Add one that does in “Settings → Plugins”, such as Habits or Pomodoro.</string>
     <string name="nothing_ready">Nothing ready</string>
     <string name="nothing_picked">Nothing matches</string>
     <string name="page_gone">The page is gone; tap to pick another</string>

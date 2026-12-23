@@ -25,7 +25,7 @@ export function useCardGroups() {
   });
 }
 
-const NO_CARDS = tr("这台设备上的插件还没有发布卡片");
+export const NO_CARDS = tr("这台设备上的插件还没有发布卡片。可在“设置 → 插件”中添加习惯打卡、番茄钟这类插件。");
 
 const cardKey = (c: PluginCard) => `${c.plugin} ${c.name}`;
 

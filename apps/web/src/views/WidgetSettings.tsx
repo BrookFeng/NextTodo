@@ -35,7 +35,7 @@ import { useTaskColor } from "./folder-look";
 import { filterUrl } from "./nav";
 import { PageIcon } from "./pages";
 import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, useFilterPages, usePageTitle } from "./Panel";
-import { CardName, CardPicks, useCardGroups } from "./plugin-cards";
+import { CardName, CardPicks, NO_CARDS, useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 import type { PluginCard } from "../api/types/PluginCard";
@@ -448,7 +448,7 @@ function PlacedWidgets() {
               </Fragment>
             ))
           ) : (
-            <p className="empty">{tr("这台设备上的插件还没有发布卡片")}</p>
+            <p className="empty">{NO_CARDS}</p>
           )}
         </Modal>
       ) : (

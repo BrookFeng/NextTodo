@@ -21,7 +21,7 @@
     <string name="pick_card">点按选择卡片</string>
     <string name="card_gone">卡片已不在，点按重新选择</string>
     <string name="choose_card">选择卡片</string>
-    <string name="no_cards">这台设备上的插件还没有发布卡片</string>
+    <string name="no_cards">这台设备上的插件还没有发布卡片。可在“设置 → 插件”中添加习惯打卡、番茄钟这类插件。</string>
     <string name="nothing_ready">暂无可做的事项</string>
     <string name="nothing_picked">暂无符合条件的事项</string>
     <string name="page_gone">页面已不在，点按重新选择</string>
