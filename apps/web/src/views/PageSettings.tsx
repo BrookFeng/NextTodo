@@ -53,17 +53,15 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const moreKeys = more.map(pageKey);
   // The headings are the rows without keys.
   const rows = [null, ...barKeys, null, ...moreKeys];
-  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide).map((at) => ({ at, rows: () => moved(rows.length, from, at) }));
+  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide).map((at) => ({ at, rows: () => moved(rows.length, from, Math.max(at, 1)) }));
   useRowDrag(list, ".row", {
     places: placesFor,
     drop(from, to) {
       const places = placesFor(from);
-      if (to < places[0].at || to > places.at(-1)!.at) {
-        // Dragged up to the tab bar, which takes no panel, or is full.
-        if (!wide && from > barKeys.length && to <= barKeys.length + 1) snack(isPanelKey(rows[from]!) ? tr("面板只能放在左栏") : tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
-        return;
-      }
-      const now = moved(rows.length, from, nearest(places, to).at).map((i) => rows[i]);
+      // Up on the tab bar, which takes no panel, or is full.
+      if (to < places[0].at) return void snack(isPanelKey(rows[from]!) ? tr("面板只能放在左栏") : tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
+      if (to > places.at(-1)!.at) return;
+      const now = nearest(places, to).rows().map((i) => rows[i]);
       const heading = now.indexOf(null, 1);
       change(arrangedAs(kept, here, { bar: now.slice(1, heading) as string[], more: now.slice(heading + 1) as string[] }));
     },

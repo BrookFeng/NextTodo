@@ -83,16 +83,16 @@ export function arrangedAs(kept: Kept, here: string[], now: { bar: string[]; mor
 }
 
 /** Where row `from` of the settings' list may go, as places in the list without it: the list being the first part's
- * heading, its keys `bar`, the other heading and the others, `more`. Not above the first heading; `wide`, 更多 and the
- * folders, whose tree is no page to list in it, in the first part alone; on to a phone's tab bar only while it has room,
- * and no panel. */
+ * heading, its keys `bar`, the other heading and the others, `more`; over the first heading, 0, is first under it. `wide`,
+ * 更多 and the folders, whose tree is no page to list in it, in the first part alone; on to a phone's tab bar only while it
+ * has room, and no panel. */
 export function placesOf(bar: string[], more: string[], from: number, wide: boolean): number[] {
   const onBar = from <= bar.length;
   // The other heading, in the list without the row: the places up to it are the first part's.
   const heading = onBar ? bar.length : bar.length + 1;
   const stays = wide && (bar[from - 1] === MORE || bar[from - 1] === "folders");
   const joins = onBar || wide || (bar.length < MAX && !isPanelKey(more[from - bar.length - 2]));
-  return [...Array(bar.length + more.length + 2).keys()].slice(1).filter((p) => (stays ? p <= heading : p > heading || joins));
+  return [...Array(bar.length + more.length + 2).keys()].filter((p) => (stays ? p <= heading : p > heading || joins));
 }
 
 /** Where they are kept, before the user's id. */
