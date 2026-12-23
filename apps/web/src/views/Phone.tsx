@@ -182,14 +182,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     if (hour) hour.scrollIntoView({ block: "start", behavior });
     else scroller.scrollTo({ top: 0, behavior });
   };
-  const go = (to: string) => {
-    // A day picked in the calendar is for the day it was picked on.
-    if (to === pageUrl("calendar") && pick.old) pick.pick(isoDate(now));
-    navigate(to);
-  };
   const open = (p: Page) => {
     const was = left.current.get(pageKey(p));
-    go(was ? byItem(was.location, was.item) : pageUrl(p));
+    navigate(was ? byItem(was.location, was.item) : pageUrl(p));
   };
   // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
   const [side, setSide] = useState(false);
@@ -203,7 +198,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     setSide(false);
     const [path] = to.split("?");
     if (path !== location) setFromSide({ ...fromSide, asked: path });
-    go(to);
+    navigate(to);
   };
   const shows = behind ?? pages.last;
   const tabButton = (p: Page) => (

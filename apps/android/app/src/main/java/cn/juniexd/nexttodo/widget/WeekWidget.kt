@@ -69,7 +69,8 @@ class WeekWidget : GlanceAppWidget() {
         val first = Widget.firstShown { Agenda.week(context, widget) }
         provideContent {
             val week by changes.collectAsState(first)
-            val picked = currentState(PICKED)?.let(LocalDate::parse)
+            // Past midnight, today again.
+            val picked = currentState(PICKED)?.takeIf { currentState(TURNED_ON) == week.now.toLocalDate().toString() }?.let(LocalDate::parse)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week, picked) } }
         }
     }
@@ -89,7 +90,6 @@ internal val DayKey = ActionParameters.Key<String>("day")
 private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     val now = week.now
     val today = now.toLocalDate()
-    // Past midnight, the day picked may be one of the seven no more.
     val day = picked?.takeIf { it in week.days } ?: today
     val look = week.look
     val calendar = open(context, "nexttodo://calendar")
@@ -319,7 +319,10 @@ private fun DayEntry(context: Context, said: DaySaid, lines: Int, first: Boolean
 
 class PickDayAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { it[PICKED] = parameters[DayKey]!! }
+        updateAppWidgetState(context, glanceId) {
+            it[PICKED] = parameters[DayKey]!!
+            it[TURNED_ON] = LocalDate.now().toString()
+        }
         WeekWidget().update(context, glanceId)
     }
 }

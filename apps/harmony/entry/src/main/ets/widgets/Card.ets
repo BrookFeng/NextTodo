@@ -29,7 +29,7 @@ struct Card {
   @LocalStorageProp('view') @Watch('putAway') view: string = '';
   /** The folders the card can be switched to are in place of what it shows: until one is picked, or the card is drawn again. */
   @State picking: boolean = false;
-  /** The day picked on the “一周” card, or on the “月历” card without titles, there on the day `turnedOn`: past it, today. */
+  /** The day picked on the “一周” card, or on the “月历” card without titles, on the day `turnedOn`: past it, today. */
   @State picked: string = '';
   /** How many months the “月历” card was turned from this one, on the day `turnedOn`: past it, this one again. */
   @State turned: number = 0;
@@ -108,9 +108,9 @@ struct Card {
     };
   }
 
-  /** The day picked of the week `w`: today until another is, or once the one picked is past. */
+  /** The day picked of the week `w`: today until another is, and past midnight again. */
   dayOf(w: WeekView): WeekDay {
-    return w.days.find((d) => d.head.date === this.picked) ?? w.days.find((d) => d.head.date === w.today) ?? w.days[0];
+    return (this.turnedOn === w.today ? w.days.find((d) => d.head.date === this.picked) : undefined) ?? w.days.find((d) => d.head.date === w.today) ?? w.days[0];
   }
 
   // Built afresh each time the view changes, keyed by it: a builder's arguments are taken once.
@@ -732,6 +732,7 @@ struct Card {
         .padding(2)
         .onClick(() => {
           if (v.week !== undefined) {
+            this.turnedOn = today;
             this.picked = d.date;
           } else {
             this.open(`nexttodo://calendar/time/${d.date}`);

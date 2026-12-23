@@ -10,6 +10,16 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - "More" is back on the phone's bottom bar: it shows the page you opened last, and tapping it again or pressing and holding it brings up the others, the plugins' and filter pages the bar has no room for. Turn it off in "Settings → Pages" if you don't want it; the sidebar stays as it is.
 
+### Fixes
+
+#### Calendar
+
+- Fixed the calendar left open keeping the day picked the day before past midnight, so that tasks were added to that day.
+
+#### Widgets and quick windows
+
+- Fixed the "Week" widget set to this week staying on yesterday past midnight.
+
 ## 1.3.1261 · 2026-12-24
 
 ### New features

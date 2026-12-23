@@ -98,9 +98,9 @@ class MonthWidget : GlanceAppWidget() {
     }
 }
 
-/** The day the month was turned on, or another day picked (`PICKED`), in the widget's own state, and how many months
- * from this one it was turned to. */
-private val TURNED_ON = stringPreferencesKey("turned_on")
+/** The day the month was turned on, or another day picked (`PICKED`, the “一周” widget's too), in the widget's own state,
+ * and how many months from this one it was turned to. */
+internal val TURNED_ON = stringPreferencesKey("turned_on")
 private val TURNED_BY = intPreferencesKey("turned_by")
 
 /** The months the arrows turn through, from this one: last month to the month after next, all of which
