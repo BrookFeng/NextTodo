@@ -93,12 +93,52 @@ describe("a due written in a title", () => {
     ["十二月末盘点", "十二月末", "2026-12-31", undefined, "盘点"],
     ["下月初交房租", "下月初", "2027-01-01", undefined, "交房租"],
     ["年底述职", "年底", "2026-12-31", undefined, "述职"],
+    ["会议时间：2026年12月25日（周五）下午3点", "2026年12月25日（周五）下午3点", "2026-12-25", "15:00", "会议时间"],
+    ["2027-01-19 15:00 开会", "2027-01-19 15:00", "2027-01-19", "15:00", "开会"],
+    ["2027.1.19 开会", "2027.1.19", "2027-01-19", undefined, "开会"],
+    ["12月25日，下午3点 面试", "12月25日，下午3点", "2026-12-25", "15:00", "面试"],
+    ["周五（12月25日）15:00 面试", "周五（12月25日）15:00", "2026-12-25", "15:00", "面试"],
+    ["下个月5号交房租", "下个月5号", "2027-01-05", undefined, "交房租"],
+    ["本月25日晚上8点 聚会", "本月25日晚上8点", "2026-12-25", "20:00", "聚会"],
+    ["25日下午3点 体检", "25日下午3点", "2026-12-25", "15:00", "体检"],
+    ["25日，15:00 体检", "25日，15:00", "2026-12-25", "15:00", "体检"],
+    ["25日（周五）下午3点体检", "25日（周五）下午3点", "2026-12-25", "15:00", "体检"],
+    ["Jan 19 and 30 people at 3pm", "Jan 19", "2027-01-19", undefined, "and 30 people at 3pm"],
+    ["12月25日和 30 个人聚餐", "12月25日", "2026-12-25", undefined, "和 30 个人聚餐"],
+    ["今年12月25日聚会", "今年12月25日", "2026-12-25", undefined, "聚会"],
+    ["明年1月19日聚会", "明年1月19日", "2027-01-19", undefined, "聚会"],
+    ["下个星期五聚会", "下个星期五", "2026-12-18", undefined, "聚会"],
+    ["周五前交报告", "周五前", "2026-12-11", undefined, "交报告"],
+    ["25号之前还款", "25号之前", "2026-12-25", undefined, "还款"],
+    ["明天下午3点前提交", "明天下午3点前", "2026-12-09", "15:00", "提交"],
+    ["周五前端评审", "周五", "2026-12-11", undefined, "前端评审"],
+    ["Finish before Friday", "before Friday", "2026-12-11", undefined, "Finish"],
+    ["明天（周三）下午3点开会", "明天（周三）下午3点", "2026-12-09", "15:00", "开会"],
+    ["明天（12月9日）下午3点开会", "明天（12月9日）下午3点", "2026-12-09", "15:00", "开会"],
+    ["今天周二开会", "今天周二", "2026-12-08", undefined, "开会"],
+    ["周五和小王吃饭", "周五", "2026-12-11", undefined, "和小王吃饭"],
+    ["周日一起吃饭", "周日", "2026-12-13", undefined, "一起吃饭"],
+    ["昨天的事，明天补上", "明天", "2026-12-09", undefined, "昨天的事，补上"],
+    ["Friday - 3 people for lunch", "Friday", "2026-12-11", undefined, "- 3 people for lunch"],
+    ["每天下午3点吃药", "下午3点", "2026-12-08", "15:00", "每天吃药"],
     ["明年年底买房", "明年年底", "2027-12-31", undefined, "买房"],
     ["明年初出发", "明年初", "2027-01-01", undefined, "出发"],
     ["一年底薪 明天下午三点讨论", "明天下午三点", "2026-12-09", "15:00", "一年底薪讨论"],
     ["Pay rent end of the month", "end of the month", "2026-12-31", undefined, "Pay rent"],
     ["Review end of next month", "end of next month", "2027-01-31", undefined, "Review"],
     ["Plan the trip end of year", "end of year", "2026-12-31", undefined, "Plan the trip"],
+    ["Host the meetup Jan 19 6pm", "Jan 19 6pm", "2027-01-19", "18:00", "Host the meetup"],
+    ["Visit the venue on Dec 28 at 10am", "on Dec 28 at 10am", "2026-12-28", "10:00", "Visit the venue"],
+    ["Publish the page january 5th", "january 5th", "2027-01-05", undefined, "Publish the page"],
+    ["Invoice 19 Jan, 3pm", "19 Jan, 3pm", "2027-01-19", "15:00", "Invoice"],
+    ["Renew by 1st of March, 2028", "by 1st of March, 2028", "2028-03-01", undefined, "Renew"],
+    ["Call Ann 3pm tomorrow", "3pm tomorrow", "2026-12-09", "15:00", "Call Ann"],
+    ["Meet at 3pm on Friday", "at 3pm on Friday", "2026-12-11", "15:00", "Meet"],
+    ["Standup 9am today", "9am today", "2026-12-08", "09:00", "Standup"],
+    ["Dinner tonight at 8pm", "tonight at 8pm", "2026-12-08", "20:00", "Dinner"],
+    ["Submit the report by this Friday", "by this Friday", "2026-12-11", undefined, "Submit the report"],
+    ["Rent due on 12/31", "due on 12/31", "2026-12-31", undefined, "Rent"],
+    ["Party Fri, Jan 1 at 6pm", "Fri, Jan 1 at 6pm", "2027-01-01", "18:00", "Party"],
   ])("%s", (text, written, date, time, rest) => {
     expect(read(text)).toEqual({ written, date, time, rest });
   });
@@ -170,6 +210,62 @@ describe("a due written in a title", () => {
     "这个月初",
     "年初计划",
     "Write the end of monthly report",
+    "Conference Jan 19-21",
+    "Conference 19 – 21 Jan",
+    "Find 5 may need more",
+    "Run 19 marathons",
+    "Read the Dec 2025 report",
+    "Expenses Jan 19, 2024",
+    "Plan Feb 30",
+    // Several days, neither of which is what is due.
+    "12月25日到27日出差",
+    "12/25-12/27 出差",
+    "25-27号出差",
+    "周五到周日出差",
+    "Trip Jan 19 to Jan 21",
+    "Office hours Mon-Fri",
+    // A time of another day, not today's.
+    "2025年12月25日下午3点的会",
+    "2月30日下午3点",
+    "上周五下午3点的会",
+    "每周五下午3点例会",
+    "下周 15:00 开会",
+    "周末下午3点",
+    "Conference Jan 19-21 9am",
+    "Call next week 3pm",
+    "v2027.1.19",
+    "昨天下午3点开会",
+    "Yesterday at 3pm meeting",
+    "每周 15:00 例会",
+    "每月5号下午3点对账",
+    "2025年12月25日（周四）下午3点开会",
+    "Fri, Jan 19, 2024 at 6pm meeting",
+    "去年12月25日下午3点",
+    "12月25日 - 27日出差",
+    "12月25日-27日（周日）下午3点出差",
+    "Trip Jan 19 - 21",
+    "Trip Jan 19 to 21",
+    "Jan 19-21, 2027 3pm conference",
+    "Meet 3pm on Friday-Sunday",
+    "Meet 3pm on Jan 19-21",
+    // Written on another day.
+    "明天（周五）下午3点开会",
+    "明天（12月1日）下午3点开会",
+    "后天（12月9日）下午3点开会",
+    "明天周五下午3点开会",
+    "上周五（12月4日）下午3点开会",
+    "2027年0月25日下午3点开会",
+    "周五下午3点到周日下午3点出差",
+    "Trip Jan 19 3pm to Jan 21 4pm",
+    "12月25日/27号出差",
+    "Jan 19 and 21 3pm conference",
+    "Jan 19 / 21 3pm conference",
+    "Jan 19 to 21 and Jan 23 3pm conference",
+    "12.25下午3点聚会",
+    "周一三五健身",
+    "周二、周四练琴",
+    "周六日加班",
+    "今天和明天值班",
   ])("not in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
   });
@@ -178,8 +274,14 @@ describe("a due written in a title", () => {
     expect(read("周五一点点整理")).toEqual({ written: "周五", date: "2026-12-11", time: undefined, rest: "一点点整理" });
   });
 
+  // Read over and over, a table's empty cells would hold up the page for seconds.
+  test.each(["12月25日", "25日", "明天", "上周五", "周五到", "周五、", "12月", "2026年", "Jan 19", "next week", "25-"])("long blanks after %s are read past at once", (day) => {
+    const text = `${day}${" ".repeat(100_000)}交报告`;
+    expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
+  });
+
   test("only the first counts, and one left as words is passed over, all of it", () => {
-    expect(read("明天 周五")?.written).toBe("明天");
+    expect(read("明天开会 周五")?.written).toBe("明天");
     const w = findDue("明天下午3点 周五", now, "monday", ["明天下午3点"]);
     expect(w).toMatchObject({ from: 7, date: "2026-12-11" });
   });

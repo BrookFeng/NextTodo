@@ -374,7 +374,7 @@ Yes. NextTodo has an API, a command line and MCP, which do all the app can: writ
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 
-Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting friday 18:00" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
+Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
 
 ### Can I make a process a template to reuse? {#template}
 
