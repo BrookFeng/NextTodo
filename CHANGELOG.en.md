@@ -10,6 +10,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The add box reads how often something repeats without AI, as in "practice every day", "team meeting every friday 3pm", "gym every mon, wed and fri" or "standup every weekday at 9:30am", and the task repeats that way.
 - When you write "tomorrow" in the add box between midnight and 4 am, it says which date that is, and "Make it today" switches to the day about to start.
+- Paste several lines into the add box to make each one a task, or a chain in that order.
 
 #### Widgets and quick windows
 

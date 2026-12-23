@@ -1,7 +1,7 @@
 // The quick-add bar: adds tasks to a folder or hands content to AI organizing, with attachments if
 // any. In the calendar, new tasks are due on the day picked, at its time if it has one.
 
-import { ArrowUp, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronUp, Link, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -16,15 +16,16 @@ import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
+import type { WeekStart } from "../api/types/WeekStart";
 import type { TaskFields } from "../domain/apply";
 import { newTaskKeys } from "../domain/keys";
 import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, daysAway, formatDay, formatDue, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
-import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, oneLine, tooLongTitle, without } from "../domain/text";
+import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, linesIn, oneLine, tooLongTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
-import { before, nowOf } from "../domain/board";
+import { type Board, before, nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type PagedFilter, addingFor, narrowsFolders, useFilter, useListedBy } from "../next-filter";
 import { useBarFolded } from "../prefs";
@@ -54,11 +55,9 @@ import { FolderPicker } from "./pickers";
 import { useCompletion } from "./completion";
 import { tr } from "../i18n";
 
-/** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
-/** What was sent: a task, into a folder, or an AI job. */
 /** What the bar sent: a task, `long` when its text was too long for a title and went into its description
- * whole; or an AI job. */
-export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; long: boolean; job?: never } | { job: AiJobId; task?: never });
+ * whole, or the first of `count`, one a line; or an AI job. */
+export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; long: boolean; count?: number; job?: never } | { job: AiJobId; task?: never });
 
 /** Till this hour, 明天 may be meant for the day that has begun (docs/design/dates.md#写在标题里的时间). */
 const EARLY = 4;
@@ -96,6 +95,26 @@ function bringIn(id: TaskId, under: HTMLElement | null, flash: (ids: TaskId[]) =
   if (box.top >= top && box.bottom <= bottom) return;
   el.scrollIntoView({ block: "center", behavior: "smooth" });
   flash([id]);
+}
+
+/** What `text` has in it besides the title: a folder, tags, and when it is due, unless written as one of `plain`. */
+function readIn(board: Board, text: string, now: Date, weekStart: WeekStart, plain?: string[]) {
+  const named = folderIn(text, board);
+  // Not one in the folder's name.
+  const tagged = tagsIn(text).filter((s) => !named || s.to <= named.from || s.from >= named.to);
+  return { named, tagged, written: findDue(text, nowOf(now), weekStart, plain, [...tagged, ...(named ? [named] : [])]) };
+}
+
+/** The title `text` makes, on a line, with what `readIn` found taken out, each unless that would leave none: as found in the
+ * text as it is, for what is added to be what was marked. With which of it was: `tagged`, the tags were. */
+function titleIn(text: string, { named, tagged, written }: Partial<ReturnType<typeof readIn>>) {
+  const cut = (spans: Span[]) => [...spans].sort((a, b) => a.from - b.from).reduceRight(without, text).trim();
+  const time = written && !blank(without(text, written)) ? [written] : [];
+  const folder = named && cut([...time, named]) ? named : undefined;
+  const filed = folder ? [...time, folder] : time;
+  const left = cut([...filed, ...(tagged ?? [])]);
+  // On a line, as pasted text is put; lines kept from AI adding too.
+  return { title: oneLine(left || cut(filed)), folder: folder?.folder, dated: time.length > 0, tags: left ? (tagged ?? []).map((s) => s.tag) : [] };
 }
 
 /** `text` with what is written at `spans` marked, behind the field showing it. */
@@ -306,12 +325,10 @@ export function QuickAdd({
   const now = useNow();
   const weekStart = useWeekStart();
   // AI organizing reads the time itself (docs/design/dates.md#写在标题里的时间).
-  const named = ai ? undefined : folderIn(title, board);
-  // Not one in the folder's name.
-  const tagged = ai ? [] : tagsIn(title).filter((s) => !named || s.to <= named.from || s.from >= named.to);
-  const taken: Span[] = [...tagged, ...(named ? [named] : [])];
+  const found = ai ? undefined : readIn(board, title, now, weekStart, set.plain);
+  const { named, tagged = [] } = found ?? {};
   // Not once the due is set or cleared in its panel, which it then goes by.
-  const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
+  const written = set.due === undefined ? found?.written : null;
   // Up past midnight, the day meant by 明天 may be the one that has begun: asked, unless that time of it is gone.
   const early = !!written?.tomorrow && now.getHours() < EARLY && !(written.time && !before(nowOf(now), board.now.today, written.starts ?? written.time));
   const due = written ? { ...dueWithDefaults(board, early && set.today ? board.now.today : written.date, written.time, written.starts), ...(written.repeat && { repeat: written.repeat }) } : (set.due ?? undefined);
@@ -327,7 +344,9 @@ export function QuickAdd({
   const dueOn = on ?? fits.day;
   // As it is to be added, that day's: what the new task page and the dates dialog show.
   const dueAdded = set.due === null ? undefined : (due ?? (dueOn !== undefined ? dueWithDefaults(board, dueOn, at?.time, at?.from) : undefined));
-  const marks: Span[] = [...(written ? [written] : []), ...taken];
+  const marks: Span[] = [...(written ? [written] : []), ...tagged, ...(named ? [named] : [])];
+  // Pasted, or written for AI organizing, on several lines, and nothing else set: a task each, if so chosen.
+  const lines = !ai && !staged.length && Object.entries(set).every(([k, v]) => ["lines", "plain", "into"].includes(k) || v === undefined) ? (set.lines ?? linesIn(title)) : null;
   const [dating, setDating] = useState<DatesTab | null>(null);
   const [full, setFull] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -341,7 +360,7 @@ export function QuickAdd({
   const empty = blank(title) && !(ai && vision !== undefined && seesAny(staged, vision));
   // Under a filter by tags, written in to start with (docs/design/tags.md#加标签).
   const prefill = (fits.tags ?? []).map((g) => `#${g} `).join("");
-  const edit = (text: string) => {
+  const edit = (text: string, pasted?: string[] | null) => {
     setTitle(text);
     keepDraft(user.id, place, text);
     // Times left as words, and a due cleared, are about the text then: deleted and written again, a time is read
@@ -350,7 +369,8 @@ export function QuickAdd({
     const plain = cleared ? [] : (set.plain ?? []).filter((w) => text.includes(w));
     const due = cleared && set.due === null && !set.due_after ? undefined : set.due;
     const today = set.today && !cleared;
-    if (plain.length !== (set.plain?.length ?? 0) || due !== set.due || today !== set.today) keepSet({ ...set, plain, due, today });
+    const lines = pasted ?? undefined;
+    if (plain.length !== (set.plain?.length ?? 0) || due !== set.due || today !== set.today || lines !== set.lines) keepSet({ ...set, plain, due, today, lines });
   };
   const [picking, setPicking] = useState(false);
   const [tall, setTall] = useState(false);
@@ -625,38 +645,72 @@ export function QuickAdd({
     add();
   };
 
+  /** The title and the description a task takes of `text`. Of a passage, shared or pasted say, its beginning is the title, and all
+   * of it as written, `whole`, goes in the description before `described`, as AI organizing adds one as written
+   * (docs/ui.md#其他). None where the server would turn them down, which is said. */
+  const worded = (text: string, whole: string, described = "") => {
+    const long = tooLongTitle(text);
+    const title = checkTitle(long ? cutTitle(text) : text);
+    const description = checkDescription([long ? whole.trimEnd() : "", described].filter(Boolean).join("\n\n"));
+    if (title.ok && description.ok) return { title: title.value, description: description.value, long };
+    for (const c of [title, description]) if (!c.ok) return void snack(c.error);
+  };
+
+  /** Adds each of `lines` as a task, as it would be written by itself; `chained`, each waiting for the one before. */
+  const split = (lines: string[], chained: boolean) => {
+    const tasks = lines.flatMap((line) => {
+      const read = readIn(board, line, now, weekStart, set.plain);
+      const { title, folder, dated, tags } = titleIn(line, read);
+      const words = worded(title, line);
+      if (!words) return [];
+      const w = dated ? read.written! : dueOn !== undefined ? { date: dueOn, time: at?.time, starts: at?.from } : null;
+      const due = w && { ...dueWithDefaults(board, w.date, w.time, w.starts), ...("repeat" in w && { repeat: w.repeat }) };
+      return { ...words, id: uuidv7(), to: folder ?? into, due, tags: [...new Set([...(fits.tags ?? []), ...tags])] };
+    });
+    if (tasks.length < lines.length) return;
+    const keys = new Map([...new Set(tasks.map((t) => t.to))].flatMap((to) => {
+      const inIt = tasks.filter((t) => t.to === to);
+      return newTaskKeys(board, to, inIt.length).map((key, i): [TaskId, string] => [inIt[i].id, key]);
+    }));
+    const ops = tasks.map((t): Op => ({
+      op: "task.create",
+      id: t.id,
+      title: t.title,
+      sort_key: keys.get(t.id)!,
+      ...(t.to && { folder_id: t.to }),
+      ...(t.due && { due: t.due }),
+      ...(fits.starred && { starred: true }),
+      ...(t.tags.length > 0 && { tags: t.tags }),
+      ...(t.description && { description: t.description }),
+    }));
+    // Not from one's own tasks to those of a folder shared, nor between two of those.
+    const links = chained ? tasks.slice(1).flatMap((t, i): Op[] => (board.sharedRoot(t.to) === board.sharedRoot(tasks[i].to) ? [{ op: "dep.add", before: tasks[i].id, after: t.id }] : [])) : [];
+    const sent = commit([...ops, ...links]);
+    if (!sent) return;
+    edit(prefill);
+    if (folder === undefined) addedTo(board, page, into);
+    snack({
+      text: links.length ? tr("已添加 {{count}} 项并串联", { count: tasks.length }) : tr("已添加 {{count}} 项", { count: tasks.length }),
+      action: tr("撤销"),
+      onAction: () => undo(sent.id),
+    });
+    const [first] = tasks;
+    onSent?.({ changes: [sent.id], task: first.id, into: first.to, long: false, count: tasks.length });
+    if (on !== undefined && at?.from) onDay?.(on);
+    requestAnimationFrame(() => bringIn(first.id, floats ? form.current : null, flash));
+  };
+
   /** Adds the task as written and set. Whether it was. */
   const add = () => {
-    // The due, the folder and the tags marked in it, each taken out unless that would leave no title:
-    // as found in the text as it is, for what is added to be what was marked.
-    const cut = (spans: Span[]) => [...spans].sort((a, b) => a.from - b.from).reduceRight(without, title).trim();
-    const time = written && !blank(without(title, written)) ? [written] : [];
-    const inTitle = named && cut([...time, named]) ? named : undefined;
-    const filed = inTitle ? [...time, inTitle] : time;
-    const to = inTitle?.folder ?? into;
-    const unfiled = cut(filed);
-    const left = cut([...filed, ...tagged]);
-    // On a line, as pasted text is put; lines kept from AI adding too.
-    const text = oneLine(left || unfiled);
-    // A passage, shared or pasted say: its beginning is the title, and all of it as written goes in the
-    // description, as AI organizing adds one as written (docs/ui.md#其他).
-    const long = tooLongTitle(text);
-    const c = checkTitle(long ? cutTitle(text) : text);
-    if (!c.ok) {
-      snack(c.error);
-      return false;
-    }
-    const d = checkDescription([long ? title.trimEnd() : "", set.description ?? ""].filter(Boolean).join("\n\n"));
-    if (!d.ok) {
-      snack(d.error);
-      return false;
-    }
-    if (!canSend()) return false;
+    const read = titleIn(title, { named, tagged, written });
+    const to = read.folder ?? into;
+    const words = worded(read.title, title, set.description);
+    if (!words || !canSend()) return false;
     const id = uuidv7();
     // None when cleared in the panel; the page's day when not set.
-    const given = time.length ? due : set.due;
+    const given = read.dated ? due : set.due;
     const root = board.sharedRoot(to);
-    const tags = [...new Set([...(set.tags ?? []), ...(left ? tagged.map((s) => s.tag) : [])])];
+    const tags = [...new Set([...(set.tags ?? []), ...read.tags])];
     // In order among the tasks new in its folder: those made on the new task page, then this one.
     const fresh = [...(set.made ?? []), { id, folder: to }];
     const key = (n: TaskId, folder: FolderId | null) => {
@@ -667,13 +721,13 @@ export function QuickAdd({
     const op: Op = {
       op: "task.create",
       id,
-      title: c.value,
+      title: words.title,
       sort_key: key(id, to),
       ...(to && { folder_id: to }),
       ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && dueOn && { due: dueWithDefaults(board, dueOn, at?.time, at?.from) }),
       ...(fits.starred && { starred: true }),
       ...(tags.length > 0 && { tags }),
-      ...(d.value && { description: d.value }),
+      ...(words.description && { description: words.description }),
       ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
       ...(set.start && set.start_reminders?.length && { start_reminders: set.start_reminders }),
       ...(set.remind_at?.length && { remind_at: set.remind_at }),
@@ -701,17 +755,17 @@ export function QuickAdd({
     const here = folder === undefined ? into : folder;
     // Undone, the files added to it go with it.
     snack({
-      text: long
+      text: words.long
         ? to === here
           ? tr("已添加，标题过长，全文已放进描述")
           : tr("已添加到“{{folder}}”，全文已放进描述", { folder: board.folderName(to) })
         : to === here
-          ? tr("已添加“{{value}}”", { value: c.value })
+          ? tr("已添加“{{value}}”", { value: words.title })
           : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });
-    onSent?.({ changes, task: id, into: to, long });
+    onSent?.({ changes, task: id, into: to, long: words.long });
     // A stretch is used up too: the next one is hardly over the same hours.
     if (on !== undefined && (at?.from || (given && given.date !== on))) onDay?.(given?.date ?? on);
     // Once the page shows it.
@@ -799,8 +853,18 @@ export function QuickAdd({
         {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
           <StagedFiles files={staged} unseen={hidden} toVision={toVision} onRemove={unstage} />
-          {!ai && <SetChips set={set} due={due} board={board} now={now} onOpen={openChip} onClear={clearChip} onToday={early ? (today) => keepSet({ ...set, today }) : undefined} />}
-          {/* A title pasted on many lines is joined into one. */}
+          {!ai && <SetChips set={set} due={due} board={board} now={now} onOpen={openChip} onClear={clearChip} onToday={early && !lines ? (today) => keepSet({ ...set, today }) : undefined} />}
+          {/* A title pasted on many lines is joined into one, unless each is to be a task. */}
+          {lines && (
+            <div className="set-chips">
+              {[false, true].map((chained) => (
+                <button key={`${chained}`} type="button" className="set-chip ghost turn" onMouseDown={(e) => e.preventDefault()} onClick={() => split(lines, chained)}>
+                  {chained && <Icon of={Link} size={14} />}
+                  {chained ? tr("拆成 {{count}} 项并串联", { count: lines.length }) : tr("拆成 {{count}} 项", { count: lines.length })}
+                </button>
+              ))}
+            </div>
+          )}
           {completion.around(
             <div className="qa-input">
               {marks.length > 0 && <Marked text={title} spans={marks} scroller={scroller} />}
@@ -813,7 +877,7 @@ export function QuickAdd({
               rows={1}
               value={title}
               onFocus={() => title === "" && prefill && edit(prefill)}
-              onChange={(e) => (edit(ai ? e.target.value : oneLine(e.target.value)), completion.look())}
+              onChange={({ target: { value } }) => (ai ? edit(value) : edit(oneLine(value), linesIn(value)), completion.look())}
               onKeyDown={(e) => completion.key(e) || enter(e)}
               placeholder={when ? /^\d/.test(when) ? tr("添加到 {{when}}", { when }) : tr("添加到{{when}}", { when }) : ai ? tr("交给 AI 添加事项") : tr("添加事项")}
               autoComplete="off"

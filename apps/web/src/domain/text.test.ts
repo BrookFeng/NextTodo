@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/text.json";
-import { type Checked, checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle, conflicted, cutTitle, oneLine, tooLongTitle } from "./text";
+import { checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle, conflicted, cutTitle, linesIn, oneLine, tooLongTitle, type Checked } from "./text";
 
 const checks: Record<string, (s: string) => Checked> = {
   title: checkTitle,
@@ -32,4 +32,17 @@ test("text pasted or shared as a title goes on one line, and past the longest a 
   expect(tooLongTitle(long)).toBe(true);
   expect(cutTitle(long)).toBe(`${"字".repeat(150)} ${"文".repeat(49)}`);
   expect(tooLongTitle("\u0007".repeat(300) + "短")).toBe(false);
+});
+
+test("a list pasted is an item a line, without what marks them, those ticked left out", () => {
+  expect(linesIn("- 选酒店\n- 订机票\n\n  * 办签证  ")).toEqual(["选酒店", "订机票", "办签证"]);
+  expect(linesIn("1. 选题\r\n2、查文献\n（3）写提纲\n④ 初稿\n5) 2.5 小时改稿")).toEqual(["选题", "查文献", "写提纲", "初稿", "2.5 小时改稿"]);
+  expect(linesIn("- [ ] 买菜\n- [x] 洗碗\n☐ 做饭\n✅ 拖地")).toEqual(["买菜", "做饭"]);
+  expect(linesIn("1.5 米的桌子\n3月交报告\n-5 度")).toEqual(["1.5 米的桌子", "3月交报告", "-5 度"]);
+});
+
+test("a single line, one left of several, or a whole document is no list", () => {
+  expect(linesIn("买菜")).toBeNull();
+  expect(linesIn("买菜\n\n - \n")).toBeNull();
+  expect(linesIn("a\n".repeat(101))).toBeNull();
 });

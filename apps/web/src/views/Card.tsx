@@ -149,9 +149,11 @@ export function Card() {
       ? tr("已存在手机上，稍后添加")
       : sent.job !== undefined
         ? tr("已交给 AI 添加")
-        : sent.long
-          ? tr("已添加到 {{v1}}，全文已放进描述", { v1: board.place(sent.into) })
-          : tr("已添加到 {{v1}}", { v1: board.place(sent.into) });
+        : sent.count
+          ? tr("已添加 {{count}} 项到 {{v1}}", { count: sent.count, v1: board.place(sent.into) })
+          : sent.long
+            ? tr("已添加到 {{v1}}，全文已放进描述", { v1: board.place(sent.into) })
+            : tr("已添加到 {{v1}}", { v1: board.place(sent.into) });
   useEffect(() => {
     told.current = toast;
   }, [toast]);
