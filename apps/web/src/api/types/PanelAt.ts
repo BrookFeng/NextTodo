@@ -2,6 +2,7 @@
 
 /**
  * Where a panel goes: under a task's description in its details, above “接下来”, in the desktop app's menu bar
- * panel (since 1.2), above a folder's list, under the calendar's month, or above “已完成” (since 1.5).
+ * panel (since 1.2), above a folder's list, under the calendar's month, above “已完成” (since 1.5), or in the
+ * sidebar, among the pages (since 1.6).
  */
-export type PanelAt = "detail" | "next" | "tray" | "folder" | "calendar" | "done";
+export type PanelAt = "detail" | "next" | "tray" | "folder" | "calendar" | "done" | "sidebar";

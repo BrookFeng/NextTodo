@@ -1,6 +1,7 @@
 // The colours folders can have (docs/ui.md#文件夹的颜色和图标), and the one tasks in a folder take
 // (docs/ui.md#事项的颜色).
 
+import type { FolderColor } from "../api/types/FolderColor";
 import { Contrast, Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
 import type { ColorPreset } from "../api/types/ColorPreset";
 import type { FolderId } from "../api/types/FolderId";
@@ -30,6 +31,12 @@ export const FOLDER_COLORS: [ColorPreset, string, Hex][] = [
 ];
 
 const PRESET_HEX = new Map<string, Hex>(FOLDER_COLORS.map(([key, , hex]) => [key, hex]));
+
+/** `v`, a preset's name or `#rrggbb`, as a folder's colour; none if it is neither. */
+export function readFolderColor(v: unknown): FolderColor | null {
+  if (typeof v !== "string") return null;
+  return FOLDER_COLORS.find(([key]) => key === v)?.[0] ?? (v.startsWith("#") ? parseHex(v) : null);
+}
 
 /** The presets' colours a plugin's theme gives, in place of NextTodo's own (docs/design/plugins/theme.md). */
 export type FolderPalette = ReadonlyMap<string, Hex>;

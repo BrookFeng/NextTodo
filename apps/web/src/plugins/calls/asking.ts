@@ -43,11 +43,12 @@ export interface At {
 }
 
 /** What frame `at` is on: the task of a detail panel or a task's menu item, the folder of a folder view, a folder's
- * menu item or a panel on its page; and how the view a panel is in is now. */
+ * menu item or a panel on its page; how the view a panel is in is now; and the item of the sidebar a page was opened by. */
 export interface On {
   task?: TaskId;
   folder?: FolderId;
   view?: View;
+  item?: string;
 }
 
 /** What a swipe on task `task`'s row in a frame opened, `n` the frame's swipes so far: the days to move it to or its

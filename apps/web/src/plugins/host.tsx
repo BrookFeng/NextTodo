@@ -139,8 +139,8 @@ const MOST_LEVELS = 20;
 const level = (t: unknown) => (t === null ? null : typeof t === "string" ? [...t.slice(0, 200)].slice(0, 100).join("") : undefined);
 
 /** What a frame shows and where: on what, opened with what (a dialog of the plugin's), closing the dialog it is in with
- * what it gives, whether it is as tall as what it shows (`fit`) or fills where it is put, and told of its levels to go
- * back from as they change, none once it is gone. */
+ * what it gives, whether it is as tall as what it shows (`fit`) or fills where it is put, as tall as `height.first` till it
+ * says, `height.set` told each time it does, and told of its levels to go back from as they change, none once it is gone. */
 interface Shown {
   plugin: Plugin;
   at: At;
@@ -148,6 +148,7 @@ interface Shown {
   args?: Json;
   onClose?(result?: Json): void;
   fit?: boolean;
+  height?: { first: number; set(px: number): void };
   onLevels?(levels: Levels | null): void;
 }
 
@@ -163,7 +164,7 @@ export function PluginFrame(p: Shown & { onError(message: string): void }) {
   return <Frame key={`${served?.address} ${served?.version} ${loads} ${bound}`} {...p} served={served} onStuck={() => setLoads((l) => l + 1)} />;
 }
 
-function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
+function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLevels, onError, served, onStuck }: Shown & { onError(message: string): void; served?: Served; onStuck(): void }) {
   const session = useSession();
   const { files, user, store } = session;
   const { board, all } = useView();
@@ -175,7 +176,11 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
   const m = k.manifest;
   const frame = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<string | null>(null);
-  const [tall, setTall] = useState(0);
+  const [tall, setTall] = useState(height?.first ?? 0);
+  const grow = useEffectEvent((px: number) => {
+    setTall(px);
+    height?.set(px);
+  });
   const [levels, setLevels] = useState<(string | null)[]>([]);
   const context = useFrameContext(plugin.id, at, on, opened, !!m.permissions?.includes("write"));
   const taskActions = useTaskActions();
@@ -394,7 +399,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, onLevels, onEr
       // Only as the user did something just now, in the frame or elsewhere on the page: a frame can say so
       // whenever it likes. Firefox before 120 can't tell, and so doesn't count it.
       if (m?.nt === "active") return "userActivation" in navigator && navigator.userActivation.isActive && input();
-      if (m?.nt === "height") return Number.isFinite(m.px) && setTall(Math.max(0, m.px));
+      if (m?.nt === "height") return Number.isFinite(m.px) && grow(Math.max(0, m.px));
       if (m?.nt === "levels") {
         // Dense, as deep as anyone goes, a title a line long.
         const titles = Array.isArray(m.titles) ? Array.from(m.titles.slice(0, MOST_LEVELS), level) : [undefined];

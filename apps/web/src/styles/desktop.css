@@ -40,6 +40,9 @@
 .sb-item .count { margin-left: auto; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .sb-item .tw { flex: none; width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
 .sb-item .tw.open { transform: rotate(90deg); }
+/* A plugin's item with a colour alone: its dot where the others' icons are. */
+.look-dot-box { flex: none; width: 18px; display: grid; place-items: center; }
+.look-dot-box > .look-dot { width: 10px; height: 10px; }
 .sb-label { margin: 18px 10px 6px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); display: flex; align-items: center; justify-content: space-between; height: 16px; }
 .sb-label .sb-fold { width: 24px; height: 24px; border-radius: 6px; margin-right: -4px; }
 /* 更多 and the tree, wherever they are among the pages: what comes after isn't one of theirs. */

@@ -18,6 +18,10 @@ export const OWN: Own[] = ["next", "calendar", "folders", "settings"];
 
 const isOwn = (k: string) => (OWN as string[]).includes(k);
 
+/** The key of a plugin's panel in the sidebar, kept as `key` (PluginPanels.tsx): among the pages there, but no page. */
+export const panelKey = (key: string) => `panel ${key}`;
+export const isPanelKey = (k: string) => k.startsWith("panel ");
+
 /** The page of the filter whose page's id is `page`. */
 export const filterKey = (page: string) => `filter ${page}`;
 
@@ -48,15 +52,15 @@ const STANDARD = ["next", "calendar", MORE, "folders", "settings"];
 
 const barOf = (kept: Kept) => kept.bar ?? STANDARD;
 
-/** The keys of the pages `here` in the two parts `kept` has them: the tab bar's, at most `MAX`, or `wide`, the sidebar's,
- * 更多 among them; and the others in their order, those never put in it last. Past the tab bar's room, the plugins' and
- * the filters' go first in the other part, the last ones first: one put there in a wide window, or a plugin's back on
- * here. The app's own with no place yet are in the first part, last: 设置, which the sidebar doesn't list (it is not
+/** The keys of the pages `here`, and of the panels among them, in the two parts `kept` has them: the tab bar's, at most
+ * `MAX`, no panel, or `wide`, the sidebar's, 更多 among them; and the others in their order, those never put in it last.
+ * Past the tab bar's room, the plugins' and the filters' go first in the other part, the last ones first: one put there in
+ * a wide window, or a plugin's back on here. The app's own with no place yet are in the first part, last: 设置, which the sidebar doesn't list (it is not
  * `here` then); and so are the folders, in it wherever they are on the tab bar. */
 export function arranged(kept: Kept, here: string[], wide: boolean): { bar: string[]; more: string[] } {
   const put = barOf(kept);
   const known = [...put, ...OWN.filter((k) => !put.includes(k) && (!kept.order.includes(k) || (wide && k === "folders")))];
-  const listed = known.filter((k) => (k === MORE ? wide : here.includes(k)));
+  const listed = known.filter((k) => (k === MORE ? wide : here.includes(k) && (wide || !isPanelKey(k))));
   const over = wide || listed.length <= MAX ? [] : listed.filter((k) => !isOwn(k)).slice(MAX - listed.length);
   const at = (k: string) => (kept.order.includes(k) ? kept.order.indexOf(k) : kept.order.length);
   const more = here.filter((k) => !listed.includes(k)).sort((a, b) => at(a) - at(b));
@@ -79,14 +83,16 @@ export function arrangedAs(kept: Kept, here: string[], now: { bar: string[]; mor
 }
 
 /** Where row `from` of the settings' list may go, as places in the list without it: the list being the first part's
- * heading, its keys `bar`, the other heading and `more` others. Not above the first heading; `wide`, 更多 and the folders,
- * whose tree is no page to list in it, in the first part alone; on to a phone's tab bar only while it has room. */
-export function placesOf(bar: string[], more: number, from: number, wide: boolean): number[] {
+ * heading, its keys `bar`, the other heading and the others, `more`. Not above the first heading; `wide`, 更多 and the
+ * folders, whose tree is no page to list in it, in the first part alone; on to a phone's tab bar only while it has room,
+ * and no panel. */
+export function placesOf(bar: string[], more: string[], from: number, wide: boolean): number[] {
   const onBar = from <= bar.length;
   // The other heading, in the list without the row: the places up to it are the first part's.
   const heading = onBar ? bar.length : bar.length + 1;
   const stays = wide && (bar[from - 1] === MORE || bar[from - 1] === "folders");
-  return [...Array(bar.length + more + 2).keys()].slice(1).filter((p) => (stays ? p <= heading : p > heading || onBar || wide || bar.length < MAX));
+  const joins = onBar || wide || (bar.length < MAX && !isPanelKey(more[from - bar.length - 2]));
+  return [...Array(bar.length + more.length + 2).keys()].slice(1).filter((p) => (stays ? p <= heading : p > heading || joins));
 }
 
 /** Where they are kept, before the user's id. */

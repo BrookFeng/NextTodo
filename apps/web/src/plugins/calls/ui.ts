@@ -1,10 +1,8 @@
 // `nt.ui`, but for `nt.ui.onBack`, which asks nothing.
 
-import type { FolderColor } from "../../api/types/FolderColor";
 import type { PluginId } from "../../api/types/PluginId";
 import type { Board } from "../../domain/board";
-import { parseHex } from "../../domain/color";
-import { FOLDER_COLORS } from "../../domain/folder-color";
+import { readFolderColor } from "../../domain/folder-color";
 import { seenBy } from "../../domain/plugins";
 import { checkDate, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
@@ -49,16 +47,15 @@ function given(v: unknown): Json {
 function lookOf(v: unknown): { name: string; look: Look } {
   const l = v as Partial<Record<"name" | "color" | "icon", unknown>> | null;
   const [color, icon] = [l?.color ?? null, l?.icon ?? null];
-  const preset = typeof color === "string" && FOLDER_COLORS.some(([key]) => key === color);
-  const own = typeof color === "string" && color.startsWith("#") ? parseHex(color) : null;
-  if (color !== null && !preset && !own) throw new Refused("invalid", tr("color 应为文件夹的颜色：预设的名字或 #rrggbb"));
+  const read = readFolderColor(color);
+  if (color !== null && !read) throw new Refused("invalid", tr("color 应为文件夹的颜色：预设的名字或 #rrggbb"));
   if (icon !== null && (typeof icon !== "string" || !isFolderIcon(icon))) throw new Refused("invalid", tr("icon 应为文件夹的图标之一"));
-  return { name: text(l?.name, 100), look: { color: preset ? (color as FolderColor) : own, icon } };
+  return { name: text(l?.name, 100), look: { color: read, icon } };
 }
 
 /** The address of NextTodo's page `to` of `nt.ui.go`, on what `how` says, here; `self` the plugin asking. */
 function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string {
-  const on = (how ?? {}) as Partial<Record<"date" | "text" | "id" | "plugin", unknown>>;
+  const on = (how ?? {}) as Partial<Record<"date" | "text" | "id" | "plugin" | "item", unknown>>;
   switch (to) {
     case "next":
       if (!onHere(board, "next")) throw new Refused("not_found", tr("这台设备上没有启用“接下来”"));
@@ -74,7 +71,7 @@ function pageAt(board: Board, to: unknown, how: unknown, self: PluginId): string
       const [id, of] = [text(on.id, 100), on.plugin === undefined ? self : text(on.plugin, 200)];
       if (!pluginsHere(board, pausedNow()).some((p) => p.id === of && p.package!.manifest.pages?.some((page) => page.id === id)))
         throw new Refused("not_found", tr("这台设备上没有这个插件页面"));
-      return pluginPageUrl(of, id);
+      return pluginPageUrl(of, id, on.item === undefined ? undefined : text(on.item, 64));
     }
     case "plugin": {
       const id = text(on.id, 200);

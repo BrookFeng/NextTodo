@@ -16,10 +16,11 @@ import { Ellipsis, Icon } from "../ui/icons";
 import { moved, nearest, useRowDrag } from "./drag";
 import { EditFilter, FilterPanel, checkNew } from "./filter";
 import { NameInput } from "./name-field";
-import { MAX, MORE, arrangedAs, placesOf } from "./page-order";
-import { type Entry, PageIcon, isPlugins, pageKey, pageTitle, usePages, usePlacePage } from "./pages";
-import { named } from "./PluginPages";
-import { useTurn } from "./plugin-switches";
+import { MAX, MORE, arrangedAs, isPanelKey, placesOf } from "./page-order";
+import { type Entry, PageIcon, isPanel, isPlugins, pageKey, pageTitle, usePages, usePlacePage } from "./pages";
+import { PluginIcon, named } from "./PluginPages";
+import { useKeptPanels } from "./PluginPanels";
+import { installedName, said, useTurn } from "./plugin-switches";
 import { tr } from "../i18n";
 
 export function PageSettings() {
@@ -43,6 +44,7 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const { board } = useView();
   const wide = useWide();
   const { bar, more, kept, change, here } = usePages();
+  const [{ hidden: off }, keepPanels] = useKeptPanels();
   const { snack } = useFeedback();
   const [next, calendar] = [useBuiltIn("next"), useBuiltIn("calendar")];
   const [turnNext, turnCalendar] = [useTurn("next"), useTurn("calendar")];
@@ -51,14 +53,14 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const moreKeys = more.map(pageKey);
   // The headings are the rows without keys.
   const rows = [null, ...barKeys, null, ...moreKeys];
-  const placesFor = (from: number) => placesOf(barKeys, moreKeys.length, from, wide).map((at) => ({ at, rows: () => moved(rows.length, from, at) }));
+  const placesFor = (from: number) => placesOf(barKeys, moreKeys, from, wide).map((at) => ({ at, rows: () => moved(rows.length, from, at) }));
   useRowDrag(list, ".row", {
     places: placesFor,
     drop(from, to) {
       const places = placesFor(from);
       if (to < places[0].at || to > places.at(-1)!.at) {
-        // Dragged up to the tab bar, full.
-        if (!wide && from > barKeys.length && to <= barKeys.length + 1) snack(tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
+        // Dragged up to the tab bar, which takes no panel, or is full.
+        if (!wide && from > barKeys.length && to <= barKeys.length + 1) snack(isPanelKey(rows[from]!) ? tr("面板只能放在左栏") : tr("底部栏最多 {{MAX}} 项，请先拖出一项", { MAX }));
         return;
       }
       const now = moved(rows.length, from, nearest(places, to).at).map((i) => rows[i]);
@@ -71,6 +73,19 @@ function PageRows({ onEdit }: { onEdit(f: PagedFilter): void }) {
   const show = (key: string, on: boolean) => change({ hidden: on ? kept.hidden.filter((k) => k !== key) : [...kept.hidden, key] });
   const row = (e: Entry) => {
     if (e === MORE) return <Plain key={MORE} icon={<Icon of={Ellipsis} size={20} />} label={tr("更多")} />;
+    if (isPanel(e)) {
+      const { manifest } = e.plugin.package!;
+      return (
+        <Switch
+          key={pageKey(e)}
+          icon={<PluginIcon k={e.plugin.package!} path={manifest.icon} />}
+          label={installedName(manifest)}
+          sub={e.panel.description ? said(e.panel.description) : tr("左栏中的面板")}
+          on={!off.includes(e.key)}
+          onChange={(on) => keepPanels({ hidden: on ? off.filter((k) => k !== e.key) : [...off, e.key] })}
+        />
+      );
+    }
     const icon = <PageIcon p={e} size={20} />;
     if (e === "next") return <Switch key={e} icon={icon} label={pageTitle(e)} on={next} onChange={turnNext} />;
     if (e === "calendar") return <Switch key={e} icon={icon} label={pageTitle(e)} on={calendar} onChange={turnCalendar} />;

@@ -3,7 +3,7 @@
 
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, RefreshCw } from "lucide-react";
 import { Fragment, type ReactNode, type RefObject, useMemo, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { tr } from "../i18n";
 import * as local from "../local";
@@ -14,15 +14,18 @@ import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useWide } from "../ui/hooks";
 import { Done, Icon } from "../ui/icons";
+import type { PluginPageOf } from "../plugins/here";
+import { sidebarContents } from "../plugins/sidebar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { useTreeDrag } from "./drag";
 import { useSyncNow } from "./DriveSync";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, LookGlyph } from "./folder-look";
 import { FolderContextMenu, usePlaceFolder } from "./FolderMenu";
-import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl } from "./nav";
+import { addedAt, attachmentsAt, folderPageAt, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
 import { MORE, keyAt } from "./page-order";
-import { type Page, PageIcon, isPlugins, pageKey, pageTitle, pageUrl, usePages } from "./pages";
+import { type Entry, type Page, PageIcon, isPanel, isPlugins, pageKey, pageTitle, pageUrl, usePages } from "./pages";
+import { SidebarPanel } from "./PluginPanels";
 import { FolderName, sharer } from "./share";
 import { useUnsent } from "./status";
 
@@ -39,25 +42,52 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
   const { filters } = usePrefs();
   const counts = useMemo(() => pageCounts(board, pagedFilters(filters)), [board, filters]);
   const listed = useFilter(board, "next");
-  const moreOpen = !useClosedGroups(board.me).has("sidebar-more");
-  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: number) => (
-    <button key={to} className={`sb-item${on ? " on" : ""}`} onClick={() => go(to)}>
-      <span className="tw" />
+  const closed = useClosedGroups(board.me);
+  const moreOpen = !closed.has("sidebar-more");
+  const { plugin_data } = board.snapshot;
+  const contents = useMemo(() => sidebarContents(plugin_data), [plugin_data]);
+  const [params] = useSearchParams();
+  /** With what is under it folded or not, `fold` turning that. */
+  const item = (to: string, on: boolean, icon: ReactNode, title: string, count?: ReactNode, fold?: { open: boolean; turn(): void }, depth = 0) => (
+    <button key={to} className={`sb-item${on ? " on" : ""}`} style={depth ? { paddingLeft: 10 + depth * 12 } : undefined} onClick={() => go(to)}>
+      <span className={`tw${fold?.open ? " open" : ""}`} onClick={fold && ((e) => (e.stopPropagation(), fold.turn()))}>
+        {fold && <Icon of={ChevronRight} size={14} width={2.2} />}
+      </span>
       {icon}
       <span className="truncate">{title}</span>
       {count !== undefined && <span className="count">{count}</span>}
     </button>
   );
+  /** Plugin page `p`, with what its plugin has on it and under it (docs/ui/plugins.md#左栏里的内容). */
+  const pluginItem = (p: PluginPageOf) => {
+    const key = pageKey(p);
+    const { value, items = [] } = contents.get(key) ?? {};
+    const open = !closed.has(`sidebar:${key}`);
+    const asked = at === key ? items.find((i) => i.id === params.get("item")) : undefined;
+    return (
+      <Fragment key={key}>
+        {item(pageUrl(p), at === key && !(asked && open), <PageIcon p={p} size={18} />, pageTitle(p), value, items.length ? { open, turn: () => setGroupClosed(board.me, `sidebar:${key}`, open) } : undefined)}
+        {items.length > 0 && (
+          <Fold open={open}>{items.map((i) => item(pluginPageUrl(p.plugin.id, p.page.id, i.id), i === asked, <LookGlyph icon={i.icon} color={i.color} />, i.title, i.value, undefined, 1))}</Fold>
+        )}
+      </Fragment>
+    );
+  };
   // “接下来” has 已完成 along, in its place with it off here; 文件夹 is the tree, 设置 at the foot.
-  const lists = (p: Page) => p === "next" || (p !== "folders" && p !== "settings" && showing.has(pageKey(p)));
+  const lists = (p: Entry) => p === "next" || (p !== "folders" && p !== "settings" && showing.has(pageKey(p)));
   const count = (p: Page) => (p === "next" ? readyIn(board, listed).length : typeof p === "string" || isPlugins(p) ? undefined : counts.get(p.page));
-  const items = (p: Page) =>
-    lists(p) && (
+  const items = (p: Exclude<Entry, typeof MORE>) =>
+    lists(p) &&
+    (isPanel(p) ? (
+      <SidebarPanel key={pageKey(p)} of={p} />
+    ) : isPlugins(p) ? (
+      pluginItem(p)
+    ) : (
       <Fragment key={pageKey(p)}>
         {showing.has(pageKey(p)) && item(pageUrl(p), at === pageKey(p), <PageIcon p={p} size={18} />, pageTitle(p), count(p))}
         {p === "next" && item("/done", at === "done", <Icon of={Done} size={18} />, tr("已完成"))}
       </Fragment>
-    );
+    ));
   const scroll = useRef<HTMLDivElement>(null);
   // On a phone all the pages, the tab bar's first, and the tree last wherever 文件夹 is among them: long, it would have
   // those after it out of sight.

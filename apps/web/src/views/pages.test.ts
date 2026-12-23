@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "vitest";
-import { MORE, PAGES, arranged, arrangedAs, keyAt, placesOf, takeOverPages } from "./page-order";
+import { MORE, PAGES, arranged, arrangedAs, keyAt, panelKey, placesOf, takeOverPages } from "./page-order";
 
 const own = ["next", "calendar", "folders", "settings"];
 // A computer's sidebar has 设置 at its foot, whatever the order.
@@ -49,19 +49,30 @@ test("arranged on a phone, 更多 stays before what it was before in the sidebar
 });
 
 // The settings' rows: the first part's heading (0), its pages, the other heading, the others; places in the rows without the one dragged.
+const others = ["a/x main", "filter 2"];
+
 test("nothing goes above the first heading, and in the sidebar 更多 stays in its first part", () => {
-  expect(placesOf(["next", "folders", MORE], 2, 3, true)).toEqual([1, 2, 3]);
-  expect(placesOf(["next", "folders", "settings"], 2, 1, false)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(placesOf(["next", "folders", MORE], others, 3, true)).toEqual([1, 2, 3]);
+  expect(placesOf(["next", "folders", "settings"], others, 1, false)).toEqual([1, 2, 3, 4, 5, 6]);
 });
 
 test("a page goes on to the tab bar only while it has room, into the sidebar always", () => {
-  expect(placesOf(["next", "folders", "settings"], 2, 5, false)).toEqual([1, 2, 3, 4, 5, 6]);
-  expect(placesOf(["next", "calendar", "folders", "filter 1", "settings"], 2, 7, false)).toEqual([7, 8]);
-  expect(placesOf(["next", "calendar", "filter 1", MORE, "folders"], 2, 7, true)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+  expect(placesOf(["next", "folders", "settings"], others, 5, false)).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(placesOf(["next", "calendar", "folders", "filter 1", "settings"], others, 7, false)).toEqual([7, 8]);
+  expect(placesOf(["next", "calendar", "filter 1", MORE, "folders"], others, 7, true)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
+test("a plugin's panel goes anywhere in the sidebar, never on the tab bar", () => {
+  const panel = panelKey("a/x mini");
+  const k = kept({ bar: ["next", panel, MORE, "folders", "settings"], order: ["calendar"] });
+  expect(arranged(k, [...wide, panel], true).bar).toEqual(["next", panel, MORE, "folders"]);
+  expect(arranged(k, [...own, panel], false)).toEqual({ bar: ["next", "folders", "settings"], more: ["calendar", panel] });
+  expect(placesOf(["next", "folders"], ["calendar", panel], 5, false)).toEqual([4, 5]);
+  expect(placesOf(["next", MORE, "folders"], [panel], 5, true)).toEqual([1, 2, 3, 4, 5]);
 });
 
 test("the tree of folders stays out of 更多 in the sidebar", () => {
-  expect(placesOf(["next", MORE, "folders"], 2, 3, true)).toEqual([1, 2, 3]);
+  expect(placesOf(["next", MORE, "folders"], others, 3, true)).toEqual([1, 2, 3]);
 });
 
 const from12 = (was: object, wide: boolean) => {

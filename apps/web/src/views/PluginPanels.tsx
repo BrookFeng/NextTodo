@@ -1,9 +1,9 @@
 // The plugins' panels (docs/ui/plugins.md#面板): in a task's details under its description, at the top of
-// “接下来”, a folder's page and “已完成”, under the calendar's month, and in the desktop app's menu bar panel; one block
-// each, as tall as what it shows, up to half the screen.
+// “接下来”, a folder's page and “已完成”, under the calendar's month, in the sidebar, and in the desktop app's menu bar
+// panel; one block each, as tall as what it shows, up to half the screen.
 // Each can be turned off on this device, and put in another order (docs/ui/settings.md#面板).
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Panel } from "../api/types/Panel";
 import type { PanelAt } from "../api/types/PanelAt";
 import { app, desktopOs } from "../api/http";
@@ -12,7 +12,7 @@ import type { Plugin } from "../api/types/Plugin";
 import type { TaskId } from "../api/types/TaskId";
 import type { View } from "../plugins/api";
 import { tr } from "../i18n";
-import { keep, useKept } from "../kept";
+import { keep, read, useKept } from "../kept";
 import { reach } from "../domain/plugins";
 import { usePanelPlugins } from "../plugins/here";
 import { useView } from "../session";
@@ -31,14 +31,14 @@ interface Kept {
   hidden: string[];
 }
 
-const read = (kept: string | null, shared: string | null): Kept => ({ order: [], hidden: shared ? JSON.parse(shared) : [], ...(kept && JSON.parse(kept)) });
+const parse = (kept: string | null, shared: string | null): Kept => ({ order: [], hidden: shared ? JSON.parse(shared) : [], ...(kept && JSON.parse(kept)) });
 
 export function useKeptPanels(): [Kept, (change: Partial<Kept>) => void] {
   const { board } = useView();
   const key = PREFIX + board.me;
   // Onto what is kept as it is changed: another window may have changed something else just before.
-  const change = useCallback((change: Partial<Kept>) => keep(key, JSON.stringify({ ...read(localStorage.getItem(key), localStorage.getItem(SHARED)), ...change })), [key]);
-  return [read(useKept(key)[0], useKept(SHARED)[0]), change];
+  const change = useCallback((change: Partial<Kept>) => keep(key, JSON.stringify({ ...parse(localStorage.getItem(key), localStorage.getItem(SHARED)), ...change })), [key]);
+  return [parse(useKept(key)[0], useKept(SHARED)[0]), change];
 }
 
 /** How panel `panel` of `plugin` is kept. */
@@ -76,6 +76,31 @@ export function PluginPanels({ at, task, folder, view }: { at: PanelAt; task?: T
   ));
 }
 
+/** Where the heights the sidebar's panels had last are kept, by panel, before the user's id. */
+const HEIGHTS = "nexttodo.sidebarPanels:";
+
+/** Panel `of` in the sidebar, among the pages (docs/ui/plugins.md#左栏里的内容): with the room it took last from the start, not to
+ * move what is under it as it loads; in a phone's sidebar, loaded once that has slid in. */
+export function SidebarPanel({ of: { plugin, panel, key } }: { of: PanelOf }) {
+  const { board } = useView();
+  const under = HEIGHTS + board.me;
+  const [first] = useState(() => read<Record<string, number>>(under)?.[key] ?? 0);
+  const [still, setStill] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let here = true;
+    const moving = box.current!.closest(".drawer")?.getAnimations() ?? [];
+    void Promise.allSettled(moving.map((a) => a.finished)).then(() => here && setStill(true));
+    return () => void (here = false);
+  }, []);
+  const height = { first, set: (px: number) => keep(under, JSON.stringify({ ...read<Record<string, number>>(under), [key]: px })) };
+  return (
+    <div ref={box} className="plugin-panel in-sidebar">
+      {still ? <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} fit height={height} /> : <div className="plugin-room" style={{ height: first }} />}
+    </div>
+  );
+}
+
 const LABELS: Record<PanelAt, () => string> = {
   detail: () => tr("在事项详情中显示"),
   next: () => tr("在“接下来”顶部显示"),
@@ -83,6 +108,7 @@ const LABELS: Record<PanelAt, () => string> = {
   calendar: () => tr("在日历中显示"),
   done: () => tr("在“已完成”顶部显示"),
   tray: () => (desktopOs === "macOS" ? tr("在菜单栏小窗中显示") : tr("在托盘小窗中显示")),
+  sidebar: () => tr("在左栏中显示"),
 };
 
 const PLACES: Record<PanelAt, () => string> = {
@@ -92,6 +118,7 @@ const PLACES: Record<PanelAt, () => string> = {
   calendar: () => tr("日历"),
   done: () => tr("“已完成”顶部"),
   tray: () => (desktopOs === "macOS" ? tr("菜单栏小窗") : tr("托盘小窗")),
+  sidebar: () => tr("左栏"),
 };
 
 /** Where panels at `at` go, as the settings' “面板” say. */

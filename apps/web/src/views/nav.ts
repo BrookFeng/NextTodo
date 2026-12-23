@@ -56,8 +56,11 @@ export const addPluginUrl = `${settingsUrl("plugins")}/add`;
 /** The link that installs a plugin, `?repo=` saying which (docs/ui/settings.md#插件): no plugin's page. */
 export const ADD_PLUGIN_LINK = "/plugins/add";
 
-/** A plugin's page (views/PluginPages.tsx). */
-export const pluginPageUrl = (id: PluginId, page: string) => `/plugins/${id}/${page}`;
+/** The address `page` of a plugin's page, by `item` of it in the sidebar if any (docs/design/plugins/runtime.md#左栏). */
+export const byItem = (page: string, item?: string | null) => (item == null ? page : `${page}?item=${encodeURIComponent(item)}`);
+
+/** A plugin's page (views/PluginPages.tsx), opened by `item` of it in the sidebar. */
+export const pluginPageUrl = (id: PluginId, page: string, item?: string) => byItem(`/plugins/${id}/${page}`, item);
 
 /** Where plugin `id` opens, as a tap on one of its cards does (docs/design/plugins/runtime.md#卡片): its first page,
  * or its page under “插件” where it has none on this device. */
@@ -83,16 +86,19 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const selected = params.get("t");
+  // A plugin's page stays by the item of the sidebar it was opened by.
+  const item = params.get("item");
+  const page = byItem(location, item);
   return {
     selected,
     select(id) {
       if (!opensHere()) return void openMain(inMainWindow(location, id));
       // Opening pushes an entry for back to close; switching to another task replaces it.
-      navigate(`${location}?t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
+      navigate(`${page}${item === null ? "?" : "&"}t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
     },
     close() {
       if (history.state?.sheet) history.back();
-      else navigate(location, { replace: true });
+      else navigate(page, { replace: true });
     },
   };
 }

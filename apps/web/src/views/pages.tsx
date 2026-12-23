@@ -1,5 +1,6 @@
 // The app's pages (docs/ui/pages.md): its own, “接下来”, 日历, 文件夹 and 设置, the plugins' pages here and those of the
-// filters kept, in the two parts this device keeps for each user (page-order.ts).
+// filters kept, and among them in the sidebar the plugins' panels there, in the two parts this device keeps for each user
+// (page-order.ts).
 
 import { CalendarOff, CalendarRange, Inbox, Star, Sunrise } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef } from "react";
@@ -7,7 +8,7 @@ import { Redirect, useLocation, useSearchParams } from "wouter";
 import { inCard } from "../api/http";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { inPanel } from "../desktop";
-import { type PluginPageOf, usePluginPages } from "../plugins/here";
+import { type PluginPageOf, pagesOf, useRunning } from "../plugins/here";
 import { tr } from "../i18n";
 import { keep, useKept } from "../kept";
 import { type PagedFilter, pagedFilters } from "../next-filter";
@@ -15,21 +16,24 @@ import { useBuiltIn, usePrefs, useView } from "../session";
 import { useWide } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Folder, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
-import { type Kept, MORE, OWN, type Own, PAGES, arranged, arrangedAs, filterKey, keyAt } from "./page-order";
+import { type Kept, MORE, OWN, type Own, PAGES, arranged, arrangedAs, filterKey, isPanelKey, keyAt, panelKey } from "./page-order";
+import { type PanelOf, panelsAt, useKeptPanels } from "./PluginPanels";
 import { PluginIcon, keyOf, named } from "./PluginPages";
 
 /** A page here: NextTodo's own, a plugin's, or a filter's. */
 export type Page = Own | PluginPageOf | PagedFilter;
 
-/** In the first part: a page, or on a computer the group 更多. */
-export type Entry = Page | typeof MORE;
+/** Among the pages: one, a plugin's panel in the sidebar, or there on a computer the group 更多. */
+export type Entry = Page | PanelOf | typeof MORE;
 
 const ICONS: Record<Own, typeof Folder> = { next: CircleCheck, calendar: CalendarDays, folders: Folder, settings: Settings };
 const DUE_ICONS = { today: Today, tomorrow: Sunrise, week: CalendarRange, none: CalendarOff };
 
-export const isPlugins = (p: Entry): p is PluginPageOf => typeof p !== "string" && "plugin" in p;
+export const isPanel = (e: Entry): e is PanelOf => typeof e !== "string" && "panel" in e;
+export const isPlugins = (e: Entry): e is PluginPageOf => typeof e !== "string" && "plugin" in e && !isPanel(e);
+export const isPage = (e: Entry): e is Page => e !== MORE && !isPanel(e);
 
-export const pageKey = (e: Entry): string => (typeof e === "string" ? e : isPlugins(e) ? keyOf(e) : filterKey(e.page));
+export const pageKey = (e: Entry): string => (typeof e === "string" ? e : isPanel(e) ? panelKey(e.key) : isPlugins(e) ? keyOf(e) : filterKey(e.page));
 
 export function pageUrl(p: Page): string {
   if (typeof p !== "string") return isPlugins(p) ? pluginPageUrl(p.plugin.id, p.page.id) : filterUrl(p.page);
@@ -63,22 +67,24 @@ function useKeptPages(): [Kept, (change: Partial<Kept>) => void] {
   return [read(useKept(key)[0]), change];
 }
 
-/** The pages here as this device arranges them, with those turned off or hidden, as the settings list them; and those
- * `shown`, on the tab bar and in the sidebar, 更多 only with any shown in it. `home`, the address of the first shown but
- * 设置, the tab bar's before the others; 文件夹 without any. */
+/** The pages here as this device arranges them, a plugin's panels in the sidebar after its pages till moved, with those
+ * turned off or hidden, as the settings list them; and those `shown`, on the tab bar and in the sidebar, 更多 only with any
+ * shown in it. `home`, the address of the first page shown but 设置, the tab bar's before the others; 文件夹 without any. */
 export function usePages() {
   const wide = useWide();
-  const plugins = usePluginPages();
+  const plugins = useRunning();
+  const [{ hidden: off }] = useKeptPanels();
   const filters = pagedFilters(usePrefs().filters);
   const [kept, change] = useKeptPages();
   const next = useBuiltIn("next");
   const calendar = useBuiltIn("calendar");
   // The sidebar has 设置 at its foot, whatever the order.
-  const pages = new Map(([...OWN.filter((o) => !wide || o !== "settings"), ...plugins, ...filters] as Page[]).map((p) => [pageKey(p), p]));
+  const own = OWN.filter((o) => !wide || o !== "settings");
+  const theirs = plugins.flatMap((p) => [...pagesOf(p), ...panelsAt([p], "sidebar", [])]);
+  const pages = new Map([...own, ...theirs, ...filters].map((p) => [pageKey(p), p]));
   const here = [...pages.keys()];
   const { bar, more } = arranged(kept, here, wide);
-  const on = (k: string) => (k === "next" ? next : k === "calendar" ? calendar : true);
-  const shows = (k: string) => on(k) && !kept.hidden.includes(k);
+  const shows = (k: string) => (k === "next" ? next : k === "calendar" ? calendar : isPanelKey(k) ? !off.some((key) => panelKey(key) === k) : !kept.hidden.includes(k));
   const page = (k: string) => pages.get(k)!;
   const shownMore = more.filter(shows);
   const shownBar = bar.filter((k) => (k === MORE ? shownMore.length > 0 : shows(k)));
@@ -91,7 +97,7 @@ export function usePages() {
     bar: bar.map(entry),
     more: more.map(page),
     shown: { bar: shownBar.map(entry), more: shownMore.map(page) },
-    home: pageUrl(page(all.find((k) => k !== "settings") ?? "folders")),
+    home: pageUrl(all.map(page).find((p) => isPage(p) && p !== "settings") ?? "folders"),
   };
 }
 

@@ -1,7 +1,7 @@
 // Every call and event of `nt`, as a plugin makes them (docs/design/plugins/package.md#接口和版本): what changes in the
 // API so that plugins written for it no longer build fails here first.
 
-import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
+import type { AiAnswer, AiJob, AiSaid, Attachment, Badge, CalendarDay, Card, Changed, Data, Filter, InstalledPlugin, Json, LogBatch, Mark, Notification, NotificationAction, NtError, PluginCard, PluginOp, Prefs, Repeat, SidebarContent, SidebarItem, SwipeAction, Task, TaskId } from "@nexttodo/plugin";
 
 const { plugin, place, id, task, folder, user, language, theme, layout, can } = nt.context;
 console.log(plugin, place, id, task, folder, user, language, theme.base, theme.controls, theme.dark, layout, can.notify, can.notifyActions, can.notifyWindow, can.paste, can.share, can.vibrate, can.keepAwake);
@@ -99,6 +99,11 @@ async function draw() {
   const all: PluginCard[] = await nt.plugins.cards();
   console.log(mine, all.map(({ plugin, name, title, text, value, progress, html, css }) => [plugin, name, title, text, value, progress, html, css]));
 
+  const inSidebar: SidebarContent = { value: "3/5", items: [{ id: "paper", title: "论文写作", value: "50", icon: "pen", color: "purple" }] };
+  await nt.sidebar.set("all", inSidebar);
+  const there: SidebarContent | null = await nt.sidebar.get("all");
+  console.log(there?.items?.map(({ id, title }: SidebarItem) => [id, title, nt.context.item === id]));
+
   if (nt.context.can.notify) {
     const actions: NotificationAction[] = [{ action: "rest", title: "开始休息" }];
     await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟", actions, window: nt.context.can.notifyWindow });
@@ -143,6 +148,7 @@ async function draw() {
   await nt.ui.go("calendar", { date: "2026-12-21" });
   await nt.ui.go("search", { text: "报告" });
   await nt.ui.go("page", { id: "stats", plugin: "file/habits" });
+  await nt.ui.go("page", { id: "all", item: "paper" });
   await nt.ui.go("plugin", { id: "file/habits" });
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });

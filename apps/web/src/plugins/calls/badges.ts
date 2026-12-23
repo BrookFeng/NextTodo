@@ -1,4 +1,4 @@
-// `nt.badges`, `nt.marks` and `nt.cards`: what a plugin shows on tasks, on days and of its own.
+// `nt.badges`, `nt.marks`, `nt.cards` and `nt.sidebar`: what a plugin shows on tasks, on days, of its own and in the sidebar.
 
 import type { Badge } from "../../api/types/Badge";
 import type { BadgeColor } from "../../api/types/BadgeColor";
@@ -9,8 +9,10 @@ import { MAX_OPS } from "../../domain/apply";
 import { seenBy } from "../../domain/plugins";
 import { checkDate } from "../../domain/text";
 import { tr } from "../../i18n";
+import { isFolderIcon } from "../../views/folder-look";
 import type { Mark } from "../api";
-import { type CallsOf, checked, Refused, wrote } from "./asking";
+import { readSidebar, sidebarContents, sidebarKey } from "../sidebar";
+import { type Asking, type CallsOf, checked, Refused, text, wrote } from "./asking";
 
 const COLORS: BadgeColor[] = ["primary", "error", "warn", "neutral"];
 
@@ -51,6 +53,13 @@ function card(v: unknown): Card | null {
   )
     throw new Refused("invalid", tr("卡片应为 {title, text, value?, progress?, html?} 或 null，progress 为 0 到 1 的数，其余为文字"));
   return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
+}
+
+/** `v`, the id of a page the plugin has. */
+function pageOf({ m }: Asking, v: unknown): string {
+  const id = text(v, 100);
+  if (!m.pages?.some((p) => p.id === id)) throw new Refused("not_found", tr("plugin.json 中没有这个页面"));
+  return id;
 }
 
 export const badgeCalls = {
@@ -109,5 +118,19 @@ export const badgeCalls = {
     await wrote(plugin.id);
     if (!live()) return;
     return void commit(ops);
+  },
+  "sidebar.get": (cx, args) => {
+    const page = pageOf(cx, args[0]);
+    return sidebarContents(cx.store.getView().board.snapshot.plugin_data).get(`${cx.plugin.id} ${page}`) ?? null;
+  },
+  "sidebar.set": async (cx, args) => {
+    const { plugin, k, live, writing, commit } = cx;
+    const key = sidebarKey(pageOf(cx, args[0]));
+    const content = args[1] === null ? { ok: true as const, value: null } : readSidebar(args[1], isFolderIcon);
+    if (!content.ok) throw new Refused("invalid", content.error);
+    writing();
+    await wrote(plugin.id);
+    if (!live()) return;
+    return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key, value: content.value }]);
   },
 } satisfies CallsOf;

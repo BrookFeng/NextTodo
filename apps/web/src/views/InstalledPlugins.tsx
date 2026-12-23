@@ -877,6 +877,7 @@ const PANEL_PLACES: Record<PanelAt, () => string> = {
   calendar: () => tr("日历中的面板"),
   done: () => tr("“已完成”上方的面板"),
   tray: () => (desktopOs === "macOS" ? tr("菜单栏小窗中的面板") : tr("托盘小窗中的面板")),
+  sidebar: () => tr("左栏中的面板"),
 };
 
 /** What plugin `m` adds: its pages, views, panels, menu items, settings, running in the background and themes;

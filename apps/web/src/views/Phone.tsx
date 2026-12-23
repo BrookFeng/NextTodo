@@ -33,7 +33,7 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { type PagedFilter, pageLine, readyIn, useFilter, useListedBy, waitingIn } from "../next-filter";
-import { addedAt, attachmentsAt, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { addedAt, attachmentsAt, byItem, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { UnsentNote } from "./status";
 import { SyncLine } from "./DriveSync";
@@ -41,7 +41,7 @@ import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { keyAt } from "./page-order";
-import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
+import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
@@ -87,12 +87,14 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     location === "/done" || added !== undefined ? 1 : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   // Each tab opens again at the page it was left at, as it was; one gone back from opens at its top the next time.
   const places = useRef(new Map<string, Place>());
-  const left = useRef(new Map<string, { location: string; depth: number }>());
+  const left = useRef(new Map<string, { location: string; depth: number; item: string | null }>());
+  // A plugin's page by which item of the sidebar.
+  const item = useSearchParams()[0].get("item");
   useEffect(() => {
     const was = left.current.get(key);
     if (was && was.location !== location && depth <= was.depth) places.current.delete(was.location);
-    left.current.set(key, { location, depth });
-  }, [key, location, depth]);
+    left.current.set(key, { location, depth, item });
+  }, [key, location, depth, item]);
   const [view, setView] = useCalendarView();
   const pick = useCalendarPick(now, view);
   // What the sidebar was asked for, and the page of each tab it opened, till that tab goes anywhere but deeper from there.
@@ -159,12 +161,11 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  // No 更多 among them, a computer's.
-  const bar = pages.shown.bar as Page[];
+  const bar = pages.shown.bar.filter(isPage);
   const root = useContext(RootContext);
   // The tab one is on goes to its first page, or there already, to its top; the calendar, to today.
   const again = (p: Page) => {
-    if (location !== pageUrl(p)) return navigate(pageUrl(p));
+    if (location !== pageUrl(p) || item !== null) return navigate(pageUrl(p));
     levels?.back(levels.titles.length);
     if (p === "calendar") flushSync(() => pick.pick(isoDate(now)));
     const scroller = root!.querySelector(".screen > .scroll")!;
@@ -178,7 +179,10 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     if (to === pageUrl("calendar") && pick.old) pick.pick(isoDate(now));
     navigate(to);
   };
-  const open = (p: Page) => go(left.current.get(pageKey(p))?.location ?? pageUrl(p));
+  const open = (p: Page) => {
+    const was = left.current.get(pageKey(p));
+    go(was ? byItem(was.location, was.item) : pageUrl(p));
+  };
   // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
   const [side, setSide] = useState(false);
   const asked = useHistoryState();
@@ -189,7 +193,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }
   const goFromSide = (to: string) => {
     setSide(false);
-    if (to !== location) setFromSide({ ...fromSide, asked: to });
+    const [path] = to.split("?");
+    if (path !== location) setFromSide({ ...fromSide, asked: path });
     go(to);
   };
   const tabButton = (p: Page) => (

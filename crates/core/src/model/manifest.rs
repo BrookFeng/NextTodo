@@ -169,9 +169,11 @@ text_enum!(
 
 text_enum!(
     /// Where a panel goes: under a task's description in its details, above “接下来”, in the desktop app's menu bar
-    /// panel (since 1.2), above a folder's list, under the calendar's month, or above “已完成” (since 1.5).
+    /// panel (since 1.2), above a folder's list, under the calendar's month, above “已完成” (since 1.5), or in the
+    /// sidebar, among the pages (since 1.6).
     PanelAt {
         Detail = "detail", Next = "next", Tray = "tray", Folder = "folder", Calendar = "calendar", Done = "done",
+        Sidebar = "sidebar",
     }
 );
 
@@ -446,6 +448,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 5) && self.panels.iter().any(|p| matches!(p.at, PanelAt::Folder | PanelAt::Calendar | PanelAt::Done)) {
             return Err(tr!("面板放在文件夹页、日历或“已完成”的插件，接口版本须为 1.5 或更高"));
+        }
+        if self.api.parts() < (1, 6) && self.panels.iter().any(|p| p.at == PanelAt::Sidebar) {
+            return Err(tr!("面板放在左栏的插件，接口版本须为 1.6 或更高"));
         }
         if self.api.parts() < (1, 6) && self.panels.iter().any(|p| p.description.is_some()) {
             return Err(tr!("面板写了 description 的插件，接口版本须为 1.6 或更高"));

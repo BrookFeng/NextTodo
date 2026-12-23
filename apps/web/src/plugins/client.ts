@@ -130,6 +130,7 @@ const nt: Nt = {
   badges: { set: (...args: unknown[]) => call("badges.set", ...args), list: () => call("badges.list") },
   marks: { set: (...args: unknown[]) => call("marks.set", ...args), list: (from: string, to: string) => call("marks.list", from, to) },
   cards: { set: (...args: unknown[]) => call("cards.set", ...args), list: () => call("cards.list") },
+  sidebar: { set: (page, content) => call("sidebar.set", page, content), get: (page) => call("sidebar.get", page) },
   notify: {
     schedule: (n) => call("notify.schedule", n),
     cancel: (id) => call("notify.cancel", id),

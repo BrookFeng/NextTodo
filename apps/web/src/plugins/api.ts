@@ -55,6 +55,9 @@ export interface Context {
   view?: View;
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
+  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`); a `context` event as it is opened by
+   * another, or by its own, none then. Since 1.6. */
+  item?: string;
   /** The user signed in. */
   user: string;
   language: "zh" | "en";
@@ -118,14 +121,14 @@ export interface Changed {
 }
 
 /** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
- * words in its field; a page of a plugin running here, this one's without `plugin`; a plugin as its notifications open
- * it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
+ * words in its field; a page of a plugin running here, this one's without `plugin`, by an item of it in the sidebar with
+ * `item` (since 1.6); a plugin as its notifications open it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
 export type GoTo =
   | ["next"]
   | ["calendar", { date?: string }?]
   | ["done"]
   | ["search", { text?: string }?]
-  | ["page", { id: string; plugin?: PluginId }]
+  | ["page", { id: string; plugin?: PluginId; item?: string }]
   | ["plugin", { id: PluginId }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
@@ -203,6 +206,30 @@ export interface Card {
 /** A card as `nt.plugins.cards` gives it: whose, its name, and its HTML and the style sheet it goes with cleaned, to be
  * drawn together in a shadow root as `<nt-plugin-card>` draws them. */
 export type PluginCard = { plugin: PluginId; name: string; css?: string } & Card;
+
+/** What a plugin has on a page's item in the sidebar, on phones and computers alike: NextTodo draws it, whether or not the
+ * plugin runs (docs/design/plugins/runtime.md#左栏). Synced, its writes counted as the others: not for what changes every
+ * second. Since 1.6. */
+export interface SidebarContent {
+  /** At its end, as the count of a folder's tasks is: “25 分钟”, “3/5”. 1 to 12 characters on one line. */
+  value?: string;
+  /** Under it, folded away with the arrow it has then: 20 at most. */
+  items?: SidebarItem[];
+}
+
+/** One opens the page with `nt.context.item` its id. */
+export interface SidebarItem {
+  /** The plugin's own, 1 to 64 characters, each once. */
+  id: string;
+  /** 1 to 30 characters on one line. */
+  title: string;
+  /** At its end, as the page's. */
+  value?: string;
+  /** An icon as folders have. */
+  icon?: FolderIcon;
+  /** The icon's, or without one a dot's. */
+  color?: FolderColor;
+}
 
 export interface Notification {
   /** The plugin's own, to cancel it by; scheduling it again moves it. */
@@ -326,6 +353,12 @@ export interface Nt {
     /** Several at once, a single write. */
     set(cards: Record<string, Card | null>): Promise<void>;
     list(): Promise<{ name: string; card: Card }[]>;
+  };
+  /** What it has in the sidebar on the item of its page `page`, by the page's id in plugin.json. Since 1.6. */
+  sidebar: {
+    /** Null leaves the page's name alone there. */
+    set(page: string, content: SidebarContent | null): Promise<void>;
+    get(page: string): Promise<SidebarContent | null>;
   };
   /** With `notify`, where `context.can.notify`. */
   notify: {

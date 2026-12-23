@@ -3,10 +3,11 @@
 import { tr } from "../../i18n";
 import type { Json } from "../api";
 import { DEVICE_DATA_MAX, deviceData } from "../device-data";
+import { OWN_KEYS } from "../sidebar";
 import { type Asking, type CallsOf, json, Refused, text, wrote } from "./asking";
 
 /** The data as it is when asked, a change just taken in from another page with it (events.ts). */
-const kept = ({ store, plugin }: Asking) => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id);
+const kept = ({ store, plugin }: Asking) => store.getView().board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id && !d.key.startsWith(OWN_KEYS));
 
 const here = ({ user, plugin, k }: Asking) => deviceData(user.id, plugin.id, k.generation);
 
@@ -16,11 +17,13 @@ function checkValue(value: unknown): asserts value is NonNullable<Json> {
 }
 
 /** Has the plugin keep `value` under `key`; `null`, nothing. */
-async function keep({ plugin, k, live, writing, commit }: Asking, key: unknown, value: Json) {
+async function keep({ plugin, k, live, writing, commit }: Asking, given: unknown, value: Json) {
+  const key = text(given, 200);
+  if (key.startsWith(OWN_KEYS)) throw new Refused("invalid", tr("{{OWN_KEYS}} 开头的键由 NextTodo 使用", { OWN_KEYS }));
   writing();
   await wrote(plugin.id);
   if (!live()) return;
-  commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(key, 200), value }]);
+  commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key, value }]);
 }
 
 export const storageCalls = {
