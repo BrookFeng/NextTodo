@@ -23,7 +23,7 @@ import { app } from "../api/http";
 import { NextTodo } from "../native";
 import { BackgroundTip } from "./Background";
 import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
-import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
+import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView } from "./calendar";
 import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
@@ -51,8 +51,14 @@ import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachme
 import { AddedBody } from "./added";
 import { Sidebar } from "./Sidebar";
 
-/** Opens the sidebar, from any page's top bar. */
+/** Opens the sidebar, from a first page's title row. */
 const OpenSide = createContext(() => {});
+
+/** Whether the page shown was opened from the sidebar: a first page then, however deep it is. */
+const FromSide = createContext(false);
+
+/** The page above one, and what it is called: where the top bar's way back and Android's back button go. */
+type Up = { to: string; label: string };
 
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
@@ -91,20 +97,28 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }, [key, location, depth]);
   const [view, setView] = useCalendarView();
   const pick = useCalendarPick(now, view);
+  // What the sidebar was asked for, and the page of each tab it opened, till that tab goes anywhere but deeper from there.
+  const [fromSide, setFromSide] = useState<{ asked: string | null; opened: Record<string, { location: string; depth: number }> }>({ asked: null, opened: {} });
+  const opened = fromSide.opened[key];
   const [page, setPage] = useState({ tab, depth, location, anim: "" });
   if (page.tab !== tab || page.depth !== depth || page.location !== location) {
+    const asked = fromSide.asked === location;
     // Only going deeper or back within a tab: not to another page as deep, nor the same page with more or fewer
-    // above it, as a folder moved meanwhile.
-    const anim = tab !== page.tab || location === page.location || depth === page.depth ? "" : depth > page.depth ? " anim-push" : " anim-pop";
+    // above it, as a folder moved meanwhile; nor where the sidebar goes.
+    const anim = asked || tab !== page.tab || location === page.location || depth === page.depth ? "" : depth > page.depth ? " anim-push" : " anim-pop";
     setPage({ tab, depth, location, anim });
+    if (asked) setFromSide({ asked: null, opened: { ...fromSide.opened, [key]: { location, depth } } });
+    else if (opened && opened.location !== location && depth <= opened.depth) setFromSide({ ...fromSide, opened: Object.fromEntries(Object.entries(fromSide.opened).filter(([k]) => k !== key)) });
   }
   const anim = page.anim;
+  // Where 已完成 and the tasks just added are gone into from.
+  const list: Up = next ? { to: "/", label: tr("接下来") } : { to: folderUrl(null), label: rootTitle(board) };
 
   let screen: ReactNode;
-  if (location === "/done") screen = <DoneScreen key="done" anim={anim} now={now} />;
+  if (location === "/done") screen = <DoneScreen key="done" up={list} anim={anim} now={now} />;
   else if (added !== undefined) {
     screen = (
-      <Screen key={location} title={tr("新添加的事项")} nav={next ? <Back to="/" label={tr("接下来")} /> : <Back to={folderUrl(null)} label={rootTitle(board)} />} anim={anim}>
+      <Screen key={location} title={tr("新添加的事项")} up={list} anim={anim}>
         <div className="hero">
           <h1 className="large-title">{tr("新添加的事项")}</h1>
         </div>
@@ -116,7 +130,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (tab === "plugins") {
     // Its plugin turned off here or removed meanwhile, say: home.
     screen = pluginPage ? (
-      <Screen key={location} title={names.at(-1)!} nav={levels && <BackButton label={names.at(-2)!} onClick={() => levels.back()} />} top anim={anim} fill>
+      <Screen key={location} title={names.at(-1)!} level={levels && { label: names.at(-2)!, onClick: () => levels.back() }} anim={anim} fill>
         <div className="hero">
           <h1 className="large-title">{names.at(-1)}</h1>
           <span className="hero-actions">
@@ -176,7 +190,11 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     setUnder({ location, asked });
     setSide(false);
   }
-  const goFromSide = (to: string) => (setSide(false), go(to));
+  const goFromSide = (to: string) => {
+    setSide(false);
+    if (to !== location) setFromSide({ ...fromSide, asked: to });
+    go(to);
+  };
   const tabButton = (p: Page) => (
     <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => (pageKey(p) === on ? again(p) : open(p))}>
       <span className="tab-ic">
@@ -195,7 +213,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }, [root, away]);
   return (
     <PlacesContext value={places}>
-      <OpenSide value={() => setSide(true)}>{screen}</OpenSide>
+      <OpenSide value={() => setSide(true)}>
+        <FromSide value={opened?.location === location}>{screen}</FromSide>
+      </OpenSide>
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
@@ -225,42 +245,51 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   );
 }
 
-/** A page with a large title that gives way to a small one in a frosted bar once scrolled past.
+/** A page with a large title that gives way to a small one in a frosted bar once scrolled past. A first page, a tab's own or one
+ * opened from the sidebar, has what opens that at its top left, in the title's row; one gone into from the page `up`, the way back
+ * there, in a row over the title; and one with a plugin's levels to go back from, that back, where the other was.
  * With `fill`, the page doesn't scroll and its last child takes the height left, as the graph does.
- * With `pinned`, the large title stays at the top, and the bar stays empty; `art`, with the theme's picture over it, unless
- * it doesn't scroll. With `choosing`, its
- * tasks are being chosen, and the bar is for that. A page with no way back has a lower bar; with `top` it
- * keeps it when one comes, as a plugin's levels on its page, which mustn't move the page down and back up. */
+ * With `head`, which it is given, the page draws its own title row there, over what scrolls. The theme's picture goes over
+ * the large title, unless either is so. With `choosing`, its tasks are being chosen, and the bar is for that. `after` is the
+ * quick add bar over the end of the page, which has room under it for that wherever there is one, now or not (`false`), unless it is `away` for as long as the page is so. */
 function Screen(p: {
   title: string;
-  nav?: ReactNode;
-  top?: boolean;
+  up?: Up;
+  level?: { label: string; onClick(): void } | null;
   anim?: string;
   fill?: boolean;
-  pinned?: boolean;
-  art?: boolean;
+  head?: (el: HTMLElement | null) => void;
   choosing?: boolean;
   children: ReactNode;
   after?: ReactNode;
+  away?: boolean;
 }) {
-  const { title, nav, top = !nav, anim = "", fill, pinned, art: arted = !fill, choosing, children, after } = p;
+  const { title, up, level, anim = "", fill, head, choosing, children, after, away } = p;
   const openSide = useContext(OpenSide);
+  const fromSide = useContext(FromSide);
   const [scrolled, setScrolled] = useState(false);
+  const [arted, setArted] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   // Scrolled as it was left, after what scrolls as the page opens, as the time grid to its hour.
   const places = useContext(PlacesContext)!;
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
+  const first = !up || fromSide;
+  const goUp = () => navigate(up!.to);
+  // A plugin's levels are gone back from by themselves (plugins/host.tsx).
+  useBack("page", up && !level ? goUp : null);
+  const back = level ?? (first ? null : { label: up.label, onClick: goUp });
   useLayoutEffect(() => {
     const top = places.current.get(location)?.top;
     if (top !== undefined) scroller.current!.scrollTop = top;
   }, [places, location]);
   const art = useRef<HTMLImageElement | null>(null);
-  // The large title is under the bar 36 down, past the theme's picture over it: one whose height changes as it
-  // loads or the scheme turns moves it, scrolling or not.
-  const measure = useCallback(() => setScrolled((scroller.current?.scrollTop ?? 0) > 36 + (art.current?.offsetHeight ?? 0)), []);
+  // The large title is under the bar 36 down, 20 from beside the button, past the theme's picture over it: one whose
+  // height changes as it loads or the scheme turns moves it, scrolling or not.
+  const measure = useCallback(() => setScrolled((scroller.current?.scrollTop ?? 0) > (art.current ? 36 + art.current.offsetHeight : first ? 20 : 36)), [first]);
   const watchArt = useCallback(
     (img: HTMLImageElement | null) => {
       art.current = img;
+      setArted(!!img);
       if (!img) return;
       const sized = new ResizeObserver(measure);
       sized.observe(img);
@@ -273,49 +302,38 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section className={`screen${top ? " top" : ""}${scrolled && !pinned ? " scrolled" : ""}${pinned ? " pinned" : ""}${choosing ? " choosing" : ""}${anim}`}>
+    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />
         ) : (
           <>
             <div className="nav-start">
-              <Tip label={tr("{{v1}}左栏", { v1: tr("展开") })}>
-                <button className="icon-btn" aria-haspopup="dialog" onClick={openSide}>
-                  <Icon of={PanelLeft} />
+              {back ? (
+                <button className="back-btn" onClick={back.onClick}>
+                  <Icon of={BackIcon} size={22} />
+                  <span className={first ? "sr-only" : undefined}>{back.label}</span>
                 </button>
-              </Tip>
-              {nav}
+              ) : (
+                <Tip label={tr("{{v1}}左栏", { v1: tr("展开") })}>
+                  <button className="icon-btn" aria-haspopup="dialog" onClick={openSide}>
+                    <Icon of={PanelLeft} />
+                  </button>
+                </Tip>
+              )}
             </div>
             <span className="nav-title">{title}</span>
             <span />
           </>
         )}
       </header>
+      {head && <div ref={head} className="page-head" />}
       <div ref={scroller} className={`scroll${fill ? " fill" : ""}`} onScroll={(e) => (measure(), keepPlace(places.current, location, { top: e.currentTarget.scrollTop }))}>
-        {arted && <HeaderArt ref={watchArt} />}
+        {!fill && !head && <HeaderArt ref={watchArt} />}
         {children}
       </div>
       {after}
     </section>
-  );
-}
-
-/** The top bar's way back to the page above, which Android's back button takes too. */
-function Back({ to, label }: { to: string; label: string }) {
-  const [, navigate] = useLocation();
-  const up = () => navigate(to);
-  useBack("page", up);
-  return <BackButton label={label} onClick={up} />;
-}
-
-/** The top bar's way back, to what `label` names. */
-function BackButton({ label, onClick }: { label: string; onClick(): void }) {
-  return (
-    <button className="back-btn" onClick={onClick}>
-      <Icon of={BackIcon} size={22} />
-      <span>{label}</span>
-    </button>
   );
 }
 
@@ -382,11 +400,19 @@ function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: D
 }
 
 function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: Date; view: CalendarView; onView(v: CalendarView): void; pick: CalendarPick }) {
-  const [titled] = useMonthTitles();
   const batch = useBatch();
+  const [head, setHead] = useState<HTMLElement | null>(null);
+  // How tall it is, for what stays put under it to be on the page's background as it is there (styles/themes.css).
+  const takeHead = useCallback((el: HTMLElement | null) => {
+    setHead(el);
+    if (!el) return;
+    const sized = new ResizeObserver(() => el.parentElement!.style.setProperty("--head", `${el.offsetHeight}px`));
+    sized.observe(el);
+    return () => sized.disconnect();
+  }, []);
   return (
-    <Screen title={tr("日历")} anim={anim} pinned={view !== "year"} art={view !== "time" && !(view === "month" && titled)} choosing={batch.on} after={!batch.on && <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
-      <CalendarBody now={now} view={view} onView={onView} pick={pick} hero />
+    <Screen title={tr("日历")} anim={anim} head={takeHead} away={view === "year"} choosing={batch.on} after={!batch.on && <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
+      <CalendarBody now={now} view={view} onView={onView} pick={pick} head={head} hero />
     </Screen>
   );
 }
@@ -395,7 +421,7 @@ function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: 
 function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string; onSignOut(): void }) {
   const { title, up } = settingsHead(at);
   return (
-    <Screen title={title} nav={up && <Back to={up[0]} label={up[1]} />} anim={anim}>
+    <Screen title={title} up={up ? { to: up[0], label: up[1] } : undefined} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
       </div>
@@ -404,15 +430,14 @@ function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string;
   );
 }
 
-function DoneScreen({ anim, now }: { anim: string; now: Date }) {
+function DoneScreen({ up, anim, now }: { up: Up; anim: string; now: Date }) {
   const { board } = useView();
   const batch = useBatch();
   const [view] = useDoneView();
   const recapping = useBuiltIn("recap");
-  const next = useBuiltIn("next");
   const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t) && board.shows(t.folder_id, "tree"));
   return (
-    <Screen title={tr("已完成")} nav={next ? <Back to="/" label={tr("接下来")} /> : <Back to={folderUrl(null)} label={rootTitle(board)} />} anim={anim} choosing={batch.on}>
+    <Screen title={tr("已完成")} up={up} anim={anim} choosing={batch.on}>
       <div className="hero">
         <h1 className="large-title">{tr("已完成")}</h1>
         {any && !batch.on && view === "list" && <BatchButton />}
@@ -436,7 +461,7 @@ function AttachmentsScreen({ folder, anim }: { folder: FolderId | null; anim: st
   const [kind, setKind] = useState<AttachmentKind>("all");
   const title = tr("附件");
   return (
-    <Screen title={title} nav={<Back to={folderUrl(folder)} label={folder ? board.folderName(folder) : rootTitle(board)} />} anim={anim}>
+    <Screen title={title} up={{ to: folderUrl(folder), label: folder ? board.folderName(folder) : rootTitle(board) }} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
       </div>
@@ -494,8 +519,9 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   }
   const f = folder ? board.folder(folder)! : null;
   const title = f ? f.name : rootTitle(board);
+  const up = f ? { to: folderUrl(f.parent_id), label: f.parent_id ? board.folderName(f.parent_id) : rootTitle(board) } : undefined;
   // A view's levels, the way back first, under the folder's own title.
-  const nav = f && (levels ? <BackButton label={levelNames(title, levels).at(-2)!} onClick={() => levels.back()} /> : <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : rootTitle(board)} />);
+  const level = levels && { label: levelNames(title, levels).at(-2)!, onClick: () => levels.back() };
   const batch = useBatch();
   const graph = f !== null && view === "graph";
   const plugin = typeof view === "string" ? null : view;
@@ -506,7 +532,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   const next = useBuiltIn("next");
   const stands = folder === null && !next;
   return (
-    <Screen title={title} nav={nav} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
+    <Screen title={title} up={up} level={level} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={viewing ? undefined : !graph && !batch.on && !searching && <QuickAdd folder={folder} floats />}>
       {by && (
         <p className="over-title">
           {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只读")}

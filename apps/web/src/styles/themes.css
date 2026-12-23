@@ -33,6 +33,7 @@
 :root[data-theme="plain"] .group-title { margin: 26px 16px 6px; font-size: 12px; letter-spacing: .04em; }
 :root[data-theme="plain"] .group-note { margin-inline: 16px; }
 :root[data-theme="plain"] .large-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
+:root[data-theme="plain"] .screen.first .large-title { font-size: 30px; }
 :root[data-controls="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
 :root[data-controls="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
 :root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); margin-left: 1px; }
@@ -92,7 +93,7 @@
 :root[data-theme="paper"]:not(.in-widget, .in-card, .in-panel, .in-reminder-card) body, :root[data-theme="paper"]:not(.in-widget) :is(.screen, .panel), :root[data-theme="paper"] :is(.card-sheet, .reminder-card) { background-image: var(--grain); }
 /* What stays put over what scrolls under it, the same paper, not a flat band across it; not in the desktop
    widget, which is in its own colour. */
-:root[data-theme="paper"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page.folds .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
+:root[data-theme="paper"]:not(.in-widget) :is(.cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
 :root[data-theme="paper"] .large-title, :root[data-theme="paper"] .main-title { font-weight: 700; letter-spacing: .04em; }
 :root[data-theme="paper"] .group-title { margin: 24px 30px 8px; font-size: 14px; letter-spacing: .1em; }
 /* A card of paper, its lines across it. */
@@ -188,8 +189,14 @@
    a plugin's theme's as glass's, but not as blurred as one may set glass to be; on a computer the headers of
    the calendar's columns, in the column, a strip with round ends; on a phone, edge to edge, a bar as the
    title's. Not in the desktop widget, which is in its own colour. */
-:root[data-backdrop]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page.folds .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) {
+:root[data-backdrop]:not(.in-widget) :is(.cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
   background: var(--bar-bg); -webkit-backdrop-filter: var(--glass, blur(20px) saturate(1.8)); backdrop-filter: var(--glass, blur(20px) saturate(1.8)); }
+/* On a phone, what stays put in what scrolls, the time grid's days and the week the month folds to, is on the page's own
+   background, seamless with the title over it: drawn whole from the top of the window, the title's height (`--head`) over
+   it, and cut to it. */
+:root[data-backdrop] .phone :is(.tg-head, .cal-page[data-stuck] .cal-row.on) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; clip-path: inset(0); }
+:root[data-backdrop] .phone :is(.tg-head, .cal-page[data-stuck] .cal-row.on)::before { content: ""; position: absolute; z-index: -1; top: calc(-1 * var(--head)); left: 0; width: 100vw; height: calc(100 * var(--dvh));
+  background: var(--widget-backdrop, var(--backdrop, var(--surface))); }
 :root[data-theme="glass"]:not(.in-widget) .desk :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
 /* The widgets' preview, a pane of glass as wide as the groups, apart from the one above it, rounded about the
    wallpaper's corners: a bar across the page would show as a box of its own. */

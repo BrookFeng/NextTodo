@@ -142,7 +142,7 @@ export function TimeGrid({
 
   const blockButton = (b: Block, style?: CSSProperties) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} />;
   return (
-    <div className="tg" style={{ "--days": count }}>
+    <div className={count > 3 ? "tg whole" : "tg"} style={{ "--days": count }}>
       <div ref={head} className="tg-head">
         <div className="tg-row">
           <span className="tg-corner">{corner}</span>

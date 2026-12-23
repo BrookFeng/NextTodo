@@ -91,6 +91,7 @@ export const weekdayLong = (d: Date) => WEEK_LONG[d.getDay()];
 const monthShort = format({ month: "short" });
 const monthFull = format({ month: "long" });
 const monthLong = format({ year: "numeric", month: "long" });
+const monthYear = format({ year: "numeric", month: "short" });
 const yearLong = format({ year: "numeric" });
 
 /** Month `month`, 1–12, as a yearly repeat names it: `五月`, `May`. As `i18n::month` in Rust. */
@@ -102,6 +103,8 @@ export const monthName = (month: number) => monthShort(new Date(2000, month, 1))
 /** A calendar's title: `2026年12月`, `December 2026`; a year's, `2026年`, `2026`. */
 export const monthTitle = (year: number, month: number) => monthLong(new Date(year, month, 1));
 export const yearTitle = (year: number) => yearLong(new Date(year, 0, 1));
+/** What the year adds before and after `monthName`: `2027年` and nothing, nothing and ` 2027`. */
+export const yearAround = (year: number, month: number) => monthYear(new Date(year, month, 1)).split(monthName(month));
 
 /** `3 天`, `3 days`; and so for hours and minutes. */
 export const daysText = (count: number) => tr("{{count}} 天", { count });

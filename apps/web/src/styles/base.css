@@ -75,8 +75,9 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: none; }
 *::-webkit-scrollbar { display: none; }
-html, body { margin: 0; height: 100%; background: var(--surface); color: var(--on-surface); }
-body { font: var(--text-weight) 16px/var(--leading) var(--font); -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+/* The page itself never bounces, taking the bars along; on both, as browsers take it from one or, newer, the other. */
+html, body { margin: 0; height: 100%; background: var(--surface); color: var(--on-surface); overscroll-behavior: none; }
+body { font: var(--text-weight) 16px/var(--leading) var(--font); -webkit-font-smoothing: antialiased; }
 /* Android's WebView is told not to zoom the page with a pinch, yet on some phones it still does: the page
    refuses it too. The graph and the picture viewer zoom by their own code, as before; a pinch swipes nothing
    (ui/swipe.ts). */

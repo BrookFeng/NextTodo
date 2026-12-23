@@ -7,7 +7,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/data";
 import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, overdue } from "../domain/calendar";
-import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
+import { day, daysFrom, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearAround, yearTitle } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import type { Board } from "../domain/board";
 import { type Block, type Slot, weekBlocks } from "../domain/timegrid";
@@ -117,20 +117,9 @@ function turned(date: string, view: CalendarView, by: number, days = 7): string 
   return isoDate(new Date(y, m, Math.min(d.getDate(), last)));
 }
 
-/** Keeps the phone's title row's height on its parent as `--hero`, where what sticks under it sits: it grows
- * with the system's font size and with the buttons going on a line of their own. Measured as it renders
- * too, before the time grid, new with another view, scrolls to the hour under it. */
-function heroHeight(el: HTMLDivElement) {
-  const keep = () => el.parentElement!.style.setProperty("--hero", `${el.getBoundingClientRect().height}px`);
-  keep();
-  const watch = new ResizeObserver(keep);
-  watch.observe(el, { box: "border-box" });
-  return () => watch.disconnect();
-}
-
 /** The calendar in `view`, which the year turns into the month of a day picked in it. Its month and the
- * buttons beside it are the page's title row: on a phone, the `hero` it draws first, with the views in a
- * menu; on a computer, in the page's `head` once there, the month written with titles filling the height. */
+ * buttons beside it are the page's title row, in the page's `head` once there: on a phone (`hero`) with the views in a
+ * menu and the days of the week under it, over what scrolls; on a computer the month written with titles filling the height. */
 export function CalendarBody({
   now,
   view,
@@ -208,7 +197,7 @@ export function CalendarBody({
   /** How much of the month still shows under one week of it, in px, and of how much. */
   const unfolded = () => {
     const row = page.current!.querySelector<HTMLElement>(".cal-row")!.offsetHeight;
-    const under = page.current!.querySelector(".cal-week")!.getBoundingClientRect().bottom + row;
+    const under = scrollerOf(page.current!).getBoundingClientRect().top + row;
     return [weeksEnd.current!.getBoundingClientRect().top - under, (days.length / 7 - 1) * row];
   };
   const folded = () => {
@@ -237,7 +226,7 @@ export function CalendarBody({
     if (!folds) return;
     const el = page.current!;
     const scroller = scrollerOf(el);
-    const mark = () => el.toggleAttribute("data-stuck", scroller.scrollTop > 0 && el.querySelector(".cal-row.on")!.getBoundingClientRect().top < el.querySelector(".cal-week")!.getBoundingClientRect().bottom + 1);
+    const mark = () => el.toggleAttribute("data-stuck", scroller.scrollTop > 0 && el.querySelector(".cal-row.on")!.getBoundingClientRect().top < scroller.getBoundingClientRect().top + 1);
     mark();
     scroller.addEventListener("scroll", mark, { passive: true });
     return () => {
@@ -332,9 +321,23 @@ export function CalendarBody({
   const classes = ["cal-page", view === "time" ? "time" : titles && "titles", fills && "fill", folds && "folds", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
   const Month = headed ? "h1" : "span";
+  // On a phone, whose title shares its row with more, the year is in small, of another year than this one alone.
+  const [before, after] = hero && shown.getFullYear() !== now.getFullYear() ? yearAround(shown.getFullYear(), shown.getMonth()) : [];
   const bar = (
     <div className="cal-bar">
-      <Month aria-live="polite">{view === "year" ? yearTitle(shown.getFullYear()) : monthTitle(shown.getFullYear(), shown.getMonth())}</Month>
+      <Month aria-live="polite">
+        {view === "year" ? (
+          yearTitle(shown.getFullYear())
+        ) : !hero ? (
+          monthTitle(shown.getFullYear(), shown.getMonth())
+        ) : (
+          <>
+            {before && <small>{before}</small>}
+            {monthName(shown.getMonth())}
+            {after && <small>{after}</small>}
+          </>
+        )}
+      </Month>
       <div className="cal-tools">
         {/* On a phone, where the title row is short of room, and text grows with the system's font size. */}
         {!hero ? (
@@ -371,16 +374,26 @@ export function CalendarBody({
       </div>
     </div>
   );
+  const week = (
+    <div className={titles ? "cal-week edge" : "cal-week"} aria-hidden>
+      {[...weekdays(start)].map((w) => (
+        <span key={w}>{w}</span>
+      ))}
+    </div>
+  );
+  const title = hero ? (
+    <>
+      <div className="hero cal-hero">{bar}</div>
+      {(view === "month" || view === "week") && week}
+    </>
+  ) : (
+    bar
+  );
   return (
     <>
-      {hero && (
-        <div ref={(el: HTMLDivElement) => heroHeight(el)} className="hero cal-hero">
-          {bar}
-        </div>
-      )}
       <div ref={page} className={classes} style={folds ? { "--weeks": days.length / 7 } : undefined}>
         <div ref={top} className="cal-top" />
-        {!headed ? bar : head && createPortal(bar, head)}
+        {!headed ? title : head && createPortal(title, head)}
         <div ref={grid} className="cal-swipe" {...handlers}>
           {view === "year" ? (
             <Year
@@ -419,20 +432,12 @@ export function CalendarBody({
             />
           ) : titles ? (
             <>
-              <div className="cal-week" aria-hidden>
-                {[...weekdays(start)].map((w) => (
-                  <span key={w}>{w}</span>
-                ))}
-              </div>
+              {!hero && week}
               <MonthTitles days={isoDays} blocks={blocks} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || tall} onPick={setPicked} onMove={(e, d) => move(e, day(d))} onMore={showDay} />
             </>
           ) : (
             <>
-              <div className="cal-week" aria-hidden>
-                {[...weekdays(start)].map((w) => (
-                  <span key={w}>{w}</span>
-                ))}
-              </div>
+              {!hero && week}
               <div className="cal-grid">
                 {Array.from({ length: days.length / 7 }, (_, week) => (
                   <div key={isoDays[7 * week]} className={`cal-row${isoDays.slice(7 * week, 7 * week + 7).includes(picked) ? " on" : ""}`}>

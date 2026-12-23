@@ -36,7 +36,7 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 
 "Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, whether each is on the bottom bar (the left column on computers) or under "More", and hides those you don't want to see. Each device has its own order, and the app opens on the first page.
 
-On phones, the button at the top left of every page opens the left column: search, all your pages and the folder tree are in it, so you can go anywhere with one tap instead of going back level by level.
+On phones, the button left of the title opens the left column: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead.
 
 ## Add tasks
 
