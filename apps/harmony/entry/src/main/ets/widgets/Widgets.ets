@@ -1,12 +1,12 @@
 import { Want } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, shown, tell } from './Draw';
 import { fetchLists, forUser, HttpError } from './Fetch';
 import { Files, remove, write } from './Files';
 import { app, Card, card, Ended, forgetList } from './Kept';
 import { speaking } from './Say';
+import { failed, log } from './RunLog';
 
 /** What a card's `message` says. */
 interface Message {
@@ -100,6 +100,7 @@ export default class Widgets extends FormExtensionAbility {
   private refresh(ids: string[] | undefined, asked: boolean): void {
     // The session asked in: should the app sign in again meanwhile, the new one has not ended.
     const token = app().session?.token;
+    log(asked ? 'cards refreshed by a tap' : 'cards refreshed');
     this.drawn(fetchLists(ids).catch((e: Error) => {
       const kept = app();
       if (e instanceof HttpError && e.status === 401 && token !== undefined) {
@@ -109,12 +110,12 @@ export default class Widgets extends FormExtensionAbility {
         const say = speaking(Files.context.resourceManager, kept.language);
         tell(forUser(say, say.getStringSync($r('app.string.refreshing').id), e));
       } else {
-        hilog.warn(0, 'NextTodo', 'cards not refreshed: %{public}s', e.message);
+        failed('cards not refreshed', e);
       }
     }).then(() => draw(ids)));
   }
 
   private drawn(drawing: Promise<void>): void {
-    drawing.catch((e: Error) => hilog.error(0, 'NextTodo', 'cards not drawn: %{public}s', e.message));
+    drawing.catch((e: Error) => failed('cards not drawn', e));
   }
 }

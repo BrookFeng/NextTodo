@@ -31,6 +31,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Agents' search takes a task's number too.
 - Agents can filter by state, assignee and how long tasks were untouched too.
 
+#### Apps
+
+- In the phone apps, "Settings → About" can share a log to attach when you report a problem; it holds nothing of your tasks.
+
 ### Improvements
 
 #### Appearance

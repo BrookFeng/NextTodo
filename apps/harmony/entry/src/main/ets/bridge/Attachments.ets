@@ -8,6 +8,7 @@ import { Shell } from '../shell/Shell';
 import { Args } from './Plugin';
 import { fileName, Said } from './Server';
 import { words } from './Words';
+import { gather } from '../widgets/RunLog';
 
 /** The system has no app for the file's type. */
 const NO_APP = 16000019;
@@ -82,6 +83,13 @@ export async function openAttachment(args: Args): Promise<void> {
     }
     throw e as Error;
   }
+}
+
+/** Offers the log in one file to the apps that take one, in the system's sheet. */
+export async function shareLog(): Promise<void> {
+  const text = uniformTypeDescriptor.UniformDataType.PLAIN_TEXT;
+  const controller = new systemShare.ShareController(new systemShare.SharedData({ utd: text, uri: fileUri.getUriFromPath(gather(Shell.context)) }));
+  await controller.show(Shell.context, { selectionMode: systemShare.SelectionMode.SINGLE });
 }
 
 /** Offers what a plugin shares (docs/design/plugins/runtime.md#这台设备), its `text` under its `title` or the files written

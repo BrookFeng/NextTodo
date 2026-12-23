@@ -22,6 +22,8 @@ pub mod ical;
 #[cfg(feature = "lan")]
 pub mod lan;
 pub mod local;
+#[cfg(not(target_family = "wasm"))]
+pub mod log_file;
 #[cfg(feature = "mail")]
 pub mod mail;
 #[cfg(not(target_family = "wasm"))]

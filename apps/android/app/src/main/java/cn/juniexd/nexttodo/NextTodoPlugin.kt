@@ -591,9 +591,27 @@ class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Writes `log`, what the page has to say of itself (`PageLog`), into the log. */
+    @PluginMethod
+    fun log(call: PluginCall) {
+        RunLog.say("page ${call.getString("log")}")
+        call.resolve()
+    }
+
+    /** Offers the log in one file to the apps that take one, in the system's sheet. */
+    @PluginMethod
+    fun shareLog(call: PluginCall) = work(call, R.string.sharing_log) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", RunLog.gather(context))
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri(null, uri)
+        activity.startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, QuickAddActivity::class.java))))
+        JSObject()
+    }
+
     /** The web app has started: the build being tried works. */
     @PluginMethod
     fun webReady(call: PluginCall) {
+        RunLog.say("page ready")
         WebUpdate.ready(context)
         (activity as? AppActivity)?.let { app ->
             Widget.pageStarting(false)

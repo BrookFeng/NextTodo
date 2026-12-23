@@ -133,7 +133,7 @@ local/
 
 - SQLite 是 WAL 模式（`synchronous=NORMAL`）。进程被杀不丢已确认的改动；断电或系统崩溃时，可能丢失最后一刻的改动。
 - 快照和改动日志的保留和服务器一样：启动时和之后每天快照一次，保留 7 份；改动日志保留 90 天。快照和数据在同一台设备上，只防数据库损坏，不防设备丢失，所以另有[备份](local/backup.md#备份和恢复)。恢复前的旧数据（`before-restore-*`）不算快照，不自动删除。
-- 日志不写用户内容，级别和服务器一样默认是 info。桌面写标准错误，连同插件的日志和检查更新失败的原因，`RUST_LOG` 可以调；从终端启动 App 才看得到。Android 经 `android_logger` 写 logcat，标签是 `NextTodo`。iOS 写系统日志（子系统 `cn.juniexd.nexttodo`）。鸿蒙写 hilog，标签是 `NextTodo`。
+- 日志不写用户内容，级别和服务器一样默认是 info，写进用户能发给开发者的文件：桌面和外壳的写在同一个文件里，见[桌面 App](desktop.md#日志)；手机上单独写 `server.log`，和 App 的运行日志一起分享，见 [Android](android.md#运行日志)。同时写进各平台自己的日志：桌面写标准错误，连同插件的日志和检查更新失败的原因，`RUST_LOG` 可以调；Android 经 `android_logger` 写 logcat，标签是 `NextTodo`；iOS 写系统日志（子系统 `cn.juniexd.nexttodo`）；鸿蒙写 hilog，标签是 `NextTodo`。
 
 ## 桌面
 

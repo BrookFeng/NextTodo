@@ -82,6 +82,7 @@ import cn.juniexd.nexttodo.Changes
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.NextTodoPlugin
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.dateOf
 import cn.juniexd.nexttodo.formatDate
 import cn.juniexd.nexttodo.ui.LocalPalette
@@ -128,7 +129,10 @@ object Card {
             val i = queue.indexOfFirst { same(it, c) }
             if (i < 0) queue.add(c) else if (c !is Reminder || c.task != completing) queue[i] = c
         }
-        if (queue.isNotEmpty() && window == null) open(Language.speaking(context.applicationContext))
+        if (queue.isNotEmpty() && window == null) {
+            RunLog.say("the reminder card opens, ${queue.size} on it")
+            open(Language.speaking(context.applicationContext))
+        }
     }
 
     /** Whether `a` and `b` take each other's place: of a task, or a plugin's of the same ID. */

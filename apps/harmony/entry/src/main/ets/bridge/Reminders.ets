@@ -2,6 +2,7 @@ import { calendarManager } from '@kit.CalendarKit';
 import { Occurrence } from '../widgets/Kept';
 import { allowed, ask, deleteCalendar, deleteCalendars, deleteEvents, identifiers, makeCalendar, ownCalendars, writeEvents } from './Calendars';
 import { words } from './Words';
+import { log } from '../widgets/RunLog';
 
 /** A reminder as `deviceReminders` in `apps/web/src/domain/reminders.ts` gives it, `at` in ms. The rest of it is
  * for marking the task done from the reminder, which the calendar can't offer (docs/harmonyos.md#提醒). */
@@ -95,6 +96,7 @@ export async function setReminders(list: Reminder[], digests: Digests, notices: 
   if (wanted.size > 0 && !allowed()) {
     await ask();
   }
+  log(`reminders for the calendar: ${wanted.size}, allowed ${allowed()}`);
   if (!allowed()) {
     return;
   }

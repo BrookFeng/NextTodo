@@ -1,6 +1,5 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formBindingData, formProvider } from '@kit.FormKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { Files, picture } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
@@ -11,6 +10,7 @@ import { cardView } from './PluginCard';
 import { timelineView } from './TimelineList';
 import { weekView } from './WeekList';
 import { speaking } from './Say';
+import { log } from './RunLog';
 
 /** Drawing the cards, by the app's process or the extension's, whichever has something new
  * (docs/harmonyos.md#实现): from the files, both alike. */
@@ -86,7 +86,7 @@ export async function draw(ids: string[] = cards()): Promise<void> {
       if ((e as BusinessError).code !== GONE) {
         throw e as Error;
       }
-      hilog.info(0, 'NextTodo', 'card %{public}s is gone', id);
+      log('a card is gone');
     } finally {
       open.forEach((f) => fs.closeSync(f));
     }

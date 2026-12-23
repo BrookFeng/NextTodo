@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-char *nexttodo_start(const char *dir, uint16_t port);
+char *nexttodo_start(const char *dir, uint16_t port, const char *log);
 void nexttodo_stop(void);
 char *nexttodo_session(void);
 void nexttodo_pull(uint64_t wait_ms);

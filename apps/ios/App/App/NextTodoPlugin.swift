@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// What to tell the user of `e`, which made `what` fail, in the app's language. The log says where it
 /// failed, not `what`, which is in the user's language.
 func forUser(_ what: String, _ e: Error, file: String = #fileID, line: Int = #line) -> String {
+    RunLog.failed("told the user of a failure at \(file):\(line)", e)
     switch e {
     case let e as Failure: return e.message
     case let e as Local.StartFailed: return e.message
@@ -30,6 +31,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
         "appIcon", "setAppIcon", "setLanguage", "haptic", "vibrate", "location",
+        "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -323,6 +325,32 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
                 }
             } catch {
                 call.reject(forUser(tr("saving_attachment"), error))
+            }
+        }
+    }
+
+    /// Writes `log`, what the page has to say of itself (`PageLog`), into the log.
+    @objc func log(_ call: CAPPluginCall) {
+        RunLog.say("page \(call.getString("log")!)")
+        call.resolve()
+    }
+
+    /// Offers the log in one file to the apps that take one, in the system's sheet.
+    @objc func shareLog(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let refresh = UIApplication.shared.backgroundRefreshStatus.rawValue
+            self.work(call, tr("sharing_log"), on: self.files) {
+                let log = try RunLog.gather(refresh)
+                DispatchQueue.main.async {
+                    guard let page = self.bridge?.viewController else { return }
+                    let sheet = UIActivityViewController(activityItems: [log], applicationActivities: nil)
+                    // On an iPad it comes from somewhere: the middle of the page, with no arrow.
+                    sheet.popoverPresentationController?.sourceView = page.view
+                    sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.midX, y: page.view.bounds.midY, width: 0, height: 0)
+                    sheet.popoverPresentationController?.permittedArrowDirections = []
+                    page.present(sheet, animated: true)
+                }
+                return [:]
             }
         }
     }

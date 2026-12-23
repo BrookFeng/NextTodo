@@ -455,6 +455,10 @@ For many tasks, loop over `nexttodo add` in a script, or hand the list to an age
 
 ## Other
 
+### Something went wrong: how do I report it? {#report}
+
+On [GitHub](https://github.com/JunieXD/NextTodo/issues) or in the QQ group (1135479637), say what you did, what you saw and what you expected, with a screenshot. Attach the log too, which often saves asking back and forth: under "Settings → About", in the "App log" row, tap "Share" on phones and send the file; on computers click "Show" and send `nexttodo.log` from the folder (with `nexttodo.1.log` if there is one). It has the device, the system, the permissions and where in the code things failed, but nothing of your tasks, your account or your server's address. Get it soon after: old lines make way for new ones.
+
 ### Can it show how many days are left till the due date? {#countdown}
 
 Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every task" in "Settings → Appearance": for tasks not yet ended, due dates after tomorrow are written as the days left, such as "20 days left", and overdue ones as the days overdue; yesterday, today and tomorrow stay as they are. To have only some tasks written that way, leave "Count down for every task" off: give those tasks the same tag, open the tag in "Settings → Tags" and turn on its "Countdown".

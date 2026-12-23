@@ -1,7 +1,6 @@
 package cn.juniexd.nexttodo
 
 import android.content.Context
-import android.util.Log
 import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
@@ -25,7 +24,7 @@ open class UserError(message: String) : Exception(message)
  * `UserError` says it all. The system's words go to the log, where they help: to the user they mean
  * little. */
 fun forUser(speaking: Context, what: String, e: Exception): String {
-    Log.w(NextTodoApp.TAG, "told the user of a failure", e)
+    RunLog.failed("told the user of a failure", e)
     return when {
         kind(e) == "offline" -> speaking.getString(R.string.failed_offline, what)
         kind(e) == "unavailable" -> speaking.getString(R.string.failed_unavailable, what)

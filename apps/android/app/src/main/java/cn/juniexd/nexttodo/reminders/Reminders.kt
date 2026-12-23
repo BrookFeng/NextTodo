@@ -20,11 +20,13 @@ import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.covers
 import cn.juniexd.nexttodo.hhmm
 import cn.juniexd.nexttodo.upperFirst
 import cn.juniexd.nexttodo.widget.Widget
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -546,8 +548,15 @@ object Reminders {
         val card = card(context)
         val present = present(context)
         for (r in due) post(context, r, quiet = card && present, again = false, ongoing = ongoingOn(context))
-        digest?.let { post(context, it, digest(context).getBoolean("hide")) }
         val pluginsDue = notices(context).filter { it.at <= now && noticed(it, mark) }
+        if (due.isNotEmpty() || digest != null || pluginsDue.isNotEmpty()) {
+            val late = (came.map { it.second } + listOfNotNull(digest?.at) + pluginsDue.map { it.at }).minOf { it }.let { (now - it) / 1000 }
+            RunLog.say(
+                "due: ${due.size} reminders, ${if (digest == null) 0 else 1} digests, ${pluginsDue.size} of plugins, $late s late; notifications ${context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()}; " +
+                    "card ${if (card) if (present) "shows" else "waits for the phone to be unlocked" else whyNoCard(context)}",
+            )
+        }
+        digest?.let { post(context, it, digest(context).getBoolean("hide")) }
         for (n in pluginsDue) post(context, n, quiet = card && present && n.card, again = false)
         val carded = pluginsDue.filter { it.card }
         if (!card) return emptyList()
@@ -690,6 +699,9 @@ object Reminders {
         }
     }
 
+    /** What the alarm was last set for in this process, for the log to say each once. */
+    private var scheduled: Long? = null
+
     /** Sets the alarm for the next reminder not shown yet, which may be due already: it goes off at
      * once and `show` shows it, the card too; and another for the number on the icon to change before then. */
     private fun schedule(context: Context) {
@@ -708,6 +720,8 @@ object Reminders {
             }
         }
         set(0, shows, alarmClockOn(context))
+        if (shows != scheduled) RunLog.say("next reminder at ${shows?.let(Instant::ofEpochMilli) ?: "none"}, ${if (!exact(context)) "about then" else if (alarmClockOn(context)) "as an alarm clock" else "exact"}")
+        scheduled = shows
         // Apart, not shown as the next alarm.
         set(1, recount, false)
     }
@@ -745,6 +759,10 @@ object Reminders {
     private fun card(context: Context) =
         cardOn(context) && Settings.canDrawOverlays(context) &&
             context.getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+
+    /** Why reminders don't go on the card, for the log. */
+    private fun whyNoCard(context: Context) =
+        if (!cardOn(context)) "off" else if (!Settings.canDrawOverlays(context)) "not allowed over other apps" else "not to disturb"
 
     /** Whether the user is at the phone: its screen on and unlocked. */
     private fun present(context: Context) =

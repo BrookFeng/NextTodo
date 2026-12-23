@@ -10,7 +10,7 @@ export interface Failed {
   error: string;
   locked: boolean;
 }
-export const start: (dir: string) => Promise<Started | Failed>;
+export const start: (dir: string, log: string) => Promise<Started | Failed>;
 export const session: () => Promise<string>;
 export const pull: (waitMs: number) => Promise<void>;
 export const backup: (to: string) => Promise<void>;

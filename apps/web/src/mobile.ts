@@ -272,6 +272,10 @@ export interface NextTodoPlugin {
   paste(): Promise<{ text?: string }>;
   /** Android: puts `text` on the clipboard. */
   copy(o: { text: string }): Promise<void>;
+  /** Writes `log`, a `PageLog` as JSON, into the app's log (docs/android.md#运行日志). */
+  log(o: { log: string }): Promise<void>;
+  /** Offers the log, as one text file, to other apps in the system's sheet. */
+  shareLog(): Promise<void>;
   /** A light touch of the motor as the system has them, by its own setting too (ui/haptics.ts). */
   haptic(o: { touch: "done" | "lift" | "tick" }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: vibrates for `ms` milliseconds. */

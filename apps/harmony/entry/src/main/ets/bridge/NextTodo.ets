@@ -3,7 +3,7 @@ import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { Shell } from '../shell/Shell';
-import { openAttachment, saveAttachment, share, writeAttachment } from './Attachments';
+import { openAttachment, saveAttachment, share, shareLog, writeAttachment } from './Attachments';
 import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCalendar } from './Calendar';
 import { allowed, ask } from './Calendars';
 import { forget, signIn } from './Changes';
@@ -20,6 +20,7 @@ import { takeShared } from './Shared';
 import {
   clearWidgets, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetTitled, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
+import { log } from '../widgets/RunLog';
 
 class Info {
   version: string;
@@ -153,6 +154,15 @@ export const nextTodoPlugin: Plugin = {
   'saveAttachment': work($r('app.string.saving_attachment'), saveAttachment),
   'share': work($r('app.string.sharing'), async (args: Args) => {
     await share(args);
+    return undefined;
+  }),
+  // What the page has to say of itself (`PageLog`).
+  'log': async (args: Args) => {
+    log(`page ${args['log'] as string}`);
+    return undefined;
+  },
+  'shareLog': work($r('app.string.sharing_log'), async () => {
+    await shareLog();
     return undefined;
   }),
   // A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.

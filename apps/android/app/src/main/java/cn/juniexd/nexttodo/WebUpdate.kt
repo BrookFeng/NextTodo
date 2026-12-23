@@ -2,7 +2,6 @@ package cn.juniexd.nexttodo
 
 import android.content.Context
 import android.os.SystemClock
-import android.util.Log
 import com.getcapacitor.plugin.WebView
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -53,7 +52,10 @@ object WebUpdate {
         fun built(version: String?) = version?.takeIf { sameApk && File(builds(context), it).isDirectory }
         // Tried at the last start without reporting ready: back to the one before, for good.
         val failed = built(prefs.getString("trying", null))
-        failed?.let { File(builds(context), it).deleteRecursively() }
+        failed?.let {
+            RunLog.say("web build $it did not start last time, given up")
+            File(builds(context), it).deleteRecursively()
+        }
         val bad = if (sameApk) prefs.getStringSet("bad", null).orEmpty() else emptySet()
         val trying = built(prefs.getString("staged", null))
         val good = built(prefs.getString("good", null))
@@ -76,6 +78,7 @@ object WebUpdate {
     fun giveUp(context: Context, load: (File?) -> Unit) {
         val prefs = prefs(context)
         val failed = prefs.getString("trying", null) ?: return
+        RunLog.say("web build $failed not ready in time, given up")
         File(builds(context), failed).deleteRecursively()
         prefs.edit().remove("trying").putStringSet("bad", prefs.getStringSet("bad", null).orEmpty() + failed).commit()
         load(serve(context, prefs.getString("good", null)))
@@ -88,6 +91,7 @@ object WebUpdate {
             .putString(WebView.CAP_SERVER_PATH, dir?.path ?: "")
             .commit()
         running = version ?: bundled(context)
+        RunLog.say("web build $running, ${if (dir == null) "the app's" else "downloaded"}")
         return dir
     }
 
@@ -148,6 +152,7 @@ object WebUpdate {
         if (!part.renameTo(into)) throw UserError(Language.speaking(context).getString(R.string.version_not_saved))
         prefs.getString("staged", null)?.let { File(builds(context), it).deleteRecursively() }
         prefs.edit().putString("staged", version).commit()
+        RunLog.say("web build $version downloaded, to be tried at the next start")
     }
 
     /** A file of the build running, if it has one at `path`. */
@@ -179,7 +184,7 @@ fun downloadFirst(urls: List<String>, percent: (Int?) -> Unit): Pair<ByteArray, 
         try {
             return download(url, hurried = true, percent) to i
         } catch (e: IOException) {
-            Log.w(NextTodoApp.TAG, "downloading $url given up, trying the next", e)
+            RunLog.failed("a download given up, trying the next place", e)
             percent(null)
         }
     }

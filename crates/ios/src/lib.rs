@@ -13,6 +13,7 @@ use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
+use nexttodo_server::log_file;
 use serde_json::{Value, json};
 use tokio::runtime::{Handle, Runtime};
 use tracing_subscriber::filter::LevelFilter;
@@ -53,20 +54,26 @@ fn running() -> anyhow::Result<(Handle, Arc<Local>)> {
 
 /// Starts the server on the data directory `dir`, the first time since it last stopped, at `port`, 0
 /// for one the system picks: `{url, user, epoch}`, or `{error, locked}` when it did not start, which a
-/// later call tries again.
+/// later call tries again. What it says goes on in the file `log` (docs/ios.md#运行日志), and to the system's log.
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
-pub extern "C" fn nexttodo_start(dir: *const c_char, port: u16) -> *mut c_char {
-    answer(match start(dir, port) {
+pub extern "C" fn nexttodo_start(dir: *const c_char, port: u16, log: *const c_char) -> *mut c_char {
+    answer(match start(dir, port, log) {
         Ok(local) => json!({ "value": { "url": local.url, "user": local.user, "epoch": local.epoch } }),
         Err(e) => json!({ "error": e.for_user(), "locked": matches!(e, StartError::Locked) }),
     })
 }
 
-fn start(dir: *const c_char, port: u16) -> Result<Arc<Local>, StartError> {
+fn start(dir: *const c_char, port: u16, log: *const c_char) -> Result<Arc<Local>, StartError> {
+    let log = PathBuf::from(string(log)?);
     // As the app's own, in its subsystem; at the level a server logs at.
     LOG.call_once(|| {
-        tracing_subscriber::registry().with(LevelFilter::INFO).with(tracing_oslog::OsLogger::new("cn.juniexd.nexttodo", "server")).init();
+        let system = tracing_oslog::OsLogger::new("cn.juniexd.nexttodo", "server");
+        tracing_subscriber::registry().with(LevelFilter::INFO).with(log_file::layer()).with(system).init();
+        log_file::with_panics();
+        if let Err(e) = log_file::open(log, Vec::new()) {
+            tracing::warn!("the log goes to the system's only: {e}");
+        }
     });
     let dir = PathBuf::from(string(dir)?);
     let mut server = SERVER.lock().expect("server lock");
@@ -213,7 +220,8 @@ mod tests {
     fn the_server_starts_again_where_it_stopped() {
         let dir = std::env::temp_dir().join(format!("nexttodo-ios-{}", uuid::Uuid::now_v7()));
         let path = CString::new(dir.to_str().unwrap()).unwrap();
-        let first = take(nexttodo_start(path.as_ptr(), 0))["value"].clone();
+        let log = CString::new(dir.join("log/server.log").to_str().unwrap()).unwrap();
+        let first = take(nexttodo_start(path.as_ptr(), 0, log.as_ptr()))["value"].clone();
         assert!(nexttodo_answers());
         let session = take(nexttodo_session());
         assert!(session["value"].is_string());
@@ -221,7 +229,7 @@ mod tests {
         nexttodo_stop();
         assert!(take(nexttodo_session())["error"].is_string());
         assert!(!nexttodo_answers());
-        let again = take(nexttodo_start(path.as_ptr(), port))["value"].clone();
+        let again = take(nexttodo_start(path.as_ptr(), port, log.as_ptr()))["value"].clone();
         assert_eq!(again, first);
 
         let (started, running_now) = mpsc::channel();
@@ -235,7 +243,7 @@ mod tests {
         let lock = std::fs::File::open(dir.join("lock")).unwrap();
         assert!(matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
         release.send(()).unwrap();
-        assert!(take(nexttodo_start(path.as_ptr(), port))["value"].is_object());
+        assert!(take(nexttodo_start(path.as_ptr(), port, log.as_ptr()))["value"].is_object());
         nexttodo_stop();
         std::fs::remove_dir_all(dir).unwrap();
     }

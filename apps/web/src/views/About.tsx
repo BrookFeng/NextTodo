@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { app } from "../api/http";
 import { showLog } from "../desktop";
+import { NextTodo } from "../native";
 import { inLocalMode } from "../local";
 import { reloadWhenIdle } from "../reload";
 import { checkServer, useServerVersions } from "../server-update";
@@ -125,16 +126,22 @@ export function About() {
             </span>
           </div>
         </button>
-        {app === "desktop" && (
+        {app !== null && (
           <div className="row">
             <div className="row-inner">
               <span className="folder-main">
                 <span>{tr("运行日志")}</span>
-                <span className="folder-sub">{tr("App 出问题时，反馈时附上文件夹里的日志文件")}</span>
+                <span className="folder-sub">{app === "desktop" ? tr("App 出问题时，反馈时附上文件夹里的日志文件") : tr("反馈问题时附上，不含事项内容")}</span>
               </span>
-              <button className="text-btn" onClick={() => showLog().catch((e: unknown) => snack(forUser(tr("显示运行日志"), e)))}>
-                {tr("显示")}
-              </button>
+              {app === "desktop" ? (
+                <button className="text-btn" onClick={() => showLog().catch((e: unknown) => snack(forUser(tr("显示运行日志"), e)))}>
+                  {tr("显示")}
+                </button>
+              ) : (
+                <button className="text-btn" onClick={() => NextTodo.shareLog().catch((e: unknown) => snack(forUser(tr("分享运行日志"), e)))}>
+                  {tr("分享", { context: "log" })}
+                </button>
+              )}
             </div>
           </div>
         )}

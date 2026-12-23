@@ -13,6 +13,7 @@ mod hooks;
 mod ical;
 mod language;
 mod local;
+mod log;
 #[cfg(feature = "mail")]
 mod mail;
 mod plugins;

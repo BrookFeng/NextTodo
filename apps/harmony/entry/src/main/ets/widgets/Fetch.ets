@@ -1,13 +1,13 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { http } from '@kit.NetworkKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
 import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
+import { failed } from './RunLog';
 
 /** The server turned a request down: `message` its words for the user. */
 export class HttpError extends Error {
@@ -38,7 +38,7 @@ export const offline = (e: Error): boolean => OFFLINE.includes((e as BusinessErr
 /** What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: why, in the server's
  * words, or as out of reach; else to try again later, the cause going to the log. */
 export function forUser(say: resourceManager.ResourceManager, what: string, e: Error): string {
-  hilog.warn(0, 'NextTodo', '%{public}s failed: %{public}s', what, `${(e as BusinessError).code} ${e.message}`);
+  failed(e instanceof HttpError ? `told the user of a failure, ${e.status}` : 'told the user of a failure', e);
   if (e instanceof HttpError) {
     return say.getStringSync($r('app.string.failed_because').id, what, e.message);
   }

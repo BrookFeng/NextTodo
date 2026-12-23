@@ -45,6 +45,10 @@
       "value": "保存附件"
     },
     {
+      "name": "sharing_log",
+      "value": "分享运行日志"
+    },
+    {
       "name": "sharing",
       "value": "分享"
     },

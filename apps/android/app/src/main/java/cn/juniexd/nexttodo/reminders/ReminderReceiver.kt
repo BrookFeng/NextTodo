@@ -8,6 +8,7 @@ import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Occurrence
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.widget.Widget
 import java.io.IOException
@@ -25,6 +26,7 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ALARM, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                RunLog.say("woken by ${intent.action?.substringAfterLast('.')}")
                 // On the screen, the app hands them over as they change.
                 val asking = Reminders.asking(context)
                 if (asking == null || AppActivity.visible || !Reminders.due(context)) return Card.show(context, Reminders.show(context))

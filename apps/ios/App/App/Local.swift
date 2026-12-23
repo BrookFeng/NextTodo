@@ -93,11 +93,13 @@ enum Local {
     private static func keepAddress() -> Bool {
         if LocalServer.answers() { return true }
         let url = opened!["url"] as! String
+        RunLog.say("the local server no longer answers: started again")
         LocalServer.stop()
         do {
             _ = try LocalServer.start(dir: dir, port: UInt16(URLComponents(string: url)!.port!))
             return true
         } catch {
+            RunLog.failed("not started again at its address", error)
             // At a port no longer this app's: changes made natively are kept until the page has a new one.
             opened = nil
             Server.keep(nil)

@@ -78,7 +78,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 - 编译成静态库（`crates/ios`，`staticlib`），链接进 App：真机 `aarch64-apple-ios`，Apple 芯片 Mac 上的模拟器 `aarch64-apple-ios-sim`，只出 arm64。Xcode 构建前由脚本调用 `cargo` 编译（`apps/ios/rust.sh`），打包还是一条命令；正式版用 profile `ios`，和 `android` 一样优化体积。
 - C 接口：`nexttodo_start`、`nexttodo_stop`、`nexttodo_session`、`nexttodo_pull`、`nexttodo_backup`、`nexttodo_prepare`、`nexttodo_commit`、`nexttodo_file_name`，对应 Android 的 `LocalServer`，Swift 一侧是 `LocalServer.swift`。会失败的返回一段 JSON（`{"value": …}`，或带着给用户看的原因的 `{"error": …}`），由 Swift 交还 `nexttodo_free` 释放；`nexttodo_stop` 和 `nexttodo_pull` 不返回。和 `crates/android` 一样，这个 crate 默认禁止 `unsafe`，只在每个入口和读 C 字符串的地方单独放行。
-- 服务端的日志写进系统日志（`os_log`，子系统 `cn.juniexd.nexttodo`），Xcode 和“控制台”里看得到。
+- 服务端的日志写进系统日志（`os_log`，子系统 `cn.juniexd.nexttodo`），Xcode 和“控制台”里看得到，也写进 App 的[运行日志](#运行日志)。
 - 数据目录是 `Library/Application Support/local/`，结构同[启动](local.md#启动)。它随整机备份进 iCloud，恢复到新手机后数据还在。
 - **什么时候启动**：页面向原生要地址时（插件的 `openLocal`），或在后台处理通知上的“完成”时，谁先要谁启动，另一个接着用；已经启动的，先按下面[回到前台](#本机模式)的办法确认端口还是自己的，再给出地址。签发会话、按[数据代号](local.md#数据代号)清掉旧数据的改动和提醒，同 Android 的 `Local.open`。
 - **重启**：iOS 的 App 不能自己重新打开。进入、离开本机模式，恢复备份，借网盘同步换成网盘里的数据时，Android 和桌面重启整个 App；iOS 改为在进程里停下服务端（`nexttodo_stop`），再重新加载页面：页面加载时照常向原生要地址，服务端随之重新启动，启动时完成恢复或换上网盘的数据。
@@ -118,6 +118,10 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 版本：`CFBundleShortVersionString` 是 `<deploy/version>.<提交数>`，`CFBundleVersion` 是提交数，构建时写入；和同一次构建的 Android、桌面 App 一样。Xcode 直接构建的开发版是 0.1.0（构建号 0），和网页端的开发版一致。
 - App 不能自己安装新版本，只提醒：打开 App、回到前台时和运行期间（每 6 小时最多一次），取 SideStore 的软件源 `sidestore.json`：连服务器时取服务器转来的它这个版本的（`<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)），本机模式和服务器较旧时取 GitHub 最新 Release 的（`https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json`，GitHub 慢或连不上时取 AtomGit 上的同一份，见[下载源](design/updates.md#下载源)）。里面的构建号（`buildVersion`）比已装的（`CFBundleVersion`）大时，设置“关于”里显示“有新版本”，下面写“1.1.N，在 iloader 或 SideStore 中更新”，打开 App 时用提示条提醒一次。检查失败时的处理和“关于”里的显示同[总体设计](design/updates.md)，连不上时写“无法连接服务器”或“无法连接 GitHub”。
 - 安装包由用户或 SideStore 下载，默认从 GitHub 最新 Release，所以 iOS App 可能比服务器新，服务器跟着 Release 升级即可（管理员在设置的“服务器”里一键升级）。想经服务器下载的，在 SideStore 里把软件源换成 `<服务器>/app/github/sidestore.json`，见[经服务器取 Release 的文件](design/updates.md#经服务器取-release-的文件)。
+
+## 运行日志
+
+同 [Android](android.md#运行日志)：`RunLog.swift` 写 `Library/Application Support/log/` 里的 `nexttodo.log`，本机模式的服务端写旁边的 `server.log`，设置“关于”里的“分享”合成一个文件，交给系统的分享面板。记的不同在：权限是通知的各项设置和后台刷新，提醒记排给系统几条、最近一条在什么时候，出错记错误的域和代码。没有小组件，也问不到上次为什么结束。
 
 ## 构建和发布
 

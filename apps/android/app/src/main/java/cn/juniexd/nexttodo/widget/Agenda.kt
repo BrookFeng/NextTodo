@@ -11,6 +11,7 @@ import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.time.DayOfWeek
@@ -147,8 +148,10 @@ object Agenda {
     /** Runs `change` on each widget's preferences in turn, and draws them again when it says so of any,
      * or when what one draws no longer holds: not on each list the app hands over as it starts, as Glance
      * draws on the main thread and would hold back the app's first frame. */
-    internal suspend fun update(context: Context, change: (SharedPreferences) -> Boolean) {
-        if (Widget.writing.withLock { write(context, change) }) draw(context)
+    internal suspend fun update(context: Context, why: String, change: (SharedPreferences) -> Boolean) {
+        if (!Widget.writing.withLock { write(context, change) }) return
+        RunLog.say("calendar widgets drawn: $why")
+        draw(context)
     }
 
     /** `update`'s writing, holding `Widget.writing`: whether to draw them again. */
@@ -197,7 +200,7 @@ object Agenda {
     private const val WINDOW_MS = 10 * 60_000L
 
     /** Draws the widgets again, `anyway` or should what they show of the time no longer hold. */
-    suspend fun redraw(context: Context, anyway: Boolean = false) = update(context) { anyway }
+    suspend fun redraw(context: Context, anyway: Boolean = false) = update(context, if (anyway) "set anew" else "the time") { anyway }
 
     /** A widget of its data put on the home screen, or the last of a kind taken off, which may change
      * until when what is drawn holds: drawn again at once, offline too, and the alarm set for what is
@@ -232,7 +235,7 @@ object Agenda {
      * any took it. */
     suspend fun show(context: Context, chosen: String?, filter: Filter, data: String, switch: String?, seq: Long, token: String): Boolean {
         var taken = false
-        update(context) { prefs ->
+        update(context, "the app's list") { prefs ->
             if (Server.token(context) != token || Widget.chosen(prefs) != chosen) return@update false
             val head = Widget.head(prefs)
             Switch.write(filter.write(prefs.edit()), switch).apply()
@@ -245,14 +248,14 @@ object Agenda {
 
     /** Hides a task done in session `token` from what is due now, its later times staying, as
      * `Widget.hide` does from its list. */
-    suspend fun hide(context: Context, task: String, occurrence: Occurrence?, token: String, seq: Long?) = update(context) { prefs ->
+    suspend fun hide(context: Context, task: String, occurrence: Occurrence?, token: String, seq: Long?) = update(context, "done here") { prefs ->
         val mine = Server.token(context) == token
         if (mine) Done.hide(prefs, task, occurrence, seq, prefs.getLong(SEQ, 0).takeIf { prefs.contains(SEQ) })
         mine
     }
 
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
-    suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context) { Done.unhide(it, task, occurrence) }
+    suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context, "not done after all") { Done.unhide(it, task, occurrence) }
 
     /** Keeps what is written with each day, the app's `labels`: `{from, week_start, days: [{text, note?, name?,
      * holiday?}], marks}`, a day each from `from` on, and the tags marked on the month in order. */
@@ -305,7 +308,7 @@ object Agenda {
                 if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null)) continue
                 throw e
             }
-            update(context) { Server.token(context) == token && Filter.read(it) == picked && Widget.plugins(context) == plugins && keep(it, data.toString(), seq).second }
+            update(context, "a list fetched") { Server.token(context) == token && Filter.read(it) == picked && Widget.plugins(context) == plugins && keep(it, data.toString(), seq).second }
         }
     }
 

@@ -34,6 +34,7 @@ import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.io.IOException
@@ -297,7 +298,7 @@ object Widget {
     }
 
     suspend fun setLook(context: Context, look: Look) {
-        restyle(context) {
+        restyle(context, "look") {
             look.write(it.edit()).apply()
             true
         }
@@ -313,7 +314,7 @@ object Widget {
     suspend fun setPalettes(context: Context, palettes: String) {
         // Read here, not to fail as the widgets are drawn.
         Palettes.from(JSONObject(palettes))
-        restyle(context) { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
+        restyle(context, "colours") { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
     }
 
     /** Which tasks' due dates the widgets write as the days left: as the look's `due` says, by default as the
@@ -327,17 +328,18 @@ object Widget {
     private fun kept(prefs: SharedPreferences) = Countdown(prefs.getBoolean(COUNTDOWN, false), prefs.getStringSet(COUNTDOWN_TAGS, null).orEmpty())
 
     /** Keeps `countdown` as the app's, and draws the widgets again should it have changed. */
-    suspend fun setCountdown(context: Context, countdown: Countdown) = restyle(context) { prefs ->
+    suspend fun setCountdown(context: Context, countdown: Countdown) = restyle(context, "days left") { prefs ->
         (kept(prefs) != countdown).also { if (it) prefs.edit().putBoolean(COUNTDOWN, countdown.all).putStringSet(COUNTDOWN_TAGS, countdown.tags).apply() }
     }
 
     /** Keeps `language` as `Language`'s, and draws the widgets again should it have changed. */
-    suspend fun setLanguage(context: Context, language: String) = restyle(context) { Language.set(context, language) }
+    suspend fun setLanguage(context: Context, language: String) = restyle(context, "language") { Language.set(context, language) }
 
     /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
      * their previews. */
-    private suspend fun restyle(context: Context, change: (SharedPreferences) -> Boolean) {
+    private suspend fun restyle(context: Context, what: String, change: (SharedPreferences) -> Boolean) {
         if (!writing.withLock { change(prefs(context)) }) return
+        RunLog.say("all widgets drawn: another $what")
         NextWidget().updateAll(context)
         AgendaWidget().updateAll(context)
         WeekWidget().updateAll(context)
@@ -378,11 +380,14 @@ object Widget {
      * too, on what the one before left. */
     internal val writing = Mutex()
 
-    /** Runs `change` on each “接下来” widget's preferences in turn, and draws them again should it say so
+    /** Runs `change`, `why` for the log, on each “接下来” widget's preferences in turn, and draws them again should it say so
      * of any; whether it did. */
-    private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
+    private suspend fun update(context: Context, why: String, change: (SharedPreferences) -> Boolean): Boolean {
         val draw = writing.withLock { write(context, change) }
-        if (draw) NextWidget().updateAll(context)
+        if (draw) {
+            RunLog.say("Next widgets drawn: $why")
+            NextWidget().updateAll(context)
+        }
         return draw
     }
 
@@ -441,7 +446,7 @@ object Widget {
     private suspend fun switch(context: Context, id: Int, change: (SharedPreferences.Editor) -> SharedPreferences.Editor) {
         val own = of(context, id)
         val turned = { prefs: SharedPreferences -> (prefs === own).also { if (it) change(prefs.edit()).apply() } }
-        if (id in ids(context)) update(context, turned) else Agenda.update(context, turned)
+        if (id in ids(context)) update(context, "folder switched", turned) else Agenda.update(context, "folder switched", turned)
     }
 
     /** Shows `tasks`, the app's list of what `chosen` lets through, as JSON in the shape of the `next`
@@ -453,7 +458,7 @@ object Widget {
      * the app's as it handed them over, has ended (`ended`). Whether any took it. */
     suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, switch: String?, seq: Long, token: String): Boolean {
         var taken = false
-        update(context) { prefs ->
+        update(context, "the app's list") { prefs ->
             if (Server.token(context) != token || chosen(prefs) != chosen) return@update false
             val head = head(prefs)
             Switch.write(filter.write(prefs.edit()), switch).apply()
@@ -547,14 +552,14 @@ object Widget {
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
      * since. */
-    suspend fun hide(context: Context, task: String, occurrence: Occurrence?, token: String, seq: Long?) = update(context) { prefs ->
+    suspend fun hide(context: Context, task: String, occurrence: Occurrence?, token: String, seq: Long?) = update(context, "done here") { prefs ->
         val mine = Server.token(context) == token
         if (mine) Done.hide(prefs, task, occurrence, seq, prefs.getLong(SEQ, 0).takeIf { prefs.contains(SEQ) })
         mine
     }
 
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
-    suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context) { Done.unhide(it, task, occurrence) }
+    suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context, "not done after all") { Done.unhide(it, task, occurrence) }
 
     /** What the widget `id` shows, each time its list, the look, the sign-in or the language changes: an
      * empty list stays empty when the app signs in or out. */
@@ -600,7 +605,7 @@ object Widget {
                 startAt(context, startBy(data), seq, token)
                 val more = listOf("tasks" to "total", "waiting" to "waiting_total").sumOf { (list, total) -> data.optInt(total) - (data.optJSONArray(list)?.length() ?: 0) }
                 // Another filter chosen meanwhile, or other plugins handed over, it is a list of the one before.
-                update(context) {
+                update(context, "a list fetched") {
                     Server.token(context) == token && Filter.read(it) == picked && plugins(context) == plugins && keep(it, tasks(data).toString(), more, seq)
                 }
             }
@@ -792,6 +797,7 @@ object Widget {
      * preferences, large, would hold up the app's page starting meanwhile, as after the app was stopped, when
      * every widget is updated; and a check of the receiver's own could end with the process. */
     fun updated(context: Context, ids: IntArray) {
+        RunLog.say("the home screen has widgets updated: ${ids.size}")
         WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<UpdatedWorker>().setInputData(workDataOf(UpdatedWorker.IDS to ids)).build())
     }
 
@@ -867,6 +873,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val soon = runAttemptCount < RETRIES
         return try {
+            RunLog.say("widgets refreshed, try ${runAttemptCount + 1}")
             val synced = Widget.pull(applicationContext, PULL_WAIT_MS)
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
@@ -874,6 +881,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (Cards.placed(applicationContext)) Cards.refresh(applicationContext)
             if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
+            RunLog.failed("widgets not refreshed", e)
             if (soon && (e is IOException || e is HttpError && e.passing)) Result.retry() else throw e
         }
     }

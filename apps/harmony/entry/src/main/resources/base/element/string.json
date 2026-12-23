@@ -57,6 +57,10 @@
       "value": "Saving the attachment"
     },
     {
+      "name": "sharing_log",
+      "value": "Sharing the log"
+    },
+    {
       "name": "sharing",
       "value": "Sharing"
     },

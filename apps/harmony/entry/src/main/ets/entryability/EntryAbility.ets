@@ -2,7 +2,6 @@ import { UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { rpc } from '@kit.IPCKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { forgetAttachments } from '../bridge/Attachments';
 import { openLocal, writeOut } from '../bridge/Local';
 import { localOn, migrateSession } from '../bridge/Preferences';
@@ -13,6 +12,7 @@ import { completeFromCard } from '../bridge/Widgets';
 import { Shell } from '../shell/Shell';
 import { Files } from '../widgets/Files';
 import { Completing } from '../widgets/Kept';
+import { failed, log, started } from '../widgets/RunLog';
 
 class State {
   isActive: boolean;
@@ -52,19 +52,20 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want): void {
     Shell.context = this.context;
     // In effect in this process at once; written to the disk meanwhile.
-    migrateSession().catch((e: Error) => hilog.error(0, 'NextTodo', 'session not saved: %{public}s', e.message));
     Files.use(this.context, 'app');
+    migrateSession().catch((e: Error) => failed('session not saved', e));
+    started(localOn() ? 'local mode' : 'with a server');
     // A card's circle, the process started in the background should it not be running.
     this.callee.on('complete', (data: rpc.MessageSequence) => {
       const params = JSON.parse(data.readString()) as CardParams;
       completeFromCard(JSON.parse(params.complete!) as Completing)
-        .catch((e: Error) => hilog.error(0, 'NextTodo', 'not completed from a card: %{public}s', e.message));
+        .catch((e: Error) => failed('not completed from a card', e));
       return new Answered();
     });
     forgetAttachments();
     if (localOn()) {
       // The page asks again, and says why it failed.
-      openLocal().catch((e: Error) => hilog.warn(0, 'NextTodo', 'local mode did not start: %{public}s', e.message));
+      openLocal().catch((e: Error) => failed('local mode did not start', e));
     }
     this.opened(want);
   }
@@ -88,6 +89,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onForeground(): void {
+    log('app in front');
     Shell.active = true;
     watching(true);
     Shell.emit('appStateChange', new State(true));
@@ -99,6 +101,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onBackground(): void {
+    log('app left');
     Shell.active = false;
     watching(false);
     Shell.emit('appStateChange', new State(false));

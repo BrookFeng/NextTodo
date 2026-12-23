@@ -1,4 +1,3 @@
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
@@ -14,6 +13,7 @@ import { openLocal, writeOut } from './Local';
 import { localOn, session } from './Preferences';
 import { Args } from './Plugin';
 import { words } from './Words';
+import { failed } from '../widgets/RunLog';
 
 /** The cards on the home screen, as the app's page sees them (docs/harmonyos.md#小组件): it hands their lists,
  * colours and look to them through the files of `widgets/`, and completes the tasks ticked off on them. */
@@ -399,7 +399,7 @@ export async function speak(language: string): Promise<void> {
  * too, as soon as can be. */
 export async function takeChanges(args: Args): Promise<Changes> {
   const changes = new Changes(await takeOver(args['user'] as string));
-  flush().catch((e: Error) => hilog.warn(0, 'NextTodo', 'changes not sent: %{public}s', e.message));
+  flush().catch((e: Error) => failed('changes not sent', e));
   return changes;
 }
 

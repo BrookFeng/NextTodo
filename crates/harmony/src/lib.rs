@@ -3,7 +3,7 @@
 //! N-API; those that fail throw the message for the user.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use std::time::Duration;
 
 use log::LevelFilter;
@@ -13,8 +13,12 @@ use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
+use nexttodo_server::log_file;
 use ohos_hilog_binding::log::Config;
 use tokio::sync::Mutex;
+use tracing_subscriber::layer::SubscriberExt;
+
+static LOG: Once = Once::new();
 
 /// The server once started, until the process ends.
 static SERVER: Mutex<Option<Arc<Local>>> = Mutex::const_new(None);
@@ -39,9 +43,10 @@ pub enum Start {
 }
 
 /// Starts the server on the data directory `dir`, the first time. One that did not start, a later call
-/// tries again.
+/// tries again. What it says goes on in the file `log` (docs/harmonyos.md#运行日志), and to hilog.
 #[napi]
-pub async fn start(dir: String) -> Start {
+pub async fn start(dir: String, log: String) -> Start {
+    LOG.call_once(|| to_file(log.into()));
     ohos_hilog_binding::log::init_once(
         // As the app's own, tagged NextTodo; at the level a server logs at. hilog reads what it is given as
         // a format, where a `%` would take an argument there is not: none goes, as one escaped could be
@@ -62,6 +67,15 @@ pub async fn start(dir: String) -> Start {
             Start::Started { url: local.url.clone(), user: local.user.clone(), epoch: local.epoch.clone() }
         }
         Err(e) => Start::Failed { error: e.for_user(), locked: matches!(e, StartError::Locked) },
+    }
+}
+
+/// Logs in the file `log` from now on, panics too.
+fn to_file(log: PathBuf) {
+    tracing::subscriber::set_global_default(tracing_subscriber::registry().with(log_file::layer())).expect("the first");
+    log_file::with_panics();
+    if let Err(e) = log_file::open(log, Vec::new()) {
+        tracing::warn!("the log goes to hilog only: {e}");
     }
 }
 
