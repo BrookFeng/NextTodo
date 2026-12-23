@@ -16,6 +16,7 @@ const SAMSUNG = "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (K
 const FIREFOX = "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0";
 const HUAWEI = "Mozilla/5.0 (Phone; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 Mobile HuaweiBrowser/5.0.4.300";
 const HARMONY_TABLET = "Mozilla/5.0 (Tablet; OpenHarmony 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Safari/537.36 ArkWeb/4.1.6.1 UCBrowser/17.0.0.1";
+const HARMONY_PC = "Mozilla/5.0 (PC; OpenHarmony 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 ArkWeb/6.0.0.115 HuaweiBrowser/6.0.1.300";
 const IOS_CHROME = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1";
 const IOS_EDGE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 EdgiOS/131.0.2903.68 Mobile/15E148 Safari/605.1.15";
 const MAC_CHROME = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -54,13 +55,13 @@ test("the browser's own install prompt where it has one, from where it put the p
 test("else the steps of the browser, by the system first", () => {
   const ways = [EDGE, SAMSUNG, FIREFOX, ANDROID, QQ_BROWSER, HUAWEI, HARMONY_TABLET, IPHONE, IPAD, IOS_CHROME, IOS_EDGE].map((userAgent) => place(seen({ userAgent })).way);
   expect(ways).toEqual(["edge", "samsung", "firefox", "android", "android", "huawei", "harmony", "ios", "ios", "iosOther", "iosOther"]);
-  expect(place(seen({ userAgent: MAC_CHROME, maxTouchPoints: 0 })).way).toBe("menu");
+  for (const userAgent of [MAC_CHROME, HARMONY_PC]) expect(place(seen({ userAgent, maxTouchPoints: 0 })).way).toBe("menu");
 });
 
 test("on a phone or tablet in a browser it is better added to the home screen; from there, or on a computer, not", () => {
   for (const userAgent of [ANDROID, HUAWEI, HARMONY_TABLET, IPHONE, IPAD, WECHAT]) {
     expect([place(seen({ userAgent })).addable, place(seen({ userAgent, standalone: true })).addable]).toEqual([true, false]);
   }
-  expect(place(seen({ userAgent: MAC_CHROME, maxTouchPoints: 0 })).addable).toBe(false);
+  for (const userAgent of [MAC_CHROME, HARMONY_PC]) expect(place(seen({ userAgent, maxTouchPoints: 0 })).addable).toBe(false);
   expect(place(seen({ userAgent: IPAD, maxTouchPoints: 0 })).addable).toBe(false);
 });

@@ -6,7 +6,7 @@ import { Check, ChevronDown, ChevronRight, Lock, MousePointer2Off, RefreshCw } f
 import { DropdownMenu } from "radix-ui";
 import { Fragment, useContext, useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
-import { app } from "../api/http";
+import { app, harmonyComputer } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
@@ -383,9 +383,11 @@ function PlacedWidgets() {
         )}
       </div>
       <p className="group-note">
-        {app === "harmony"
-          ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
-          : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
+        {harmonyComputer
+          ? tr("右键点按桌面上的 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
+          : app === "harmony"
+            ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
+            : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
       </p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>

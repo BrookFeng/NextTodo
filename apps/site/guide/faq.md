@@ -17,7 +17,7 @@ QQ 群和 GitHub 上问得多的问题。每条先说结论，详细的步骤点
 | Mac（Apple 芯片） | `NextTodo-macos-arm64.dmg` |
 | Mac（Intel 芯片） | `NextTodo-macos-x64.dmg` |
 | iPhone | `NextTodo-ios.ipa`，要用电脑安装，见 [iOS](./install#ios) |
-| 鸿蒙手机（HarmonyOS 5 及以上） | `NextTodo-harmony.hap`，用侧载工具安装，见[鸿蒙](./install#harmonyos) |
+| 鸿蒙手机、平板和电脑（HarmonyOS 5 及以上） | `NextTodo-harmony.hap`，用侧载工具安装，见[鸿蒙](./install#harmonyos) |
 
 小写的 `nexttodo-` 开头的是给 agent 用的[命令行](./agent#cli)，`nexttodo-server-` 开头的是不用 Docker 时的[服务端](./server#no-docker)，都不是 App；其余的 `.tar.gz`、`.sig`、`.json` 和 `SHA256SUMS` 是自动更新和校验用的。普通用户都不用下。
 
@@ -46,7 +46,7 @@ Windows 安装程序没有付费签名，下载的人又不多，Edge 会把它�
 
 ### 华为鸿蒙能用吗？ {#harmonyos}
 
-能。HarmonyOS 5 及以上（纯血鸿蒙）的手机和平板有鸿蒙版 App，不上架应用市场，用侧载工具和自己的华为账号签名安装，见[鸿蒙](./install#harmonyos)。鸿蒙 4 及以前的华为手机装 Android 的安装包，按 [Android](./install#android) 的步骤安装。
+能。HarmonyOS 5 及以上（纯血鸿蒙）的手机、平板和电脑有鸿蒙版 App，不上架应用市场，用侧载工具和自己的华为账号签名安装，见[鸿蒙](./install#harmonyos)。鸿蒙 4 及以前的华为手机装 Android 的安装包，按 [Android](./install#android) 的步骤安装。
 
 ### 鸿蒙上安装时提示“pack.info 与 HAP 清单的应用身份不一致” {#harmony-identity}
 

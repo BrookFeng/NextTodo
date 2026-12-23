@@ -83,7 +83,7 @@
 | `copy` 复制 | 浏览器的剪贴板 | 系统剪贴板 | 同网页 | 同网页 | 同网页 |
 | `paste` 读剪贴板 | 浏览器给的才有：Chrome 第一次问用户，Safari、Firefox 弹出“粘贴”让用户点 | 系统剪贴板 | 同 Safari | 不能 | macOS、Windows 同网页，Linux 不能 |
 | `share` 系统分享 | 浏览器有系统分享的才有（手机上的、Safari 等） | 系统分享 | 同 Safari | 系统分享，文字和文件不能一起 | macOS 同 Safari，Windows 看 WebView2 有没有，Linux 不能 |
-| `vibrate` 震动 | 浏览器有的才有（Android 上的 Chrome 等） | 同网页 | 系统的触感反馈 | 系统的震动 | 不能 |
+| `vibrate` 震动 | 浏览器有的才有（Android 上的 Chrome 等） | 同网页 | 系统的触感反馈 | 系统的震动，电脑上不能 | 不能 |
 | `keepAwake` 不熄屏 | 浏览器有屏幕常亮（Wake Lock）的才有 | 同网页 | 同网页 | 同网页 | 同网页 |
 | `location` 大致位置 | 浏览器给的才有，经 HTTPS 打开，浏览器问用户 | WebView 的定位，系统问用户 | 原生（Core Location），系统问用户 | 原生（定位服务），系统问用户 | 不能 |
 

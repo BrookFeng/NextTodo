@@ -197,7 +197,7 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
       </>
     );
   }
-  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台手机上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台手机上。");
+  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台设备上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台设备上。");
   return (
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>

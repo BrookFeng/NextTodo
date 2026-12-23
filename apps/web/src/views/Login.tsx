@@ -2,7 +2,7 @@ import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react
 import { type ReactNode, useEffect, useState } from "react";
 import { endReplaced, useAccounts } from "../accounts";
 import { NextTodo } from "../native";
-import { ApiError, FOREIGN, api, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { ApiError, FOREIGN, api, harmonyComputer, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
 import { blockedPort } from "../api/ports";
 import { thisDeviceName } from "../devices";
 import type { Session as SignedIn } from "../api/types/Session";
@@ -243,7 +243,7 @@ export function Login({
           {mode === "setup" ? tr("创建并登录") : ACT[mode]}
         </button>
         {/* The phones' apps have a QR scanner. */}
-        {phoneApp && mode !== "setup" && (
+        {phoneApp && !harmonyComputer && mode !== "setup" && (
           <button type="button" className="tonal-btn" disabled={busy} onClick={() => void scan()}>
             <Icon of={ScanQrCode} size={20} />
             {tr("扫码连接")}

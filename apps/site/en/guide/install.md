@@ -117,12 +117,12 @@ If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" a
 
 ## HarmonyOS {#harmonyos}
 
-Requires a phone or tablet on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).
+Requires a phone, tablet or computer on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).
 
 NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost.
 
 1. Install a sideloading tool (such as Xiaobai Debug Assistant or Qingqi Installer) and sign in to your Huawei account as it explains.
-2. As the tool explains, turn on developer mode and wireless debugging on the phone, and connect the tool to it.
+2. As the tool explains, turn on developer mode and wireless debugging on the phone (or tablet, or HarmonyOS computer), and connect the tool to it.
 3. Download [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) and install it with the tool.
 4. Open NextTodo and [choose how to use it](./#modes).
 
@@ -136,7 +136,7 @@ HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo wri
 
 ### Home screen cards {#harmonyos-widgets}
 
-Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets), and tap a title to switch folders the same way; set their look in the app's "Settings → Widgets".
+Long-press the NextTodo icon on the home screen (right-click it on a computer) and add "Next", "Agenda", "Week", "Timeline", "Month" or "Plugin card" from "Cards", as the Android [widgets](#android-widgets), and tap a title to switch folders the same way; set their look in the app's "Settings → Widgets".
 
 ## macOS
 

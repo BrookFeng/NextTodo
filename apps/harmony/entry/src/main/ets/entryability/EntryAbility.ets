@@ -1,5 +1,6 @@
 import { UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
+import { deviceInfo } from '@kit.BasicServicesKit';
 import { rpc } from '@kit.IPCKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { forgetAttachments } from '../bridge/Attachments';
@@ -80,6 +81,9 @@ export default class EntryAbility extends UIAbility {
     Shell.window = stage.getMainWindowSync();
     // The page runs under the system's bars, keeping clear of them by what `Shell.writeInsets` gives it.
     Shell.window.setWindowLayoutFullScreen(true);
+    if (deviceInfo.deviceType === '2in1') {
+      stage.setWindowRectAutoSave(true);
+    }
     stage.loadContent('pages/Index');
   }
 

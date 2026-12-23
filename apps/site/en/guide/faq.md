@@ -17,7 +17,7 @@ The questions asked most in the QQ group and on GitHub. Each answer comes first;
 | Mac (Apple silicon) | `NextTodo-macos-arm64.dmg` |
 | Mac (Intel) | `NextTodo-macos-x64.dmg` |
 | iPhone | `NextTodo-ios.ipa`, installed from a computer, see [iOS](./install#ios) |
-| HarmonyOS phone (HarmonyOS 5 or later) | `NextTodo-harmony.hap`, installed with a sideloading tool, see [HarmonyOS](./install#harmonyos) |
+| HarmonyOS phone, tablet or computer (HarmonyOS 5 or later) | `NextTodo-harmony.hap`, installed with a sideloading tool, see [HarmonyOS](./install#harmonyos) |
 
 The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, and those starting with `nexttodo-server-` the [server](./server#no-docker) without Docker, not the app; the other `.tar.gz`, `.sig` and `.json` files and `SHA256SUMS` are for automatic updates and checking downloads. Most people need none of them.
 
@@ -46,7 +46,7 @@ Yes, though it isn't on the App Store: install it from a computer with iloader, 
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Yes. Phones and tablets on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
+Yes. Phones, tablets and computers on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
 
 ### On HarmonyOS, installing says the app identity in pack.info doesn't match the HAP's manifest {#harmony-identity}
 

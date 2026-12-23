@@ -357,9 +357,9 @@ export function LockPage() {
   if (!lock && open !== null) setOpen(null);
   return (
     <>
-      {/* Phones have a lock screen of their own. */}
+      {/* What phones have, and HarmonyOS's computers, is the system's lock screen. */}
       {phoneApp ? (
-        <p className="group-note">{tr("手机使用系统锁屏。此处可锁定或解锁其他设备")}</p>
+        <p className="group-note">{tr("这台设备使用系统锁屏。此处可锁定或解锁其他设备")}</p>
       ) : (
         <>
           <h2 className="group-title">{tr("这台设备")}</h2>

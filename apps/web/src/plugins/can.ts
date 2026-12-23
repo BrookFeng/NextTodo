@@ -1,7 +1,7 @@
 // What plugins can do on this device, `nt.context.can` (docs/design/plugins/runtime.md#这台设备); the app's own
 // notifications go by it too (ai-notices.ts).
 
-import { app, desktopOs, phoneApp } from "../api/http";
+import { app, desktopOs, harmonyComputer, phoneApp } from "../api/http";
 
 export const can = {
   notify: phoneApp || app === "desktop",
@@ -16,7 +16,7 @@ export const can = {
   // Android's WebView and ArkWeb have no Web Share: their native parts.
   share: app === "android" || app === "harmony" || "share" in navigator,
   // WebKit has none: iOS's native part; ArkWeb's is not known to work. A computer has nothing to vibrate.
-  vibrate: app === "ios" || app === "harmony" || (app !== "desktop" && "vibrate" in navigator),
+  vibrate: app === "ios" || (app === "harmony" && !harmonyComputer) || (app !== "desktop" && "vibrate" in navigator),
   keepAwake: "wakeLock" in navigator,
   // iOS's and HarmonyOS's native parts, iOS's WebKit asking again each time the app starts; the computers' WebViews
   // give a page none.

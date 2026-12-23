@@ -3,7 +3,7 @@
 // that send.
 
 import { useState } from "react";
-import { phoneApp } from "../api/http";
+import { harmonyComputer, phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
@@ -124,7 +124,7 @@ export function Lists() {
           </div>
         </>
       )}
-      {!phoneApp && ai && <SendKeys />}
+      {(!phoneApp || harmonyComputer) && ai && <SendKeys />}
     </>
   );
 }

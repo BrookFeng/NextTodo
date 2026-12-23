@@ -38,11 +38,14 @@ export interface Seen {
  * Douyin, Xiaohongshu and Alipay. */
 const IN_APP = /MicroMessenger|\bQQ\/|DingTalk|\bLark\/|Feishu|Weibo|aweme|xhsdiscover|AlipayClient/;
 
+/** On a computer with HarmonyOS, whose user agents begin with the kind of device. */
+export const onHarmonyComputer = (userAgent: string) => /\(PC; OpenHarmony/.test(userAgent);
+
 function systemOf({ userAgent, maxTouchPoints }: Seen): System | null {
   // iPadOS says it is a Mac, one with a touch screen.
   if (/iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) return "ios";
-  // Before Android, which HarmonyOS may also name.
-  if (/OpenHarmony/.test(userAgent)) return "harmony";
+  // Before Android, which HarmonyOS may also name; a computer's browser is a computer's.
+  if (/OpenHarmony/.test(userAgent)) return onHarmonyComputer(userAgent) ? null : "harmony";
   return /Android/.test(userAgent) ? "android" : null;
 }
 

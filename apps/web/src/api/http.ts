@@ -7,6 +7,7 @@ import { CapacitorHttp, Preferences, phone, webFetch } from "../capacitor";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 import { workerFetch } from "../browser/link";
+import { onHarmonyComputer } from "../browser/place";
 import { UserError, language, tr } from "../i18n";
 import { NextTodo, invoke } from "../native";
 import { exclusive } from "../sync/locks";
@@ -16,6 +17,9 @@ export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : n
 
 /** Running in the Android, iOS or HarmonyOS app, whose native side is the same plugin (mobile.ts). */
 export const phoneApp = app === "android" || app === "ios" || app === "harmony";
+
+/** On a HarmonyOS computer, in the app, which is the phones' (docs/harmonyos.md#电脑), or a browser. */
+export const harmonyComputer = onHarmonyComputer(navigator.userAgent);
 
 /** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
 export const inCard = app === "android" && location.pathname === "/quick-add";

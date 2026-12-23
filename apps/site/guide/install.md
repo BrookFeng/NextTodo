@@ -117,12 +117,12 @@ SideStore 会在后台自动续签；隔几天打开一次 VPN 和 SideStore，�
 
 ## 鸿蒙 {#harmonyos}
 
-要求 HarmonyOS 5 及以上（纯血鸿蒙）的手机或平板。鸿蒙 4 及以前的华为手机装 Android 的安装包，见 [Android](#android)。
+要求 HarmonyOS 5 及以上（纯血鸿蒙）的手机、平板或电脑。鸿蒙 4 及以前的华为手机装 Android 的安装包，见 [Android](#android)。
 
 NextTodo 不上架华为应用市场，用侧载工具安装：工具用你自己的华为账号给 App 签名，不用花钱。
 
 1. 装一个侧载工具（如小白调试助手、轻启安装器），按它的说明登录自己的华为账号。
-2. 按工具的说明，在手机上打开开发者模式和无线调试，让工具连上手机。
+2. 按工具的说明，在手机（或平板、鸿蒙电脑）上打开开发者模式和无线调试，让工具连上它。
 3. 下载 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，在工具里选它安装。
 4. 打开 NextTodo，[选择用法](./#modes)。
 
@@ -136,7 +136,7 @@ NextTodo 不上架华为应用市场，用侧载工具安装：工具用你自�
 
 ### 桌面卡片 {#harmonyos-widgets}
 
-在桌面长按 NextTodo 图标，从“卡片”里添加“接下来”“日程”“一周”“时间轴”“月历”或“插件卡片”，和 Android 的[桌面小组件](#android-widgets)一样，也能点标题切换文件夹，外观在 App 的“设置 → 小组件”里调。
+在桌面长按 NextTodo 图标（电脑上点右键），从“卡片”里添加“接下来”“日程”“一周”“时间轴”“月历”或“插件卡片”，和 Android 的[桌面小组件](#android-widgets)一样，也能点标题切换文件夹，外观在 App 的“设置 → 小组件”里调。
 
 ## macOS
 
