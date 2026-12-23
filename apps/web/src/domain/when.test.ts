@@ -274,6 +274,11 @@ describe("a due written in a title", () => {
     expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
   });
 
+  test("one written as tomorrow says so, for the hours after midnight", () => {
+    for (const text of ["明天交", "明早7点跑步", "明晚聚餐", "Call Ann 3pm tomorrow"]) expect(findDue(text, now, "monday")?.tomorrow, text).toBe(true);
+    for (const text of ["后天交", "周三交", "1天后交", "tonight"]) expect(findDue(text, now, "monday"), text).not.toHaveProperty("tomorrow");
+  });
+
   test("only the first counts, and one left as words is passed over, all of it", () => {
     expect(read("明天开会 周五")?.written).toBe("明天");
     const w = findDue("明天下午3点 周五", now, "monday", ["明天下午3点"]);

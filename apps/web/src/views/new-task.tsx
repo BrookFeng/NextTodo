@@ -3,14 +3,14 @@
 
 import { FileText, GitMerge, type LucideIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useContext, useRef, useState } from "react";
+import { Fragment, useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import type { Due } from "../api/types/Due";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
-import { startLabel, upperFirst } from "../domain/dates";
+import { day, dayText, startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
 import { appended, checkDescription, oneLine } from "../domain/text";
 import { useView } from "../session";
@@ -36,11 +36,12 @@ import { tr } from "../i18n";
 export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "before" | "assignees";
 
 /** The chips of what `set` has, and `due`, the task's due as set or written in the text: a tap opens
- * where it is set, × clears it. */
-export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setting; due?: Due; board: Board; now: Date; onOpen(c: Chip): void; onClear(c: Chip): void }) {
+ * where it is set, × clears it. With `onToday`, 明天 is written there after midnight: its date is said, and beside it a chip
+ * takes it for the day that has begun, or back. */
+export function SetChips({ set, due, board, now, onOpen, onClear, onToday }: { set: Setting; due?: Due; board: Board; now: Date; onOpen(c: Chip): void; onClear(c: Chip): void; onToday?(today: boolean): void }) {
   const reminders = reminderLabels({ due: due ?? null, due_after: set.due_after, start: set.start ?? null, start_time: set.start_time, start_reminders: set.start_reminders, remind_at: set.remind_at }, now);
   const chips: [Chip, LucideIcon, string][] = [];
-  if (due || set.due_after) chips.push(["due", Clock, dueText(due ?? null, set.due_after, now)]);
+  if (due || set.due_after) chips.push(["due", Clock, dueText(due ?? null, set.due_after, now) + (due && onToday ? ` · ${dayText(day(due.date))}` : "")]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
   if (set.start) chips.push(["start", Hourglass, upperFirst(startLabel(set.start, set.start_time, now))]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
@@ -51,16 +52,23 @@ export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setti
   return (
     <div className="set-chips">
       {chips.map(([c, icon, text]) => (
-        <span key={c} className="set-chip">
-          {/* Not taking the focus from the bar's text, for the new task page that most open to take it on, the keyboard still up. */}
-          <button type="button" className="set-chip-main" onMouseDown={(e) => e.preventDefault()} onClick={() => onOpen(c)}>
-            <Icon of={icon} size={14} />
-            <span>{text}</span>
-          </button>
-          <button type="button" className="set-chip-x" aria-label={tr("移除")} onClick={() => onClear(c)}>
-            <Icon of={X} size={14} />
-          </button>
-        </span>
+        <Fragment key={c}>
+          <span className="set-chip">
+            {/* Not taking the focus from the bar's text, for the new task page that most open to take it on, the keyboard still up. */}
+            <button type="button" className="set-chip-main" onMouseDown={(e) => e.preventDefault()} onClick={() => onOpen(c)}>
+              <Icon of={icon} size={14} />
+              <span>{text}</span>
+            </button>
+            <button type="button" className="set-chip-x" aria-label={tr("移除")} onClick={() => onClear(c)}>
+              <Icon of={X} size={14} />
+            </button>
+          </span>
+          {c === "due" && onToday && (
+            <button type="button" className="set-chip ghost turn" onMouseDown={(e) => e.preventDefault()} onClick={() => onToday(!set.today)}>
+              {set.today ? tr("改为明天") : tr("改为今天")}
+            </button>
+          )}
+        </Fragment>
       ))}
     </div>
   );

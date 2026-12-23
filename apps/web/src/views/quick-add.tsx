@@ -24,7 +24,7 @@ import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
 import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, oneLine, tooLongTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
-import { nowOf } from "../domain/board";
+import { before, nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type PagedFilter, addingFor, narrowsFolders, useFilter, useListedBy } from "../next-filter";
 import { useBarFolded } from "../prefs";
@@ -59,6 +59,9 @@ import { tr } from "../i18n";
 /** What the bar sent: a task, `long` when its text was too long for a title and went into its description
  * whole; or an AI job. */
 export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; long: boolean; job?: never } | { job: AiJobId; task?: never });
+
+/** Till this hour, 明天 may be meant for the day that has begun (docs/design/dates.md#写在标题里的时间). */
+const EARLY = 4;
 
 /** Puts what another app shared (`takeShared`), or on the desktop what the user agreed to add from the
  * clipboard (docs/desktop.md#剪贴板里的事项), into the add box at `place`: the text after what it has, and
@@ -309,7 +312,9 @@ export function QuickAdd({
   const taken: Span[] = [...tagged, ...(named ? [named] : [])];
   // Not once the due is set or cleared in its panel, which it then goes by.
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
-  const due = written ? { ...dueWithDefaults(board, written.date, written.time, written.starts), ...(written.repeat && { repeat: written.repeat }) } : (set.due ?? undefined);
+  // Up past midnight, the day meant by 明天 may be the one that has begun: asked, unless that time of it is gone.
+  const early = !!written?.tomorrow && now.getHours() < EARLY && !(written.time && !before(nowOf(now), board.now.today, written.starts ?? written.time));
+  const due = written ? { ...dueWithDefaults(board, early && set.today ? board.now.today : written.date, written.time, written.starts), ...(written.repeat && { repeat: written.repeat }) } : (set.due ?? undefined);
   // The calendar's, the panel's agenda too, apart from “接下来”'s.
   const inCalendar = on !== undefined;
   const page: AddsOn = inCalendar ? "calendar" : (of ?? "next");
@@ -344,7 +349,8 @@ export function QuickAdd({
     const cleared = text === "" || text === prefill;
     const plain = cleared ? [] : (set.plain ?? []).filter((w) => text.includes(w));
     const due = cleared && set.due === null && !set.due_after ? undefined : set.due;
-    if (plain.length !== (set.plain?.length ?? 0) || due !== set.due) keepSet({ ...set, plain, due });
+    const today = set.today && !cleared;
+    if (plain.length !== (set.plain?.length ?? 0) || due !== set.due || today !== set.today) keepSet({ ...set, plain, due, today });
   };
   const [picking, setPicking] = useState(false);
   const [tall, setTall] = useState(false);
@@ -793,7 +799,7 @@ export function QuickAdd({
         {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
           <StagedFiles files={staged} unseen={hidden} toVision={toVision} onRemove={unstage} />
-          {!ai && <SetChips set={set} due={due} board={board} now={now} onOpen={openChip} onClear={clearChip} />}
+          {!ai && <SetChips set={set} due={due} board={board} now={now} onOpen={openChip} onClear={clearChip} onToday={early ? (today) => keepSet({ ...set, today }) : undefined} />}
           {/* A title pasted on many lines is joined into one. */}
           {completion.around(
             <div className="qa-input">

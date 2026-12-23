@@ -15,6 +15,8 @@ export interface Written extends Span {
   time?: string;
   starts?: string;
   repeat?: Repeat;
+  /** Written as 明天, 明早, 明晚 or tomorrow. */
+  tomorrow?: true;
 }
 
 type Period = "am" | "noon" | "pm";
@@ -191,6 +193,7 @@ interface Day {
   period?: Period;
   time?: string;
   n?: number;
+  tomorrow?: true;
 }
 
 /** How long is written at `i` in `text`, as 3天后 or in 5 minutes: its parts added up, written from days down
@@ -361,7 +364,7 @@ function oneDayAt(text: string, i: number, today: Date, weekStart: WeekStart): D
   const zh = at(ZH_DAY, text, i);
   if (zh) {
     const [n, period] = ZH_DAYS[zh[0][0]];
-    return nearDay(text, zh[1], today, plus(today, n), period);
+    return { ...nearDay(text, zh[1], today, plus(today, n), period), ...(n === 1 && { tomorrow: true }) };
   }
   const week = at(ZH_WEEK, text, i);
   if (week) {
@@ -394,7 +397,8 @@ function oneDayAt(text: string, i: number, today: Date, weekStart: WeekStart): D
   const en = at(EN_DAY, text, i);
   if (en && apart(nextChar(text, en[1]))) {
     const [, word, which, wd] = en[0].map((s) => s?.toLowerCase());
-    if (word) return nearDay(text, en[1], today, plus(today, word === "tomorrow" ? 1 : 0), word === "tonight" ? "pm" : undefined);
+    if (word === "tomorrow") return { ...nearDay(text, en[1], today, plus(today, 1)), tomorrow: true };
+    if (word) return nearDay(text, en[1], today, today, word === "tonight" ? "pm" : undefined);
     return weekdayOr(text, en[1], today, weekday(today, EN_WEEK[wd], which === "next", weekStart));
   }
   const enOther = at(EN_OTHER, text, i);
@@ -659,7 +663,7 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const lead = /[a-z\d]/i.test(text[i]) && LEAD.exec(text.slice(Math.max(0, i - 12), i));
     const from = lead && !taken.some((s) => i - lead[0].length < s.to && s.from < i) ? i - lead[0].length : i;
     const to = on?.to ?? t?.to ?? d!.to;
-    const w: Written = { from, to: at(ZH_BEFORE, text, to)?.[1] ?? to, date: due, ...(time && { time }), ...(starts && { starts }), ...(repeat && { repeat }) };
+    const w: Written = { from, to: at(ZH_BEFORE, text, to)?.[1] ?? to, date: due, ...(time && { time }), ...(starts && { starts }), ...(repeat && { repeat }), ...(said?.tomorrow && { tomorrow: true }) };
     if (taken.some((s) => w.from < s.to && s.from < w.to)) continue;
     if (!plain.includes(text.slice(w.from, w.to))) {
       if (often?.loose && !t) loose ??= w;
