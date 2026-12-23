@@ -1,12 +1,16 @@
 // The cards of the plugins on this device as the menu bar panel and the desktop widgets show them, by plugin
 // (docs/desktop.md#菜单栏小窗): drawn as <nt-plugin-card> draws one in a plugin's page (docs/ui/plugins.md#卡片).
 
-import { useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { PluginCard } from "../api/types/PluginCard";
-import { openMain } from "../desktop";
+import { openMain, widgetCardsKey, widgetLabel } from "../desktop";
+import { useKept } from "../kept";
 import { usePluginsHere } from "../plugins/here";
 import { baseSheet, cleanContent } from "../plugins/plugin-html";
 import { useView } from "../session";
+import { CheckRow } from "../ui/controls";
+import { Modal, Tip } from "../ui/feedback";
+import { Icon, ListFilter } from "../ui/icons";
 import { usePackageSheet } from "./badges";
 import { pluginStart } from "./nav";
 import { installedName } from "./plugin-switches";
@@ -21,10 +25,90 @@ export function useCardGroups() {
   });
 }
 
+const NO_CARDS = tr("这台设备上的插件还没有发布卡片");
+
+const cardKey = (c: PluginCard) => `${c.plugin} ${c.name}`;
+
+/** The cards the desktop widget `label`, or the panel, leaves out, each by its key: a plugin's new one shows. */
+function useLeftOut(label = widgetLabel): [string[], (keys: string[]) => void] {
+  const [kept, keep] = useKept(label === null ? "nexttodo.panelCards" : widgetCardsKey(label));
+  return [kept ? JSON.parse(kept) : [], (keys) => keep(JSON.stringify(keys))];
+}
+
+/** A card's title and, small, its value and the first line of its text, in a list to choose from. */
+export function CardName({ card }: { card: PluginCard }) {
+  return (
+    <span className="folder-main">
+      <span>{card.title}</span>
+      <span className="folder-sub">{[card.value, card.text.split("\n")[0]].filter(Boolean).join(" · ")}</span>
+    </span>
+  );
+}
+
+/** Which cards the desktop widget `label`, or the panel, shows, ticked by plugin; `head` over them. */
+export function CardPicks({ label, head, onClose }: { label?: string; head?: ReactNode; onClose(): void }) {
+  const groups = useCardGroups();
+  const [out, setOut] = useLeftOut(label);
+  const turn = (key: string) => setOut(out.includes(key) ? out.filter((k) => k !== key) : [...out, key]);
+  return (
+    <Modal title={tr("显示的卡片")} onClose={onClose}>
+      {head}
+      {groups.map(({ plugin, cards }) => (
+        <Fragment key={plugin.id}>
+          <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>
+          <div className="group">
+            {cards.map((c) => (
+              <CheckRow key={c.name} name={c.title} ticked={!out.includes(cardKey(c))} onTick={() => turn(cardKey(c))}>
+                <CardName card={c} />
+              </CheckRow>
+            ))}
+          </div>
+        </Fragment>
+      ))}
+      {groups.length === 0 && <p className="empty">{NO_CARDS}</p>}
+    </Modal>
+  );
+}
+
+/** The button for it in the head of the panel or of a desktop widget. */
+export function CardPicksButton() {
+  const groups = useCardGroups();
+  const [out] = useLeftOut();
+  const [open, setOpen] = useState(false);
+  const some = groups.some(({ cards }) => cards.some((c) => out.includes(cardKey(c))));
+  return (
+    <>
+      <Tip label={tr("显示的卡片")}>
+        <button className={`icon-btn${some ? " filtering" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Icon of={ListFilter} size={some ? 18 : undefined} />
+        </button>
+      </Tip>
+      {open && <CardPicks onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 export function PluginCardsBody() {
   const { board } = useView();
-  const groups = useCardGroups();
-  if (!groups.length) return <p className="empty">{tr("暂无插件卡片")}</p>;
+  const all = useCardGroups();
+  const [out] = useLeftOut();
+  const [picking, setPicking] = useState(false);
+  const groups = all.flatMap(({ plugin, cards }) => {
+    const shown = cards.filter((c) => !out.includes(cardKey(c)));
+    return shown.length ? [{ plugin, cards: shown }] : [];
+  });
+  if (!all.length) return <p className="empty">{NO_CARDS}</p>;
+  if (!groups.length)
+    return (
+      <div className="empty">
+        {tr("未选择卡片")}
+        <br />
+        <button className="text-btn" onClick={() => setPicking(true)}>
+          {tr("选择要显示的卡片")}
+        </button>
+        {picking && <CardPicks onClose={() => setPicking(false)} />}
+      </div>
+    );
   return groups.map(({ plugin, cards }) => (
     <section key={plugin.id}>
       <h2 className="group-title">{installedName(plugin.package!.manifest)}</h2>

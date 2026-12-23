@@ -33,7 +33,7 @@ import { FilterPanel } from "./filter";
 import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, usePageTitle } from "./Panel";
-import { useCardGroups } from "./plugin-cards";
+import { CardName, CardPicks, useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 import type { PluginCard } from "../api/types/PluginCard";
@@ -211,6 +211,8 @@ function DesktopWidgetRow({ label }: { label: string }) {
             head={nameField}
             onClose={() => setPicking(false)}
           />
+        ) : path === CARDS_PAGE ? (
+          <CardPicks label={label} head={nameField} onClose={() => setPicking(false)} />
         ) : (
           <Modal title={tr("小组件")} onClose={() => setPicking(false)}>
             {nameField}
@@ -402,10 +404,7 @@ function PlacedWidgets() {
                     return (
                       <button key={c.name} className="row" aria-current={here || undefined} onClick={() => pickCard(chosen, c)}>
                         <div className="row-inner">
-                          <span className="folder-main">
-                            <span>{c.title}</span>
-                            <span className="folder-sub">{[c.value, c.text.split("\n")[0]].filter(Boolean).join(" · ")}</span>
-                          </span>
+                          <CardName card={c} />
                           {here && <Icon of={Check} size={20} />}
                         </div>
                       </button>

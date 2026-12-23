@@ -29,7 +29,7 @@ import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
-import { PluginCardsBody } from "./plugin-cards";
+import { CardPicksButton, PluginCardsBody } from "./plugin-cards";
 import { addedAt, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
@@ -182,6 +182,7 @@ export function Panel() {
               <span className="hero-actions">
                 <span ref={setSlot} className="add-slot" />
                 {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
+                {cards && <CardPicksButton />}
                 {inLocalMode() && <SyncNow />}
                 {!inWidget && <PinButton />}
                 <Tip label={tr("在主窗口打开")}>

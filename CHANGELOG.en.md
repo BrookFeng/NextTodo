@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### Widgets and quick windows
+
+- The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.
+
 ### Improvements
 
 #### Appearance

@@ -171,7 +171,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 ### Desktop widgets {#desktop-widgets}
 
-To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline" or "Plugin cards" (the cards of the plugins on this computer); up to 6, each showing its own.
+To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline" or "Plugin cards" (the cards of the plugins on this computer; the filter icon right of its title picks which to show); up to 6, each showing its own.
 
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.
