@@ -294,7 +294,7 @@ function FoldBar() {
           onChange={setFolded}
         />
       </div>
-      <p className="group-note">{tr("收起后点按 + 添加事项，用完自动收起。")}</p>
+      <p className="group-note">{tr("收起后点按 + 添加事项，点按别处再次收起。")}</p>
     </>
   );
 }

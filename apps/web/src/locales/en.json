@@ -1610,7 +1610,7 @@
   "操作时轻微震动": "Vibrate lightly",
   "收拾行李": "Pack",
   "收起": "Collapse",
-  "收起后点按 + 添加事项，用完自动收起。": "Folded, it comes out of its + to add a task, and folds again when you are done.",
+  "收起后点按 + 添加事项，点按别处再次收起。": "Folded, it comes out of its + to add a task, and folds again when you tap elsewhere.",
   "收起后续": "Hide follow-ups",
   "收起错误详情": "Hide error details",
   "收集箱": "Inbox",
