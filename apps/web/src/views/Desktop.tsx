@@ -296,6 +296,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
       onTransitionEnd={(e) => (e.target === e.currentTarget || e.target === pane.current) && !open && setShown(null)}
     >
+      <Tip label={label}>
+        <button className="icon-btn side-toggle" onClick={() => setSideOpen(!sideOpen)} aria-pressed={sideOpen} inert={covering && !sideOpen}>
+          <Icon of={PanelLeft} />
+        </button>
+      </Tip>
       <nav className="sidebar">
         <Sidebar
           search={
@@ -315,13 +320,6 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
         {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
-        <div className="main-tools" data-tauri-drag-region="deep">
-          <Tip label={label}>
-            <button className="icon-btn" onClick={() => setSideOpen(!sideOpen)} aria-pressed={sideOpen}>
-              <Icon of={PanelLeft} />
-            </button>
-          </Tip>
-        </div>
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>

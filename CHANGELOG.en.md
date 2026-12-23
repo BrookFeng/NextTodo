@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Appearance
+
+- On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
+
 #### Apps
 
 - "More" is back on the phone's bottom bar: it shows the page you opened last, and tapping it again or pressing and holding it brings up the others, the plugins' and filter pages the bar has no room for. Turn it off in "Settings → Pages" if you don't want it; the sidebar stays as it is.
