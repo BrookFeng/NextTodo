@@ -40,6 +40,8 @@ export interface Task {
   step?: number[];
   tags?: string[];
   badges?: TitleBadge[];
+  /** Done today, a repeating one is listed again from this day on, as the app gives it (docs/design.md#接下来). */
+  back_on?: string;
 }
 
 /** What a plugin puts right after a task's title (docs/design/plugins/runtime.md), as the tools give it: its text, in its

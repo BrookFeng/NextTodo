@@ -116,3 +116,13 @@ test("a “接下来” widget lists what is to be made within the days picked, 
   expect(list("none")).toEqual([["读书"], { due: "none" }]);
   expect(list()).toEqual([["交报告", "买菜", "写初稿", "订机票", "体检", "读书"], {}]);
 });
+
+test("the “接下来” widget has a repeating task done today too, with the day to list it again, tomorrow", () => {
+  const daily = { date: "2026-11-21", repeat: { every: 1, unit: "day", from: "due" } } as const;
+  const tasks = [task(1, "背单词", { due: daily, completions: { count: 2, last: "2026-11-20" } }), task(2, "买菜", { due: { date: "2026-11-21" } })];
+  const board = new Board({ ...emptySnapshot(), tasks }, { today: "2026-11-20" }, ME);
+  const listed = (due?: FilterDue) =>
+    widgetLists(board, [{ id: 1, kind: "next", filter: chosenFilter({ ...ALL, due }) }], [])[0].tasks!.map((t) => [t.title, "back_on" in t ? t.back_on : undefined]);
+  expect(listed()).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
+  expect(listed("week")).toEqual([["背单词", undefined], ["买菜", undefined]]);
+});

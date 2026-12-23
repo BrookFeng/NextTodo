@@ -1,6 +1,6 @@
 // The tip that a start time keeps a repeating task out of “接下来” until near its due date
-// (docs/design/dates.md#可做时间): over “接下来” while a repeating task there without one, done for today,
-// waits for its next time. Gone for good on this device, for each user, once a button on it is pressed
+// (docs/design/dates.md#可做时间): over “接下来” while a repeating task there without one, done before, is not due
+// for its next time today. Gone for good on this device, for each user, once a button on it is pressed
 // or a start is set here.
 
 import { useState, useSyncExternalStore } from "react";
@@ -23,13 +23,13 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
   const seen = useSyncExternalStore(onKept, () => localStorage.getItem(PREFIX + board.me) !== null);
   const [editing, setEditing] = useState<TaskId | null>(null);
   const today = isoDate(now);
-  const t = seen ? undefined : ready.find((x) => x.due?.repeat && !x.start && board.doneToday(x, today));
+  const t = seen ? undefined : ready.find((x) => x.due?.repeat && !x.start && x.due.date > today && board.completionsOf(x));
   const task = editing === null ? undefined : board.task(editing);
   return (
     <>
       {t && (
         <div className="tip-card">
-          <p>{tr("“{{title}}”完成后将保留在此处，等待下一次。如不想提前看到，可设为截止前几天再显示。", { title: t.title })}</p>
+          <p>{tr("“{{title}}”的下一次已列在此处。如不想提前看到，可设为截止前几天再显示。", { title: t.title })}</p>
           <div className="tip-actions">
             <button className="text-btn" onClick={() => startTipSeen(board.me)}>
               {tr("知道了")}

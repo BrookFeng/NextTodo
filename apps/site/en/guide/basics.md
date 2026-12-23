@@ -300,7 +300,7 @@ Things done regularly, like the weekly meeting or the monthly rent, need setting
 - Custom's "Common" row fills in a usual one with a tap, to change as you like: official workdays, six-day workweek (Monday to Saturday), alternating weeks (Monday to Saturday this week, Monday to Friday the next, and so on) and every day off (weekends and days off, without the weekends made workdays, for what you do when you're off), all by official days off; and two on, two off;
 - Shifts: custom every 2 to 31 days, pick the days you work on "Days on", and on "Day 1 is" when a cycle starts, the due date unless you change it; two days on and two off is days 1 and 2 of every 4. Holidays don't change shifts.
 
-Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" under "More" at the bottom of the details. "Next time from" counts the next time in one of two ways:
+Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (when that's tomorrow or later, it is marked "Done today" and leaves Next until tomorrow), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" under "More" at the bottom of the details. "Next time from" counts the next time in one of two ways:
 
 - **Due date** (the default): keeps to the schedule. Tick off Monday's weekly meeting on Wednesday, and the next is still next Monday. Tick off a missed time later, and the next is today at the earliest: learning words every day, ticking off yesterday's today leaves today's to do.
 - **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later. With days of the week or month chosen, ticked before it's due, the next is the first of them after the due date.
@@ -337,7 +337,7 @@ To stop a repeating task for a while (vocabulary practice over the holidays, say
 
 ### Check-ins
 
-For long-term things with no due date, like reading a book or practicing an instrument, repeating tasks make check-ins: choose "Repeat: every day" right in "Due" (the date is today by default). Tap the circle each day you do it: the task is marked "Done today", and opens again the next day; the "Completions" row near the bottom of the details keeps count of your check-ins, and opens the completions: the day each was done, the day it was due, and how many days late or early.
+For long-term things with no due date, like reading a book or practicing an instrument, repeating tasks make check-ins: choose "Repeat: every day" right in "Due" (the date is today by default). Tap the circle each day you do it: the task leaves Next for "Done today" at its very bottom, and is back the next day; the "Completions" row near the bottom of the details keeps count of your check-ins, and opens the completions: the day each was done, the day it was due, and how many days late or early.
 
 When it's all done, tap "End repeat and complete" under "More" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
 

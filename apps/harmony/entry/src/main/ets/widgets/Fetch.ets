@@ -149,10 +149,26 @@ interface Read<T> {
   seq: number;
 }
 
+/** Done today, back tomorrow, then at `index` in the list. */
+interface Resting extends Task {
+  index: number;
+}
+
 interface NextData {
   tasks: Task[];
   total: number;
+  resting?: Resting[];
   next_start?: string;
+}
+
+/** The tasks of `data`, with those back tomorrow in their places: as the app hands them over, to be listed then with no
+ * server to ask. */
+function tasksOf(data: NextData): Task[] {
+  const tasks = [...data.tasks];
+  for (const t of data.resting ?? []) {
+    tasks.splice(t.index, 0, t);
+  }
+  return tasks;
 }
 
 /** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now, with the
@@ -166,7 +182,7 @@ async function fetchList(session: Session, next: boolean, filter: Chosen, plugin
       data: dataOf(session),
       seq: read.seq,
       at: Date.now(),
-      tasks: read.data.tasks,
+      tasks: tasksOf(read.data),
       more: read.data.total - read.data.tasks.length,
       nextStart: read.data.next_start,
     };

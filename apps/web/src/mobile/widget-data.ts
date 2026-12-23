@@ -10,10 +10,10 @@ import { roles } from "../domain/color";
 import { day as parseDay, isoDate, monthGrid } from "../domain/dates";
 import { type FolderPalette, blockTones, folderColor, hexOfColor } from "../domain/folder-color";
 import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
-import { moveTo, nextStart } from "../domain/repeat";
+import { moveTo, nextStart, plus } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
-import { type NextFilter, type WidgetFilter, passes, readyIn, widgetFilter } from "../next-filter";
+import { type NextFilter, type WidgetFilter, letsThrough, passes, restsIn, widgetFilter } from "../next-filter";
 import { marksOf } from "../plugins/on-device";
 import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
 
@@ -55,9 +55,12 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task) {
   return badges.length > 0 && { badges };
 }
 
-/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`. */
-const widgetTasks = (board: Board, filter: WidgetFilter, plugins: Plugin[]) =>
-  readyIn(board, filter).map((t) => ({
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today
+ * that are back in it tomorrow, with the day, for it to list them then with no server to ask, as a HarmonyOS card in local
+ * mode has none while the app isn't running (docs/harmonyos.md#小组件). */
+function widgetTasks(board: Board, filter: WidgetFilter, plugins: Plugin[]) {
+  const rests = restsIn(board, filter);
+  return board.next().filter(letsThrough(board, filter)).map((t) => ({
     id: t.id,
     number: t.number,
     title: t.title,
@@ -68,7 +71,9 @@ const widgetTasks = (board: Board, filter: WidgetFilter, plugins: Plugin[]) =>
     ...(t.tags && { tags: t.tags }),
     ...dueBy(board, t),
     ...titleBadges(board, plugins, t),
+    ...(rests(t) && { back_on: plus(board.now.today, 1) }),
   }));
+}
 
 /** The deadline of a task after `t` that it is to make, as the `next` tool gives it (docs/design/dates.md#后续的截止):
  * the start of its span, `from`, should it have one. */

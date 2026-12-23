@@ -43,11 +43,14 @@ export interface Spot {
 /** Whether two times of a task are one, none being a task that does not repeat. */
 export const same = (a?: Occurrence, b?: Occurrence): boolean => a?.due === b?.due && a?.completions === b?.completions;
 
-/** What the card lists of `list`, the first of its tasks but those done from a card, with those being
+/** The tasks of `list` there are at `now`: those not done from a card, nor to be back on a later day. */
+const current = (kept: AppKept, list: Listed | undefined, now: Date): Task[] =>
+  (list?.tasks ?? []).filter((t) => (t.back_on === undefined || t.back_on <= isoDay(now)) && !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq));
+
+/** What the card lists of `list` at `now`, the first of its tasks, with those being
  * completed where they were; and how many more there are. */
-export function listed(id: string, kept: AppKept, list: Listed | undefined, ticking: Map<string, Ticked>): Placed[] {
-  const tasks = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq));
-  const shown = tasks.slice(0, MOST);
+export function listed(id: string, kept: AppKept, list: Listed | undefined, now: Date, ticking: Map<string, Ticked>): Placed[] {
+  const shown = current(kept, list, now).slice(0, MOST);
   const back = Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.rows.has(id))
     .map((t) => t.rows.get(id) as Placed).sort((a, b) => a.index - b.index);
   for (const b of back) {
@@ -74,9 +77,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   const token = kept.session?.token;
   const shows = signedIn(kept);
   const list = shows ? listOf(id, kept) : undefined;
-  const rows = listed(id, kept, list, ticking).map((p) => p.task);
-  const total = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq)).length;
-  const more = Math.max(0, total - rows.length) + (list?.more ?? 0);
+  const rows = listed(id, kept, list, now, ticking).map((p) => p.task);
+  const more = Math.max(0, current(kept, list, now).length - rows.length) + (list?.more ?? 0);
   const auto = card.dimension !== formInfo.FormDimension.Dimension_4_4 || new Colors(look, kept.colors, false).byFolder(rows.map((t) => t.folder));
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : auto;
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === token);
@@ -163,7 +165,7 @@ function nothing(filter: Chosen | undefined): Resource {
  * or as the next task starts. */
 export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<string, Ticked>): Date | undefined {
   const list = listOf(id, kept);
-  const tasks = listed(id, kept, list, ticking).map((p) => p.task);
+  const tasks = listed(id, kept, list, now, ticking).map((p) => p.task);
   const times: Date[] = [];
   for (const t of tasks) {
     const at = dueAt(t);

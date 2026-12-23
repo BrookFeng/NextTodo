@@ -152,17 +152,20 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let badges = title_badges(&snap, &a.plugins);
     let (picks, due) = asked(&snap, &b, a.asked())?;
     let passes = filter::passes(&b, &picks, &snap.plugin_badges, true);
-    let made = a.due.or(due).map(|due| filter::made_by(due, &by, &b.now().today));
+    let due = a.due.or(due);
+    let made = due.map(|due| filter::made_by(due, &by, &b.now().today));
     let last = a.within.map(|days| b.now().today.plus(days));
+    let ahead = last.is_some() || matches!(due, Some(FilterDue::Tomorrow | FilterDue::Week));
+    // Those listed, how many there are, and those back tomorrow, each with its index were it listed too.
     let pick = |mut tasks: Vec<_>| {
         tasks.retain(|&t| {
             passes(t)
                 && made.as_ref().is_none_or(|made| made(t))
                 && last.as_ref().is_none_or(|last| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()))
         });
+        let (resting, tasks): (Vec<_>, Vec<_>) = tasks.into_iter().enumerate().partition(|(_, t)| !ahead && filter::rests(&b, &by, t));
         let total = tasks.len();
-        tasks.truncate(limit);
-        (tasks, total)
+        (tasks.into_iter().map(|(_, t)| t).take(limit).collect::<Vec<_>>(), total, resting)
     };
     let lines = |tasks: &[&Task], total: usize, status: bool| {
         let lines = tasks
@@ -195,7 +198,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
             })
             .collect()
     };
-    let (tasks, total) = pick(b.next());
+    let (tasks, total, resting) = pick(b.next());
     let mut text = if tasks.is_empty() {
         match (a.folders.is_some() || a.direct, a.tags.is_empty()) {
             _ if a.filter.is_some() => tr!("该筛选中暂无可做的事项。"),
@@ -211,8 +214,22 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
         lines(&tasks, total, false)
     };
     let mut data = json!({ "tasks": views(&tasks), "total": total });
+    if !resting.is_empty() {
+        // For a widget to list them then, offline too (docs/android/widgets.md#接下来).
+        let back_on = b.now().today.plus(1);
+        let (indexes, tasks): (Vec<_>, Vec<_>) = resting.into_iter().unzip();
+        data["resting"] = views(&tasks)
+            .into_iter()
+            .zip(indexes)
+            .map(|(mut v, index)| {
+                v["back_on"] = json!(back_on);
+                v["index"] = index.into();
+                v
+            })
+            .collect();
+    }
     if a.waiting {
-        let (waiting, total) = pick(b.waiting());
+        let (waiting, total, _) = pick(b.waiting());
         if total > 0 {
             text += &format!("\n\n{}\n{}", tr!("等待中 {{count}} 项：", count = total), lines(&waiting, total, true));
         }
@@ -220,7 +237,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
         data["waiting_total"] = total.into();
     }
     if let Some((date, time)) = b.next_start() {
-        data["next_start"] = text::moment(date, time).into();
+        data["next_start"] = text::moment(&date, time.as_ref()).into();
     }
     Ok(Output { text, data })
 }

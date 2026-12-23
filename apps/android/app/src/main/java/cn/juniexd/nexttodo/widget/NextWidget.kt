@@ -35,6 +35,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
+import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -65,7 +66,10 @@ import cn.juniexd.nexttodo.forUser
 import cn.juniexd.nexttodo.upperFirst
 import java.time.LocalDateTime
 import kotlin.math.ceil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /** A widget's background, with `content` over it. An image, which rounds it before Android 12 too, where
@@ -413,7 +417,17 @@ class NextWidgetReceiver : WidgetReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == STARTED) Widget.started(context) else super.onReceive(context, intent)
+        if (intent.action != STARTED) return super.onReceive(context, intent)
+        Widget.started(context)
+        // What is kept says other things now, offline too.
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                NextWidget().updateAll(context)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     companion object {

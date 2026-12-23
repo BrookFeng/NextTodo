@@ -437,7 +437,9 @@ object Widget {
     private fun items(prefs: SharedPreferences): List<Item> {
         val list = JSONArray(prefs.getString(TASKS, "[]"))
         val done = Done.of(prefs)
-        return (0 until list.length()).map(list::getJSONObject).map { t ->
+        val today = LocalDate.now()
+        // Done today, a repeating one is listed again from the day the app gives (docs/design.md#接下来).
+        return (0 until list.length()).map(list::getJSONObject).filter { t -> t.optString("back_on").let { it.isEmpty() || !LocalDate.parse(it).isAfter(today) } }.map { t ->
             val due = t.optJSONObject("due")?.let { Due.from(it) }
             val by = t.optJSONObject("due_by")
             val lastDone = t.optJSONObject("completions")?.let { LocalDate.parse(it.getString("last")) }
@@ -541,10 +543,10 @@ object Widget {
                 }
                 fetched = true
                 startAt(context, startBy(data), seq, token)
-                val tasks = data.getJSONArray("tasks")
+                val more = data.getInt("total") - data.getJSONArray("tasks").length()
                 // Another filter chosen meanwhile, or other plugins handed over, it is a list of the one before.
                 update(context) {
-                    Server.token(context) == token && Filter.read(it) == picked && plugins(context) == plugins && keep(it, tasks.toString(), data.getInt("total") - tasks.length(), seq)
+                    Server.token(context) == token && Filter.read(it) == picked && plugins(context) == plugins && keep(it, tasks(data).toString(), more, seq)
                 }
             }
             if (!fetched && showsReady(context)) Server.next(context, token, 1, Filter.ALL, null).let { (data, seq) -> startAt(context, startBy(data), seq, token) }
@@ -552,6 +554,15 @@ object Widget {
             if (e.status == 401) return ended(context, token)
             throw e
         }
+    }
+
+    /** The tasks of the `next` tool's `data`, with those back tomorrow, `resting`, in their places: as the app hands them
+     * over, to be listed then offline too. */
+    private fun tasks(data: JSONObject): JSONArray {
+        val objects = { list: JSONArray -> (0 until list.length()).map(list::getJSONObject) }
+        val tasks = objects(data.getJSONArray("tasks")).toMutableList()
+        for (t in data.optJSONArray("resting")?.let(objects).orEmpty()) tasks.add(minOf(t.getInt("index"), tasks.size), t)
+        return JSONArray(tasks)
     }
 
     /** Shows `task` at its time `occurrence` done where it is in the lists, whatever lists come, while it

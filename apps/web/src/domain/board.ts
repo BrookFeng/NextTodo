@@ -19,7 +19,7 @@ import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Moment, isoDate, isoTime } from "./dates";
-import { nextDue, nextStart, shifted } from "./repeat";
+import { nextDue, nextStart, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
 
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
@@ -289,10 +289,10 @@ export class Board {
     return this.times.get(c)!;
   }
 
-  /** Whether repeating task `t` was done `today` and is next due after it: catching up on a time missed
-   * leaves it due today still, today's time to do (docs/design/repeat.md#重复). */
+  /** Whether `t` repeats, was done `today` and is next due after it: catching up on a time missed leaves it due
+   * today still, today's time to do (docs/design/repeat.md#重复). */
   doneToday(t: Task, today: string): boolean {
-    return this.completionsOf(t)?.last === today && (t.due?.date ?? "") > today;
+    return !!t.due?.repeat && t.due.date > today && this.completionsOf(t)?.last === today;
   }
 
   /** The task with `number` among those of `owner`, a user id. */
@@ -450,12 +450,14 @@ export class Board {
 
   /** When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
    * open tasks after it again, which may change what is ready and the deadlines those before it are
-   * to make (`dueBy`): the date, and the time if it has one. Shown with what is ready, so that what
-   * shows it can be fetched again then. */
+   * to make (`dueBy`), or one of the user's done today is back in 接下来 (`listedIn`): the date, and the time if it
+   * has one. Shown with what is ready, so that what shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at === null && !t.paused && (this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (t.done_at !== null || t.paused) continue;
+      if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
@@ -750,7 +752,7 @@ export class Board {
 
   /** Ready tasks of the user's but those in a plugin's folder that leaves them out of 接下来, as `byDue`
    * sorts them, but by the deadline each is to make: that of a task after it, should it be due first
-   * (`dueBy`). */
+   * (`dueBy`). 接下来 lists those of them its filter lets through (`listedIn`). */
   next(): Task[] {
     return this.toDo("ready");
   }

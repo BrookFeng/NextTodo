@@ -29,6 +29,12 @@ pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], ne
     }
 }
 
+/// Whether “接下来” leaves repeating task `t` out today, but where it is picked by the days to come: done today, it is next
+/// to be done, by `due_by`, on a later one, and comes back tomorrow (docs/design.md#接下来).
+pub fn rests(b: &Board, due_by: &HashMap<TaskId, (&Task, &Due)>, t: &Task) -> bool {
+    making(due_by, t).is_some_and(|(date, _)| date > b.now().today.as_str()) && b.done_today(t)
+}
+
 /// Whether each task is to be done by `due` as of `today`, by `due_by`, the deadlines of others they are to make.
 pub fn made_by<'a>(due: FilterDue, due_by: &'a HashMap<TaskId, (&'a Task, &'a Due)>, today: &Date) -> impl Fn(&'a Task) -> bool + 'a {
     let [today, tomorrow, week] = [0, 1, 7].map(|n| today.plus(n));

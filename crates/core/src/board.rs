@@ -343,6 +343,13 @@ impl<'a> Board<'a> {
         Some(Completions { count, last: latest.map_or_else(|| c.last.clone(), |r| r.done.clone()) })
     }
 
+    /// Whether `t` repeats, was done today and is next due after it: catching up on a time missed leaves it due today
+    /// still, today's time to do (docs/design/repeat.md#重复).
+    pub fn done_today(&self, t: &Task) -> bool {
+        let today = &self.now.today;
+        t.due.as_ref().is_some_and(|d| d.repeat.is_some() && d.date > *today) && self.completions_of(t).is_some_and(|c| c.last == *today)
+    }
+
     /// The user's settings that go with the account.
     pub fn prefs(&self) -> &'a Prefs {
         self.prefs
@@ -677,7 +684,7 @@ impl<'a> Board<'a> {
 
     /// The user's ready tasks but those in a plugin's folder that leaves them out of 接下来, as `by_due`
     /// sorts them, but by the deadline each is to make: that of a task after it, should it be due first
-    /// (`due_by`).
+    /// (`due_by`). 接下来 lists those of them its filter lets through, but for those that rest (`filter::rests`).
     pub fn next(&self) -> Vec<&'a Task> {
         self.to_do(|s| s == Status::Ready)
     }
@@ -744,9 +751,9 @@ impl<'a> Board<'a> {
 
     /// When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
     /// open tasks after it again, which may change what is ready and the deadlines those before it
-    /// are to make (`due_by`): the date, and the time if it has one. Shown with what is ready, so that
-    /// what shows it can be fetched again then.
-    pub fn next_start(&self) -> Option<(&'a Date, Option<&'a Time>)> {
+    /// are to make (`due_by`), or one of the user's done today is back in 接下来 (`filter::rests`): the date, and the
+    /// time if it has one. Shown with what is ready, so that what shows it can be fetched again then.
+    pub fn next_start(&self) -> Option<(Date, Option<Time>)> {
         let starts = self
             .tasks
             .values()
@@ -758,7 +765,10 @@ impl<'a> Board<'a> {
             .iter()
             .filter(|(id, after)| !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].paused))
             .filter_map(|(id, _)| again(self.tasks[id]));
-        starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min()
+        let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
+        let rests = self.tasks.values().any(|t| t.done_at.is_none() && !t.paused && self.mine(t) && self.done_today(t));
+        let back = rests.then(|| (self.now.today.plus(1), None));
+        first.map(|(date, time)| (date.clone(), time.cloned())).into_iter().chain(back).min()
     }
 
     /// Sorts tasks in folder order and manual order, ignoring dependencies.

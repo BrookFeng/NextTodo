@@ -389,7 +389,7 @@
     "time": "09:00",
     "folders": [],
     "tasks": [
-      { "id": "words", "key": "a0", "due": { "date": "2026-11-14", "repeat": { "every": 1, "unit": "day", "from": "done" } }, "completions": { "count": 1, "last": "2026-11-12" } },
+      { "id": "words", "key": "a0", "due": { "date": "2026-11-14", "repeat": { "every": 3, "unit": "day", "from": "done" } }, "completions": { "count": 1, "last": "2026-11-11" } },
       { "id": "read", "key": "a1" },
       { "id": "later", "key": "a2", "start": "2026-11-15" }
     ],
@@ -545,7 +545,7 @@
     "folders": [],
     "tasks": [
       { "id": "setup", "key": "a0" },
-      { "id": "weekly", "key": "a1", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "weekly", "key": "a1", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-11" } },
       { "id": "ship", "key": "a2", "due": { "date": "2026-11-14" } },
       { "id": "pick", "key": "a3" },
       { "id": "tie_a", "key": "a4", "due": { "date": "2026-11-16" } },
@@ -781,6 +781,30 @@
         { "filter": { "folders": ["gone", "work"], "direct": true, "due": "tomorrow" }, "next": ["plan"], "waiting": [] },
         { "filter": { "starred": true }, "next": ["call"], "waiting": [] },
         { "filter": { "tags": ["早上"], "except_tags": ["在家"] }, "next": ["plan"], "waiting": [] }
+      ]
+    }
+  },
+  {
+    "name": "今天做过的重复事项明天起再回到接下来，按明天、7 天内看时照列；补上漏掉的一次后今天还要做的、昨天以前做的、已去掉重复的照列",
+    "today": "2026-11-12",
+    "folders": [],
+    "tasks": [
+      { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "clean", "key": "a1", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "water", "key": "a2", "due": { "date": "2026-11-12", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "report", "key": "a3", "due": { "date": "2026-11-16", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-09" } },
+      { "id": "once", "key": "a4", "due": { "date": "2026-11-13" }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "night", "key": "a5", "start": "2026-11-18", "due": { "date": "2026-11-19", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-12" } }
+    ],
+    "deps": [],
+    "expect": {
+      "next": ["water", "words", "once", "report", "clean"],
+      "next_start": "2026-11-13",
+      "filtered": [
+        { "filter": {}, "next": ["water", "once", "report"], "waiting": [] },
+        { "filter": { "due": "today" }, "next": ["water"], "waiting": [] },
+        { "filter": { "due": "tomorrow" }, "next": ["words", "once"], "waiting": [] },
+        { "filter": { "due": "week" }, "next": ["water", "words", "once", "report", "clean"], "waiting": ["night"] }
       ]
     }
   },
@@ -1093,6 +1117,7 @@
     "deps": [],
     "expect": {
       "next": ["很久以前的", "修打印机", "交报告", "开会", "站会"],
+      "next_start": "2026-11-14",
       "recap": {
         "from": "2026-11-09",
         "to": "2026-11-15",

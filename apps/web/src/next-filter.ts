@@ -357,9 +357,23 @@ export function useListedBy(board: Board, of?: PagedFilter): NextFilter {
   return of ? pageFilter(board, of) : next;
 }
 
-/** Whether `filter` lets task `t` through to “接下来”. */
-export const listedIn = (board: Board, filter: NextFilter) => (t: Task) =>
+/** Whether `filter` lets a task through to “接下来”, today or, should it rest (`restsIn`), tomorrow. */
+export const letsThrough = (board: Board, filter: NextFilter) => (t: Task) =>
   passes(board, filter, t, true) && isDue(filter.due, board.making(t)?.date, board.now.today);
+
+/** Whether a task is back in “接下来” tomorrow, with its next time: one repeating, done today; but where `filter` picks by
+ * the days to come (docs/design.md#接下来). */
+export function restsIn(board: Board, filter: NextFilter) {
+  const { today } = board.now;
+  const ahead = filter.due === "tomorrow" || filter.due === "week";
+  return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
+}
+
+/** Whether “接下来” lists a task by `filter`. */
+export function listedIn(board: Board, filter: NextFilter) {
+  const [lets, rests] = [letsThrough(board, filter), restsIn(board, filter)];
+  return (t: Task) => lets(t) && !rests(t);
+}
 
 /** The ready tasks `filter` lets through to “接下来”. */
 export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter(listedIn(board, filter));

@@ -150,6 +150,7 @@ interface PageTask {
   step?: number[];
   tags?: string[];
   badges?: TitleBadge[];
+  back_on?: string;
 }
 
 const taskOf = (t: PageTask): Task => ({
@@ -162,6 +163,7 @@ const taskOf = (t: PageTask): Task => ({
   step: t.step,
   tags: t.tags,
   badges: t.badges,
+  back_on: t.back_on,
 });
 
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
@@ -353,7 +355,7 @@ export async function completeFromCard(c: Completing): Promise<void> {
   const start = Date.now();
   for (const id of cards()) {
     const kind = card(id)?.kind;
-    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), ticking)
+    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), new Date(), ticking)
       .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
     const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
     if (row !== undefined) {

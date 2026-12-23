@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
 import { type Base, emptySnapshot } from "./data";
-import { type Counted, countAt, countedFrom } from "./badge";
+import { type Counted, type Counts, countAt, countedFrom } from "./badge";
 import { Board, nowOf } from "./board";
+import { nextFilter, readyIn } from "../next-filter";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const OTHER = "019a4b2c-0000-7000-8000-000000000f00";
@@ -125,4 +126,18 @@ test("one counted stops being counted as a repeating task before it holds it up 
     [id(2), 0, at(4, 9)],
     [id(1), at(4, 9), undefined],
   ]);
+});
+
+test("a repeating task done today counts again from midnight, as “接下来” has it back, and is overdue as its next time passes", () => {
+  const board = new Board(
+    snapshot([task(1, { due: { date: "2026-11-04", time: "10:00", repeat: { every: 1, unit: "day", from: "due" } }, completions: { count: 1, last: "2026-11-03" } })], []),
+    { today: "2026-11-03", time: "21:00" },
+    ME,
+  );
+  const counts = (by: Counts) => {
+    const counted = countedFrom(board, by, (b) => readyIn(b, nextFilter(b)), at(3, 21));
+    return [at(3, 21), at(4, 0), at(4, 10)].map((now) => countAt(counted, now));
+  };
+  expect(counts("next")).toEqual([0, 1, 1]);
+  expect(counts("overdue")).toEqual([0, 0, 1]);
 });

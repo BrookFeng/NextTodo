@@ -143,6 +143,43 @@ async fn next_within_some_days_lists_what_is_to_be_made_by_then_overdue_too() {
 }
 
 #[tokio::test]
+async fn next_has_a_repeating_task_done_today_back_tomorrow_unless_asked_for_the_days_to_come() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "背单词", "due": "2026-11-11", "repeat": "1d" })).await;
+    // How many are listed, when those not listed are back, and when to look again.
+    let next = async |today: &str, more: Value| {
+        let mut args = json!({ "today": today });
+        args.as_object_mut().unwrap().append(&mut more.as_object().unwrap().clone());
+        let data = t.ok(&s, "next", args).await["data"].clone();
+        let back =
+            data["resting"].as_array().map(|resting| resting.iter().map(|t| t["back_on"].as_str().unwrap().to_owned()).collect::<Vec<_>>());
+        (data["total"].as_u64().unwrap(), back, data["next_start"].as_str().map(str::to_owned))
+    };
+    let tomorrow = || "2026-11-13".to_owned();
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-11-12" })).await;
+    assert_eq!(next("2026-11-12", json!({})).await, (1, None, None), "yesterday's made up, today's is still to do");
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-11-12" })).await;
+    assert_eq!(next("2026-11-12", json!({})).await, (0, Some(vec![tomorrow()]), Some(tomorrow())));
+    assert_eq!(next("2026-11-12", json!({ "due": "none", "waiting": true })).await, (0, None, Some(tomorrow())));
+    for ahead in [json!({ "within": 7 }), json!({ "due": "tomorrow" }), json!({ "due": "week" })] {
+        assert_eq!(next("2026-11-12", ahead.clone()).await, (1, None, Some(tomorrow())), "{ahead}");
+    }
+    assert_eq!(next("2026-11-13", json!({})).await, (1, None, None));
+
+    // All of them, however few are asked for, each with its place among the others.
+    t.ok(&s, "add", json!({ "title": "跑步", "due": "2026-11-12", "repeat": "1d" })).await;
+    t.ok(&s, "add", json!({ "title": "交作业", "due": "2026-11-13" })).await;
+    t.ok(&s, "add", json!({ "title": "浇花", "due": "2026-11-12", "repeat": "1d" })).await;
+    t.ok(&s, "done", json!({ "tasks": [2, 4], "today": "2026-11-12" })).await;
+    let data = t.ok(&s, "next", json!({ "today": "2026-11-12", "limit": 1 })).await["data"].clone();
+    let resting: Vec<_> = data["resting"].as_array().unwrap().iter().map(|t| (t["number"].as_i64(), t["index"].as_u64())).collect();
+    assert_eq!((numbers(&data["tasks"]), resting), (vec![3], vec![(Some(4), Some(0)), (Some(2), Some(2)), (Some(1), Some(3))]));
+    let then = t.ok(&s, "next", json!({ "today": "2026-11-13" })).await["data"].clone();
+    assert_eq!(numbers(&then["tasks"]), [4, 3, 2, 1], "where they are once back");
+}
+
+#[tokio::test]
 async fn next_leaves_out_the_folders_hidden_from_it_unless_picked_from_within() {
     let t = TestApp::new();
     let s = t.admin().await;

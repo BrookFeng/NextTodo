@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::filter;
-use nexttodo_core::model::{Date, Filter, FolderId, Task, Time};
+use nexttodo_core::model::{Date, Filter, FilterDue, FolderId, Task, Time};
 use nexttodo_core::recap;
 use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
@@ -401,8 +401,9 @@ fn board_matches_fixtures() {
             let (picks, by) = (kept.picks(), board.due_by());
             let passes = filter::passes(&board, &picks, &[], true);
             let made = kept.due.map(|due| filter::made_by(due, &by, &board.now().today));
+            let ahead = matches!(kept.due, Some(FilterDue::Tomorrow | FilterDue::Week));
             let through = |mut tasks: Vec<_>| {
-                tasks.retain(|&t| passes(t) && made.as_ref().is_none_or(|made| made(t)));
+                tasks.retain(|&t| passes(t) && made.as_ref().is_none_or(|made| made(t)) && (ahead || !filter::rests(&board, &by, t)));
                 list(&names, tasks)
             };
             assert_eq!(through(board.next()), want.next, "{c}: next by {}", want.filter);
