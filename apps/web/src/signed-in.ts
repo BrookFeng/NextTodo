@@ -270,7 +270,7 @@ export class Session {
       return this.settled();
     };
     // The main window hands the desktop app the reminders, not the panel too.
-    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, caughtUp, commit, failed);
+    if (phoneApp) this.unwatch = mobile.watch(this, notices, caughtUp, commit, failed);
     else if (app === "desktop" && !desktop.inPanel) {
       // A button of a plugin's notification clicked on the reminder card, as tapped on a phone's.
       const tap = (link: string) => {

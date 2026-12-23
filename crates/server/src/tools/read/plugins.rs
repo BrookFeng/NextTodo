@@ -12,9 +12,9 @@ use crate::tools::args::{CardsArgs, NoArgs};
 use crate::tools::text;
 use crate::tools::{Cx, Output};
 
-/// The built-in plugins and those installed, and where each is turned on (docs/design/plugins.md).
-/// The cards of the user's plugins, or of `plugins`, without their HTML, which is for the eye: by when the plugins were
-/// installed, then by name (docs/design/plugins/runtime.md#卡片).
+/// The cards of the user's plugins, or of `plugins`, without their HTML, which is for the eye, unless asked for, with the
+/// package whose style sheet it goes with then: by when the plugins were installed, then by name
+/// (docs/design/plugins/runtime.md#卡片).
 pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiError> {
     let plugins = store::plugins(c, cx.user)?;
     let mut installed: Vec<_> = plugins
@@ -28,7 +28,14 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {
             lines.push(text::card(k.manifest.name.of(i18n::speaking()), card));
-            data.push(json!(PluginCard { html: None, ..card.clone() }));
+            let mut row = json!(PluginCard { html: None, ..card.clone() });
+            if args.html
+                && let Some(html) = &card.html
+            {
+                row["html"] = json!(html);
+                row["package"] = json!(k.file);
+            }
+            data.push(row);
         }
     }
     if lines.is_empty() {
@@ -37,6 +44,7 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
     Ok(Output { text: lines.join("\n"), data: Value::Array(data) })
 }
 
+/// The built-in plugins and those installed, and where each is turned on (docs/design/plugins.md).
 pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let plugins = store::plugins(c, cx.user)?;
     let devices = store::devices(c, cx.user)?;

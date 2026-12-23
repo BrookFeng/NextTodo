@@ -222,7 +222,8 @@ export interface Turned {
   at: number;
 }
 
-/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it: without its HTML. */
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it, with how it draws it
+ * itself, `html`, should it. */
 export interface PluginCard {
   plugin: string;
   name: string;
@@ -230,6 +231,16 @@ export interface PluginCard {
   text: string;
   value?: string;
   progress?: number;
+  html?: string;
+}
+
+/** A card's `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
+ * pictures (`Files.picture`). */
+export interface Pictured {
+  plugin: string;
+  html: string;
+  day: string;
+  night: string;
 }
 
 /** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */
@@ -267,6 +278,10 @@ export interface AppKept {
   titled?: Record<string, boolean>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
+  /** What each of them last had drawn, by its id. */
+  pictured?: Record<string, Pictured>;
+  /** Whether the server gives the cards with their HTML. */
+  cardsHtml?: boolean;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from
    * them, by the change's `seq`, or by none while it waits to be sent (docs/android.md#原生发出的改动). A
    * repeating task's by its time, `<id> 2026-11-25 3`. */
@@ -285,8 +300,8 @@ export function updateApp(change: (kept: AppKept) => void): void {
 }
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
- * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines go by,
- * no width where 1.2 put it there; and what it was switched to. */
+ * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines and a
+ * plugin's picture go by, no width where 1.2 put it there; and what it was switched to. */
 export interface Card {
   kind: string;
   dimension: number;

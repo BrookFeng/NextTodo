@@ -121,6 +121,9 @@ pub struct CardsArgs {
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出这些插件的卡片，插件的 ID 见 plugins；不给时为全部")]
     pub plugins: Vec<PluginId>,
+    #[serde(default)]
+    #[schemars(description = "数据里带上插件自己画的样子 html（最长 16 KB）和它所属插件包的文件 ID package；默认 false")]
+    pub html: bool,
 }
 
 filtered! {

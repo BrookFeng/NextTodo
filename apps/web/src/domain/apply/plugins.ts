@@ -226,7 +226,7 @@ export function pluginCard(cx: Cx, op: OpOf<"plugin.card">) {
   if (value !== undefined && (!value || [...value].length > 12 || /[\n\r]/.test(value))) throw new Rejected("invalid", tr("卡片的值应为 1 到 12 个字，仅一行"));
   const { progress, html } = op.card;
   if (progress !== undefined && !(progress >= 0 && progress <= 1)) throw new Rejected("invalid", tr("进度应为 0 到 1 的数"));
-  if (html !== undefined && (!html || bytes(html) > 4096)) throw new Rejected("invalid", tr("卡片的 html 应为 1 到 4096 字节"));
+  if (html !== undefined && (!html || bytes(html) > 16384)) throw new Rejected("invalid", tr("卡片的 html 应为 1 到 16384 字节"));
   if (!was && [...cx.d.plugin_cards.values()].filter((k) => k.plugin === op.plugin).length >= CARDS_MAX) throw new Rejected("invalid", tr("每个插件最多 8 张卡片"));
   const after: PluginCard = { plugin: op.plugin, name: op.name, title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
   if (!same(was, after)) push(cx, { kind: "plugin_card", before: was ?? null, after });

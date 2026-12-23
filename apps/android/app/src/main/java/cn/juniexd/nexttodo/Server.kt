@@ -77,9 +77,13 @@ object Server {
     suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, filter: Filter, plugins: String?): Pair<JSONObject, Long> =
         read(context, token, "agenda", filter.on(JSONObject().put("from", from.toString()).put("days", days).put("done", true)), plugins)
 
-    /** The cards of `plugins`, a JSON array, as the `cards` tool's data gives them, and the change they are as of. */
-    suspend fun cards(context: Context, token: String, plugins: String): Pair<JSONArray, Long> {
-        val reply = JSONObject(post(context, token, "/tools/cards", JSONObject().put("plugins", JSONArray(plugins))))
+    /** The cards of `plugins`, a JSON array, as the `cards` tool's data gives them, with their HTML where the server `gives` it,
+     * and the change they are as of. */
+    suspend fun cards(context: Context, token: String, plugins: String, gives: Boolean): Pair<JSONArray, Long> {
+        val args = JSONObject().put("plugins", JSONArray(plugins))
+        // Servers before it turn down arguments they don't know.
+        if (gives) args.put("html", true)
+        val reply = JSONObject(post(context, token, "/tools/cards", args))
         return reply.getJSONArray("data") to reply.getLong("seq")
     }
 

@@ -1,5 +1,6 @@
 // What the home-screen widgets show, as the server's tools give it (docs/android/widgets.md).
 
+import type { FileId } from "../api/types/FileId";
 import type { Plugin } from "../api/types/Plugin";
 import type { Region } from "../api/types/Region";
 import type { Task } from "../api/types/Task";
@@ -62,9 +63,20 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
   });
 }
 
-/** The cards of `plugins`, as the `cards` tool gives them: without their HTML, which the widgets don't draw. */
-export const widgetCards = (board: Board, plugins: Plugin[]) =>
-  plugins.flatMap((p) => board.snapshot.plugin_cards.filter((c) => c.plugin === p.id).map(({ html: _, ...card }) => card));
+/** The cards of `plugins`, as the `cards` tool gives them; with their HTML where a widget `draws` some, as it is: they draw
+ * it where nothing in it runs or loads. */
+export const widgetCards = (board: Board, plugins: Plugin[], draws: boolean) =>
+  plugins.flatMap((p) =>
+    board.snapshot.plugin_cards.filter((c) => c.plugin === p.id).map(({ html, ...card }) => ({ ...card, ...(draws && html && { html, package: p.package!.file }) })),
+  );
+
+/** What the widgets draw the cards' HTML with: the variables plugins know the look by, light and dark; and the style sheet
+ * for the cards of each plugin, by its package, empty for none, `null` for one not read yet: they keep any they have. */
+export interface CardLook {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  sheets: Record<FileId, string | null>;
+}
 
 /** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins/runtime.md). */
 function titleBadges(board: Board, plugins: Plugin[], t: Task) {

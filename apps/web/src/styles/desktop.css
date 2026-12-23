@@ -227,7 +227,7 @@
 .plugin-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 12px; }
 .panel-scroll .plugin-cards > .group { margin: 0; }
 /* What a card's own HTML draws stays in it, `position: fixed` too, as in `<nt-plugin-card>`. */
-.plugin-card { display: block; width: 100%; height: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden; contain: layout paint; }
+.plugin-card { --nt-card-padding-x: 14px; --nt-card-padding-y: 12px; display: block; width: 100%; height: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden; contain: layout paint; }
 .plugin-card:active { background: var(--press); }
 .pc-title { font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -235,7 +235,7 @@
 .pc-bar { position: relative; margin-top: 10px; height: 6px; border-radius: 3px; overflow: hidden; }
 .pc-bar::before { content: ""; position: absolute; inset: 0; background: currentColor; opacity: .12; }
 .pc-bar > div { position: relative; height: 100%; border-radius: inherit; background: var(--primary); }
-.pc-own { overflow: hidden; }
+.pc-own { height: 100%; container-type: inline-size; }
 .widget-list > button:disabled { color: var(--outline); cursor: default; }
 .panel-scroll .agenda-time { flex: none; color: var(--on-surface-variant); font-size: 13px; font-variant-numeric: tabular-nums; }
 .panel-scroll .agenda-time.overdue { color: var(--error); }

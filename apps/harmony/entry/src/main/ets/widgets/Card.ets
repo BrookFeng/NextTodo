@@ -153,10 +153,10 @@ struct Card {
         } else if (v.plugin !== undefined) {
           Stack() {
             Column() {
-              this.pluginCard(v, v.plugin, v.light)
+              this.pluginCard(v, v.plugin, v.light, v.plugin.day)
             }.opacity($r('app.float.in_light'))
             Column() {
-              this.pluginCard(v, v.plugin, v.dark)
+              this.pluginCard(v, v.plugin, v.dark, v.plugin.night)
             }.opacity($r('app.float.in_dark'))
           }
           .width('100%')
@@ -336,7 +336,21 @@ struct Card {
   /** The “插件卡片” card's, as Android draws it: the title, the value, the text and the progress, as much as fits; tapped,
    * it opens the plugin. */
   @Builder
-  pluginCard(v: CardView, p: PluginCardView, t: Tone) {
+  pluginCard(v: CardView, p: PluginCardView, t: Tone, picture?: string) {
+    if (picture !== undefined) {
+      Image(`memory://${picture}`)
+        .objectFit(ImageFit.Fill)
+        .width('100%')
+        .height('100%')
+        .accessibilityText([p.title, p.value, p.text].filter((s) => s !== undefined).join(', '))
+        .onClick(() => this.open(v.opens))
+    } else {
+      this.plainCard(v, p, t)
+    }
+  }
+
+  @Builder
+  plainCard(v: CardView, p: PluginCardView, t: Tone) {
     Column() {
       if (p.title !== undefined) {
         Text(p.title)

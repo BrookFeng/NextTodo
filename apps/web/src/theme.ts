@@ -15,11 +15,11 @@ import type { ThemeImages } from "./api/types/ThemeImages";
 import type { ThemeStyle } from "./api/types/ThemeStyle";
 import { type Accent, backdrop, colors, corners, hueOf, nearestPreset, primaryOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
-import { type FolderPalette, lateOn } from "./domain/folder-color";
+import { type FolderPalette, dataColors, lateOn } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
-import { hexOfValue, ownOf } from "./plugins/variables";
+import { OWN, hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { dressWindow, inPanel, inReminderCard } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
@@ -325,11 +325,14 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
   const a = accentOf(chosen, look, night);
   const theirs = look ? background(look, night, true) : undefined;
   // The accent's primary as `--accent`, which each theme makes its own primary of.
-  const made: Record<string, string> = Object.fromEntries(
-    a === "emerald"
-      ? []
-      : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
-  );
+  const made: Record<string, string> = {
+    ...dataColors(folderPalette(), night),
+    ...Object.fromEntries(
+      a === "emerald"
+        ? []
+        : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
+    ),
+  };
   if (g) {
     // The plugin's theme's background in place of the accent's gradient.
     const kind = kindHere(g);
@@ -402,12 +405,20 @@ export function applyTheme() {
   if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
 }
 
-let native: NativeLook | undefined;
+let native: { look: NativeLook; variables: PublicVariables } | undefined;
 
-/** The colours of the look here, light and dark, for the native parts (docs/android/widgets.md): read off
- * the page's styles in a frame of their own, each as it shows over the surface, the native parts having only
- * solid colours; and whether the theme's font is a serif one. */
-export function nativeLook(): NativeLook {
+/** The variables plugins know the look by (plugins/variables.ts), light and dark. */
+export type PublicVariables = Record<"light" | "dark", Record<string, string>>;
+
+/** The colours of the look here, light and dark, for the native parts (docs/android/widgets.md): each as it shows over
+ * the surface, the native parts having only solid colours; and whether the theme's font is a serif one. */
+export const nativeLook = (): NativeLook => readNative().look;
+
+/** The look here as plugins know it, light and dark, for what the native parts draw of theirs. */
+export const publicVariables = (): PublicVariables => readNative().variables;
+
+/** Both, read off the page's styles in a frame of their own. */
+function readNative() {
   if (native) return native;
   const frame = document.body.appendChild(document.createElement("iframe"));
   frame.hidden = true;
@@ -431,13 +442,17 @@ export function nativeLook(): NativeLook {
       return getComputedStyle(doc.body).color;
     };
     const surface = color("--surface");
-    return Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"];
+    const css = getComputedStyle(doc.documentElement);
+    return {
+      colors: Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"],
+      variables: Object.fromEntries(Object.entries(OWN).map(([name, own]) => [`--nt-${name}`, css.getPropertyValue(own).trim()])),
+    };
   };
   const [light, dark] = [of(false), of(true)];
   doc.body.style.fontFamily = "var(--font)";
   const serif = getComputedStyle(doc.body).fontFamily.split(",").pop()!.trim() === "serif";
   frame.remove();
-  return (native = { light, dark, serif });
+  return (native = { look: { light: light.colors, dark: dark.colors, serif }, variables: { light: light.variables, dark: dark.variables } });
 }
 
 // Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the

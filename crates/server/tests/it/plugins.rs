@@ -406,7 +406,7 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
         json!({ "title": "x", "text": "x", "progress": 1.5 }),
         json!({ "title": "x", "text": "x", "progress": -0.1 }),
         json!({ "title": "x", "text": "x", "html": "" }),
-        json!({ "title": "x", "text": "x", "html": "x".repeat(4097) }),
+        json!({ "title": "x", "text": "x", "html": "x".repeat(16385) }),
     ] {
         assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }

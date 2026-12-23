@@ -5,7 +5,7 @@ import { Contrast, Hct, TonalPalette, argbFromHex } from "@material/material-col
 import type { ColorPreset } from "../api/types/ColorPreset";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
-import { type Hex, hexOfArgb, parseHex } from "./color";
+import { type Hex, hexOfArgb, parseHex, roles } from "./color";
 import { tr } from "../i18n";
 
 /** Where a colour of one's own starts from, when the folder has none to start from. */
@@ -38,6 +38,22 @@ export const OWN_PALETTE: FolderPalette = new Map();
 
 /** The presets in the order the dialog lists them, as `palette` has them. */
 export const folderColors = (palette: FolderPalette): [ColorPreset, string, Hex][] => FOLDER_COLORS.map(([key, name, hex]) => [key, name, palette.get(key) ?? hex]);
+
+/** The hues of the data in charts, apart and in order: of the presets. */
+const CHART = ["blue", "orange", "green", "purple", "pink"].map((key) => PRESET_HEX.get(key)!);
+
+/** The colours plugins draw data in (docs/design/plugins/theme.md), on a light surface or a `dark` one, as the page's
+ * variables: a chart's, each as light or dark as text there needs; and the presets', as folders' icons have them. */
+export function dataColors(palette: FolderPalette, dark: boolean): Record<string, Hex> {
+  const chart = (hex: Hex) => {
+    const hct = Hct.fromInt(argbFromHex(hex));
+    return hexOfArgb(TonalPalette.fromHueAndChroma(hct.hue, Math.max(hct.chroma, 48)).tone(dark ? 75 : 50));
+  };
+  return Object.fromEntries([
+    ...CHART.map((hex, i) => [`--chart-${i + 1}`, chart(hex)]),
+    ...folderColors(palette).map(([key, , hex]) => [`--preset-${key}`, roles(hex)[dark ? "dark" : "light"]]),
+  ]);
+}
 
 /** The colour `color` is, as `#rrggbb`, a preset's as `palette` has it: none for a preset of a newer version than this. */
 export const hexOfColor = (color: string, palette: FolderPalette) => palette.get(color) ?? PRESET_HEX.get(color) ?? (color.startsWith("#") ? parseHex(color) : null);

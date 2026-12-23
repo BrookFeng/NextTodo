@@ -138,9 +138,12 @@ class AgendaArgs extends ToolArgs {
 
 class CardsArgs {
   plugins: string[];
+  /** Only where the server gives it: those before turn down arguments they don't know. */
+  html?: boolean;
 
-  constructor(plugins: string[]) {
+  constructor(plugins: string[], html: boolean) {
     this.plugins = plugins;
+    this.html = html ? true : undefined;
   }
 }
 
@@ -230,7 +233,7 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline' || k === 'month') ? await nextStart(session) : undefined;
   const here = kept.cardPlugins ?? [];
   if (here.length > 0 && ids.some((id) => card(id)?.kind === 'card')) {
-    const read = JSON.parse(await post(session, '/tools/cards', new CardsArgs(here))) as Read<PluginCard[]>;
+    const read = JSON.parse(await post(session, '/tools/cards', new CardsArgs(here, kept.cardsHtml === true))) as Read<PluginCard[]>;
     if (samePlugins(app().cardPlugins ?? [], here)) {
       keepCards({ data: dataOf(session), seq: read.seq, at: Date.now(), cards: read.data });
     }

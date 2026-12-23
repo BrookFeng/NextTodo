@@ -5,7 +5,7 @@ import { AppKept, Card, cardsOf, PluginCard } from './Kept';
 import { CardView, PluginCardView } from './View';
 
 /** The “插件卡片” card (docs/android/widgets.md#插件卡片, docs/harmonyos.md#小组件): the card of a plugin's that was
- * picked, without its HTML, as Android draws it. */
+ * picked, as Android draws it; the one the plugin draws itself as the page drew it, once it has. */
 
 /** Above and below the card's lines, where they fit. */
 const PADDING = 12;
@@ -47,6 +47,7 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
   const look = kept.look;
   const picked = kept.picked?.[id];
   const shown = picked === undefined ? undefined : cardsOf(kept).find((p) => p.plugin === picked.plugin && p.name === picked.name);
+  const drawn = kept.pictured?.[id];
   let note: string | undefined = undefined;
   let opens = 'nexttodo://home';
   if (!signedIn(kept)) {
@@ -56,6 +57,12 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
     opens = `nexttodo://page/settings/widget?widget=${id}`;
   } else {
     opens = `nexttodo://plugin/${shown.plugin}`;
+  }
+  const plugin = note === undefined && shown !== undefined ? fitted(shown, c.height, scaleOf(look)) : undefined;
+  // Not one drawn before the card changed, as on another device with the app closed here, or before another was picked.
+  if (plugin !== undefined && drawn !== undefined && drawn.plugin === shown?.plugin && drawn.html === shown?.html) {
+    plugin.day = drawn.day;
+    plugin.night = drawn.night;
   }
   return {
     kind: 'card',
@@ -68,7 +75,7 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
     oneLine: false,
     narrow: true,
     note: note,
-    plugin: note === undefined && shown !== undefined ? fitted(shown, c.height, scaleOf(look)) : undefined,
+    plugin: plugin,
     told: told,
   };
 }

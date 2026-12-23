@@ -1029,13 +1029,15 @@ class NtPluginCard extends HTMLElement {
     this.#root.innerHTML = `<style>
       :host { display: block; }
       ${COMMON}
-      .card { position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
+      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px;
+        position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
         background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .card::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }
       @media (hover: hover) { .card:hover::after { opacity: 1; } }
       .card:active::after { opacity: 1; }
       .card:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
+      .own { height: 100%; container-type: inline-size; }
       .title { font-size: 13px; color: var(--nt-text-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }

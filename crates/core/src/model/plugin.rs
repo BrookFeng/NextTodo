@@ -545,9 +545,9 @@ text_type!(
 
 text_type!(
     /// How a plugin draws its card, as HTML, kept as given and made safe as it is drawn
-    /// (docs/design/plugins/runtime.md#卡片): up to 4 KB.
+    /// (docs/design/plugins/runtime.md#卡片): up to 16 KB, 4 till 1.6.
     CardHtml,
-    |s| if !s.is_empty() && s.len() <= 4096 { Ok(s) } else { Err(tr!("卡片的 html 应为 1 到 4096 字节")) }
+    |s| if !s.is_empty() && s.len() <= 16384 { Ok(s) } else { Err(tr!("卡片的 html 应为 1 到 16384 字节")) }
 );
 
 /// How far along a card says it is: 0 to 1.

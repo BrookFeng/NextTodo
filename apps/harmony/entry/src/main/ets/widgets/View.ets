@@ -334,4 +334,7 @@ export interface PluginCardView {
   lines: number;
   progress?: number;
   padding: number;
+  /** In place of all of it, as the plugin draws it: the names of the pictures by day and by night. */
+  day?: string;
+  night?: string;
 }

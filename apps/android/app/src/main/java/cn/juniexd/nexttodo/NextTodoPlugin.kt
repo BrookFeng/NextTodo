@@ -438,6 +438,8 @@ class NextTodoPlugin : Plugin() {
         // Nor from one from before the card widget.
         val cards = call.getString("cards")
         val names = call.getString("names")
+        val cardsHtml = call.getBoolean("cardsHtml", false)!!
+        val cardLook = call.getString("cardLook")
         work(call, R.string.updating_widgets) {
             // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
             val token = Server.token(context) ?: return@work JSObject()
@@ -450,7 +452,7 @@ class NextTodoPlugin : Plugin() {
                 list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
-            cards?.let { Cards.show(context, it, names!!, seq, token) }
+            cards?.let { Cards.show(context, it, names!!, cardsHtml, cardLook, seq, token) }
             JSObject()
         }
     }

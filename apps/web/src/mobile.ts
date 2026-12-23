@@ -67,8 +67,9 @@ export interface PlacedWidget {
   /** The name it was given, none for its kind's. */
   name?: string;
   filter?: string;
-  /** The card a “插件卡片” widget shows, once picked. */
+  /** The card a “插件卡片” widget shows, once picked; and on HarmonyOS how large it is, for its picture. */
   card?: { plugin: PluginId; name: string };
+  size?: { width: number; height: number };
   /** Whether a “月历” widget shows titles (docs/android/widgets.md#不显示标题的月历). */
   titled?: boolean;
   /** There as the version with one list for all of them was left: it is to list what “接下来” did. */
@@ -146,8 +147,20 @@ export interface NextTodoPlugin {
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), and the cards, `cards` as JSON (`widgetCards`),
    * as of the change `seq`, with the plugins on the device, `names` as JSON, their names by ID: those whose cards they
    * show and fetch, which Android lists the cards under to pick one. At `nextStart`, as the `next` tool's `next_start`
-   * gives it, they fetch their lists themselves; `plugins` are those they fetch the badges and the marks of. */
-  updateWidgets(o: { lists: string; cards: string; names: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
+   * gives it, they fetch their lists themselves; `plugins` are those they fetch the badges and the marks of, and
+   * `cardsHtml`, whether the server gives the cards' HTML too. As it changes, that HTML drawn, `cardPictures`
+   * (`CardPicture`), on HarmonyOS; on Android, which draws it itself, what with, `cardLook` (`CardLook`): both as JSON. */
+  updateWidgets(o: {
+    lists: string;
+    cards: string;
+    names: string;
+    seq: number;
+    nextStart?: string;
+    plugins: string[];
+    cardsHtml: boolean;
+    cardLook?: string;
+    cardPictures?: string;
+  }): Promise<void>;
   /** Empties the widgets: signed out. */
   clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */

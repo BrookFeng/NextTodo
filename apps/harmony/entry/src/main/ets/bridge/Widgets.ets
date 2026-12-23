@@ -1,12 +1,13 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
-import { named, remove, write } from '../widgets/Files';
+import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
 import {
   Agenda, app, AppKept, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, forgetCards, keepCards, keepList, listOf, Look, occurrence,
-  Picked, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
+  Picked, Pictured, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
+import { widthOf } from '../widgets/Titles';
 import { placeOf } from '../widgets/WeekList';
 import { complete, flush, Refused, Sent, takeOver } from './Changes';
 import { openLocal, writeOut } from './Local';
@@ -25,15 +26,22 @@ class PlacedWidget {
   filter?: string;
   card?: Picked;
   titled?: boolean;
+  size?: Size;
 
-  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked, titled?: boolean) {
+  constructor(id: string, kind: string, name?: string, filter?: string, card?: Picked, titled?: boolean, size?: Size) {
     this.id = id;
     this.kind = kind;
     this.name = name;
     this.filter = filter;
     this.card = card;
     this.titled = titled;
+    this.size = size;
   }
+}
+
+interface Size {
+  width: number;
+  height: number;
 }
 
 class PlacedWidgets {
@@ -48,8 +56,10 @@ class PlacedWidgets {
 export async function widgets(): Promise<PlacedWidgets> {
   const kept = app();
   const placed = cards().map((id) => {
-    const kind = card(id)?.kind ?? '';
-    return new PlacedWidget(id, kind, kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id], kind === 'month' ? kept.titled?.[id] ?? true : undefined);
+    const c = card(id);
+    const kind = c?.kind ?? '';
+    return new PlacedWidget(id, kind, kept.names?.[id], kept.filters[id]?.chosen, kept.picked?.[id], kind === 'month' ? kept.titled?.[id] ?? true : undefined,
+      c !== undefined && kind === 'card' ? { width: Math.round(widthOf(c)), height: Math.round(c.height) } : undefined);
   }).filter((w) => w.kind !== '');
   placed.sort((a, b) => (card(a.id)?.placed ?? 0) - (card(b.id)?.placed ?? 0));
   return new PlacedWidgets(placed);
@@ -178,9 +188,39 @@ const taskOf = (t: PageTask): Task => ({
   back_on: t.back_on,
 });
 
+/** A card's `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses
+ * (`CardPicture` in `apps/web/src/mobile/widgets.ts`). */
+interface PagePicture {
+  id: string;
+  plugin: string;
+  html: string;
+  day: string;
+  night: string;
+}
+
+/** The pictures of the cards `ids`: those `given`, written for them to show; of the others, the ones they `had`. */
+function pictures(ids: string[], given: PagePicture[], had: Record<string, Pictured>): Record<string, Pictured> {
+  const at = Date.now();
+  const png = (url: string): string => url.slice(url.indexOf(',') + 1);
+  const pictured: Record<string, Pictured> = {};
+  for (const id of ids) {
+    const p = given.find((g) => g.id === id);
+    if (p !== undefined) {
+      // Another name each time, which the system goes by to read a picture again.
+      pictured[id] = { plugin: p.plugin, html: p.html, day: `picture-${id}-${at}-day`, night: `picture-${id}-${at}-night` };
+      writePicture(pictured[id].day, png(p.day));
+      writePicture(pictured[id].night, png(p.night));
+    } else if (had[id] !== undefined) {
+      pictured[id] = had[id];
+    }
+  }
+  return pictured;
+}
+
 /** The page's lists, `lists` as JSON, as of the change `seq` its copy has, and when the next task starts:
  * each card takes that of its filter, unless the one it has is as of a later change; and the plugins' cards, `cards`
- * as JSON, which the “插件卡片” cards take likewise, of the plugins on the device, `names` as JSON. */
+ * as JSON, which the “插件卡片” cards take likewise, of the plugins on the device, `names` as JSON, with those of
+ * `cardPictures`, as JSON too, that are drawn anew. */
 export async function updateWidgets(args: Args): Promise<undefined> {
   const lists = JSON.parse(args['lists'] as string) as PageList[];
   const seq = args['seq'] as number | undefined;
@@ -190,6 +230,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     k.session = now;
     k.plugins = args['plugins'] as string[];
     k.cardPlugins = Object.keys(JSON.parse(args['names'] as string) as Record<string, string>);
+    k.cardsHtml = args['cardsHtml'] as boolean;
     // Those of cards gone go.
     const filters: Record<string, Chosen> = {};
     const switches: Record<string, Switch> = {};
@@ -213,6 +254,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     k.picked = picked;
     k.names = names;
     k.since = since;
+    k.pictured = pictures(ids, JSON.parse(args['cardPictures'] as string | undefined ?? '[]') as PagePicture[], k.pictured ?? {});
     const listing = ids.filter((id) => card(id)?.kind !== 'card');
     for (const id of listing) {
       const chosen = k.filters[id];
@@ -263,6 +305,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     keepCards({ data: dataOf(now), seq: seq, at: Date.now(), cards: JSON.parse(args['cards'] as string) as PluginCard[] });
   }
   await draw();
+  removePictures(Object.values(app().pictured ?? {}).flatMap((p) => [p.day, p.night]));
   return undefined;
 }
 
@@ -275,10 +318,12 @@ export async function clearWidgets(): Promise<undefined> {
     k.cardPlugins = undefined;
     k.switches = undefined;
     unswitch(k, cards());
+    k.pictured = undefined;
   });
   named('list-app-').forEach((id) => remove(`list-app-${id}`));
   forgetCards();
   await draw();
+  removePictures([]);
   return undefined;
 }
 

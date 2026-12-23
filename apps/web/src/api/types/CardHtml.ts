@@ -2,6 +2,6 @@
 
 /**
  * How a plugin draws its card, as HTML, kept as given and made safe as it is drawn
- * (docs/design/plugins/runtime.md#卡片): up to 4 KB.
+ * (docs/design/plugins/runtime.md#卡片): up to 16 KB, 4 till 1.6.
  */
 export type CardHtml = string;

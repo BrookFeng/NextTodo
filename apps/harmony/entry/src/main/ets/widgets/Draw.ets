@@ -1,7 +1,8 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { Files } from './Files';
+import { fileIo as fs } from '@kit.CoreFileKit';
+import { Files, picture } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
 import { agendaChangesAt, agendaView } from './AgendaList';
 import { changesAt, nextView, Ticked } from './NextList';
@@ -29,15 +30,30 @@ export function tell(message: string): void {
 /** A card that has gone, its file left behind as the extension was not told. */
 const GONE = 16501001;
 
-/** What the card `id`, of `c`, shows now. */
-export function shown(id: string, c: Card, kept: AppKept = app(), told?: string): formBindingData.FormBindingData {
+/** What the card `id`, of `c`, shows now: with the pictures in it opened into `open`, for the caller to close once they are
+ * handed over, or as it is without them. */
+export function shown(id: string, c: Card, kept: AppKept = app(), told?: string, open?: fs.File[]): formBindingData.FormBindingData {
   const say = speaking(Files.context.resourceManager, kept.language);
   const now = new Date();
   const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : c.kind === 'week' ?
     weekView(id, c, kept, say, now, ticking, told) : c.kind === 'timeline' ? timelineView(id, c, kept, say, now, ticking, told) :
     c.kind === 'month' ? monthView(id, c, kept, say, now, ticking, told) : c.kind === 'card' ? cardView(id, c, kept, say, told) :
     agendaView(id, c, kept, say, now, told);
-  const data: Record<string, string> = { 'view': JSON.stringify(view) };
+  // By their names, which the page shows them by.
+  const images: Record<string, number> = {};
+  if (view.plugin?.day !== undefined && view.plugin.night !== undefined) {
+    if (open === undefined) {
+      view.plugin.day = undefined;
+      view.plugin.night = undefined;
+    } else {
+      for (const name of [view.plugin.day, view.plugin.night]) {
+        const file = fs.openSync(picture(name), fs.OpenMode.READ_ONLY);
+        open.push(file);
+        images[name] = file.fd;
+      }
+    }
+  }
+  const data: Record<string, Object> = { 'view': JSON.stringify(view), 'formImages': images };
   return formBindingData.createFormBindingData(data);
 }
 
@@ -53,8 +69,9 @@ export async function draw(ids: string[] = cards()): Promise<void> {
     if (c === undefined) {
       continue;
     }
+    const open: fs.File[] = [];
     try {
-      await formProvider.updateForm(id, shown(id, c, kept, told));
+      await formProvider.updateForm(id, shown(id, c, kept, told, open));
       // A plugin's card changes as the plugin changes it, which the app and the refreshes hand over.
       const changes = c.kind === 'next' ? changesAt(id, kept, now, ticking) : c.kind === 'card' ? undefined :
         agendaChangesAt(id, kept, now, c.kind !== 'agenda');
@@ -70,6 +87,8 @@ export async function draw(ids: string[] = cards()): Promise<void> {
         throw e as Error;
       }
       hilog.info(0, 'NextTodo', 'card %{public}s is gone', id);
+    } finally {
+      open.forEach((f) => fs.closeSync(f));
     }
   }
 }

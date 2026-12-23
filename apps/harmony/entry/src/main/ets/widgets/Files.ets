@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
 
 /** Which process runs this: the app's, or the widgets' extension's (docs/harmonyos.md#实现). Each writes its
@@ -42,6 +43,28 @@ export function write(name: string, value: Object): void {
     fs.closeSync(file);
   }
   fs.renameSync(temp, path(name));
+}
+
+/** The picture `name` (`Pictured`), a PNG. */
+export const picture = (name: string): string => `${Files.dir()}/${name}.png`;
+
+/** Writes the picture `name`, `png` in base64: under a name of its own each time, which no other process reads yet. */
+export function writePicture(name: string, png: string): void {
+  if (!fs.accessSync(Files.dir())) {
+    fs.mkdirSync(Files.dir());
+  }
+  const file = fs.openSync(picture(name), fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
+  try {
+    fs.writeSync(file.fd, new util.Base64Helper().decodeSync(png).buffer);
+  } finally {
+    fs.closeSync(file);
+  }
+}
+
+/** Takes away the pictures but those `kept`. */
+export function removePictures(kept: string[]): void {
+  (fs.accessSync(Files.dir()) ? fs.listFileSync(Files.dir()) : []).filter((f) => f.endsWith('.png') && !kept.includes(f.slice(0, -'.png'.length)))
+    .forEach((f) => fs.unlinkSync(`${Files.dir()}/${f}`));
 }
 
 export function remove(name: string): void {

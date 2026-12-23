@@ -104,7 +104,7 @@ async fn widgets_get_the_badges_after_titles_and_the_marks_of_the_plugins_they_n
 }
 
 #[tokio::test]
-async fn agents_and_widgets_read_the_cards_by_when_their_plugins_were_installed_without_html() {
+async fn agents_and_widgets_read_the_cards_by_when_their_plugins_were_installed_with_html_as_asked() {
     use crate::plugins::{check, forest, install, package};
     let t = TestApp::new();
     let s = t.admin().await;
@@ -138,8 +138,10 @@ async fn agents_and_widgets_read_the_cards_by_when_their_plugins_were_installed_
         all["data"][2],
         json!({ "plugin": pomodoro, "name": "today", "title": "今天", "text": "专注了 75 分钟", "value": "3 个", "progress": 0.6 })
     );
-    let some = t.ok(&s, "cards", json!({ "plugins": [pomodoro] })).await;
-    assert_eq!(some["data"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap()).collect::<Vec<_>>(), ["a-week", "today"]);
+    let some = t.ok(&s, "cards", json!({ "plugins": [pomodoro], "html": true })).await;
+    let drawn: Vec<_> =
+        some["data"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap(), c["html"].as_str(), c["package"].as_str())).collect();
+    assert_eq!(drawn, [("a-week", None, None), ("today", Some("<b>3</b>"), generation[1].as_str())]);
     assert!(some["seq"].as_i64().unwrap() > 0);
     assert_eq!(text(&t.ok(&s, "cards", json!({ "plugins": ["file/other"] })).await), "没有插件发布的卡片");
 }

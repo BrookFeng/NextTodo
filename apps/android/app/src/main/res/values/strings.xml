@@ -42,6 +42,7 @@
     <string name="add_task">Add task</string>
     <string name="switch_folder">Switch folder</string>
     <string name="all_folders">All</string>
+    <string name="card_comma">", "</string>
     <string name="shown_now">Shown now</string>
     <plurals name="more">
         <item quantity="one">%d more</item>

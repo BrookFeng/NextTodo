@@ -6,16 +6,15 @@ import { tr } from "../../i18n";
 import type { Files } from "../../sync/files";
 import type { PluginCard } from "../api";
 import { pluginsHere } from "../on-device";
-import { packageFiles } from "../package";
-import { cleanCss, cleanHtml } from "../plugin-html";
+import { cardSheet } from "../package";
+import { cleanHtml } from "../plugin-html";
 import { pausedNow } from "../safety";
 import { type Asking, type CallsOf, asked, Refused, text } from "./asking";
 
 /** Plugin `p`'s cards `kept` as `nt.plugins.cards` gives them, by name: their HTML cleaned, with the plugin's style
  * sheet so. */
 async function cardsOf(files: Files, p: Plugin, kept: KeptCard[]): Promise<PluginCard[]> {
-  const path = kept.some((c) => c.html) && p.package!.manifest.cards?.css;
-  const css = path ? cleanCss(new TextDecoder().decode((await asked(tr("读取插件包"), packageFiles(files, p.package!.file))).get(path))) : "";
+  const css = kept.some((c) => c.html) ? await asked(tr("读取插件包"), cardSheet(files, p)) : "";
   return kept
     .sort((a, b) => (a.name < b.name ? -1 : 1))
     .map(({ plugin, name, title, text, value, progress, html }) => ({

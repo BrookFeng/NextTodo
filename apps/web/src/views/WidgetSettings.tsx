@@ -10,11 +10,11 @@ import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
-import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
+import { TEXT_SCALES, type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
 import { checkWidgetName } from "../domain/text";
 import type { PlacedWidget, WidgetKind } from "../mobile";
 import { switchOf } from "../mobile/widget-data";
-import { setWidgetCard, setWidgetFilter } from "../mobile/widgets";
+import { setWidgetCard, setWidgetFilter, setWidgetLook } from "../mobile/widgets";
 import { NextTodo } from "../native";
 import { type WidgetFilter, chosenFilter, filterText, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
@@ -38,8 +38,6 @@ import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 import type { PluginCard } from "../api/types/PluginCard";
 import type { Task } from "../api/types/Task";
-
-const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
 
 const SIZES: [WidgetTextSize, string][] = [
   ["small", tr("小")],
@@ -244,7 +242,7 @@ function AndroidWidgets() {
     clearTimeout(saving);
     saving = window.setTimeout(
       () =>
-        void NextTodo.setWidgetLook(next).catch((e: unknown) => {
+        void setWidgetLook(next).catch((e: unknown) => {
           // Opened again, the page shows what the widgets have.
           if (chosen === next) chosen = null;
           snack(forUser(tr("设置小组件的外观"), e));
@@ -586,7 +584,7 @@ function Preview({
             "--w-bg": c.background,
             "--w-opacity": look.opacity / 100,
             color: c.text,
-            "--scale": SCALES[size],
+            "--scale": TEXT_SCALES[size],
             "--w-divider": c.divider,
             "--w-primary": c.primary,
             // HarmonyOS's cards are in the system's font whatever the theme's (docs/harmonyos.md).

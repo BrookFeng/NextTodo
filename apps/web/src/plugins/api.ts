@@ -176,7 +176,8 @@ export interface Badge {
   color: BadgeColor;
   place?: BadgePlace;
   /** How the plugin draws it, up to 1 KB of HTML with the package's `badges.css`: tags and styles that lay it out
-   * alone, the rest taken out; elements with `data-action` the background hears clicked, `badge.action`. Since 1.5. */
+   * alone, and since 1.6 drawings in `<svg>`, the rest taken out; elements with `data-action` the background hears
+   * clicked, `badge.action`. Since 1.5. */
   html?: string;
   /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
   rank?: number;
@@ -193,8 +194,9 @@ export interface Card {
   value?: string;
   /** How far along, from 0 to 1, on a bar. */
   progress?: number;
-  /** How the plugin draws it in place of the rest, up to 4 KB of HTML with the package's `cards.css`, cleaned as a
-   * badge's; `data-action` does nothing on it, its clicks come from another plugin's page. */
+  /** How the plugin draws it in place of the rest, in phones' widgets too since 1.6: up to 16 KB of HTML (4
+   * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
+   * `data-action` does nothing on it, its clicks come from another plugin's page. */
   html?: string;
 }
 

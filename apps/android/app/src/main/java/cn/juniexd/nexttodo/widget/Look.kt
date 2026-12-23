@@ -147,7 +147,7 @@ data class Look(
 }
 
 /** `white`, `black` or `#rrggbb`. */
-private fun color(s: String): Color = when (s) {
+internal fun color(s: String): Color = when (s) {
     "white" -> Color.White
     "black" -> Color.Black
     else -> hexColor(s)
@@ -169,6 +169,9 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
     }
 
     private val own = look.text.takeIf { it != "auto" }?.let(::color)
+
+    /** Whether what is drawn is on a dark ground, by day and by night. */
+    val dark = (tones.first === palettes.dark) to (tones.second === palettes.dark)
 
     /** Whether tasks in the folders at `paths` are in their folders' colours, which then tell where they
      * are: each has one, but those in the top level, which have no folder to tell. */

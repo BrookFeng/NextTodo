@@ -2,7 +2,26 @@
 // NextTodo's own each is, for plugins' frames to get and plugins' themes to give. What NextTodo's own are
 // called is its business; only the public names are promised.
 
+import type { ColorPreset } from "../api/types/ColorPreset";
 import { type Hex, hexOf, rgbOf } from "../domain/color";
+
+/** Each preset colour, and NextTodo's own variable it is (`dataColors`). */
+const PRESETS: Record<ColorPreset, string> = {
+  red: "--preset-red",
+  orange: "--preset-orange",
+  amber: "--preset-amber",
+  yellow: "--preset-yellow",
+  lime: "--preset-lime",
+  green: "--preset-green",
+  teal: "--preset-teal",
+  cyan: "--preset-cyan",
+  blue: "--preset-blue",
+  indigo: "--preset-indigo",
+  purple: "--preset-purple",
+  pink: "--preset-pink",
+  brown: "--preset-brown",
+  gray: "--preset-gray",
+};
 
 /** Each public variable of a colour or the font, and NextTodo's own it is. */
 export const OWN: Record<string, string> = {
@@ -38,6 +57,12 @@ export const OWN: Record<string, string> = {
   font: "--font",
   "font-weight": "--text-weight",
   "line-height": "--leading",
+  "chart-1": "--chart-1",
+  "chart-2": "--chart-2",
+  "chart-3": "--chart-3",
+  "chart-4": "--chart-4",
+  "chart-5": "--chart-5",
+  ...Object.fromEntries(Object.entries(PRESETS).map(([key, own]) => [`color-${key}`, own])),
 };
 
 /** NextTodo's own variables as values `values` of a plugin's theme make them, in light or `dark`

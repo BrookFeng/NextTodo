@@ -165,7 +165,7 @@ await nt.badges.set(badges);
 ```
 
 - 每个小标签画在自己的 shadow root 里，只管得到里面；行上的最高一行字，`below` 的最高三行字，超出的截掉。
-- 只留排版的标签（`span`、`div`、`b`、`i`、`img`、`progress`、`meter` 这类）和 `class`、`style`、`data-action`，脚本和别的去掉；图片只能是 `data:image/` 的。样式里不能从网上加载东西：带 `url(` 的只留 `data:` 的，`@import`、`@font-face` 和 `:host` 的规则去掉。能用主题变量里的颜色和字体，如 `var(--nt-primary)`。
+- 只留排版的标签（`span`、`div`、`b`、`i`、`img`、`progress`、`meter` 这类）和 `class`、`style`、`data-action`，脚本和别的去掉；图片只能是 `data:image/` 的。1.6 起也能直接写 `<svg>` 画图：形状、文字和渐变，不能有链接、动画和别处的内容。样式里不能从网上加载东西：带 `url(` 的只留 `data:` 的，`@import`、`@font-face` 和 `:host` 的规则去掉。能用主题变量里的颜色和字体，如 `var(--nt-primary)`。
 - 点：带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，点别处照旧打开事项。要有后台。
 
 ```ts
@@ -195,12 +195,62 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 4 KB），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
+- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
 - `<nt-plugin-card>` 按当前的主题画：一块同 `<nt-card>` 的底，上面是标题、值、说明和进度条；宽度跟着所在的地方，高度跟着内容，可以给它定高度。点了打开发布它的插件。没有这张卡片的（没装、停用了、去掉了）什么都不画。
-- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里。
+- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里。
 - 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
 - 卡片要同步，写入算进每分钟 60 次里：不要每秒去改它，倒计时写成几点结束。
-- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，只画 `title`、`value`、`text` 和 `progress`，不画 `html`，所以给了 `html` 的也要把这几样写清楚；电脑的菜单栏小窗和桌面小组件的“插件卡片”视图显示全部。agent 用 `cards` 读到它们。
+- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，电脑的菜单栏小窗和桌面小组件的“插件卡片”视图显示全部。agent 用 `cards` 读到它们。
+
+#### 自己设计卡片 {#card-design}
+
+给了 `html`，卡片怎么画全由你定，圆环、柱状图、日历格子都行；同一份画在别的插件的页面、电脑的小窗和桌面小组件，1.6 起也画在手机（Android 和鸿蒙）桌面的小组件里。比如左边一个圆环写今天的，右边七根柱子是这周的，窄了只留圆环：
+
+```ts
+const [goal, days] = [120, [50, 75, 25, 100, 60, 0, 90]]; // 分钟，最后一个是今天
+const today = days.at(-1)!;
+const top = Math.max(goal, ...days);
+const html = `<div class="week">
+  <svg class="ring" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-rail)" stroke-width="4"/>
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-primary)" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, (100 * today) / goal)} 100" transform="rotate(-90 18 18)"/>
+    <text x="18" y="21" font-size="9" text-anchor="middle">${today}</text>
+  </svg>
+  <div class="bars">${days.map((m) => `<div style="height: ${(100 * m) / top}%"></div>`).join("")}</div>
+</div>`;
+await nt.cards.set("week", { title: "本周专注", value: `${today} 分钟`, text: `本周共 ${days.reduce((a, b) => a + b)} 分钟`, html });
+```
+
+```css
+/* cards.css */
+.week { display: flex; align-items: center; gap: 14px; height: 100%; }
+.ring { flex: none; width: 64px; }
+.ring text { fill: var(--nt-text); font-weight: 600; }
+.bars { flex: 1; display: flex; align-items: flex-end; gap: 6px; height: 64px; }
+.bars div { flex: 1; min-height: 3px; border-radius: 3px; background: var(--nt-chart-1); }
+.bars div:last-child { background: var(--nt-primary); }
+@container (max-width: 170px) {
+  .week { justify-content: center; }
+  .bars { display: none; }
+}
+```
+
+- 颜色都写主题变量，深色、浅色和别的主题下都合适；图表的颜色是 `--nt-chart-1` 到 `--nt-chart-5`。
+- 宽度各处不同，手机上的还能拉大拉小：按卡片的宽度换排法写 `@container`（1.6 起），平常的样子写在它外面，旧的手机内核不认识它。手机小组件里整页就是这张卡片，太矮时要换的写 `@media (max-height: 100px)`。
+- 根元素写 `height: 100%`，在小组件里就撑满；在页面里高度照旧跟着内容，所以图表这类要自己定高度。
+- 要铺满整张卡片的底色或图，根元素往四周的留白里伸出去（1.6 起），代替上面的 `height: 100%`，圆角由卡片裁：
+
+  ```css
+  .full {
+    box-sizing: border-box;
+    min-height: calc(100% + 2 * var(--nt-card-padding-y));
+    margin: calc(-1 * var(--nt-card-padding-y)) calc(-1 * var(--nt-card-padding-x));
+    padding: var(--nt-card-padding-y) var(--nt-card-padding-x);
+    background: linear-gradient(135deg, var(--nt-chart-1), var(--nt-chart-4));
+  }
+  ```
+- 手机小组件里是一张图，动画不动；你发布了新的卡片就重画，Android 上不打开 App 也会更新。
+- `title`、`value`、`text` 照样写清楚：读屏读它们，画不了 `html` 时也只画它们和进度条。旧版本的 App 是这样；鸿蒙上卡片在 App 没开着时变了，手机上的插件更新了、还没打开过 App，都先画它们，打开 App 就换上你画的。
 
 ### 事件
 

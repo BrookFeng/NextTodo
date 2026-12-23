@@ -799,7 +799,7 @@
   "单击": "Single tap",
   "卡片不透明度": "Card opacity",
   "卡片应为 {title, text, value?, progress?, html?} 或 null，progress 为 0 到 1 的数，其余为文字": "A card must be {title, text, value?, progress?, html?} or null, progress a number from 0 to 1 and the rest text",
-  "卡片的 html 应为 1 到 4096 字节": "A card's html must be 1 to 4096 bytes",
+  "卡片的 html 应为 1 到 16384 字节": "A card's html must be 1 to 16384 bytes",
   "卡片的值应为 1 到 12 个字，仅一行": "A card's value must be 1 to 12 characters on one line",
   "卡片的名字应为 1 到 32 个字": "A card's name must be 1 to 32 characters",
   "卡片的标题应为 1 到 20 个字，仅一行": "A card's title must be 1 to 20 characters on one line",

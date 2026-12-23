@@ -44,7 +44,8 @@
 
 - 每个这样的小标签在自己的 shadow root 里，外面一层 `contain: layout paint`：插件的样式只管得到里面，里面的东西画不到这一块外面。行上的最高一行字（`title`、`end` 和同标签一起的），`below` 的最高三行字，`end` 最宽占行的四成，超出的截掉。
 - 只留排版的标签和属性，别的连同里面的内容去掉：`span`、`div`、`b`、`strong`、`i`、`em`、`s`、`u`、`small`、`sub`、`sup`、`br`、`img`、`progress`、`meter`；属性 `class`、`style`、`data-action`，`img` 还有 `src`、`alt`、`width`、`height`，`progress` 有 `value`、`max`，`meter` 有 `value`、`min`、`max`、`low`、`high`、`optimum`。`img` 的 `src` 只能是 `data:image/` 开头的，别的连同 `img` 去掉。
-- 样式：`plugin.json` 里 `badges.css` 给一份样式表（最多 8 KB），它所有的小标签都用它。只留普通的规则和 `@media`、`@supports`、`@keyframes`；选择器里有 `:host` 的规则去掉，带 `url(` 的声明只留 `data:` 的，带 `image-set(`、`image(`、`src(` 的去掉，`style` 属性里的同样：主页面不能经样式从网上加载东西，没要 `network` 的插件也就不能借它传出数据。里面能用主题变量里的颜色和字体（`--nt-primary` 这类，同[主题](theme.md)），字号、字体和颜色默认跟着所在的那一行。
+- 也能画图（接口 1.6 起）：直接写 `<svg>`，留下的是形状（`path`、`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon`）、`g`、`text`、`tspan`、`defs`、渐变（`linearGradient`、`radialGradient`、`stop`）和 `clipPath`，连同它们的位置、颜色、线条、字号、变换这些属性；颜色能写主题变量（`stroke="var(--nt-chart-1)"`），跟着主题和明暗变，比 `img` 里的图好。`url()` 只能指这张图里的（`fill="url(#g)"`）。链接、动画、滤镜、`use`、`image`、`foreignObject`、`style` 和事件属性去掉：主页面里画的东西不能运行代码、不能从别处取内容。
+- 样式：`plugin.json` 里 `badges.css` 给一份样式表（最多 8 KB），它所有的小标签都用它。只留普通的规则和 `@media`、`@supports`、`@container`（接口 1.6 起）、`@keyframes`；选择器里有 `:host` 的规则去掉，带 `url(` 的声明只留 `data:` 的和指同一张图里的（`#` 开头），带 `image-set(`、`image(`、`src(` 的去掉，`style` 属性里的同样：主页面不能经样式从网上加载东西，没要 `network` 的插件也就不能借它传出数据。里面能用主题变量里的颜色和字体（`--nt-primary`、`--nt-chart-1`、`--nt-color-red` 这类，同[主题](theme.md)），字号、字体和颜色默认跟着所在的那一行。
 - 点了：插件有后台时，带 `data-action` 的元素能点，后台收到 `badge.action` 事件 `{task, action}`，`action` 是这个属性的值；菜单栏小窗和桌面小组件里点的，交给主窗口里的后台，后台在 30 秒内没收下的作废。点别处同点小标签以外的地方，打开事项；没有后台的插件，`data-action` 不起作用。
 - 读屏读 `text`，不读里面的内容；Android 和鸿蒙的小组件、筛选里的小标签只用 `text`。
 - NextTodo 在画的时候净化，存下的是给的原样：小标签也可能是别的客户端经 [API](../../api.md#改动) 加的。
@@ -58,9 +59,14 @@
   - `text` 说明，1 到 200 个字，能换行；读屏读 `title`、`value` 和 `text`，有 `html` 时也是；
   - `value` 大字写的值，如“25 分钟”“3/5”，1 到 12 个字、一行，可以不给；
   - `progress` 进度，0 到 1 的数，可以不给；
-  - `html` 插件自己画的样子，最多 4 KB，可以不给：有它时只画它；留下的标签、属性和样式同[事项上的内容](#事项上的内容)，样式表是 `plugin.json` 里 `cards.css` 的（最多 8 KB，可以和 `badges.css` 是同一个文件）。
+  - `html` 插件自己画的样子，最多 16 KB（接口 1.5 是 4 KB），可以不给：有它时只画它；留下的标签、属性和样式同[事项上的内容](#事项上的内容)，样式表是 `plugin.json` 里 `cards.css` 的（最多 8 KB，可以和 `badges.css` 是同一个文件）。
+- 自己画的，同一份 `html` 到处都画：别的插件的页面里、电脑的小窗和桌面小组件里、手机的小组件里。要让它在各处都合适：
+  - 宽度各处不同，手机上还能拉大拉小：卡片是一个容器，按宽度换排法写 `@container (max-width: 160px)`（接口 1.6 起；不认识它的旧内核照不带条件的规则画，所以平常的样子写在外面）。手机小组件里整页就是这张卡片，按高度换写 `@media (max-height: 100px)`，在别处不成立。
+  - 高度在页面里跟着内容，在小组件里是小组件的：根元素写 `height: 100%` 就在小组件里撑满，用弹性布局把上下分开。
+  - 四周的留白是 NextTodo 的，`--nt-card-padding-x`、`--nt-card-padding-y`（接口 1.6 起）。要铺满整张卡片的底色或图，根元素用负的外边距伸进留白里，最小高度加上下两边的留白（`min-height: calc(100% + 2 * var(--nt-card-padding-y))`），圆角由卡片裁；写法见官网的[开发插件](../../../apps/site/guide/plugins.md#自己设计卡片-card-design)。
+  - 动画在手机小组件里不动：画出来的是一张图，见[小组件](../../android/widgets.md#插件卡片)和[鸿蒙](../../harmonyos.md#小组件)。
 - 卡片要同步，写入算进每分钟 60 次里：不拿它每秒刷新，倒计时写成几点结束。
-- 也画在小组件里：手机的“插件卡片”小组件画用户选的一张（[小组件](../../android/widgets.md#插件卡片)，不画 `html`），电脑的菜单栏小窗和桌面小组件的“插件卡片”视图画这台设备上的全部（[桌面 App](../../desktop.md#菜单栏小窗)）。agent 用 `cards` 工具读到（[agent 接入](../../agent.md#工具)），不带 `html`。
+- 也画在小组件里：手机的“插件卡片”小组件画用户选的一张（[小组件](../../android/widgets.md#插件卡片)），电脑的菜单栏小窗和桌面小组件的“插件卡片”视图画这台设备上的全部（[桌面 App](../../desktop.md#菜单栏小窗)）。agent 用 `cards` 工具读到（[agent 接入](../../agent.md#工具)），要了才带 `html`。
 - 读：有 `read`、没选范围的插件用 `nt.plugins.cards()` 读到这台设备上启用着的插件（连同它自己）发布的卡片 `[{plugin, name, title, text, value?, progress?, html?, css?}]`，按插件装上的先后、再按名字排。`html` 是净化过的，`css` 是发布它的插件的 `cards.css` 净化过的，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时同数据变了一样收到 `data`。
 - 画：`<nt-plugin-card plugin="插件 ID" name="名字">` 按当前的主题画出这张卡片，样子见[界面](../../ui/plugins.md#卡片)，同样要 `read`、没选范围。没有这张卡片的（没装，在这台设备上停用了，还没发布或去掉了）什么都不画。
 - 点了：打开发布它的插件，同 `nt.ui.go("plugin", {id})`。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里，可能是那个插件自己发出的，交给发布它的插件就成了替用户点。

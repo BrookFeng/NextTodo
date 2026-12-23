@@ -36,6 +36,7 @@
     <string name="add_task">添加事项</string>
     <string name="switch_folder">切换文件夹</string>
     <string name="all_folders">全部</string>
+    <string name="card_comma">"，"</string>
     <string name="shown_now">正在显示</string>
     <plurals name="more">
         <item quantity="other">另有 %d 项</item>

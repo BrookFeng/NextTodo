@@ -776,6 +776,9 @@ pub struct CardsArgs {
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("仅列出这些插件的卡片，插件的 ID 见 nexttodo plugins"))]
     #[serde(skip_serializing_if = "unset")]
     pub plugins: Vec<String>,
+    #[arg(long, help = tr!("数据里带上插件自己画的样子（--json）"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub html: bool,
 }
 
 #[derive(Args)]

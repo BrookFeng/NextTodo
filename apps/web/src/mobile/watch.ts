@@ -14,7 +14,7 @@ import { onFilters } from "../next-filter";
 import type { DeviceNotice } from "../plugins/here";
 import { onTaskColors } from "../prefs";
 import { badgeCounts, onRemindSettings, remindAgain, telling } from "../remind-settings";
-import type { Store } from "../sync/store";
+import type { Session } from "../signed-in";
 import { calendarEvents, calendarFolders } from "./calendar";
 import { type Watched, allDone, begin, end, inTurn, session } from "./session";
 import { widgetFeed } from "./widgets";
@@ -32,21 +32,22 @@ export interface Notices {
 }
 
 /** Keeps the reminders, the plugins' `notices`, and on Android and HarmonyOS the widgets and the calendar, in
- * step with the local copy of `user`'s data, also when the app comes back to the front: the time has moved on,
+ * step with the copy of the user's data `signedIn` has, also when the app comes back to the front: the time has moved on,
  * and the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile, and on Android `commit`s the tasks Android's
  * reminder card moves once `caughtUp`. An update that fails is reported to `failed`; the next change tries
  * again. Returns how to stop and clear them. */
 export function watch(
-  store: Store,
-  user: string,
+  signedIn: Session,
   notices: Notices,
   caughtUp: () => Promise<void>,
   commit: (ops: Op[]) => void,
   failed: (e: unknown) => void,
 ): () => Promise<void> {
+  const { store } = signedIn;
+  const user = signedIn.user.id;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const feed = widgetFeed();
+  const feed = widgetFeed(signedIn);
   // On HarmonyOS, when to hand the number over again, which it doesn't keep the times of; none once stopped,
   // lest a handover under way then hand over the old session's again later.
   let recount: ReturnType<typeof setTimeout> | undefined;

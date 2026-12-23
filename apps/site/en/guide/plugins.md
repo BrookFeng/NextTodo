@@ -165,7 +165,7 @@ await nt.badges.set(badges);
 ```
 
 - Each badge is drawn in a shadow root of its own, its styles reaching only what is inside; one on the row is at most a line of text tall, one `below` three, the rest cut off.
-- Only the tags that lay out text stay (`span`, `div`, `b`, `i`, `img`, `progress`, `meter` and the like), with `class`, `style` and `data-action`; scripts and all else go, and pictures can only be `data:image/` ones. Nothing in the styles loads anything from the web: of what has `url(`, only `data:` stays, and `@import`, `@font-face` and rules with `:host` go. The colours and fonts of the theme variables can be used, as `var(--nt-primary)`.
+- Only the tags that lay out text stay (`span`, `div`, `b`, `i`, `img`, `progress`, `meter` and the like), with `class`, `style` and `data-action`; scripts and all else go, and pictures can only be `data:image/` ones. Since 1.6 you can also draw with `<svg>` written right in it: shapes, text and gradients, with no links, animations or anything from elsewhere. Nothing in the styles loads anything from the web: of what has `url(`, only `data:` stays, and `@import`, `@font-face` and rules with `:host` go. The colours and fonts of the theme variables can be used, as `var(--nt-primary)`.
 - Clicks: elements with `data-action` can be clicked, the background hearing `badge.action` with `{task, action}`; a click elsewhere opens the task as before. It takes a background.
 
 ```ts
@@ -195,12 +195,62 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 4 KB); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
+- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn.
-- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file. `data-action` does nothing on a card: it is clicked on another plugin's page.
+- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). `data-action` does nothing on a card: it is clicked on another plugin's page.
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
 - Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends.
-- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, drawing its `title`, `value`, `text` and `progress` but not its `html`, so a card with `html` should say what it is in those too; the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
+- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
+
+#### Designing a card {#card-design}
+
+With `html`, how the card looks is all yours, rings, bar charts and calendars included; the same card is drawn on other plugins' pages, in the computer's panel and desktop widgets and, since 1.6, in the widget on a phone's home screen (Android and HarmonyOS). Say a ring with today's minutes on the left and the week's in seven bars on the right, the ring alone where it's narrow:
+
+```ts
+const [goal, days] = [120, [50, 75, 25, 100, 60, 0, 90]]; // minutes, the last one today
+const today = days.at(-1)!;
+const top = Math.max(goal, ...days);
+const html = `<div class="week">
+  <svg class="ring" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-rail)" stroke-width="4"/>
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-primary)" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, (100 * today) / goal)} 100" transform="rotate(-90 18 18)"/>
+    <text x="18" y="21" font-size="9" text-anchor="middle">${today}</text>
+  </svg>
+  <div class="bars">${days.map((m) => `<div style="height: ${(100 * m) / top}%"></div>`).join("")}</div>
+</div>`;
+await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, text: `This week: ${days.reduce((a, b) => a + b)} min`, html });
+```
+
+```css
+/* cards.css */
+.week { display: flex; align-items: center; gap: 14px; height: 100%; }
+.ring { flex: none; width: 64px; }
+.ring text { fill: var(--nt-text); font-weight: 600; }
+.bars { flex: 1; display: flex; align-items: flex-end; gap: 6px; height: 64px; }
+.bars div { flex: 1; min-height: 3px; border-radius: 3px; background: var(--nt-chart-1); }
+.bars div:last-child { background: var(--nt-primary); }
+@container (max-width: 170px) {
+  .week { justify-content: center; }
+  .bars { display: none; }
+}
+```
+
+- Write colors as theme variables, for light, dark and other themes alike; charts have `--nt-chart-1` to `--nt-chart-5`.
+- Cards are as wide as where they are, and a phone's widget can be resized: lay one out by its width with `@container` (since 1.6), the usual look outside it, as phones with an old engine don't know it. In a phone's widget the card is the whole page, so for one too low write `@media (max-height: 100px)`.
+- `height: 100%` on the outermost element fills the widget; on a page the height still follows the content, so give a chart its own.
+- For a background or picture across the whole card, have the outermost element reach into the padding around it (since 1.6), in place of `height: 100%` above; the card cuts the corners round:
+
+  ```css
+  .full {
+    box-sizing: border-box;
+    min-height: calc(100% + 2 * var(--nt-card-padding-y));
+    margin: calc(-1 * var(--nt-card-padding-y)) calc(-1 * var(--nt-card-padding-x));
+    padding: var(--nt-card-padding-y) var(--nt-card-padding-x);
+    background: linear-gradient(135deg, var(--nt-chart-1), var(--nt-chart-4));
+  }
+  ```
+- In a phone's widget it is a picture, so animations stand still; put the card up again and it is drawn anew, on Android with the app closed too.
+- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; and, until the app is next opened, on HarmonyOS once a card changes with the app closed, and on any phone once your plugin was updated.
 
 ### Events
 

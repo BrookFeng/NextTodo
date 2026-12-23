@@ -7,6 +7,9 @@ import { lateOn } from "./folder-color";
 
 export type WidgetTextSize = "small" | "standard" | "large";
 
+/** How much larger or smaller than standard the text of each size is, as `Look.scale` in apps/android. */
+export const TEXT_SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
+
 /** The “一周” widget's days: today and the six after, or this week, from the day weeks start on. */
 export type WidgetWeek = "today" | "week";
 

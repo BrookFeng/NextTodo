@@ -931,7 +931,7 @@ test("a plugin puts up cards, 8 at most, which go with it", () => {
     { title: "x", text: "字".repeat(201) },
     { title: "x", text: "x", value: "1234567890123" },
     { title: "x", text: "x", progress: 1.5 },
-    { title: "x", text: "x", html: "x".repeat(4097) },
+    { title: "x", text: "x", html: "x".repeat(16385) },
   ])
     expect(() => run(d, 12, [card("bad", bad)]), JSON.stringify(bad)).toThrow(Rejected);
   for (const name of ["", "n".repeat(33)]) for (const c of [{ title: "x", text: "x" }, null]) expect(() => run(d, 12, [card(name, c)])).toThrow(new Rejected("invalid", "卡片的名字应为 1 到 32 个字"));
