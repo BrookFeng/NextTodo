@@ -38,24 +38,27 @@ export const baseOf = (icon: AppIcon): IconBase => (icon.endsWith("-white") ? "w
  * active again. */
 export function followAccent() {
   let active = app !== "ios";
-  const update = () => {
+  const update = async () => {
     const base = following();
-    if (active && base) void changeIcon(`${nearestPreset(accentShown())}-${base}`);
+    if (!active || !base) return;
+    const icon: AppIcon = `${nearestPreset(accentShown())}-${base}`;
+    // Only another: iOS's alert would come for nothing.
+    if ((await currentIcon()) !== icon) await changeIcon(icon);
   };
   if (app !== "ios") {
-    update();
-    onThemeChange(update);
+    void update();
+    onThemeChange(() => void update());
     return;
   }
   const now = ({ isActive }: { isActive: boolean }) => {
     active = isActive;
-    update();
+    void update();
   };
   void App.addListener("appStateChange", now);
   void App.getState().then(now);
   let settling: number | undefined;
   onThemeChange(() => {
     clearTimeout(settling);
-    settling = window.setTimeout(update, SETTLE_MS);
+    settling = window.setTimeout(() => void update(), SETTLE_MS);
   });
 }

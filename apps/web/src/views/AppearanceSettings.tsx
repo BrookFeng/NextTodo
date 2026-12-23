@@ -412,11 +412,14 @@ function AppIcons() {
   useEffect(() => void currentIcon().then(setShown), []);
   // Following, the icon is the accent's, which the app puts on the home screen a moment after it changes.
   const icon: AppIcon | undefined = follows ? `${color}-${follows}` : shown;
-  const show = (next: AppIcon, base: IconBase | null) => {
+  // One tapped is put there though the system says it is already: iOS may say so of one it failed to change to
+  // (docs/ios.md#app-图标).
+  const show = (next: AppIcon, base: IconBase | null, tapped: boolean) => {
     const was = follows;
     follow(base);
     setFollows(base);
     setShown(next);
+    if (!tapped && next === icon) return;
     // Not changed: back to following as before, and to the icon there is.
     changeIcon(next).catch((e: unknown) => {
       snack(forUser(tr("更换图标"), e));
@@ -433,7 +436,7 @@ function AppIcons() {
           {ICON_COLOURS.map(([a, name]) => {
             const it: AppIcon = `${a}-${base}`;
             return (
-              <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null)}>
+              <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null, true)}>
                 <img className={`app-icon ${a === "mono" ? "mono " : ""}${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": a === "mono" ? "var(--on-surface)" : swatchOf(a, dark) }} />
               </button>
             );
@@ -447,7 +450,7 @@ function AppIcons() {
           on={follows !== null}
           onChange={(on) => {
             const base = baseOf(icon ?? "emerald-dark");
-            show(`${color}-${base}`, on ? base : null);
+            show(`${color}-${base}`, on ? base : null, false);
           }}
         />
       </div>

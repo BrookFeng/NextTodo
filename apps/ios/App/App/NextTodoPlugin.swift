@@ -218,14 +218,11 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// Shows the app icon `icon`; iOS says so in an alert. None when it shows already, for the alert not to
-    /// come for nothing.
+    /// Shows the app icon `icon`, one of the others by name even for the app's own; iOS says so in an alert.
     @objc func setAppIcon(_ call: CAPPluginCall) {
         let icon = call.getString("icon")!
-        let name = icon == "emerald-dark" ? nil : "AppIcon-\(icon)"
         DispatchQueue.main.async {
-            guard UIApplication.shared.alternateIconName != name else { return call.resolve() }
-            UIApplication.shared.setAlternateIconName(name) { error in
+            UIApplication.shared.setAlternateIconName("AppIcon-\(icon)") { error in
                 if let error { call.reject(forUser(tr("changing_icon"), error)) } else { call.resolve() }
             }
         }

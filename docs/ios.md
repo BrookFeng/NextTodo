@@ -33,9 +33,11 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 ## App 图标
 
-[换图标](ui.md#换图标)用 iOS 的备用图标：默认的翡翠绿深色底是 `AppIcon`，另外 17 个是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。
+[换图标](ui.md#换图标)用 iOS 的备用图标：没换过时是 `AppIcon`；换的 18 个都是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），默认的翡翠绿深色底也在内，各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。
 
-- 用 `setAlternateIconName` 换，现在的图标从 `alternateIconName` 读，不另外存。和现在的一样时不换，免得系统白弹一次提示。
+- 用 `setAlternateIconName` 换，现在的图标从 `alternateIconName` 读，不另外存，没有就是默认的。
+- 换回默认的也用备用图标 `AppIcon-emerald-dark`，不传 `nil`：iOS 26 起有的手机上传 `nil` 换不回来，桌面上还是原来的，系统却说已经是默认的（[苹果论坛](https://developer.apple.com/forums/thread/809474)）。同样的原因，在设置里点一个图标总是交给系统换，哪怕读回来的就是它，这样桌面和系统说的不一样时，再点一次就好。
+- 跟随主题色自己换的，和现在的一样时不换，免得系统白弹一次提示。
 - 换的时候系统弹出“你已更改“NextTodo”的图标。”，App 去不掉，提示关掉前页面不响应。
 - 只有 App 活跃时能换：在后台或前面有系统弹窗（比如通知权限的询问）时换会失败。所以跟随主题色时，App 不活跃就先不换，等它回到活跃（Capacitor 的 `appStateChange`）再按当时的主题色换。
 

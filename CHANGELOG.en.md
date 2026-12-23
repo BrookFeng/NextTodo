@@ -59,6 +59,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed "Done" while writing a description and labels in the filter breaking over two lines on narrow phones.
 
+#### Apps
+
+- On some iPhones the icon couldn't be changed back to the default one.
+
 ## 1.3.1261 · 2026-12-24
 
 ### New features
