@@ -22,6 +22,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.
+- The phone's Next widget can show one of your filter pages and follow it.
+- The computer's panel and desktop widgets can show your filter pages.
 
 #### AI and agents
 

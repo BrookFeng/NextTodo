@@ -7,7 +7,8 @@ import { useLocation } from "wouter";
 import { localAiConfig, useLocalRunner } from "../ai";
 import { settle } from "../mobile/watch";
 import { NextTodo } from "../native";
-import { useBuiltIn, useConnection, useSession, useView } from "../session";
+import { pagedFilters } from "../next-filter";
+import { useBuiltIn, useConnection, usePrefs, useSession, useView } from "../session";
 import type { Session } from "../signed-in";
 import { useBack } from "../ui/back";
 import { forUser, goneFromSight, useFeedback } from "../ui/feedback";
@@ -78,14 +79,15 @@ export function Card() {
   const [sent, setSent] = useState<Sent>();
   /** The folder it adds to, opened from a widget that shows one (docs/android/widgets.md#切换文件夹): as that folder's
    * quick add. The day it adds to, and the time on it, from a day of the “一周” widget or an hour of the “时间轴”
-   * one: as the calendar's. */
-  const [{ into, on, at }] = useState(() => {
+   * one: as the calendar's. The page of a filter it adds to, from one that shows it: as that page's. */
+  const [{ into, on, at, page }] = useState(() => {
     const params = new URLSearchParams(window.location.search);
-    return { into: params.get("into"), on: params.get("on") ?? undefined, at: params.get("at") };
+    return { into: params.get("into"), on: params.get("on") ?? undefined, at: params.get("at"), page: params.get("page") };
   });
   // Gone since the widget last heard, or from another app, which may name anything.
   const folder = into !== null && board.inTree(into) && board.editable(into) ? into : undefined;
-  const place = quickAddPlace(folder, on);
+  const of = pagedFilters(usePrefs().filters).find((f) => f.page === page);
+  const place = quickAddPlace(folder, on, of?.page);
   /** The server would not start the AI job sent with the settings on this device. */
   const [unstarted, setUnstarted] = useState(false);
   /** Left, or asked to close. */
@@ -177,6 +179,7 @@ export function Card() {
         <div ref={keepBar}>
           <QuickAdd
             folder={folder}
+            of={of}
             on={on}
             at={at ? { time: at } : null}
             onSent={(s) => {

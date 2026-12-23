@@ -53,6 +53,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
 import cn.juniexd.nexttodo.Language
@@ -101,10 +102,11 @@ internal fun open(context: Context, url: String) =
     actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java))
 
 /** Opens the quick add card: what is added goes `into` that folder, where the card has it by default, due `on` a day, at a
- * time `at` on it. */
-internal fun quickAdd(context: Context, into: String?, on: LocalDate? = null, at: LocalTime? = null): Action {
+ * time `at` on it; or is for the `page` of a filter to list. */
+internal fun quickAdd(context: Context, into: String?, on: LocalDate? = null, at: LocalTime? = null, page: Page? = null): Action {
     val intent = Intent(context, QuickAddActivity::class.java)
     into?.let { intent.putExtra(QuickAddActivity.INTO, it) }
+    page?.let { intent.putExtra(QuickAddActivity.FILTER, it.id) }
     on?.let { intent.putExtra(QuickAddActivity.ON, it.toString()) }
     at?.let { intent.putExtra(QuickAddActivity.AT, it.toString()) }
     return actionStartActivity(intent)
@@ -168,25 +170,27 @@ private fun Content(context: Context, shown: Shown) {
     val compact = tiny || look.oneLine(LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder(shown.items.map { it.folder }))
     val narrow = LocalSize.current.width < NARROW_BELOW
     val circle = LocalSize.current.width >= NO_CIRCLE_BELOW
+    val adds = shown.page?.adds != false
+    val home = open(context, shown.opens)
     val rows = shown.items.map { Said(context, it, now, shown.countdown.of(it.dueTags), compact, narrow, tiny) }
     val lines = titleLines(
         rows.mapIndexed { i, said -> said.row(context, circle, i == 0, look.scale, LocalColors.current) } + listOfNotNull(moreRow(context, shown.more, look.scale)),
-        LocalSize.current.height - headerHeight(look, look.add),
+        LocalSize.current.height - headerHeight(look, look.add && adds),
         look.scale,
     )
     Card {
-        Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), quickAdd(context, shown.switch.into), shown.switch)
+        Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), home, actionRunCallback<RefreshAction>(), if (adds) quickAdd(context, shown.switch.into, page = shown.page) else null, shown.switch)
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             shown.switch.picking -> Folders(context, shown.switch, look.scale)
-            shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(shown.nothing), open(context, "nexttodo://home"))
+            shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(shown.nothing), home)
             // Under the list, all the rest of the widget, so that a tap below the last task opens the app:
             // beside the list rather than around it, whose actions it would take.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                Box(GlanceModifier.fillMaxSize().clickable(open(context, "nexttodo://home"))) {}
+                Box(GlanceModifier.fillMaxSize().clickable(home)) {}
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
                     itemsIndexed(rows) { i, said -> TaskItem(context, said, lines[i], i == 0, (said.item.id to said.item.occurrence) in shown.ticked, circle, look.scale) }
-                    if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (circle) CIRCLE else 0.dp, look.scale) }
+                    if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (circle) CIRCLE else 0.dp, look.scale, home) }
                 }
             }
         }
@@ -265,8 +269,8 @@ private fun TaskItem(context: Context, said: Said, lines: Int, first: Boolean, t
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${item.id}"))) {
             if (!first) Divider(indent)
             val title = TextStyle(
-                // Done for today, fainter, as in the app.
-                color = if (ticked) colors.done else if (said.doneToday) colors.secondary else colors.text,
+                // Done for today, or not to be done yet, fainter, as in the app.
+                color = if (ticked) colors.done else if (said.doneToday || item.waiting) colors.secondary else colors.text,
                 fontSize = TITLE_SIZE.sp * scale,
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
                 fontFamily = colors.font,
@@ -294,7 +298,7 @@ private fun TaskItem(context: Context, said: Said, lines: Int, first: Boolean, t
                 } else if (!said.compact && said.meta != null) Text(said.meta, style = metaStyle, maxLines = 1)
             }
         }
-        if (circle) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
+        if (circle && item.waiting) Dashed() else if (circle) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
     }
 }
 
@@ -373,12 +377,24 @@ internal fun Tick(context: Context, task: String, title: String, folder: String,
     }
 }
 
-/** Past the tasks listed, how many more there are, which opens the app; `first` when none are listed,
+/** In place of `Tick`, a circle not to be tapped, in dashes, of a task that can't be done yet or a later time of a repeating
+ * one: a tap there opens the task, as on the rest of the line. */
+@Composable
+internal fun Dashed() = Circle(R.drawable.ic_widget_dashed, LocalColors.current.rail)
+
+@Composable
+internal fun Circle(image: Int, tint: ColorProvider) {
+    Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {
+        Image(ImageProvider(image), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
+    }
+}
+
+/** Past the tasks listed, how many more there are, which `opens` the app; `first` when none are listed,
  * all done here say, with no line above it then. `indent` in, as the titles are. */
 @Composable
-private fun More(context: Context, more: Int, first: Boolean, indent: Dp, scale: Float) {
+private fun More(context: Context, more: Int, first: Boolean, indent: Dp, scale: Float, opens: Action) {
     val colors = LocalColors.current
-    Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://home"))) {
+    Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(opens)) {
         if (!first) Divider(indent)
         Text(context.resources.getQuantityString(R.plurals.more, more, more), GlanceModifier.padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale), style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale, fontFamily = colors.font), maxLines = 1)
     }

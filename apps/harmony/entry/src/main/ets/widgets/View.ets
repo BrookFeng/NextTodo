@@ -14,8 +14,8 @@ export interface CardView {
   folders?: FolderRow[];
   refresh: boolean;
   add: boolean;
-  /** The folder the “接下来” card's + adds to, by its ID: the one it shows, or the only one it lists. */
-  into?: string;
+  /** What the “接下来” card's + opens: the folder it shows, or the only one it lists, or the page it shows, to add there. */
+  adds?: string;
   /** What the title, the note and the count of more tasks open: `nexttodo://home`. */
   opens: string;
   /** How much larger or smaller than standard the text is. */
@@ -77,6 +77,8 @@ export interface TaskRow {
   ticked: boolean;
   /** Done for today, a repeating task waiting for its next time: its title fainter, as in the app. */
   doneToday: boolean;
+  /** On a filter's page, it can't be done yet: its title fainter too, its circle dashed and not to be tapped. */
+  waiting: boolean;
   /** Its step along its dependencies, `2/5`. */
   step?: string;
   /** The folder, the due date and the like, `学习 · 明天`. */

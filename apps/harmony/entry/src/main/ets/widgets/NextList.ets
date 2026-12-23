@@ -95,7 +95,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
       meta: at !== undefined && at.getTime() <= now.getTime() ? colors.overdue :
         due !== undefined && today(due, now) ? colors.today : colors.secondary,
       late: colors.today,
-      mark: colors.mark(t.folder),
+      mark: t.waiting === true ? colors.rail : colors.mark(t.folder),
       onMark: colors.onMark(t.folder),
     };
   };
@@ -119,6 +119,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
       high: nextHigh(oneLine, 1, scale),
       ticked: ticked.some((e) => e[0] === t.id && same(e[1].at, at)),
       doneToday,
+      waiting: t.waiting === true,
       step: t.step === undefined ? undefined : `${t.step[0]}/${t.step[1]}`,
       meta: (short ? [dueText] : [folder, doneToday ? say.getStringSync($r('app.string.done_today').id) : undefined, dueText])
         .filter((s) => s !== undefined).join(' · '),
@@ -136,6 +137,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     note = say.getStringSync(nothing(kept.filters[id]).id);
   }
   const title = titleOf(id, card, kept, $r('app.string.widget_next'), say);
+  const page = kept.filters[id]?.page;
+  const into = folderShown(id, kept)?.id ?? kept.switches?.[id]?.into;
   const views = rows.map(row);
   const laid = views.map((r) => taskRow(r.title,
     badgesTaken(r.badges, scale) + (narrow(card) ? 0 : taken(r.step, 6, scale)) + (oneLine ? taken(r.meta, 8, scale) + (narrow(card) ? 0 : taken(r.late, 6, scale)) : 0),
@@ -153,9 +156,9 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     title: title,
     folders: foldersOf(id, card, kept, say),
     refresh: look.refresh && !low(card),
-    add: look.add && !low(card),
-    into: folderShown(id, kept)?.id ?? kept.switches?.[id]?.into,
-    opens: 'nexttodo://home',
+    add: look.add && !low(card) && page?.adds !== false,
+    adds: 'nexttodo://page/' + (page !== undefined ? `filters/${page.id}` : into !== undefined ? `folders/${into}` : '') + '?add',
+    opens: page === undefined ? 'nexttodo://home' : 'nexttodo://page/' + (page.name === undefined ? `settings/widget?widget=${id}` : `filters/${page.id}`),
     scale: scale,
     oneLine,
     narrow: narrow(card),
@@ -166,8 +169,11 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   };
 }
 
-/** What a card says with nothing to list, by when `filter` has its tasks due. */
+/** What a card says with nothing to list, by the page it shows, or when `filter` has its tasks due. */
 function nothing(filter: Chosen | undefined): Resource {
+  if (filter?.page !== undefined) {
+    return filter.page.name === undefined ? $r('app.string.page_gone') : $r('app.string.nothing_picked');
+  }
   if (filter?.due === 'tomorrow') {
     return $r('app.string.nothing_due_tomorrow');
   }
@@ -179,7 +185,7 @@ function nothing(filter: Chosen | undefined): Resource {
 }
 
 /** When what the card `id` says next comes to be otherwise: as a task it lists falls due, at the next
- * midnight, should it say anything of the time or list some days only, which the next day's come into,
+ * midnight, should it say anything of the time or list some days only, as a page may, which the next day's come into,
  * or as the next task starts. */
 export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<string, Ticked>): Date | undefined {
   const list = listOf(id, kept);
@@ -192,7 +198,7 @@ export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<str
     }
   }
   const filter = kept.filters[id];
-  if (filter?.within !== undefined || filter?.due === 'tomorrow' || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
+  if (filter?.within !== undefined || filter?.due === 'tomorrow' || filter?.page !== undefined || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
     times.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   }
   if (list?.nextStart !== undefined) {

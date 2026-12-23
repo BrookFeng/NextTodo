@@ -16,12 +16,12 @@ import type { PlacedWidget, WidgetKind } from "../mobile";
 import { switchOf } from "../mobile/widget-data";
 import { setWidgetCard, setWidgetFilter, setWidgetLook } from "../mobile/widgets";
 import { NextTodo } from "../native";
-import { type WidgetFilter, chosenFilter, filterText, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
+import { type WidgetFilter, chosenFilter, filterText, pageShown, readyIn, setFilter, showingPage, useFilter, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
-import { Seg, Switch } from "../ui/controls";
+import { Seg, Select, Switch } from "../ui/controls";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon, Plus, X } from "../ui/icons";
@@ -32,7 +32,9 @@ import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
 import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
-import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, usePageTitle } from "./Panel";
+import { filterUrl } from "./nav";
+import { PageIcon } from "./pages";
+import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, useFilterPages, usePageTitle } from "./Panel";
 import { CardName, CardPicks, useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
@@ -100,6 +102,7 @@ function DesktopWidget() {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const grid = useTimeGridOn();
+  const { pages } = useFilterPages();
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
   const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser(tr("添加桌面小组件"), e)));
@@ -130,6 +133,12 @@ function DesktopWidget() {
                 <DropdownMenu.Item key={p.path} className="menu-item" onSelect={() => add(p.path)}>
                   <Icon of={p.icon} />
                   {p.name}
+                </DropdownMenu.Item>
+              ))}
+              {pages.map((f) => (
+                <DropdownMenu.Item key={f.page} className="menu-item" onSelect={() => add(filterUrl(f.page))}>
+                  <PageIcon p={f} size={20} />
+                  {f.name}
                 </DropdownMenu.Item>
               ))}
             </DropdownMenu.Content>
@@ -298,6 +307,7 @@ function PlacedWidgets() {
   const [params] = useSearchParams();
   const asked = params.get("widget");
   const groups = useCardGroups();
+  const { pages } = useFilterPages();
   // Read again as the app comes back, a widget put on the home screen or taken off meanwhile.
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -355,13 +365,37 @@ function PlacedWidgets() {
     return kind.length > 1 ? `${kindName(w.kind)} ${kind.indexOf(w) + 1}` : kindName(w.kind);
   };
   const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name ?? ""} placeholder={kindOf(w)} check={checkWidgetName} onName={(to) => rename(w, to || undefined)} />;
-  const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
-    const filter = { ...widgetFilter(board, w.filter), ...to };
-    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
+  const list = (w: PlacedWidget, filter: string | undefined) => {
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter } : x)));
     setWidgetFilter(board, w.id, filter).catch((e: unknown) => {
       snack(forUser(tr("设置小组件的筛选"), e));
       setRound((r) => r + 1);
     });
+  };
+  const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => list(w, chosenFilter({ ...widgetFilter(board, w.filter), ...to }));
+  const lists = (w: PlacedWidget) => {
+    const page = pageShown(w.filter);
+    return page === undefined ? filterText(board, widgetFilter(board, w.filter)) : (pages.find((f) => f.page === page)?.name ?? tr("页面已不在"));
+  };
+  // Of “接下来” alone: a filter's page lists what can be done and what can't yet, not by the day.
+  const showPage = (w: PlacedWidget) => {
+    const page = pageShown(w.filter);
+    if (w.kind !== "next" || (page === undefined && !pages.length)) return null;
+    const gone = page !== undefined && !pages.some((f) => f.page === page);
+    return (
+      <>
+        <div className="group settings filter-titled">
+          <Select
+            look="row"
+            label={tr("显示页面")}
+            items={[["", tr("接下来")], ...pages.map((f): [string, string] => [f.page, f.name]), ...(gone ? [[page, tr("页面已不在")] satisfies [string, string]] : [])]}
+            value={page ?? ""}
+            onChange={(to) => list(w, to === "" ? undefined : showingPage(to))}
+          />
+        </div>
+        {page !== undefined && !gone && <p className="group-note">{tr("与该页面一致：可做的在前，等待中的在后。修改筛选请到该页面。")}</p>}
+      </>
+    );
   };
   return (
     <>
@@ -373,7 +407,7 @@ function PlacedWidgets() {
               <div className="row-inner">
                 <Icon of={PAGE_OF[w.kind].icon} size={18} />
                 <span className="row-name">{w.name ?? kindOf(w)}</span>
-                <span className="row-value long">{w.kind === "card" ? cardOf(w) : filterText(board, widgetFilter(board, w.filter))}</span>
+                <span className="row-value long">{w.kind === "card" ? cardOf(w) : lists(w)}</span>
                 <Icon of={ChevronRight} size={16} />
               </div>
             </button>
@@ -424,9 +458,11 @@ function PlacedWidgets() {
             set={(to) => pick(chosen, to)}
             due={chosen.kind === "next"}
             kept="pick"
+            bare={pageShown(chosen.filter) !== undefined}
             head={
               <>
                 {nameField(chosen)}
+                {showPage(chosen)}
                 {chosen.titled !== undefined && (
                   <div className="group settings filter-titled">
                     <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => showTitles(chosen, on)} />

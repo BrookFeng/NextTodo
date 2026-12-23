@@ -47,6 +47,8 @@ Widgets follow the app's accent color, and with "Tasks in folder colors" on, tas
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
 
+If you have made [pages like "Today" or "Work"](./basics.md#pages), the Next widget can show one: open it the same way and choose the page in "Page shown". Change the page later, and the widget follows; tasks that can't be done yet are listed last, with a dashed circle. Tap the title to open the page, + to add to it.
+
 You can also switch folders right on the widget: where the title of Next, Agenda, Week or Timeline has a small arrow down after it, tap the title, then a folder, to list only what's in it; tap "All" to go back. To switch among just a few folders, tick only those in the filter. While a widget shows one folder, + adds to it (on HarmonyOS only in Next: the + of Week and Timeline opens the calendar).
 
 ### Quick add {#android-quick-add}
@@ -171,7 +173,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 ### Desktop widgets {#desktop-widgets}
 
-To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline" or "Plugin cards" (the cards of the plugins on this computer; the filter icon right of its title picks which to show); up to 6, each showing its own.
+To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline", "Plugin cards" (the cards of the plugins on this computer; the filter icon right of its title picks which to show) or one of your [pages](./basics.md#pages); up to 6, each showing its own.
 
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.

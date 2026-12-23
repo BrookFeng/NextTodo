@@ -68,7 +68,8 @@ import org.json.JSONObject
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
  * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
  * for all or for none taken out; whether only those `direct`ly in the folders, and only the `starred`; and for a
- * “接下来” widget, by when they are to be made, `within` so many days or as the tool's `due` has it, none for any time. */
+ * “接下来” widget, by when they are to be made, `within` so many days or as the tool's `due` has it, none for any time; or
+ * in place of them all the `page` it shows. */
 data class Filter(
     val folders: String?,
     val exceptFolders: String?,
@@ -78,9 +79,11 @@ data class Filter(
     val due: String? = null,
     val direct: Boolean = false,
     val starred: Boolean = false,
+    val page: Page? = null,
 ) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
+        page?.let { put("filter", it.name).put("waiting", true) }
         folders?.let { put("folders", JSONArray(it)) }
         exceptFolders?.let { put("except_folders", JSONArray(it)) }
         tags?.let { put("tags", JSONArray(it)) }
@@ -95,17 +98,18 @@ data class Filter(
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
-            .putString(DUE, due).putBoolean(DIRECT, direct).putBoolean(STARRED, starred)
+            .putString(DUE, due).putBoolean(DIRECT, direct).putBoolean(STARRED, starred).putString(PAGE, page?.json()?.toString())
 
-    /** The name of its one folder but the root, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
-    val folder: String? get() =
-        folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')?.ifEmpty { null }
+    /** The name of the page it shows, or of its one folder but the root, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
+    val name: String? get() = page?.name
+        ?: folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')?.ifEmpty { null }
 
-    /** Whether it lists those of some days only, which come and go with the day. */
-    val daily: Boolean get() = within != null || due == "tomorrow"
+    /** Whether it lists those of some days only, which come and go with the day, as a page may. */
+    val daily: Boolean get() = within != null || due == "tomorrow" || page != null
 
     /** What a “接下来” widget says with nothing to list. */
     val nothing: Int get() = when {
+        page != null -> if (page.name == null) R.string.page_gone else R.string.nothing_picked
         due == "tomorrow" -> R.string.nothing_due_tomorrow
         due == "none" -> R.string.nothing_undated
         within == null -> R.string.nothing_ready
@@ -122,6 +126,7 @@ data class Filter(
         const val DUE = "due"
         const val DIRECT = "direct"
         const val STARRED = "starred"
+        const val PAGE = "page"
         val ALL = Filter(null, null, null, null)
         fun read(prefs: SharedPreferences) = Filter(
             prefs.getString(FOLDERS, null),
@@ -132,9 +137,10 @@ data class Filter(
             prefs.getString(DUE, null),
             prefs.getBoolean(DIRECT, false),
             prefs.getBoolean(STARRED, false),
+            prefs.getString(PAGE, null)?.let { Page.of(JSONObject(it)) },
         )
 
-        /** As the app hands it over (`serverFilter` in apps/web/src/mobile/widget-data.ts). */
+        /** As the app hands it over (`widgetAsks` in apps/web/src/mobile/widget-data.ts). */
         fun of(o: JSONObject) = Filter(
             o.optJSONArray("folders")?.toString(),
             o.optJSONArray("except_folders")?.toString(),
@@ -144,15 +150,26 @@ data class Filter(
             o.optString("due").ifEmpty { null },
             o.optBoolean("direct"),
             o.optBoolean("starred"),
+            o.optJSONObject("page")?.let(Page::of),
         )
+    }
+}
+
+/** The page of a filter a “接下来” widget shows (docs/android/widgets.md#显示页面), by its `name`, none once it is gone, with whether
+ * what is added from the widget can show there. */
+data class Page(val id: String, val name: String?, val adds: Boolean) {
+    fun json(): JSONObject = JSONObject().put("id", id).putOpt("name", name).put("adds", adds)
+
+    companion object {
+        fun of(o: JSONObject) = Page(o.getString("id"), o.optString("name").ifEmpty { null }, o.optBoolean("adds"))
     }
 }
 
 /** A task as the widget shows it, in the folder at `folder`. `dueBy` is the deadline of a task after it that it is to make, should
  * that come first (docs/design/dates.md#后续的截止); `lastDone` the last day a repeating one was done, and
  * `occurrence` the time shown; `step`, which step it is along its dependencies, such as `2/5`. `dueTags`
- * are the tags of the task whose deadline it writes, its own or that after it. */
-data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?, val dueTags: List<String>, val badges: List<Badge> = emptyList())
+ * are the tags of the task whose deadline it writes, its own or that after it. `waiting`, on a page, it can't be done yet. */
+data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?, val dueTags: List<String>, val badges: List<Badge> = emptyList(), val waiting: Boolean = false)
 
 /** What a plugin puts right after a task's title, or on a day of the month (docs/design/plugins/runtime.md): its text, in
  * its `color`, `primary`, `error`, `warn` or `neutral`. */
@@ -171,8 +188,9 @@ data class Countdown(val all: Boolean, val tags: Set<String>) {
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. Its `title` as `Widget.title` has it, and `nothing`, what it says with nothing to list. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val nothing: Int = R.string.nothing_ready, val switch: Switch = Switch())
+ * alone moves on. Its `title` as `Widget.title` has it; `nothing`, what it says with nothing to list; and what it `opens`, a tap
+ * beside the tasks: the app, on the `page` it shows. */
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val nothing: Int = R.string.nothing_ready, val switch: Switch = Switch(), val page: Page? = null, val opens: String = "nexttodo://home")
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -208,12 +226,12 @@ object Widget {
 
     fun name(prefs: SharedPreferences): String? = prefs.getString(NAME, null)
 
-    /** The widget's title: the folder it is switched to, its name, or else the folder it lists, should it list one
-     * (`Filter.folder`); none for its kind's. */
-    fun title(prefs: SharedPreferences): String? = Switch.read(prefs).shows?.title ?: name(prefs) ?: Filter.read(prefs).folder
+    /** The widget's title: the folder it is switched to, its name, or else that of the page it shows or the one folder it lists
+     * (`Filter.name`); none for its kind's. */
+    fun title(prefs: SharedPreferences): String? = Switch.read(prefs).shows?.title ?: name(prefs) ?: Filter.read(prefs).name
 
-    /** What is over the widget's list: its title, and what it can be switched to there. */
-    internal fun head(prefs: SharedPreferences) = title(prefs) to Switch.read(prefs)
+    /** What is over the widget's list: its title, what it can be switched to there, and the page it shows. */
+    internal fun head(prefs: SharedPreferences) = Triple(title(prefs), Switch.read(prefs), Filter.read(prefs).page)
 
     /** Whether a “月历” widget writes titles, as its settings have it (docs/android/widgets.md#不显示标题的月历). */
     private const val TITLED = "titled"
@@ -476,7 +494,7 @@ object Widget {
             val lastDone = t.optJSONObject("completions")?.let { LocalDate.parse(it.getString("last")) }
             val step = t.optJSONArray("step")?.let { "${it.getInt(0)}/${it.getInt(1)}" }
             val tags = (if (due == null) by else t)?.optJSONArray("tags")?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
-            Item(t.getString("id"), t.getString("title"), t.getString("folder"), due, by?.let { Due.from(it) }, lastDone, Occurrence.of(t), step, tags, Badge.of(t))
+            Item(t.getString("id"), t.getString("title"), t.getString("folder"), due, by?.let { Due.from(it) }, lastDone, Occurrence.of(t), step, tags, Badge.of(t), t.optBoolean("waiting"))
         }.filter { !Done.hides(done, it.id, it.occurrence) }
     }
 
@@ -522,7 +540,9 @@ object Widget {
         val ticked = ticked.value.filterValues { it.token == token }
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), Filter.read(prefs).nothing, Switch.read(prefs))
+        val filter = Filter.read(prefs)
+        val opens = filter.page?.let { "nexttodo://page/" + if (it.name == null) "settings/widget?widget=$id" else "filters/${it.id}" } ?: "nexttodo://home"
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), filter.nothing, Switch.read(prefs), filter.page, opens)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -556,7 +576,7 @@ object Widget {
     /** Fetches the lists from the server when signed in, one for each filter the widgets ask for, and
      * with each the next start, which the other widgets go by too: it is of all the tasks, whatever the
      * filter; with none fetched, no “接下来” widget or each of their folders not found, it alone. An
-     * answer for a session that has ended meanwhile is dropped. A folder listed that has been renamed or
+     * answer for a session that has ended meanwhile is dropped. A folder listed, or a page shown, that has been renamed or
      * deleted elsewhere leaves the list as it is until the app hands over the paths as they are now. */
     suspend fun refresh(context: Context) {
         val token = Server.token(context) ?: return
@@ -566,17 +586,19 @@ object Widget {
         try {
             var fetched = false
             for ((picked, by) in ids(context).map { of(context, it) }.groupBy { Filter.read(it) }) {
+                // Gone, there is nothing to ask for.
+                if (picked.page != null && picked.page.name == null) continue
                 // For one switched to a folder, all of them, or as many as the server gives: it finds that folder's here.
                 val limit = if (by.any { Switch.read(it).shows != null }) SERVER_MOST else MOST
                 val (data, seq) = try {
                     Server.next(context, token, limit, picked, plugins)
                 } catch (e: HttpError) {
-                    if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null)) continue
+                    if (e.status == 404 && (picked.folders != null || picked.exceptFolders != null || picked.page != null)) continue
                     throw e
                 }
                 fetched = true
                 startAt(context, startBy(data), seq, token)
-                val more = data.getInt("total") - data.getJSONArray("tasks").length()
+                val more = listOf("tasks" to "total", "waiting" to "waiting_total").sumOf { (list, total) -> data.optInt(total) - (data.optJSONArray(list)?.length() ?: 0) }
                 // Another filter chosen meanwhile, or other plugins handed over, it is a list of the one before.
                 update(context) {
                     Server.token(context) == token && Filter.read(it) == picked && plugins(context) == plugins && keep(it, tasks(data).toString(), more, seq)
@@ -589,12 +611,13 @@ object Widget {
         }
     }
 
-    /** The tasks of the `next` tool's `data`, with those back tomorrow, `resting`, in their places: as the app hands them
-     * over, to be listed then offline too. */
+    /** The tasks of the `next` tool's `data`, with those back tomorrow, `resting`, in their places, to be listed then offline too, and
+     * after them those that can't be done yet: as the app hands them over. */
     private fun tasks(data: JSONObject): JSONArray {
         val objects = { list: JSONArray -> (0 until list.length()).map(list::getJSONObject) }
         val tasks = objects(data.getJSONArray("tasks")).toMutableList()
         for (t in data.optJSONArray("resting")?.let(objects).orEmpty()) tasks.add(minOf(t.getInt("index"), tasks.size), t)
+        tasks += data.optJSONArray("waiting")?.let(objects).orEmpty().map { it.put("waiting", true) }
         return JSONArray(tasks)
     }
 

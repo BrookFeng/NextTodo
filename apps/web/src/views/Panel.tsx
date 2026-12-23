@@ -10,7 +10,8 @@ import type { Board } from "../domain/board";
 import { desktopWidget, hidePanel, inWidget, openMain, panelPin, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
-import { useBuiltIn, useSession, useView } from "../session";
+import { type PagedFilter, pagedFilters, takesNew, useListedBy } from "../next-filter";
+import { useBuiltIn, usePrefs, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Icon, List, Puzzle, X } from "../ui/icons";
@@ -29,8 +30,9 @@ import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
+import { PageIcon } from "./pages";
 import { CardPicksButton, PluginCardsBody } from "./plugin-cards";
-import { addedAt, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
+import { addedAt, filterAt, filterUrl, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { UnsentNote } from "./status";
@@ -52,12 +54,20 @@ export const PAGES = [
   { path: CARDS_PAGE, name: tr("插件卡片"), icon: Puzzle },
 ] as const;
 
+/** The pages of the user's filters (docs/ui/pages.md#筛选页面), which are listed after `PAGES`, and which of them is at a path. */
+export function useFilterPages() {
+  const pages = pagedFilters(usePrefs().filters);
+  return { pages, at: (path: string): PagedFilter | undefined => pages.find((f) => f.page === filterAt(path)) };
+}
+
 /** Where the page at `path` is shown: the week's in place of the time grid's while that is off, and “接下来”
- * in place of the calendar's while the calendar plugin is off here (docs/design/plugins.md#内置插件). */
+ * in place of the calendar's while the calendar plugin is off here (docs/design/plugins.md#内置插件), and of a filter's that is gone. */
 function useAvailable(): (path: string) => string {
   const grid = useTimeGridOn();
   const calendar = useBuiltIn("calendar");
-  return (path) => (!calendar && (path.startsWith("/calendar") || path === "/agenda") ? "/" : path === "/calendar/time" && !grid ? "/calendar/week" : path);
+  const { at } = useFilterPages();
+  return (path) =>
+    (!calendar && (path.startsWith("/calendar") || path === "/agenda")) || (filterAt(path) && !at(path)) ? "/" : path === "/calendar/time" && !grid ? "/calendar/week" : path;
 }
 
 const close = () => {
@@ -80,8 +90,10 @@ export function restorePage() {
 export function PanelPageIcon({ path }: { path: string }) {
   const { board } = useView();
   const available = useAvailable();
+  const filter = useFilterPages().at(path);
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return <Icon of={p.icon} size={18} />;
+  if (filter) return <PageIcon p={filter} size={18} />;
   const folder = folderPageAt(path);
   return <FolderGlyph board={board} id={folder && board.inTree(folder) ? folder : null} />;
 }
@@ -95,8 +107,10 @@ function shownFolder(board: Board, path: string): FolderId | null | undefined {
 export function PanelPageName({ path }: { path: string }) {
   const { board } = useView();
   const available = useAvailable();
+  const filter = useFilterPages().at(path);
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return p.name;
+  if (filter) return filter.name;
   const folder = shownFolder(board, path);
   return folder === undefined ? PAGES[0].name : <FolderName board={board} id={folder} />;
 }
@@ -105,9 +119,12 @@ export function PanelPageName({ path }: { path: string }) {
 export function usePageTitle(): (path: string) => string {
   const { board } = useView();
   const available = useAvailable();
+  const { at } = useFilterPages();
   return (path) => {
     const p = PAGES.find((p) => p.path === available(path));
     if (p) return p.name;
+    const filter = at(path);
+    if (filter) return filter.name;
     const folder = shownFolder(board, path);
     return folder === undefined ? PAGES[0].name : board.folderName(folder);
   };
@@ -127,6 +144,8 @@ export function Panel() {
   const path = useAvailable()(added === undefined ? location : gone && !board.inTree(gone) ? "/" : under);
   const page = PAGES.find((p) => p.path === path);
   const folder = folderPageAt(path);
+  const of = useFilterPages().at(path);
+  const listed = useListedBy(board, of);
   const next = path === "/";
   const agenda = path === "/agenda";
   const cards = path === CARDS_PAGE;
@@ -139,7 +158,7 @@ export function Panel() {
   const drag = useDragRegion();
   const setView = (view: CalendarView) => navigate(`/calendar/${view}`);
   // Links out of the pages a panel hosts belong to the main window.
-  const elsewhere = !page && path !== "/folders" && !folder;
+  const elsewhere = !page && path !== "/folders" && !folder && !of;
   useEffect(() => {
     if (!elsewhere) return;
     void openMain(location);
@@ -167,7 +186,7 @@ export function Panel() {
   if (elsewhere) return null;
   if (added === undefined && path !== location) return <Redirect to={path} replace />;
   if (folder && !board.inTree(folder)) return <Redirect to="/" replace />;
-  const adds = view || board.editable(folder);
+  const adds = view || (of ? takesNew(listed) : board.editable(folder));
   const mainPath = view ? `/calendar?view=${view}&on=${pick.picked}` : agenda ? `/calendar?view=week&on=${board.now.today}` : cards ? settingsUrl("plugins") : path;
   return (
     <>
@@ -200,7 +219,7 @@ export function Panel() {
             {view ? (
               <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={through} onDay={pick.pick} />
             ) : (
-              adds && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda || cards ? undefined : folder} hide={through} />
+              adds && <QuickAdd key={path} of={of} on={agenda ? board.now.today : undefined} folder={next || agenda || cards || of ? undefined : folder} hide={through} />
             )}
           </AddSlotContext>
         )}
@@ -211,8 +230,8 @@ export function Panel() {
         )}
         {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
         <div key={`page:${path}`} className="panel-scroll">
-          {next ? (
-            <NextBody now={now} />
+          {next || of ? (
+            <NextBody now={now} of={of} />
           ) : agenda ? (
             <AgendaBody now={now} />
           ) : view ? (
@@ -297,6 +316,7 @@ function Pages({ path }: { path: string }) {
   const safe = useContext(SafeAreaContext);
   const { snack } = useFeedback();
   const available = useAvailable();
+  const { pages } = useFilterPages();
   const [menu, setMenu] = useState(false);
   const named = useNameHere();
   const tap = useTapOpens(() => setMenu(true));
@@ -333,6 +353,7 @@ function Pages({ path }: { path: string }) {
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           {PAGES.filter((p) => available(p.path) === p.path).map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
+          {pages.map((f) => item(filterUrl(f.page), <PageIcon p={f} size={18} />, f.name))}
           <DropdownMenu.Separator className="menu-sep" />
           {tree(null, 0)}
           {theirs.length > 0 && (

@@ -32,8 +32,8 @@ export const countdown = (kept: AppKept, tags: string[] = []): boolean => kept.l
   kept.countdown || tags.some((t) => (kept.countdownTags ?? []).includes(t)) : kept.look.due === 'countdown';
 
 /** The header's title of the card `id`, of `c`: none when the look leaves it out or there is no room; the folder it is
- * switched to; the name the app gave it; the one folder it lists, not the root, with no tags; or else the name of its
- * kind, `name`. */
+ * switched to; the name the app gave it; the page it shows; the one folder it lists, not the root, with no tags; or else the
+ * name of its kind, `name`. */
 export function titleOf(id: string, c: Card, kept: AppKept, name: Resource, say: resourceManager.ResourceManager): string | undefined {
   const filter = kept.filters[id];
   const folders = filter?.folders;
@@ -45,7 +45,7 @@ export function titleOf(id: string, c: Card, kept: AppKept, name: Resource, say:
   if (shown !== undefined) {
     return last(shown.path);
   }
-  return kept.names?.[id] ?? (folders?.length === 1 && folders[0] !== '/' && filter?.tags === undefined && filter?.except_tags === undefined && filter?.starred !== true ?
+  return kept.names?.[id] ?? filter?.page?.name ?? (folders?.length === 1 && folders[0] !== '/' && filter?.tags === undefined && filter?.except_tags === undefined && filter?.starred !== true ?
     last(folders[0]) : say.getStringSync(name.id));
 }
 

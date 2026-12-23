@@ -17,7 +17,7 @@ import type { sizeLimit } from "./attach";
 import type { Preset } from "./domain/accent";
 import type { WidgetLook } from "./domain/widget-look";
 import type { Started } from "./local";
-import type { serverFilter } from "./mobile/widget-data";
+import type { widgetAsks } from "./mobile/widget-data";
 import type { Scheme } from "./theme";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
@@ -134,9 +134,9 @@ export interface NextTodoPlugin {
   /** The widgets on the home screen, in the order they were put there, each with what it lists as
    * `chosenFilter` gave it (docs/android/widgets.md#小组件的设置). */
   widgets(): Promise<{ widgets: PlacedWidget[] }>;
-  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
-   * asking for it as `serverFilter` does. */
-  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
+  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` or `showingPage` gives it, its own fetches
+   * asking for it as `widgetAsks` does. */
+  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof widgetAsks>): Promise<void>;
   /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
    * (docs/android/widgets.md#小组件的设置). */
   setWidgetName(o: { id: PlacedWidget["id"]; name?: string }): Promise<void>;

@@ -85,7 +85,7 @@ const BY_FOLDER = "nexttodo.nextByFolder";
 function useGrouping(page?: FilterPageId): [Grouping, (by: Grouping) => void] {
   const [kept, keep] = useKept(keptOf(BY_FOLDER, page));
   const by: Grouping = kept === "on" ? "folder" : page && (kept === "tag" || kept === "none") ? kept : "due";
-  return [widgetLabel === null ? by : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
+  return [widgetLabel === null || page ? by : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
 }
 
 /** The button in the title row of filter `of`'s page: what it is grouped by. */

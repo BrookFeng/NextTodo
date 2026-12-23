@@ -237,6 +237,14 @@
       "value": "All"
     },
     {
+      "name": "nothing_picked",
+      "value": "Nothing matches"
+    },
+    {
+      "name": "page_gone",
+      "value": "The page is gone; tap to pick another"
+    },
+    {
       "name": "nothing_ready",
       "value": "Nothing ready"
     },

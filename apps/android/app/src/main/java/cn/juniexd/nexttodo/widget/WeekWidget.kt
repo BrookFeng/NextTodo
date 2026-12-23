@@ -308,11 +308,7 @@ private fun DayEntry(context: Context, said: DaySaid, lines: Int, first: Boolean
         if (todo && entry.editable) {
             CompositionLocalProvider(LocalColors provides colors) { Tick(context, entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
         } else {
-            // Not to be tapped: a tap here opens the task, as on the rest of the line.
-            val (circle, tint) = if (todo) R.drawable.ic_widget_check to colors.mark(entry.folder).first else R.drawable.ic_widget_dashed to colors.rail
-            Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {
-                Image(ImageProvider(circle), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
-            }
+            CompositionLocalProvider(LocalColors provides colors) { if (todo) Circle(R.drawable.ic_widget_check, colors.mark(entry.folder).first) else Dashed() }
         }
     }
 }

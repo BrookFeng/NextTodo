@@ -160,6 +160,7 @@ export function FilterPanel({
   more = false,
   besides,
   head,
+  bare = false,
   footer,
   onBack,
   onClose,
@@ -174,6 +175,8 @@ export function FilterPanel({
   besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
   /** What goes above it all: the name of what goes by it. */
   head?: ReactNode;
+  /** That alone: what it is of goes by no filter of its own now. */
+  bare?: boolean;
   footer?: ReactNode;
   onBack?(): void;
   onClose(): void;
@@ -213,6 +216,12 @@ export function FilterPanel({
   const save = () => ((prefs.filters ?? []).length >= MAX_FILTERS ? snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS })) : setOver("save"));
   if (over === "edit") return <KeptFilters onBack={() => setOver(null)} onClose={onClose} />;
   if (over === "save") return <SaveFilter filter={filter} named={filterName(board, filter, [], byBadges)} onBack={() => setOver(null)} onClose={onClose} />;
+  if (bare)
+    return (
+      <Modal title={title} onBack={onBack} onClose={onClose} footer={footer}>
+        {head}
+      </Modal>
+    );
 
   // By group and in order; those ticked that no task has now are listed too, last; unticked, they go.
   const uses = new Map(tags.map((u) => [u.name, u.all]));

@@ -225,6 +225,14 @@
       "value": "全部"
     },
     {
+      "name": "nothing_picked",
+      "value": "暂无符合条件的事项"
+    },
+    {
+      "name": "page_gone",
+      "value": "页面已不在，点按重新选择"
+    },
+    {
       "name": "nothing_ready",
       "value": "暂无可做的事项"
     },

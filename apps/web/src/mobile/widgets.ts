@@ -24,7 +24,7 @@ import type { PublicVariables } from "../theme";
 import { installedName } from "../views/plugin-switches";
 import { cardPicture } from "./card-picture";
 import { inTurn, session } from "./session";
-import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetCards, widgetDays, widgetLists } from "./widget-data";
+import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
 
 /** Has the “插件卡片” widget `id` show card `name` of `plugin`. */
 export async function setWidgetCard(id: PlacedWidget["id"], plugin: PluginId, name: string) {
@@ -40,9 +40,9 @@ export async function setWidgetLook(look: WidgetLook) {
   session()?.changed();
 }
 
-/** Has the widget `id` list what `filter` lets through, and hands it its list. */
-export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filter: WidgetFilter) {
-  await NextTodo.setWidgetFilter({ id, filter: chosenFilter(filter), ...serverFilter(board, filter) });
+/** Has the widget `id` list what `chosen`, as `chosenFilter` or `showingPage` gives it, has, and hands it its list. */
+export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], chosen: string | undefined) {
+  await NextTodo.setWidgetFilter({ id, filter: chosen, ...widgetAsks(board, chosen) });
   session()?.changed();
 }
 
@@ -60,7 +60,7 @@ export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unkno
       const f = widgetFilter(board, w.filter);
       return f.tags.includes(from) || f.except_tags.includes(from);
     });
-    for (const w of had) await setWidgetFilter(board, w.id, retag(widgetFilter(board, w.filter), from, to));
+    for (const w of had) await setWidgetFilter(board, w.id, chosenFilter(retag(widgetFilter(board, w.filter), from, to)));
     return had;
   });
   done.catch(failed);
@@ -68,7 +68,7 @@ export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unkno
     void inTurn(async () => {
       const had = await done;
       const now = new Map((await NextTodo.widgets()).widgets.map((w) => [w.id, w.filter]));
-      for (const w of had) if (now.get(w.id) === chosenFilter(retag(widgetFilter(board, w.filter), from, to))) await setWidgetFilter(board, w.id, widgetFilter(board, w.filter));
+      for (const w of had) if (now.get(w.id) === chosenFilter(retag(widgetFilter(board, w.filter), from, to))) await setWidgetFilter(board, w.id, w.filter);
     }).catch(failed);
 }
 

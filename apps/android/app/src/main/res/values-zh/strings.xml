@@ -23,6 +23,8 @@
     <string name="choose_card">选择卡片</string>
     <string name="no_cards">这台设备上的插件还没有发布卡片</string>
     <string name="nothing_ready">暂无可做的事项</string>
+    <string name="nothing_picked">暂无符合条件的事项</string>
+    <string name="page_gone">页面已不在，点按重新选择</string>
     <string name="nothing_due_today">今天暂无要截止的可做事项</string>
     <string name="nothing_due_tomorrow">明天暂无要截止的可做事项</string>
     <string name="nothing_undated">暂无没有截止时间的可做事项</string>

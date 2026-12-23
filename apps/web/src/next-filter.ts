@@ -229,6 +229,11 @@ export function chosenFilter({ folders, except_folders, direct, due, starred, ta
   });
 }
 
+/** What a “接下来” widget keeps to show a filter's `page` (docs/android/widgets.md#显示页面) rather than what a filter of its
+ * own picks, and the page it is to show. */
+export const showingPage = (page: FilterPageId) => JSON.stringify({ page });
+export const pageShown = (chosen?: string): FilterPageId | undefined => (chosen === undefined ? undefined : (JSON.parse(chosen) as { page?: FilterPageId }).page);
+
 /** Whether what is to be made on `date`, none without a deadline, is `due` as of `today`, as “接下来” groups it. */
 export function isDue(due: FilterDue | undefined, date: string | undefined, today: string): boolean {
   if (due === undefined) return true;
@@ -375,7 +380,7 @@ export const foldersGone = (board: Board, f: Filter) => !!f.folders?.length && !
 
 /** Filter `f` as its page goes by it: with its folders all gone, none, for nothing to be listed rather than all
  * (docs/ui/pages.md#筛选页面). */
-const pageFilter = (board: Board, f: PagedFilter): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
+export const pageFilter = (board: Board, f: PagedFilter): NextFilter => ({ ...savedFilter(board, f), ...(foldersGone(board, f) && { folders: [] }) });
 
 /** What “接下来” is filtered by here, or filter `of` on its page. */
 export function useListedBy(board: Board, of?: PagedFilter): NextFilter {
