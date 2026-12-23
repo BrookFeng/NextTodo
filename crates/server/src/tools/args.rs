@@ -4,8 +4,8 @@ use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, Remi
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
-    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup,
-    Title, WeekStart,
+    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag,
+    TagGroup, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -412,6 +412,16 @@ pub struct Replace {
 pub struct TasksArgs {
     #[schemars(description = "事项编号", length(min = 1))]
     pub tasks: Vec<TaskRef>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PauseArgs {
+    #[schemars(description = "事项编号", length(min = 1))]
+    pub tasks: Vec<TaskRef>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "在等什么，一句话，如“等房东回复”，最多 100 个字；已暂停的事项也可再改，null 清除")]
+    pub note: Option<Option<PauseNote>>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

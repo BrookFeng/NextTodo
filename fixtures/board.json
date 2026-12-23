@@ -33,6 +33,25 @@
     }
   },
   {
+    "name": "不重复的事项暂停了，后续照样等它，它后面的截止照样往前算，它自己的不算；重复的挡回来时，隔着它的截止也要重新算",
+    "today": "2026-11-13",
+    "folders": [],
+    "tasks": [
+      { "id": "写材料", "key": "a0" },
+      { "id": "寄材料", "key": "a1", "due": { "date": "2026-11-14" }, "paused": true },
+      { "id": "签合同", "key": "a2", "due": { "date": "2026-11-20" } },
+      { "id": "量体温", "key": "a3", "due": { "date": "2026-11-15", "repeat": { "every": 1, "unit": "week", "from": "due" } }, "completions": { "count": 1, "last": "2026-11-08" } }
+    ],
+    "deps": [["写材料", "寄材料"], ["量体温", "寄材料"], ["寄材料", "签合同"]],
+    "expect": {
+      "status": { "写材料": "ready", "寄材料": "paused", "签合同": "waiting 1", "量体温": "ready" },
+      "unlocks": { "写材料": [], "寄材料": ["签合同"] },
+      "due_by": { "写材料": "签合同" },
+      "next": ["量体温", "写材料"],
+      "next_start": "2026-11-15"
+    }
+  },
+  {
     "name": "依赖决定状态和顺序",
     "folders": [],
     "tasks": [
@@ -1190,7 +1209,7 @@
     }
   },
   {
-    "name": "筛选页面的更多条件：只看等待中或可做的，标签全部都带，负责人是谁或无人负责（只算共享的文件夹里的），多少天没动过",
+    "name": "筛选页面的更多条件：只看等待中的（暂停的在最后，别的页面都不列）或可做的，标签全部都带，负责人是谁或无人负责（只算共享的文件夹里的），多少天没动过",
     "today": "2026-11-12",
     "folders": [{ "id": "home", "name": "装修", "key": "a0" }, { "id": "own", "name": "自己", "key": "a1" }],
     "tasks": [
@@ -1199,7 +1218,8 @@
       { "id": "paint", "folder": "home", "key": "a2", "updated": 1788249600000 },
       { "id": "lamp", "folder": "home", "key": "a3", "assignees": ["alice"], "updated": 1794474000000 },
       { "id": "read", "folder": "own", "key": "a0", "tags": ["在家"], "updated": 1791935940000 },
-      { "id": "ticket", "folder": "own", "key": "a1", "start": "2026-11-20", "tags": ["周末"], "updated": 1794474000000 }
+      { "id": "ticket", "folder": "own", "key": "a1", "start": "2026-11-20", "tags": ["周末"], "updated": 1794474000000 },
+      { "id": "reply", "folder": "own", "key": "a2", "due": { "date": "2026-11-15" }, "paused": true, "updated": 1791935940000 }
     ],
     "deps": [["measure", "order"]],
     "shares": [{ "folder": "home", "owner": "me", "members": ["alice"] }],
@@ -1208,14 +1228,14 @@
       "next_start": "2026-11-20",
       "filtered": [
         { "filter": { "state": "ready" }, "next": ["measure", "paint", "read"], "waiting": [] },
-        { "filter": { "state": "waiting" }, "next": [], "waiting": ["order", "ticket"] },
+        { "filter": { "state": "waiting" }, "next": [], "waiting": ["order", "ticket", "reply"] },
         { "filter": { "tags": ["周末", "在家"] }, "next": ["measure", "read"], "waiting": ["ticket"] },
         { "filter": { "tags": ["周末", "在家"], "every_tag": true }, "next": ["measure"], "waiting": [] },
         { "filter": { "assignee": "me" }, "next": ["measure"], "waiting": ["order"] },
         { "filter": { "assignee": null }, "next": ["paint"], "waiting": [] },
         { "filter": { "idle": 30 }, "next": ["paint", "read"], "waiting": ["order"] },
         { "filter": { "idle": 31 }, "next": ["paint"], "waiting": ["order"] },
-        { "filter": { "state": "waiting", "idle": 7 }, "next": [], "waiting": ["order"] }
+        { "filter": { "state": "waiting", "idle": 7 }, "next": [], "waiting": ["order", "reply"] }
       ]
     }
   }

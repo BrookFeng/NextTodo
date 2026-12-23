@@ -433,9 +433,9 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             let mut o = json!({ "op": kind, "id": task(rng, made) });
             let n = rng.random_range(1..=2);
             let fields: &[&str] = if made.shared {
-                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag", "assign", "unassign"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "pause_note", "tag", "untag", "assign", "unassign"]
             } else {
-                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "pause_note", "tag", "untag"]
             };
             let mut chosen: Vec<&str> = fields.sample(rng, n).copied().collect();
             // Never both, which only the API's form refuses (docs/api.md#前置完成后的截止).
@@ -462,6 +462,13 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
                         }
                     }
                     "paused" => rng.random_bool(0.6).into(),
+                    "pause_note" => {
+                        // Refused of one not paused, as most are.
+                        if rng.random_bool(0.7) {
+                            o["paused"] = true.into();
+                        }
+                        if rng.random_bool(0.8) { format!("n{}", rng.random_range(0..9)).into() } else { Value::Null }
+                    }
                     "due_after" => {
                         if rng.random_bool(0.8) {
                             json!({ "days": rng.random_range(0..=3) })

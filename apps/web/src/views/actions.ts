@@ -11,7 +11,8 @@ import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/keys";
 import { copyTask } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
-import { checkJobText } from "../domain/text";
+import { standsAside } from "../domain/board";
+import { checkJobText, checkPauseNote } from "../domain/text";
 import { aiReady } from "../ai";
 import { follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
@@ -45,7 +46,7 @@ export function useTaskActions(): RowActions & {
   const commit = useCommit();
   const commitCopy = useCommitCopy();
   const undo = useUndo();
-  const { snack, confirm, choose } = useFeedback();
+  const { snack, confirm, choose, prompt } = useFeedback();
   const copyText = useCopy();
   const marking = useMarking();
   const { selected, select, close } = useSelection();
@@ -77,8 +78,9 @@ export function useTaskActions(): RowActions & {
         ok: tr("标为完成"),
       });
       if (!ok) return;
-      // Paused elsewhere meanwhile, it can only end (docs/design/repeat.md#暂停).
-      if (!endRepeat && board().task(t.id)?.paused) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
+      // A repeating one paused elsewhere meanwhile can only end (docs/design.md#暂停).
+      const now = board().task(t.id);
+      if (!endRepeat && now && standsAside(now)) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
     }
     const before = board().next();
     const readyBefore = new Set(before.map((x) => x.id));
@@ -142,7 +144,11 @@ export function useTaskActions(): RowActions & {
     snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
-  /** Takes a paused task up again, a past due date moving on from today (docs/design/repeat.md#暂停). */
+  /** Asks what a task is paused for, `was` till now; empty for nothing said, `null` as it is called off. */
+  const askPause = (title: string, ok: string, hint?: string, was?: string) =>
+    prompt({ title, label: tr("在等什么（可不填）"), value: was, placeholder: tr("如：房东回复"), hint, ok, check: checkPauseNote });
+
+  /** Takes a paused task up again, a past due date of a repeating one moving on from today (docs/design.md#暂停). */
   const resume = (task: Task) => {
     const t = board().task(task.id);
     if (!t) return;
@@ -166,16 +172,19 @@ export function useTaskActions(): RowActions & {
       else navigate(url, { replace: !wide && history.state?.sheet === true, state: { reveal: t.id } });
     },
 
-    // Paused, it is taken up again rather than done (docs/design/repeat.md#暂停).
+    // Paused, it is taken up again rather than done (docs/design.md#暂停).
     toggle: (t) => (t.paused ? resume(t) : setDone(t, false)),
     resume: (t) => resume(t),
 
-    /** Pauses a repeating task: the tasks after it no longer wait for it. */
-    pause(task) {
+    /** Pauses it: the tasks after a repeating one no longer wait for it; one that doesn't repeat often waits for something,
+     * which it can say. */
+    async pause(task) {
+      const note = task.due?.repeat ? "" : await askPause(tr("暂停“{{title}}”", { title: task.title }), tr("暂停"), tr("暂停期间不进“接下来”、日历和小组件，也不提醒。"));
+      if (note === null) return;
       const t = board().task(task.id);
-      if (!t) return;
+      if (!t || t.done_at !== null) return;
       const readyBefore = new Set(board().next().map((x) => x.id));
-      const r = commit([{ op: "task.update", id: t.id, paused: true }]);
+      const r = commit([{ op: "task.update", id: t.id, paused: true, ...(note && { pause_note: note }) }]);
       if (!r) return;
       const unlocked = board()
         .next()
@@ -183,6 +192,12 @@ export function useTaskActions(): RowActions & {
       marking.flash(unlocked.map((x) => x.id));
       const text = [tr("已暂停“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
       snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+    async notePause(task) {
+      const note = await askPause(tr("在等什么"), tr("保存"), undefined, task.pause_note);
+      const t = board().task(task.id);
+      if (note === null || !t?.paused || note === (t.pause_note ?? "")) return;
+      commit([{ op: "task.update", id: t.id, pause_note: note || null }]);
     },
     endRepeat: (t) => setDone(t, true),
 

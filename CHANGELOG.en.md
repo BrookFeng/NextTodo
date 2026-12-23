@@ -12,6 +12,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When you write "tomorrow" in the add box between midnight and 4 am, it says which date that is, and "Make it today" switches to the day about to start.
 - Paste several lines into the add box to make each one a task, or a chain in that order.
 - Search finds a task by its number, such as 178 or #178, also when picking prerequisites and follow-ups.
+- Tasks that don't repeat can be paused too, with a word on what they're waiting for, such as "the landlord's reply"; tasks after them still wait.
 
 #### Next
 
@@ -35,6 +36,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
+
+#### AI and agents
+
+- Agents can pause any open task and say what it's waiting for.
 
 #### Apps
 

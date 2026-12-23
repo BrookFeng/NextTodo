@@ -412,7 +412,7 @@ fn board_matches_fixtures() {
                 list(&names, tasks)
             };
             assert_eq!(through(board.next()), want.next, "{c}: next by {}", want.filter);
-            assert_eq!(through(board.waiting()), want.waiting, "{c}: waiting by {}", want.filter);
+            assert_eq!(through(filter::held(&board, kept.state)), want.waiting, "{c}: waiting by {}", want.filter);
         }
     }
 }

@@ -2,8 +2,9 @@
 
 use super::{
     Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, PluginId, Remind, RemindAt, SortBy,
-    SortKey, Tag, TaskId, Time, Title,
+    SortKey, Tag, TaskId, Time, Title, line,
 };
+use crate::tr;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -106,6 +107,12 @@ text_enum!(
     Show { Tree = "tree", Next = "next", Calendar = "calendar", Reminders = "reminders" }
 );
 
+text_type!(
+    /// A word on what a task is paused for (docs/design.md#暂停).
+    PauseNote,
+    |s| line(s, || tr!("在等什么"), 100)
+);
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Task {
@@ -119,11 +126,14 @@ pub struct Task {
     /// Given up rather than done (docs/design.md#放弃); only once it has ended.
     #[serde(default)]
     pub dropped: bool,
-    /// A repeating task left alone for a while (docs/design/repeat.md#暂停); only while it repeats and is
-    /// to do.
+    /// Left alone for a while (docs/design.md#暂停); only while it is to do.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub paused: bool,
+    /// What it is paused for, `等房东回复`; only while it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pause_note: Option<PauseNote>,
     /// Marked important by a star (docs/design/tags.md#星标).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
@@ -185,6 +195,12 @@ impl Task {
     /// Whether it has a due date that repeats.
     pub fn repeats(&self) -> bool {
         self.due.as_ref().is_some_and(|d| d.repeat.is_some())
+    }
+
+    /// Whether it is paused and repeats: for as long, nothing waits for it, nor makes its deadline. One paused that doesn't
+    /// repeat is still to be done before the tasks after it (docs/design.md#暂停).
+    pub fn stands_aside(&self) -> bool {
+        self.paused && self.repeats()
     }
 
     /// The time it is due now, should it repeat.

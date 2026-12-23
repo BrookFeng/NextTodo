@@ -10,9 +10,9 @@ import { keep, onKept } from "../kept";
 /** A group of “接下来”: by when its tasks are due, or with none. */
 export type DueGroup = DueKind | "none";
 
-/** A group of a filter's page: a day by how far away it is, 1 tomorrow; those that can't be done yet; and, not grouped,
- * all the others. */
-export type PageGroup = `in:${number}` | "waiting" | "all";
+/** A group of a filter's page: a day by how far away it is, 1 tomorrow; those that can't be done yet, and those paused; and,
+ * not grouped, all the others. */
+export type PageGroup = `in:${number}` | "waiting" | "paused" | "all";
 
 /** A group of “接下来” by folder: by its ID, `root` for the root. */
 export type FolderGroup = `folder:${string}`;

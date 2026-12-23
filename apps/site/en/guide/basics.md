@@ -27,7 +27,7 @@ To see how far each project has got, press the "Group by folder" button (a folde
 
 If you're used to looking at "Today" or "Inbox", make each a page: open "Settings → Pages" and tap "Add a filter page".
 
-- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite or not available yet) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
+- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite, not available yet or paused) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
 - Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
 - "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
 - They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, drag it into the "Bottom bar" part in "Settings → Pages".
@@ -339,7 +339,13 @@ For plans with an end, like a practice test every day until the day before the e
 
 ### Pausing {#pause}
 
-To stop a repeating task for a while (vocabulary practice over the holidays, say) without deleting it, choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and the tasks after it no longer wait for it. "Resume" picks it up again, the next time from today if its due date has passed. Only repeating tasks still to do can be paused.
+To put a task aside without deleting it, choose "Pause" in its menu or details: papers you've sent off and are waiting to hear about, something to leave for now, vocabulary practice over the holidays. It stays in its folder, greyed out, out of Next and the calendar, with no reminders, and is never overdue. "Resume", or its circle, picks it up again.
+
+- As you pause it you can say what it's waiting for, such as "the landlord's reply": it shows under the task, and you can change it in the details.
+- Tasks after it still wait for it. Repeating tasks are the exception: while vocabulary practice rests, the reading after it goes on.
+- A repeating task past due goes on from today when resumed; other due dates stay as they are.
+- Afraid of forgetting it? Make a ["Waiting" page](#pages): paused tasks are listed at its end.
+- When you know the day you can do it, an [available from](#available) time is easier: it shows up by itself.
 
 ### Check-ins
 

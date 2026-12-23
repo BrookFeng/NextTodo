@@ -277,6 +277,8 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
             if rng.random_bool(0.2) {
                 t["paused"] = true.into();
             }
+        } else if rng.random_bool(0.1) {
+            t["paused"] = true.into();
         } else {
             let ended = rng.random_range(0..100);
             if ended < 28 {
@@ -456,9 +458,9 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         {
             broken.push(format!("{c}: {n} is {}, the rules say {}", status_name(board.status(t)), status_name(want)));
         }
-        // docs/design/repeat.md#暂停: what has ended or is paused holds up nothing, and what is open and has not
+        // docs/design.md#暂停: what has ended, or repeats and is paused, holds up nothing, and what is open and has not
         // repeated yet always does.
-        let open = t.done_at.is_none() && !t.paused;
+        let open = t.done_at.is_none() && !(t.paused && t.repeats());
         if board.holds_up(t) != open && (!open || t.completions.is_none()) {
             broken.push(format!("{c}: {n} holds up the tasks after it: {}", board.holds_up(t)));
         }
@@ -542,7 +544,7 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
 
     // docs/design/dates.md#后续的截止: along those holding up the open tasks after them, the soonest
     // deadline of those not ended nor paused, or the start of its span, when before its own; at once, the
-    // first by ID.
+    // first by ID. Past one paused only if it doesn't repeat.
     for t in board.tasks() {
         let mut want = None;
         if board.holds_up(t) {
@@ -552,10 +554,10 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
             while let Some(id) = todo.pop() {
                 for a in after.get(&id).into_iter().flatten() {
                     let at = by_id[a];
-                    if at.done_at.is_some() || at.paused || !seen.insert(*a) {
+                    if at.done_at.is_some() || (at.paused && at.repeats()) || !seen.insert(*a) {
                         continue;
                     }
-                    if let Some(d) = to_make(at)
+                    if let Some(d) = to_make(at).filter(|_| !at.paused)
                         && soonest.as_ref().is_none_or(|s| (&d, *a) < (&s.0, s.1))
                     {
                         soonest = Some((d, *a));

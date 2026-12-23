@@ -400,18 +400,22 @@ export function restsIn(board: Board, filter: NextFilter) {
   return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
 }
 
-/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, as it has it. */
+/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, paused too, as
+ * it has it. */
 export function listedIn(board: Board, filter: NextFilter) {
   const [lets, rests] = [letsThrough(board, filter), restsIn(board, filter)];
   const { state } = filter;
-  return (t: Task) => (state === undefined || (board.status(t) === "waiting") === (state === "waiting")) && lets(t) && !rests(t);
+  const held = (t: Task) => ["waiting", "paused"].includes(board.status(t));
+  return (t: Task) => (state === undefined || held(t) === (state === "waiting")) && lets(t) && !rests(t);
 }
 
 /** The ready tasks `filter` lets through to “接下来”. */
 export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter(listedIn(board, filter));
 
-/** Those it lets through that can't be done yet, which its page lists too (docs/ui/pages.md#筛选页面). */
-export const waitingIn = (board: Board, filter: NextFilter): Task[] => board.waiting().filter(listedIn(board, filter));
+/** Those it lets through that can't be done yet, which its page lists too (docs/ui/pages.md#筛选页面); on one of those alone, the
+ * paused ones after them. */
+export const waitingIn = (board: Board, filter: NextFilter): Task[] =>
+  [...board.waiting(), ...(filter.state === "waiting" ? board.paused() : [])].filter(listedIn(board, filter));
 
 /** The user's ended tasks `filter` would let through to “接下来”, but those in a plugin's folder that leaves
  * them out of it, as `Board.next` has them. */
@@ -450,7 +454,8 @@ export const editedFilter = (f: Saved, to: Partial<NextFilter>): Saved => keptFi
 export function pageCounts(board: Board, pages: readonly PagedFilter[]): ReadonlyMap<FilterPageId, number> {
   // All of them once: sorted, they take longer than going through them for each page.
   const tasks = pages.length ? [...board.next(), ...board.waiting()] : [];
-  return new Map(pages.map((f) => [f.page, tasks.filter(listedIn(board, pageFilter(board, f))).length]));
+  const paused = pages.some((f) => f.state === "waiting") ? board.paused() : [];
+  return new Map(pages.map((f) => [f.page, [...tasks, ...(f.state === "waiting" ? paused : [])].filter(listedIn(board, pageFilter(board, f))).length]));
 }
 
 /** What the page of a filter called `name`, picking `filter`, says besides that: the day today's or tomorrow's is for, or

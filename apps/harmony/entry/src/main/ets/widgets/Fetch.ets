@@ -162,11 +162,16 @@ interface Resting extends Task {
   index: number;
 }
 
+/** One that can't be done yet, `status` why. */
+interface Waiting extends Task {
+  status: string;
+}
+
 interface NextData {
   tasks: Task[];
   total: number;
   resting?: Resting[];
-  waiting?: Task[];
+  waiting?: Waiting[];
   waiting_total?: number;
   next_start?: string;
 }
@@ -180,6 +185,11 @@ function tasksOf(data: NextData): Task[] {
   }
   for (const t of data.waiting ?? []) {
     t.waiting = true;
+    if (t.status === 'paused') {
+      // It has no deadline to make for as long.
+      t.due = undefined;
+      t.due_by = undefined;
+    }
     tasks.push(t);
   }
   return tasks;

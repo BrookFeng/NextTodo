@@ -92,9 +92,9 @@ pub enum Command {
     Skip(TasksArgs),
     #[command(about = tr!("稍后提醒：到时候提醒我一次，不改事项的提醒设置"))]
     Snooze(SnoozeArgs),
-    #[command(about = tr!("暂停重复事项：一段时间不做，期间不提醒、不阻挡后续"))]
-    Pause(TasksArgs),
-    #[command(about = tr!("恢复暂停的重复事项：截止已过的从今天接着算"))]
+    #[command(about = tr!("暂停事项：等别人回复、先放一放，期间不在 next 中，也不提醒"))]
+    Pause(PauseArgs),
+    #[command(about = tr!("恢复暂停的事项：重复的截止已过时从今天接着算"))]
     Resume(TasksArgs),
     #[command(about = tr!("新建文件夹，缺少的上级一并新建"))]
     Mkdir(MkdirArgs),
@@ -602,6 +602,17 @@ pub struct DropArgs {
 pub struct TasksArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
+}
+
+#[derive(Args, Serialize)]
+pub struct PauseArgs {
+    #[arg(required = true, value_parser = task, help = task_help())]
+    pub tasks: Vec<String>,
+    #[arg(long, allow_hyphen_values = true, conflicts_with = "no_note", help = tr!("在等什么，如“等房东回复”；已暂停的也可再改"))]
+    pub note: Option<String>,
+    #[arg(long, help = tr!("清除在等什么"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_note: bool,
 }
 
 #[derive(Args, Serialize)]

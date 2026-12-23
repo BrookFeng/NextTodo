@@ -101,12 +101,12 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task) {
 }
 
 /** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示页面): what can be done, then what can't yet,
- * `waiting`; none once the page is gone. */
+ * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. */
 function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[]) {
   if (!of) return [];
   const filter = pageFilter(board, of);
-  const waiting = board.byDue(waitingIn(board, filter), (t) => board.dueBy().get(t.id) ?? t);
-  return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting.map((t) => ({ ...listedTask(board, t, plugins), waiting: true }))];
+  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, t, plugins), ...(t.paused && { due: null, due_by: undefined }), waiting: true }));
+  return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting];
 }
 
 /** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today

@@ -154,6 +154,7 @@ const seen = (d: Data) => ({
   records: byJson([...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done, ...(c.deleted ? ["deleted"] : [])])),
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
   paused: [...d.tasks.values()].filter((t) => t.paused).map((t) => t.id).toSorted(),
+  pause_note: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.pause_note === undefined ? [] : [[t.id, t.pause_note]]))),
   starred: [...d.tasks.values()].filter((t) => t.starred).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   sort_keys: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.sort_key])),

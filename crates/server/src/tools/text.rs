@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 /// How much of a title is shown where a task is only mentioned, not listed.
 pub(super) const SHORT: usize = 30;
 
-/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`, `[已完成]` or
-/// `[已放弃]`.
+/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`,
+/// `[已暂停：等房东回复]`, `[已完成]` or `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
     let start = || start(t).expect("a time to wait for");
     let tag = match b.status(t) {
@@ -24,7 +24,7 @@ pub fn status_tag(b: &Board, t: &Task) -> String {
         Status::Waiting { on, not_started: false } => tr!("等 {{count}} 项", count = on),
         Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 起可做", when = start()),
         Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 起可做", count = on, when = start()),
-        Status::Paused => tr!("已暂停"),
+        Status::Paused => t.pause_note.as_ref().map_or_else(|| tr!("已暂停"), |note| tr!("已暂停：{{note}}", note = note.as_str())),
         Status::Done => tr!("已完成"),
         Status::Dropped => tr!("已放弃"),
     };
@@ -670,6 +670,9 @@ pub fn task_view(b: &Board, t: &Task) -> Value {
     }
     if t.starred {
         v["starred"] = true.into();
+    }
+    if let Some(note) = &t.pause_note {
+        v["pause_note"] = json!(note);
     }
     if let Status::Waiting { on, .. } = status
         && on > 0

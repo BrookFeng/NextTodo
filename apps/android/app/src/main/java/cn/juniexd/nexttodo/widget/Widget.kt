@@ -617,7 +617,11 @@ object Widget {
         val objects = { list: JSONArray -> (0 until list.length()).map(list::getJSONObject) }
         val tasks = objects(data.getJSONArray("tasks")).toMutableList()
         for (t in data.optJSONArray("resting")?.let(objects).orEmpty()) tasks.add(minOf(t.getInt("index"), tasks.size), t)
-        tasks += data.optJSONArray("waiting")?.let(objects).orEmpty().map { it.put("waiting", true) }
+        for (t in data.optJSONArray("waiting")?.let(objects).orEmpty()) {
+            // Paused, it has no deadline to make.
+            if (t.getString("status") == "paused") listOf("due", "due_by").forEach(t::remove)
+            tasks += t.put("waiting", true)
+        }
         return JSONArray(tasks)
     }
 

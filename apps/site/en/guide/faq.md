@@ -229,13 +229,13 @@ Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished pro
 
 ### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 
-Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days" and "Inbox", one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
+Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
 
 To look at a week or a month, use the [calendar](./basics#calendar): tasks sit on the days they're due.
 
-### Stopping a repeating task for a while {#pause}
+### Waiting for someone's reply, or putting a task aside {#pause}
 
-Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders. "Resume" picks it up again, the next time from today if its due date has passed; see [Pausing](./basics#pause).
+Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
 
 ### Throwaway tasks: I don't want them in "Done" once done {#no-record}
 

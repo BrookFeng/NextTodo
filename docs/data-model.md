@@ -108,7 +108,8 @@
 | repeat_nth | INTEGER，可空 | 按月重复在第几个周几，按位存：第一个是 1，第二个是 2，第三个是 4，第四个是 8，最后一个是 16；设了时 `repeat_unit` 是 `month`，`repeat_days` 是周几，不按农历 |
 | repeat_region | TEXT，可空 | 按哪个[地区](design/repeat.md#其他地区)调休，地区代码，空是中国大陆；只能在 `repeat_legal` 为 1 时设置 |
 | repeat_until | TEXT，可空 | [重复到](design/repeat.md#重复)哪天（含这天），空表示一直重复；只能在有重复时设置，不早于 `due_date` |
-| paused | INTEGER | [暂停](design/repeat.md#暂停)了为 1，否则为 0；为 1 时要有重复、没结束 |
+| paused | INTEGER | [暂停](design.md#暂停)了为 1，否则为 0；为 1 时没结束 |
+| pause_note | TEXT，可空 | 暂停着在等什么，1–100 个字；只能在 `paused` 为 1 时设置 |
 | repeat_moved_from | TEXT，可空 | [仅修改本次](design/repeat.md#重复)时这一次原来的截止日期，下一次从它往后推；只能在 `repeat_from` 为 `due` 时设置 |
 | due_after | TEXT，可空 | [前置完成后几天内](design/dates.md#前置完成后的截止)截止，JSON，写法同 [API](api.md#前置完成后的截止) 的 `due_after`；有它时 `due_date` 等几列是它给的截止时间，前置没都完成时为空 |
 | unlocked_on | TEXT，可空 | 前置都完成的那天，截止日期从它（或更晚的可做时间 `start_date`）算起；只能在有 `due_after` 时设置 |

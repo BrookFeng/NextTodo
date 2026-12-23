@@ -98,11 +98,15 @@ export function turned(tasks: Task[], was: Now, now: Now): boolean {
  * time has come round again, which takes back no due date it gave them (docs/design/dates.md#前置完成后的截止). */
 export const comesRound = (t: Task) => again(t) !== null;
 
-/** Whether the tasks after `t` wait for it `now`: it is not done nor paused, and if it repeats, it has not been
+/** Whether `t` is paused and repeats: for as long, nothing waits for it, nor makes its deadline. One paused that doesn't
+ * repeat is still to be done before the tasks after it (docs/design.md#暂停). */
+export const standsAside = (t: Task) => !!t.paused && !!t.due?.repeat;
+
+/** Whether the tasks after `t` wait for it `now`: it is not done, and if it repeats, it is not paused, and has not been
  * done yet or its current occurrence has begun (docs/design/repeat.md#重复). */
 export function holdsUp(t: Task, now: Now): boolean {
   const a = again(t);
-  return t.done_at === null && !t.paused && (!a || !before(now, a.date, a.time));
+  return t.done_at === null && !standsAside(t) && (!a || !before(now, a.date, a.time));
 }
 
 /** A snapshot indexed for lookups, as of a moment, the user's `now`, for the user `me`. `null` as a
@@ -461,7 +465,7 @@ export class Board {
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
-      const a = !t.paused && after.some((x) => this.tasks.get(x)!.done_at === null && !this.tasks.get(x)!.paused) && again(t);
+      const a = !t.paused && after.some((x) => this.tasks.get(x)!.done_at === null && !standsAside(this.tasks.get(x)!)) && again(t);
       if (a) moments.push(a);
     }
     let next: Moment | null = null;
@@ -498,7 +502,7 @@ export class Board {
   /** Each task holding up open tasks after it, directly or through others holding them up, and the one
    * of them it is to be done by first (`toMake`: as its span starts, if it has one), where that is before
    * the task itself is due, or the task has no deadline; of those at once, the first by ID
-   * (docs/design/dates.md#后续的截止). */
+   * (docs/design/dates.md#后续的截止). None of them paused, but those past one that doesn't repeat count. */
   dueBy(): ReadonlyMap<TaskId, Dated> {
     this.firstAfter ??= this.firstAfterOf(false);
     return this.firstAfter;
@@ -521,8 +525,8 @@ export class Board {
       let soonest: Dated | undefined;
       for (const a of this.dependents.get(id) ?? []) {
         const after = this.tasks.get(a)!;
-        if (after.paused || (!asIf && after.done_at !== null)) continue;
-        for (const c of [dated(after) ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
+        if (standsAside(after) || (!asIf && after.done_at !== null)) continue;
+        for (const c of [dated(after) && !after.paused ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
       }
       if (soonest) first.set(id, soonest);
     }
@@ -763,7 +767,12 @@ export class Board {
     return this.toDo("waiting");
   }
 
-  private toDo(status: "ready" | "waiting"): Task[] {
+  /** Those paused, which only a page of what can't be done yet lists, after those (docs/ui/pages.md#更多条件). */
+  paused(): Task[] {
+    return this.toDo("paused");
+  }
+
+  private toDo(status: "ready" | "waiting" | "paused"): Task[] {
     return this.byDue(
       [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === status && this.shows(t.folder_id, "next")),
       (t) => this.dueBy().get(t.id) ?? t,

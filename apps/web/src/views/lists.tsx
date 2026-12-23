@@ -189,7 +189,9 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   const fold = (g: RowGroup[0], close: boolean) => setGroupClosed(board.me, g, close, of?.page);
   const chains = useChains(board);
   const listed = board.byDue([...ready, ...lingering.filter((t) => !waited(t)), ...staying], (t) => by(t) ?? t);
-  const waiting = of ? board.byDue([...waitingIn(board, filter).filter(come), ...lingering.filter(waited)], (t) => by(t) ?? t) : [];
+  const held = of ? waitingIn(board, filter).filter(come) : [];
+  const waiting = board.byDue([...held.filter((t) => !t.paused), ...lingering.filter(waited)], (t) => by(t) ?? t);
+  const paused = held.filter((t) => t.paused);
   const daily = of !== undefined && (filter.due === "tomorrow" || filter.due === "week");
   const kind = (t: Task): DueGroup | PageGroup => {
     const s = by(t);
@@ -201,16 +203,16 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
   const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
   const sorted = (of: Task[]): RowGroup[] => (byFolder ? inFolders(board, of) : byTags(of, grouped(tags, prefs.tag_styles ?? []).flatMap(([, list]) => list.map((u) => u.name))));
-  const held: RowGroup[] = waiting.length > 0 ? [["waiting", tr("等待中"), "", waiting]] : [];
+  const last: RowGroup[] = ([["waiting", tr("等待中"), "", waiting], ["paused", tr("已暂停"), "", paused]] satisfies RowGroup[]).filter(([, , , tasks]) => tasks.length > 0);
   // On a page of what can't be done yet alone, that is what is grouped.
   const groups: RowGroup[] =
     byFolder || grouping === "tag"
       ? filter.state === "waiting"
-        ? sorted(waiting)
-        : [...sorted(listed), ...held]
+        ? [...sorted(waiting), ...last.filter(([g]) => g === "paused")]
+        : [...sorted(listed), ...last]
       : grouping === "none"
-        ? [...(listed.length > 0 ? [["all", waiting.length ? tr("可做") : "", "", listed] satisfies RowGroup] : []), ...held]
-        : [...kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0), ...held];
+        ? [...(listed.length > 0 ? [["all", waiting.length ? tr("可做") : "", "", listed] satisfies RowGroup] : []), ...last]
+        : [...kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0), ...last];
   const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
   const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");

@@ -231,7 +231,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     }
     // Asked for by a filter of those alone too.
     if a.waiting || state == Some(FilterState::Waiting) {
-        let (waiting, total, _) = pick(b.waiting());
+        let (waiting, total, _) = pick(filter::held(&b, state));
         if total > 0 {
             text += &format!("\n\n{}\n{}", tr!("等待中 {{count}} 项：", count = total), lines(&waiting, total, true));
         }

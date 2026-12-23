@@ -310,8 +310,19 @@
           "type": "string",
           "const": "task.update"
         },
+        "pause_note": {
+          "description": "What it is paused for, given as it is paused or while it is; `null` for nothing said.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PauseNote"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paused": {
-          "description": "Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;\nthe due date it is taken up with is given along with it.",
+          "description": "Pauses a task to do, or takes it up again (docs/design.md#暂停): only the mark; the due date a repeating one is taken\nup with is given along with it.",
           "type": "boolean"
         },
         "remind_at": {
@@ -2956,6 +2967,10 @@
         "solid",
         "floating"
       ]
+    },
+    "PauseNote": {
+      "type": "string",
+      "format": "PauseNote"
     },
     "Permission": {
       "description": "What a plugin may do beyond its own place (docs/design/plugins/permissions.md).",
