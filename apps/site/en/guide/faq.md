@@ -40,6 +40,10 @@ When connected to a server, the apps get their updates from that server, so they
 
 Local mode doesn't go through a server and gets its updates from GitHub (from a mirror in China when GitHub is slow). SideStore on the iPhone downloads from GitHub too by default, so it may offer a version newer than the server's.
 
+### Why can't I find it in the app stores? {#app-stores}
+
+NextTodo isn't in any app store: that takes paid developer accounts, registration in some countries and a review of every version, which isn't worth it for an open source project kept by one person. Install it from [Download and install](./install); from then on the app checks for updates itself. Apps with similar names in the stores aren't it.
+
 ### Does it work on iPhone? {#iphone}
 
 Yes, though it isn't on the App Store: install it from a computer with iloader, signed with your own Apple ID, at no cost and without jailbreaking. Apps signed with a free Apple ID expire after 7 days, so connect the computer and install it again before then, keeping your data; SideStore refreshes them on the phone. See [iOS](./install#ios) for the steps. Apps with similar names on the App Store aren't it.
@@ -67,6 +71,10 @@ Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for AR
 ### Is there a portable version for Windows? {#portable}
 
 No. System notifications, and coming back to the app from the browser, rely on what the installer registers with Windows, and updates install a new setup package too. Double-clicked, the installer installs for you only and needs no administrator rights; see [Windows](./install#windows).
+
+### Does it work on macOS 13 or earlier? {#old-macos}
+
+The macOS app needs macOS 14 or later. On a Mac that can't be upgraded, use the [web version](./install#web) in a recent browser: for that computer alone, open the app page; to sync with other devices, open your [server](./server)'s address, or the one another computer at home gives under "[Let other devices connect](./local#lan)".
 
 ## The two ways to use it, and syncing
 
@@ -121,9 +129,11 @@ Yes. Changes reach other devices within tens of seconds, and the app syncs once 
 
 For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic, and plugins that save data often use some too.
 
-### Can I use Baidu Netdisk, OneDrive, Google Drive or Dropbox? {#other-drives}
+### Can I use Baidu Netdisk, Quark, 123pan, OneDrive, Google Drive or Dropbox? {#other-drives}
 
-Not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there are Koofr (WebDAV) and object storage like AWS S3 and Cloudflare R2 (S3). Turning sync on checks first whether the drive works; see [Sync through a cloud drive](./local#drive) for what to fill in.
+Baidu Netdisk, Quark, OneDrive, Google Drive and Dropbox, not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there are Koofr (WebDAV) and object storage like AWS S3 and Cloudflare R2 (S3). See [Sync through a cloud drive](./local#drive) for what to fill in.
+
+123pan has WebDAV, but we haven't tried it, and someone who did couldn't sync. Turning sync on checks first whether the drive works; if it says it doesn't, use one of those above.
 
 If you want your data in one of those drives:
 
@@ -144,7 +154,7 @@ Turning on sync through a drive makes a few folders on it. Tunnels like Cloudfla
 
 If syncing then says "The drive, or a proxy or tunnel in between, is failing for now (HTTP 502)", the NAS is most likely checking where a "move a file" request moves it to, and through the proxy the scheme (`http`, `https`) or port doesn't match its own: have the proxy rewrite the address in the `Destination` header to the NAS's own, or pass requests on to the NAS with the same scheme and port as outside.
 
-### Can I sync the data file directly with a tool like Syncthing? {#syncthing}
+### Can I sync the data file directly with a tool like Syncthing or VerySync? {#syncthing}
 
 No. When both devices have changed things, syncing the data file keeps only one side's, losing the other's changes. Cloud drive sync keeps batches of changes on the drive, which each device merges into its own data in order, never replacing one device's data with another's whole. When two devices change the same thing in the same task (like its title), the one synced later wins, and the earlier text can be found in [History](./basics#log).
 
@@ -195,7 +205,7 @@ Best together.
 
 Most likely it has an Available from time (called start time before). Tasks not available yet aren't in Next: in their folder they're gray, marked with a time like "available from Tomorrow 07:30", and they appear when it comes. Tasks still waiting for prerequisites are the same, marked "Waits for 2", appearing once those are all done or dropped. When AI adds a task not available yet, the bar says so, like "AI is done: added “Order the cake”, available from Tomorrow 07:30".
 
-<img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+<img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks not available yet and tasks waiting for prerequisites are gray; the setting of when a task is available says it is hidden from Next until then">
 
 To note only when something must be done by, a due time is enough. Available from means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Available from](./basics#available). A meeting's start doesn't keep it out of sight, see [meetings](#meetings).
 
@@ -332,6 +342,10 @@ The model didn't answer in the format asked, which happens with models that are 
 
 Used on the device, the app reaches the model itself; connected to a server, the server does, and the admin must allow internal network addresses first. See [Models on your own computer](./ai#ollama) for the address to write.
 
+### Are the photos kept after AI adds from them? {#ai-pictures}
+
+As "Images AI read" in "Settings → AI" says: with "Keep", all stay on the tasks AI makes; with "Drop", they are deleted once it's done; by default "AI decides", keeping photos and receipts and deleting screenshots of mere text. See [Attachments and images](./ai#images).
+
 ## Moving in and adding
 
 ### How do I bring over tasks from TickTick, Microsoft To Do or a calendar app? {#import}
@@ -342,9 +356,17 @@ With many tasks from years of use, export a CSV file from TickTick on the web, t
 
 From Outlook, Google Calendar, Apple Calendar and others that export .ics files, use the "Calendar import" plugin: install it from Community plugins in "Settings → Plugins → Add plugin", open it, tap "Choose an .ics file", look over the events listed and import them: repeats and reminders come along; see [Use plugins](./using-plugins). Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them to AI.
 
+### Can events from another calendar keep syncing in? {#calendar-in}
+
+Not by themselves. With the "Calendar import" plugin above, export and import again when there are new events: those already in are skipped, only new ones are added; a time changed in the other calendar has to be changed in NextTodo by hand. To have it kept up to date, a connected [agent](./agent) can read that calendar on a schedule and change the tasks here. The other way round, to see NextTodo in another calendar, see [Can I see my tasks in the iPhone's calendar or Google Calendar?](#calendar-apps)
+
 ### Can I add tasks straight from WeChat? {#wechat}
 
 Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo", or selecting text and choosing "Add to NextTodo" in the menu, adds them too. On a Mac or Windows, copy text with a date or time in it and come back to NextTodo, and it asks whether to add it; turn this off in "Settings → Lists and adding" if you don't want it.
+
+### Can it pick up parcel codes from text messages by itself? {#pickup-codes}
+
+No: that means reading all your messages or notifications all the time, a permission NextTodo doesn't ask for. Long-press the message to copy it and paste it into the add box; on Android you can also select the text and choose "Add to NextTodo" in the menu. When one message has several parcels, tap ✦ to hand it to AI add, which splits them up.
 
 ### Can content from other apps become tasks automatically? {#from-other-apps}
 
@@ -479,6 +501,12 @@ Tasks repeating every day or week are drawn on NextTodo's calendar each time. To
 
 Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, and undo that change there; see [History](./basics#log). History keeps 90 days and lists the last 7 at first: for older ones tap "Show changes older than 7 days" at the bottom, then "Load more" if it's not there yet.
 
+### Can I put everything back as it was a few days ago? {#go-back}
+
+For a few changes gone wrong, undo them one by one in "Settings → History": 90 days of them are there, and undoing one leaves your other changes alone.
+
+To put everything back you need a backup from that day. With a server, it keeps a snapshot each day for the last 7, which an admin restores, see [the server's backup](./server#backup); in local mode, restore a [backup](./local#backup) you made yourself in "Settings → Local mode", so make one before big changes. While syncing through a drive, stop syncing before restoring; the drive keeps no earlier versions.
+
 ### Can important tasks be marked on the calendar? {#calendar-marks}
 
 Yes. Give them one tag (say #important), open it in "Settings → Tags" and turn on "Mark in the month view": on the day such a task is due, the tag's name shows under the date in the month view.
@@ -537,9 +565,17 @@ Yes. Copy the note's link in Obsidian (it starts with `obsidian://`) and paste i
 
 NextTodo itself has no separate notes. Make a "Memos" folder and tick "Hide from Next" under "More" in its "…" menu; keep one task per note there, with the text in its description, in Markdown; see [Concepts](./basics#concepts). For an interface made for notes, a [plugin](./plugins) can do it.
 
+Nor does it take recordings or minutes of meetings: turn the recording into text with the phone's own recorder, paste it into the add box and tap ✦ to hand it to AI add, which picks out what there is to do.
+
 ### For a daily or weekly report, can I see what I got done? {#recap}
 
 Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
+
+### Can I print a folder's tasks, or send them to someone? {#print}
+
+The app has no printing. List them with the [command line](./agent#cli): `nexttodo ls Work` prints what's in that folder, to copy into a document and print or send; a connected agent can lay them out as you like, in a table say. What you got done over some time, copy as text from ["Recap"](#recap).
+
+For someone to always see the latest, [share](./share) the folder with them, to view only if you like.
 
 ### How do I keep track of something done several times a day, like drinking water? {#times-a-day}
 

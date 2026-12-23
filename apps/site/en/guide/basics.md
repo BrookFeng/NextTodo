@@ -285,7 +285,7 @@ Some things can only be done after a certain time: a coupon you can claim only o
 
 - Until then it's not in Next or the Next widget, and it's gray in its folder, marked "available from Nov 14" or "available from 20:00"; it appears when the time comes. Tasks after it wait too. Without an hour it's available from 0:00 that day.
 
-  <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+  <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks not available yet and tasks waiting for prerequisites are gray; the setting of when a task is available says it is hidden from Next until then">
 - It can't be after the due time: a due date without an hour counts to the end of that day; with both on the same day and both with hours, Available from can't be later than the due. There's no reminder when it comes by default; if you want one, add one by the available-from time in "Reminders", see [Due dates and reminders](#due-dates-and-reminders).
 - Tasks can be marked done before they're available too, after confirming once.
 - With the due time on a fixed date, you can also choose "Before due" in "Available" and fill in "Days before", counting back from the due date; repeating tasks have it chosen when opened. Changing the due date later doesn't change it; but each time a repeating task moves on, it moves with it, keeping the same days before the due and the same hour: a renewal available 30 days before it expires shows up 30 days before every year.
