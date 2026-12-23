@@ -348,6 +348,11 @@ pub struct PrefsArgs {
     pub no_language: bool,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
+    #[arg(long, value_name = tr!("时区名"), conflicts_with = "no_time_zone", help = tr!("固定的时区，如 Asia/Shanghai：今天、逾期、提醒和所有时间在每台设备上都按它算"))]
+    pub time_zone: Option<String>,
+    #[arg(long, help = tr!("时区改回跟随设备"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_time_zone: bool,
     #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标注哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
     pub holiday_region: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止均显示为剩余天数"))]

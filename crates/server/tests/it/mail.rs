@@ -238,8 +238,9 @@ async fn a_reminder_put_off_is_sent_again_then_one_asked_for_too_and_one_seen_no
     let t = TestApp::with_mail();
     let alice = t.admin().await;
     verify(&t, &alice, "alice@example.com").await;
-    // In Shanghai the clock is at 2025-11-01 20:26:40.
-    assert_eq!(t.mutate(&alice, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    // In Shanghai, which she fixed, the clock is at 2025-11-01 20:26:40; the device she opened last is elsewhere.
+    let zones = json!([{ "op": "prefs.set", "fixed_time_zone": "Asia/Shanghai", "time_zone": "America/New_York" }]);
+    assert_eq!(t.mutate(&alice, zones).await.status, StatusCode::OK);
     t.ok(&alice, "add", json!({ "title": "交周报", "due": "2025-11-01 20:30", "remind": 0 })).await;
     t.ok(&alice, "add", json!({ "title": "打电话", "due": "2025-11-01 20:31", "remind": 0 })).await;
     t.ok(&alice, "add", json!({ "title": "取快递" })).await;

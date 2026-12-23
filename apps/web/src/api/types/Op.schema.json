@@ -992,6 +992,16 @@
             }
           ]
         },
+        "fixed_time_zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeZone"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "hidden_from_next": {
           "type": [
             "array",

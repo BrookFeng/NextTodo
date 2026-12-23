@@ -178,6 +178,7 @@
     <string name="shared_file_refused">Can\'t add shared file %1$d</string>
     <string name="reading_shared_file">Reading shared file %1$d</string>
     <string name="setting_language">Setting the language</string>
+    <string name="setting_time_zone">Setting the time zone</string>
     <string name="deleting_others_changes">Deleting other accounts\' changes from the widgets and reminders</string>
     <string name="reading_changes">Reading the changes from the widgets and reminders</string>
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>

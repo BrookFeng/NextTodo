@@ -581,7 +581,7 @@ nt.actions.handle("books", async () =>
 
 ## 常见的坑
 
-- “今天”按这台设备的时区算，用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面换了一天时自己重画：数据没变，`data` 不会来。手机上 App 在后台时定时器可能停着，所以不定午夜的定时器，每分钟和回到前台（`visibilitychange`）时比一下日期。
+- “今天”按这台设备的时区算，用户固定了时区的，`new Date()` 和 `Intl` 在插件里已经按固定的那个（`Temporal.Now` 不会，传给它 `Intl.DateTimeFormat().resolvedOptions().timeZone`）。用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面换了一天时自己重画：数据没变，`data` 不会来。手机上 App 在后台时定时器可能停着，所以不定午夜的定时器，每分钟和回到前台（`visibilitychange`）时比一下日期。
 - `data` 只用来重画，不在里面写数据：插件自己写数据也会引来它，再写一遍就停不下来。`task.*` 只当提示，见[事件](#事件)。
 - 不轮询：重画等 `data`；设置页改了 `nt.storage`，开着的别的页面也收到 `data`，在里面重读。后台的定时器不短于 1 分钟。
 - 圆角不写死：一块块的内容放进 `<nt-card>`，进度条和筛选那样的小块用 `<nt-progress>`、`<nt-chip>`（1.4 起），自己画的用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框）。写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上；圆点、圆圈这类不跟主题变的才写死。

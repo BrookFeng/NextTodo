@@ -30,7 +30,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage", "haptic", "vibrate", "location",
+        "appIcon", "setAppIcon", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
@@ -153,6 +153,13 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// own screens speak too (docs/design/languages.md#用哪种).
     @objc func setLanguage(_ call: CAPPluginCall) {
         if Language.set(call.getString("language")!) { Reminders.queue.sync { Reminders.register() } }
+        call.resolve()
+    }
+
+    /// The time zone the web app goes by, `zone`, for the reminders to go by it too; none for the phone's
+    /// (docs/design/dates.md#时区).
+    @objc func setTimeZone(_ call: CAPPluginCall) {
+        Zone.set(call.getString("zone"))
         call.resolve()
     }
 

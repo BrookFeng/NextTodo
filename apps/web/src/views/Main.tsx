@@ -7,7 +7,7 @@ import { aiTap, tellEnded } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, inCard, webLocal } from "../api/http";
 import { inLocalMode } from "../local";
-import { fetchServerSettings, serverSettings } from "../attach";
+import { fetchServerSettings } from "../attach";
 import type { FolderId } from "../api/types/FolderId";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { PluginId } from "../api/types/PluginId";
@@ -228,13 +228,13 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   });
   useEffect(() => {
     void session.check();
-    // As the app opens and comes back to the front, the last one in use: where the server sends reminders
-    // other ways as it says now, or offline, as it said last; and the language the server writes in.
+    void fetchServerSettings();
+    // As the app opens and comes back to the front, the last one in use.
     const here = () => {
       systemLanguageHere(session);
-      if (serverSettings().channels) zoneHere(session);
+      zoneHere(session);
     };
-    void fetchServerSettings().then(here);
+    here();
     const back = () => {
       if (!document.hidden) here();
     };

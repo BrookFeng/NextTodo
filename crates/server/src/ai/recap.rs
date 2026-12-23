@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use nexttodo_core::board::{Board, Snapshot};
 use nexttodo_core::filter;
 use nexttodo_core::i18n::{self, weekday_of};
-use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, FolderId, Language, Picks, PluginId, Show, Tag, Task, TaskId};
+use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, FolderId, Language, Picks, PluginId, Show, Tag, Task, TaskId, Time};
 use nexttodo_core::recap::{self, past_due};
 use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
@@ -14,8 +14,8 @@ use serde_json::{Map, Value, json};
 use super::asked;
 use super::llm::Prompt;
 use super::organize::unthought;
+use crate::reminders::Local;
 use crate::tools::text;
-use crate::tools::typed::utc_offset;
 
 /// Chosen by having a real model write on made-up weeks, and reading what it wrote (docs/ai.md#回顾总结).
 pub const SYSTEM: &str = r#"你是待办应用里的回顾助手：按用户的要求，把他一段时间里的待办写成一份回顾报告。输入是一个 JSON 对象：
@@ -44,7 +44,6 @@ pub const SYSTEM: &str = r#"你是待办应用里的回顾助手：按用户的�
 
 /// The most of each list the model is shown; what is counted counts them all.
 const DONE_SHOWN: usize = 200;
-const QUARTER: i64 = 15 * 60_000;
 const LIST_SHOWN: usize = 20;
 /// How much of a description the model is shown, in characters.
 const DESCRIPTION_SHOWN: usize = 100;
@@ -57,19 +56,15 @@ const UPCOMING_DAYS: u32 = 7;
 pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64, Date, Date)]) -> Prompt {
     let of = j.recap.as_ref().expect("a recap's job has its days");
     let now = asked(j);
-    // Zones are whole quarters of an hour from UTC: what is left over is the time the request took to come.
-    let offset = (utc_offset(&now, j.created_at) + QUARTER / 2).div_euclid(QUARTER) * QUARTER;
     let b = Board::new(snap, now.clone(), owner);
+    let zone = Local::of_or_utc(&b, j.created_at);
     let today = now.today.clone();
-    let day_of = |ms: i64| Date::utc(ms + offset);
+    let day_of = |ms: i64| zone.day(ms);
     let within = |d: &Date| (&of.from..=&of.to).contains(&d);
     let passes = filter::passes(&b, &of.filter, &snap.plugin_badges, false);
     let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && passes(t);
     let date = |d: &Date| format!("{} {}", d.as_str(), weekday_of(d));
-    let moment = |ms: i64| {
-        let minutes = (ms + offset).rem_euclid(86_400_000) / 60_000;
-        format!("{} {:02}:{:02}", date(&day_of(ms)), minutes / 60, minutes % 60)
-    };
+    let moment = |ms: i64| zone.clock(ms).map_or_else(String::new, |(day, time)| format!("{} {}", date(&day), time.as_str()));
     let folder = |f: Option<FolderId>| f.map_or_else(|| tr!("根目录"), |f| b.place(f));
     let open = |t: &Task| t.done_at.is_none();
 
@@ -163,7 +158,9 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
                 let (on, created) = (day_of(at), day_of(t.created_at));
                 summary.done_once += 1;
                 *summary.by_weekday.entry(weekday_key(&on)).or_default() += 1;
-                *summary.by_hour.entry(hour_key((at + offset).rem_euclid(86_400_000) / 3_600_000)).or_default() += 1;
+                if let Some((_, time)) = zone.clock(at) {
+                    *summary.by_hour.entry(hour_key(&time)).or_default() += 1;
+                }
                 v.insert("done".into(), moment(at).into());
                 match &t.due {
                     Some(due) => {
@@ -404,8 +401,8 @@ fn weekday_key(d: &Date) -> u8 {
 }
 
 /// The part of the day hour `h` is in: from 5 in the morning, from 12, from 18, from 23 at night.
-fn hour_key(h: i64) -> u8 {
-    match h {
+fn hour_key(t: &Time) -> u8 {
+    match t.as_str()[..2].parse().expect("HH:MM") {
         5..12 => 0,
         12..18 => 1,
         18..23 => 2,

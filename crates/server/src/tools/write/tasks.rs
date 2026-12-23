@@ -23,8 +23,8 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
     if tasks.is_empty() {
         return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
     }
-    let done_at =
-        at.as_ref().map(|at| at.at(w.board.now(), w.now, None)).transpose().map_err(|e| ApiError::invalid(e, Some("at".into())))?;
+    let zone = Local::of_or_utc(w.board, w.now);
+    let done_at = at.as_ref().map(|at| at.at(&zone, w.now, None)).transpose().map_err(|e| ApiError::invalid(e, Some("at".into())))?;
     let mut seen = HashSet::new();
     let mut ops = Vec::new();
     for r in &tasks {

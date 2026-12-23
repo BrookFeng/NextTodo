@@ -353,6 +353,10 @@
       "value": "设置语言"
     },
     {
+      "name": "setting_time_zone",
+      "value": "设置时区"
+    },
+    {
       "name": "locating",
       "value": "获取位置"
     },

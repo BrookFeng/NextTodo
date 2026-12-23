@@ -1,3 +1,5 @@
+// Before all else, for whatever reads the time as it loads.
+import { fixedZone, onZoneChange } from "./time-zone";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "wouter";
@@ -47,7 +49,10 @@ document.documentElement.dataset.running = "";
 listenForFailures();
 startAppLog();
 arrive();
-if (phoneApp) void NextTodo.setLanguage({ language });
+if (phoneApp) {
+  void NextTodo.setLanguage({ language });
+  void NextTodo.setTimeZone({ zone: fixedZone });
+}
 if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);
 keepShown();
 applyTheme();
@@ -103,9 +108,10 @@ async function start() {
 
 const root = createRoot(document.getElementById("app")!);
 // The reminder card's page shows only what the app has on it: no account, data or sync of its own. It has
-// no session to follow the account's language by, as the other windows do: it hears of it from them.
+// no session to follow the account's language and time zone by, as the other windows do: it hears of them from those.
 if (desktop.inReminderCard) {
   onLanguageChange(() => location.reload());
+  onZoneChange(() => location.reload());
   root.render(
     <StrictMode>
       <ErrorBoundary>

@@ -89,6 +89,8 @@ export interface ThemeFontFile {
 
 /** What a frame starts with, in the `data-nt` attribute of the script that makes `nt`. */
 export interface Start {
+  /** The time zone its page goes by, the one NextTodo does; none for the device's. */
+  zone: string | null;
   context: Context;
   look: Look;
   /** `nt.auth.redirect`. */

@@ -154,6 +154,7 @@
     <string name="shared_file_refused">无法添加分享的第 %1$d 个文件</string>
     <string name="reading_shared_file">读取分享的第 %1$d 个文件</string>
     <string name="setting_language">设置语言</string>
+    <string name="setting_time_zone">设置时区</string>
     <string name="deleting_others_changes">删除小组件和提醒中其他账号的改动</string>
     <string name="reading_changes">读取小组件和提醒中的改动</string>
     <string name="deleting_changes">删除小组件和提醒中的改动</string>

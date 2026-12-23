@@ -15,6 +15,7 @@ class NextTodoApp : Application() {
         super.onCreate()
         // `Restart`'s process, which ends this one, runs nothing of the app.
         if (processName() != packageName) return
+        Zone.apply(this)
         Server.migrate(this)
         RunLog.open(this)
         Channels.create(this)

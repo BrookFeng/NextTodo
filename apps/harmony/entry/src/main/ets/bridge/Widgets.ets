@@ -1,3 +1,4 @@
+import { clock } from '../widgets/Clock';
 import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
@@ -395,6 +396,14 @@ export async function speak(language: string): Promise<void> {
   await draw();
 }
 
+/** The time zone the page goes by, which the cards do too; `undefined` for the phone's. */
+export async function goBy(zone: string | undefined): Promise<void> {
+  updateApp((k) => {
+    k.zone = zone;
+  });
+  await draw();
+}
+
 /** The changes the cards made for `user` and could not send yet, which the page takes in; sent from here
  * too, as soon as can be. */
 export async function takeChanges(args: Args): Promise<Changes> {
@@ -435,9 +444,9 @@ export async function completeFromCard(c: Completing): Promise<void> {
   const start = Date.now();
   for (const id of cards()) {
     const kind = card(id)?.kind;
-    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), new Date(), ticking)
+    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), clock(kept.zone), ticking)
       .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
-    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
+    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, clock(kept.zone, start), ticking, c) : undefined;
     if (row !== undefined) {
       rows.set(id, row);
     }

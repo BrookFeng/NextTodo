@@ -125,7 +125,13 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub filters: Option<Filters>,
-    /// Where the device last opened is, for email reminders to come on time (docs/design/push.md#什么时候发).
+    /// The time zone all goes by, whichever the devices are in (docs/design/dates.md#时区); none while each
+    /// goes by its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fixed_time_zone: Option<TimeZone>,
+    /// Where the device last opened is, for the server to know the user's time with no zone fixed
+    /// (docs/design/push.md#什么时候发).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_zone: Option<TimeZone>,
@@ -158,6 +164,11 @@ impl Serialize for Prefs {
 }
 
 impl Prefs {
+    /// Where the user is, as far as the server knows: the zone they fixed, else that of the device they opened last.
+    pub fn zone(&self) -> Option<&TimeZone> {
+        self.fixed_time_zone.as_ref().or(self.time_zone.as_ref())
+    }
+
     /// Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区).
     pub fn region(&self) -> Region {
         self.holiday_region.unwrap_or(Region::CHINA)

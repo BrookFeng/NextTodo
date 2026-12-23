@@ -3,9 +3,11 @@
 // (vite.config.ts, `?script`).
 
 import type { Events, Nt } from "./api";
+import { goBy } from "../zoned-date";
 import type { Backdrop, Call, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
+if (start.zone !== null) goBy(start.zone);
 const send = (m: FromFrame) => parent.postMessage(m, "*");
 
 /** The rules of the page's plain buttons and fields, as NextTodo draws its own (look.ts): after frame.css, before the

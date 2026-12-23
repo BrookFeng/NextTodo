@@ -365,6 +365,10 @@
       "value": "Setting the language"
     },
     {
+      "name": "setting_time_zone",
+      "value": "Setting the time zone"
+    },
+    {
       "name": "locating",
       "value": "Getting the location"
     },

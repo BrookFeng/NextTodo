@@ -181,9 +181,11 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<Chann
 /// before, which counts no more.
 fn turned_on(c: &Connection, now: i64, mails: bool, bot: bool) -> rusqlite::Result<Vec<On>> {
     c.execute("DELETE FROM pushed WHERE sent_at <= ?1", [now - DAY])?;
+    // The zone as `Prefs::zone` has it.
     let sql = format!(
-        "SELECT {}, digested, u.id, u.email, u.qq, u.prefs ->> 'time_zone' FROM channels JOIN users u ON u.id = user_id
-         WHERE enabled AND u.prefs ->> 'time_zone' IS NOT NULL
+        "SELECT {}, digested, u.id, u.email, u.qq, coalesce(u.prefs ->> 'fixed_time_zone', u.prefs ->> 'time_zone') AS zone
+         FROM channels JOIN users u ON u.id = user_id
+         WHERE enabled AND zone IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM plugins p WHERE p.owner_id = u.id AND p.id = 'push' AND p.\"on\" = '\"none\"')
            AND CASE kind WHEN 'email' THEN ?1 AND u.email IS NOT NULL WHEN 'qq' THEN ?2 AND u.qq IS NOT NULL
                ELSE target IS NOT NULL END",
@@ -206,7 +208,7 @@ fn turned_on(c: &Connection, now: i64, mails: bool, bot: bool) -> rusqlite::Resu
 fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &Local, now: i64) -> Result<Due, ApiError> {
     let kind = ch.kind.as_str();
     let snap = store::shown(c, user)?;
-    let board = Board::new(&snap, Now::utc(now), user);
+    let board = Board::new(&snap, zone.now(now).unwrap_or_else(|| Now::utc(now)), user);
     // A day back, as far as quiet hours may hold one.
     let sent: HashSet<(TaskId, i64)> = c
         .prepare_cached("SELECT task_id, at FROM pushed WHERE user_id = ?1 AND kind = ?2")?

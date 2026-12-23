@@ -174,6 +174,8 @@ export interface NextTodoPlugin {
   /** Has the widgets, the notifications and the native screens speak `language`, this page's
    * (docs/design/languages.md#用哪种). */
   setLanguage(o: { language: Language }): Promise<void>;
+  /** The time zone fixed, for what the app does without the page to go by; `null` for the device's. */
+  setTimeZone(o: { zone: string | null }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;

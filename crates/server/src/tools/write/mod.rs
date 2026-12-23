@@ -32,7 +32,7 @@ use rusqlite::{Connection, params};
 use serde_json::json;
 
 use super::log::{self, Names};
-use super::{Output, WriteFn, find_folder, person};
+use super::{Output, WriteFn, find_folder, local, person};
 use crate::auth::Auth;
 use crate::error::ApiError;
 use crate::files::Files;
@@ -47,7 +47,7 @@ pub struct WriteCx<'a> {
     /// The API token's name, none for the user's own devices.
     pub via: Option<&'a str>,
     pub board: &'a Board<'a>,
-    /// As the user gave it: a repeating task done needs it.
+    /// As far as it is known: a repeating task done needs it.
     pub today: Option<Date>,
     pub now: i64,
     pub files: &'a Files,
@@ -73,7 +73,7 @@ pub fn run(
     files: &Files,
     id: MutationId,
     now: i64,
-    local: Option<Now>,
+    given: Option<Now>,
     build: &WriteFn,
 ) -> Result<(Output, Vec<String>), ApiError> {
     let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via(), plugin: None };
@@ -81,12 +81,12 @@ pub fn run(
     if let Some(output) = earlier(&tx, &actor, id)? {
         return Ok((output, Vec::new()));
     }
-    let (ops, done) = match attempt(&tx, &actor, files, now, local.clone(), build)? {
+    let (ops, done) = match attempt(&tx, &actor, files, now, given.clone(), build)? {
         Attempt::Preview(output) => return Ok((output, Vec::new())),
         Attempt::Made { ops, done } => (ops, done),
     };
     let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
-    let output = reported(&tx, &auth.user_id, now, local, recorded.seq, &ops, &done.view(&auth.user_id))?;
+    let output = reported(&tx, &auth.user_id, now, given, recorded.seq, &ops, &done.view(&auth.user_id))?;
     tx.commit()?;
     Ok((output, recorded.to))
 }
@@ -124,18 +124,19 @@ pub(crate) fn attempt(
     actor: &Actor,
     files: &Files,
     now: i64,
-    local: Option<Now>,
+    given: Option<Now>,
     build: &WriteFn,
 ) -> Result<Attempt, ApiError> {
     let user = actor.user;
     let snap = store::shown(c, user)?;
+    let local = local(&snap.prefs, given.clone(), now);
     let today = local.as_ref().map(|l| l.today.clone());
-    let board = Board::new(&snap, local.clone().unwrap_or_else(|| Now::utc(now)), user);
+    let board = Board::new(&snap, local.unwrap_or_else(|| Now::utc(now)), user);
     let write = build(&WriteCx { c, user, via: actor.via, board: &board, today, now, files })?;
     let done = mutate::run(c, actor, &write.ops, now, board.now())?;
     if write.preview {
         // Rendered before rolling back, so it still sees what it would have made.
-        return Ok(Attempt::Preview(rendered(c, user, now, local, None, &write.ops, &done.view(user))?));
+        return Ok(Attempt::Preview(rendered(c, user, now, given, None, &write.ops, &done.view(user))?));
     }
     Ok(Attempt::Made { ops: write.ops, done })
 }
@@ -146,12 +147,12 @@ pub(crate) fn reported(
     c: &Connection,
     user: &str,
     now: i64,
-    local: Option<Now>,
+    given: Option<Now>,
     batch: i64,
     ops: &[Op],
     effects: &[Effect],
 ) -> Result<Output, ApiError> {
-    let output = rendered(c, user, now, local, Some(batch), ops, effects)?;
+    let output = rendered(c, user, now, given, Some(batch), ops, effects)?;
     c.execute("UPDATE mutations SET reply = ?1 WHERE seq = ?2", params![serde_json::to_string(&output)?, batch])?;
     Ok(output)
 }
@@ -160,7 +161,7 @@ fn rendered(
     c: &Connection,
     user: &str,
     now: i64,
-    local: Option<Now>,
+    given: Option<Now>,
     batch: Option<i64>,
     ops: &[Op],
     effects: &[Effect],
@@ -169,7 +170,7 @@ fn rendered(
     let hidden = mutate::hidden(c, user, effects)?;
     let effects: Vec<Effect> = effects.iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e.clone()).collect();
     let after = store::shown(c, user)?;
-    let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
+    let b = Board::new(&after, local(&after.prefs, given, now).unwrap_or_else(|| Now::utc(now)), user);
     let names = Names::new(&after, user, store::people(c, log::strangers(&after, &effects))?);
     let kept = match ops {
         [Op::Undo { mutation }] => log::kept(&mutate::delivered(c, user, *mutation)?, &after, &names),

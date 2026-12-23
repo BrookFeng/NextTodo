@@ -335,6 +335,14 @@ object Widget {
     /** Keeps `language` as `Language`'s, and draws the widgets again should it have changed. */
     suspend fun setLanguage(context: Context, language: String) = restyle(context, "language") { Language.set(context, language) }
 
+    /** Draws again what goes by the clock, which was changed or goes by another time zone: turned back across midnight or
+     * a deadline, what is drawn is wrong, though the time it holds until is still to come. */
+    suspend fun clockChanged(context: Context) {
+        Agenda.redraw(context, anyway = true)
+        // What has started is told by the clock here too, and the start's alarm was set by it.
+        if (showsReady(context)) started(context)
+    }
+
     /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
      * their previews. */
     private suspend fun restyle(context: Context, what: String, change: (SharedPreferences) -> Boolean) {

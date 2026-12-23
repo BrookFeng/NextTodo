@@ -4,20 +4,22 @@
 use axum::extract::{Path, Query, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use nexttodo_core::board::{Board, Now};
+use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::calendar::{due_between, ended_between, ending_record};
 use std::collections::BTreeSet;
 
 use nexttodo_core::model::{BuiltIn, Completion, Date, Due, Enabled, Task, TaskId, Time};
+use nexttodo_core::reminders::Zone;
 use nexttodo_core::tr;
 
 use crate::auth::Auth;
 use crate::error::ApiError;
+use crate::reminders::{Local, now_in};
 use crate::{AppState, auth, store};
 
 const DAY_MS: i64 = 86_400_000;
 /// How far the calendar goes back and on, in days: three months and six.
-const BACK: i64 = 92;
+const BACK: u32 = 92;
 const ON: u32 = 183;
 
 pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Result<impl IntoResponse, ApiError> {
@@ -28,7 +30,7 @@ pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Resul
         .db
         .call(move |c| {
             let snap = store::shown(c, &user)?;
-            let b = Board::new(&snap, Now::utc(now), &user);
+            let b = board(&snap, now, &user);
             if b.built_in(BuiltIn::Ical) == Enabled::OFF {
                 return Err(ApiError::not_found(tr!("日历订阅已停用")));
             }
@@ -52,7 +54,7 @@ pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<Expo
         .db
         .call(move |c| {
             let snap = store::shown(c, &auth.user_id)?;
-            Ok(calendar(&Board::new(&snap, Now::utc(now), &auth.user_id), now))
+            Ok(calendar(&board(&snap, now, &auth.user_id), now))
         })
         .await?;
     let name = format!("NextTodo-{}.ics", q.today.unwrap_or_else(|| Date::utc(now)).as_str());
@@ -65,9 +67,16 @@ pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<Expo
     ))
 }
 
+/// As it is for the user where they are, as far as the server knows, else by UTC.
+fn board<'a>(snap: &'a Snapshot, now: i64, user: &'a str) -> Board<'a> {
+    Board::new(snap, now_in(snap.prefs.zone(), now).unwrap_or_else(|| Now::utc(now)), user)
+}
+
 /// The calendar as of `now`, milliseconds since 1970-01-01.
 fn calendar(b: &Board, now: i64) -> String {
-    let (from, to) = (Date::utc(now - BACK * DAY_MS), b.now().today.plus(ON));
+    let today = &b.now().today;
+    let zone = b.prefs().fixed_time_zone.as_ref().and_then(|zone| Local::named(zone.as_str()));
+    let (from, to) = (today.minus(BACK), today.plus(ON));
     let stamp = stamp(now);
     let mut out = String::new();
     for line in [
@@ -85,14 +94,14 @@ fn calendar(b: &Board, now: i64) -> String {
     let mut seen: BTreeSet<(TaskId, Date, bool)> = BTreeSet::new();
     for d in due_between(b, &from, &to).into_values().flatten() {
         if seen.insert((d.task.id, d.due.clone(), false)) {
-            event(&mut out, b, d.task, &d.due, if d.later { When::Later } else { When::Now }, &stamp);
+            event(&mut out, b, zone.as_ref(), d.task, &d.due, if d.later { When::Later } else { When::Now }, &stamp);
         }
     }
     for (date, list) in ended_between(b, &from, &to) {
         for d in list.into_iter().filter(|d| d.record.is_some() || !d.task.dropped) {
             let due = d.record.map_or_else(|| d.task.due.as_ref().map_or(&date, |due| &due.date), |r| &r.due).clone();
             if d.record.is_some() || seen.insert((d.task.id, due.clone(), true)) {
-                event(&mut out, b, d.task, &due, When::Ended(d.record), &stamp);
+                event(&mut out, b, zone.as_ref(), d.task, &due, When::Ended(d.record), &stamp);
             }
         }
     }
@@ -113,8 +122,8 @@ enum When<'a> {
 
 /// `task` due on `date`, `when` it is, from the start of its span if it has one. The same event whatever
 /// becomes of it, done, moved: a task's, but for a repeating one's time, its date's, and should it be due that day
-/// again, which time it is, as `again` counts them.
-fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stamp: &str) {
+/// again, which time it is, as `again` counts them. Its times are those of `zone`, the one fixed, if any.
+fn event(out: &mut String, b: &Board, zone: Option<&Local>, task: &Task, date: &Date, when: When, stamp: &str) {
     let (done, record) = match when {
         When::Ended(record) => (true, record.or_else(|| ending_record(b, task))),
         When::Now | When::Later => (false, None),
@@ -137,8 +146,12 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stam
     put(out, &format!("UID:{uid}@nexttodo"));
     put(out, &format!("DTSTAMP:{stamp}"));
     let compact = |d: &Date| d.as_str().replace('-', "");
-    // Floating, as the app has it: the same time of day wherever the calendar is.
-    let moment = |d: &Date, t: &Time| format!("{}T{}00", compact(d), t.as_str().replace(':', ""));
+    // The moment it is in the zone fixed; else floating, as the app has it: the same time of day wherever the
+    // calendar is.
+    let moment = |d: &Date, t: &Time| match zone.and_then(|zone| zone.moment(d, t)) {
+        Some(ms) => self::stamp(ms),
+        None => format!("{}T{}00", compact(d), t.as_str().replace(':', "")),
+    };
     // A record of a task whose due date was cleared since keeps the day alone. The span moved with this
     // time's due date, as completing moves it.
     let due = task.due.as_ref();
@@ -146,8 +159,10 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, when: When, stam
     // How long each is said, as some calendars add an hour to what says nothing.
     match (due.and_then(Due::time), from) {
         (Some(at), Some((start, Some(time)))) => {
-            put(out, &format!("DTSTART:{}", moment(&start, time)));
-            put(out, &format!("DTEND:{}", moment(date, at)));
+            let end = moment(date, at);
+            // A start in the hour the clocks skip is as long after it, maybe past the end.
+            put(out, &format!("DTSTART:{}", moment(&start, time).min(end.clone())));
+            put(out, &format!("DTEND:{end}"));
         }
         (Some(at), _) => {
             put(out, &format!("DTSTART:{}", moment(date, at)));

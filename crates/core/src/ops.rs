@@ -795,6 +795,10 @@ pub struct PrefsSet {
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]
     #[ts(optional)]
+    pub fixed_time_zone: Option<Option<TimeZone>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = or_null)]
+    #[ts(optional)]
     pub time_zone: Option<Option<TimeZone>>,
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]

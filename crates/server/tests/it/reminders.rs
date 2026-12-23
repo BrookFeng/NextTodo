@@ -55,6 +55,12 @@ async fn the_app_fetches_its_reminders_and_digests_as_they_are_now_by_its_own_cl
     assert_eq!((&got["reminders"], &got["digest"]["list"]), (&json!([]), &json!([])));
     assert!(got["seq"].as_i64().unwrap() > seq);
 
+    // The zone fixed since goes before the phone's: 09:00 in Tokyo is 00:00 UTC.
+    t.ok(&alice, "add", json!({ "title": "晨会", "due": "2025-11-02 09:00", "remind": 0 })).await;
+    let r = t.mutate(&alice, json!([{ "op": "prefs.set", "fixed_time_zone": "Asia/Tokyo" }])).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(fetch("brief", None).await["reminders"][0]["at"], 1_762_041_600_000_i64);
+
     let asked = json!({ "zone": "Mars/Olympus", "now": NOW, "telling": "brief", "digest": null });
     let got = t.call("POST", "/reminders", Some(&alice), Some(asked)).await;
     assert_eq!((got.status, got.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("zone")));

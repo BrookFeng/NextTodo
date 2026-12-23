@@ -1,6 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formBindingData, formProvider } from '@kit.FormKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { clock } from './Clock';
 import { Files, picture } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
 import { agendaChangesAt, agendaView } from './AgendaList';
@@ -34,7 +35,7 @@ const GONE = 16501001;
  * handed over, or as it is without them. */
 export function shown(id: string, c: Card, kept: AppKept = app(), told?: string, open?: fs.File[]): formBindingData.FormBindingData {
   const say = speaking(Files.context.resourceManager, kept.language);
-  const now = new Date();
+  const now = clock(kept.zone);
   const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : c.kind === 'week' ?
     weekView(id, c, kept, say, now, ticking, told) : c.kind === 'timeline' ? timelineView(id, c, kept, say, now, ticking, told) :
     c.kind === 'month' ? monthView(id, c, kept, say, now, ticking, told) : c.kind === 'card' ? cardView(id, c, kept, say, told) :
@@ -63,7 +64,7 @@ export async function draw(ids: string[] = cards()): Promise<void> {
   const kept = app();
   const told = telling;
   telling = undefined;
-  const now = new Date();
+  const now = clock(kept.zone);
   for (const id of ids) {
     const c = card(id);
     if (c === undefined) {

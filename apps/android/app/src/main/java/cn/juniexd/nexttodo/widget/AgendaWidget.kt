@@ -35,6 +35,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.Zone
 import cn.juniexd.nexttodo.dateOf
 import cn.juniexd.nexttodo.formatDate
 import cn.juniexd.nexttodo.hhmm
@@ -228,12 +229,9 @@ class AgendaWidgetReceiver : WidgetReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                // Turned back across midnight or a deadline, what is drawn is wrong, though the time it holds
-                // until is still to come.
-                val clock = intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED
-                Agenda.redraw(context, anyway = clock || intent.action == PLACED)
-                // What has started is told by the clock here too, and the start's alarm was set by it.
-                if (clock && Widget.showsReady(context)) Widget.started(context)
+                if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) Zone.apply(context)
+                if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) Widget.clockChanged(context)
+                else Agenda.redraw(context, anyway = intent.action == PLACED)
             } finally {
                 pending.finish()
             }

@@ -26,6 +26,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - The phone's Next widget can show one of your filter pages and follow it.
 - The computer's panel and desktop widgets can show your filter pages.
 
+#### Appearance
+
+- "Settings → Appearance" can fix the time zone: today, what is overdue, reminders and all times go by it on every device, for a computer whose zone is wrong and can't be changed, or to keep to the time at home while traveling.
+
 #### AI and agents
 
 - Agents' search takes a task's number too.
@@ -49,6 +53,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - Agents can pause any open task and say what it's waiting for.
+- When an agent doesn't say what day it is, the time zone of the device you last opened NextTodo on is used, no longer UTC.
 
 #### Apps
 

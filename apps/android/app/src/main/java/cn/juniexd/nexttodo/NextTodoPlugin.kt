@@ -515,6 +515,14 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
+    /** The time zone the web app goes by, `zone`, for the widgets, the reminders and the calendar to go by it too;
+     * none for the phone's (docs/design/dates.md#时区). */
+    @PluginMethod
+    fun setTimeZone(call: PluginCall) = work(call, R.string.setting_time_zone) {
+        if (Zone.set(context, call.getString("zone"))) Widget.clockChanged(context)
+        JSObject()
+    }
+
     @PluginMethod
     fun setWidgetLook(call: PluginCall) = work(call, R.string.setting_look) {
         Widget.setLook(context, Look.from(call.data))

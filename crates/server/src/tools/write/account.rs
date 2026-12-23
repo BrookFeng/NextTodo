@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::{Write, WriteCx};
 use crate::error::ApiError;
+use crate::reminders::Local;
 use crate::store;
 use crate::tools::args::{DeviceArgs, FilterArg, LockArgs, SetPrefsArgs, TagArgs};
 use crate::tools::dates::on_days;
@@ -70,6 +71,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.remind_timed.is_some(),
         a.remind_dated.is_some(),
         a.week_start.is_some(),
+        a.time_zone.is_some(),
         a.holiday_region.is_some(),
         a.countdown_all.is_some(),
         a.keep_done.is_some(),
@@ -84,6 +86,11 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     ];
     if !some.contains(&true) {
         return Err(invalid(tr!("至少指定一项设置")));
+    }
+    if let Some(Some(zone)) = &a.time_zone
+        && Local::named(zone.as_str()).is_none()
+    {
+        return Err(ApiError::invalid(tr!("时区“{{s}}”不是 IANA 时区名", s = zone.as_str()), Some("time_zone".into())));
     }
     let reminders = if a.remind_timed.is_none() && a.remind_dated.is_none() {
         None
@@ -187,6 +194,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         language: a.language,
         reminders,
         week_start: a.week_start.map(Some),
+        fixed_time_zone: a.time_zone,
         holiday_region: a.holiday_region,
         countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),

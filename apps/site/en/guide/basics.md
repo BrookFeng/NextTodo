@@ -428,9 +428,10 @@ In "Settings → Appearance" you can set:
 - **Tasks in folder colors**: on by default. Check circles, the calendar's dots and task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is. In the calendar, an overdue block has its title in red and a waiting one is paler; the dot of an overdue task stays red. Folders without a color take their parent's, and the accent color when none has one, overdue and waiting blocks then keeping the colors that show their state.
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.
 - **Show description**: tasks with a description get a small line under the title, with the description's first line.
-- **Calendar**: whether the week starts on Monday or Sunday, whose holidays, and "Timeline view".
+- **Calendar**: whether the week starts on Monday or Sunday, the time zone, whose holidays, and "Timeline view".
+- **Time zone**: follows the device by default. When a computer's is wrong and hard to change (a cloud server abroad, say), or you'd rather keep to the time at home while traveling, tap "Time zone" in the "Calendar" group and search for a city: today, what is overdue, reminders and all times go by it on every device.
 
-The language, count down for every task, the first day of the week and the holidays [follow the account](#prefs); the rest is set on each device, so your phone and computer can have different themes. A newly signed-in device starts with the theme, accent color, task colors and timeline view last picked on another device.
+The language, count down for every task, the first day of the week, the time zone and the holidays [follow the account](#prefs); the rest is set on each device, so your phone and computer can have different themes. A newly signed-in device starts with the theme, accent color, task colors and timeline view last picked on another device.
 
 On Android, iPhone, Mac and Windows you can also change the app's icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes; on a Mac only the Dock icon changes; on Windows only the window and tray icons change, not those on the taskbar, in the Start menu or on desktop shortcuts.
 
@@ -442,7 +443,7 @@ These settings are kept in the account: changed on one device, the others follow
 
 - Default reminders.
 - The language, count down for every task.
-- The calendar's "First day of the week" and "Holidays".
+- The calendar's "First day of the week", "Time zone" and "Holidays".
 - Which plugins are installed and on which devices each is on, see [Use plugins](./using-plugins).
 - "Keep recently done" and "Keep chains until all done".
 - The top level's sorting, and the folders set to "Hide from Next".

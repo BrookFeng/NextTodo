@@ -265,6 +265,8 @@ export interface AppKept {
   session?: Session;
   /** The page's language, `zh`; empty for the system's. */
   language: string;
+  /** The time zone the account has fixed; none for the phone's (`clock`). */
+  zone?: string;
   look: Look;
   /** The palettes as the page gives them (`nativeColors`); emerald's till then. */
   colors?: Object;

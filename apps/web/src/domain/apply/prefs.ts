@@ -41,6 +41,7 @@ export function prefsSet(cx: Cx, op: OpOf<"prefs.set">) {
     ai_pictures: to(was.ai_pictures, op.ai_pictures),
     tag_styles: to(was.tag_styles, op.tag_styles),
     filters: to(was.filters, op.filters),
+    fixed_time_zone: to(was.fixed_time_zone, op.fixed_time_zone),
     time_zone: to(was.time_zone, op.time_zone),
     system_language: to(was.system_language, op.system_language),
   } satisfies Record<keyof Prefs, unknown>;

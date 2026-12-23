@@ -5,7 +5,7 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
     FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag,
-    TagGroup, Title, WeekStart,
+    TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -388,7 +388,7 @@ pub struct EditArgs {
     pub starred: Option<bool>,
     #[schemars(
         with = "Option<String>",
-        description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻；未同时提供 today 和 time 时按 UTC 换算"
+        description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻"
     )]
     pub done_at: Option<DoneWhen>,
     #[schemars(
@@ -434,7 +434,7 @@ pub struct DoneArgs {
     pub end_repeat: bool,
     #[schemars(
         with = "Option<String>",
-        description = "补记完成时间：当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时使用当前的时刻，重复事项按 at 的日期而非 today 计算；未同时提供 today 和 time 时按 UTC 换算"
+        description = "补记完成时间：当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时使用当前的时刻，重复事项按 at 的日期而非今天计算"
     )]
     pub at: Option<DoneWhen>,
 }
@@ -619,6 +619,12 @@ pub struct SetPrefsArgs {
     pub remind_dated: Option<Option<RemindText>>,
     #[schemars(with = "Option<String>", description = "日历中一周的第一天：monday（默认）或 sunday；未提供则不修改")]
     pub week_start: Option<WeekStart>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<String>",
+        description = "固定的时区，IANA 名，如 Asia/Shanghai：今天、逾期、提醒和所有时间在每台设备上都按它算，设备和它的时区不同时才需要；null 恢复为跟随设备（默认）；未提供则不修改"
+    )]
+    pub time_zone: Option<Option<TimeZone>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",

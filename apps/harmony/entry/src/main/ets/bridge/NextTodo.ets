@@ -18,7 +18,7 @@ import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
-  clearWidgets, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetTitled, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
+  clearWidgets, goBy, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetTitled, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
 import { log } from '../widgets/RunLog';
 
@@ -105,6 +105,10 @@ export const nextTodoPlugin: Plugin = {
     prefs().putSync('language', args['language'] as string);
     await prefs().flush();
     await speak(args['language'] as string);
+    return undefined;
+  }),
+  'setTimeZone': work($r('app.string.setting_time_zone'), async (args: Args) => {
+    await goBy(args['zone'] as string | null ?? undefined);
     return undefined;
   }),
   'setSystemBars': async (args: Args) => {

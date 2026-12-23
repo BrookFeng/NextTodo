@@ -1,11 +1,13 @@
 //! Dates, due dates, reminders and repeats as people and agents type them, and as they are written back.
 
 use crate::mutate::check_completion_date;
+use crate::reminders::Local;
 use nexttodo_core::board::Now;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Date, Due, DueAfter, Every, Monthdays, Nths, Period, Remind, RemindBefore, RemindOn, Time, Turns, Weekdays, shift_days,
 };
+use nexttodo_core::reminders::Zone;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -35,23 +37,14 @@ pub(crate) fn local_millis(date: &Date, time: &Time) -> i64 {
     (date.days_after(&Date::utc(0)) * 1440 + minute) * 60_000
 }
 
-/// How far the user's clock is ahead of UTC at `now`, by the day and time they gave; none without a time.
-pub(crate) fn utc_offset(local: &Now, now: i64) -> i64 {
-    local.time.as_ref().map_or(0, |clock| local_millis(&local.today, clock) - now.div_euclid(60_000) * 60_000)
-}
-
 impl DoneWhen {
-    pub(crate) fn at(&self, local: &Now, now: i64, previous: Option<i64>) -> Result<i64, String> {
-        let offset = utc_offset(local, now);
+    /// The moment it stands for in `zone`; of a date alone, at the time of day of `previous`, or of `now`.
+    pub(crate) fn at(&self, zone: &Local, now: i64, previous: Option<i64>) -> Result<i64, String> {
         let at = match &self.time {
-            Some(time) => local_millis(&self.date, time) - offset,
-            None => {
-                self.date.days_after(&Date::utc(0)) * 86_400_000
-                    + (previous.unwrap_or(now).rem_euclid(86_400_000) + offset).rem_euclid(86_400_000)
-                    - offset
-            }
+            Some(time) => zone.moment(&self.date, time),
+            None => zone.same_time(&self.date, previous.unwrap_or(now)),
         };
-        if at > now { Err(tr!("完成时间不能晚于当前时间")) } else { Ok(at) }
+        at.filter(|at| *at <= now).ok_or_else(|| tr!("完成时间不能晚于当前时间"))
     }
 }
 

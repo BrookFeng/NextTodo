@@ -15,10 +15,10 @@ use serde_json::{Value, json};
 
 use super::{asked_of_days, title_badges};
 use crate::error::ApiError;
+use crate::reminders::Local;
 use crate::store;
 use crate::tools::args::{AgendaArgs, RecapArgs};
 use crate::tools::text::{self, task_line, task_view};
-use crate::tools::typed::utc_offset;
 use crate::tools::{Cx, Output};
 
 /// How many days `agenda` lists, unless told otherwise.
@@ -243,8 +243,8 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
         recap::RECAP_DAYS.. => return Err(ApiError::invalid(tr!("from 到 to 不能超过 366 天"), Some("to".into()))),
         _ => {}
     }
-    let offset = utc_offset(&cx.local, cx.now);
-    let got = recap::recap(&b, &from, &to, |ms| Date::utc(ms + offset), passes);
+    let zone = Local::of_or_utc(&b, cx.now);
+    let got = recap::recap(&b, &from, &to, |ms| zone.day(ms), passes);
     let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
     if got.done.is_empty() && got.overdue.is_empty() {
         lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));

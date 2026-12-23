@@ -1,6 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { http } from '@kit.NetworkKit';
+import { clock } from './Clock';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
@@ -201,7 +202,7 @@ const SERVER_MOST = 500;
 /** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now, with the
  * badges and marks of `plugins`; of the “接下来” ones', the first tasks, or `all` it gives. */
 async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
-  const now = new Date();
+  const now = clock(app().zone);
   if (next) {
     const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST, plugins))) as Read<NextData>;
     return {
@@ -223,7 +224,7 @@ async function fetchList(session: Session, next: boolean, filter: Chosen, plugin
  * tool's, which the agenda has not. */
 async function nextStart(session: Session): Promise<string | undefined> {
   const empty: Chosen = {};
-  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, new Date(), 1, []))) as Read<NextData>).data.next_start;
+  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, clock(app().zone), 1, []))) as Read<NextData>).data.next_start;
 }
 
 /** Whether `a` and `b` are the same plugins: others handed over meanwhile, what was fetched is of those before. */
