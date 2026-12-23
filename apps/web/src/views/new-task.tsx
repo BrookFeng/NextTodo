@@ -178,7 +178,7 @@ export function NewTaskPage(p: {
             />
             <div className="d-head">
               <span className="new-check">
-                <Check status="ready" color={null} large />
+                <Check picture status="ready" color={null} large />
               </span>
               <div className="d-title-wrap">
                 <textarea

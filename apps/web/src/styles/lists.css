@@ -55,7 +55,7 @@
 .check.done.pop { animation-name: pop-done; }
 @keyframes pop { 40% { transform: scale(1.22); } }
 @keyframes pop-done { 40% { transform: scale(1.22); } }
-@media (hover: hover) { .check.ready:not(:disabled):hover { color: var(--primary); } }
+@media (hover: hover) { button.check.ready:not(:disabled):hover { color: var(--primary); } }
 .check:disabled { cursor: default; }
 .check.lg { width: 30px; height: 30px; }
 

@@ -40,7 +40,6 @@ import { FolderPicker } from "./pickers";
 import { useLater } from "./later";
 import { useDays } from "./reschedule";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
-import { tint } from "../ui/tint";
 import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
@@ -280,7 +279,7 @@ export function TaskRow({
   };
   // The whole row opens the task; this button is how keyboards and screen readers get there.
   const main = (
-    <button type="button" className="task-main">
+    <button type="button" className="task-main" aria-pressed={choosing ? chosen : undefined}>
       <span className="task-head">
         {/* Struck through as it is ticked, line by line (styles/themes.css). */}
         <span className="task-title">{marks.pop.has(t.id) ? <span>{t.title}</span> : t.title}</span>
@@ -311,8 +310,9 @@ export function TaskRow({
             color={color(t)}
             pop={marks.pop.has(t.id)}
             left={railX === undefined ? undefined : railX - 12}
+            picture={choosing}
             label={undoes ? tr("撤销上一次完成") : undefined}
-            onToggle={toggles ? () => (choosing ? choice.tap(t.id, false) : actions.toggle(t)) : undefined}
+            onToggle={toggles ? () => actions.toggle(t) : undefined}
           />
           {found?.list.length ? (
             <span className="task-col">
@@ -384,9 +384,7 @@ export function Occurrence({
         {onUndo ? (
           <Check status="done" color={color(task)} label={tr("撤销上一次完成")} onToggle={onUndo} />
         ) : (
-          <span {...tint(`check ${done ? "done" : "waiting"}`, color(task))} aria-hidden>
-            <Icon of={CheckIcon} size={15} width={2.6} />
-          </span>
+          <Check picture status={done ? "done" : "waiting"} color={color(task)} />
         )}
         <button type="button" className="task-main">
           <span className="task-head">

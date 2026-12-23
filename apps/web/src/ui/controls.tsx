@@ -20,6 +20,7 @@ export function Check({
   large,
   pop,
   left,
+  picture,
   label,
   onToggle,
 }: {
@@ -28,16 +29,26 @@ export function Check({
   large?: boolean;
   pop?: boolean;
   left?: number;
+  /** Only shown, not pressed, and left out by screen readers: what a press there does is what it is on's. */
+  picture?: boolean;
   /** What it does, where not what ticking or unticking the task does. */
   label?: string;
   /** None where the task can't be changed. */
   onToggle?: () => void;
 }) {
   const look = tint(`check ${status}${large ? " lg" : ""}${pop ? " pop" : ""}`, color);
+  const style = left === undefined ? look.style : { ...look.style, left };
+  const mark = status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? Dropped : CheckIcon} size={large ? 18 : 15} width={2.6} />;
+  if (picture)
+    return (
+      <span className={look.className} style={style} aria-hidden>
+        {mark}
+      </span>
+    );
   return (
     <button
       className={look.className}
-      style={left === undefined ? look.style : { ...look.style, left }}
+      style={style}
       aria-label={label ?? (status === "done" || status === "dropped" ? tr("标为待办") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("标为完成"))}
       disabled={!onToggle}
       onClick={(e) => {
@@ -45,7 +56,7 @@ export function Check({
         onToggle?.();
       }}
     >
-      {status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? Dropped : CheckIcon} size={large ? 18 : 15} width={2.6} />}
+      {mark}
     </button>
   );
 }
