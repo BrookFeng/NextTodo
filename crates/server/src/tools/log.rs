@@ -9,7 +9,7 @@ use nexttodo_core::model::{
     Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
 };
 use nexttodo_core::tr;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -469,6 +469,25 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
     .collect()
 }
 
+/// The names of the fields a task's edit changed (`edited`), of its due date the reminders and the repeat apart.
+fn edited_names(e: &Effect, n: &Names) -> Vec<String> {
+    let Effect::Task(Change::Updated { before, after }) = e else { return Vec::new() };
+    let edited = edited(before, after);
+    let of_edit = |f: ChangedField| match f {
+        ChangedField::Folder | ChangedField::Number => false,
+        ChangedField::Start => edited.contains(&"start"),
+        ChangedField::Due => edited.contains(&"due"),
+        ChangedField::Completions => edited.contains(&"completions"),
+        _ => true,
+    };
+    fields(e, n).into_iter().filter(|f| of_edit(f.field)).map(|f| f.name).collect()
+}
+
+/// `item` with the names of the fields it is about: `#8 整理报销单（截止、提醒）`.
+fn of_fields(item: String, names: &[String]) -> String {
+    if names.is_empty() { item } else { tr!("{{v1}}（{{v2}}）", v1 = item, v2 = names.join(&tr!("、"))) }
+}
+
 /// Each kind of change one change amounts to, as it reads and as data, given the names right after
 /// it: renaming and moving a folder at once is two, and so is completing a task while retitling it.
 /// A change touches one entity, so its old and new places both read in that tree.
@@ -561,7 +580,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             let fields = edited(before, t);
             if !fields.is_empty() {
-                found.push((Kind::TaskEdited, n.item(t), with(n.task(t), "fields", json!(fields))));
+                found.push((Kind::TaskEdited, of_fields(n.item(t), &edited_names(e, n)), with(n.task(t), "fields", json!(fields))));
             }
             found
         }
@@ -799,8 +818,7 @@ pub fn kept(effects: &[Effect], snap: &Snapshot, n: &Names) -> (Vec<String>, Vec
     }
     let mut found = Vec::new();
     let mut add = |item: String, mut data: Value, fields: Vec<ChangedField>| {
-        let names: Vec<String> = fields.iter().map(|f| f.name()).collect();
-        let text = if names.is_empty() { item } else { tr!("{{v1}}（{{v2}}）", v1 = item, v2 = names.join(&tr!("、"))) };
+        let text = of_fields(item, &fields.iter().map(|f| f.name()).collect::<Vec<_>>());
         data["fields"] = json!(fields);
         data["text"] = text.clone().into();
         found.push((text, data));
@@ -963,8 +981,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
         seen += 1;
         let task = task_of(e, edit);
         let found = match edit {
-            Some((b, a)) if b.deleted != a.deleted => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completions"] }))],
-            Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completion_date"] }))],
+            Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), Value::Null)],
             None => describe(e, n),
         };
         let name = |item: String| match e {
@@ -976,13 +993,12 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
         };
         let said = |kind: Kind, data: &Value| match kind {
             Kind::TaskEdited => {
-                let fields: Vec<String> = data["fields"]
-                    .as_array()
-                    .expect("an edit lists its fields")
-                    .iter()
-                    .map(|f| ChangedField::deserialize(f).expect("edited names its fields as ChangedField").name())
-                    .collect();
-                tr!("修改{{fields}}", fields = fields.join(&tr!("、")))
+                let names = match edit {
+                    Some((b, a)) if b.deleted != a.deleted => vec![ChangedField::Completions.name()],
+                    Some(_) => vec![ChangedField::CompletionDate.name()],
+                    None => edited_names(e, n),
+                };
+                tr!("修改{{fields}}", fields = names.join(&tr!("、")))
             }
             Kind::TaskMoved | Kind::FolderMoved => tr!("移到“{{to}}”", to = data["to"].as_str().expect("a move says where to")),
             _ => kind.one(),
@@ -1087,7 +1103,7 @@ impl LogField {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum ChangedField {

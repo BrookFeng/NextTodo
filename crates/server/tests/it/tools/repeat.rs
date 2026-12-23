@@ -475,7 +475,7 @@ async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
     let log = t.ok(&s, "log", json!({ "limit": 2 })).await["data"].clone();
     assert_eq!(
         (log[0]["summary"].as_str(), log[1]["summary"].as_str()),
-        (Some("撤销批次 5：修改 #2 吃药"), Some("顺延 #2 吃药 → 2026-11-21"))
+        (Some("撤销批次 5：修改 #2 吃药（截止、完成次数）"), Some("顺延 #2 吃药 → 2026-11-21"))
     );
 
     // Its start date moves along with it, which is no edit; a reminder changed as it is done is.
@@ -489,7 +489,7 @@ async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
     let due = json!({ "date": "2026-11-21", "reminders": [{ "days": 0, "time": "09:00" }], "repeat": { "every": 1, "unit": "day", "from": "done" } });
     t.mutate(&s, json!([{ "op": "task.update", "id": id, "due": due, "done": true, "today": "2026-11-20" }])).await;
     let log = t.ok(&s, "log", json!({ "limit": 1 })).await["data"].clone();
-    assert_eq!(log[0]["summary"], "顺延 #3 复诊 → 2026-11-21；修改 #3 复诊");
+    assert_eq!(log[0]["summary"], "顺延 #3 复诊 → 2026-11-21；修改 #3 复诊（提醒）");
     let done = t.ok(&s, "done", json!({ "tasks": [3], "today": "2026-11-21" })).await;
     assert_eq!(done["data"]["changes"], json!([{ "kind": "task_repeated", "task": 3, "due": "2026-11-22" }]));
 
@@ -505,7 +505,7 @@ async fn a_repeating_task_done_moves_on_wherever_its_next_time_falls() {
     let log = t.ok(&s, "log", json!({ "limit": 3 })).await["data"].clone();
     assert_eq!(
         [&log[0]["summary"], &log[2]["summary"]],
-        ["顺延 #5 很早 → 0000-01-02；修改 #5 很早", "顺延 #4 换药 → 2026-11-21；修改 #4 换药"]
+        ["顺延 #5 很早 → 0000-01-02；修改 #5 很早（可做时间）", "顺延 #4 换药 → 2026-11-21；修改 #4 换药（重复）"]
     );
 }
 

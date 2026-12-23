@@ -63,7 +63,7 @@ async fn the_list_heads_each_batch_by_what_it_did_to_what() {
         [
             "folder_deleted /生活 | 删除文件夹，连同其他 1 处改动 | false",
             "task_moved 乙 | 移到“/生活” | true",
-            "task_edited 甲 | 修改截止 | true",
+            "task_edited 甲 | 修改截止、提醒 | true",
             "task_done 交季度报告 | 完成 | true",
             "task_created 添加 4 项 | 甲、乙、丙 等 | false",
             "task_created iPhone 配件 | 添加 | true",

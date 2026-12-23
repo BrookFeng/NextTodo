@@ -239,7 +239,7 @@ async fn a_change_that_does_several_things_reports_each() {
         undone["data"]["changes"],
         json!([{ "kind": "task_reopened", "task": 1 }, { "kind": "task_edited", "task": 1, "fields": ["title"] }])
     );
-    assert!(text(&undone).starts_with("重新打开 #1 交初稿\n修改 #1 交初稿\n"), "{}", text(&undone));
+    assert!(text(&undone).starts_with("重新打开 #1 交初稿\n修改 #1 交初稿（标题）\n"), "{}", text(&undone));
     t.mutate(&s, json!([{ "op": "folder.update", "id": a, "name": "Z", "parent_id": b }])).await;
     let undone = t.ok(&s, "undo", json!({ "batch": 5 })).await;
     assert_eq!(
