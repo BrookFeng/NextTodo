@@ -52,6 +52,8 @@ struct Index {
         .mixedMode(MixedMode.All)
         .keyboardAvoidMode(WebKeyboardAvoidMode.RESIZE_CONTENT)
         .zoomAccess(false)
+        // The page's `prefers-color-scheme` as the system is: light always unless set.
+        .darkMode(WebDarkMode.Auto)
         .javaScriptProxy({
           object: this.bridge,
           name: 'NextTodoHarmony',
