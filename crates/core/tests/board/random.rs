@@ -5,16 +5,17 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
-use nexttodo_core::board::{Board, Now, Snapshot, Status};
+use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
-use nexttodo_core::model::{Access, Date, Folder, FolderId, Show, Task, TaskId, Time};
+use nexttodo_core::filter;
+use nexttodo_core::model::{Access, Date, FilterDue, Folder, FolderId, Show, Task, TaskId, Time};
 use nexttodo_core::reminders;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{RngExt, SeedableRng};
 use serde_json::{Value, json};
 
-use super::{Case, Names, Utc, snapshot, status_name};
+use super::{Case, Names, Utc, snapshot, status_name, ticked};
 
 /// The batch `fixtures/random/board.jsonl` holds.
 const SEED: u64 = 1;
@@ -348,6 +349,11 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
             (day.as_str().to_owned(), list.iter().map(|d| names.name(d.task) + if d.record.is_some() { "✓" } else { "" }).collect())
         })
         .collect();
+    let due_by = board.due_by();
+    let to_do = [board.next(), board.waiting()].concat();
+    let made = [FilterDue::Today, FilterDue::Tomorrow, FilterDue::Week, FilterDue::Never]
+        .map(|due| filter::made_by(due, &due_by, today))
+        .map(|made| list(to_do.iter().copied().filter(|&t| made(t)).collect()));
     json!({
         "status": per_task(&|t| status_name(board.status(t)).into()),
         "unlocks": per_task(&|t| list(board.unlocks(t)).into()),
@@ -360,13 +366,15 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
             all.sort();
             all.into()
         }),
-        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[f], &[], true)).collect()).into()),
+        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, ticked(&[f]), true)).collect()).into()),
         // All but it, those it holds back from “接下来” there too.
-        "but": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[None], &Vec::from_iter(f), true)).collect()).into()),
+        "but": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, FolderPicks { except_folders: &Vec::from_iter(f), ..ticked(&[None]) }, true)).collect()).into()),
         "paths": per_folder(&|f| board.path(f).into()),
         "next": list(board.next()),
+        "waiting": list(board.waiting()),
+        "made": made,
         "next_start": board.next_start().map(|(d, t)| t.map_or_else(|| d.as_str().to_owned(), |t| format!("{} {}", d.as_str(), t.as_str()))),
-        "due_by": board.due_by().into_iter().map(|(id, (s, _))| (names.name(board.task(id).unwrap()), names.name(s))).collect::<BTreeMap<_, _>>(),
+        "due_by": due_by.iter().map(|(id, (s, _))| (names.name(board.task(*id).unwrap()), names.name(s))).collect::<BTreeMap<_, _>>(),
         "reminders": told,
         "digest": list(reminders::digest(board, today)),
         "agenda": { "overdue": list(agenda.overdue), "due": due, "done": done },

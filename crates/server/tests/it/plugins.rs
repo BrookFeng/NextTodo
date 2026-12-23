@@ -429,6 +429,34 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
     assert_eq!(t.snapshot(&s).await["plugin_cards"], json!([]));
 }
 
+/// As the app has it (docs/ui/next.md#接下来的筛选): off everywhere, a plugin's badges are not what lists go by.
+#[tokio::test]
+async fn a_kept_filter_goes_by_a_plugins_badges_only_while_it_is_on() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let manifest = json!({
+        "name": { "zh": "番茄钟", "en": "Pomodoro" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" }, "version": "1.0.0", "api": "1.2",
+        "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"], "permissions": ["read"], "badges": { "filter": true },
+        "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
+    });
+    let files = [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())];
+    let (status, checked) = check(&t, &s, &zipped(&files)).await;
+    assert_eq!(status, StatusCode::OK, "{checked}");
+    let turn = |on: &str| json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": on }]);
+    let r = t.mutate(&s, json!([install(&checked)])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let (write, read) = (id(), id());
+    let badge = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": checked["file"], "task": write, "badge": { "text": "3", "color": "primary" } });
+    let made = json!([{ "op": "task.create", "id": write, "title": "写" }, { "op": "task.create", "id": read, "title": "读" }, badge]);
+    let r = t.mutate(&s, made).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&s, "set_prefs", json!({ "filters": [{ "name": "专注过", "badges": { "file/pomodoro": ["3"] } }] })).await;
+    let listed = async || t.ok(&s, "next", json!({ "filter": "专注过" })).await["data"]["tasks"].as_array().unwrap().len();
+    assert_eq!(listed().await, 1);
+    t.mutate(&s, turn("none")).await;
+    assert_eq!(listed().await, 2);
+}
+
 #[tokio::test]
 async fn badges_go_on_tasks_the_user_sees_and_with_them() {
     let t = TestApp::new();

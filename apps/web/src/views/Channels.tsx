@@ -17,7 +17,7 @@ import type { User } from "../api/types/User";
 import { ApiError, api, serverUrl } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import { tr } from "../i18n";
-import { filterParts, keptFilter, savedFilter } from "../next-filter";
+import { editedFilter, filterParts, savedFilter } from "../next-filter";
 import { zoneHere } from "../prefs";
 import { useSession, useView } from "../session";
 import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
@@ -277,7 +277,7 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
         />
       )}
       {open === "target" && kind !== "email" && kind !== "qq" && <TargetDialog kind={kind} target={ch.target} onClose={() => setOpen(null)} save={aim} />}
-      {open === "filter" && <FilterPanel filter={filter} set={(to) => change({ filter: keptFilter({ ...filter, ...to }) })} onClose={() => setOpen(null)} />}
+      {open === "filter" && <FilterPanel filter={filter} set={(to) => change({ filter: editedFilter(ch.filter, to) })} kept="pick" onClose={() => setOpen(null)} />}
       {open === "quiet" && <QuietHours quiet={ch.quiet} save={(quiet) => change({ quiet })} onClose={() => setOpen(null)} />}
     </>
   );

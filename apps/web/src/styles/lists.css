@@ -479,11 +479,15 @@ label.row { cursor: pointer; }
 .icon-btn.filtering { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 /* The calendar's 显示, above the filters kept, as far from them as a widget's 截止 is. */
 .filter-besides, .filter-titled { margin-bottom: 14px; }
+/* Under a filter's name, whether it is a page; over the folders, whether those inside them count. */
+.filter-paged { margin-bottom: 14px; }
+.filter-inside { margin-bottom: 8px; }
 /* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
    last. */
 .kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }
 .filter-starred { margin-top: 14px; }
 .kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
+.kept-filters + .field { margin-top: 14px; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
 .empty.spin { display: flex; align-items: center; gap: 6px; }

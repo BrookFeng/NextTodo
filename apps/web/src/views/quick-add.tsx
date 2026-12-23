@@ -18,14 +18,14 @@ import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import { newTaskKeys } from "../domain/keys";
 import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
-import { day, daysAway, formatDay, localTime } from "../domain/dates";
+import { day, daysAway, formatDay, formatDue, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn } from "../domain/tags";
 import { type Span, appended, blank, checkDescription, checkJobText, checkTitle, cutTitle, oneLine, tooLongTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
-import { type FilterPage, useFilter } from "../next-filter";
+import { type PagedFilter, addingFor, narrowsFolders, useFilter, useListedBy } from "../next-filter";
 import type { Slot } from "../domain/timegrid";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { type Dropped, addOps, draggingFiles, dropped, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
@@ -38,7 +38,7 @@ import { useNow } from "../ui/hooks";
 import { Clock, Folder as FolderIcon, Icon, Paperclip } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
-import { addedTo, pickAddTo, useAddTo } from "./add-to";
+import { type AddsOn, addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
@@ -153,7 +153,8 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
 /** Adds tasks by typing, or, switched to AI organizing with ✦, has AI organize what is written into
  * tasks; that text can be expanded to write at length. Files pasted or dropped in go with what is
  * added. In a folder (`null` for the root) it adds there; elsewhere to a folder picked beside it, as
- * `add-to.ts` keeps it. In the calendar, `on` the day picked there, a task is due that day, with the
+ * `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there: “接下来”'s, or that of
+ * the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
  * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then, or a stretch, which is its span; the field takes the focus each time `writing`
@@ -161,6 +162,7 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
  * `onDay`. */
 export function QuickAdd({
   folder,
+  of,
   on,
   at = null,
   writing = 0,
@@ -171,6 +173,7 @@ export function QuickAdd({
   onDay,
 }: {
   folder?: FolderId | null;
+  of?: PagedFilter;
   on?: string;
   onDay?: (date: string) => void;
   /** On a phone's page, over its bottom: the snackbar keeps above it. */
@@ -186,7 +189,7 @@ export function QuickAdd({
   const undo = useUndo();
   const { snack } = useFeedback();
   const { user } = useSession();
-  const place = quickAddPlace(folder, on);
+  const place = quickAddPlace(folder, on, of?.page);
   const [title, setTitle] = useState(() => draft(user.id, place));
   // What is set for the task besides its title (docs/ui.md#其他), kept with the text.
   const [set, setSet] = useState(() => setting(user.id, place));
@@ -260,8 +263,18 @@ export function QuickAdd({
   // Not once the due is set or cleared in its panel, which it then goes by.
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
   const due = written ? dueWithDefaults(board, written.date, written.time, written.starts) : (set.due ?? undefined);
-  // As it is to be added, the calendar's day when not set: what the new task page and the dates dialog show.
-  const dueAdded = set.due === null ? undefined : (due ?? (on !== undefined ? dueWithDefaults(board, on, at?.time, at?.from) : undefined));
+  // The calendar's, the panel's agenda too, apart from “接下来”'s.
+  const inCalendar = on !== undefined;
+  const page: AddsOn = inCalendar ? "calendar" : (of ?? "next");
+  const [listed, shown] = [useListedBy(board, of), useFilter(board, "calendar")];
+  const filter = inCalendar ? shown : listed;
+  // What it starts from for a task added to show (docs/ui/next.md#接下来的筛选): not in a folder, whose list has no filter,
+  // nor in the quick add card, which shows none.
+  const fits = folder === undefined && !inCard ? addingFor(filter, board.now.today) : {};
+  // The day a task added is due when nothing else is set.
+  const dueOn = on ?? fits.day;
+  // As it is to be added, that day's: what the new task page and the dates dialog show.
+  const dueAdded = set.due === null ? undefined : (due ?? (dueOn !== undefined ? dueWithDefaults(board, dueOn, at?.time, at?.from) : undefined));
   const marks: Span[] = [...(written ? [written] : []), ...taken];
   const [dating, setDating] = useState<DatesTab | null>(null);
   const [full, setFull] = useState(false);
@@ -274,12 +287,8 @@ export function QuickAdd({
   const toVision = ai && vision === false ? () => navigate(settingsUrl("ai")) : undefined;
   // Pictures the model sees say it all: AI organizing needs no text with them (docs/ai.md#附件).
   const empty = blank(title) && !(ai && vision !== undefined && seesAny(staged, vision));
-  // The calendar's, the panel's agenda too, apart from “接下来”'s.
-  const page: FilterPage = on === undefined ? "next" : "calendar";
-  const target = useAddTo(board, page);
-  const filter = useFilter(board, page);
-  // Under a filter by tags, written in to start with, for a task added to show (docs/design/tags.md#加标签).
-  const prefill = folder === undefined && !inCard ? filter.tags.map((g) => `#${g} `).join("") : "";
+  // Under a filter by tags, written in to start with (docs/design/tags.md#加标签).
+  const prefill = (fits.tags ?? []).map((g) => `#${g} `).join("");
   const edit = (text: string) => {
     setTitle(text);
     keepDraft(user.id, place, text);
@@ -294,12 +303,14 @@ export function QuickAdd({
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
   // Until one is picked or fixed, the first folder the page's filter lists, so that a new task shows there.
-  const into =
-    folder !== undefined ? folder : target !== undefined ? target : (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null);
+  const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
+  const into = folder !== undefined ? folder : (target ?? null);
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
-  const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at.from ? `${at.from}–` : ""}${at.time}` : ""}${away ? ` · ${away}` : ""}`;
+  const when = on
+    ? `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at.from ? `${at.from}–` : ""}${at.time}` : ""}${away ? ` · ${away}` : ""}`
+    : dueOn && formatDue({ date: dueOn }, new Date());
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
   // Not for taps before it was shown, as when the panel comes back to the calendar.
@@ -491,7 +502,7 @@ export function QuickAdd({
       local_time: localTime(new Date()),
       ...(to && { folder_id: to }),
       ...(reminders && { reminders }),
-      ...(on && { day: on, ...(at && { time: at.time, ...(at.from && { from_time: at.from }) }) }),
+      ...(dueOn && { day: dueOn, ...(at && { time: at.time, ...(at.from && { from_time: at.from }) }) }),
     };
     const made = commit([op, ...addOps(staged, { job_id: id })]);
     if (!made) return false;
@@ -577,7 +588,7 @@ export function QuickAdd({
     }
     if (!canSend()) return false;
     const id = uuidv7();
-    // None when cleared in the panel; the calendar's day when not set.
+    // None when cleared in the panel; the page's day when not set.
     const given = time.length ? due : set.due;
     const root = board.sharedRoot(to);
     const tags = [...new Set([...(set.tags ?? []), ...(left ? tagged.map((s) => s.tag) : [])])];
@@ -594,7 +605,8 @@ export function QuickAdd({
       title: c.value,
       sort_key: key(id, to),
       ...(to && { folder_id: to }),
-      ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at?.time, at?.from) }),
+      ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && dueOn && { due: dueWithDefaults(board, dueOn, at?.time, at?.from) }),
+      ...(fits.starred && { starred: true }),
       ...(tags.length > 0 && { tags }),
       ...(d.value && { description: d.value }),
       ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
@@ -810,7 +822,7 @@ export function QuickAdd({
           tab={dating}
           prereqs={!!set.before?.length}
           endedAs={null}
-          adding={{ day: on, time: at?.time }}
+          adding={{ day: dueOn, time: at?.time }}
           onSave={fixDates}
           onClose={() => setDating(null)}
         />

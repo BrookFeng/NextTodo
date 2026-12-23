@@ -19,7 +19,7 @@ import { Box, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
-import { folderUrl } from "./nav";
+import { folderPageAt, folderUrl } from "./nav";
 import { sentences, tr } from "../i18n";
 
 /** Sends a change to the server and waits for it to be made. */
@@ -231,7 +231,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
     }
     onClose();
     // Out of a page that has gone with it.
-    const shown = location.match(/^\/folders\/([^/]+)$/)?.[1];
+    const shown = folderPageAt(location);
     if (shown && board.hasFolder(shown) && board.inSubtree(shown, folder)) navigate(folderUrl(null), { replace: true });
   };
 

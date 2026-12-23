@@ -217,9 +217,11 @@ Set the due time to when it ends, then tap "Start" at the top of the "Dates and 
 
 Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished projects' folders into it, and fold it up. Tasks left undone in them stay out of Next, and you can still open and search them.
 
-### I want to see what's coming up in the next few days {#upcoming}
+### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 
-Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those not available yet and those waiting for prerequisites, in gray.
+Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days" and "Inbox", one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
+
+To look at a week or a month, use the [calendar](./basics#calendar): tasks sit on the days they're due.
 
 ### Stopping a repeating task for a while {#pause}
 
@@ -245,7 +247,7 @@ Yes. In the phone and computer apps, turn on "Remind again if not handled" in "S
 
 ### Can it remind me by location? {#location}
 
-Not for now. Reminding you on arriving at or leaving a place keeps the phone locating itself in the background, which drains the battery, and needs location access set to "Allow all the time". To see what's for a place once you're there: tag the tasks #office, #supermarket and so on, tick the tag in the filter of "Next", keep it with "Save", and switch to it with one tap when you arrive; see [Tags](./basics#tags).
+Not for now. Reminding you on arriving at or leaving a place keeps the phone locating itself in the background, which drains the battery, and needs location access set to "Allow all the time". To see what's for a place once you're there: tag the tasks #office, #supermarket and so on, tick the tag in the filter of "Next", keep it with "Save", and switch to it with one tap when you arrive, or make it [a page of its own](./basics#pages); see [Tags](./basics#tags).
 
 ### On Android, notifications come on time but silently, without popping up at the top of the screen {#silent}
 
@@ -367,7 +369,7 @@ Yes, as many levels as you like. Right-click a folder, or tap its "…", and cho
 
 ### Can new tasks be due today or tomorrow by default? {#default-due}
 
-There's no such default: tasks added without a due date are mostly "when I get to it", and due today or tomorrow by default they'd all be overdue in a day or two. For one due today or tomorrow, put the day in the title, like "report tomorrow"; see [A time I typed in the add box wasn't picked up](#typed-time). Or pick the day in the calendar and add it there.
+There's no such default: tasks added without a due date are mostly "when I get to it", and due today or tomorrow by default they'd all be overdue in a day or two. For one due today or tomorrow, put the day in the title, like "report tomorrow"; see [A time I typed in the add box wasn't picked up](#typed-time). Or pick the day in the calendar and add it there; with a ["Today" page](./basics#pages), what you add on it is due today.
 
 ### Can I add tasks by voice? {#voice}
 

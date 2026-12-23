@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nexttodo_core::board::{Board, Snapshot};
+use nexttodo_core::filter;
 use nexttodo_core::i18n::{self, weekday_of};
-use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, FolderId, Language, Picks, PluginBadge, PluginId, Show, Tag, Task, TaskId};
+use nexttodo_core::model::{AiJob, BadgeText, Completion, Date, FolderId, Language, Picks, PluginId, Show, Tag, Task, TaskId};
 use nexttodo_core::recap::{self, past_due};
 use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
@@ -19,7 +20,7 @@ use crate::tools::typed::utc_offset;
 /// Chosen by having a real model write on made-up weeks, and reading what it wrote (docs/ai.md#回顾总结).
 pub const SYSTEM: &str = r#"你是待办应用里的回顾助手：按用户的要求，把他一段时间里的待办写成一份回顾报告。输入是一个 JSON 对象：
 
-- `request`：用户的要求，空的时候按下面的默认写法写；`language`：报告用的语言；`now`：现在的本地时间；`period`：回顾的时间段，`from` 到 `to`（都含），共 `days` 天；`filter`：只看了哪些文件夹（`folders`，带子文件夹，`except_folders` 除外）、只看标了星的（`starred`）、标签（`tags`，`except_tags` 除外）和插件的小标签（`badges`，`except_badges` 除外），没有就是全部。
+- `request`：用户的要求，空的时候按下面的默认写法写；`language`：报告用的语言；`now`：现在的本地时间；`period`：回顾的时间段，`from` 到 `to`（都含），共 `days` 天；`filter`：只看了哪些文件夹（`folders`，带子文件夹，`except_folders` 除外；`direct` 为 true 时不带子文件夹）、只看标了星的（`starred`）、标签（`tags`，`except_tags` 除外）和插件的小标签（`badges`，`except_badges` 除外），没有就是全部。
 - `summary`：已经算好的统计，直接用，不要自己数，也不要自己加减、算百分比：完成 `done` 项（只做一次的 `done_once` 项，重复的 `done_repeating` 项共完成 `repeating_times` 次）；只做一次的里按时 `once_on_time`、晚了 `once_late`（平均晚 `once_late_days` 天）、没有截止 `once_no_due`；重复的按时 `repeating_on_time` 次、晚了 `repeating_late` 次；放弃 `dropped`；新建 `created`（其中已完成 `created_done`）；截止在这段时间、还没完成的 `overdue`；推迟了截止的 `postponed` 项共 `postponed_times` 次；现在还有待办 `open_now` 项，其中已逾期 `overdue_now` 项，最久的 `longest_overdue_days` 天；`by_folder` 是各个最上层的文件夹完成的项数，连同其中的子文件夹，`share` 是占完成的项数的百分之几，`parts` 是其中各子文件夹的，已经算在上层的数里；`by_weekday`、`by_hour` 是只做一次的事项完成在星期几、什么时候（`morning` 5–12 点、`afternoon` 12–18 点、`evening` 18–23 点、`night` 23–5 点）。
 - 各个列表里每项是一个事项：`title` 标题，`folder` 文件夹路径，`description` 描述的开头，`tags` 标签，`due` 截止日期，`created` 新建的日子，`repeat` 重复的规律。
   - `done` 完成的：`done` 完成的时刻，`late_days` 晚于截止几天（没有就是按时或没有截止），`open_days` 从新建到完成几天，`span` 排的时段；重复的写 `times` 完成几次，其中按时 `on_time`、晚了 `late` 次。
@@ -62,7 +63,8 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
     let today = now.today.clone();
     let day_of = |ms: i64| Date::utc(ms + offset);
     let within = |d: &Date| (&of.from..=&of.to).contains(&d);
-    let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && passes(&of.filter, &b, &snap.plugin_badges, t);
+    let passes = filter::passes(&b, &of.filter, &snap.plugin_badges, false);
+    let kept = |t: &Task| b.mine(t) && b.shows(t.folder_id, Show::Tree) && passes(t);
     let date = |d: &Date| format!("{} {}", d.as_str(), weekday_of(d));
     let moment = |ms: i64| {
         let minutes = (ms + offset).rem_euclid(86_400_000) / 60_000;
@@ -420,24 +422,11 @@ fn top_folder(b: &Board, mut f: Option<FolderId>) -> Option<FolderId> {
     f
 }
 
-/// Whether `filter` lets `t` through, as `passes` in apps/web/src/next-filter.ts does: folders ticked that
-/// are no longer in the folder tree count no more, all of them when none is left.
-fn passes(filter: &Picks, b: &Board, badges: &[PluginBadge], t: &Task) -> bool {
-    let folders: Vec<Option<FolderId>> = filter.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
-    let has = |(p, texts): (&PluginId, &Vec<BadgeText>)| badges.iter().any(|x| x.task == t.id && x.plugin == *p && texts.contains(&x.text));
-    b.picks(t.folder_id, if folders.is_empty() { &[None] } else { &folders }, &filter.except_folders, false)
-        && (t.starred || !filter.starred)
-        && (filter.tags.is_empty() || filter.tags.iter().any(|g| t.tags.contains(g)))
-        && !filter.except_tags.iter().any(|g| t.tags.contains(g))
-        && filter.badges.iter().all(has)
-        && !filter.except_badges.iter().any(has)
-}
-
 /// The filter as the model reads it: folders by where they are.
 fn filter_json(filter: &Picks, b: &Board) -> Value {
     let place = |f: &Option<FolderId>| f.map_or_else(|| tr!("根目录"), |f| b.place(f));
     let mut v = Map::new();
-    let folders: Vec<String> = filter.folders.iter().filter(|f| f.is_none_or(|id| b.in_tree(id))).map(place).collect();
+    let mut folders: Vec<String> = filter.folders.iter().filter(|f| f.is_none_or(|id| b.in_tree(id))).map(place).collect();
     let except: Vec<String> = filter.except_folders.iter().filter(|f| b.in_tree(**f)).map(|f| place(&Some(*f))).collect();
     fn tags(list: &[Tag]) -> Vec<&str> {
         list.iter().map(|g| g.as_str()).collect()
@@ -447,6 +436,12 @@ fn filter_json(filter: &Picks, b: &Board) -> Value {
     }
     if filter.starred {
         v.insert("starred".into(), true.into());
+    }
+    if filter.direct {
+        v.insert("direct".into(), true.into());
+        if filter.folders.is_empty() {
+            folders.push(place(&None));
+        }
     }
     for (key, list) in [
         ("folders", folders.iter().map(String::as_str).collect::<Vec<_>>()),

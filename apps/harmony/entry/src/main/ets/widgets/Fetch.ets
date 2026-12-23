@@ -90,6 +90,7 @@ class ToolArgs {
   folders?: string[];
   except_folders?: string[];
   /** Only when set, as `plugins`. */
+  direct?: boolean;
   starred?: boolean;
   tags?: string[];
   except_tags?: string[];
@@ -101,6 +102,7 @@ class ToolArgs {
     this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
     this.folders = filter.folders;
     this.except_folders = filter.except_folders;
+    this.direct = filter.direct;
     this.starred = filter.starred;
     this.tags = filter.tags;
     this.except_tags = filter.except_tags;
@@ -110,11 +112,13 @@ class ToolArgs {
 
 class NextArgs extends ToolArgs {
   within?: number;
+  due?: string;
   limit: number;
 
   constructor(filter: Chosen, now: Date, limit: number, plugins: string[]) {
     super(filter, now, plugins);
     this.within = filter.within;
+    this.due = filter.due;
     this.limit = limit;
   }
 }

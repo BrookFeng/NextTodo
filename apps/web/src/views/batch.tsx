@@ -1,5 +1,5 @@
-// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or on what is done,
-// then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
+// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, or on what is
+// done, then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
 // change that one undo takes back.
 
 import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
@@ -22,7 +22,7 @@ import { Tip, useFeedback } from "../ui/feedback";
 import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
-import { addedAt, useFolderView, useSelection } from "./nav";
+import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue, useDays } from "./reschedule";
@@ -35,15 +35,15 @@ import { listedIn, nextFilter } from "../next-filter";
 const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 
 
-/** A page batch operations are on: a folder's (`null` for the root), “接下来”, or what is done. */
+/** A page batch operations are on: a folder's (`null` for the root), “接下来” or a filter's, or what is done. */
 type Place = FolderId | null | "next" | "done";
 
 /** As the pages are routed: a page batch operations start on that is neither what is done nor a folder's
- * is “接下来”, as is the calendar's address while the calendar is off. */
+ * is “接下来”, as is the calendar's address while the calendar is off, or a filter's, whose tasks are in any folder too. */
 function placeAt(location: string): Place {
   if (location === "/done") return "done";
   if (location === "/folders") return null;
-  return location.match(/^\/folders\/([^/]+)$/)?.[1] ?? "next";
+  return folderPageAt(location) ?? "next";
 }
 
 interface Chosen {

@@ -298,7 +298,7 @@ local/
 - 格式 33：[重复](design/repeat.md#重复)按周的选了周几就能[按调休](design/repeat.md#重复)（`legal`，周几和每几周不限），每 2–4 周可以每一周分开选周几（`weeks`、`cycle_from`），按月的可以选第几个周几（`nth`）；去掉了格式 31 的 `big_week` 和 `skip_holidays`。数据库升到版本 91，事项多了 `repeat_nth`，去掉了那两项的列。
 - 格式 34：事项可以[标星](design/tags.md#星标)（`starred`），[保存的筛选](design/tags.md#保存的筛选)、[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以只看标星的。数据库升到版本 92，事项多了 `starred`。
 - 格式 35：[日历里的 AI 整理](ai.md#提示词和结果)请求可以带拖出的一段时间的开始 `from_time`。数据库升到版本 93，保存它。
-- 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。
+- 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。[保存的筛选](design/tags.md#保存的筛选)可以按截止（`due`）、不含子文件夹（`direct`），可以做成一页（`page`），[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以不含子文件夹。
 
 ## 不做
 

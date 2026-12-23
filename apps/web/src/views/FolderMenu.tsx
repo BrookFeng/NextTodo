@@ -30,7 +30,7 @@ import { useAiNote } from "./AiNotes";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
 import { useBatch } from "./batch";
 import { FolderLookDialog, RootLookDialog } from "./folder-look";
-import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
+import { attachmentsUrl, folderPageAt, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { PromptChips, PromptList } from "./quick-prompts";
@@ -329,7 +329,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     const r = commit([{ op: "folder.delete", id: f.id }]);
     if (!r) return;
     // Out of a page that has gone with it.
-    const shown = location.match(/^\/folders\/([^/]+)$/)?.[1];
+    const shown = folderPageAt(location);
     if (shown && board.inSubtree(shown, f.id)) navigate(folderUrl(f.parent_id), { replace: true });
     snack({ text: tr("已删除“{{name}}”", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };

@@ -56,7 +56,7 @@ export async function widgets(): Promise<PlacedWidgets> {
 }
 
 /** Has the card `id` list what `filter` lets through, as `chosenFilter` gives it, its fetches asking for
- * `folders`, `except_folders`, `starred`, `tags`, `except_tags` and `within`: the next list the page hands over is of it. */
+ * what it has as the tools take it (`Chosen`): the next list the page hands over is of it. */
 export async function setWidgetFilter(args: Args): Promise<undefined> {
   const id = `${args['id']}`;
   updateApp((k) => {
@@ -64,10 +64,12 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
       chosen: args['filter'] as string | undefined,
       folders: args['folders'] as string[] | undefined,
       except_folders: args['except_folders'] as string[] | undefined,
+      direct: args['direct'] as boolean | undefined,
       starred: args['starred'] as boolean | undefined,
       tags: args['tags'] as string[] | undefined,
       except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
+      due: args['due'] as string | undefined,
     };
   });
   // Its title may change.
@@ -121,16 +123,18 @@ export async function setWidgetCard(args: Args): Promise<undefined> {
   return undefined;
 }
 
-/** A list the page hands over (`widgetLists`): the tasks of those with the filter `filter`, and the paths,
- * tags and `within` they fetch by. */
+/** A list the page hands over (`widgetLists`): the tasks of those with the filter `filter`, and what they fetch by
+ * (`Chosen`). */
 interface PageList {
   filter?: string;
   folders?: string[];
   except_folders?: string[];
+  direct?: boolean;
   starred?: boolean;
   tags?: string[];
   except_tags?: string[];
   within?: number;
+  due?: string;
   tasks?: PageTask[];
   agenda?: Agenda;
 }
@@ -202,10 +206,12 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           chosen: list.filter,
           folders: list.folders,
           except_folders: list.except_folders,
+          direct: list.direct,
           starred: list.starred,
           tags: list.tags,
           except_tags: list.except_tags,
           within: list.within,
+          due: list.due,
         };
         keepList(id, {
           chosen: list.filter,

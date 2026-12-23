@@ -4,7 +4,7 @@
 
 import { Check, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
@@ -15,7 +15,7 @@ import { checkWidgetName } from "../domain/text";
 import type { PlacedWidget, WidgetKind } from "../mobile";
 import { setWidgetCard, setWidgetFilter } from "../mobile/widgets";
 import { NextTodo } from "../native";
-import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
+import { type WidgetFilter, chosenFilter, filterText, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
@@ -23,13 +23,13 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { composing } from "../ui/keys";
 import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
+import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, usePageTitle } from "./Panel";
 import { useCardGroups } from "./plugin-cards";
@@ -156,10 +156,9 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const { board } = useView();
   const [kept] = useKept(widgetPageKey(label));
   const path = kept ?? "/";
-  const filter = useFilter(board, "next", label);
-  // Only a “接下来” one's: kept meanwhile for when it shows that again.
-  const range = useWithin(board.me, label);
-  const within = path === "/" ? range : undefined;
+  const listing = path === "/";
+  // By when what it lists is due only while it shows “接下来”: kept meanwhile for when it shows that again.
+  const filter = useFilter(board, listing ? "next" : "calendar", label);
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
@@ -169,7 +168,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
   const filtered = PAGES.some((p) => p.path === path) && path !== CARDS_PAGE;
   const title = usePageTitle();
-  const nameField = <NameField name={named ?? undefined} placeholder={title(path)} onName={rename} />;
+  const nameField = <NameField name={named ?? ""} placeholder={title(path)} check={checkWidgetName} onName={(to) => rename(to || undefined)} />;
   return (
     <div className="row">
       <div className="row-inner">
@@ -178,7 +177,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
           <span>{named ?? <PanelPageName path={path} />}</span>
           {filtered ? (
             <span className="folder-sub">
-              {widgetFilterName(board, { ...filter, within })}
+              {filterText(board, filter)}
               {marks && ` · ${marks}`}
             </span>
           ) : (
@@ -207,8 +206,9 @@ function DesktopWidgetRow({ label }: { label: string }) {
         (filtered ? (
           <FilterPanel
             filter={filter}
-            set={(to) => setFilter(board.me, "next", to, label)}
-            within={path === "/" ? { value: within, set: (to) => setWithin(board.me, label, to) } : undefined}
+            set={(to) => setFilter(board.me, listing ? "next" : "calendar", to, label)}
+            due={listing}
+            kept="pick"
             head={nameField}
             onClose={() => setPicking(false)}
           />
@@ -218,47 +218,6 @@ function DesktopWidgetRow({ label }: { label: string }) {
           </Modal>
         ))}
     </div>
-  );
-}
-
-/** A widget's name, kept as the box is left or the page closes, however it closes; none, its kind's, the
- * `placeholder` (docs/android/widgets.md#小组件的设置). */
-function NameField({ name, placeholder, onName }: { name: string | undefined; placeholder: string; onName(to: string | undefined): void }) {
-  const [text, setText] = useState(name ?? "");
-  const [error, setError] = useState("");
-  const kept = useRef(name ?? "");
-  const keep = () => {
-    const c = checkWidgetName(text);
-    if (c.ok && c.value !== kept.current) {
-      kept.current = c.value;
-      onName(c.value || undefined);
-    }
-    return c;
-  };
-  const left = useEffectEvent(() => void keep());
-  useEffect(() => () => left(), []);
-  return (
-    <label className={`field${error ? " error" : ""}`}>
-      {tr("名字")}
-      <input
-        value={text}
-        placeholder={placeholder}
-        enterKeyHint="done"
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => (setText(e.target.value), setError(""))}
-        onBlur={() => {
-          const c = keep();
-          if (c.ok) setText(c.value);
-          else setError(c.error);
-        }}
-        onKeyDown={(e) => e.key === "Enter" && !composing(e) && e.currentTarget.blur()}
-      />
-      {error && (
-        <span className="hint error-text" role="alert">
-          {error}
-        </span>
-      )}
-    </label>
   );
 }
 
@@ -394,7 +353,7 @@ function PlacedWidgets() {
     const kind = widgets.filter((x) => x.kind === w.kind);
     return kind.length > 1 ? `${kindName(w.kind)} ${kind.indexOf(w) + 1}` : kindName(w.kind);
   };
-  const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name} placeholder={kindOf(w)} onName={(to) => rename(w, to)} />;
+  const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name ?? ""} placeholder={kindOf(w)} check={checkWidgetName} onName={(to) => rename(w, to || undefined)} />;
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
     const filter = { ...widgetFilter(board, w.filter), ...to };
     setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
@@ -413,7 +372,7 @@ function PlacedWidgets() {
               <div className="row-inner">
                 <Icon of={PAGE_OF[w.kind].icon} size={18} />
                 <span className="row-name">{w.name ?? kindOf(w)}</span>
-                <span className="row-value long">{w.kind === "card" ? cardOf(w) : widgetFilterName(board, widgetFilter(board, w.filter))}</span>
+                <span className="row-value long">{w.kind === "card" ? cardOf(w) : filterText(board, widgetFilter(board, w.filter))}</span>
                 <Icon of={ChevronRight} size={16} />
               </div>
             </button>
@@ -459,7 +418,8 @@ function PlacedWidgets() {
           <FilterPanel
             filter={widgetFilter(board, chosen.filter)}
             set={(to) => pick(chosen, to)}
-            within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
+            due={chosen.kind === "next"}
+            kept="pick"
             head={
               <>
                 {nameField(chosen)}

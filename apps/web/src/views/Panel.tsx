@@ -30,7 +30,7 @@ import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
 import { PluginCardsBody } from "./plugin-cards";
-import { addedAt, folderUrl, settingsUrl, useSelection } from "./nav";
+import { addedAt, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { UnsentNote } from "./status";
@@ -60,10 +60,6 @@ function useAvailable(): (path: string) => string {
   return (path) => (!calendar && (path.startsWith("/calendar") || path === "/agenda") ? "/" : path === "/calendar/time" && !grid ? "/calendar/week" : path);
 }
 
-function folderPage(path: string) {
-  return path.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
-}
-
 const close = () => {
   if (!inWidget) void hidePanel();
 };
@@ -86,13 +82,13 @@ export function PanelPageIcon({ path }: { path: string }) {
   const available = useAvailable();
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return <Icon of={p.icon} size={18} />;
-  const folder = folderPage(path);
+  const folder = folderPageAt(path);
   return <FolderGlyph board={board} id={folder && board.inTree(folder) ? folder : null} />;
 }
 
 /** The folder the page at `path` shows, the root for `/folders`; `undefined` for any other page. */
 function shownFolder(board: Board, path: string): FolderId | null | undefined {
-  const folder = folderPage(path);
+  const folder = folderPageAt(path);
   return path === "/folders" ? null : folder && board.inTree(folder) ? folder : undefined;
 }
 
@@ -127,10 +123,10 @@ export function Panel() {
   // The tasks a snackbar's 查看 shows, over the page it was on (docs/desktop.md#菜单栏小窗).
   const added = addedAt(location);
   const under = localStorage.getItem(PAGE) ?? "/";
-  const gone = folderPage(under);
+  const gone = folderPageAt(under);
   const path = useAvailable()(added === undefined ? location : gone && !board.inTree(gone) ? "/" : under);
   const page = PAGES.find((p) => p.path === path);
-  const folder = folderPage(path);
+  const folder = folderPageAt(path);
   const next = path === "/";
   const agenda = path === "/agenda";
   const cards = path === CARDS_PAGE;

@@ -14,7 +14,7 @@ import { lensDragged } from "../ui/lens";
 import { SLOP, edgeStep, hearDrags, moved } from "./drag";
 import { settingsUrl } from "./nav";
 import { keyAt } from "./page-order";
-import { type Page, PageIcon, pageKey, pageTitle, usePages } from "./pages";
+import { type Page, PageIcon, isPlugins, pageKey, pageTitle, usePages } from "./pages";
 import { named } from "./PluginPages";
 
 /** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page in 更多 (`on`), or with none, a tap
@@ -78,7 +78,7 @@ function MoreGrid({ open, from, item, onOpen, onClose }: { open: boolean; from: 
         >
           <div className="more-grid-head">
             <Dialog.Title className="more-grid-title">{tr("更多")}</Dialog.Title>
-            <button className="text-btn" onClick={() => (navigate(settingsUrl("plugins")), onClose())}>
+            <button className="text-btn" onClick={() => (navigate(settingsUrl("pages")), onClose())}>
               {tr("管理")}
             </button>
           </div>
@@ -206,7 +206,7 @@ function Tiles({ onOpen }: { onOpen(p: Page, here: boolean): void }) {
       {pages.map((p, i) => {
         const key = pageKey(p);
         // A plugin's page, its plugin's name under a title another page has too.
-        const twin = typeof p !== "string" && titles.some((t, j) => j !== i && t === titles[i]);
+        const twin = isPlugins(p) && titles.some((t, j) => j !== i && t === titles[i]);
         return (
           <button key={key} className={`page-tile${at === key ? " on" : ""}`} onClick={() => onOpen(p, at === key)}>
             <span className="page-tile-ic">

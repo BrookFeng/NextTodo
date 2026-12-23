@@ -6,6 +6,7 @@ pub mod app_log;
 pub mod board;
 pub mod calendar;
 pub mod dag;
+pub mod filter;
 pub mod holidays;
 pub mod i18n;
 pub mod lunar;

@@ -13,18 +13,20 @@ import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
 import { moveTo, nextStart } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
-import { type NextFilter, type WidgetFilter, madeWithin, passes, readyIn, widgetFilter } from "../next-filter";
+import { type NextFilter, type WidgetFilter, passes, readyIn, widgetFilter } from "../next-filter";
 import { marksOf } from "../plugins/on-device";
 import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
 
-/** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. */
+/** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. Today's and those of the
+ * next 7 days as `within`, which a server still on 1.2 knows. */
 export const serverFilter = (board: Board, filter: WidgetFilter) => ({
-  ...(filter.folders.some((f) => f !== null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
+  ...((filter.direct || filter.folders.some((f) => f !== null)) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
   ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
+  ...(filter.direct && { direct: true }),
   ...(filter.starred && { starred: true }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
   ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
-  ...(filter.within !== undefined && { within: filter.within }),
+  ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: 7 } : filter.due && { due: filter.due }),
 });
 
 /** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
@@ -55,20 +57,18 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task) {
 
 /** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`. */
 const widgetTasks = (board: Board, filter: WidgetFilter, plugins: Plugin[]) =>
-  readyIn(board, filter)
-    .filter(madeWithin(board, filter.within, new Date()))
-    .map((t) => ({
-      id: t.id,
-      number: t.number,
-      title: t.title,
-      folder: board.folderPath(t.folder_id),
-      due: t.due,
-      completions: t.completions,
-      step: board.step(t),
-      ...(t.tags && { tags: t.tags }),
-      ...dueBy(board, t),
-      ...titleBadges(board, plugins, t),
-    }));
+  readyIn(board, filter).map((t) => ({
+    id: t.id,
+    number: t.number,
+    title: t.title,
+    folder: board.folderPath(t.folder_id),
+    due: t.due,
+    completions: t.completions,
+    step: board.step(t),
+    ...(t.tags && { tags: t.tags }),
+    ...dueBy(board, t),
+    ...titleBadges(board, plugins, t),
+  }));
 
 /** The deadline of a task after `t` that it is to make, as the `next` tool gives it (docs/design/dates.md#后续的截止):
  * the start of its span, `from`, should it have one. */

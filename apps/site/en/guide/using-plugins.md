@@ -34,7 +34,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 | What a plugin adds | Where |
 |---|---|
-| Pages | On a computer, under More in the sidebar, below Calendar; on a phone, under More in the bottom bar: a tap opens the page you used last; tap again or press and hold for a grid of your pages, which you can drag to reorder. Reorder them in Settings → Plugins → Pages too, or hide them there to leave them out of the sidebar and the grid; there you can also drag a page onto the bottom bar (the sidebar on a computer), and order Next, Calendar, Folders and Settings |
+| Pages | On a computer, under More in the sidebar, below Calendar; on a phone, under More in the bottom bar: a tap opens the page you used last; tap again or press and hold for a grid of your pages, which you can drag to reorder. Reorder them in Settings → Pages too, or hide them there to leave them out of the sidebar and the grid; there you can also drag a page onto the bottom bar (the sidebar on a computer), and order Next, Calendar, Folders and Settings |
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Menu items | In tasks' and folders' menus; on a phone, under "…" at the top right of a task's details |

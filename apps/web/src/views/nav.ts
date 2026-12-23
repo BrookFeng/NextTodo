@@ -6,6 +6,7 @@ import { useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import type { AiJob } from "../api/types/AiJob";
 import type { ChannelKind } from "../api/types/ChannelKind";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { PluginId } from "../api/types/PluginId";
@@ -25,6 +26,7 @@ export type SettingsSection =
   | "log"
   | "lock"
   | "appearance"
+  | "pages"
   | "lists"
   | "tags"
   | "reminders"
@@ -108,7 +110,14 @@ export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
 /** The change whose added tasks `location` shows, or undefined for another page. */
 export const addedAt = (location: string) => location.match(/^\/added\/([^/]+)$/)?.[1];
 
+/** The page of a saved filter, by the page's id (docs/ui/pages.md#筛选页面), and the one `location` is of. */
+export const filterUrl = (page: FilterPageId) => `/filters/${page}`;
+export const filterAt = (location: string): FilterPageId | undefined => location.match(/^\/filters\/([^/]+)$/)?.[1];
+
 export const folderUrl = (id: string | null) => (id ? `/folders/${id}` : "/folders");
+
+/** The folder whose page is at `location`: `null` for the root's, and for any other page. */
+export const folderPageAt = (location: string): FolderId | null => location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
 
 /** The search, with `text` in its field: on a phone over the root's list, on a computer in the sidebar. */
 export const searchUrl = (text = "") => `/folders?search=${encodeURIComponent(text)}`;

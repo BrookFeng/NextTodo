@@ -7,7 +7,9 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::{BadgeText, DefaultReminders, FolderColor, FolderIcon, FolderId, JobText, Name, PlaceId, PluginId, SortBy, Tag, line};
+use super::{
+    BadgeText, DefaultReminders, FilterPageId, FolderColor, FolderIcon, FolderId, JobText, Name, PlaceId, PluginId, SortBy, Tag, line,
+};
 use crate::holidays::Region;
 use crate::{i18n, tr};
 
@@ -501,11 +503,18 @@ text_type!(
     |s| line(s, || tr!("名字"), 20)
 );
 
+text_enum!(
+    /// By when what a filter picks is to be done, by the deadline each task is to make
+    /// (docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,
+    /// today or overdue; or by none (docs/ui/next.md#接下来的筛选).
+    FilterDue { Today = "today", Tomorrow = "tomorrow", Week = "week", Never = "none" }
+);
+
 /// Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but
 /// with no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders
-/// inside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of
-/// `tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of
-/// `except_tags` or `except_badges`.
+/// inside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the
+/// ones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each
+/// plugin given; but none with any of `except_tags` or `except_badges`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -517,6 +526,10 @@ pub struct Picks {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
     pub folders: Vec<Option<FolderId>>,
+    /// Only what is right in `folders`, the root when none is, not in the folders inside them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub direct: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<FolderId>>", optional)]
     pub except_folders: Vec<FolderId>,
@@ -541,15 +554,22 @@ impl Picks {
     }
 }
 
-/// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
-/// when none is given; and of those, the ones with any of some tags, when any is given
-/// (docs/design/tags.md#筛选), and with any of the badges given of each plugin
+/// A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders
+/// and those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any
+/// of some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin
 /// (docs/design/plugins/runtime.md).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Filter {
     pub name: FilterName,
+    /// Shown as a page, which each device knows by this as it arranges its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub page: Option<FilterPageId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due: Option<FilterDue>,
     /// Only the tasks starred (docs/design/tags.md#星标).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
@@ -558,6 +578,10 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
     pub folders: Vec<Option<FolderId>>,
+    /// Only what is right in `folders`, the root when none is, not in the folders inside them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub direct: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Tag>>", optional)]
     pub tags: Vec<Tag>,
@@ -580,20 +604,24 @@ pub struct Filter {
 }
 
 impl Filter {
-    /// Whether it leaves some tasks out: the root alone ticked is all of them.
-    fn narrows(&self) -> bool {
-        self.starred
-            || self.folders.iter().any(Option::is_some)
-            || !self.except_folders.is_empty()
-            || !self.tags.is_empty()
-            || !self.except_tags.is_empty()
-            || self.badges.values().chain(self.except_badges.values()).any(|texts| !texts.is_empty())
+    /// What it picks, but for `due`.
+    pub fn picks(&self) -> Picks {
+        Picks {
+            starred: self.starred,
+            folders: self.folders.clone(),
+            direct: self.direct,
+            tags: self.tags.clone(),
+            badges: self.badges.clone(),
+            except_folders: self.except_folders.clone(),
+            except_tags: self.except_tags.clone(),
+            except_badges: self.except_badges.clone(),
+        }
     }
 }
 
 const MAX_FILTERS: usize = 20;
 
-/// The user's kept filters, in the order shown, each named once and each picking something.
+/// The user's kept filters, in the order shown, each named once, no two the same page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<Filter>")]
 #[ts(export)]
@@ -613,8 +641,8 @@ impl TryFrom<Vec<Filter>> for Filters {
             Err(tr!("最多保存 {{MAX_FILTERS}} 个筛选", MAX_FILTERS = MAX_FILTERS))
         } else if v.iter().enumerate().any(|(i, f)| v[..i].iter().any(|g| g.name == f.name)) {
             Err(tr!("已有同名的筛选"))
-        } else if v.iter().any(|f| !f.narrows()) {
-            Err(tr!("筛选须选择文件夹、标签或小标签"))
+        } else if v.iter().enumerate().any(|(i, f)| f.page.is_some() && v[..i].iter().any(|g| g.page == f.page)) {
+            Err(tr!("两个筛选的页面 ID 不能相同"))
         } else {
             Ok(Self(v))
         }

@@ -1,10 +1,11 @@
 //! What goes with the account: tags, settings and devices.
 
 use nexttodo_core::model::{
-    AddTo, DefaultReminders, DefaultRow, Device, DeviceId, DeviceName, Filter, Filters, FolderId, Remind, Tag, TagPlace,
+    AddTo, DefaultReminders, DefaultRow, Device, DeviceId, DeviceName, Filter, FilterPageId, Filters, FolderId, Remind, Tag, TagPlace,
 };
 use nexttodo_core::ops::{Op, PrefsSet};
 use nexttodo_core::tr;
+use uuid::Uuid;
 
 use super::{Write, WriteCx};
 use crate::error::ApiError;
@@ -140,19 +141,25 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         let root = f.filter(|&id| w.board.share(Some(id)).is_some_and(|s| s.folder_id == id));
         root.ok_or_else(|| invalid(tr!("{{folder}} 不是共享的文件夹", folder = w.board.path(f))))
     };
+    let kept = w.board.prefs().filters.as_ref().map_or(&[][..], Filters::get);
     let filter = |f: FilterArg| -> Result<Filter, ApiError> {
         let mut folders = f.folders.iter().map(|p| find_folder(w.board, p)).collect::<Result<Vec<_>, _>>()?;
         let except_folders = (f.except_folders.iter())
             .map(|p| find_folder(w.board, p)?.ok_or_else(|| invalid(tr!("不能排除根目录"))))
             .collect::<Result<Vec<_>, _>>()?;
         // The root is every folder, as none given is, unless some are taken out of it.
-        if except_folders.is_empty() && folders.contains(&None) {
+        if !f.direct && except_folders.is_empty() && folders.contains(&None) {
             folders.clear();
         }
+        // As long as it has its name, its page stays the one the devices have arranged.
+        let page = kept.iter().find(|k| k.name == f.name).and_then(|k| k.page);
         Ok(Filter {
             name: f.name,
+            page: f.page.then(|| page.unwrap_or_else(|| FilterPageId(Uuid::now_v7()))),
+            due: f.due,
             starred: f.starred,
             folders,
+            direct: f.direct,
             tags: f.tags,
             badges: f.badges,
             except_folders,

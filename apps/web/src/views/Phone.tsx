@@ -1,8 +1,10 @@
-// The phone layout: one page at a time with a tab bar, details in a bottom sheet.
+// The phone layout: one page at a time with a tab bar, the sidebar sliding in over it, details in a bottom sheet.
 
-import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PanelLeft } from "lucide-react";
+import { type ReactNode, createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Redirect, useLocation, useSearchParams } from "wouter";
+import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "../domain/board";
 import { formatToday, isoDate } from "../domain/dates";
@@ -15,6 +17,7 @@ import { Back as BackIcon, Done, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
 import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
+import { Drawer } from "../ui/Drawer";
 import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { NextTodo } from "../native";
@@ -27,10 +30,10 @@ import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
-import { FilterButton, FilterNote } from "./filter";
+import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { readyIn, useFilter } from "../next-filter";
-import { addedAt, attachmentsAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { type PagedFilter, pageLine, readyIn, useFilter, useListedBy, waitingIn } from "../next-filter";
+import { addedAt, attachmentsAt, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { UnsentNote } from "./status";
 import { SyncLine } from "./DriveSync";
@@ -39,13 +42,17 @@ import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { MoreTab } from "./MoreGrid";
 import { MORE, keyAt } from "./page-order";
-import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
+import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useFilterPageAt, useKeepLast, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
 import { AddedBody } from "./added";
+import { Sidebar } from "./Sidebar";
+
+/** Opens the sidebar, from any page's top bar. */
+const OpenSide = createContext(() => {});
 
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
@@ -55,7 +62,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const now = useNow();
   const keyboard = useKeyboardUp();
   const [searching, setSearching] = useState(false);
-  const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  const folder = folderPageAt(location);
   const listing = attachmentsAt(location);
   const attaching = useBuiltIn("attachments");
   const settings = useSettingsAt(location);
@@ -64,11 +71,12 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const pages = usePages(location);
   useKeepLast(location);
   const pluginPage = usePluginPageAt(location);
+  const filterPage = useFilterPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
   const names = levelNames(pluginPage ? said(pluginPage.page.title) : "", levels);
   const added = addedAt(location);
   const key = keyAt(location, { next, calendar });
-  const tab = key === "next" || key === "calendar" || key === "folders" || key === "settings" ? key : "plugins";
+  const tab = key === "next" || key === "calendar" || key === "folders" || key === "settings" ? key : filterPage === undefined ? "plugins" : "filter";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
@@ -121,6 +129,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       <Redirect to={pages.home} replace />
     );
   }
+  else if (tab === "filter") screen = filterPage ? <FilterScreen key={filterPage.page} of={filterPage} anim={anim} now={now} /> : <Redirect to={pages.home} replace />;
   else if (tab === "settings") {
     screen =
       settings === undefined ? (
@@ -153,11 +162,21 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     if (hour) hour.scrollIntoView({ block: "start", behavior });
     else scroller.scrollTo({ top: 0, behavior });
   };
-  const open = (p: Page) => {
+  const go = (to: string) => {
     // A day picked in the calendar is for the day it was picked on.
-    if (p === "calendar" && pick.old) pick.pick(isoDate(now));
-    navigate(left.current.get(pageKey(p))?.location ?? pageUrl(p));
+    if (to === pageUrl("calendar") && pick.old) pick.pick(isoDate(now));
+    navigate(to);
   };
+  const open = (p: Page) => go(left.current.get(pageKey(p))?.location ?? pageUrl(p));
+  // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
+  const [side, setSide] = useState(false);
+  const asked = useHistoryState();
+  const [under, setUnder] = useState({ location, asked });
+  if (under.location !== location || under.asked !== asked) {
+    setUnder({ location, asked });
+    setSide(false);
+  }
+  const goFromSide = (to: string) => (setSide(false), go(to));
   const tabButton = (p: Page) => (
     <button key={pageKey(p)} className={`tab${pageKey(p) === on ? " on" : ""}`} onClick={() => (pageKey(p) === on ? again(p) : open(p))}>
       <span className="tab-ic">
@@ -176,7 +195,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }, [root, away]);
   return (
     <PlacesContext value={places}>
-      {screen}
+      <OpenSide value={() => setSide(true)}>{screen}</OpenSide>
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
@@ -188,6 +207,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <Sheet label={tr("事项详情")} onClose={close}>
           <Detail id={selected} now={now} onClose={close} />
         </Sheet>
+      )}
+      {side && (
+        <Drawer label={tr("左栏")} onClose={() => setSide(false)}>
+          <Sidebar
+            search={
+              <button className="search" onClick={() => goFromSide(searchUrl())}>
+                <Icon of={Search} size={18} />
+                {tr("搜索")}
+              </button>
+            }
+            go={goFromSide}
+          />
+        </Drawer>
       )}
     </PlacesContext>
   );
@@ -212,6 +244,7 @@ function Screen(p: {
   after?: ReactNode;
 }) {
   const { title, nav, top = !nav, anim = "", fill, pinned, art: arted = !fill, choosing, children, after } = p;
+  const openSide = useContext(OpenSide);
   const [scrolled, setScrolled] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   // Scrolled as it was left, after what scrolls as the page opens, as the time grid to its hour.
@@ -246,7 +279,14 @@ function Screen(p: {
           <BatchHead />
         ) : (
           <>
-            {nav ?? <span />}
+            <div className="nav-start">
+              <Tip label={tr("{{v1}}左栏", { v1: tr("展开") })}>
+                <button className="icon-btn" aria-haspopup="dialog" onClick={openSide}>
+                  <Icon of={PanelLeft} />
+                </button>
+              </Tip>
+              {nav}
+            </div>
             <span className="nav-title">{title}</span>
             <span />
           </>
@@ -305,12 +345,38 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
         </span>}
       </div>
       <p className="subtitle">
-        {tr("{{v1}}，{{count}} 项可做", { v1: formatToday(now), count: readyIn(board, listed).length })}
+        {[formatToday(now), tr("{{count}} 项可做", { count: readyIn(board, listed).length })].join(tr("，"))}
       </p>
       {!batch.on && <FilterNote />}
       {local.inLocalMode() ? <SyncLine /> : <UnsentNote />}
       {app === "android" && <BackgroundTip />}
       <NextBody now={now} />
+    </Screen>
+  );
+}
+
+/** The page of filter `of` (docs/ui/pages.md#筛选页面). */
+function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: Date }) {
+  const { board } = useView();
+  const batch = useBatch();
+  const listed = useListedBy(board, of);
+  const waiting = waitingIn(board, listed).length;
+  return (
+    <Screen title={of.name} anim={anim} choosing={batch.on} after={!batch.on && <QuickAdd of={of} floats />}>
+      <div className="hero">
+        <h1 className="large-title">{of.name}</h1>
+        {!batch.on && (
+          <span className="hero-actions">
+            <EditFilterButton of={of} />
+            <ByFolderButton of={of} />
+            <NextBatchButton of={of} />
+          </span>
+        )}
+      </div>
+      <p className="subtitle">
+        {[pageLine(board, of.name, listed), tr("{{count}} 项可做", { count: readyIn(board, listed).length }), waiting > 0 && tr("{{count}} 项等待中", { count: waiting })].filter(Boolean).join(tr("，"))}
+      </p>
+      <NextBody now={now} of={of} />
     </Screen>
   );
 }
@@ -435,7 +501,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
   const viewing = !board.editable(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
-  // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/settings.md#页面).
+  // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/pages.md#排列).
   const next = useBuiltIn("next");
   const stands = folder === null && !next;
   return (

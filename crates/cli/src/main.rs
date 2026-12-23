@@ -183,20 +183,29 @@ fn tidy_prompt(prompt: &str) -> anyhow::Result<Value> {
 }
 
 /// A saved filter, written as its name and what it picks: folders by path, also those shared with the user
-/// (`@alice/装修`), tags, ⭐ for the starred, a tag ⭐ as #⭐, and those it leaves out after a `-`.
+/// (`@alice/装修`), tags, those it leaves out after a `-`, `due:today`, and what is a tag only with its `#`: ⭐ for the
+/// starred, `direct` for what is right in the folders, `page` to show it as one.
 fn filter(filter: &str) -> anyhow::Result<Value> {
     let (name, picks) = filter.split_once('=').ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))?;
-    let picks = picks.split(',').map(str::trim).filter(|p| !p.is_empty());
-    let (except, picks): (Vec<&str>, Vec<&str>) = picks.partition(|p| p.starts_with('-'));
-    let (stars, picks): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(|p| matches!(*p, "⭐" | "⭐\u{fe0f}"));
+    let mut filter = json!({ "name": name });
+    let mut listed = Vec::new();
+    for pick in picks.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        match pick {
+            "⭐" | "⭐\u{fe0f}" => filter["starred"] = true.into(),
+            "direct" | "page" => filter[pick] = true.into(),
+            _ => match pick.strip_prefix("due:") {
+                Some(due) => filter["due"] = due.into(),
+                None => listed.push(pick),
+            },
+        }
+    }
+    let (except, picks): (Vec<&str>, Vec<&str>) = listed.into_iter().partition(|p| p.starts_with('-'));
     let folder = |p: &&str| p.starts_with(['/', '@']);
     let (folders, tags): (Vec<&str>, Vec<&str>) = picks.into_iter().partition(folder);
     let (except_folders, except_tags): (Vec<&str>, Vec<&str>) = except.iter().map(|p| &p[1..]).partition(folder);
-    let mut filter = json!({ "name": name, "folders": folders, "tags": tags });
-    // Only when given: servers before them turn down arguments they don't know.
-    if !stars.is_empty() {
-        filter["starred"] = true.into();
-    }
+    filter["folders"] = folders.into();
+    filter["tags"] = tags.into();
+    // Only when given, as those above: servers before them turn down arguments they don't know.
     if !except_folders.is_empty() {
         filter["except_folders"] = except_folders.into();
     }

@@ -90,6 +90,9 @@ for (const ts of byFolder.values()) {
   }
 }
 await send(deps);
+// Pages of filters, whose counts the sidebar works out as anything changes (docs/ui/pages.md#筛选页面).
+const PAGES = [{ name: "今天", due: "today" }, { name: "明天", due: "tomorrow" }, { name: "七天内", due: "week" }, { name: "收集箱", direct: true }];
+await send([{ op: "prefs.set", filters: PAGES.map((f) => ({ ...f, page: uuid() })) }]);
 console.log(`${folders.length} 个文件夹，${OPEN} 项未完成，${DONE} 项已完成，${deps.length} 条依赖`);
 
 const PROFILES = [
@@ -133,7 +136,7 @@ async function clickText(page, text) {
   await page.evaluate(() => document.querySelector("[data-perf]")?.removeAttribute("data-perf"));
 }
 
-const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", `打开有 ${BIG.open} 项待办的文件夹`, `展开那里的 ${BIG.done} 项已完成`, "勾掉那里的一项", "回到接下来"];
+const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", `打开有 ${BIG.open} 项待办的文件夹`, `展开那里的 ${BIG.done} 项已完成`, "勾掉那里的一项", "回到接下来", "拉出左栏", "打开筛选页面“七天内”"];
 const rows = new Map(STEPS.map((s) => [s, {}]));
 const browser = await chromium.launch();
 try {
@@ -201,6 +204,8 @@ try {
     time(`展开那里的 ${BIG.done} 项已完成`, await timed(page, () => page.locator(".done-toggle").last().click()));
     time("勾掉那里的一项", await timed(page, () => page.locator(".row.task button[aria-label=标为完成]").first().click()));
     time("回到接下来", await timed(page, () => clickText(page, "接下来")));
+    if (p.mobile) time("拉出左栏", await timed(page, () => page.locator("button[aria-label=展开左栏]").click()));
+    time("打开筛选页面“七天内”", await timed(page, () => clickText(page, "七天内")));
     await context.close();
   }
 } finally {

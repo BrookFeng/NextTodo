@@ -3,8 +3,8 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, RemindInput, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterName, FolderColor, FolderIcon,
-    KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, Title, WeekStart,
+    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FolderColor,
+    FolderIcon, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, Title, WeekStart,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -34,8 +34,13 @@ macro_rules! filtered {
         #[serde(deny_unknown_fields)]
         pub struct $name {
             $($first)*
+            #[schemars(description = "按保存的筛选列出，如 今天、收集箱：名称见 prefs 的 filters；不能与下面的其他筛选条件同时提供")]
+            pub filter: Option<String>,
             #[schemars(description = "仅列出这些文件夹（含子文件夹）中的事项，路径如 /工作、@alice/装修；/ 即全部")]
             pub folders: Option<Vec<String>>,
+            #[serde(default)]
+            #[schemars(description = "true：不含子文件夹，仅列出直接放在 folders 中的事项；未提供 folders 时为根目录中的，即还没归类的")]
+            pub direct: bool,
             #[serde(default)]
             #[schemars(
                 description = "不列出这些文件夹（含子文件夹）中的事项，路径同 folders；事项按离它最近的、folders 或 except_folders 里的文件夹算，所以 folders 里的文件夹里面能去掉一个，去掉的里面也能再列上"
@@ -54,9 +59,11 @@ macro_rules! filtered {
         }
 
         impl $name {
-            pub fn picks(&self) -> Picks<'_> {
-                Picks {
+            pub fn asked(&self) -> Asked<'_> {
+                Asked {
+                    filter: self.filter.as_deref(),
                     folders: self.folders.as_deref(),
+                    direct: self.direct,
                     except_folders: &self.except_folders,
                     starred: self.starred,
                     tags: &self.tags,
@@ -67,10 +74,13 @@ macro_rules! filtered {
     };
 }
 
-/// What `next`, `agenda` and `recap` are to list, as the filters on devices pick (docs/ui/next.md#接下来的筛选):
-/// folders by path, with the folders inside them, `/` the root, which has those others share too.
-pub struct Picks<'a> {
+/// What `next`, `agenda` and `recap` are to list: what a kept filter picks, by its name, or as the filters on devices
+/// pick (docs/ui/next.md#接下来的筛选), folders by path, with the folders inside them unless `direct`, `/` the
+/// root, which has those others share too.
+pub struct Asked<'a> {
+    pub filter: Option<&'a str>,
     pub folders: Option<&'a [String]>,
+    pub direct: bool,
     pub except_folders: &'a [String],
     pub starred: bool,
     pub tags: &'a [Tag],
@@ -87,6 +97,16 @@ filtered! {
             range(max = 366)
         )]
         pub within: Option<u32>,
+        #[schemars(
+            with = "Option<String>",
+            description = "按要赶的截止仅列出：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的；不能与 within 同时提供"
+        )]
+        pub due: Option<FilterDue>,
+        #[serde(default)]
+        #[schemars(
+            description = "true：另列符合条件、但还不能做的事项（waiting：等前置完成或未到可做时间），即 App 中筛选页面列出的；默认 false"
+        )]
+        pub waiting: bool,
         #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
         pub limit: Option<u32>,
         #[serde(default)]
@@ -623,8 +643,19 @@ pub struct FilterArg {
     #[schemars(with = "String", description = "名称，不超过 20 字，不能重名")]
     pub name: FilterName,
     #[serde(default)]
+    #[schemars(description = "true：显示为 App 中的一页，在每台设备的左栏和“更多”里；默认 false")]
+    pub page: bool,
+    #[schemars(
+        with = "Option<String>",
+        description = "仅查看这样截止的事项：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的"
+    )]
+    pub due: Option<FilterDue>,
+    #[serde(default)]
     #[schemars(description = "仅查看这些文件夹（含子文件夹）中的事项，路径如 /工作；未提供即全部文件夹")]
     pub folders: Vec<String>,
+    #[serde(default)]
+    #[schemars(description = "true：不含子文件夹，仅查看直接放在 folders 中的事项；未提供 folders 时为根目录中的，即还没归类的（收集箱）")]
+    pub direct: bool,
     #[serde(default)]
     #[schemars(description = "true：仅查看标了星的事项")]
     pub starred: bool,
@@ -634,7 +665,7 @@ pub struct FilterArg {
     #[serde(default)]
     #[schemars(
         with = "BTreeMap<String, Vec<String>>",
-        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一；folders 以外的根目录 /、starred、tags、badges 和 except_ 的几项至少提供一项"
+        description = "仅查看带插件小标签的事项：键是插件 ID，值是小标签的文字，同一插件满足其一"
     )]
     pub badges: BTreeMap<PluginId, Vec<BadgeText>>,
     #[serde(default)]

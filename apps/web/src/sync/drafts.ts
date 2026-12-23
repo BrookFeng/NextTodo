@@ -10,6 +10,7 @@
 
 import type { MutationId } from "../api/types/MutationId";
 import type { Due } from "../api/types/Due";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
@@ -75,9 +76,10 @@ function write(userId: string, d: Drafts) {
   else localStorage.setItem(PREFIX + userId, JSON.stringify(d));
 }
 
-/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
- * for what is next, which adds to a folder picked beside it. */
-export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
+/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, one on each page `of`
+ * a filter, and one for what is next, which adds to a folder picked beside it. */
+export const quickAddPlace = (folder?: FolderId | null, on?: string, of?: FilterPageId) =>
+  on !== undefined ? "calendar" : of ? `filter:${of}` : folder === undefined ? "next" : (folder ?? "root");
 
 export const draft = (userId: string, place: string) => read(userId).text[place] ?? "";
 

@@ -29,13 +29,16 @@ export const useInSight = () =>
 
 /** A window as wide as the desktop layout takes, on a phone, turned too, as three columns: room for more
  * side by side, in the panel or a widget too. */
-export const useWideWindow = () => useMedia(across(phoneScreen() ? 1000 : 640));
+export const useWideWindow = () => useMedia(wideWindow());
+const wideWindow = () => across(phoneScreen() ? 1000 : 640);
 /** The desktop layout, in a wide window; never in the panel or a widget, which have the phone's however
  * wide they are. */
 export function useWide() {
   const wide = useWideWindow();
   return wide && !inPanel;
 }
+/** `useWide`'s, read once. */
+export const isWide = () => !inPanel && matchMedia(wideWindow()).matches;
 /** The desktop layout's details in a column of their own, not over the middle. */
 export const useThreeColumns = () => useMedia(across(1000));
 

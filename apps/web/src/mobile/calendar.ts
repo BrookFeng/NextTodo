@@ -1,11 +1,10 @@
 // The tasks with a deadline in the system calendar (docs/android.md#写入系统日历).
 
 import type { FolderId } from "../api/types/FolderId";
-import type { Board } from "../domain/board";
+import type { Board, FolderPicks } from "../domain/board";
 import { tr } from "../i18n";
 import type { CalendarTarget } from "../mobile";
 import { NextTodo } from "../native";
-import type { FolderPicks } from "../next-filter";
 import { inTurn, session } from "./session";
 
 /** What the system calendar shows when it is written to: the open tasks with a deadline in the folders
@@ -19,7 +18,7 @@ export function calendarEvents(board: Board, picks: FolderPicks) {
     t.due &&
     (board.mine(t) || board.viewed(t.folder_id)) &&
     board.shows(t.folder_id, "calendar") &&
-    board.picks(t.folder_id, folders, picks.except_folders, false)
+    board.picks(t.folder_id, { ...picks, folders }, false)
       ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );

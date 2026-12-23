@@ -9,6 +9,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use lettre::Address;
 use nexttodo_core::board::{Board, Now};
+use nexttodo_core::filter;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{Date, TaskId, Time};
 use nexttodo_core::reminders::{self, Reminder, Zone};
@@ -212,10 +213,12 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
         .query_map(params![user, kind], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let today: u32 = c.query_row("SELECT count(*) FROM pushed WHERE user_id = ?1 AND kind = ?2", params![user, kind], |r| r.get(0))?;
+    let picks = ch.filter.picks();
+    let passes = filter::passes(&board, &picks, &[], false);
     let mut due = i18n::answering_blocking(store::language(c, user)?, || {
         let all: Vec<Reminder> = reminders::reminders(&board, zone)
             .into_iter()
-            .filter(|r| r.at <= now && r.at > now - DAY && !sent.contains(&(r.task.id, r.at)) && ch.filter.passes(&board, r.task))
+            .filter(|r| r.at <= now && r.at > now - DAY && !sent.contains(&(r.task.id, r.at)) && passes(r.task))
             .collect();
         let mut messages = Vec::new();
         if ch.remind {
@@ -290,7 +293,9 @@ fn together(rs: &[&Reminder], hide: bool) -> Message {
 
 /// The digest of `date`, of the tasks `ch` lets through; none when there are none.
 fn digest_of(b: &Board, ch: &Channel, date: &Date) -> Option<Message> {
-    let left: Vec<_> = reminders::digest(b, date).into_iter().filter(|t| ch.filter.passes(b, t)).collect();
+    let picks = ch.filter.picks();
+    let passes = filter::passes(b, &picks, &[], false);
+    let left: Vec<_> = reminders::digest(b, date).into_iter().filter(|t| passes(t)).collect();
     let titles = if ch.hide { String::new() } else { left.iter().map(|t| t.title.as_str()).collect::<Vec<_>>().join("、") };
     (!left.is_empty())
         .then(|| Message { note: Note::new(tr!("今天仍有 {{count}} 项未完成", count = left.len()), titles), of: Vec::new() })

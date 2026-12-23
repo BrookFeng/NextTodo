@@ -19,17 +19,16 @@ pub use task::{attachment, attachments, show};
 use std::collections::HashMap;
 
 use nexttodo_core::board::{Board, Snapshot};
-use nexttodo_core::model::{BadgePlace, PluginId, Share, Task, TaskId};
+use nexttodo_core::model::{BadgePlace, Enabled, FilterDue, Filters, Package, Picks, PluginId, Share, TaskId};
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::args::Picks;
+use super::args::Asked;
 use super::find_folder;
 use super::text::{self, usernames};
 use crate::error::ApiError;
 use crate::store;
-use lists::tagged;
 
 /// How many tasks a list shows, unless told otherwise.
 const LIMIT: u32 = 50;
@@ -74,21 +73,69 @@ fn title_badges(snap: &Snapshot, plugins: &[PluginId]) -> HashMap<TaskId, Vec<Va
     by
 }
 
-/// Whether a task is among `p`'s; for “接下来” (`next`), folders hidden from it are left out unless ticked.
-fn picker<'a>(b: &'a Board, p: Picks<'a>, next: bool) -> Result<impl Fn(&Task) -> bool + 'a, ApiError> {
-    let paths = p.folders.unwrap_or_default();
+/// What is asked for, as a filter, and by when that is to be done: what a kept one picks, by its name, or one of the
+/// folders and tags given.
+fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDue>), ApiError> {
+    if let Some(name) = a.filter {
+        if a.folders.is_some() || a.direct || a.starred || !(a.except_folders.is_empty() && a.tags.is_empty() && a.except_tags.is_empty()) {
+            return Err(only_filter());
+        }
+        return kept(snap, b, name.trim());
+    }
+    let paths = a.folders.unwrap_or_default();
     // The root has the others in it, even those gone, unless some are taken out of it.
-    let all = paths.is_empty() || p.except_folders.is_empty() && paths.iter().any(|f| b.find_folder(f) == Some(None));
-    let folders = if all { vec![None] } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<Vec<_>, _>>()? };
-    let except = (p.except_folders.iter())
+    let all = !a.direct && a.except_folders.is_empty() && paths.iter().any(|f| b.find_folder(f) == Some(None));
+    let except_folders = (a.except_folders.iter())
         .map(|f| find_folder(b, f)?.ok_or_else(|| ApiError::invalid(tr!("不能排除根目录"), Some("except_folders".into()))))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(move |t: &Task| {
-        b.picks(t.folder_id, &folders, &except, next)
-            && (t.starred || !p.starred)
-            && tagged(t, p.tags)
-            && !t.tags.iter().any(|g| p.except_tags.contains(g))
-    })
+        .collect::<Result<_, _>>()?;
+    let picks = Picks {
+        starred: a.starred,
+        folders: if all { Vec::new() } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<_, _>>()? },
+        direct: a.direct,
+        tags: a.tags.to_vec(),
+        except_folders,
+        except_tags: a.except_tags.to_vec(),
+        ..Picks::default()
+    };
+    Ok((picks, None))
+}
+
+fn only_filter() -> ApiError {
+    ApiError::invalid(tr!("filter 不能与其他筛选条件同时提供"), Some("filter".into()))
+}
+
+/// What the filter kept as `name` picks, its page showing the same (docs/ui/pages.md#筛选页面).
+fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterDue>), ApiError> {
+    let kept = b.prefs().filters.as_ref().map_or(&[][..], Filters::get);
+    let Some(f) = kept.iter().find(|f| f.name.as_str() == name) else {
+        let names: Vec<&str> = kept.iter().map(|f| f.name.as_str()).collect();
+        return Err(ApiError::not_found(if names.is_empty() {
+            tr!("未找到筛选“{{name}}”，还没有保存的筛选", name = name)
+        } else {
+            tr!("未找到筛选“{{name}}”，现有 {{names}}", name = name, names = names.join(&tr!("、")))
+        }));
+    };
+    if !f.folders.is_empty() && !f.folders.iter().any(|f| f.is_none_or(|id| b.in_tree(id))) {
+        return Err(ApiError::not_found(tr!("筛选“{{name}}”所选的文件夹已不在", name = name)));
+    }
+    let mut picks = f.picks();
+    // By the badges the devices filter by, of the plugins on on any.
+    let filters = |p: &PluginId| {
+        let by = |k: &Package| k.manifest.badges.as_ref().is_some_and(|b| b.filter);
+        snap.plugins.iter().any(|x| x.id == *p && x.on != Enabled::OFF && x.package.as_ref().is_some_and(by))
+    };
+    for badges in [&mut picks.badges, &mut picks.except_badges] {
+        badges.retain(|p, texts| !texts.is_empty() && filters(p));
+    }
+    Ok((picks, f.due))
+}
+
+/// As `asked`, where the days are given: no kept filter that has a deadline of its own.
+fn asked_of_days(snap: &Snapshot, b: &Board, a: Asked) -> Result<Picks, ApiError> {
+    match asked(snap, b, a)? {
+        (picks, None) => Ok(picks),
+        (_, Some(_)) => Err(ApiError::invalid(tr!("该筛选带有截止条件，仅能用于 next"), Some("filter".into()))),
+    }
 }
 
 /// Who made a change: `本人`, the token's name, or someone else by name, with their token's:

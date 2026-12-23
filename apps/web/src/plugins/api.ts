@@ -386,9 +386,9 @@ export interface Nt {
     swipe(task: TaskId, side: "left" | "right", how: { at: Element }): Promise<void>;
   };
   /** This device's filters of “接下来” and the calendar (docs/ui/next.md#接下来的筛选), as a saved filter is without
-   * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree
-   * and the badges of plugins not filtering by them here do nothing, and `get` leaves them out. With `read`, not with a
-   * scope. Since 1.5. */
+   * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree,
+   * the badges of plugins not filtering by them here, `due` for the calendar and `page` do nothing, and `get` leaves them
+   * out. With `read`, not with a scope. Since 1.5; `due` and `direct` since 1.6. */
   filter: {
     get(page: "next" | "calendar"): Promise<Omit<Filter, "name">>;
     /** Takes the place of the whole filter, as the user picking it in the filter dialog does. */

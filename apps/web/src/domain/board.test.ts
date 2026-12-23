@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
 import type { Attachment } from "../api/types/Attachment";
+import type { Filter } from "../api/types/Filter";
+import type { FilterDue } from "../api/types/FilterDue";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
@@ -12,6 +14,7 @@ import { day, isoDate, isoTime } from "./dates";
 import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
 import { recap } from "./recap";
 import { emptySnapshot } from "./data";
+import { isDue, readyIn, savedFilter, waitingIn } from "../next-filter";
 
 // The local times the cases give are UTC's, as the Rust tests take them: else a random case on a day the clocks
 // change here would give another time.
@@ -22,7 +25,7 @@ interface Case {
   today?: string;
   time?: string;
   folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy; plugin?: PluginFolder }[];
-  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
+  tasks: { id: string; folder?: string; key: string; created?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"]; tags?: string[]; starred?: boolean }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
@@ -48,6 +51,8 @@ interface Case {
     within?: Record<string, string[]>;
     /** What “接下来” lists picked from a folder, `/` being the root, by name. */
     in_next?: Record<string, string[]>;
+    /** What a kept filter, its folders by name, lets through of what can be done and of what can't yet. */
+    filtered?: { filter: Omit<Filter, "name">; next: string[]; waiting: string[] }[];
     steps?: Record<string, [number, number] | null>;
     /** Each task due by another after it, by name: all of them. */
     due_by?: Record<string, string>;
@@ -73,6 +78,11 @@ interface Case {
     digests?: [string, string[]][];
   };
 }
+
+const DUES: FilterDue[] = ["today", "tomorrow", "week", "none"];
+
+/** Folder `f` ticked, with those inside it. */
+const ticked = (f: string | null) => ({ folders: [f], except_folders: [] });
 
 /** The short names in a fixture as entity ids, the same ones the Rust test makes, given in the same
  * order. */
@@ -125,6 +135,8 @@ function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapsh
     remind_at: t.remind_at,
     sort_key: t.key,
     assignees: people(t.assignees),
+    tags: t.tags,
+    starred: t.starred,
     created_at: t.created ?? 0,
     updated_at: 0,
     created_by: id("me"),
@@ -212,7 +224,13 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);
   });
   test("in next", () => {
-    for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.picks(t.folder_id, [folder(f)], [], true))), f).toEqual(want);
+    for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.picks(t.folder_id, ticked(folder(f)), true))), f).toEqual(want);
+  });
+  test.runIf(c.expect.filtered)("filtered", () => {
+    for (const { filter, next, waiting } of c.expect.filtered!) {
+      const by = savedFilter(board, { ...filter, folders: filter.folders?.map((f) => folder(f!)), except_folders: filter.except_folders?.map(id) });
+      expect([titles(readyIn(board, by)), titles(waitingIn(board, by))], JSON.stringify(filter)).toEqual([next, waiting]);
+    }
   });
   test.runIf(c.expect.agenda)("agenda", () => {
     const want = c.expect.agenda!;
@@ -422,11 +440,13 @@ function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => st
     completions: perTask((t) => board.completionsOf(t) ?? null),
     order: perFolder((f) => titles(board.tasksIn(f))),
     within: perFolder((f) => titles(board.within(f)).sort()),
-    in_next: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, [f], [], true)))),
+    in_next: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, ticked(f), true)))),
     // All but it, those it holds back from “接下来” there too.
-    but: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, [null], f === null ? [] : [f], true)))),
+    but: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, { ...ticked(null), except_folders: f === null ? [] : [f] }, true)))),
     paths: perFolder((f) => board.folderPath(f)),
     next: titles(board.next()),
+    waiting: titles(board.waiting()),
+    made: DUES.map((due) => titles([...board.next(), ...board.waiting()].filter((t) => isDue(due, board.making(t)?.date, today)))),
     next_start: start ? [start.date, start.time].filter(Boolean).join(" ") : null,
     due_by: Object.fromEntries([...board.dueBy()].map(([i, s]) => [board.task(i)!.title, s.title])),
     reminders: told,

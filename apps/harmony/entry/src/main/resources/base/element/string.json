@@ -241,6 +241,14 @@
       "value": "Nothing ready is due today"
     },
     {
+      "name": "nothing_due_tomorrow",
+      "value": "Nothing ready is due tomorrow"
+    },
+    {
+      "name": "nothing_undated",
+      "value": "Nothing ready is without a due date"
+    },
+    {
       "name": "nothing_due_in_week",
       "value": "Nothing ready is due in the next 7 days"
     },

@@ -187,8 +187,13 @@ pub struct LsArgs {
 /// Which tasks `next`, `agenda` and `recap` list.
 #[derive(Args, Serialize)]
 pub struct FilterArgs {
+    #[arg(long, value_name = tr!("名字"), help = tr!("按保存的筛选列出，名字见 prefs；不能与其他筛选条件一起使用"))]
+    pub filter: Option<String>,
     #[arg(long = "folder", num_args = 1.., value_name = tr!("路径"), help = tr!("仅列出这些文件夹（含子文件夹）中的事项"))]
     pub folders: Option<Vec<String>>,
+    #[arg(long, help = tr!("不含子文件夹：仅列出直接放在 --folder 中的事项，未指定时为根目录中的"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub direct: bool,
     #[arg(long, help = tr!("仅列出标了星的事项"))]
     #[serde(skip_serializing_if = "unset")]
     pub starred: bool,
@@ -215,6 +220,16 @@ pub struct NextArgs {
     pub filter: FilterArgs,
     #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的截止或时段的开始）在今天起若干天内的，含已逾期；0 为今天"))]
     pub within: Option<u32>,
+    #[arg(
+        long,
+        value_parser = ["today", "tomorrow", "week", "none"],
+        conflicts_with = "within",
+        help = tr!("按同样的截止仅列出：today 已逾期和今天的，tomorrow 仅明天的，week 已逾期、今天和 7 天内的，none 没有截止的")
+    )]
+    pub due: Option<String>,
+    #[arg(long, help = tr!("另外列出符合条件、还不能做的（等前置完成或未到可做时间）"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub waiting: bool,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
     #[arg(long = "plugin", num_args = 1.., value_name = "ID", help = tr!("同时给出这些插件放在标题后面的小标签（--json 时）"))]
@@ -378,7 +393,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"，截止写 due:today（或 tomorrow、week、none），不含子文件夹写 direct，显示为页面写 page，如 \"收集箱=/,direct,page\"；不带值即全部清除")
     )]
     #[serde(skip)]
     pub filters: Option<Vec<String>>,

@@ -3,9 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FolderId, Language, Manifest,
-    NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy, Tag,
-    TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FolderId, Language,
+    Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy,
+    Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -224,8 +224,18 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         let tag = |t: &Tag| format!("#{}", t.as_str());
         let text = |t: &BadgeText| t.as_str().to_owned();
         let out = |what: String| tr!("不含 {{what}}", what = what);
-        // The root ticked says no more than that all are there but those taken out.
-        let parts: Vec<String> = (f.folders.iter().flatten().filter_map(path))
+        let due = f.due.map(|due| match due {
+            FilterDue::Today => tr!("今天"),
+            FilterDue::Tomorrow => tr!("明天"),
+            FilterDue::Week => tr!("7 天内"),
+            FilterDue::Never => tr!("无截止"),
+        });
+        // The root ticked says no more than that all are there but those taken out, or what is right in it.
+        let root = f.direct && (f.folders.is_empty() || f.folders.contains(&None));
+        let parts: Vec<String> = (due.into_iter())
+            .chain(root.then(|| b.path(None)))
+            .chain(f.folders.iter().flatten().filter_map(path))
+            .chain(f.direct.then(|| tr!("不含子文件夹")))
             .chain(f.except_folders.iter().filter_map(path).map(out))
             .chain(f.starred.then(|| tr!("标星", context = "filter")))
             .chain(f.tags.iter().map(tag))
@@ -233,7 +243,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .chain(f.badges.values().flatten().map(text))
             .chain(f.except_badges.values().flatten().map(text).map(out))
             .collect();
-        tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = parts.join(&tr!("、")))
+        let picks = if parts.is_empty() { tr!("全部") } else { parts.join(&tr!("、")) };
+        let said = tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = picks);
+        if f.page.is_some() { tr!("{{filter}}，显示为页面", filter = said) } else { said }
     };
     let language = match p.language {
         None => tr!("跟随系统"),
@@ -301,6 +313,15 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .iter()
             .map(|(f, folders)| {
                 let mut v = json!({ "name": f.name, "folders": folders, "tags": f.tags });
+                if f.page.is_some() {
+                    v["page"] = json!(true);
+                }
+                if let Some(due) = f.due {
+                    v["due"] = json!(due);
+                }
+                if f.direct {
+                    v["direct"] = json!(true);
+                }
                 if f.starred {
                     v["starred"] = json!(true);
                 }

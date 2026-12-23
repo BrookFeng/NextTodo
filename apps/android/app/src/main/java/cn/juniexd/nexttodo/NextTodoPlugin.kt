@@ -374,7 +374,7 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for
-     * the `folders`, `tags` and `within` as the `next` tool takes them; none for all. */
+     * what it has as the `next` tool takes it (`Filter.of`); none for all. */
     @PluginMethod
     fun setWidgetFilter(call: PluginCall) {
         val id = call.getInt("id")!!
@@ -420,7 +420,7 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, starred?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, …, tasks?, agenda?}]`, the filter also as `Filter.of` takes it: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
      * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of

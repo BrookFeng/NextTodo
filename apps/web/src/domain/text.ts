@@ -174,8 +174,14 @@ export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 /** A widget's name, its title on the home screen (docs/android/widgets.md#小组件的设置): none for its kind's. */
 export const checkWidgetName = (s: string): Checked => (asLine(s) ? line(s, tr("名字"), 20) : { ok: true, value: "" });
 
-/** A saved filter's name, on its chip. */
-export const checkFilterName = (s: string) => line(s, tr("名字"), 20);
+/** The longest a saved filter's name may be, in characters. */
+const MAX_FILTER_NAME = 20;
+
+/** A saved filter's name, on its chip or its page. */
+export const checkFilterName = (s: string) => line(s, tr("名字"), MAX_FILTER_NAME);
+
+/** `s` cut short to be one. */
+export const cutFilterName = (s: string) => [...s].slice(0, MAX_FILTER_NAME).join("");
 
 /** As `TagGroup` in the core. */
 export const checkTagGroup = (s: string) => line(s, tr("分组名"), 20);

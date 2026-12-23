@@ -1,50 +1,52 @@
-// What “接下来” and the calendar list, by folder, by the star, by tag and by plugins' badges (docs/ui/next.md#接下来的筛选,
-// docs/design/tags.md#星标, docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their title rows, its panel, and the
-// filters kept to switch to.
+// What “接下来” and the calendar list, by when it is due, by folder, by the star, by tag and by plugins' badges
+// (docs/ui/next.md#接下来的筛选, docs/design/tags.md#星标, docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their
+// title rows, its panel, and the filters kept to switch to, which may be pages too (docs/ui/pages.md#筛选页面).
 
 import { ChevronRight, Pencil } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
+import { v7 as uuidv7 } from "uuid";
 import type { Filter } from "../api/types/Filter";
+import type { FilterDue } from "../api/types/FilterDue";
 import type { FolderId } from "../api/types/FolderId";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
-import { cmp } from "../domain/board";
+import { type Board, type FolderPicks, cmp } from "../domain/board";
 import { holds } from "../domain/search";
 import { grouped } from "../domain/tags";
-import { checkFilterName } from "../domain/text";
+import { type Checked, checkFilterName, cutFilterName } from "../domain/text";
 import { widgetLabel } from "../desktop";
 import {
   ALL,
   type BadgePicks,
   type FilterPage,
-  type FolderPicks,
   MAX_FILTERS,
   NO_FILTER,
   type NextFilter,
+  type PagedFilter,
   type Shown,
   type Ticks,
-  type Within,
   badgeFilters,
+  dueName,
+  editedFilter,
   filterName,
   filterParts,
   keptFilter,
   listTick,
   narrows,
+  pickedBy,
   savedFilter,
   savedOne,
   setFilter,
   setShown,
-  setWithin,
   tickList,
   useFilter,
   useShown,
-  useWithin,
-  withinName,
 } from "../next-filter";
 import { usePaused } from "../plugins/safety";
-import { usePrefs, useSetPrefs, useView } from "../session";
+import { prefsOf } from "../prefs";
+import { usePrefs, useSession, useSetPrefs, useView } from "../session";
 import { CheckRow, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
@@ -52,6 +54,8 @@ import { useReveal } from "../ui/reveal";
 import { Icon, ListFilter, Plus, Search, X } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { BadgeTag } from "./badges";
+import { NameField, NameInput } from "./name-field";
+import { usePlacePage } from "./pages";
 import { FolderCheckRows, folderGroups } from "./pickers";
 import { said } from "./plugin-switches";
 import { TagDot, useTagColor, useTags } from "./tags";
@@ -84,21 +88,17 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const { board } = useView();
   const filter = useFilter(board, page);
   const saved = usePrefs().filters ?? [];
-  // A “接下来” widget's, by when its tasks are due too: none elsewhere.
-  const widget = page === "next" ? widgetLabel : null;
-  const kept = useWithin(board.me);
-  const within = widget ? kept : undefined;
   // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
   const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
-  const on = narrows(filter) || within !== undefined || left.length > 0;
+  const on = narrows(filter) || left.length > 0;
   const byBadges = widgetLabel === null;
-  const name = [withinName(within), left.join(tr("、")), narrows(filter) && filterName(board, filter, saved, byBadges)].filter(Boolean).join(" · ");
+  const name = [left.join(tr("、")), narrows(filter) && filterName(board, filter, saved, byBadges)].filter(Boolean).join(" · ");
   return (
     <>
-      <Tip label={on ? tr("筛选：{{v1}}", { v1: [withinName(within), ...left, ...filterParts(board, filter)].filter(Boolean).join(tr("、")) }) : tr("筛选")}>
+      <Tip label={on ? tr("筛选：{{v1}}", { v1: [...left, ...filterParts(board, filter)].join(tr("、")) }) : tr("筛选")}>
         <button className={on && !bare ? "next-filter" : `icon-btn${small ? " sm" : ""}${on ? " filtering" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Icon of={ListFilter} size={on || small ? 18 : undefined} />
           {on && !bare && <span>{name}</span>}
@@ -108,10 +108,10 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
         <FilterPanel
           filter={filter}
           set={(to) => setFilter(board.me, page, to)}
-          within={widget ? { value: within, set: (to) => setWithin(board.me, widget, to) } : undefined}
+          due={page === "next"}
           besides={page === "calendar" && widgetLabel === null ? { later, ended, set: (part, to) => setShown(board.me, part, to) } : undefined}
           byBadges={byBadges}
-          saving
+          kept="save"
           onClose={() => setOpen(false)}
         />
       )}
@@ -119,36 +119,63 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   );
 }
 
+/** The button of filter `of`'s page: what it goes by, to change. */
+export function EditFilterButton({ of }: { of: PagedFilter }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Tip label={tr("编辑筛选")}>
+        <button className="icon-btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Icon of={ListFilter} />
+        </button>
+      </Tip>
+      {open && <EditFilter name={of.name} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 
-/** The panel picking `filter`'s folders and tags, and `byBadges` the plugins' badges, each change `set`;
- * with the filters kept to switch to, and to keep it as one, when `saving`; above them, for a “接下来” widget, by when its tasks are due,
- * `within` (docs/android/widgets.md#小组件的设置), for the calendar what it shows `besides`
- * (docs/ui/calendar.md). */
+const DUES: FilterDue[] = ["today", "tomorrow", "week", "none"];
+
+/** A kept filter as the panel picks: by badges only where it picks them, those of plugins off here kept too,
+ * to count again once they are on. */
+function preset(board: Board, f: Filter, byBadges: boolean): NextFilter {
+  const { badges: _, except_badges: __, ...picked } = savedFilter(board, f);
+  return byBadges ? { ...picked, ...(f.badges && { badges: f.badges }), ...(f.except_badges && { except_badges: f.except_badges }) } : picked;
+}
+
+/** The panel picking `filter`'s folders and tags, by when its tasks are `due` where that goes, and `byBadges` the
+ * plugins' badges, each change `set`; with the filters `kept` to switch to, and to keep it as one, to `save`; above
+ * them, for the calendar, what it shows `besides` (docs/ui/calendar.md). */
 export function FilterPanel({
+  title = tr("筛选"),
   filter,
   set,
-  saving = false,
+  kept: offers,
+  due: dues = false,
   byBadges = false,
-  within,
   besides,
   head,
+  footer,
+  onBack,
   onClose,
 }: {
+  title?: string;
   filter: NextFilter;
   set(to: Partial<NextFilter>): void;
-  saving?: boolean;
+  kept?: "pick" | "save";
+  due?: boolean;
   byBadges?: boolean;
-  within?: { value: Within | undefined; set(to: Within | undefined): void };
   besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
-  /** What goes above it all: a widget's name. */
+  /** What goes above it all: the name of what goes by it. */
   head?: ReactNode;
+  footer?: ReactNode;
+  onBack?(): void;
   onClose(): void;
 }) {
   const { board } = useView();
   const prefs = usePrefs();
-  const saved = saving ? (prefs.filters ?? []) : [];
-  const setPrefs = useSetPrefs();
-  const { prompt, snack } = useFeedback();
+  const saved = offers ? (prefs.filters ?? []).filter((f) => dues || !f.due) : [];
+  const { snack } = useFeedback();
   const tags = useTags();
   const styles = prefs.tag_styles ?? [];
   const color = useTagColor();
@@ -158,7 +185,7 @@ export function FilterPanel({
   // The lists with none ticked, as the panel's groups are named: a step on the way to ticking some once all
   // of them are unticked, all of them meanwhile, as when the panel closes so.
   const [none, setNone] = useState<ReadonlySet<FilterGroup>>(new Set());
-  const [editing, setEditing] = useState(false);
+  const [over, setOver] = useState<"save" | "edit" | null>(null);
   const nothing = (list: FilterGroup, is: boolean) => setNone((was) => new Set(is ? [...was, list] : [...was].filter((l) => l !== list)));
   const pickFolders = (to: FolderPicks) => {
     nothing("folders", !to.folders.length);
@@ -174,30 +201,12 @@ export function FilterPanel({
   };
   const go = (to: NextFilter) => {
     setNone(new Set());
-    set({ badges: undefined, except_badges: undefined, ...to });
-  };
-  // A kept filter as the panel picks: by badges only where it picks them, those of plugins off here kept too,
-  // to count again once they are on.
-  const preset = (f: Filter): NextFilter => {
-    const { badges, except_badges, ...picked } = savedFilter(board, f);
-    return byBadges ? { ...picked, ...(f.badges && { badges: f.badges }), ...(f.except_badges && { except_badges: f.except_badges }) } : picked;
+    set({ ...NO_FILTER, ...to });
   };
   const kept = savedOne(board, filter, saved, byBadges);
-  const save = async () => {
-    if (saved.length >= MAX_FILTERS) return snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS }));
-    const name = await prompt({
-      title: tr("保存筛选"),
-      label: tr("名字"),
-      value: filterName(board, filter, [], byBadges),
-      ok: tr("保存"),
-      check: (s) => {
-        const c = checkFilterName(s);
-        return c.ok && saved.some((f) => f.name === c.value) ? { ok: false, error: tr("已有同名的筛选") } : c;
-      },
-    });
-    if (name !== null) setPrefs({ filters: [...saved, { name, ...keptFilter(filter) }] });
-  };
-  if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={onClose} />;
+  const save = () => ((prefs.filters ?? []).length >= MAX_FILTERS ? snack(tr("最多保存 {{MAX_FILTERS}} 个筛选", { MAX_FILTERS })) : setOver("save"));
+  if (over === "edit") return <KeptFilters onBack={() => setOver(null)} onClose={onClose} />;
+  if (over === "save") return <SaveFilter filter={filter} named={filterName(board, filter, [], byBadges)} onBack={() => setOver(null)} onClose={onClose} />;
 
   // By group and in order; those ticked that no task has now are listed too, last; unticked, they go.
   const uses = new Map(tags.map((u) => [u.name, u.all]));
@@ -230,27 +239,12 @@ export function FilterPanel({
       </CheckRow>
     );
   };
-  const chosen = none.has("folders") ? { folders: [], except_folders: [] } : filter;
+  const chosen: FolderPicks = none.has("folders") ? { folders: [], except_folders: [], direct: filter.direct } : filter;
   const { mine, theirs } = folderGroups(board);
   const among = (list: readonly (FolderId | null)[]) => (f: FolderId | null) => f !== null && list.includes(f);
   return (
-    <Modal title={tr("筛选")} onClose={onClose}>
+    <Modal title={title} onBack={onBack} onClose={onClose} footer={footer}>
       {head}
-      {within && (
-        <div className="field">
-          <span>{tr("截止")}</span>
-          <Seg
-            label={tr("截止")}
-            items={[
-              ["all", tr("全部")],
-              ["7", tr("7 天内")],
-              ["0", tr("今天")],
-            ]}
-            value={within.value === undefined ? "all" : String(within.value)}
-            onChange={(v) => within.set(v === "all" ? undefined : (Number(v) as Within))}
-          />
-        </div>
-      )}
       {besides && (
         <section className="filter-besides">
           <h2 className="group-title">{tr("显示")}</h2>
@@ -260,28 +254,36 @@ export function FilterPanel({
           </div>
         </section>
       )}
-      <div className="kept-filters">
-        <button className={`chip${narrows(filter) || none.size ? "" : " on"}`} onClick={() => go(ALL)}>
-          {tr("全部")}
-        </button>
-        {saved.map((f) => (
-          <button key={f.name} className={`chip${f === kept && !none.size ? " on" : ""}`} onClick={() => go(preset(f))}>
-            <span>{f.name}</span>
+      {offers && (
+        <div className="kept-filters">
+          <button className={`chip${narrows(filter) || none.size ? "" : " on"}`} onClick={() => go(ALL)}>
+            {tr("全部")}
           </button>
-        ))}
-        {saving && narrows(filter) && !kept && !none.size && (
-          <button className="chip" onClick={() => void save()}>
-            <Icon of={Plus} size={16} />
-            {tr("保存")}
-          </button>
-        )}
-        {saved.length > 0 && (
-          <button className="chip" onClick={() => setEditing(true)}>
-            <Icon of={Pencil} size={16} />
-            {tr("编辑")}
-          </button>
-        )}
-      </div>
+          {saved.map((f) => (
+            <button key={f.name} className={`chip${f === kept && !none.size ? " on" : ""}`} onClick={() => go(preset(board, f, byBadges))}>
+              <span>{f.name}</span>
+            </button>
+          ))}
+          {offers === "save" && narrows(filter) && !kept && !none.size && (
+            <button className="chip" onClick={save}>
+              <Icon of={Plus} size={16} />
+              {tr("保存")}
+            </button>
+          )}
+          {offers === "save" && !!prefs.filters?.length && (
+            <button className="chip" onClick={() => setOver("edit")}>
+              <Icon of={Pencil} size={16} />
+              {tr("编辑")}
+            </button>
+          )}
+        </div>
+      )}
+      {dues && (
+        <div className="field">
+          <span>{tr("截止")}</span>
+          <Seg label={tr("截止")} items={[["all", tr("全部")], ...DUES.map((d): [FilterDue, string] => [d, dueName(d)])]} value={filter.due ?? "all"} onChange={(v) => set({ due: v === "all" ? undefined : v })} />
+        </div>
+      )}
       <div className="group filter-starred">
         <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
@@ -324,6 +326,9 @@ export function FilterPanel({
       ))}
       {/* The root ticked is no folder picked: all of them. */}
       <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length}>
+        <div className="group filter-inside">
+          <Switch label={tr("包括子文件夹")} on={!filter.direct} onChange={(on) => set({ direct: !on })} />
+        </div>
         <FolderCheckRows folders={mine} picks={chosen} only onChange={pickFolders} />
       </FilterSection>
       {theirs.length > 0 && (
@@ -419,12 +424,12 @@ function FilterSection({ group, label, ticked, out, children }: { group: FilterG
   );
 }
 
-/** The kept filters, a row each to rename or delete it. */
+/** The kept filters, a row each to edit or delete it. */
 function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
   const { board } = useView();
   const saved = usePrefs().filters ?? [];
   const [editing, setEditing] = useState<string | null>(null);
-  if (editing !== null) return <KeptFilter name={editing} onBack={() => setEditing(null)} onClose={onClose} />;
+  if (editing !== null) return <EditFilter name={editing} onBack={() => setEditing(null)} onClose={onClose} />;
   return (
     <Modal
       title={tr("保存的筛选")}
@@ -438,19 +443,22 @@ function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
     >
       {saved.length > 0 ? (
         <div className="group">
-          {saved.map((f) => (
-            <button key={f.name} className="row" onClick={() => setEditing(f.name)}>
-              <div className="row-inner">
-                <span className="folder-main">
-                  <span>{f.name}</span>
-                  <span className="folder-sub">{filterParts(board, savedFilter(board, f)).join(tr("、")) || tr("全部")}</span>
-                </span>
-                <span className="chev">
-                  <Icon of={ChevronRight} size={18} />
-                </span>
-              </div>
-            </button>
-          ))}
+          {saved.map((f) => {
+            const sub = [pickedBy(board, f), f.page && tr("显示为页面")].filter(Boolean).join(" · ");
+            return (
+              <button key={f.name} className="row" onClick={() => setEditing(f.name)}>
+                <div className="row-inner">
+                  <span className="folder-main">
+                    <span>{f.name}</span>
+                    {sub && <span className="folder-sub">{sub}</span>}
+                  </span>
+                  <span className="chev">
+                    <Icon of={ChevronRight} size={18} />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <p className="empty">{tr("暂无保存的筛选。")}</p>
@@ -459,32 +467,37 @@ function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
   );
 }
 
-/** Kept filter `name`, renamed or deleted; gone meanwhile, on another device say, it says so. */
-function KeptFilter({ name, onBack, onClose }: { name: string; onBack(): void; onClose(): void }) {
+/** Whether `s` can name a filter beside those `saved`. */
+export function checkNew(s: string, saved: readonly Filter[]): Checked {
+  const c = checkFilterName(s);
+  return c.ok && saved.some((f) => f.name === c.value) ? { ok: false, error: tr("已有同名的筛选") } : c;
+}
+
+/** Keeps `filter`, `named` till the user names it, shown as a page too if so. */
+function SaveFilter({ filter, named, onBack, onClose }: { filter: NextFilter; named: string; onBack(): void; onClose(): void }) {
   const saved = usePrefs().filters ?? [];
   const setPrefs = useSetPrefs();
-  const [text, setText] = useState(name);
+  const place = usePlacePage();
+  const [name, setName] = useState(cutFilterName(named));
+  const [paged, setPaged] = useState(false);
   const [error, setError] = useState("");
-  const put = (to: Filter[]) => setPrefs({ filters: to }) && onBack();
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!saved.some((f) => f.name === name)) return setError(tr("该筛选已被删除"));
-    const c = checkFilterName(text);
+    const c = checkNew(name, saved);
     if (!c.ok) return setError(c.error);
-    if (c.value !== name && saved.some((f) => f.name === c.value)) return setError(tr("已有同名的筛选"));
-    put(saved.map((f) => (f.name === name ? { ...f, name: c.value } : f)));
+    const page = paged ? uuidv7() : undefined;
+    if (!setPrefs({ filters: [...saved, { name: c.value, ...(page && { page }), ...keptFilter(filter) }] })) return;
+    if (page) place(page);
+    onBack();
   };
   const form = useId();
   return (
     <Modal
-      title={tr("编辑筛选")}
+      title={tr("保存筛选")}
       onBack={onBack}
       onClose={onClose}
       footer={
         <>
-          <button type="button" className="text-btn danger-text" onClick={() => put(saved.filter((f) => f.name !== name))}>
-            {tr("删除")}
-          </button>
           <button type="button" className="text-btn" onClick={onBack}>
             {tr("取消")}
           </button>
@@ -495,16 +508,79 @@ function KeptFilter({ name, onBack, onClose }: { name: string; onBack(): void; o
       }
     >
       <form id={form} onSubmit={save}>
-        <label className={`field${error ? " error" : ""}`}>
-          {tr("名字")}
-          <input value={text} aria-invalid={error ? true : undefined} onChange={(e) => (setText(e.target.value), setError(""))} />
-          {error && (
-            <span className="hint error-text" role="alert">
-              {error}
-            </span>
-          )}
-        </label>
+        <NameInput value={name} autoFocus error={error} onText={(s) => (setName(s), setError(""))} />
+        <PagedSwitch on={paged} onChange={setPaged} />
       </form>
     </Modal>
+  );
+}
+
+const PagedSwitch = ({ on, onChange }: { on: boolean; onChange(on: boolean): void }) => (
+  <div className="group settings filter-paged">
+    <Switch label={tr("显示为页面")} sub={tr("放在左栏和“更多”里，还不能做的也列出")} on={on} onChange={onChange} />
+  </div>
+);
+
+/** Kept filter `name`, each change to it made at once: its name, whether it is a page, what it picks; or deleted
+ * (docs/ui/pages.md#编辑筛选). Gone meanwhile, on another device say, it says so. */
+export function EditFilter({ name: opened, onBack, onClose }: { name: string; onBack?(): void; onClose(): void }) {
+  const { store } = useSession();
+  const { board } = useView();
+  const saved = usePrefs().filters ?? [];
+  const setPrefs = useSetPrefs();
+  const place = usePlacePage();
+  const [name, setName] = useState(opened);
+  const f = saved.find((f) => f.name === name);
+  const done = onBack ?? onClose;
+  const finish = (
+    <button type="button" className="filled-btn" onClick={done}>
+      {tr("完成")}
+    </button>
+  );
+  if (!f)
+    return (
+      <Modal title={tr("编辑筛选")} onBack={onBack} onClose={onClose} footer={finish}>
+        <p className="empty">{tr("该筛选已被删除")}</p>
+      </Modal>
+    );
+  // Not bringing it back once deleted: a name typed is kept as the dialog goes, whatever closes it.
+  const change = (to: Filter) => {
+    const kept = prefsOf(store.getView().board).filters ?? [];
+    return kept.some((x) => x.name === f.name) && setPrefs({ filters: kept.map((x) => (x.name === f.name ? to : x)) });
+  };
+  const filter = preset(board, f, true);
+  const head = (
+    <>
+      <NameField name={f.name} check={(s) => checkNew(s, saved.filter((x) => x !== f))} onName={(to) => change({ ...f, name: to }) && setName(to)} />
+      <PagedSwitch
+        on={f.page !== undefined}
+        onChange={(on) => {
+          const { page: _, ...rest } = f;
+          if (!on) return void change(rest);
+          const page = uuidv7();
+          if (change({ ...rest, page })) place(page);
+        }}
+      />
+    </>
+  );
+  return (
+    <FilterPanel
+      title={tr("编辑筛选")}
+      filter={filter}
+      set={(to) => void change({ name: f.name, ...(f.page && { page: f.page }), ...editedFilter(f, to) })}
+      due
+      byBadges
+      head={head}
+      footer={
+        <>
+          <button type="button" className="text-btn danger-text" onClick={() => setPrefs({ filters: saved.filter((x) => x !== f) }) && done()}>
+            {tr("删除")}
+          </button>
+          {finish}
+        </>
+      }
+      onBack={onBack}
+      onClose={onClose}
+    />
   );
 }

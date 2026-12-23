@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use nexttodo_core::board::Board;
 use nexttodo_core::calendar::{self, DoneOn};
+use nexttodo_core::filter;
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{BuiltIn, Completion, Date, Due, Enabled, Task, WeekStart};
 use nexttodo_core::recap;
@@ -12,7 +13,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::{picker, title_badges};
+use super::{asked_of_days, title_badges};
 use crate::error::ApiError;
 use crate::store;
 use crate::tools::args::{AgendaArgs, RecapArgs};
@@ -48,7 +49,8 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let badges = title_badges(&snap, &a.plugins);
-    let listed = picker(&b, a.picks(), false)?;
+    let picks = asked_of_days(&snap, &b, a.asked())?;
+    let listed = filter::passes(&b, &picks, &snap.plugin_badges, false);
     let today = &b.now().today;
     let from = a.from.clone().unwrap_or_else(|| today.clone());
     let mut agenda = calendar::agenda(&b, &from, days);
@@ -109,7 +111,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         .collect();
     let mut lines = Vec::new();
     if agenda.overdue.is_empty() && agenda.days.is_empty() && ended.is_empty() {
-        lines.push(match (a.folders.is_some(), from == *today) {
+        lines.push(match (a.folders.is_some() || a.direct, from == *today) {
             (false, true) => tr!("今天起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days),
             (false, false) => tr!("{{from}} 起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days, from = from.as_str()),
             (true, true) => tr!("这些文件夹中今天起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days),
@@ -227,7 +229,8 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
 pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> {
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let picked = picker(&b, a.picks(), false)?;
+    let picks = asked_of_days(&snap, &b, a.asked())?;
+    let passes = filter::passes(&b, &picks, &snap.plugin_badges, false);
     let today = b.now().today.clone();
     let from = a.from.clone().unwrap_or_else(|| {
         // 1970-01-01 was a Thursday.
@@ -241,7 +244,7 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
         _ => {}
     }
     let offset = utc_offset(&cx.local, cx.now);
-    let got = recap::recap(&b, &from, &to, |ms| Date::utc(ms + offset), picked);
+    let got = recap::recap(&b, &from, &to, |ms| Date::utc(ms + offset), passes);
     let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
     if got.done.is_empty() && got.overdue.is_empty() {
         lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));

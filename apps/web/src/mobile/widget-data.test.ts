@@ -1,9 +1,10 @@
 import { expect, test } from "vitest";
+import type { FilterDue } from "../api/types/FilterDue";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "../domain/board";
-import { widgetAgenda } from "./widget-data";
-import { ALL, madeWithin, readyIn } from "../next-filter";
+import { widgetAgenda, widgetLists } from "./widget-data";
+import { ALL, chosenFilter } from "../next-filter";
 import { emptySnapshot } from "../domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -105,9 +106,13 @@ test("a “接下来” widget lists what is to be made within the days picked, 
     dependencies: [{ before: id(6), after: id(7), created_at: 0 }],
   };
   const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
-  const titles = (within?: 0 | 7) =>
-    readyIn(board, ALL).filter(madeWithin(board, within, new Date("2026-11-12T09:00"))).map((t) => t.title);
-  expect(titles(0)).toEqual(["交报告", "买菜"]);
-  expect(titles(7)).toEqual(["交报告", "买菜", "写初稿", "订机票"]);
-  expect(titles()).toEqual(["交报告", "买菜", "写初稿", "订机票", "体检", "读书"]);
+  const list = (due?: FilterDue) => {
+    const [{ tasks, filter: _, ...by }] = widgetLists(board, [{ id: 1, kind: "next", filter: chosenFilter({ ...ALL, due }) }], []);
+    return [tasks!.map((t) => t.title), by];
+  };
+  expect(list("today")).toEqual([["交报告", "买菜"], { within: 0 }]);
+  expect(list("tomorrow")).toEqual([["写初稿"], { due: "tomorrow" }]);
+  expect(list("week")).toEqual([["交报告", "买菜", "写初稿", "订机票"], { within: 7 }]);
+  expect(list("none")).toEqual([["读书"], { due: "none" }]);
+  expect(list()).toEqual([["交报告", "买菜", "写初稿", "订机票", "体检", "读书"], {}]);
 });

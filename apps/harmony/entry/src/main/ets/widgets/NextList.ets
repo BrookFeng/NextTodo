@@ -3,7 +3,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upperFirst } from './Due';
 import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, Dated, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
+import { AppKept, Card, Chosen, Completing, Dated, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
 import { CardView, RowTone, TaskRow } from './View';
 
@@ -126,9 +126,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   if (!shows) {
     note = say.getStringSync($r('app.string.open_to_sign_in').id);
   } else if (rows.length === 0 && more === 0) {
-    const within = kept.filters[id]?.within;
-    note = say.getStringSync(within === undefined ? $r('app.string.nothing_ready').id :
-      within === 0 ? $r('app.string.nothing_due_today').id : $r('app.string.nothing_due_in_week').id);
+    note = say.getStringSync(nothing(kept.filters[id]).id);
   }
   return {
     kind: 'next',
@@ -148,6 +146,18 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   };
 }
 
+/** What a card says with nothing to list, by when `filter` has its tasks due. */
+function nothing(filter: Chosen | undefined): Resource {
+  if (filter?.due === 'tomorrow') {
+    return $r('app.string.nothing_due_tomorrow');
+  }
+  if (filter?.due === 'none') {
+    return $r('app.string.nothing_undated');
+  }
+  return filter?.within === undefined ? $r('app.string.nothing_ready') :
+    filter.within === 0 ? $r('app.string.nothing_due_today') : $r('app.string.nothing_due_in_week');
+}
+
 /** When what the card `id` says next comes to be otherwise: as a task it lists falls due, at the next
  * midnight, should it say anything of the time or list some days only, which the next day's come into,
  * or as the next task starts. */
@@ -161,7 +171,8 @@ export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<str
       times.push(at);
     }
   }
-  if (kept.filters[id]?.within !== undefined || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
+  const filter = kept.filters[id];
+  if (filter?.within !== undefined || filter?.due === 'tomorrow' || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
     times.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   }
   if (list?.nextStart !== undefined) {

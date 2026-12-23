@@ -1,13 +1,17 @@
-// Which groups are folded away, of “接下来” by when due or by folder (docs/design.md#接下来), of the panel its filter is picked
-// in (docs/ui/next.md#接下来的筛选), the calendar's overdue ones (docs/ui/calendar.md), of the change log, of the tags and the plugins in the settings and of the plugins' pages in
+// Which groups are folded away, of “接下来” by when due or by folder (docs/design.md#接下来), of each page of a filter apart
+// (docs/ui/pages.md#筛选页面), of the panel its filter is picked in (docs/ui/next.md#接下来的筛选), the calendar's overdue ones (docs/ui/calendar.md), of the change log, of the tags and the plugins in the settings and of the plugins' pages in
 // the sidebar, kept on this device for each user. The menu bar panel and other tabs hear changes by `storage`.
 
 import { useSyncExternalStore } from "react";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { DueKind } from "../domain/dates";
 import { keep, onKept } from "../kept";
 
 /** A group of “接下来”: by when its tasks are due, or with none. */
 export type DueGroup = DueKind | "none";
+
+/** A group of a filter's page: a day by how far away it is, 1 tomorrow; and those that can't be done yet. */
+export type PageGroup = `in:${number}` | "waiting";
 
 /** A group of “接下来” by folder: by its ID, `root` for the root. */
 export type FolderGroup = `folder:${string}`;
@@ -25,23 +29,25 @@ export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
 export type TagsGroup = `tag:${string}`;
 
 /** A group of the plugins in the settings (docs/ui/settings.md#插件). */
-export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-pages" | "plugins-panels";
+export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-panels";
 
 /** The plugins' pages in the sidebar (docs/ui/plugins.md#页面). */
 export type SidebarGroup = "sidebar-more";
 
-type Group = DueGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | SidebarGroup;
+type Group = DueGroup | PageGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | SidebarGroup;
 
 const PREFIX = "nexttodo.closedGroups:";
 
-const stored = (user: string) => localStorage.getItem(PREFIX + user);
+const under = (user: string, page?: FilterPageId) => PREFIX + user + (page ? `:${page}` : "");
 const parse = (saved: string | null) => new Set<Group>(saved ? JSON.parse(saved) : []);
 
-export const useClosedGroups = (user: string) => parse(useSyncExternalStore(onKept, () => stored(user)));
+/** Those of the page of a filter, `page`, or of all else. */
+export const useClosedGroups = (user: string, page?: FilterPageId) => parse(useSyncExternalStore(onKept, () => localStorage.getItem(under(user, page))));
 
-export function setGroupClosed(user: string, group: Group, closed: boolean) {
-  const all = parse(stored(user));
+export function setGroupClosed(user: string, group: Group, closed: boolean, page?: FilterPageId) {
+  const key = under(user, page);
+  const all = parse(localStorage.getItem(key));
   if (closed) all.add(group);
   else all.delete(group);
-  keep(PREFIX + user, all.size ? JSON.stringify([...all]) : null);
+  keep(key, all.size ? JSON.stringify([...all]) : null);
 }

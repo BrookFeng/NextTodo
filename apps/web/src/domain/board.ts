@@ -138,6 +138,14 @@ export const dueOf = (t: Task, s: Task) => (s === t ? deadline(t) : dated(s) ? t
 /** Whether the tasks before both are to be done by `c` before `than`; of those at once, the first by ID. */
 const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
 
+/** The folders a filter picks (docs/ui/next.md#接下来的筛选): those ticked, `null` the root, which is all of them, and
+ * those taken out, each with the folders inside it; or only those ticked, `direct`. */
+export interface FolderPicks {
+  folders: (FolderId | null)[];
+  except_folders: FolderId[];
+  direct?: boolean;
+}
+
 export class Board {
   private readonly tasks = new Map<TaskId, Task>();
   /** By owner and number: `${owner}#${number}`. */
@@ -622,15 +630,15 @@ export class Board {
     return n;
   }
 
-  /** Whether folder `f` is among those picked by ticking `folders` (`null` the root, which is all of them)
-   * and taking out `except`, each with the folders inside it: by the nearest of them on the way up from it,
-   * none when there is none (docs/ui/next.md#接下来的筛选). For “接下来” (`next`), a folder hidden from it on
-   * the way leaves it out, unless that folder is ticked itself (docs/design.md#接下来). */
-  picks(f: FolderId | null, folders: readonly (FolderId | null)[], except: readonly FolderId[], next: boolean): boolean {
+  /** Whether folder `f` is among those picked `by`: by the nearest of them on the way up from it, none when there is
+   * none. For “接下来” (`next`), a folder hidden from it on the way leaves it out, unless that folder is ticked itself
+   * (docs/design.md#接下来). */
+  picks(f: FolderId | null, by: FolderPicks, next: boolean): boolean {
+    if (by.direct) return by.folders.includes(f);
     const hidden = next ? (this.snapshot.prefs?.hidden_from_next ?? []) : [];
     for (let cur = f; ; cur = this.folders.get(cur)!.parent_id) {
-      if (cur !== null && except.includes(cur)) return false;
-      if (folders.includes(cur)) return true;
+      if (cur !== null && by.except_folders.includes(cur)) return false;
+      if (by.folders.includes(cur)) return true;
       if (cur === null || hidden.includes(cur)) return false;
     }
   }
@@ -745,8 +753,18 @@ export class Board {
    * sorts them, but by the deadline each is to make: that of a task after it, should it be due first
    * (`dueBy`). */
   next(): Task[] {
+    return this.toDo("ready");
+  }
+
+  /** Those that can't be done yet, waiting for others or for when they can be done from, as `next` has those
+   * that can (docs/ui/pages.md#筛选页面). */
+  waiting(): Task[] {
+    return this.toDo("waiting");
+  }
+
+  private toDo(status: "ready" | "waiting"): Task[] {
     return this.byDue(
-      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === "ready" && this.shows(t.folder_id, "next")),
+      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === status && this.shows(t.folder_id, "next")),
       (t) => this.dueBy().get(t.id) ?? t,
     );
   }

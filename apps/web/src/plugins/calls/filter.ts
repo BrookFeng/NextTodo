@@ -1,7 +1,7 @@
 // `nt.filter`.
 
 import { tr } from "../../i18n";
-import { filterOf, keptFilter, savedFilter, setFilter } from "../../next-filter";
+import { NO_FILTER, filterOf, keptFilter, savedFilter, setFilter } from "../../next-filter";
 import { readFilter } from "../ops";
 import { type Asking, type CallsOf, Refused } from "./asking";
 
@@ -19,6 +19,6 @@ export const filterCalls = {
     const read = await readFilter(args[1]);
     if (!read.ok) throw new Refused("invalid", read.message);
     if (!cx.live()) return;
-    setFilter(cx.user.id, page, { badges: undefined, except_badges: undefined, ...savedFilter(cx.store.getView().board, read.value) });
+    setFilter(cx.user.id, page, { ...NO_FILTER, ...savedFilter(cx.store.getView().board, read.value) });
   },
 } satisfies CallsOf;

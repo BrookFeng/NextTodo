@@ -4,8 +4,7 @@
 use std::sync::atomic::Ordering;
 
 use axum::extract::{Path, State};
-use nexttodo_core::board::Board;
-use nexttodo_core::model::{FolderId, Tag, Task, TaskId, Time, nullable};
+use nexttodo_core::model::{FolderId, Picks, Tag, TaskId, Time, nullable};
 use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -64,9 +63,9 @@ impl FromSql for ChannelKind {
 }
 
 /// Which tasks, as a saved filter picks them (docs/ui/next.md#接下来的筛选): by the nearest of `folders`
-/// (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked;
-/// and of those, the ones `starred` if it is set, with any of `tags`, any when none is, and none of
-/// `except_tags`.
+/// (`None` the root) and `except_folders`, each with the folders inside it, all of them when none is ticked,
+/// or only what is right in those ticked, `direct`; and of those, the ones `starred` if it is set, with any of
+/// `tags`, any when none is, and none of `except_tags`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "ChannelFilter")]
@@ -77,6 +76,10 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Option<FolderId>>>", optional)]
     pub folders: Vec<Option<FolderId>>,
+    /// Only what is right in `folders`, the root when none is, not in the folders inside them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub direct: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<Tag>>", optional)]
     pub tags: Vec<Tag>,
@@ -89,15 +92,10 @@ pub struct Filter {
 }
 
 impl Filter {
-    /// Whether it lets `t` through: folders ticked that were deleted, are no longer shared or are out of the
-    /// folder tree count no more, all of them when none is left, as in the filters on devices
-    /// (docs/design/tags.md#筛选).
-    pub fn passes(&self, b: &Board, t: &Task) -> bool {
-        let folders: Vec<Option<FolderId>> = self.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
-        b.picks(t.folder_id, if folders.is_empty() { &[None] } else { &folders }, &self.except_folders, false)
-            && (t.starred || !self.starred)
-            && (self.tags.is_empty() || self.tags.iter().any(|g| t.tags.contains(g)))
-            && !self.except_tags.iter().any(|g| t.tags.contains(g))
+    /// As a filter on a device, by no badges.
+    pub fn picks(&self) -> Picks {
+        let Self { starred, folders, direct, tags, except_folders, except_tags } = self.clone();
+        Picks { starred, folders, direct, tags, except_folders, except_tags, ..Picks::default() }
     }
 }
 

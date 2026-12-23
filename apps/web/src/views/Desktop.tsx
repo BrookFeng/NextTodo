@@ -1,50 +1,42 @@
 // The desktop layout: folders on the left, which can be folded away, the list in the middle, and the
 // open task's details on the right.
 
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, PanelLeft, RefreshCw } from "lucide-react";
-import { Fragment, type MouseEvent, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import { PanelLeft } from "lucide-react";
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
-import { lockNow, usePrivacyLock } from "../lock";
 import { useBlankCloses } from "../prefs";
-import { useBuiltIn, useSession, useView } from "../session";
+import { useBuiltIn, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
-import { Fold } from "../ui/fold";
 import { useNow, useThreeColumns } from "../ui/hooks";
 import { AddedBody } from "./added";
-import { Back, Done, Icon, Search } from "../ui/icons";
+import { Back, Icon, Search } from "../ui/icons";
 import { inSelection } from "../ui/menu";
 import { BatchButton, BatchTools, batchTitle, useBatch } from "./batch";
 import { useColumns } from "./columns";
 import { Crumbs } from "./crumbs";
 import { Detail } from "./Detail";
-import { useTreeDrag } from "./drag";
-import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
+import { FolderMenu } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
-import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
-import { FilterButton } from "./filter";
+import { EditFilterButton, FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
-import { MORE } from "./page-order";
-import { NextGone, type Page, PageIcon, pageKey, pageTitle, pageUrl, useKeepLast, usePages } from "./pages";
-import { setGroupClosed, useClosedGroups } from "./closed-groups";
+import { NextGone, useFilterPageAt, useKeepLast, usePages } from "./pages";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
-import { readyIn, useFilter } from "../next-filter";
-import { addedAt, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { type PagedFilter, pageLine, useListedBy } from "../next-filter";
+import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
-import { FolderName, SharedWith, sharer } from "./share";
-import { useSyncNow } from "./DriveSync";
-import { useUnsent } from "./status";
+import { SharedWith, sharer } from "./share";
+import { Sidebar } from "./Sidebar";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
-import * as local from "../local";
 import { tr } from "../i18n";
 
 /** What a click in the middle column is meant for; anywhere else there it closes the details. The
@@ -133,7 +125,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setAsked(request);
     if (request) setQuery("");
   }
-  const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  const folder = folderPageAt(location);
   const listing = attachmentsAt(location);
   const attaching = useBuiltIn("attachments");
   const view = useShownView(folder);
@@ -144,6 +136,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   useKeepLast(location);
   const [doneView] = useDoneView();
   const pluginPage = usePluginPageAt(location);
+  const filterPage = useFilterPageAt(location);
   const [levels, setLevels] = useState<Levels | null>(null);
   const at =
     location === "/done"
@@ -154,6 +147,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         ? "calendar"
         : pluginPage !== undefined
           ? "plugin"
+          : filterPage !== undefined
+          ? "filter"
           : listing !== undefined
           ? (listing ?? "root")
           : location.startsWith("/folders")
@@ -247,6 +242,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     ) : (
       <Redirect to={home} replace />
     );
+  } else if (at === "filter") {
+    main = filterPage ? <FilteredPage of={filterPage} now={now} /> : <Redirect to={home} replace />;
   } else if (at !== "root" && !board.inTree(at)) {
     main = <Redirect to="/folders" replace />;
   } else {
@@ -292,14 +289,25 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       );
   }
 
-  const label = tr("{{v1}}左侧栏", { v1: sideOpen ? tr("收起") : tr("展开") });
+  const label = tr("{{v1}}左栏", { v1: sideOpen ? tr("收起") : tr("展开") });
   return (
     <div
       className={`desk-cols${three ? "" : " over"}${sideOpen ? "" : " side-closed"}${open ? "" : " pane-closed"}${columns.dragging ? " resizing" : ""}`}
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
       onTransitionEnd={(e) => (e.target === e.currentTarget || e.target === pane.current) && !open && setShown(null)}
     >
-      <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} field={field} />
+      <nav className="sidebar">
+        <Sidebar
+          search={
+            <label className="search">
+              <Icon of={Search} size={18} />
+              <input ref={field} type="search" value={query} onChange={(e) => search(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
+            </label>
+          }
+          searching={!!query.trim()}
+          go={(to) => (search(""), navigate(to))}
+        />
+      </nav>
       <main
         className={`main${batch.on ? " choosing" : ""}`}
         inert={covering}
@@ -315,7 +323,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           </Tip>
         </div>
         {/* Each place a page of its own, which fades in. */}
-        <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
+        <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
       {!three && <div className={`pane-scrim${covering ? " on" : ""}`} onClick={close} />}
       {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
@@ -323,6 +331,33 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         <div className="pane-inner">{shown && <Detail id={shown} now={now} closing={!open} onClose={close} />}</div>
       </aside>
     </div>
+  );
+}
+
+/** The page of filter `of` (docs/ui/pages.md#筛选页面), what it picks by over the title. */
+function FilteredPage({ of, now }: { of: PagedFilter; now: Date }) {
+  const { board } = useView();
+  const batch = useBatch();
+  const line = pageLine(board, of.name, useListedBy(board, of));
+  return (
+    <Page
+      title={batch.on ? batchTitle(batch.tasks.length) : of.name}
+      crumbs={line}
+      actions={
+        batch.on ? (
+          <BatchTools />
+        ) : (
+          <div className="head-actions">
+            <EditFilterButton of={of} />
+            <ByFolderButton of={of} />
+            <NextBatchButton of={of} />
+          </div>
+        )
+      }
+      add={!batch.on && <QuickAdd key={of.page} of={of} />}
+    >
+      <NextBody now={now} of={of} />
+    </Page>
   );
 }
 
@@ -426,190 +461,5 @@ function Page(p: {
       {add}
       {scroll ? <div className="main-scroll">{children}</div> : children}
     </>
-  );
-}
-
-/** `at`, where the middle column is: a folder, a page of NextTodo's own, or the address of a plugin's page. */
-function Sidebar({ at, query, setQuery, field }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void; field: RefObject<HTMLInputElement | null> }) {
-  const { board } = useView();
-  const { bar, more, shown } = usePages("");
-  const showing = new Set([...shown.bar, ...shown.more].map(pageKey));
-  const moreOpen = !useClosedGroups(board.me).has("sidebar-more");
-  const listed = useFilter(board, "next");
-  const [, navigate] = useLocation();
-  const collapsed = useClosedFolders(board.me);
-  // Folded all the way, whether or not the root is: folding them all leaves it open, showing the first level.
-  const nested = board.folderTree().filter((f) => f !== null && board.subfolders(f).length > 0);
-  const folded = nested.every((f) => collapsed.has(f));
-  const go = (to: string) => {
-    setQuery("");
-    navigate(to);
-  };
-  // A page's items, as the tab bar has them: “接下来” bringing 已完成 along, in its place when it is off; none for 文件夹
-  // and 设置, which stay where they are.
-  const item = (on: boolean, to: string, icon: ReactNode, title: string, count?: number) => (
-    <button key={to} className={`sb-item${on ? " on" : ""}`} onClick={() => go(to)}>
-      <span className="tw" />
-      {icon}
-      <span>{title}</span>
-      {count !== undefined && <span className="count">{count}</span>}
-    </button>
-  );
-  const items = (p: Page) =>
-    p === "next" ? (
-      <Fragment key={p}>
-        {showing.has(p) && item(at === "next", "/", <PageIcon p={p} size={18} />, pageTitle(p), readyIn(board, listed).length)}
-        {item(at === "done", "/done", <Icon of={Done} size={18} />, tr("已完成"))}
-      </Fragment>
-    ) : (
-      p !== "folders" && p !== "settings" && showing.has(pageKey(p)) && item(at === (typeof p === "string" ? p : pageUrl(p)), pageUrl(p), <PageIcon p={p} size={18} />, pageTitle(p))
-    );
-  const scroll = useRef<HTMLDivElement>(null);
-  const place = usePlaceFolder();
-  useTreeDrag(scroll, {
-    canPlace: (folder, parent) => board.canMove(folder, parent),
-    place,
-    unfold: (id) => setFolderClosed(board.me, id, false),
-  });
-  // The root first, with the folders inside it; then each folder others share with the user, which
-  // stays where it is, with who shares it.
-  const tree = (id: FolderId | null, parent: FolderId | null, depth: number): ReactNode => {
-    const kids = board.subfolders(id);
-    const open = !collapsed.has(id);
-    const count = board.within(id).filter((t) => t.done_at === null).length;
-    const theirs = id && sharer(board, id);
-    return (
-      <div key={id ?? "root"}>
-        <FolderContextMenu folder={id}>
-          <button
-            className={`sb-item${at === (id ?? "root") ? " on" : ""}`}
-            style={{ paddingLeft: 10 + depth * 12 }}
-            data-into={id ?? ""}
-            data-parent={parent ?? ""}
-            data-depth={depth}
-            data-fixed={theirs || !board.editable(id) ? "" : undefined}
-            data-closed={kids.length && !open ? "" : undefined}
-            onClick={() => go(folderUrl(id))}
-          >
-            <span
-              className={`tw${kids.length && open ? " open" : ""}`}
-              onClick={(e) => {
-                if (!kids.length) return;
-                e.stopPropagation();
-                setFolderClosed(board.me, id, open);
-              }}
-            >
-              {kids.length > 0 && <Icon of={ChevronRight} size={14} width={2.2} />}
-            </span>
-            <FolderGlyph board={board} id={id} />
-            <span className="truncate">
-              <FolderName board={board} id={id} />
-            </span>
-            <span className="count">{count || ""}</span>
-          </button>
-        </FolderContextMenu>
-        {kids.length > 0 && <Fold open={open}>{kids.map((f) => tree(f.id, id, depth + 1))}</Fold>}
-      </div>
-    );
-  };
-  return (
-    <nav className="sidebar">
-      <div className="sb-inner">
-        <div className="sb-head" data-tauri-drag-region="deep">
-          <span className="brand">
-            <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
-            NextTodo
-          </span>
-        </div>
-        <label className="search">
-          <Icon of={Search} size={18} />
-          <input ref={field} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
-        </label>
-        <div className="sb-scroll" ref={scroll}>
-          {bar.map((e) =>
-            e !== MORE ? (
-              items(e)
-            ) : (
-              more.some((p) => items(p)) && (
-                <Fragment key={MORE}>
-                  <div className="sb-label">
-                    <button className="fold-title" aria-expanded={moreOpen} onClick={() => setGroupClosed(board.me, "sidebar-more", moreOpen)}>
-                      {tr("更多")}
-                      <span className="chev">
-                        <Icon of={ChevronDown} size={16} />
-                      </span>
-                    </button>
-                  </div>
-                  <Fold open={moreOpen}>{more.map(items)}</Fold>
-                </Fragment>
-              )
-            ),
-          )}
-          <div className="sb-label">
-            {tr("文件夹")}
-            {nested.length > 0 && (
-              <Tip label={folded ? tr("全部展开") : tr("全部收起")}>
-                <button className="icon-btn sb-fold" onClick={() => setClosedFolders(board.me, folded ? [] : nested)}>
-                  <Icon of={folded ? ChevronsUpDown : ChevronsDownUp} size={16} />
-                </button>
-              </Tip>
-            )}
-          </div>
-          {tree(null, null, 0)}
-          {board.sharedWithMe().length > 0 && (
-            <div data-theirs>
-              <div className="sb-label">{tr("共享给我")}</div>
-              {board.sharedWithMe().map((f) => tree(f.id, null, 0))}
-            </div>
-          )}
-        </div>
-        <div className="sb-foot">
-          {local.inLocalMode() ? <LocalFoot on={at === "settings"} go={go} /> : <Foot on={at === "settings"} go={go} sub={null} />}
-        </div>
-      </div>
-    </nav>
-  );
-}
-
-/** The sidebar's bottom row: the user, who opens the settings, and the lock. */
-function Foot({ on, go, sub, children }: { on: boolean; go(to: string): void; sub: { text: string; warn: boolean } | null; children?: ReactNode }) {
-  const { user } = useSession();
-  const { text, warn } = useUnsent() ?? sub ?? { text: tr("账号和设置"), warn: false };
-  const lock = usePrivacyLock();
-  return (
-    <>
-      <button className={`sb-user${on ? " on" : ""}`} onClick={() => go(settingsUrl())}>
-        <span className="avatar">{[...user.display_name][0]}</span>
-        <span className="folder-main">
-          <span>{user.display_name}</span>
-          <span className={`folder-sub full${warn ? " warn" : ""}`}>{text}</span>
-        </span>
-      </button>
-      {children}
-      {lock && (
-        <Tip label={tr("锁定")}>
-          <button className="icon-btn" onClick={lockNow}>
-            <Icon of={Lock} size={18} />
-          </button>
-        </Tip>
-      )}
-    </>
-  );
-}
-
-/** In local mode, how syncing through a drive goes, under the name, and syncing now (docs/ui.md#同步状态);
- * apart, as it is looked at every few seconds. */
-function LocalFoot({ on, go }: { on: boolean; go(to: string): void }) {
-  const shown = useSyncNow();
-  return (
-    <Foot on={on} go={go} sub={shown}>
-      {shown && !shown.stopped && (
-        <Tip label={tr("立即同步")}>
-          <button className={`icon-btn${shown.busy ? " spin" : ""}`} onClick={() => void shown.sync()}>
-            <Icon of={RefreshCw} size={18} />
-          </button>
-        </Tip>
-      )}
-    </Foot>
   );
 }

@@ -13,7 +13,7 @@
 
 When something breaks down into steps that come one after another, write each step as a task and link them as prerequisites. Next then shows only the step to do now.
 
-To see fewer tasks at once, tap the filter icon to the right of the Next title (right of the search icon on phones), and tap a folder's name under "Folders" to see only it and its subfolders, like only "Work" on a computer; tap it again to go back to all. To see several at once, tick the boxes at the right of the others. To leave out just one folder, keep "Top level" ticked and untick that one: the rest stay, folders made later too; tags and plugin badges can leave one out the same way. Turn on "Starred only" at the top to list only starred tasks. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's.
+To see fewer tasks at once, tap the filter icon to the right of the Next title (right of the search icon on phones), and tap a folder's name under "Folders" to see only it and its subfolders, like only "Work" on a computer; tap it again to go back to all. To see several at once, tick the boxes at the right of the others. To leave out just one folder, keep "Top level" ticked and untick that one: the rest stay, folders made later too; tags and plugin badges can leave one out the same way. You can also pick by "Due": only what is due today, tomorrow or in the next 7 days, or has no due date; "Starred only" lists only starred tasks. Turn off "Include subfolders" at the top of "Folders" to see only what sits right in the folders ticked. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's. A filter you use often can be a page of its own, see [Today, Inbox and other pages](#pages).
 
 For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" under "More" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
 
@@ -22,6 +22,21 @@ Next groups tasks by due time; tap a group's title to fold it, and again to unfo
 Tasks due at the same time (like several due today without an hour) can be put in the order you'll do them by dragging them in Next: long-press to pick one up on phones, press and drag on computers; they move only among the tasks due at the same time.
 
 To see how far each project has got, press the "Group by folder" button (a folder icon) right of Next's title: each folder with tasks ready gets a group, in the left column's order, its tasks still by due time. Each device remembers its own choice.
+
+## Today, Inbox and other pages {#pages}
+
+If you're used to looking at "Today" or "Inbox", make each a page: open "Settings → Pages" and tap "Add a filter page".
+
+- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day) and "Inbox" (right at the top level, not filed in a folder yet); one tap adds it.
+- Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
+- On computers they go in the left column, with how many tasks they have after the name; on phones under "More" in the bottom bar. To put one on the bottom bar itself, drag it into the "Bottom bar" part in "Settings → Pages".
+- Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
+- A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
+- To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
+
+"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, whether each is on the bottom bar (the left column on computers) or under "More", and hides those you don't want to see. Each device has its own order, and the app opens on the first page.
+
+On phones, the button at the top left of every page opens the left column: search, all your pages and the folder tree are in it, so you can go anywhere with one tap instead of going back level by level.
 
 ## Add tasks
 
@@ -149,7 +164,7 @@ Tasks in a folder are ordered by their dependencies, and the "track" on the left
 Folders keep projects apart; tags sort tasks across folders: things for the morning, errands, calls. A task can have up to 10 tags.
 
 - **Add tags**: write `Groceries #morning` in the add box, and the task is titled "Groceries" with the tag "morning"; all digits (like `#42`) is a task number, not a tag. Or tick them from the details: tap a tag's chip, or "+" then "Tags" when it has none; or add and remove them on the selected tasks in [batch actions](#batch-actions).
-- **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog.
+- **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog; it can also be [a page of its own](#pages).
 - **Search**: write `#morning` in the search box to find tasks with that tag, alone or with other words, like `#morning call`.
 - **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due; turn on "Countdown", and tasks with it show the days left till they are due, whether or not "Count down for every task" is on; it's there when "Countdown" is on in [Plugins](./using-plugins). New tags, renaming (to an existing name, merging the two) and deleting are here too.
 - Tags go with the task: everyone in a shared folder sees the same tags, and those who can edit can add and remove them; colors, month view marks and saved filters are each person's own, [following the account](#prefs).
@@ -328,7 +343,7 @@ Once a repeating task is done this time, tasks after it can be done; when its ne
 
 ## Calendar
 
-To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column (where it is by default; move it in Settings → Plugins → Pages).
+To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column (where it is by default; move it in Settings → Pages).
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back (on a phone, a calendar icon with a 1 in it).
 - Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.

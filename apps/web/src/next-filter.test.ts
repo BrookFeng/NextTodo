@@ -2,8 +2,9 @@ import { afterEach, expect, test } from "vitest";
 import type { Enabled } from "./api/types/Enabled";
 import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
-import { Board } from "./domain/board";
-import { ALL, type FolderPicks, chosenFilter, folderTick, listTick, nextFilter, readyIn, savedOne, setFilter, tickFolder, tickList, widgetFilter } from "./next-filter";
+import { Board, type FolderPicks } from "./domain/board";
+import { doneByDay } from "./domain/calendar";
+import { ALL, chosenFilter, doneIn, editedFilter, filterOf, folderTick, keptFilter, listTick, nextFilter, pageCounts, readyIn, savedFilter, savedOne, setFilter, takeOverWithin, tickFolder, tickList, widgetFilter } from "./next-filter";
 import { emptySnapshot } from "./domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -42,10 +43,18 @@ test("“接下来” lists the tasks with the badges picked of a plugin here, a
 
 test("a widget's filter goes by no badges, whatever it is handed", () => {
   const b = board("all");
-  const handed = JSON.stringify({ folders: [null], tags: [], badges: { "file/quadrants": ["重要且紧急"] }, within: 7 });
-  expect(widgetFilter(b, handed)).toEqual({ ...ALL, within: 7 });
+  const handed = JSON.stringify({ folders: [null], tags: [], badges: { "file/quadrants": ["重要且紧急"] } });
+  expect(widgetFilter(b, handed)).toEqual(ALL);
   expect(readyIn(b, widgetFilter(b, handed))).toHaveLength(3);
   expect(chosenFilter({ ...ALL, ...{ badges: { "file/quadrants": ["重要且紧急"] } } })).toBeUndefined();
+});
+
+test("a widget set in 1.2 to list the days to come goes on so", () => {
+  const b = board("all");
+  expect(widgetFilter(b, JSON.stringify({ folders: [null], tags: [], within: 7 }))).toEqual({ ...ALL, due: "week" });
+  localStorage.setItem(`widget-within:widget-2:${ME}`, "0");
+  takeOverWithin();
+  expect([localStorage.getItem(`widget-within:widget-2:${ME}`), localStorage.getItem(`widget-due:widget-2:${ME}`)]).toEqual([null, JSON.stringify("today")]);
 });
 
 test("a saved filter is the one a widget's is, but for the badges it picks or takes out, which a widget has none of", () => {
@@ -79,6 +88,14 @@ test("only the starred ones, kept across a reload, and as a widget keeps it", ()
   expect(readyIn(c, nextFilter(c))).toHaveLength(3);
 });
 
+test("a saved filter set on the calendar, which has days of its own, filters it by all but when it is due", () => {
+  const b = board("all");
+  const saved = savedFilter(b, { due: "today", starred: true });
+  for (const page of ["next", "calendar"] as const) setFilter(ME, page, saved, null);
+  expect(keptFilter(filterOf(b, "next"))).toEqual({ due: "today", starred: true });
+  expect(keptFilter(filterOf(b, "calendar"))).toEqual({ starred: true });
+});
+
 test("ticking a folder ticks or unticks all inside it, those inside it taken out or ticked again on their own", () => {
   const b = board("all");
   const c = new Board({ ...b.snapshot, folders }, b.now, ME);
@@ -98,6 +115,40 @@ test("ticking a folder ticks or unticks all inside it, those inside it taken out
   click(12);
   expect(picks).toEqual({ folders: [id(11)], except_folders: [id(12)] });
   expect(ticks()).toEqual(["mixed", "mixed", "mixed", false]);
+});
+
+test("without what is in them, each folder is ticked by itself, the root too", () => {
+  const b = board("all");
+  const c = new Board({ ...b.snapshot, folders }, b.now, ME);
+  let picks: FolderPicks = { folders: [id(11)], except_folders: [], direct: true };
+  const ticks = () => [null, 10, 11, 12].map((f) => folderTick(c, picks, of(f)));
+  expect(ticks()).toEqual([false, false, true, false]);
+  picks = tickFolder(c, picks, null, true);
+  expect(ticks()).toEqual([true, false, true, false]);
+  picks = tickFolder(c, picks, id(11), false);
+  expect(picks).toEqual({ folders: [null], except_folders: [], direct: true });
+});
+
+test("the page of a filter whose folders are all gone lists nothing, not all", () => {
+  const b = board("all");
+  const gone = { name: "旧项目", page: id(70), folders: [id(80)] };
+  expect(pageCounts(b, [gone, { name: "全部", page: id(71) }])).toEqual(new Map([[id(70), 0], [id(71), 3]]));
+  expect(readyIn(b, savedFilter(b, gone))).toHaveLength(3);
+});
+
+test("changing one thing a saved filter picks by leaves the others as saved, though not here now", () => {
+  const gone = { folders: [id(80)], badges: { "file/off": ["重要"] } };
+  expect(editedFilter(gone, { starred: true })).toEqual({ ...gone, starred: true });
+  expect(editedFilter(gone, { folders: [null], except_folders: [], direct: false })).toEqual({ badges: gone.badges });
+});
+
+test("a time of a repeating task done counts by the day it was due, not the next one", () => {
+  const b = board("all");
+  const daily: Task = { ...task(5, "背单词"), due: { date: "2026-11-13", repeat: { every: 1, unit: "day", from: "due" } }, completions: { count: 1, last: "2026-11-12" } };
+  const c = new Board({ ...b.snapshot, tasks: [daily], completions: [{ task_id: id(5), due: "2026-11-12", done: "2026-11-12", again: 0 }] }, b.now, ME);
+  const done = doneByDay(c).get("2026-11-12")!;
+  expect(doneIn(c, { ...ALL, due: "today" }, done)).toHaveLength(1);
+  expect(doneIn(c, { ...ALL, due: "tomorrow" }, done)).toEqual([]);
 });
 
 test("unticking a tag takes it out of all of them; once all are unticked, ticking one picks it", () => {

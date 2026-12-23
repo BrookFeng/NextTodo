@@ -1,7 +1,8 @@
 //! Tasks listed: in a folder, next, by a search; and the folders and tags they are in.
 
 use nexttodo_core::board::{Board, Status, making};
-use nexttodo_core::model::{FolderId, JobKind, JobState, Show, Tag, Task};
+use nexttodo_core::filter;
+use nexttodo_core::model::{FilterDue, FolderId, JobKind, JobState, Show, Task};
 use nexttodo_core::search::Query;
 use nexttodo_core::tags::{Uses, used};
 use nexttodo_core::tr;
@@ -9,7 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Value, json};
 
 use super::task::attachment_line;
-use super::{limit, listed, picker, shared, title_badges};
+use super::{asked, limit, listed, only_filter, shared, title_badges};
 use crate::error::ApiError;
 use crate::store;
 use crate::tools::args::{ListArgs, NextArgs, NoArgs, SearchArgs};
@@ -133,34 +134,35 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     if a.within.is_some_and(|days| days > 366) {
         return Err(ApiError::invalid(tr!("within 须在 0 到 366 之间"), Some("within".into())));
     }
+    match (&a.filter, a.within, a.due) {
+        (Some(_), None, None) | (None, None, _) | (None, _, None) => {}
+        (Some(_), ..) => return Err(only_filter()),
+        (None, Some(_), Some(_)) => return Err(ApiError::invalid(tr!("within 和 due 不能同时提供"), Some("due".into()))),
+    }
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
     let by = b.due_by();
     let badges = title_badges(&snap, &a.plugins);
-    let mut tasks = b.next();
-    let picked = picker(&b, a.picks(), true)?;
-    tasks.retain(|t| picked(t));
-    if let Some(days) = a.within {
-        let last = b.now().today.plus(days);
-        tasks.retain(|t| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()));
-    }
-    let total = tasks.len();
-    tasks.truncate(limit);
-    let text = if tasks.is_empty() {
-        match (a.folders.is_some(), a.tags.is_empty()) {
-            _ if a.within.is_some() => tr!("这段时间内暂无要截止的可做事项。"),
-            _ if a.starred => tr!("暂无标了星的可做事项。"),
-            (true, true) => tr!("这些文件夹中暂无可做的事项。"),
-            (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
-            (false, false) => tr!("暂无带这些标签的可做事项。"),
-            (false, true) => tr!("暂无可做的事项。"),
-        }
-    } else {
+    let (picks, due) = asked(&snap, &b, a.asked())?;
+    let passes = filter::passes(&b, &picks, &snap.plugin_badges, true);
+    let made = a.due.or(due).map(|due| filter::made_by(due, &by, &b.now().today));
+    let last = a.within.map(|days| b.now().today.plus(days));
+    let pick = |mut tasks: Vec<_>| {
+        tasks.retain(|&t| {
+            passes(t)
+                && made.as_ref().is_none_or(|made| made(t))
+                && last.as_ref().is_none_or(|last| making(&by, t).is_some_and(|(date, _)| date <= last.as_str()))
+        });
+        let total = tasks.len();
+        tasks.truncate(limit);
+        (tasks, total)
+    };
+    let lines = |tasks: &[&Task], total: usize, status: bool| {
         let lines = tasks
             .iter()
             .map(|t| {
-                let line = task_line(&b, t, t.folder_id.is_some(), false, steps.get(&t.id).copied());
+                let line = task_line(&b, t, t.folder_id.is_some(), status, steps.get(&t.id).copied());
                 match by.get(&t.id) {
                     Some(&s) => line + &text::due_by(&b, t, s),
                     None => line,
@@ -169,32 +171,52 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
             .collect();
         listed(lines, tasks.len(), total).join("\n")
     };
-    let tasks: Vec<Value> = tasks
-        .iter()
-        .map(|t| {
-            let mut v = task_view(&b, t);
-            if let Some(step) = steps.get(&t.id) {
-                v["step"] = json!(step);
-            }
-            if let Some(&s) = by.get(&t.id) {
-                v["due_by"] = text::due_by_view(s);
-            }
-            if let Some(g) = badges.get(&t.id) {
-                v["badges"] = json!(g);
-            }
-            v
-        })
-        .collect();
-    let mut data = json!({ "tasks": tasks, "total": total });
+    let views = |tasks: &[&Task]| -> Vec<Value> {
+        tasks
+            .iter()
+            .map(|t| {
+                let mut v = task_view(&b, t);
+                if let Some(step) = steps.get(&t.id) {
+                    v["step"] = json!(step);
+                }
+                if let Some(&s) = by.get(&t.id) {
+                    v["due_by"] = text::due_by_view(s);
+                }
+                if let Some(g) = badges.get(&t.id) {
+                    v["badges"] = json!(g);
+                }
+                v
+            })
+            .collect()
+    };
+    let (tasks, total) = pick(b.next());
+    let mut text = if tasks.is_empty() {
+        match (a.folders.is_some() || a.direct, a.tags.is_empty()) {
+            _ if a.filter.is_some() => tr!("该筛选中暂无可做的事项。"),
+            _ if a.due == Some(FilterDue::Never) => tr!("暂无没有截止时间的可做事项。"),
+            _ if a.within.is_some() || a.due.is_some() => tr!("这段时间内暂无要截止的可做事项。"),
+            _ if a.starred => tr!("暂无标了星的可做事项。"),
+            (true, true) => tr!("这些文件夹中暂无可做的事项。"),
+            (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
+            (false, false) => tr!("暂无带这些标签的可做事项。"),
+            (false, true) => tr!("暂无可做的事项。"),
+        }
+    } else {
+        lines(&tasks, total, false)
+    };
+    let mut data = json!({ "tasks": views(&tasks), "total": total });
+    if a.waiting {
+        let (waiting, total) = pick(b.waiting());
+        if total > 0 {
+            text += &format!("\n\n{}\n{}", tr!("等待中 {{count}} 项：", count = total), lines(&waiting, total, true));
+        }
+        data["waiting"] = views(&waiting).into();
+        data["waiting_total"] = total.into();
+    }
     if let Some((date, time)) = b.next_start() {
         data["next_start"] = text::moment(date, time).into();
     }
     Ok(Output { text, data })
-}
-
-/// Whether task `t` has any of `tags`, or they are none (docs/design/tags.md#筛选).
-pub(super) fn tagged(t: &Task, tags: &[Tag]) -> bool {
-    tags.is_empty() || t.tags.iter().any(|g| tags.contains(g))
 }
 
 pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError> {

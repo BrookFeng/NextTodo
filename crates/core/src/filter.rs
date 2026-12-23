@@ -1,0 +1,44 @@
+//! Which tasks a filter picks (docs/ui/next.md#接下来的筛选).
+//! The web app has a TypeScript twin of this module, `next-filter.ts`; both are checked against
+//! `fixtures/board.json`.
+
+use std::collections::HashMap;
+
+use crate::board::{Board, FolderPicks, making};
+use crate::model::{BadgeText, Date, Due, FilterDue, Picks, PluginBadge, PluginId, Task, TaskId};
+
+/// Whether `filter`, as kept, lets each task through, going by `badges`: folders ticked that were deleted, are
+/// no longer shared or are out of the folder tree count no more, all of them when none is left
+/// (docs/design/tags.md#筛选). For “接下来” (`next`), by the folders hidden from it too (`Board::picks`).
+pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], next: bool) -> impl Fn(&Task) -> bool + 'a {
+    let mut folders: Vec<_> = filter.folders.iter().copied().filter(|f| f.is_none_or(|id| b.in_tree(id))).collect();
+    let gone = folders.is_empty() && !filter.folders.is_empty();
+    if folders.is_empty() {
+        folders.push(None);
+    }
+    move |t| {
+        let has =
+            |(p, texts): (&PluginId, &Vec<BadgeText>)| badges.iter().any(|x| x.task == t.id && x.plugin == *p && texts.contains(&x.text));
+        let by = FolderPicks { folders: &folders, except_folders: &filter.except_folders, direct: filter.direct && !gone };
+        b.picks(t.folder_id, by, next)
+            && (t.starred || !filter.starred)
+            && (filter.tags.is_empty() || filter.tags.iter().any(|g| t.tags.contains(g)))
+            && !filter.except_tags.iter().any(|g| t.tags.contains(g))
+            && filter.badges.iter().all(has)
+            && !filter.except_badges.iter().any(has)
+    }
+}
+
+/// Whether each task is to be done by `due` as of `today`, by `due_by`, the deadlines of others they are to make.
+pub fn made_by<'a>(due: FilterDue, due_by: &'a HashMap<TaskId, (&'a Task, &'a Due)>, today: &Date) -> impl Fn(&'a Task) -> bool + 'a {
+    let [today, tomorrow, week] = [0, 1, 7].map(|n| today.plus(n));
+    move |t| {
+        let date = making(due_by, t).map(|(date, _)| date);
+        match due {
+            FilterDue::Today => date.is_some_and(|d| d <= today.as_str()),
+            FilterDue::Tomorrow => date == Some(tomorrow.as_str()),
+            FilterDue::Week => date.is_some_and(|d| d <= week.as_str()),
+            FilterDue::Never => date.is_none(),
+        }
+    }
+}

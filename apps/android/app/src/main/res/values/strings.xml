@@ -30,6 +30,8 @@
     <string name="no_cards">The plugins on this device have put up no cards yet</string>
     <string name="nothing_ready">Nothing ready</string>
     <string name="nothing_due_today">Nothing ready is due today</string>
+    <string name="nothing_due_tomorrow">Nothing ready is due tomorrow</string>
+    <string name="nothing_undated">Nothing ready is without a due date</string>
     <string name="nothing_due_in_week">Nothing ready is due in the next 7 days</string>
     <string name="done_today">Done today</string>
     <string name="follow_up_due">Follow-up %1$s</string>

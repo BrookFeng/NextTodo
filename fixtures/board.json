@@ -740,6 +740,51 @@
     }
   },
   {
+    "name": "筛选：截止按要赶的算，今天含已逾期、7 天内含今天，明天只算明天；不含子文件夹时只算直接放在里面的；还不能做的另列，暂停的都不列",
+    "today": "2026-11-12",
+    "folders": [
+      { "id": "work", "name": "工作", "key": "a0" },
+      { "id": "site", "name": "网站", "parent": "work", "key": "a0" },
+      { "id": "memo", "name": "备忘", "key": "a1" }
+    ],
+    "tasks": [
+      { "id": "rent", "key": "a0", "due": { "date": "2026-11-11" } },
+      { "id": "call", "key": "a1", "due": { "date": "2026-11-12" }, "starred": true },
+      { "id": "plan", "folder": "work", "key": "a0", "due": { "date": "2026-11-13" }, "tags": ["早上"] },
+      { "id": "draft", "folder": "site", "key": "a0" },
+      { "id": "report", "folder": "site", "key": "a1", "due": { "date": "2026-11-13", "time": "18:00" } },
+      { "id": "sow", "key": "a2", "start": "2026-11-14", "due": { "date": "2026-11-16" } },
+      { "id": "trip", "folder": "work", "key": "a1", "due": { "date": "2026-11-19" } },
+      { "id": "later", "key": "a3", "due": { "date": "2026-11-20" } },
+      { "id": "read", "key": "a4", "tags": ["早上", "在家"] },
+      { "id": "note", "folder": "memo", "key": "a0", "due": { "date": "2026-11-12" } },
+      { "id": "gym", "key": "a5", "due": { "date": "2026-11-12" }, "paused": true }
+    ],
+    "deps": [["draft", "report"]],
+    "hidden_from_next": ["memo"],
+    "expect": {
+      "next": ["rent", "call", "note", "draft", "plan", "trip", "later", "read"],
+      "next_start": "2026-11-14",
+      "due_by": { "draft": "report" },
+      "filtered": [
+        { "filter": {}, "next": ["rent", "call", "draft", "plan", "trip", "later", "read"], "waiting": ["report", "sow"] },
+        { "filter": { "due": "today" }, "next": ["rent", "call"], "waiting": [] },
+        { "filter": { "due": "tomorrow" }, "next": ["draft", "plan"], "waiting": ["report"] },
+        { "filter": { "due": "week" }, "next": ["rent", "call", "draft", "plan", "trip"], "waiting": ["report", "sow"] },
+        { "filter": { "due": "none" }, "next": ["read"], "waiting": [] },
+        { "filter": { "direct": true }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
+        { "filter": { "folders": ["/"], "direct": true, "except_folders": ["work"] }, "next": ["rent", "call", "later", "read"], "waiting": ["sow"] },
+        { "filter": { "folders": ["work"], "direct": true }, "next": ["plan", "trip"], "waiting": [] },
+        { "filter": { "folders": ["work"], "except_folders": ["site"] }, "next": ["plan", "trip"], "waiting": [] },
+        { "filter": { "folders": ["/", "memo"], "due": "today" }, "next": ["rent", "call", "note"], "waiting": [] },
+        { "filter": { "folders": ["gone"], "direct": true, "due": "tomorrow" }, "next": ["draft", "plan"], "waiting": ["report"] },
+        { "filter": { "folders": ["gone", "work"], "direct": true, "due": "tomorrow" }, "next": ["plan"], "waiting": [] },
+        { "filter": { "starred": true }, "next": ["call"], "waiting": [] },
+        { "filter": { "tags": ["早上"], "except_tags": ["在家"] }, "next": ["plan"], "waiting": [] }
+      ]
+    }
+  },
+  {
     "name": "交给设备的提醒：重复事项指定时间的提醒不能直接完成，也不说是哪一次，同一时刻有按截止算的也一样；别的说是哪一次；等的前置数按提醒时刻算，已经过了的按现在，重复的前置到那时开始了新的一次也算。每日汇总从昨天到 6 天后，没有要做的那天没有",
     "time": "23:59",
     "folders": [],

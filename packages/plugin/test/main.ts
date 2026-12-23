@@ -139,6 +139,7 @@ async function draw() {
   console.log(edited, at, nt.context.args);
   const filtered: Omit<Filter, "name"> = await nt.filter.get("next");
   await nt.filter.set("calendar", { ...filtered, tags: ["早上"], except_folders: [] });
+  await nt.filter.set("next", { due: "today", folders: [null], direct: true });
   await nt.ui.go("calendar", { date: "2026-12-21" });
   await nt.ui.go("search", { text: "报告" });
   await nt.ui.go("page", { id: "stats", plugin: "file/habits" });

@@ -32,13 +32,14 @@ export const countdown = (kept: AppKept, tags: string[] = []): boolean => kept.l
   kept.countdown || tags.some((t) => (kept.countdownTags ?? []).includes(t)) : kept.look.due === 'countdown';
 
 /** The header's title of the card `id`, of `c`: none when the look leaves it out or there is no room; the
- * name the app gave it; the one folder it lists, with no tags; or else the name of its kind, `name`. */
+ * name the app gave it; the one folder it lists, not the root, with no tags; or else the name of its kind, `name`. */
 export function titleOf(id: string, c: Card, kept: AppKept, name: Resource, say: resourceManager.ResourceManager): string | undefined {
-  const folders = kept.filters[id]?.folders;
+  const filter = kept.filters[id];
+  const folders = filter?.folders;
   if (!kept.look.title || low(c)) {
     return undefined;
   }
-  return kept.names?.[id] ?? (folders?.length === 1 && kept.filters[id]?.tags === undefined && kept.filters[id]?.except_tags === undefined && kept.filters[id]?.starred !== true ?
+  return kept.names?.[id] ?? (folders?.length === 1 && folders[0] !== '/' && filter?.tags === undefined && filter?.except_tags === undefined && filter?.starred !== true ?
     folders[0].slice(folders[0].lastIndexOf('/') + 1) : say.getStringSync(name.id));
 }
 

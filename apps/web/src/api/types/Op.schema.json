@@ -2324,7 +2324,7 @@
       "minimum": 0
     },
     "Filter": {
-      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
+      "description": "A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders\nand those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any\nof some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
       "type": "object",
       "properties": {
         "badges": {
@@ -2336,6 +2336,13 @@
               "$ref": "#/$defs/BadgeText"
             }
           }
+        },
+        "direct": {
+          "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
+          "type": "boolean"
+        },
+        "due": {
+          "$ref": "#/$defs/FilterDue"
         },
         "except_badges": {
           "type": "object",
@@ -2377,6 +2384,10 @@
         "name": {
           "$ref": "#/$defs/FilterName"
         },
+        "page": {
+          "description": "Shown as a page, which each device knows by this as it arranges its own.",
+          "$ref": "#/$defs/FilterPageId"
+        },
         "starred": {
           "description": "Only the tasks starred (docs/design/tags.md#星标).",
           "type": "boolean"
@@ -2393,12 +2404,26 @@
         "name"
       ]
     },
+    "FilterDue": {
+      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,\ntoday or overdue; or by none (docs/ui/next.md#接下来的筛选).",
+      "type": "string",
+      "enum": [
+        "today",
+        "tomorrow",
+        "week",
+        "none"
+      ]
+    },
     "FilterName": {
       "type": "string",
       "format": "FilterName"
     },
+    "FilterPageId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "Filters": {
-      "description": "The user's kept filters, in the order shown, each named once and each picking something.",
+      "description": "The user's kept filters, in the order shown, each named once, no two the same page.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Filter"
@@ -2910,7 +2935,7 @@
       ]
     },
     "Picks": {
-      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of\n`tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of\n`except_tags` or `except_badges`.",
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the\nones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each\nplugin given; but none with any of `except_tags` or `except_badges`.",
       "type": "object",
       "properties": {
         "badges": {
@@ -2921,6 +2946,10 @@
               "$ref": "#/$defs/BadgeText"
             }
           }
+        },
+        "direct": {
+          "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
+          "type": "boolean"
         },
         "except_badges": {
           "type": "object",

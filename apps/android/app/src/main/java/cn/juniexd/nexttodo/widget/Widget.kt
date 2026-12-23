@@ -33,6 +33,7 @@ import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
+import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.io.IOException
@@ -66,9 +67,18 @@ import org.json.JSONObject
 
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
  * the folders and the tags, and of those taken out, as the `next` tool takes them, each a JSON array, none
- * for all or for none taken out; whether only the `starred`; and for a “接下来” widget, what is to be made
- * `within` so many days, as the tool's `within`, none for any time. */
-data class Filter(val folders: String?, val exceptFolders: String?, val tags: String?, val exceptTags: String?, val within: Int? = null, val starred: Boolean = false) {
+ * for all or for none taken out; whether only those `direct`ly in the folders, and only the `starred`; and for a
+ * “接下来” widget, by when they are to be made, `within` so many days or as the tool's `due` has it, none for any time. */
+data class Filter(
+    val folders: String?,
+    val exceptFolders: String?,
+    val tags: String?,
+    val exceptTags: String?,
+    val within: Int? = null,
+    val due: String? = null,
+    val direct: Boolean = false,
+    val starred: Boolean = false,
+) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
         folders?.let { put("folders", JSONArray(it)) }
@@ -76,17 +86,32 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         tags?.let { put("tags", JSONArray(it)) }
         exceptTags?.let { put("except_tags", JSONArray(it)) }
         within?.let { put("within", it) }
-        // Only when set: servers before it turn down arguments they don't know.
+        // Only when set: servers before them turn down arguments they don't know.
+        due?.let { put("due", it) }
+        if (direct) put("direct", true)
         if (starred) put("starred", true)
     }
 
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
         edit.putString(FOLDERS, folders).putString(EXCEPT_FOLDERS, exceptFolders).putString(TAGS, tags).putString(EXCEPT_TAGS, exceptTags)
             .apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
-            .putBoolean(STARRED, starred)
+            .putString(DUE, due).putBoolean(DIRECT, direct).putBoolean(STARRED, starred)
 
-    /** The name of its one folder, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
-    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
+    /** The name of its one folder but the root, by no tags nor the star: the widget's title then, unless it has a name (`Widget.title`). */
+    val folder: String? get() =
+        folders?.let(::JSONArray)?.takeIf { tags == null && exceptTags == null && !starred && it.length() == 1 }?.getString(0)?.substringAfterLast('/')?.ifEmpty { null }
+
+    /** Whether it lists those of some days only, which come and go with the day. */
+    val daily: Boolean get() = within != null || due == "tomorrow"
+
+    /** What a “接下来” widget says with nothing to list. */
+    val nothing: Int get() = when {
+        due == "tomorrow" -> R.string.nothing_due_tomorrow
+        due == "none" -> R.string.nothing_undated
+        within == null -> R.string.nothing_ready
+        within == 0 -> R.string.nothing_due_today
+        else -> R.string.nothing_due_in_week
+    }
 
     companion object {
         const val FOLDERS = "folders"
@@ -94,6 +119,8 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
         const val TAGS = "tags"
         const val EXCEPT_TAGS = "exceptTags"
         const val WITHIN = "within"
+        const val DUE = "due"
+        const val DIRECT = "direct"
         const val STARRED = "starred"
         val ALL = Filter(null, null, null, null)
         fun read(prefs: SharedPreferences) = Filter(
@@ -102,16 +129,20 @@ data class Filter(val folders: String?, val exceptFolders: String?, val tags: St
             prefs.getString(TAGS, null),
             prefs.getString(EXCEPT_TAGS, null),
             prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0),
+            prefs.getString(DUE, null),
+            prefs.getBoolean(DIRECT, false),
             prefs.getBoolean(STARRED, false),
         )
 
-        /** As the app hands it over, `within` and `starred` beside the paths and tags (`folders`, `except_folders`, `tags`, `except_tags`). */
+        /** As the app hands it over (`serverFilter` in apps/web/src/mobile/widget-data.ts). */
         fun of(o: JSONObject) = Filter(
             o.optJSONArray("folders")?.toString(),
             o.optJSONArray("except_folders")?.toString(),
             o.optJSONArray("tags")?.toString(),
             o.optJSONArray("except_tags")?.toString(),
             o.takeIf { it.has("within") }?.getInt("within"),
+            o.optString("due").ifEmpty { null },
+            o.optBoolean("direct"),
             o.optBoolean("starred"),
         )
     }
@@ -140,9 +171,8 @@ data class Countdown(val all: Boolean, val tags: Set<String>) {
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. Its `title` as `Widget.title` has it, and `within` as
- * the filter has it. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
+ * alone moves on. Its `title` as `Widget.title` has it, and `nothing`, what it says with nothing to list. */
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Countdown, val now: LocalDateTime, val speaking: Context, val title: String? = null, val nothing: Int = R.string.nothing_ready)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -459,8 +489,7 @@ object Widget {
         val ticked = ticked.value.filterValues { it.token == token }
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
-        val filter = Filter.read(prefs)
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), filter.within)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.widgetsSpeaking(context), title(prefs), Filter.read(prefs).nothing)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -656,7 +685,7 @@ object Widget {
 
     /** Fetches the list when the next task starts, `2026-11-16` or `2026-11-16 20:05` here, as the
      * `next` tool's `next_start` gives it: it comes into the list also with the app not running, and
-     * that list sets the one after; also at midnight, should a widget list some days only (`Filter.within`),
+     * that list sets the one after; also at midnight, should a widget list some days only (`Filter.daily`),
      * which the next day's come into. An alarm, as reminders have, on time and in place of the one set
      * before; none without either, without a widget that shows which tasks can be done, or signed out. Set with
      * each fetched from the server, and with each list the app hands over that is kept: its copy may be
@@ -670,7 +699,7 @@ object Widget {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val starts = start?.split(' ')?.let { LocalDate.parse(it[0]).atTime(it.getOrNull(1)?.let(LocalTime::parse) ?: LocalTime.MIDNIGHT) }
-        val midnight = LocalDate.now().plusDays(1).atStartOfDay().takeIf { ids(context).any { Filter.read(of(context, it)).within != null } }
+        val midnight = LocalDate.now().plusDays(1).atStartOfDay().takeIf { ids(context).any { Filter.read(of(context, it)).daily } }
         val next = listOfNotNull(starts, midnight).minOrNull()
         if (next == null || !showsReady(context) || Server.token(context) == null) {
             alarms.cancel(alarm)
