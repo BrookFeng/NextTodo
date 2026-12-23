@@ -7,7 +7,7 @@ import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
-import { useBlankCloses } from "../prefs";
+import { type BarFolded, useBarFolded, useBlankCloses } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
@@ -80,6 +80,7 @@ export function Lists() {
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
+      <FoldBar />
       {offersClipboard && <ClipboardSwitch />}
       <h2 className="group-title">{tr("新事项")}</h2>
       <div className="group">
@@ -271,6 +272,29 @@ function AddTo() {
             : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
+    </>
+  );
+}
+
+/** Where the quick add bar is folded into a +, on this device (docs/ui.md#收起快速添加栏). */
+function FoldBar() {
+  const [folded, setFolded] = useBarFolded();
+  return (
+    <>
+      <div className="group">
+        <Select<BarFolded>
+          look="row"
+          label={tr("快速添加栏")}
+          items={[
+            ["nowhere", tr("始终显示")],
+            ["calendar", tr("日历中收起")],
+            ["everywhere", tr("所有页面收起")],
+          ]}
+          value={folded}
+          onChange={setFolded}
+        />
+      </div>
+      <p className="group-note">{tr("收起后点按 + 添加事项，用完自动收起。")}</p>
     </>
   );
 }

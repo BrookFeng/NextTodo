@@ -47,6 +47,7 @@ Write the title in the add box and press Enter. The add box is at the bottom of 
 - New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding". Tasks moved into a folder go there too.
 - Text not yet sent stays in the box, even when you switch pages or close the app.
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
+- If the add box takes too much room, choose "Folded in the calendar" or "Folded everywhere" for "Quick add bar" in "Settings → Lists and adding": folded, only a + is left, at the bottom right on phones, right of the title on computers. Tap it to write; tap elsewhere, and it folds again.
 - Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
 - Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; see the [FAQ](./faq#typed-time).
 - A long piece of text (shared from elsewhere, say) added as it is takes its first 200 characters as the title, and the whole text goes into the description.

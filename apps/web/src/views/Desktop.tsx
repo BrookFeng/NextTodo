@@ -24,7 +24,7 @@ import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMon
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton } from "./filter";
-import { QuickAdd } from "./quick-add";
+import { AddSlotContext, QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { NextGone, useFilterPageAt, useKeepLast, usePages } from "./pages";
 import { type Levels, levelNames } from "../plugins/host";
@@ -444,8 +444,10 @@ function Page(p: {
   children: ReactNode;
 }) {
   const { title, icon, crumbs, actions, description, add, scroll = true, children } = p;
+  // Where the + is, the quick add bar folded; the graph's too, in the page.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   return (
-    <>
+    <AddSlotContext value={slot}>
       <header className={`main-head${p.narrow ? " narrow" : ""}${p.narrow === "calendar" ? " cal-narrow" : ""}`} data-tauri-drag-region="deep">
         {title !== undefined && (
           <div>
@@ -457,10 +459,11 @@ function Page(p: {
           </div>
         )}
         {actions}
+        <span ref={setSlot} className="add-slot" />
       </header>
       {description}
       {add}
       {scroll ? <div className="main-scroll">{children}</div> : children}
-    </>
+    </AddSlotContext>
   );
 }

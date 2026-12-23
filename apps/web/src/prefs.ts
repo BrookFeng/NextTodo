@@ -88,6 +88,13 @@ export function useRowNotes(): [boolean, (on: boolean) => void] {
 /** Whether a click on the blank of the middle column closes the details in a column beside it, on this device
  * (docs/ui.md#布局). */
 export const useBlankCloses = () => useKeptOn("nexttodo.blankClosesDetails");
+/** Where the quick add bar is folded into a + on this device (docs/ui.md#收起快速添加栏). */
+export type BarFolded = "nowhere" | "calendar" | "everywhere";
+const BAR_FOLDED = "nexttodo.quickAddFolded";
+export function useBarFolded(): [BarFolded, (to: BarFolded) => void] {
+  const [kept] = useKept(BAR_FOLDED);
+  return [(kept as BarFolded | null) ?? "nowhere", (to) => keep(BAR_FOLDED, to === "nowhere" ? null : to)];
+}
 export const useTaskColorsOn = () => useKept(TASK_COLORS)[0] !== "off";
 export const useTimeGridOn = () => useKept(TIME_GRID)[0] !== "off";
 /** Calls `l` as the folder colours' switch here changes; returns how to stop. */

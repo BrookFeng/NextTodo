@@ -497,6 +497,15 @@ label.row { cursor: pointer; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;
   background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 100vmax var(--hover), var(--shadow-3); }
 .fab.on { background: var(--primary); color: var(--on-primary); }
+/* The quick add bar folded into a + (docs/ui.md#收起快速添加栏): floating where the bar comes on a phone, else among the
+   buttons beside the page's title; a dot while something is left in the bar. */
+.fab.plus { width: 56px; padding: 0; justify-content: center; }
+.icon-btn.plus { position: relative; }
+.plus-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.fab .plus-dot { top: 13px; right: 13px; }
+.add-slot { display: flex; }
+.add-slot:empty { display: none; }
+.quick-add.folds { animation: fade .2s var(--ease); }
 /* On phones the graph's 连线 stands over its quick add bar (docs/ui/graph.md): the two in one column
    at the bottom, out of each other's way however tall the bar grows. */
 .graph-bottom { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--tabbar-h) + 10px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }

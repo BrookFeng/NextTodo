@@ -13,7 +13,7 @@ import type { PrivacyLock } from "../lock";
 import { useBuiltIn, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { CalendarDays, CircleCheck, Icon, List, Plus, Puzzle, X } from "../ui/icons";
+import { CalendarDays, CircleCheck, Icon, List, Puzzle, X } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useTapOpens } from "../ui/menu";
 import { back } from "../ui/back";
@@ -31,11 +31,11 @@ import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
 import { PluginCardsBody } from "./plugin-cards";
 import { addedAt, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
-import { QuickAdd } from "./quick-add";
+import { AddSlotContext, QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { UnsentNote } from "./status";
 import { tr } from "../i18n";
-import { useDesktopLook, useDragRegion, useNameHere, useThroughHere } from "../widget";
+import { useDragRegion, useNameHere, useThroughHere } from "../widget";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
@@ -132,27 +132,11 @@ export function Panel() {
   const cards = path === CARDS_PAGE;
   const view = page && "view" in page ? page.view : null;
   const pick = useCalendarPick(now, view ?? "week");
-  // A widget without the quick add bar shows it from its + or a time's box tapped in the calendar, until
-  // pressed away from or Esc; what was written in it stays (docs/desktop.md#桌面小组件).
-  const look = useDesktopLook();
-  const folds = inWidget && !look.quickAdd;
+  // Where a widget's + is, its quick add bar folded.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   // Not to be clicked, a widget the pointer goes through has no quick add bar.
   const through = useThroughHere();
   const drag = useDragRegion();
-  const [adding, setAdding] = useState(false);
-  const [asked, setAsked] = useState(0);
-  const [boxed, setBoxed] = useState(pick.writing);
-  if (pick.writing !== boxed) {
-    setBoxed(pick.writing);
-    setAdding(true);
-  }
-  // Shown before the switch was turned off, it would stay with nothing to fold it.
-  const [folded, setFolded] = useState(folds);
-  if (folds !== folded) {
-    setFolded(folds);
-    setAdding(false);
-  }
-  const fold = folds ? () => setAdding(false) : undefined;
   const setView = (view: CalendarView) => navigate(`/calendar/${view}`);
   // Links out of the pages a panel hosts belong to the main window.
   const elsewhere = !page && path !== "/folders" && !folder;
@@ -164,12 +148,10 @@ export function Panel() {
   useEffect(() => {
     if (!elsewhere) localStorage.setItem(PAGE, path);
   }, [elsewhere, path]);
-  // A step back, the latest first: the details over the page, then choosing. A field over the page keeps
-  // it, as the title being edited does; the quick add bar's closes the panel.
+  // A step back, the latest first: the details over the page, choosing, or the quick add bar a widget folds. A field
+  // over the page keeps it, as the title being edited does; the quick add bar's closes the panel.
   useEscape((e) => {
-    if ((e.target as Element).closest(".sheet :is(input, textarea)") || back("panel")) return;
-    if (folds && adding) setAdding(false);
-    else close();
+    if (!(e.target as Element).closest(".sheet :is(input, textarea)") && !back("panel")) close();
   });
   const { store } = useSession();
   const { snack } = useFeedback();
@@ -198,19 +180,7 @@ export function Panel() {
             <>
               <Pages path={path} />
               <span className="hero-actions">
-                {folds && !through && adds && (
-                  <Tip label={tr("添加事项")}>
-                    <button
-                      className="icon-btn"
-                      onClick={() => {
-                        setAdding(true);
-                        setAsked((n) => n + 1);
-                      }}
-                    >
-                      <Icon of={Plus} />
-                    </button>
-                  </Tip>
-                )}
+                <span ref={setSlot} className="add-slot" />
                 {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
                 {inLocalMode() && <SyncNow />}
                 {!inWidget && <PinButton />}
@@ -224,28 +194,15 @@ export function Panel() {
           )}
         </header>
         <UnsentNote />
-        {!batch.on && (view ? (
-          <QuickAdd
-            key="calendar"
-            on={pick.picked}
-            at={pick.at}
-            writing={pick.writing + asked}
-            hide={through || (folds && !adding)}
-            onLeave={fold}
-            onDay={pick.pick}
-          />
-        ) : (
-          adds && (
-            <QuickAdd
-              key={path}
-              on={agenda ? board.now.today : undefined}
-              folder={next || agenda || cards ? undefined : folder}
-              writing={asked}
-              hide={through || (folds && !adding)}
-              onLeave={fold}
-            />
-          )
-        ))}
+        {!batch.on && (
+          <AddSlotContext value={slot}>
+            {view ? (
+              <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={through} onDay={pick.pick} />
+            ) : (
+              adds && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda || cards ? undefined : folder} hide={through} />
+            )}
+          </AddSlotContext>
+        )}
         {(next || agenda || view) && (
           <div className="tray-panels">
             <PluginPanels at="tray" />

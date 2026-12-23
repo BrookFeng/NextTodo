@@ -60,6 +60,7 @@
 :is(.main-head, .hero-actions) .seg button { white-space: nowrap; }
 /* Short of room, such as the batch's in a narrow middle column, whole buttons go on to another line. */
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
+.main-head .add-slot { margin-left: -8px; }
 .main-scroll { flex: 1; overflow-y: auto; padding: 0 12px 40px; }
 .main > :not(.main-tools) { animation: fade .2s var(--ease); }
 .main-scroll .group-title:first-child { margin-top: 6px; }

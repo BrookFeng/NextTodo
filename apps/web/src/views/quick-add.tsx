@@ -3,13 +3,14 @@
 
 import { ArrowUp, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation, useSearchParams } from "wouter";
 import { takeShared } from "../mobile/shared";
 import { NextTodo } from "../native";
 import { app, inCard } from "../api/http";
+import { inPanel, inWidget } from "../desktop";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
@@ -26,6 +27,8 @@ import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type PagedFilter, addingFor, narrowsFolders, useFilter, useListedBy } from "../next-filter";
+import { useBarFolded } from "../prefs";
+import { useDesktopLook } from "../widget";
 import type { Slot } from "../domain/timegrid";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { type Dropped, addOps, draggingFiles, dropped, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
@@ -35,7 +38,7 @@ import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
-import { Clock, Folder as FolderIcon, Icon, Paperclip } from "../ui/icons";
+import { Clock, Folder as FolderIcon, Icon, Paperclip, Plus } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { type AddsOn, addedTo, pickAddTo, useAddTo } from "./add-to";
@@ -109,6 +112,20 @@ function Marked({ text, spans, scroller }: { text: string; spans: Span[]; scroll
   );
 }
 
+/** Where a computer's page has the + its quick add bar folds into, `null` until it is drawn; none, as on a phone, the +
+ * floats where the bar comes. */
+export const AddSlotContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** Whether the quick add bar, `inCalendar` or on another page, is folded into a +: as set for this device
+ * (docs/ui.md#收起快速添加栏), or for the desktop's widgets in theirs; never in the menu bar's panel or the quick add card,
+ * there to add with. */
+function useFolds(inCalendar: boolean): boolean {
+  const [folded] = useBarFolded();
+  const look = useDesktopLook();
+  if (inWidget) return !look.quickAdd;
+  return !inPanel && !inCard && (folded === "everywhere" || (folded === "calendar" && inCalendar));
+}
+
 /** What is dragged in anywhere on the page but on the details, which take it for their task, for `take`
  * as it is dropped; while files are dragged there, `on`. None while `off`. */
 function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
@@ -156,10 +173,11 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
  * folder picked, as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
  * “接下来”'s, or that of the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
- * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
- * what each add sent, `onLeave` of each press or focus elsewhere in the page while it is in use. `at` a time picked on the day, it is due then, or a stretch, which is its span; the field takes the focus each time `writing`
- * counts up while it is shown. A task added due on another day than `on` turns the calendar to it, by
- * `onDay`. */
+ * `hide`, it keeps what it has, the folder picked and the files still being saved; and so it does folded into a +
+ * (`useFolds`), which it comes out of once pressed or asked for, until a press or focus elsewhere in the page.
+ * `onSent` hears of what each add sent. `at` a time picked on the day, it is due then, or a stretch, which is its span;
+ * the field takes the focus each time `writing` counts up while it is not hidden. A task added due on another day than
+ * `on` turns the calendar to it, by `onDay`. */
 export function QuickAdd({
   folder,
   of,
@@ -169,7 +187,6 @@ export function QuickAdd({
   hide = false,
   floats = false,
   onSent,
-  onLeave,
   onDay,
 }: {
   folder?: FolderId | null;
@@ -182,7 +199,6 @@ export function QuickAdd({
   writing?: number;
   hide?: boolean;
   onSent?: (sent: Sent) => void;
-  onLeave?: () => void;
 }) {
   const { board } = useView();
   const commit = useCommit();
@@ -243,7 +259,38 @@ export function QuickAdd({
       snack(tr("已在描述中添加链接"));
     });
   };
-  const dropping = useDropAnywhere(takeDropped, hide);
+  const [params] = useSearchParams();
+  const [location, navigate] = useLocation();
+  const asked = params.has("add");
+  // A calendar link's view and day, which the calendar takes first, leaving `add`.
+  const linking = params.has("view");
+  // Folded into its +, it is out once called: by the +, files dropped in, a time tapped in the calendar (`writing`), or
+  // from elsewhere (`?add`).
+  const folds = useFolds(on !== undefined);
+  const [out, setOut] = useState(false);
+  const [called, setCalled] = useState(0);
+  const call = () => setCalled((n) => n + 1);
+  const calls = writing + called;
+  // Not for taps before it was shown, as when the panel comes back to the calendar.
+  const [heard, setHeard] = useState(calls);
+  if (calls !== heard) {
+    setHeard(calls);
+    setOut(true);
+  }
+  if (folds && !out && asked && !linking) setOut(true);
+  // Set to fold meanwhile, from another window say, it folds: called before, it was only written in.
+  const [folding, setFolding] = useState(folds);
+  if (folds !== folding) {
+    setFolding(folds);
+    setOut(false);
+  }
+  const dropping = useDropAnywhere((d) => {
+    takeDropped(d);
+    if (folds) call();
+  }, hide);
+  // Out as well while files are dragged over the page, to say where they go.
+  const folded = folds && !out && !dropping;
+  const gone = hide || folded;
   /** Whether the files staged can go; one the server turned down has to be taken out first. */
   const canSend = () => {
     const refused = staged.find((f) => f.error);
@@ -315,18 +362,17 @@ export function QuickAdd({
     : dueOn && formatDue({ date: dueOn }, new Date());
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
-  // Not for taps before it was shown, as when the panel comes back to the calendar.
-  const wrote = useRef(writing);
+  const took = useRef(calls);
   useEffect(() => {
-    if (writing === wrote.current) return;
-    wrote.current = writing;
+    if (calls === took.current) return;
+    took.current = calls;
     area.current?.focus();
-  }, [writing]);
+  }, [calls]);
   const form = useRef<HTMLFormElement>(null);
   // WebKit leaves the focus in a field hidden under it, where it would still count as typed in.
   useEffect(() => {
-    if (hide && form.current!.contains(document.activeElement)) area.current!.blur();
-  }, [hide]);
+    if (gone && form.current!.contains(document.activeElement)) area.current!.blur();
+  }, [gone]);
   useFloor(form, floats);
   const completion = useCompletion(area, title, edit);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
@@ -352,8 +398,22 @@ export function QuickAdd({
   const idle = (title === "" || title === prefill) && !staged.length && Object.entries(set).every(([k, v]) => k === "plain" || v === null);
   // The quick add card is in use whenever it is up.
   const layered = narrow || inCard;
-  const folds = narrow && !inCard;
-  const shut = folds && !active && idle;
+  const shuts = narrow && !inCard;
+  const shut = shuts && !active && idle;
+  /** Back into its +, what is in it kept. */
+  const fold = () => (setOut(false), setActive(false));
+  useBack("panel", folds && out && !hide ? fold : null);
+  const plus = useRef<HTMLButtonElement>(null);
+  const slot = useContext(AddSlotContext);
+  const unfolder = folded && !hide && (
+    <Tip label={idle ? tr("添加事项") : tr("添加事项，有未添加的内容")}>
+      {/* At once, for iOS to bring up the keyboard as for a tap on the field. */}
+      <button ref={plus} type="button" className={slot === undefined ? "fab plus" : "icon-btn plus"} onClick={() => flushSync(call)}>
+        <Icon of={Plus} size={slot === undefined ? 26 : undefined} />
+        {!idle && <span className="plus-dot" />}
+      </button>
+    </Tip>
+  );
   const leave = useEffectEvent(() => {
     if (!idle) return;
     if (title) edit("");
@@ -361,7 +421,8 @@ export function QuickAdd({
     area.current!.blur();
   });
   const left = useEffectEvent(() => {
-    onLeave?.();
+    setOut(false);
+    if (folds) setActive(false);
     leave();
   });
   useEffect(() => {
@@ -403,30 +464,26 @@ export function QuickAdd({
   }, [active]);
   // The keyboard gone down, where the buttons fold: the page has back the height it had as the field
   // took the focus, after the keyboard took some of it. Turned meanwhile, it can't tell, and leaves it.
+  const lowered = useEffectEvent(() => idle && left());
   useEffect(() => {
-    if (!active || !folds) return;
+    if (!active || !shuts) return;
     const view = visualViewport!;
     const { width, height } = view;
     let up = false;
     const resized = () => {
       if (view.width !== width) return view.removeEventListener("resize", resized);
       if (view.height < height - 100) up = true;
-      else if (up && document.activeElement === area.current) leave();
+      else if (up && document.activeElement === area.current) lowered();
     };
     view.addEventListener("resize", resized);
     return () => view.removeEventListener("resize", resized);
-  }, [active, folds]);
+  }, [active, shuts]);
   // Android's quick add card opens with `?add` to type a new task straight away, and so does the
   // desktop app's panel each time it opens: on Android with the keyboard up, which focusing alone does
   // not bring. The HarmonyOS app opens what is next with `?add&shared` to take what another app shared
   // (docs/harmonyos.md#分享到-nexttodo), and the desktop app's main window to take the clipboard's text
   // (docs/desktop.md#剪贴板里的事项).
-  const [params] = useSearchParams();
-  const [location, navigate] = useLocation();
-  const asked = params.has("add");
   const sharing = params.has("shared");
-  // A calendar link's view and day, which the calendar takes first, leaving `add`.
-  const linking = params.has("view");
   const take = useEffectEvent(() =>
     takeSharedInto(user.id, place, aiOn, keepFiles, snack)
       .then(() => {
@@ -719,12 +776,19 @@ export function QuickAdd({
 
   return (
     <>
+      {slot === undefined ? unfolder : slot && createPortal(unfolder, slot)}
       <form
         ref={form}
-        className={`quick-add${layered ? " layered" : ""}${shut ? " shut" : ""}`}
-        hidden={hide}
+        className={`quick-add${layered ? " layered" : ""}${shut ? " shut" : ""}${folds ? " folds" : ""}`}
+        hidden={gone}
         onSubmit={submit}
         onFocus={() => setActive(true)}
+        onKeyDown={(e) => {
+          if (!folds || e.key !== "Escape" || e.defaultPrevented || composing(e)) return;
+          e.preventDefault();
+          flushSync(fold);
+          plus.current?.focus();
+        }}
       >
         {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
