@@ -218,7 +218,7 @@ pub struct ShowArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchArgs {
-    #[schemars(description = "关键词")]
+    #[schemars(description = "关键词，空格隔开；写 #标签名 的是带这个标签的事项，如 \"#早上 电话\"")]
     pub query: String,
     #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,
@@ -431,6 +431,8 @@ pub struct SnoozeArgs {
     #[schemars(
         required,
         with = "Option<RemindItem>",
+        // `required` leaves out the null of an `Option`, which cancels.
+        extend("anyOf" = [{ "type": "integer", "minimum": 0 }, { "type": "string" }, { "type": "null" }]),
         description = "什么时候再提醒：多久以后，如 \"30m\"、\"2h\"、\"1d\" 或分钟数；或当地时间 YYYY-MM-DD HH:MM。null 取消还没到的那次"
     )]
     pub until: Option<LaterText>,
@@ -610,7 +612,7 @@ pub struct SetPrefsArgs {
         description = "倒数日插件启用时，所有事项行的截止时间都显示为剩余天数（“剩余 20 天”“逾期 3 天”），不只是开了倒数日的标签的，默认 false"
     )]
     pub countdown_all: Option<bool>,
-    #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0")]
+    #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0", range(max = 20))]
     pub keep_done: Option<KeepDone>,
     #[schemars(description = "有先后关系的一串事项全部结束前，文件夹和“接下来”中做完的保留在原处，默认 false")]
     pub keep_chains: Option<bool>,

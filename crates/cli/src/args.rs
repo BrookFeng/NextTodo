@@ -275,7 +275,7 @@ pub struct ShowArgs {
 
 #[derive(Args)]
 pub struct SearchArgs {
-    #[arg(required = true, help = tr!("关键词"))]
+    #[arg(required = true, help = tr!("关键词；按标签找写 \"#标签名\"，如 \"#早上\""))]
     pub query: Vec<String>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
