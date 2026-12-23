@@ -344,7 +344,7 @@ function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; it
 function TimeInput({ inputRef, onChange, onDone }: { inputRef?: React.RefObject<HTMLInputElement | null>; onChange(time: string): void; onDone(): void }) {
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
-  // 自用：输入合法时间 0.75 秒后自动确定；期间再次输入则重新计时，卸载时清掉未走的计时。
+  // 自用：输入合法时间 0.85 秒后自动确定；期间再次输入则重新计时，卸载时清掉未走的计时。
   const settle = useRef<number>(undefined);
   useEffect(() => () => clearTimeout(settle.current), []);
   const type = (typed: string) => {
@@ -354,7 +354,7 @@ function TimeInput({ inputRef, onChange, onDone }: { inputRef?: React.RefObject<
     const time = parseTime(typed);
     if (time) {
       onChange(time);
-      settle.current = window.setTimeout(onDone, 750);
+      settle.current = window.setTimeout(onDone, 850);
     }
   };
   const enter = (e: React.KeyboardEvent) => {

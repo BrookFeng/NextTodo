@@ -379,8 +379,8 @@ class SnoozeActivity : ComponentActivity() {
     }
 }
 
-/** How long a task done stays on the card, as in the app (`apps/web/src/views/marks.tsx`). */
-private const val LINGER_MS = 1200L
+/** 自用：点「完成」后弹窗停留 0.6 秒再消失（原 1.2 秒的一半），仅改手机提醒卡片。 */
+private const val LINGER_MS = 600L
 
 /** Swaps what the card shows, its size changed at once: the card's window is as big as the card, and
  * resized a frame at a time it jumped up and down on HyperOS (reported 2026-12-03). */
