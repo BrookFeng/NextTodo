@@ -287,7 +287,9 @@ fn an_import_a_gateway_answers_for_is_named_to_send_again() {
     let backup = home.0.join("backup.db");
     std::fs::create_dir_all(&home.0).unwrap();
     std::fs::write(&backup, b"SQLite format 3\0").unwrap();
-    let (url, ids) = answering(|asked, _| if asked.starts_with("PUT") { "HTTP/1.1 204 No Content\r\n\r\n" } else { GATEWAY }.to_owned());
+    let (url, ids) = answering(|asked, _| {
+        if asked.starts_with("PUT") { "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n" } else { GATEWAY }.to_owned()
+    });
     let (ok, _, err) = run(home.to_server(&url).arg("import").arg(&backup));
     assert!(!ok);
     assert!(err.contains(&format!("--request-id {}", ids.lock().unwrap()[0])), "{err}");
