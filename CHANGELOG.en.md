@@ -1,6 +1,6 @@
 # Changelog
 
-A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
+A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
 ## 1.3.1261 · 2026-12-24
 

@@ -27,15 +27,16 @@ export type Release = { version: string; date: string; changes: Change[] };
  * such as 提醒; none in releases before 1.0.822. */
 export type Change = { kind: string; area: string; text: string; version: string };
 
-/** All the releases of a changelog, the latest first, as it has them: each a section headed `## 0.1.212 · 2026-11-15`,
- * its items under `### 新功能` and the like, and those under `#### 提醒` and the like. */
+/** The sections of a changelog, the latest first, as it has them: each release's, headed `## 0.1.212 · 2026-11-15`, and
+ * before them that of the next one's changes, `## 未发布`, with no date; their items under `### 新功能` and the like, and
+ * those under `#### 提醒` and the like. */
 export const parse = (changelog: string): Release[] =>
   changelog
     .split(/^## /m)
     .slice(1)
     .map((section) => {
     const [head, ...lines] = section.split("\n");
-    const [version, date] = head.split(" · ");
+    const [version, date = ""] = head.split(" · ");
     const changes: Change[] = [];
     let [kind, area] = ["", ""];
     for (const line of lines) {
@@ -46,11 +47,14 @@ export const parse = (changelog: string): Release[] =>
     return { version, date, changes };
   });
 
+/** The releases of a changelog, those that are out. */
+export const released = (changelog: string) => parse(changelog).filter(({ date }) => date);
+
 let read: Promise<Release[]> | undefined;
 /** All the releases, the latest first: read once asked for, not as the app starts. In Chinese and English only:
  * languages added later read the English one (docs/design/languages.md#官网readme-和更新日志). */
 export const releases = () =>
-  (read ??= (language === "zh" ? import("../../../CHANGELOG.md?raw") : import("../../../CHANGELOG.en.md?raw")).then((m) => parse(m.default)));
+  (read ??= (language === "zh" ? import("../../../CHANGELOG.md?raw") : import("../../../CHANGELOG.en.md?raw")).then((m) => released(m.default)));
 
 /** By its place in `order`; any other after them. */
 const rank = (order: string[]) => (name: string) => {

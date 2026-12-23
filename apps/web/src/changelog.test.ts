@@ -35,11 +35,18 @@ test("a device opening the app for the first time is told of none, signed in to 
   expect(await unseen()).toBeNull();
 });
 
-test("the changelogs in both languages tell of the same releases on the same days, each change under the same kind and area", async () => {
+test("what the next release brings is told of only once it is out", async () => {
+  const { released } = await open({});
+  const changelog = "# 更新日志\n\n## 未发布\n\n### 新功能\n\n#### 事项\n\n- a\n\n## 1.0.0 · 2026-12-11\n\n### 修复\n\n#### 日历\n\n- b\n";
+  expect(released(changelog)).toEqual([{ version: "1.0.0", date: "2026-12-11", changes: [{ kind: "修复", area: "日历", text: "b", version: "1.0.0" }] }]);
+});
+
+test("the changelogs in both languages tell of the same releases on the same days, and of the same to come, each change under the same kind and area", async () => {
   const { HEADINGS, parse } = await open({});
   const places = (changelog: string, { kinds, areas }: (typeof HEADINGS)["zh"]) =>
     parse(changelog).map(({ version, date, changes }) => ({
-      version,
+      // 未发布 and Unreleased, for what is to come.
+      version: date && version,
       date,
       // None only for releases from before areas.
       changes: changes.map((c) => ({ kind: kinds.indexOf(c.kind), area: !c.area && newer("1.0.822", version) ? "" : areas.indexOf(c.area) })),

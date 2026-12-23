@@ -108,7 +108,7 @@ More in the [guide](https://juniexd.github.io/NextTodo/en/guide/).
 |---|---|
 | Run every check (Rust, the server built for the browser, generated types, the web app, the desktop app's shell, Android native lint, doc links), first clearing build caches not rebuilt for a while | `pnpm install --frozen-lockfile && ./check.sh` |
 | Install the browsers the checks use, once (some of the web app's tests run in Chromium and WebKit) | `cd apps/web && pnpm exec playwright install chromium-headless-shell webkit` |
-| Turn on the commit checks (commit messages, changes to Android's native part) | `git config core.hooksPath .githooks` |
+| Turn on the commit checks (commit messages, whether the changelog says it, changes to Android's native part) | `git config core.hooksPath .githooks` |
 | Start a development server (`127.0.0.1:8080`) | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | Make an admin | `cargo run -p nexttodo-server -- --data .dev-data create-admin <username>` |
 | Web development (`127.0.0.1:5173`, proxied to the development server) | `cd apps/web && pnpm install && pnpm dev` |
