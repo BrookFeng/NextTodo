@@ -15,6 +15,8 @@ import { type PagedFilter, pagedFilters } from "../next-filter";
 import { useBuiltIn, usePrefs, useView } from "../session";
 import { useWide } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Folder, Hourglass, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
+import { leadEmoji } from "../domain/text";
+import { EmojiGlyph } from "./folder-look";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
 import { type Kept, MORE, OWN, type Own, PAGES, TAB, arranged, arrangedAs, filterKey, isPanelKey, keyAt, panelKey } from "./page-order";
 import { type PanelOf, panelsAt, useKeptPanels } from "./PluginPanels";
@@ -40,8 +42,9 @@ export function pageUrl(p: Page): string {
   return p === "next" ? "/" : p === "calendar" ? "/calendar" : p === "folders" ? folderUrl(null) : settingsUrl();
 }
 
+/** What page `p` is called beside its icon: a filter without the emoji that is it. */
 export function pageTitle(p: Page): string {
-  if (typeof p !== "string") return isPlugins(p) ? named(p).title : p.name;
+  if (typeof p !== "string") return isPlugins(p) ? named(p).title : (leadEmoji(p.name)?.rest ?? p.name);
   return p === "next" ? tr("接下来") : p === "calendar" ? tr("日历") : p === "folders" ? tr("文件夹") : tr("设置");
 }
 
@@ -56,7 +59,9 @@ function filterIcon({ due, folders, direct, starred, tags, state, idle, assignee
 
 export function PageIcon({ p, size }: { p: Page; size: number }) {
   if (typeof p === "string") return <Icon of={ICONS[p]} size={size} />;
-  return isPlugins(p) ? <PluginIcon k={p.plugin.package!} path={p.page.icon} size={size} /> : <Icon of={filterIcon(p)} size={size} />;
+  if (isPlugins(p)) return <PluginIcon k={p.plugin.package!} path={p.page.icon} size={size} />;
+  const named = leadEmoji(p.name);
+  return named ? <EmojiGlyph of={named.emoji} size={size} /> : <Icon of={filterIcon(p)} size={size} />;
 }
 
 const read = (kept: string | null): Kept => ({ order: [], hidden: [], ...(kept && JSON.parse(kept)) });

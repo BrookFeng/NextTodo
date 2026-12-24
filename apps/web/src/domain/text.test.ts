@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/text.json";
-import { checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle, conflicted, cutTitle, linesIn, oneLine, tooLongTitle, type Checked } from "./text";
+import { checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle, conflicted, cutTitle, leadEmoji, linesIn, oneLine, tooLongTitle, type Checked } from "./text";
 
 const checks: Record<string, (s: string) => Checked> = {
   title: checkTitle,
@@ -17,6 +17,23 @@ const checks: Record<string, (s: string) => Checked> = {
 test.each(cases)("text is checked as the fixtures say: $name", (c) => {
   const input = c.input.repeat(c.times ?? 1);
   expect(checks[c.kind](input)).toEqual("error" in c ? { ok: false, error: c.error } : { ok: true, value: c.value ?? input });
+});
+
+test.each([
+  ["👔工作", "👔", "工作"],
+  ["⏰ 工作待办", "⏰", "工作待办"],
+  ["❤️健康", "❤️", "健康"],
+  ["👩🏽‍💻代码", "👩🏽‍💻", "代码"],
+  ["☝🏽第一", "☝🏽", "第一"],
+  ["🇨🇳旅行", "🇨🇳", "旅行"],
+  ["1️⃣先做", "1️⃣", "先做"],
+])("%s has its own icon", (name, emoji, rest) => {
+  expect(leadEmoji(name)).toEqual({ emoji, rest });
+});
+
+// The emoji alone or not first; drawn as text; no emoji at all.
+test.each(["👔", "工作👔", "☀天气", "★重点", "©版权", "1 收集", "#收集", "工作"])("%s has none", (name) => {
+  expect(leadEmoji(name)).toBeNull();
 });
 
 test("a copy kept beside an attachment is marked before its extension, as long as a name may be", () => {

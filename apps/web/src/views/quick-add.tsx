@@ -39,13 +39,14 @@ import { useBack } from "../ui/back";
 import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
-import { Clock, Folder as FolderIcon, Icon, Paperclip, Plus } from "../ui/icons";
+import { Clock, Icon, Paperclip, Plus } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { type AddsOn, addedTo, fixedAddTo, pickAddIn, pickAddTo, useAddIn, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
+import { FolderGlyph, besideGlyph } from "./folder-look";
 import { drawDownTo } from "./lists";
 import { useMarking } from "./marks";
 import { assignable } from "./share";
@@ -798,8 +799,8 @@ export function QuickAdd({
   const picks = folder === undefined || inside.length > 1;
   const pick = picks && (
     <button type="button" className="qa-btn folder" onClick={() => setPicking(true)}>
-      <Icon of={FolderIcon} size={16} />
-      <span>{board.folderName(into)}</span>
+      <FolderGlyph board={board} id={into} size={16} />
+      <span>{besideGlyph(board, into)}</span>
     </button>
   );
   const send = (

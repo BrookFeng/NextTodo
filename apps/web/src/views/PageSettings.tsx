@@ -135,7 +135,7 @@ function FilterRow({ icon, f, sub, on, onChange, onEdit }: { icon: ReactNode; f:
       <div className="row-inner">
         {icon}
         <label className="folder-main" htmlFor={id}>
-          <span>{f.name}</span>
+          <span>{pageTitle(f)}</span>
           {sub && <span className="folder-sub">{sub}</span>}
         </label>
         <Tip label={tr("编辑“{{name}}”", { name: f.name })}>
@@ -200,7 +200,7 @@ function AddPages({ onClose }: { onClose(): void }) {
       <div className="row-inner">
         <PageIcon p={{ ...f, page: "" }} size={20} />
         <span className="folder-main">
-          <span>{f.name}</span>
+          <span>{pageTitle({ ...f, page: "" })}</span>
           {sub && <span className="folder-sub">{sub}</span>}
         </span>
       </div>

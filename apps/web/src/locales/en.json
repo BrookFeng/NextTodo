@@ -942,6 +942,7 @@
   "名称": "Name",
   "名称不能包含 / 或 \\": "Names can't contain / or \\",
   "名称不能是 . 或 ..": "Names can't be . or ..",
+  "名称以表情符号开头时，默认以它为图标": "When the name starts with an emoji, that is its icon by default",
   "后 3 天": "Next 3 days",
   "后一天": "Next day",
   "后台无法保持亮屏": "The background can't keep the screen on",

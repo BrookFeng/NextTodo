@@ -33,7 +33,7 @@ import { FilterPanel } from "./filter";
 import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { filterUrl } from "./nav";
-import { PageIcon } from "./pages";
+import { PageIcon, pageTitle } from "./pages";
 import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, useFilterPages, usePageTitle } from "./Panel";
 import { CardName, CardPicks, NO_CARDS, useCardGroups } from "./plugin-cards";
 import { installedName } from "./plugin-switches";
@@ -138,7 +138,7 @@ function DesktopWidget() {
               {pages.map((f) => (
                 <DropdownMenu.Item key={f.page} className="menu-item" onSelect={() => add(filterUrl(f.page))}>
                   <PageIcon p={f} size={20} />
-                  {f.name}
+                  {pageTitle(f)}
                 </DropdownMenu.Item>
               ))}
             </DropdownMenu.Content>

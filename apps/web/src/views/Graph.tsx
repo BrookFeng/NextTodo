@@ -29,6 +29,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates";
 import { type Edge, lineage, scene } from "../domain/graph";
+import { leadEmoji } from "../domain/text";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
@@ -393,7 +394,7 @@ function TaskNodeView({ data, width, height }: NodeProps<TaskNode>) {
       <button className={data.className} style={{ ...data.style, width, height }} onClick={data.onClick}>
         {data.folder && (
           <span className="n-folder">
-            <Icon of={FolderIcon} size={12} />
+            {!leadEmoji(data.folder) && <Icon of={FolderIcon} size={12} />}
             {data.folder}
           </span>
         )}

@@ -35,6 +35,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Folders and tags
 
 - In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.
+- A folder or filter page whose name starts with an emoji, like "👔Work", has the emoji as its icon.
 
 #### Accounts and sync
 

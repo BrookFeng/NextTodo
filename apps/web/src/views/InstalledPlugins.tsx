@@ -49,7 +49,7 @@ import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
 import { language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, placeBesideGlyph } from "./folder-look";
 import { PictureViewer } from "./picture-viewer";
 import { pluginPageUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
@@ -641,7 +641,7 @@ function ScopeGroup({ m, folders, onChange }: { m: Manifest; folders: FolderId[]
             <div key={f} className="row">
               <div className="row-inner">
                 <FolderGlyph board={board} id={f} size={22} />
-                <span className="folder-main">{board.place(f)}</span>
+                <span className="folder-main">{placeBesideGlyph(board, f)}</span>
                 <span className="row-value">
                   <Tip label={tr("移除")}>
                     <button type="button" className="icon-btn sm" onClick={() => onChange(folders.filter((x) => x !== f))}>

@@ -30,7 +30,7 @@ import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { PluginPanels } from "./PluginPanels";
-import { PageIcon } from "./pages";
+import { PageIcon, pageTitle } from "./pages";
 import { CardPicksButton, PluginCardsBody } from "./plugin-cards";
 import { addedAt, filterAt, filterUrl, folderPageAt, folderUrl, settingsUrl, useSelection } from "./nav";
 import { AddSlotContext, QuickAdd } from "./quick-add";
@@ -104,15 +104,16 @@ function shownFolder(board: Board, path: string): FolderId | null | undefined {
   return path === "/folders" ? null : folder && board.inTree(folder) ? folder : undefined;
 }
 
-export function PanelPageName({ path }: { path: string }) {
+/** Its name beside that icon, or in a title with none, `alone`. */
+export function PanelPageName({ path, alone }: { path: string; alone?: boolean }) {
   const { board } = useView();
   const available = useAvailable();
   const filter = useFilterPages().at(path);
   const p = PAGES.find((p) => p.path === available(path));
   if (p) return p.name;
-  if (filter) return filter.name;
+  if (filter) return alone ? filter.name : pageTitle(filter);
   const folder = shownFolder(board, path);
-  return folder === undefined ? PAGES[0].name : <FolderName board={board} id={folder} />;
+  return folder === undefined ? PAGES[0].name : <FolderName board={board} id={folder} alone={alone} />;
 }
 
 /** The name of the page at `path` as text, as `PanelPageName` has it but for who shared its folder. */
@@ -347,13 +348,13 @@ function Pages({ path }: { path: string }) {
   return (
     <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
       <DropdownMenu.Trigger className="panel-pages" {...tap.trigger}>
-        <span className="truncate">{named ?? <PanelPageName path={path} />}</span>
+        <span className="truncate">{named ?? <PanelPageName path={path} alone />}</span>
         <Icon of={ChevronDown} size={18} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           {PAGES.filter((p) => available(p.path) === p.path).map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
-          {pages.map((f) => item(filterUrl(f.page), <PageIcon p={f} size={18} />, f.name))}
+          {pages.map((f) => item(filterUrl(f.page), <PageIcon p={f} size={18} />, pageTitle(f)))}
           <DropdownMenu.Separator className="menu-sep" />
           {tree(null, 0)}
           {theirs.length > 0 && (
