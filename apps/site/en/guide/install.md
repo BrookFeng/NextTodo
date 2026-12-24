@@ -40,7 +40,7 @@ Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and
 - **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
 - **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
 - **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month. Days can have just dots instead: tap the widget under "On the home screen" at the top of "Settings → Widgets" and turn off "Show titles"; then tap a day to list its tasks beside the month, tick them off there, or add one to that day with +.
-- **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin.
+- **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin; buttons on it, such as checking in or starting to focus, work right there without opening the app.
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 

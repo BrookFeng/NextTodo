@@ -1,6 +1,6 @@
 .title-edit { width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: 600 22px/1.3 var(--font); color: var(--on-surface); field-sizing: content; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 16px 14px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
-.field input, .select { height: 48px; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: var(--text-weight) 16px var(--font); color: var(--on-surface); outline: none; }
+.field input, .select { height: 48px; border-radius: var(--r-field); border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: var(--text-weight) 16px var(--font); color: var(--on-surface); outline: none; }
 .field input:focus, :where([data-keys]) .select:focus-visible, .select[data-state="open"] { border-color: var(--primary); }
 /* A choice from a menu, in a box like a text field's. */
 .select { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
@@ -26,7 +26,7 @@
 .field .hint.error-text, .group-note.error-text { color: var(--error); }
 .due-mode { margin: 0 16px 12px; }
 .form-error { margin: -4px 16px 12px; font-size: 13px; color: var(--error); }
-.filled-btn, .tonal-btn { height: 40px; border-radius: 20px; padding: 0 20px; font-size: 14px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.filled-btn, .tonal-btn { height: 40px; border-radius: var(--r-btn); padding: 0 20px; font-size: 14px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .filled-btn { background: var(--primary); color: var(--on-primary); }
 .tonal-btn { background: var(--secondary-container); color: var(--on-secondary-container); }
 .filled-btn:disabled, .tonal-btn:disabled, .actions .text-btn:disabled, .login-local .text-btn:disabled, .rc-actions .text-btn:disabled, .rc-head > .icon-btn:disabled { opacity: .5; cursor: default; }

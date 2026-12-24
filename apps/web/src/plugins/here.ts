@@ -61,7 +61,7 @@ export const pagesOf = (plugin: Plugin): PluginPageOf[] => (plugin.package!.mani
 /** The pages of the plugins running here. */
 export const usePluginPages = (): PluginPageOf[] => useRunning().flatMap(pagesOf);
 
-/** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for
+/** A plugin's notification as the apps hand it to the device: `key`, the plugin's ID, a space and its own; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content
  * is hidden, it being the title then; `open`, the address tapping it opens; `actions`, its buttons, each opening its
  * own, none where the content is hidden or the device shows none; `card`, false where the plugin has it a

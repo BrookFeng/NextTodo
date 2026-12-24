@@ -26,6 +26,7 @@ import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.covers
 import cn.juniexd.nexttodo.hhmm
 import cn.juniexd.nexttodo.upperFirst
+import cn.juniexd.nexttodo.widget.CardRefreshWorker
 import cn.juniexd.nexttodo.widget.Widget
 import java.time.Instant
 import java.time.LocalDate
@@ -228,10 +229,12 @@ object Reminders {
     /** A daily digest: at `at`, of `tasks`, each with its time, as a reminder has it. */
     private class Digest(val at: Long, val tasks: List<Left>)
 
-    /** A plugin's notification: `key`, which it is; `made`, when it was scheduled; `from`, the plugin's name, none
+    /** A plugin's notification: `key`, the plugin's ID, a space and its own; `made`, when it was scheduled; `from`, the plugin's name, none
      * where the content is hidden; `open`, the address tapping it opens; `actions`, its buttons, `{title, open}`;
      * `card`, whether it goes on the reminder card, as a reminder does, or is a notification only. */
-    class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String, val actions: JSONArray?, val card: Boolean) : OnCard
+    class Notice(val key: String, val at: Long, val made: Long, val title: String, val body: String, val from: String?, val open: String, val actions: JSONArray?, val card: Boolean) : OnCard {
+        val plugin get() = key.substringBefore(' ')
+    }
 
     private fun notices(context: Context): List<Notice> {
         val list = JSONArray(prefs(context).getString(NOTICES, "[]"))
@@ -571,6 +574,7 @@ object Reminders {
         }
         digest?.let { post(context, it, digest(context).getBoolean("hide")) }
         for (n in pluginsDue) post(context, n, quiet = card && present && n.card, again = false)
+        if (pluginsDue.isNotEmpty()) CardRefreshWorker.enqueue(context, pluginsDue.map { it.plugin }.toSet())
         val carded = pluginsDue.filter { it.card }
         if (!card) return emptyList()
         if (present) return unlocked(context) + due + carded

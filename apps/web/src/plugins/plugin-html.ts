@@ -4,7 +4,7 @@
 // from anywhere, so a style's `url()` would let a plugin without `network` send out what it read; and a plugin's
 // frame runs what is in it as that plugin, which another's card would run as it.
 
-import { OWN } from "./variables";
+import { OWN, SHAPES } from "./variables";
 
 const HTML = "http://www.w3.org/1999/xhtml";
 const SVG = "http://www.w3.org/2000/svg";
@@ -16,7 +16,7 @@ const TAGS = new Map<string, readonly string[]>([
   ["progress", ["value", "max"]],
   ["meter", ["value", "min", "max", "low", "high", "optimum"]],
 ]);
-const ALL = ["class", "style", "data-action"];
+const ALL = ["class", "style", "data-action", "aria-label"];
 
 const BOX = ["x", "y", "width", "height"];
 const TEXT = ["x", "y", "dx", "dy", "textLength", "lengthAdjust"];
@@ -95,12 +95,12 @@ export function cleanSheet(css: string): CSSStyleSheet {
 }
 
 let base: CSSStyleSheet | undefined;
-/** What every badge's HTML has: the theme's colours and fonts under the names plugins know them by, as in their
- * frames (variables.ts). */
+/** What every badge's and card's HTML has: the theme's colours, fonts and corners under the names plugins know them by, as in
+ * their frames (variables.ts). */
 export function baseSheet(): CSSStyleSheet {
   if (!base) {
     base = new CSSStyleSheet();
-    base.replaceSync(`:host { ${Object.entries(OWN).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`);
+    base.replaceSync(`:host { ${Object.entries({ ...OWN, ...SHAPES }).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`);
   }
   return base;
 }

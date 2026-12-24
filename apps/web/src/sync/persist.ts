@@ -31,7 +31,7 @@ import type { Was } from "../api/types/Was";
 import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import { forgetDeviceData, forgetOtherDeviceData } from "../plugins/device-data";
-import { forgetClicks, forgetOtherClicks } from "../plugins/badge-clicks";
+import { forgetOtherTold, forgetTold } from "../plugins/told";
 import { forgetNotices, forgetOtherNotices } from "../plugins/notices";
 import { forgetAiNotices, forgetOtherAiNotices } from "../ai-notices";
 import { forgetAdded, forgetOtherAdded } from "../added";
@@ -305,7 +305,7 @@ export async function forget(userId: string) {
   forgetDrafts(userId);
   forgetAiConfig(userId);
   forgetNotices(userId);
-  forgetClicks(userId);
+  forgetTold(userId);
   forgetAiNotices(userId);
   forgetDeviceData(userId);
   forgetAdded(userId);
@@ -340,7 +340,7 @@ export async function forgetOthers(userId: string, kept: string[]) {
   forgetOtherDrafts([userId, ...kept]);
   forgetOtherAiConfigs([userId, ...kept]);
   forgetOtherNotices([userId, ...kept]);
-  forgetOtherClicks([userId, ...kept]);
+  forgetOtherTold([userId, ...kept]);
   forgetOtherAiNotices([userId, ...kept]);
   forgetOtherDeviceData([userId, ...kept]);
   forgetOtherAdded([userId, ...kept]);

@@ -18,6 +18,7 @@ import type { Preset } from "./domain/accent";
 import type { WidgetLook } from "./domain/widget-look";
 import type { Started } from "./local";
 import type { widgetAsks } from "./mobile/widget-data";
+import type { Said } from "./plugins/told";
 import type { Scheme } from "./theme";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
@@ -61,6 +62,9 @@ export type IconColour = "emerald" | Preset | "mono";
 export const widgetsHere = app === "android" || app === "harmony";
 
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
+
+/** What `plugin`'s background is to hear of its cards in Android's widgets (docs/android/widgets.md#卡片上的按钮). */
+export type CardCall = Said & { id: number; plugin: PluginId };
 
 export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
@@ -161,6 +165,8 @@ export interface NextTodoPlugin {
     seq: number;
     nextStart?: string;
     plugins: string[];
+    /** The plugins with a background, to hear of taps on their cards' buttons. */
+    acting: string[];
     cardsHtml: boolean;
     cardLook?: string;
     cardPictures?: string;
@@ -234,6 +240,10 @@ export interface NextTodoPlugin {
    * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
    * before the page listened come once it does. */
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
+  /** On Android, what plugins' cards in widgets want of their backgrounds, one after another. */
+  addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
+  /** Call `id` is done with: the widgets have the cards as it left them. */
+  cardCalled(o: { id: number }): Promise<void>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;

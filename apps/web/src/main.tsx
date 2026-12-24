@@ -6,7 +6,7 @@ import { Router } from "wouter";
 import { App, resumeAtStart } from "./App";
 import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
-import { app, desktopOs, inCard, loadServer, native, phoneApp } from "./api/http";
+import { app, beside, desktopOs, loadServer, native, phoneApp } from "./api/http";
 import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
@@ -60,7 +60,7 @@ followChosenFont();
 applyTheme();
 if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();
-if (!inCard && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
+if (!beside && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
 if (app === "desktop") takeOverWithin();
 limitBrowserMenu();
 refuseStrayDrops();
@@ -91,9 +91,9 @@ if (desktop.inPanel) {
   onAccountElsewhere(() => location.reload());
 }
 // The app icon follows the accent from the main window, on a computer there from start to end: not from
-// Android's quick add card, which index.html marks before the page shows.
+// Android's pages beside the app's.
 if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
-else if (iconChanges && !inCard && !desktop.inPanel) followAccent();
+else if (iconChanges && !beside && !desktop.inPanel) followAccent();
 // A number an installed web app was left with: the session, should there be one, shows it anew.
 if (app === null && badgesHere) void showBadge(0);
 // The app carries its files in the package; only the web app needs a service worker for offline use, and

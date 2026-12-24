@@ -238,8 +238,11 @@
 .plugin-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 12px; }
 .panel-scroll .plugin-cards > .group { margin: 0; }
 /* What a card's own HTML draws stays in it, `position: fixed` too, as in `<nt-plugin-card>`. */
-.plugin-card { --nt-card-padding-x: 14px; --nt-card-padding-y: 12px; display: block; width: 100%; height: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden; contain: layout paint; }
-.plugin-card:active { background: var(--press); }
+.plugin-card { --nt-card-padding-x: 14px; --nt-card-padding-y: 12px; position: relative; height: 100%; padding: 12px 14px; overflow: hidden; contain: layout paint; pointer-events: none; }
+/* Under what the card shows, which leaves it the pointer but for the plugin's own buttons on it. */
+.pc-open { position: absolute; inset: 0; width: 100%; border: 0; border-radius: inherit; background: none; cursor: pointer; pointer-events: auto; }
+.pc-open:active { background: var(--press); }
+.plugin-card > :not(.pc-open) { position: relative; }
 .pc-title { font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }

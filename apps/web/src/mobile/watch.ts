@@ -1,6 +1,6 @@
 // The reminders, the widgets and the calendar kept in step with the local copy, and the changes they made taken in.
 
-import { app, inCard } from "../api/http";
+import { app, beside } from "../api/http";
 import type { Mutation } from "../api/types/Mutation";
 import type { Op } from "../api/types/Op";
 import { atNextChange, badgeFrom } from "../badge";
@@ -135,9 +135,9 @@ export function watch(
   const unlooked = widgetsHere ? onTaskColors(changed) : () => {};
   const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
-  // The quick add card's page is not the app's, which the reminder card hands its tasks to move.
+  // A page beside the app's is not the one the reminder card hands its tasks to move.
   const moving =
-    app === "android" && !inCard
+    app === "android" && !beside
       ? NextTodo.addListener("moved", ({ task, occurrence, date }) => {
           // As the server has it now: the copy here is from before the app was last closed, or in the background.
           caughtUp()

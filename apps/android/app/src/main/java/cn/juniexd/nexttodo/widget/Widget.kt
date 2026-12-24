@@ -888,7 +888,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
-            if (Cards.placed(applicationContext)) Cards.refresh(applicationContext)
+            if (Cards.placed(applicationContext)) {
+                Cards.refresh(applicationContext)
+                Cards.turnDay(applicationContext)
+            }
             if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
             RunLog.failed("widgets not refreshed", e)

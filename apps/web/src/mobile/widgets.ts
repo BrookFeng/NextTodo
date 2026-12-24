@@ -1,6 +1,6 @@
 // The home-screen widgets: how each is set, and what they are handed (docs/android/widgets.md).
 
-import { app, inCard } from "../api/http";
+import { app, beside } from "../api/http";
 import type { CardHtml } from "../api/types/CardHtml";
 import type { FileId } from "../api/types/FileId";
 import type { Plugin } from "../api/types/Plugin";
@@ -170,11 +170,11 @@ export function widgetFeed(signedIn: Session) {
     // from before, which turns `plugins` down, to be asked as before where there are none.
     const plugins = pluginsHere(board, pausedNow());
     const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
-    // The cards as the plugins draw them, where a widget shows one; not from the quick add card, which goes as soon as it can.
+    // The cards as the plugins draw them, where a widget shows one; not from a page beside the app's, which goes as soon as it can.
     const draws = widgets.some((w) => w.kind === "card");
     let dress = dressed;
     let drawing: { cardLook?: string; cardPictures?: string } = {};
-    if (draws && !inCard) {
+    if (draws && !beside) {
       const own = plugins.filter((p) => board.snapshot.plugin_cards.some((c) => c.plugin === p.id && c.html));
       const cardLook: CardLook = { ...variables(), sheets: Object.fromEntries(own.map((p) => [p.package!.file, sheetOf(p)])) };
       const worn = app === "harmony" ? await NextTodo.widgetLook() : undefined;
@@ -191,11 +191,12 @@ export function widgetFeed(signedIn: Session) {
       seq,
       nextStart: start ? [start.date, start.time].filter(Boolean).join(" ") : undefined,
       plugins: drawn.map((p) => p.id),
+      acting: plugins.filter((p) => p.package!.manifest.background).map((p) => p.id),
       ...drawing,
     });
     dressed = dress;
-    // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
-    if (inCard) return;
+    // Not a page beside the app's, whose copy may be behind: the days last the widgets 400 days.
+    if (beside) return;
     const prefs = prefsOf(board);
     const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
     const from = labelledFrom(board.now.today, calendars.week_start);

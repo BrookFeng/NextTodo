@@ -20,6 +20,8 @@
   --bar-bg: rgba(245, 251, 246, .8);
   --press: rgba(23, 29, 26, .06);
   --seg-on: #FFFFFF; --rail: #BFC9C2;
+  /* The corners of the cards, buttons and fields, which each theme has its own of, and plugins know (plugins/variables.ts). */
+  --r-card: 14px; --r-btn: 20px; --r-field: 12px;
   /* The graph's nodes and edges (styles/lists.css), which a plugin's theme may give its own of. */
   --graph-ready: var(--primary-container); --graph-waiting: var(--group-bg); --graph-done: var(--surface-container); --graph-edge: var(--outline);
   --shadow-1: 0 1px 2px rgba(23, 29, 26, .08), 0 1px 3px rgba(23, 29, 26, .06);

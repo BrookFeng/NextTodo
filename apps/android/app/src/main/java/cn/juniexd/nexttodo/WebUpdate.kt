@@ -68,6 +68,13 @@ object WebUpdate {
         serve(context, trying ?: good)
     }
 
+    /** Where the last build that ran is, for a page beside the app's: a downloaded one's directory, or null for the APK's. */
+    fun proven(context: Context): File? {
+        val prefs = prefs(context)
+        if (Local.on(context) || prefs.getInt("apk", -1) != BuildConfig.VERSION_CODE) return null
+        return prefs.getString("good", null)?.let { File(builds(context), it) }?.takeIf { it.isDirectory }
+    }
+
     /** Whether the build served is being tried, and has yet to report ready. */
     fun trying(context: Context) = prefs(context).contains("trying")
 

@@ -204,6 +204,10 @@
 
         <!-- The reminders' alarm, and what may have missed it. docs/android/reminders.md#提醒. -->
         <receiver
+            android:name=".widget.CardTapReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false">
             <intent-filter>

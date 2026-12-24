@@ -5,7 +5,7 @@
 import { CalendarOff, CalendarRange, Inbox, Snail, Star, Sunrise, UserRound } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { inCard } from "../api/http";
+import { beside } from "../api/http";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { inPanel } from "../desktop";
 import { type PluginPageOf, pagesOf, useRunning } from "../plugins/here";
@@ -153,7 +153,7 @@ export function OpenHome() {
 export function useGoingHome(location: string): boolean {
   const next = useBuiltIn("next");
   const calendar = useBuiltIn("calendar");
-  return !next && keyAt(location, { next, calendar }) === "next" && !inPanel && !inCard;
+  return !next && keyAt(location, { next, calendar }) === "next" && !inPanel && !beside;
 }
 
 /** In place of “接下来” off here: home, with the address's parameters; quick add, to the root's. */

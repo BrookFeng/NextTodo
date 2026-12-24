@@ -32,7 +32,9 @@ export type FromFrame =
   /** What the handler of the action of `run` gave, or threw; or, `unhandled`, none handles it. */
   | { nt: "ran"; id: number; ok: unknown }
   | { nt: "ran"; id: number; error: string }
-  | { nt: "ran"; id: number; unhandled: true };
+  | { nt: "ran"; id: number; unhandled: true }
+  /** The listeners of the event with this `id` are done, the promises they returned settled. */
+  | { nt: "heard"; id: number };
 
 export type ToFrame =
   | { nt: "reply"; id: number; ok: unknown }
@@ -45,7 +47,8 @@ export type ToFrame =
   /** Run an action for an agent, in the background (docs/design/plugins/agent.md): checked against its
    * `params` already. */
   | { nt: "run"; id: number; action: string; args: unknown }
-  | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E] } }[keyof Events];
+  /** With an `id`, one to say `heard` of. */
+  | { [E in keyof Events]: { nt: "event"; event: E; value: Events[E]; id?: number } }[keyof Events];
 
 /** How NextTodo looks now, for the frame to look the same (look.ts): dark or light, the theme, whose controls and motion,
  * the public theme variables' values, the rules of the components' parts, for them alone, and of the page's plain

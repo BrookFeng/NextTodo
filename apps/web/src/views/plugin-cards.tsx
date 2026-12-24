@@ -7,7 +7,8 @@ import { openMain, widgetCardsKey, widgetLabel } from "../desktop";
 import { useKept } from "../kept";
 import { usePluginsHere } from "../plugins/here";
 import { baseSheet, cleanContent } from "../plugins/plugin-html";
-import { useView } from "../session";
+import { tell } from "../plugins/told";
+import { useSession, useView } from "../session";
 import { CheckRow } from "../ui/controls";
 import { Modal, Tip } from "../ui/feedback";
 import { Icon, ListFilter } from "../ui/icons";
@@ -121,22 +122,55 @@ export function PluginCardsBody() {
   ));
 }
 
+let buttons: CSSStyleSheet | undefined;
+/** What a card's HTML has of its own buttons, which alone in it take the pointer: the rest leaves it to the card's. */
+function buttonSheet(): CSSStyleSheet {
+  if (!buttons) {
+    buttons = new CSSStyleSheet();
+    buttons.replaceSync("[data-action] { pointer-events: auto; cursor: pointer; } [data-action]:active { opacity: .6; }");
+  }
+  return buttons;
+}
+
 /** Card `card`: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
- * read out as its title, value and text. */
+ * read out as its title, value and text. Clicked, it opens its plugin, but on a button of its own, which the plugin's
+ * background hears of. */
 function CardView({ card, onOpen }: { card: PluginCard; onOpen(): void }) {
+  const session = useSession();
   const { file, manifest } = usePluginsHere().find((p) => p.id === card.plugin)!.package!;
   const css = card.html ? manifest.cards?.css : undefined;
   const sheet = usePackageSheet(file, css);
   const own = useRef<HTMLDivElement>(null);
+  const background = !!manifest.background;
   useLayoutEffect(() => {
     if (!card.html) return;
     const root = own.current!.shadowRoot ?? own.current!.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = sheet ? [baseSheet(), sheet] : [baseSheet()];
+    root.adoptedStyleSheets = [baseSheet(), ...(background ? [buttonSheet()] : []), ...(sheet ? [sheet] : [])];
     root.replaceChildren(...(css && !sheet ? [] : [cleanContent(card.html)]));
-  }, [card.html, css, sheet]);
+    // Read out as the card's button is, but for buttons of its own.
+    own.current!.setAttribute("aria-hidden", String(!background || !root.querySelector("[data-action]")));
+    if (!background) return;
+    for (const on of root.querySelectorAll("[data-action]")) {
+      on.setAttribute("role", "button");
+      on.setAttribute("tabindex", "0");
+    }
+    const act = (e: Event) => {
+      const on = e.target instanceof Element ? e.target.closest("[data-action]") : null;
+      if (!on || (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ")) return;
+      e.preventDefault();
+      void tell(session.user.id, card.plugin, { event: "card.action", value: { card: card.name, action: on.getAttribute("data-action")! } });
+    };
+    root.addEventListener("click", act);
+    root.addEventListener("keydown", act);
+    return () => {
+      root.removeEventListener("click", act);
+      root.removeEventListener("keydown", act);
+    };
+  }, [card.html, css, sheet, background, session, card.plugin, card.name]);
   return (
     <div className="group">
-      <button type="button" className="plugin-card" aria-label={[card.title, card.value, card.text].filter(Boolean).join(tr("，"))} onClick={onOpen}>
+      <div className="plugin-card">
+        <button type="button" className="pc-open" aria-label={[card.title, card.value, card.text].filter(Boolean).join(tr("，"))} onClick={onOpen} />
         {card.html ? (
           <div ref={own} className="pc-own" />
         ) : (
@@ -151,7 +185,7 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(): void }) {
             )}
           </>
         )}
-      </button>
+      </div>
     </div>
   );
 }

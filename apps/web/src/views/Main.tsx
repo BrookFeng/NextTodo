@@ -5,7 +5,8 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { useLocalRunner } from "../ai";
 import { aiTap, tellEnded } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { app, inCard, webLocal } from "../api/http";
+import { app, beside, inCard, webLocal } from "../api/http";
+import { windowless } from "../capacitor";
 import { inLocalMode } from "../local";
 import { fetchServerSettings } from "../attach";
 import type { FolderId } from "../api/types/FolderId";
@@ -55,6 +56,7 @@ import { useUpdateNextTodo } from "./About";
 import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
+import { CardCalls } from "./CardCalls";
 import { PluginBackgrounds } from "./PluginBackgrounds";
 import { OpenHome, useGoingHome } from "./pages";
 
@@ -95,11 +97,12 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               {webLocal && <WebBanners />}
               <PluginsPaused />
             </Banners>
-            {inPanel || inCard ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
+            {inPanel || beside ? <KeptPluginTheme /> : <PreviewedPluginTheme />}
             {!inPanel && !inCard && <PluginBackgrounds />}
+            {app === "android" && !inCard && <CardCalls />}
             <Events onSignedOut={onSignedOut} />
             {/* The main window's, done once; the card hands AI jobs over itself. */}
-            {!inPanel && !inCard && (
+            {!inPanel && !beside && (
               <>
                 <OpenHome />
                 <LocalRunner />
@@ -113,7 +116,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               </>
             )}
             <BatchProvider>
-              {inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}
+              {inPanel ? <Panel /> : inCard ? <Card /> : windowless ? null : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}
               <Unlocked />
             </BatchProvider>
           </Root>
@@ -200,9 +203,9 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         const told = (e: LogEntry) => e.effects.some((x) => !(keptByUndo(x) || (x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "next_order"));
         const recent = entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse();
         // How AI organizing asked for here went, from the windows that hand the device its notifications, not the
-        // computer's panels: in one, out of sight. Android's quick add card shows nothing of what arrives.
-        const reports = inPanel ? [] : tellEnded(session.user.id, recent, inCard || document.visibilityState !== "visible" || !document.hasFocus());
-        if (inCard) return;
+        // computer's panels: in one, out of sight. Android's pages beside the app's show nothing of what arrives.
+        const reports = inPanel ? [] : tellEnded(session.user.id, recent, beside || document.visibilityState !== "visible" || !document.hasFocus());
+        if (beside) return;
         const report = reports.at(-1);
         if (report) return snack({ text: report.state === "ready" ? tr("AI 总结已生成") : tr("AI 总结失败"), action: tr("查看"), onAction: () => navigate(reportUrl(report)), news: true });
         const plugins = recent.map((e) => (e.user === board.me && e.actor === UPDATE_ACTOR ? updated(e, board) : null));

@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color as Paint
 import android.graphics.Path
 import android.os.Build
+import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.webkit.WebView
@@ -17,6 +18,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.core.os.BundleCompat
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.RunLog
 import java.lang.ref.WeakReference
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -27,24 +29,32 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** A card as its plugin draws it, by day and by night, one picture where the look has them alike. */
-class CardPicture(val day: Bitmap, val night: Bitmap)
+class CardPicture(val day: Drawn, val night: Drawn)
+
+/** One of its pictures, and the buttons on it. */
+class Drawn(val bitmap: Bitmap, val buttons: List<CardButton>)
+
+/** A button on a card: what its plugin knows it by, what it is read out as, whether its ends are round, and where it is, in dp from
+ * the card's top left. */
+class CardButton(val action: String, val label: String, val round: Boolean, val left: Float, val top: Float, val right: Float, val bottom: Float)
 
 /** What a plugin's cards are drawn with (`CardLook` in apps/web/src/mobile/widget-data.ts): the variables plugins know the
  * look by, light and dark, as JSON, and the plugin's style `sheet`. */
 data class CardDress(val light: String, val dark: String, val sheet: String)
 
 /** Draws the cards' HTML, which only a web page can (docs/android/widgets.md#插件卡片), as pictures: in a WebView shown
- * nowhere, with nothing run in it and nothing loaded from the web. */
+ * nowhere, with nothing of theirs run in it and nothing loaded from the web. */
 internal object CardPictures {
     /** A page as it is drawn: `wide` and `high` in pixels, its text `zoom` percent of its size. */
     private data class Page(val document: String, val wide: Int, val high: Int, val zoom: Int)
 
     /** What each widget was last drawn as, for what comes again unchanged while it is still being shown (`CardShown`): not
      * kept for that alone, megabytes each. */
-    private val drawn = mutableMapOf<Int, Map<Page, WeakReference<Bitmap>>>()
+    private val drawn = mutableMapOf<Int, Map<Page, WeakReference<Drawn>>>()
     private val drawing = Mutex()
 
     /** `html` in each of the sizes the widget `id` has on the home screen, in the colours of `look`; none should the phone's
@@ -60,10 +70,14 @@ internal object CardPictures {
             val page = { night: Boolean -> Page(document(html, dress.sheet, if (night) dress.dark else dress.light, look), (size.width.value * density).roundToInt(), (size.height.value * density).roundToInt(), zoom) }
             page(dark.first) to page(dark.second)
         }
-        val was = drawn[id].orEmpty()
-        val now = mutableMapOf<Page, Bitmap>()
-        for (page in pages.values.flatMap { it.toList() }.distinct()) now[page] = was[page]?.get() ?: draw(context, page, density) ?: return null
-        drawn[id] = now.mapValues { WeakReference(it.value) }
+        val wanted = pages.values.flatMap { it.toList() }.distinct()
+        val was = drawn[id].orEmpty().filterKeys(wanted::contains)
+        val now = mutableMapOf<Page, Drawn>()
+        for (page in wanted) {
+            now[page] = was[page]?.get() ?: draw(context, page, density) ?: return null
+            // Each as it comes: given up halfway, the card having changed again, the next goes on from those.
+            drawn[id] = was + now.mapValues { WeakReference(it.value) }
+        }
         pages.mapValues { (_, by) -> CardPicture(now.getValue(by.first), now.getValue(by.second)) }
     }
 
@@ -99,12 +113,14 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
 
     /** `page` as it looks, none should it take too long. */
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun draw(context: Context, page: Page, density: Float): Bitmap? = withContext(Dispatchers.Main) {
+    private suspend fun draw(context: Context, page: Page, density: Float): Drawn? = withContext(Dispatchers.Main) {
+        val start = SystemClock.elapsedRealtime()
         val web = WebView(context)
         try {
             withTimeoutOrNull(DRAW_MS) {
                 web.settings.apply {
-                    javaScriptEnabled = false
+                    // For `BUTTONS` alone: the document lets no script of the card's run.
+                    javaScriptEnabled = true
                     blockNetworkLoads = true
                     allowFileAccess = false
                     allowContentAccess = false
@@ -130,7 +146,8 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     }
                     web.loadDataWithBaseURL(null, page.document, "text/html", "utf-8", null)
                 }
-                Bitmap.createBitmap(page.wide, page.high, Bitmap.Config.ARGB_8888).also { picture ->
+                val buttons = suspendCancellableCoroutine { read -> web.evaluateJavascript(BUTTONS) { read.resume(buttons(JSONArray(it))) } }
+                val bitmap = Bitmap.createBitmap(page.wide, page.high, Bitmap.Config.ARGB_8888).also { picture ->
                     val canvas = Canvas(picture)
                     canvas.scale(density / screen, density / screen)
                     // As the widget's corners, which only Android 12 and later cut what is on it by.
@@ -138,11 +155,33 @@ body { box-sizing: border-box; padding: 12px 14px; overflow: hidden; color: var(
                     canvas.clipPath(Path().apply { addRoundRect(0f, 0f, wide.toFloat(), high.toFloat(), radius, radius, Path.Direction.CW) })
                     web.draw(canvas)
                 }
-            }
+                Drawn(bitmap, buttons)
+            }.also { RunLog.say(if (it == null) "a card's picture has not come in $DRAW_MS ms" else "a card's picture drawn in ${SystemClock.elapsedRealtime() - start} ms") }
         } finally {
             web.destroy()
         }
     }
 
     private const val DRAW_MS = 5_000L
+
+    /** The card's buttons, those in others last, on top: where each shows, cut off by what it is in as it is drawn. */
+    private const val BUTTONS = """[...document.querySelectorAll("[data-action]")].flatMap((e) => {
+  const { left, top, right, bottom } = e.getBoundingClientRect();
+  const at = [Math.max(0, left), Math.max(0, top), Math.min(innerWidth, right), Math.min(innerHeight, bottom)];
+  for (let on = e.parentElement; on; on = on.parentElement) {
+    if (getComputedStyle(on).overflow === "visible") continue;
+    const box = on.getBoundingClientRect();
+    at.splice(0, 4, Math.max(at[0], box.left), Math.max(at[1], box.top), Math.min(at[2], box.right), Math.min(at[3], box.bottom));
+  }
+  const style = getComputedStyle(e);
+  const corner = style.borderTopLeftRadius;
+  const round = e.localName === "circle" || (corner.endsWith("%") ? parseFloat(corner) >= 50 : 2 * parseFloat(corner) + 1 >= Math.min(right - left, bottom - top));
+  return at[0] < at[2] && at[1] < at[3] && style.visibility === "visible" ? [{ action: e.dataset.action, label: e.getAttribute("aria-label") || e.textContent.trim(), round, at }] : [];
+})"""
+
+    private fun buttons(read: JSONArray) = (0 until read.length()).map(read::getJSONObject).map { b ->
+        val at = b.getJSONArray("at")
+        val side = { i: Int -> at.getDouble(i).toFloat() }
+        CardButton(b.getString("action"), b.getString("label"), b.getBoolean("round"), side(0), side(1), side(2), side(3))
+    }
 }

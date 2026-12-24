@@ -43,7 +43,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Cards | In the phone's "Plugin card" widget, and in "Plugin cards" of the computer's menu bar panel and desktop widgets, see [FAQ](./faq#plugin-cards) |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
-The desktop app's menu bar mini window has only the panels plugins put there; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges and marks on the calendar.
+The desktop app's menu bar mini window has the panels plugins put there and their cards; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges, cards and marks on the calendar. Buttons on a card work right there in the computer's and Android's widgets, without opening the app, such as checking in a habit or starting to focus.
 
 ## Which devices a plugin is on
 

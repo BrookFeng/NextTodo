@@ -9,7 +9,7 @@
 .fold-title[aria-expanded="false"] .chev { transform: rotate(-90deg); }
 .fold-count { flex-shrink: 0; white-space: nowrap; font-weight: var(--text-weight); }
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
-.group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
+.group { margin: 0 16px; background: var(--group-bg); border-radius: var(--r-card); overflow: hidden; position: relative; }
 /* Two cards one after the other, with no title between them, apart all the same. */
 :is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }

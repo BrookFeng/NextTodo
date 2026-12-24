@@ -28,8 +28,14 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.
+- Plugin cards can have buttons that work right in the widgets on Android and computers, without opening the app: check in a habit (from Habits 2.2.0), or start and pause a pomodoro (from Pomodoro 1.5.0).
 - The phone's Next widget can show one of your filter pages and follow it.
 - The computer's panel and desktop widgets can show your filter pages.
+
+#### Plugins
+
+- The plugin API is now 1.7.
+- Plugins can put buttons on their cards and act on taps in the widgets.
 
 #### Appearance
 
@@ -55,6 +61,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Calendar
 
 - The lunar calendar is off by default in English; turn it on in "Settings → Plugins" to see it.
+
+#### Widgets and quick windows
+
+- On Android, plugin cards on the home screen are brought up to date after midnight and as the plugin's notifications come, without opening the app.
 
 #### Plugins
 

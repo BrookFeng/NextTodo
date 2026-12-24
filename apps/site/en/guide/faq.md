@@ -580,6 +580,8 @@ Cards are made by plugins, which decide what is on them; with no plugin that mak
 2. Leave NextTodo open for a moment, and the plugin gets its cards ready.
 3. On Android and HarmonyOS, add the "Plugin card" widget to the home screen and pick a card. On computers, switch the menu bar (tray) panel to "Plugin cards", or add a desktop widget of that kind, see [Desktop widgets](./install#desktop-widgets).
 
+Cards can have buttons that work right there, without opening the app: from Habits 2.2.0 you can check in on its card, and from Pomodoro 1.5.0 start and pause the timer. That works on Android and computers, with NextTodo 1.4 or later; on HarmonyOS a tap opens the plugin.
+
 Whether another plugin has cards is up to its author: ask them with "Report an issue" on the plugin's page. To make cards yourself, see [Cards](./plugins#cards).
 
 ### I turned a plugin off on one device and it's still on on the others {#plugin-per-device}

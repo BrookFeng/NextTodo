@@ -8,13 +8,13 @@
 // On Android and HarmonyOS the page doesn't hear that the app went to the recent apps: it runs on there,
 // visible and focused, and is killed as it is swiped away, its note left; in the desktop app it hears nothing
 // of the app quitting. The app watches its pages, by the ids they go by, for getting stuck or their renderer
-// going, and only such a page's note counts: the others are dropped, by the app's pages, not the quick add
-// card's, which runs no plugins. The phones watch their page from the start, the desktop app each page while
+// going, and only such a page's note counts: the others are dropped, by the app's pages, not those beside it, the
+// quick add card's, which runs no plugins, and the one with no window. The phones watch their page from the start, the desktop app each page while
 // it notes plugins.
 
 import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { app, inCard } from "../api/http";
+import { app, beside } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
 import { keysFrom, read } from "../kept";
 import { NextTodo, invoke } from "../native";
@@ -54,7 +54,7 @@ export async function startSafety() {
   // Held till the page is gone.
   void webLocks.request(lock(me), () => new Promise(() => {}));
   // From the start: it may get stuck before it notes anything.
-  if (watchedPhone && !inCard) void NextTodo.watch({ page: me });
+  if (watchedPhone && !beside) void NextTodo.watch({ page: me });
   document.addEventListener("visibilitychange", note);
   addEventListener("pagehide", () => forget(me));
   if (paused || !notes().size) return;
@@ -70,7 +70,7 @@ export async function startSafety() {
   const n = notes();
   const left = pages.filter((page) => n.has(page) && !live.has(lock(page)));
   gone = troubled ? left.filter((page) => troubled.includes(page)) : left;
-  if (!inCard) for (const page of left) if (!gone.includes(page)) forget(page);
+  if (!beside) for (const page of left) if (!gone.includes(page)) forget(page);
   const plugins = [...new Set(gone.flatMap((page) => n.get(page)!))];
   set(plugins.length ? { by: "stuck", plugins } : null);
 }

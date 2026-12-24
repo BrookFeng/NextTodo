@@ -82,6 +82,15 @@ async function run(id: number, action: string, args: unknown) {
   }
 }
 
+/** Calls `heard` with `value`, and says so once all they do is done. What goes wrong in one is reported as anywhere else. */
+async function hear(id: number, heard: ((value: unknown) => unknown)[], value: unknown) {
+  try {
+    await Promise.all(heard.map((listener) => listener(value)));
+  } finally {
+    send({ nt: "heard", id });
+  }
+}
+
 addEventListener("message", (e) => {
   if (e.source !== parent) return;
   const m = e.data as ToFrame;
@@ -103,8 +112,9 @@ addEventListener("message", (e) => {
     return level.back();
   }
   if (m.event === "context") Object.assign(nt, { context: m.value });
-  const { event, value } = m;
-  for (const listener of listeners.get(event) ?? []) (listener as (value: unknown) => void)(value);
+  const heard = [...(listeners.get(m.event) ?? [])] as ((value: unknown) => unknown)[];
+  if (m.id !== undefined) return void hear(m.id, heard, m.value);
+  for (const listener of heard) listener(m.value);
 });
 
 const nt: Nt = {
