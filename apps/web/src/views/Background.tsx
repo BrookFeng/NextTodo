@@ -22,17 +22,30 @@ const TIP_SEEN = "nexttodo.backgroundTip";
  * settings opened for: it goes on once that is given. */
 let wantCard = false;
 
-async function reminderSettings(): Promise<ReminderSettings> {
-  const now = await NextTodo.reminderSettings();
+/** With whether the calendars may be changed, where the reminders are in one too. */
+async function reminderSettings(): Promise<ReminderSettings & { calendars?: boolean }> {
+  let now = await NextTodo.reminderSettings();
   const card = wantCard && now.overlay && !now.card;
   wantCard = false;
-  if (!card) return now;
-  await NextTodo.setCard({ on: true });
-  // Read again: with the card on, its channel counts too.
-  return NextTodo.reminderSettings();
+  if (card) {
+    await NextTodo.setCard({ on: true });
+    // Read again: with the card on, its channel counts too.
+    now = await NextTodo.reminderSettings();
+  }
+  return now.calendar ? { ...now, calendars: await calendarAllowed() } : now;
 }
 
 const calendarAllowed = async () => (await NextTodo.checkPermissions()).calendar === "granted";
+
+/** Asks for the calendar; whether it is allowed, saying where to allow it if not. */
+function useAskCalendar() {
+  const { snack } = useFeedback();
+  return async () => {
+    if ((await NextTodo.requestPermissions({ permissions: ["calendar"] })).calendar === "granted") return true;
+    snack({ text: tr("未允许读写日历，需在系统设置中允许"), action: tr("前往设置"), onAction: () => void NextTodo.openAppSettings() });
+    return false;
+  };
+}
 
 /** Asks for notifications. When they stay off, say because the system no longer asks once they
  * were turned off in its settings or turned down for good, opens the app's system settings. */
@@ -57,6 +70,7 @@ function useAllowed<T>(read: () => Promise<T>): [T | null, () => Promise<void>] 
  * card; on HarmonyOS, the system calendar. */
 export function NotificationSettings() {
   const [state, check] = useAllowed(reminderSettings);
+  const askCalendar = useAskCalendar();
   if (!state) return null;
   const card = async (on: boolean) => {
     if (on && !state.overlay) {
@@ -64,6 +78,11 @@ export function NotificationSettings() {
       return NextTodo.openOverlaySettings();
     }
     await NextTodo.setCard({ on });
+    await check();
+  };
+  const calendar = async (on: boolean) => {
+    if (on && !(await askCalendar())) return;
+    await NextTodo.setReminderCalendar({ on });
     await check();
   };
   const notify = <Row title={tr("通知")} sub={state.notify ? tr("已允许") : tr("未允许时不会弹出提醒")} action={state.notify ? undefined : [tr("允许"), () => allowNotifications().then(check)]} />;
@@ -83,6 +102,8 @@ export function NotificationSettings() {
         <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
         <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
         {state.exact && <Switch label={tr("闹钟模式")} sub={tr("提醒按闹钟排定，更准时，响法不变；状态栏可能显示闹钟图标")} on={state.alarmClock === true} onChange={(on) => NextTodo.setAlarmClock({ on }).then(check)} />}
+        {state.calendar !== undefined && <Switch label={tr("日历补发")} sub={tr("App 被系统清理、没有按时提醒时，由系统日历晚 1 分钟补发")} on={state.calendar} onChange={calendar} />}
+        {state.calendars === false && <Row title={tr("读写日历")} sub={tr("未允许时不会补发提醒")} action={[tr("前往设置"), () => NextTodo.openAppSettings()]} />}
         <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}
         <Switch label={tr("持续响铃")} sub={tr("提醒一直响铃和振动，直到查看或处理")} on={state.insistent === true} onChange={(on) => NextTodo.setInsistent({ on }).then(check)} />
@@ -148,6 +169,7 @@ const tellCalendar = (on: boolean) => {
  * the 插件 page has it (docs/ui/settings.md#插件). */
 export function useSystemCalendar(): [on: boolean | null, turn: (on: boolean) => Promise<void>] {
   const { snack } = useFeedback();
+  const askCalendar = useAskCalendar();
   const on = useSyncExternalStore(watchCalendar, () => calendarOn);
   useEffect(() => {
     const read = () =>
@@ -161,9 +183,7 @@ export function useSystemCalendar(): [on: boolean | null, turn: (on: boolean) =>
     return () => document.removeEventListener("visibilitychange", shown);
   }, [snack]);
   const turn = async (to: boolean) => {
-    if (to && (await NextTodo.requestPermissions({ permissions: ["calendar"] })).calendar !== "granted") {
-      return snack({ text: tr("未允许读写日历，需在系统设置中允许"), action: tr("前往设置"), onAction: () => void NextTodo.openAppSettings() });
-    }
+    if (to && !(await askCalendar())) return;
     await setCalendar(to ? "own" : undefined).then(
       () => tellCalendar(to),
       (e) => snack(forUser(tr("设置写入的日历"), e)),
@@ -202,7 +222,12 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>
       <div className="group">{body}</div>
-      {allowed && calendars && <p className="group-note">{tr("{{where}}日程不带提醒，提醒仍由 NextTodo 发出。", { where })}</p>}
+      {allowed && calendars && (
+        <p className="group-note">
+          {tr("{{where}}日程不带提醒，提醒仍由 NextTodo 发出。", { where })}
+          {app === "android" && tr("常被系统清理、收不到提醒的，可在“设置 → 提醒”中打开“日历补发”。")}
+        </p>
+      )}
     </>
   );
 }

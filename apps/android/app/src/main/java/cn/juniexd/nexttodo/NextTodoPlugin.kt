@@ -99,9 +99,9 @@ class NextTodoPlugin : Plugin() {
     @Volatile private var waiting = false
 
     /** Calendar access as the calendars can be read: granted, the system's app ops may still turn it down
-     * (`DeviceCalendar.allowed`), and then the user is to allow it in the system's settings. */
+     * (`OwnCalendar.allowed`), and then the user is to allow it in the system's settings. */
     override fun getPermissionStates(): MutableMap<String, PermissionState> = super.getPermissionStates().also {
-        if (it["calendar"] == PermissionState.GRANTED && !DeviceCalendar.allowed(context)) it["calendar"] = PermissionState.DENIED
+        if (it["calendar"] == PermissionState.GRANTED && !OwnCalendar.allowed(context)) it["calendar"] = PermissionState.DENIED
     }
 
     override fun startActivityForResult(call: PluginCall, intent: Intent, callbackName: String) {
@@ -162,7 +162,7 @@ class NextTodoPlugin : Plugin() {
 
     /** What reminders are allowed: `notify`, to show; `exact`, to come on time; whether the reminder
      * card is `card` on and `overlay`, allowed to draw over other apps; and whether their notifications
-     * are `ongoing`, `insistent` and set as alarm clocks. */
+     * are `ongoing`, `insistent` and set as alarm clocks, and the system's `calendar` has them too. */
     @PluginMethod
     fun reminderSettings(call: PluginCall) {
         call.resolve(
@@ -173,6 +173,7 @@ class NextTodoPlugin : Plugin() {
                 .put("ongoing", Reminders.ongoingOn(context))
                 .put("insistent", Reminders.insistentOn(context))
                 .put("alarmClock", Reminders.alarmClockOn(context))
+                .put("calendar", Reminders.calendarOn(context))
                 .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
                 .put("quiet", quiet()),
@@ -303,6 +304,13 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun setAlarmClock(call: PluginCall) {
         Reminders.setAlarmClock(context, call.getBoolean("on")!!)
+        call.resolve()
+    }
+
+    /** Has the system's calendar remind too from now on, for when the app doesn't, or not (docs/android/reminders.md#日历补发). */
+    @PluginMethod
+    fun setReminderCalendar(call: PluginCall) {
+        Reminders.setCalendar(context, call.getBoolean("on")!!)
         call.resolve()
     }
 

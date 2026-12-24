@@ -45,6 +45,8 @@ export interface ReminderSettings {
   insistent?: boolean;
   /** On Android, whether reminders are set as alarm clocks. */
   alarmClock?: boolean;
+  /** On Android, whether the system's calendar has the reminders too; an older app doesn't say. */
+  calendar?: boolean;
   /** On Android, whether the launcher takes a number on the icon. */
   badge?: boolean;
 }
@@ -120,6 +122,8 @@ export interface NextTodoPlugin {
   setInsistent(o: { on: boolean }): Promise<void>;
   /** Has reminders set as alarm clocks from now on, or as exact alarms (docs/android/reminders.md#提醒). */
   setAlarmClock(o: { on: boolean }): Promise<void>;
+  /** Has the system's calendar remind too from now on, for when the app doesn't, or not (docs/android/reminders.md#日历补发). */
+  setReminderCalendar(o: { on: boolean }): Promise<void>;
   /** The system page that allows drawing over other apps, which the card needs. */
   openOverlaySettings(): Promise<void>;
   /** Signing in as `user`: the changes the widget and reminders made for anyone else go, before the

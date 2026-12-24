@@ -283,6 +283,7 @@ On time, the system wakes the app to send a reminder. When the system freezes th
 1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
 2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
 3. If reminders still come late or not at all (on OPPO and OnePlus phones, say), turn on "Alarm mode" in "Settings → Reminders": reminders are set as alarms, which usually come on time more reliably, though the status bar may show an alarm icon.
+4. If the system still often closes the app, turn on "Backup reminders" in "Settings → Reminders": when the app doesn't remind you on time, the system calendar does a minute later, even with the app closed. The calendar's reminders have no "Done" button; deal with the task in the app. Turn it off before uninstalling the app, or the calendar goes on reminding you; if the app is gone already, delete the "NextTodo reminders" calendar in the calendar app.
 
 When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders → Email", to see them in your inbox even if the phone stayed quiet.
 

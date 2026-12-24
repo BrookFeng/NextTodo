@@ -121,6 +121,7 @@
 
     <string name="channel_reminders">提醒</string>
     <string name="channel_reminders_card">提醒（弹窗时）</string>
+    <string name="reminders_calendar">NextTodo 提醒</string>
     <string name="channel_digest">每日汇总</string>
     <string name="channel_refused">未生效的改动</string>
     <string name="channel_plugins">插件的通知</string>

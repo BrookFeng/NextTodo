@@ -21,6 +21,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Filter pages can show only what is ready or waiting, what is assigned to someone, or what was untouched for some days, and can ask for all of the tags picked.
 - Filter pages can be grouped by due date, folder or tag, or not at all.
 
+#### Reminders
+
+- On Android, when the system often closes the app and reminders don't come, turn on "Backup reminders" in "Settings → Reminders": the system calendar sends the ones the app missed a minute later.
+
 #### Widgets and quick windows
 
 - The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.

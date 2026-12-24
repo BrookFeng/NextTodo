@@ -89,7 +89,7 @@ object RunLog {
             "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ${Build.DISPLAY}, ${Build.SUPPORTED_ABIS.first()}, WebView $webView, ${Locale.getDefault().toLanguageTag()}, ${ZoneId.systemDefault()}",
             "allowed: notifications ${notifications.areNotificationsEnabled()}, exact alarms ${Reminders.exact(context)}, over other apps ${Settings.canDrawOverlays(context)}, " +
                 "unrestricted battery ${power.isIgnoringBatteryOptimizations(context.packageName)}; " +
-                "reminder card ${Reminders.cardOn(context)}, as alarm clocks ${Reminders.alarmClockOn(context)}, power saving ${power.isPowerSaveMode}, interruptions ${notifications.currentInterruptionFilter}",
+                "reminder card ${Reminders.cardOn(context)}, as alarm clocks ${Reminders.alarmClockOn(context)}, by the calendar ${Reminders.calendarOn(context)}, calendars ${OwnCalendar.allowed(context)}, power saving ${power.isPowerSaveMode}, interruptions ${notifications.currentInterruptionFilter}",
         )
     }
 

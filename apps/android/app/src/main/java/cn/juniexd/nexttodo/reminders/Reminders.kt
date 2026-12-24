@@ -19,6 +19,7 @@ import cn.juniexd.nexttodo.Channels
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
+import cn.juniexd.nexttodo.OwnCalendar
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
@@ -30,6 +31,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -150,6 +152,17 @@ object Reminders {
 
     /** Whether reminders are set as alarm clocks (docs/android/reminders.md#提醒). */
     private const val ALARM_CLOCK = "alarm-clock"
+
+    /** Whether the system's calendar has the reminders too, for when the phone has ended the app
+     * (docs/android/reminders.md#日历补发); and whether it may hold some. */
+    private const val CALENDAR = "calendar"
+    private const val IN_CALENDAR = "in-calendar"
+
+    /** How long after the app the calendar reminds: what the app has shown is off it by then. */
+    private const val LATE_MS = 60_000L
+
+    /** Changes the calendar, in turn, off the main thread. */
+    private val calendar = Executors.newSingleThreadExecutor()
 
     /** Reminders that came due for the card while the phone was locked or its screen off, by task:
      * their time. The card shows them once it is unlocked. */
@@ -658,6 +671,7 @@ object Reminders {
         prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).remove(HANDLED).remove(NOTICES)
             .remove(TELLING).remove(DIGEST_TIME).remove(BADGE).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
         schedule(context)
+        backUp(context, false)
         Badge.show(context, 0)
         withdraw(context) { true }
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -724,6 +738,41 @@ object Reminders {
         scheduled = shows
         // Apart, not shown as the next alarm.
         set(1, recount, false)
+        backUp(context, calendarOn(context))
+    }
+
+    /** With `on`, has the calendar remind of what the app is to show from now on, a little after it; else of nothing. While the
+     * app may not change it, it stays as it is. */
+    private fun backUp(context: Context, on: Boolean) {
+        val app = context.applicationContext
+        calendar.execute {
+            val there = prefs(app).getBoolean(IN_CALENDAR, false)
+            if (!on && !there || !OwnCalendar.allowed(app)) return@execute
+            try {
+                // Before the first is written: the app ended halfway, or turned off by then, they are to be cleared all the same.
+                if (on && !there) prefs(app).edit().putBoolean(IN_CALENDAR, true).commit()
+                if (on) {
+                    ReminderCalendar.update(app, toCome(app))
+                } else {
+                    ReminderCalendar.clear(app)
+                    prefs(app).edit().remove(IN_CALENDAR).commit()
+                }
+            } catch (e: Exception) {
+                // The calendar's own trouble, its storage full say: the app reminds all the same.
+                RunLog.failed("reminders for the calendar", e)
+            }
+        }
+    }
+
+    /** What the calendar is to remind of, worded as the app's notifications: all of them, shown or not, with those turned off. */
+    @Synchronized
+    private fun toCome(context: Context): List<ReminderCalendar.Event> {
+        val shown = if (context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) mark(context, System.currentTimeMillis()) else 0
+        val hide = digest(context).getBoolean("hide")
+        val reminders = times(context).filter { it.second > shown }.map { (r, at) -> ReminderCalendar.Event("task ${r.task} $at ${r.occurrence?.json()}", at + LATE_MS, r.title, r.text) }
+        val digests = digests(context).filter { it.at > shown }.map { d -> words(context, d, hide).let { (title, body) -> ReminderCalendar.Event("digest ${d.at}", d.at + LATE_MS, title, body) } }
+        val notices = notices(context).filter { it.at > shown }.map { ReminderCalendar.Event("notice ${it.at} ${it.key}", it.at + LATE_MS, it.title, listOfNotNull(it.from, it.body.ifEmpty { null }).joinToString("\n")) }
+        return reminders + digests + notices
     }
 
     /** Opens the app on “接下来”. */
@@ -755,6 +804,14 @@ object Reminders {
         prefs(context).edit().putBoolean(INSISTENT, on).commit()
     }
 
+    fun calendarOn(context: Context) = prefs(context).getBoolean(CALENDAR, false)
+
+    @Synchronized
+    fun setCalendar(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(CALENDAR, on).commit()
+        backUp(context, on)
+    }
+
     /** Whether reminders go on the card: on, allowed, and not to disturb. Otherwise the banner does. */
     private fun card(context: Context) =
         cardOn(context) && Settings.canDrawOverlays(context) &&
@@ -775,16 +832,17 @@ object Reminders {
         return true
     }
 
-    /** Shows `r`; `quiet` while the card shows it, without a banner; `again`, shown already and only
-     * brought up to date, without a sound. Its tag is the task's id: numbers are each owner's, and those
-     * in shared folders may be the same as the user's own. So a task's next reminder takes the place of
-     * the one shown before, and sounds. */
-    /** Shows daily digest `d`, in place of the one before, as `digestText` in apps/web/src/domain/reminders.ts
-     * says it; `hide`, without the titles. Tapping it opens 接下来. */
-    private fun post(context: Context, d: Digest, hide: Boolean) {
+    /** The title and text of daily digest `d`, as `digestText` in apps/web/src/domain/reminders.ts says them; `hide`, without the
+     * tasks' titles. */
+    private fun words(context: Context, d: Digest, hide: Boolean): Pair<String, String> {
         val speaking = Language.speaking(context)
-        val title = speaking.resources.getQuantityString(R.plurals.digest_title, d.tasks.size, d.tasks.size)
-        val body = if (hide) "" else d.tasks.joinToString(speaking.getString(R.string.list_separator)) { it.title }
+        return speaking.resources.getQuantityString(R.plurals.digest_title, d.tasks.size, d.tasks.size) to
+            if (hide) "" else d.tasks.joinToString(speaking.getString(R.string.list_separator)) { it.title }
+    }
+
+    /** Shows daily digest `d`, in place of the one before. Tapping it opens 接下来. */
+    private fun post(context: Context, d: Digest, hide: Boolean) {
+        val (title, body) = words(context, d, hide)
         val notification = Notification.Builder(context, Channels.DIGEST)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
@@ -799,6 +857,10 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).notify(DIGEST_TAG, 0, notification)
     }
 
+    /** Shows `r`; `quiet` while the card shows it, without a banner; `again`, shown already and only
+     * brought up to date, without a sound. Its tag is the task's id: numbers are each owner's, and those
+     * in shared folders may be the same as the user's own. So a task's next reminder takes the place of
+     * the one shown before, and sounds. */
     private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean, ongoing: Boolean) {
         val uri = Uri.parse("nexttodo://task/${r.task}")
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

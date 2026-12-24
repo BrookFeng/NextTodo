@@ -25,6 +25,7 @@ You can also adjust:
 - **Keep ringing**: with it on, a reminder keeps ringing and vibrating until you look at it or deal with it, for when the phone is in a pocket and one ring is easy to miss; the sound and vibration still follow the system settings, and it stays silent when the phone is muted.
 - **Persistent notifications**: with it on, clearing all notifications keeps reminders; they go away when completed, snoozed or opened; from Android 14, one can still be swiped away while unlocked.
 - **Alarm mode**: turn it on when reminders come late or not at all (on Android 12, after allowing "Exact reminders"); reminders are then set as system alarms, see the [FAQ](./faq#background).
+- **Backup reminders**: turn it on when the system often closes the app and reminders don't come; when the app doesn't remind you on time, the system calendar does a minute later. It needs access to the calendar.
 
 <img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
