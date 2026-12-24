@@ -40,6 +40,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 | Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |
 | Menu items | In tasks' and folders' menus; on a phone, under "More" at the bottom of a task's details |
 | Badges | On tasks' rows and in their details |
+| Cards | In the phone's "Plugin card" widget, and in "Plugin cards" of the computer's menu bar panel and desktop widgets, see [FAQ](./faq#plugin-cards) |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
 The desktop app's menu bar mini window has only the panels plugins put there; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges and marks on the calendar.

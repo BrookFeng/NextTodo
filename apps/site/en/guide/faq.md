@@ -133,7 +133,7 @@ For tasks alone, yes. The free plan limits requests and monthly traffic, and sev
 
 Baidu Netdisk, Quark, OneDrive, Google Drive and Dropbox, not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there are Koofr (WebDAV) and object storage like AWS S3 and Cloudflare R2 (S3). See [Sync through a cloud drive](./local#drive) for what to fill in.
 
-123pan has WebDAV, but we haven't tried it, and someone who did couldn't sync. Turning sync on checks first whether the drive works; if it says it doesn't, use one of those above.
+123pan has WebDAV, but it didn't work for someone who tried: turning sync on checks first whether the drive works, and with 123pan that says "Drive error (HTTP 500)", an error from the drive itself that trying again doesn't change. Use one of those above.
 
 If you want your data in one of those drives:
 
@@ -393,6 +393,14 @@ There are no separate subtasks; pick what fits:
 - A few small steps, ticked off as they're done: write them in the description as a checklist. Lines starting with `- [ ] ` can be ticked right there.
 - Steps that each need their own due date, reminders or assignee: make them tasks and link them in order, and Next shows only the step you can do now, see [Set dependencies](./basics#set-dependencies). Many steps can go in a folder of their own.
 
+### How do I make a step wait for several things that can be done in any order? {#parallel}
+
+Make them all prerequisites of that step: a task can have several, and is ready once all of them are done or dropped. Say a summary has to wait for papers from ten offices:
+
+- If you only need to know whose have come in, make one task "Collect the papers", list the ten offices in its description as a checklist (a line each, starting with `- [ ] `), tick each off as it comes in, and complete the task once all are ticked; make "Write the summary" its follow-up.
+- If each needs its own due date, reminders or assignee, make a task for each, then tap "+ Prerequisite" in the details of "Write the summary" and add them one by one. Its row says how many it still waits for.
+- With [AI](./ai) set up, just tell it: "collect papers from offices A, B and C, then write the summary once all are in", and it makes the tasks and links them.
+
 ### Can folders have folders inside? {#nested-folders}
 
 Yes, as many levels as you like. Right-click a folder, or tap its "…", and choose "New subfolder" to make one inside it.
@@ -562,6 +570,16 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 ### Swiping a task does nothing {#swipe}
 
 By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, Copy title, More or Delete.
+
+### How do I use the "Plugin card" widget? It has no cards to pick {#plugin-cards}
+
+Cards are made by plugins, which decide what is on them; with no plugin that makes any, there is nothing to pick. The official Pomodoro (the timer and how long you focused today) and Habits (progress today and this week) both do:
+
+1. Install them in "Settings → Plugins → Add plugin"; if you have them already, update them on their pages there (Pomodoro 1.4.0, Habits 2.1.0 or later).
+2. Leave NextTodo open for a moment, and the plugin gets its cards ready.
+3. On Android and HarmonyOS, add the "Plugin card" widget to the home screen and pick a card. On computers, switch the menu bar (tray) panel to "Plugin cards", or add a desktop widget of that kind, see [Desktop widgets](./install#desktop-widgets).
+
+Whether another plugin has cards is up to its author: ask them with "Report an issue" on the plugin's page. To make cards yourself, see [Cards](./plugins#cards).
 
 ### I turned a plugin off on one device and it's still on on the others {#plugin-per-device}
 
