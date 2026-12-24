@@ -531,7 +531,8 @@ export function QuickAdd({
   useEffect(() => {
     // Hidden in the calendar's year, it waits for the view a link asks for.
     if (!asked || hide || linking) return;
-    focus();
+    // To go on with a draft.
+    focusAtEnd(area.current!);
     if (app === "android") void NextTodo.showKeyboard();
     if (sharing) void take();
     navigate(location, { replace: true });
