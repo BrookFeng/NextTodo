@@ -40,6 +40,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - A folder or filter page whose name starts with an emoji, like "👔Work", has the emoji as its icon.
 
 #### Plugins
+
+- A plugin's package that GitHub won't give comes from a mirror in China instead.
 - When GitHub can't be reached to install a plugin, its package can be downloaded in the browser and installed from the file.
 
 #### Accounts and sync
