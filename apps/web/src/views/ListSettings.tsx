@@ -138,11 +138,11 @@ function EditTaps() {
       <div className="group">
         <div className="row">
           <div className="row-inner controls">
-            {tr("进入编辑")}
+            {tr("编辑标题和描述")}
             <span className="row-value">
               <Seg<"once" | "twice">
                 small
-                label={tr("进入编辑的方式")}
+                label={tr("编辑标题和描述")}
                 items={[
                   ["once", tr("单击")],
                   ["twice", tr("双击")],
@@ -154,7 +154,7 @@ function EditTaps() {
           </div>
         </div>
       </div>
-      <p className="group-note">{tr("用于事项的标题、描述和文件夹的描述。选“双击”可避免勾选清单时误入编辑。")}</p>
+      <p className="group-note">{tr("也用于文件夹的描述。选“双击”可避免勾选清单时误入编辑。")}</p>
     </>
   );
 }

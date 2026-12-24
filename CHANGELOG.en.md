@@ -41,6 +41,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- "Start editing" in "Settings → Lists and adding" is now called "Edit titles and descriptions".
+
 #### Calendar
 
 - The lunar calendar is off by default in English; turn it on in "Settings → Plugins" to see it.
