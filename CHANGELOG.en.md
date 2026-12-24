@@ -51,6 +51,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A plugin's package that GitHub won't give comes from a mirror in China instead.
 - When GitHub can't be reached to install a plugin, its package can be downloaded in the browser and installed from the file.
+- What plugins place in the cards on their pages stays in the same place in every theme.
 
 #### Accounts and sync
 

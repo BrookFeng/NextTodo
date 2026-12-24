@@ -296,7 +296,8 @@ class NtCard extends HTMLElement {
       :host { display: block; margin-inline: var(--nt-card-margin); }
       ${COMMON}
       .label { overflow-wrap: anywhere; }
-      .card { overflow: clip; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
+      /* Frosted, it holds what a plugin places in it by position: with every theme the same, unfrosted too. */
+      .card { position: relative; overflow: clip; background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       :host(:first-child) .apart { margin-top: 0; }
       ::slotted(:is(nt-row, nt-editor)) { background-color: transparent; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
