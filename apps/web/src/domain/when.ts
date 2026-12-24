@@ -75,8 +75,8 @@ const SHORT_NOTE = new RegExp(`\\s*(?:[（(]\\s*${SHORT_DATE}\\s*[)）]|(?:[,，
 // Days that are gone, come again or are no one day: 昨天, 上周五, 每周, 下个月, 周末.
 const ZH_OTHER = new RegExp(`每\\s*(?:\\d{1,3}|${ZH_NUM})\\s*个?(?:周|星期|礼拜)[一二三四五六日天]?|大?前天|昨[天晚日]|(?:每个?|上上?个?|下下?个?|这个?|本)?(?:周|星期|礼拜)末|(?:每个?|上上?个?|下下?个?|这个?|本)(?:(?:周|星期|礼拜)[一二三四五六日天]?|月(?:[底末初]|\\s*(?:\\d{1,2}|${ZH_DAY_NUM})\\s*[日号])?)`, "y");
 // Several days of a month, their numbers first: 25-27号, 12月25-27日; and what may be a day or not, before a time: 12-25
-// 15:00, 12.25下午3点.
-const ZH_DAYS_OF = new RegExp(`(?:\\d{4}\\s*年\\s*)?(?:\\d{1,2}\\s*月\\s*)?\\d{1,2}\\s*[-–—~～到至]\\s*\\d{1,2}\\s*(?:${NUMBERED}|日)|\\d{1,2}[-.]\\d{1,2}(?=\\s*(?:上午|早上|中午|下午|晚上)|\\s+\\d{1,2}\\s*[:：点])`, "y");
+// 15:00, 12.25下午3点, 12.25 14.20.
+const ZH_DAYS_OF = new RegExp(`(?:\\d{4}\\s*年\\s*)?(?:\\d{1,2}\\s*月\\s*)?\\d{1,2}\\s*[-–—~～到至]\\s*\\d{1,2}\\s*(?:${NUMBERED}|日)|\\d{1,2}[-.]\\d{1,2}(?=\\s*(?:上午|早上|中午|下午|晚上)|\\s+\\d{1,2}\\s*[:：点.])`, "y");
 // The end of a month, 12月底 or 下个月底; of a year, 年底 or 明年年底; and the start of the next, 下月初 and
 // 明年初 (这个月初 is gone, or as good as).
 // Not 底薪.
@@ -108,9 +108,18 @@ const ZH_BEFORE = /\s*(?:之前|以前|前(?![端台往面后途期言任辈沿�
 // What joins the times a span starts and ends at: 14:00-15:00, 3点到4点, 3pm to 4pm; and the days of several.
 const UNTIL = /\s*(?:[-–—~～]|到|至)\s*|\s+to\s+/iy;
 const PERIOD = /(上午|早上|中午|下午|晚上)\s*/y;
-const EN_TIME = /(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/iy;
-const ZH_TIME = new RegExp(`(\\d{1,2}|${ZH_NUM})(?:[:：](\\d{2})|\\s*点(?:(钟)|\\s*(半|一刻|三刻)|\\s*(\\d{1,2}|${ZH_NUM})\\s*分|(\\d{2}|${ZH_TWO}))?)`, "y");
+const EN_TIME = /(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m\.?/iy;
+const ZH_TIME = new RegExp(`(\\d{1,2}|${ZH_NUM})(?:[:：](\\d{2})|(?<=\\d)\\.(\\d{2})|\\s*点(?:(钟)|\\s*(半|一刻|三刻)|\\s*(\\d{1,2}|${ZH_NUM})\\s*分|(\\d{2}|${ZH_TWO}))?)`, "y");
 const QUARTERS: Record<string, number> = { 半: 30, 一刻: 15, 三刻: 45 };
+// What after 14.20 makes it no time, but an amount, a mark, a version or a date: 14.20元, 21.10 公里, 15.50 kg, 13.50-15.50 元,
+// 17.50/20, 14.20.1, 12.25号. A unit of one character that starts other words, as 升 does 升旗, only by itself after a blank.
+const UNIT = "[块万亿米斤克吨升度倍折分节]";
+const AMOUNT = new RegExp(
+  `[./]\\d|[a-z]|${SIGN}|(?:\\s*[-–—~～到至]\\s*\\d+(?:\\.\\d+)?)?(?:${UNIT}|\\s*(?:元(?![旦宵])|美[元金]|公[里斤]|千[米克]|[厘毫]米|小时|分钟|版|[%％‰℃°]|(?:[kcm]?m|k?g|[kmgt]b|m?l|h|hrs?|hours?|mins?|minutes?)(?![a-z])|${UNIT}(?=$|[\\s\\p{P}的元块])))`,
+  "iuy",
+);
+// And what before it: ¥14.20, 9.30-14.20, 3.14.20, 版本 14.20, Ubuntu 22.04.
+const NO_TIME = /(?:[\p{Script=Latin}\p{N}\p{Sc}./+×*=]|\d\s*[-–—~～到至]|版本?)$/u;
 // A part of a while: 3天, 5分钟, 两个小时, 一个半小时, 半个钟头; after it the blanks before the next part.
 const ZH_PART = new RegExp(`(?:(\\d{1,3}|${ZH_NUM})\\s*(?:(天)|(分钟)|(?:个(?:\\s*(半))?\\s*)?(?:小时|钟头))|半(?:\\s*个)?\\s*(?:小时|钟头))\\s*`, "y");
 // What ends a while from now: 后, 以后, 之后; not the 后 of 后端 or 后台.
@@ -476,6 +485,13 @@ function writtenTo(text: string, j: number) {
   return k;
 }
 
+/** Whether 14.20, written from `i` to `to` in `text` with no day nor part of it before, is a time: past noon, for 9.30 and
+ * 12.25 may be dates, and beside Chinese, for 23.12 may be one in English. */
+function alone(text: string, i: number, to: number) {
+  const before = text.slice(Math.max(0, i - 20), i).trimEnd();
+  return parseInt(text.slice(i, to)) > 12 && /\p{Script=Han}/u.test(before + text.slice(to, to + 20)) && !NO_TIME.test(before);
+}
+
 /** The time written at `i` in `text`, after a day if `dated`, in the part of the day `implied` if it does not
  * say, and where it ends, and the part of the day it is in; a whole hour in Chinese, as 三点, only after a day
  * or a part of it, or `spanning`, in a span. */
@@ -497,12 +513,13 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period, spann
   }
   const zh = at(ZH_TIME, text, j);
   if (!zh || /[\d:：]/.test(text[zh[1]] ?? "") || ZH_DIGIT.test(text[zh[1]] ?? "")) return null;
-  const [, h, colon, oclock, quarter, mins, mm] = zh[0];
+  const [, h, colon, dot, oclock, quarter, mins, mm] = zh[0];
+  if (dot && (at(AMOUNT, text, zh[1]) || (!p && !dated && !alone(text, j, zh[1])))) return null;
   // 三点 alone is more often 三点建议, 一点 有一点: a whole hour in Chinese is a time after a day or a part
   // of it, and not 一点点 or 一点儿 even then.
   const whole = !/\d/.test(h) && !colon && !oclock && !quarter && !mins && !mm;
   if (whole && ((!p && !dated && !spanning) || /[点儿]/.test(text[zh[1]] ?? ""))) return null;
-  const time = clock(num(h), quarter ? QUARTERS[quarter] : num(colon ?? mins ?? mm ?? "0"), period);
+  const time = clock(num(h), quarter ? QUARTERS[quarter] : num(colon ?? dot ?? mins ?? mm ?? "0"), period);
   return time === null ? null : { time, to: zh[1], period };
 }
 
@@ -512,7 +529,7 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period, spann
 function spanAt(text: string, i: number, dated: boolean, implied?: Period): { to: number; times: [string, string] } | { to: number; times: null } | null {
   const a = timeAt(text, i, dated, implied, true);
   const until = a && at(UNTIL, text, a.to);
-  const b = until && timeAt(text, until[1], dated, a.period, true);
+  const b = until && timeAt(text, until[1], true, a.period, true);
   if (!b) return null;
   return { to: b.to, times: b.time > a.time ? [a.time, b.time] : null };
 }

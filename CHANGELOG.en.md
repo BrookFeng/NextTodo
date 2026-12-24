@@ -21,6 +21,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 ### Improvements
 
 #### Tasks
+
+- Times in the add box can be written with a dot, like "lunch friday 12.30" or "call Ann 3.20pm".
 - In folders, done tasks of a chain linked by dependencies now stay in place, struck through, until the whole chain has ended; "Settings → Lists and adding" can turn that off.
 
 #### Next
