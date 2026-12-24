@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Fixes
+
+#### Accounts and sync
+
+- Fixed no change syncing any more after a task or folder with attachments was copied, in local mode on Windows; once updated, syncing goes on by itself with all changes made since.
+
 ## 1.4.1304 · 2026-12-24
 
 ### New features

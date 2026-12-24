@@ -118,8 +118,10 @@ impl Files {
     pub fn copy(&self, from: FileId, size: FileSize) -> io::Result<Part> {
         self.fetch(from, size)?;
         let part = Part { path: self.part()?, size: size.get() };
-        std::fs::copy(self.path(from), &part.path)?;
-        std::fs::File::open(&part.path)?.sync_all()?;
+        // Flushed by what wrote it: Windows flushes no file opened again for reading only.
+        let mut file = std::fs::File::create(&part.path)?;
+        io::copy(&mut std::fs::File::open(self.path(from))?, &mut file)?;
+        file.sync_all()?;
         Ok(part)
     }
 
