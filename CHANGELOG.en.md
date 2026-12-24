@@ -16,6 +16,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+
+#### Next
+
+- In the filter dialog, how to use it is now said above the list it is about.
 #### Folders and tags
 
 - In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.

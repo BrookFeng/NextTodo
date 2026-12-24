@@ -302,9 +302,8 @@ export function FilterPanel({
       <div className="group filter-starred">
         <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
-      <p className="group-note">{tr("点名称只看这一项，点右边的方框增减")}</p>
       {listed.length > 0 && (
-        <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>
+        <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0} first>
           {more && filter.tags.length > 1 && (
             <div className="group filter-inside">
               <Switch label={tr("须带全部选中的标签")} on={!!filter.every_tag} onChange={(on) => set({ every_tag: on || undefined })} />
@@ -345,7 +344,7 @@ export function FilterPanel({
         />
       ))}
       {/* The root ticked is no folder picked: all of them. */}
-      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length}>
+      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length} first={!listed.length}>
         <div className="group filter-inside">
           <Switch label={tr("包括子文件夹")} on={!filter.direct} onChange={(on) => set({ direct: !on })} />
         </div>
@@ -470,8 +469,8 @@ function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<str
 }
 
 /** A group of the panel, under a title that folds it away and back, as “接下来”'s groups; folded, the
- * title says how many in it are ticked, and how many taken out. */
-function FilterSection({ group, label, ticked, out, children }: { group: FilterGroup; label: string; ticked: number; out: number; children: ReactNode }) {
+ * title says how many in it are ticked, and how many taken out. The `first` says how its rows are picked. */
+function FilterSection({ group, label, ticked, out, first = false, children }: { group: FilterGroup; label: string; ticked: number; out: number; first?: boolean; children: ReactNode }) {
   const { board } = useView();
   const open = !useClosedGroups(board.me).has(group);
   const [section, reveal] = useReveal<HTMLElement>();
@@ -487,7 +486,10 @@ function FilterSection({ group, label, ticked, out, children }: { group: FilterG
           if (!open) reveal();
         }}
       />
-      <Fold open={open}>{children}</Fold>
+      <Fold open={open}>
+        {first && <p className="group-note filter-how">{tr("点名称只看这一项，点右边的方框增减")}</p>}
+        {children}
+      </Fold>
     </section>
   );
 }
