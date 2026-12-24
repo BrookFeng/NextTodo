@@ -43,6 +43,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On Android, when the system held a reminder back, Next says how late it came and what to set.
 
+#### Widgets and quick windows
+
+- On Android, the quick add window opens faster, its card rising with the keyboard without a jump.
+
 #### Plugins
 
 - A plugin's package that GitHub won't give comes from a mirror in China instead.
