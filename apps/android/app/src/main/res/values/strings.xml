@@ -29,8 +29,10 @@
     <string name="pick_card">Tap to pick a card</string>
     <string name="card_gone">The card is gone; tap to pick another</string>
     <string name="choose_card">Pick a card</string>
-    <string name="no_cards">The plugins on this device have put up no cards yet</string>
+    <string name="no_cards">The plugins on this device have put up no cards yet. Add one that does in “Settings → Plugins”, such as Habits or Pomodoro.</string>
     <string name="nothing_ready">Nothing ready</string>
+    <string name="nothing_picked">Nothing matches</string>
+    <string name="page_gone">The page is gone; tap to pick another</string>
     <string name="nothing_due_today">Nothing ready is due today</string>
     <string name="nothing_due_tomorrow">Nothing ready is due tomorrow</string>
     <string name="nothing_undated">Nothing ready is without a due date</string>
@@ -144,6 +146,7 @@
 
     <string name="channel_reminders">Reminders</string>
     <string name="channel_reminders_card">Reminders (with the card)</string>
+    <string name="reminders_calendar">NextTodo reminders</string>
     <string name="channel_digest">Daily digest</string>
     <string name="channel_refused">Changes not applied</string>
     <string name="channel_plugins">Plugin notifications</string>
@@ -179,6 +182,7 @@
     <string name="shared_file_refused">Can\'t add shared file %1$d</string>
     <string name="reading_shared_file">Reading shared file %1$d</string>
     <string name="setting_language">Setting the language</string>
+    <string name="setting_time_zone">Setting the time zone</string>
     <string name="deleting_others_changes">Deleting other accounts\' changes from the widgets and reminders</string>
     <string name="reading_changes">Reading the changes from the widgets and reminders</string>
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
@@ -207,6 +211,7 @@
     <string name="reading_attachment">Reading the attachment</string>
     <string name="opening_attachment">Opening the attachment</string>
     <string name="saving_attachment">Saving the attachment</string>
+    <string name="sharing_log">Sharing the log</string>
     <string name="sharing">Sharing</string>
     <string name="copying">Copying</string>
     <string name="sheet_open">Another picker or share sheet is still open</string>

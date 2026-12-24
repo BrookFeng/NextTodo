@@ -1,6 +1,7 @@
 // What the home-screen widgets show, as the server's tools give it (docs/android/widgets.md).
 
 import type { FileId } from "../api/types/FileId";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { Plugin } from "../api/types/Plugin";
 import type { Region } from "../api/types/Region";
 import type { Task } from "../api/types/Task";
@@ -14,7 +15,7 @@ import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
 import { moveTo, nextStart, plus } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
-import { type NextFilter, type WidgetFilter, letsThrough, passes, restsIn, widgetFilter } from "../next-filter";
+import { type NextFilter, type PagedFilter, type WidgetFilter, letsThrough, pageFilter, pageShown, pagedFilters, passes, restsIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
 import { marksOf } from "../plugins/on-device";
 import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
 
@@ -29,6 +30,17 @@ export const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
   ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: 7 } : filter.due && { due: filter.due }),
 });
+
+/** What a widget keeping `chosen` fetches by: the page of a filter it shows, by its name, none once that is gone, with whether
+ * what is added from the widget can show there; or its own filter. */
+export function widgetAsks(board: Board, chosen?: string) {
+  const id = pageShown(chosen);
+  if (id === undefined) return serverFilter(board, widgetFilter(board, chosen));
+  const of = pageOf(board, id);
+  return { page: { id, ...(of && { name: of.name, adds: takesNew(pageFilter(board, of)) }) } };
+}
+
+const pageOf = (board: Board, id: FilterPageId) => pagedFilters(prefsOf(board).filters).find((f) => f.page === id);
 
 /** What a widget of `filter` can be switched to at its title (docs/android/widgets.md#切换文件夹): the folders ticked, or
  * those in the only one, the top ones with all listed; but those it leaves out, and for “接下来” (`next`) those hidden
@@ -46,18 +58,22 @@ export function switchOf(board: Board, filter: WidgetFilter, next: boolean) {
   };
 }
 
-/** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
- * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda, each with what they can be switched to
+/** The widgets' lists, one for each filter some list by (`chosenFilter`) and each page some show (`showingPage`), with what
+ * they fetch by (`widgetAsks`): the “接下来” widgets' tasks, and the others' agenda, each with what they can be switched to
  * (`switchOf`); with what `plugins` keep. */
 export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
   const listing = widgets.filter((w) => w.kind !== "card");
   return [...new Set(listing.map((w) => w.filter))].map((chosen) => {
     const by = listing.filter((w) => w.filter === chosen);
+    const page = pageShown(chosen);
     const filter = widgetFilter(board, chosen);
     return {
       ...(chosen !== undefined && { filter: chosen }),
-      ...serverFilter(board, filter),
-      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter, plugins), tasks_switch: switchOf(board, filter, true) }),
+      ...widgetAsks(board, chosen),
+      ...(by.some((w) => w.kind === "next") && {
+        tasks: page === undefined ? widgetTasks(board, filter, plugins) : pageTasks(board, pageOf(board, page), plugins),
+        tasks_switch: page === undefined ? switchOf(board, filter, true) : { folders: [] },
+      }),
       ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),
     };
   });
@@ -84,12 +100,26 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task) {
   return badges.length > 0 && { badges };
 }
 
+/** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示页面): what can be done, then what can't yet,
+ * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. */
+function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[]) {
+  if (!of) return [];
+  const filter = pageFilter(board, of);
+  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, t, plugins), ...(t.paused && { due: null, due_by: undefined }), waiting: true }));
+  return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting];
+}
+
 /** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today
  * that are back in it tomorrow, with the day, for it to list them then with no server to ask, as a HarmonyOS card in local
  * mode has none while the app isn't running (docs/harmonyos.md#小组件). */
-function widgetTasks(board: Board, filter: WidgetFilter, plugins: Plugin[]) {
+function widgetTasks(board: Board, filter: NextFilter, plugins: Plugin[]) {
   const rests = restsIn(board, filter);
-  return board.next().filter(letsThrough(board, filter)).map((t) => ({
+  return board.next().filter(letsThrough(board, filter)).map((t) => ({ ...listedTask(board, t, plugins), ...(rests(t) && { back_on: plus(board.now.today, 1) }) }));
+}
+
+/** Task `t` as the `next` tool gives it for `plugins`. */
+function listedTask(board: Board, t: Task, plugins: Plugin[]) {
+  return {
     id: t.id,
     number: t.number,
     title: t.title,
@@ -100,8 +130,7 @@ function widgetTasks(board: Board, filter: WidgetFilter, plugins: Plugin[]) {
     ...(t.tags && { tags: t.tags }),
     ...dueBy(board, t),
     ...titleBadges(board, plugins, t),
-    ...(rests(t) && { back_on: plus(board.now.today, 1) }),
-  }));
+  };
 }
 
 /** The deadline of a task after `t` that it is to make, as the `next` tool gives it (docs/design/dates.md#后续的截止):

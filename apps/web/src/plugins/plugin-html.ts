@@ -4,7 +4,7 @@
 // from anywhere, so a style's `url()` would let a plugin without `network` send out what it read; and a plugin's
 // frame runs what is in it as that plugin, which another's card would run as it.
 
-import { OWN } from "./variables";
+import { OWN, SHAPES } from "./variables";
 
 const HTML = "http://www.w3.org/1999/xhtml";
 const SVG = "http://www.w3.org/2000/svg";
@@ -16,7 +16,7 @@ const TAGS = new Map<string, readonly string[]>([
   ["progress", ["value", "max"]],
   ["meter", ["value", "min", "max", "low", "high", "optimum"]],
 ]);
-const ALL = ["class", "style", "data-action"];
+const ALL = ["class", "style", "data-action", "aria-label"];
 
 const BOX = ["x", "y", "width", "height"];
 const TEXT = ["x", "y", "dx", "dy", "textLength", "lengthAdjust"];
@@ -95,12 +95,12 @@ export function cleanSheet(css: string): CSSStyleSheet {
 }
 
 let base: CSSStyleSheet | undefined;
-/** What every badge's HTML has: the theme's colours and fonts under the names plugins know them by, as in their
- * frames (variables.ts). */
+/** What every badge's and card's HTML has: the theme's colours, fonts and corners under the names plugins know them by, as in
+ * their frames (variables.ts). */
 export function baseSheet(): CSSStyleSheet {
   if (!base) {
     base = new CSSStyleSheet();
-    base.replaceSync(`:host { ${Object.entries(OWN).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`);
+    base.replaceSync(`:host { ${Object.entries({ ...OWN, ...SHAPES }).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`);
   }
   return base;
 }
@@ -122,8 +122,17 @@ export function cleanHtml(html: string): string {
   return box.innerHTML;
 }
 
-/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with. */
-export const cleanCss = (css: string) => Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
+/** What reaches out of the badge, and the at-rules not kept: those left all are, but `@charset`, which says nothing here. */
+const REACHES = /:host|@(?!(?:charset|media|supports|container|(?:-webkit-)?keyframes)\b)/i;
+
+/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with, and the widgets: as it is written, where there
+ * is nothing to clean. Read back from its rules, a shorthand with `var()` a part of which is set again after says nothing. */
+export function cleanCss(css: string): string {
+  const said = unescaped(css);
+  // Never the end of the element it is put in.
+  if (!LOADS.test(said) && !REACHES.test(said)) return css.replaceAll("</", "<\\/");
+  return Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
+}
 
 /** Copies what is in `from` into `to`; `drawing`, where both are in one, whose elements alone it has. */
 function copy(from: Node, to: Node, drawing = false) {

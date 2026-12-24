@@ -69,6 +69,8 @@ rust() {
 
 web() {
   cd apps/web
+  # What the app page's worker imports, which the repository leaves out.
+  [[ -d src/browser/wasm ]] || scripts/wasm.sh
   RANDOM_OUTPUT_DIR=$tmp/random pnpm check
 }
 

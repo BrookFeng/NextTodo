@@ -19,6 +19,7 @@ import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
 import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
+import { draft, quickAddPlace } from "../sync/drafts";
 import { Batches } from "../ui/batches";
 import { Seg, Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
@@ -78,19 +79,18 @@ export function CalendarViewSeg() {
 }
 
 /** The day picked in the calendar and, in the time grid, the half hour or stretch of it picked to add to: gone once
- * the calendar shows another `view`. Today until another day is picked, also past midnight: a widget
- * stays open for days. */
+ * the calendar shows another `view`. Today until another day is picked, and again past midnight, a widget staying open
+ * for days: but not while something is written to be added to that day. */
 export function useCalendarPick(now: Date, view: CalendarView) {
+  const { me } = useView().board;
   const today = isoDate(now);
   const [chosen, setChosen] = useState<{ date: string; on: string } | null>(null);
   const [slot, setSlot] = useState<(Slot & { date: string }) | null>(null);
   const [writing, setWriting] = useState(0);
   if (view !== "time" && slot) setSlot(null);
-  const picked = chosen?.date ?? today;
+  const picked = chosen && (chosen.on === today || draft(me, quickAddPlace(undefined, chosen.date))) ? chosen.date : today;
   return {
     picked,
-    /** Picked on a day before today. */
-    old: chosen !== null && chosen.on !== today,
     // Another day picked, it goes.
     at: slot?.date === picked ? slot : null,
     pick(date: string, at?: Slot) {

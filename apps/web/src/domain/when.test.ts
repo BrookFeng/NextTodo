@@ -120,7 +120,6 @@ describe("a due written in a title", () => {
     ["周日一起吃饭", "周日", "2026-12-13", undefined, "一起吃饭"],
     ["昨天的事，明天补上", "明天", "2026-12-09", undefined, "昨天的事，补上"],
     ["Friday - 3 people for lunch", "Friday", "2026-12-11", undefined, "- 3 people for lunch"],
-    ["每天下午3点吃药", "下午3点", "2026-12-08", "15:00", "每天吃药"],
     ["明年年底买房", "明年年底", "2027-12-31", undefined, "买房"],
     ["明年初出发", "明年初", "2027-01-01", undefined, "出发"],
     ["一年底薪 明天下午三点讨论", "明天下午三点", "2026-12-09", "15:00", "一年底薪讨论"],
@@ -149,7 +148,6 @@ describe("a due written in a title", () => {
   });
 
   test.each([
-    "每周五开会",
     "上周五的会",
     "去 3 号楼开会",
     "坐2号线",
@@ -194,7 +192,6 @@ describe("a due written in a title", () => {
     "Sit in an hour-long meeting",
     "Check in 2 hours before departure",
     "Check-in 2 hours before departure",
-    "每月底对账",
     "上个月底的账",
     "3个月底",
     "去年底的账",
@@ -228,7 +225,6 @@ describe("a due written in a title", () => {
     "2025年12月25日下午3点的会",
     "2月30日下午3点",
     "上周五下午3点的会",
-    "每周五下午3点例会",
     "下周 15:00 开会",
     "周末下午3点",
     "Conference Jan 19-21 9am",
@@ -236,8 +232,6 @@ describe("a due written in a title", () => {
     "v2027.1.19",
     "昨天下午3点开会",
     "Yesterday at 3pm meeting",
-    "每周 15:00 例会",
-    "每月5号下午3点对账",
     "2025年12月25日（周四）下午3点开会",
     "Fri, Jan 19, 2024 at 6pm meeting",
     "去年12月25日下午3点",
@@ -280,6 +274,11 @@ describe("a due written in a title", () => {
     expect(findDue(text, now, "monday")?.date).toBe(findDue(`${day} 交报告`, now, "monday")?.date);
   });
 
+  test("one written as tomorrow says so, for the hours after midnight", () => {
+    for (const text of ["明天交", "明早7点跑步", "明晚聚餐", "Call Ann 3pm tomorrow"]) expect(findDue(text, now, "monday")?.tomorrow, text).toBe(true);
+    for (const text of ["后天交", "周三交", "1天后交", "tonight"]) expect(findDue(text, now, "monday"), text).not.toHaveProperty("tomorrow");
+  });
+
   test("only the first counts, and one left as words is passed over, all of it", () => {
     expect(read("明天开会 周五")?.written).toBe("明天");
     const w = findDue("明天下午3点 周五", now, "monday", ["明天下午3点"]);
@@ -316,6 +315,76 @@ describe("a due written in a title", () => {
   test("a time without a day is today's while still to come", () => {
     expect(findDue("10:01", now, "monday")?.date).toBe("2026-12-08");
     expect(findDue("10:01", { today: now.today }, "monday")?.date).toBe("2026-12-09");
+  });
+});
+
+describe("how often, written in a title", () => {
+  // As `repeat` is made of: every so many of a unit, on these days.
+  const often = (text: string) => {
+    const w = findDue(text, now, "monday");
+    if (!w?.repeat) return w && { written: text.slice(w.from, w.to), date: w.date, time: w.time, repeat: undefined, rest: without(text, w).trim() };
+    const { every, unit, from, days, nth, ...rest } = w.repeat;
+    expect([from, rest]).toEqual(["due", {}]);
+    return { written: text.slice(w.from, w.to), date: w.date, time: w.time, repeat: [every, unit, ...(days ? [days] : []), ...(nth ? [{ nth }] : [])], rest: without(text, w).trim() };
+  };
+
+  test.each([
+    ["每天下午3点吃药", "每天下午3点", "2026-12-08", "15:00", [1, "day"], "吃药"],
+    // Gone by today.
+    ["每天 9:00 站会", "每天 9:00", "2026-12-09", "09:00", [1, "day"], "站会"],
+    ["每天背单词", "每天", "2026-12-08", undefined, [1, "day"], "背单词"],
+    ["跑步 每天", "每天", "2026-12-08", undefined, [1, "day"], "跑步"],
+    ["每晚10点半睡觉", "每晚10点半", "2026-12-08", "22:30", [1, "day"], "睡觉"],
+    ["每两天浇花", "每两天", "2026-12-08", undefined, [2, "day"], "浇花"],
+    ["每 3 天 8:00 换水", "每 3 天 8:00", "2026-12-11", "08:00", [3, "day"], "换水"],
+    ["每周五开会", "每周五", "2026-12-11", undefined, [1, "week"], "开会"],
+    ["每周五下午3点例会", "每周五下午3点", "2026-12-11", "15:00", [1, "week"], "例会"],
+    ["每周二 9:00 例会", "每周二 9:00", "2026-12-15", "09:00", [1, "week"], "例会"],
+    ["每周五前交周报", "每周五前", "2026-12-11", undefined, [1, "week"], "交周报"],
+    ["每个星期天大扫除", "每个星期天", "2026-12-13", undefined, [1, "week"], "大扫除"],
+    ["每周一三五健身", "每周一三五", "2026-12-09", undefined, [1, "week", [1, 3, 5]], "健身"],
+    ["每周二、周四 19:00 练琴", "每周二、周四 19:00", "2026-12-08", "19:00", [1, "week", [2, 4]], "练琴"],
+    ["每周一到周五打卡", "每周一到周五", "2026-12-08", undefined, [1, "week", [1, 2, 3, 4, 5]], "打卡"],
+    ["每个工作日 9:30 站会", "每个工作日 9:30", "2026-12-09", "09:30", [1, "week", [1, 2, 3, 4, 5]], "站会"],
+    ["每周末给家里打电话", "每周末", "2026-12-12", undefined, [1, "week", [6, 7]], "给家里打电话"],
+    ["每周 15:00 例会", "每周 15:00", "2026-12-08", "15:00", [1, "week"], "例会"],
+    ["每两周周五复盘", "每两周周五", "2026-12-11", undefined, [2, "week"], "复盘"],
+    ["每月5号下午3点对账", "每月5号下午3点", "2027-01-05", "15:00", [1, "month"], "对账"],
+    ["每月1号和15号交房租", "每月1号和15号", "2026-12-15", undefined, [1, "month", [1, 15]], "交房租"],
+    ["每月30号还款", "每月30号", "2026-12-30", undefined, [1, "month", [30]], "还款"],
+    ["每月底对账", "每月底", "2026-12-31", undefined, [1, "month", [31]], "对账"],
+    ["每月第一个周一例会", "每月第一个周一", "2027-01-04", undefined, [1, "month", [1], { nth: [1] }], "例会"],
+    ["每月最后一个周五聚餐", "每月最后一个周五", "2026-12-25", undefined, [1, "month", [5], { nth: [-1] }], "聚餐"],
+    ["每3个月 换滤芯", "每3个月", "2026-12-08", undefined, [3, "month"], "换滤芯"],
+    ["每两周一次例会", "每两周一次", "2026-12-08", undefined, [2, "week"], "例会"],
+    ["每周一次 20:00 大扫除", "每周一次 20:00", "2026-12-08", "20:00", [1, "week"], "大扫除"],
+    ["每月15日报税", "每月15日", "2026-12-15", undefined, [1, "month"], "报税"],
+    ["每天都喝水", "每天都", "2026-12-08", undefined, [1, "day"], "喝水"],
+    ["Sync every 2 weeks on Friday", "every 2 weeks on Friday", "2026-12-11", undefined, [2, "week"], "Sync"],
+    ["每年12月1日续费", "每年12月1日", "2027-12-01", undefined, [12, "month"], "续费"],
+    ["Water plants every day", "every day", "2026-12-08", undefined, [1, "day"], "Water plants"],
+    ["Standup every weekday at 9:30am", "every weekday at 9:30am", "2026-12-09", "09:30", [1, "week", [1, 2, 3, 4, 5]], "Standup"],
+    ["Review every Friday 3pm", "every Friday 3pm", "2026-12-11", "15:00", [1, "week"], "Review"],
+    ["Gym every mon, wed and fri", "every mon, wed and fri", "2026-12-09", undefined, [1, "week", [1, 3, 5]], "Gym"],
+    ["Meet every Monday to Friday", "every Monday to Friday", "2026-12-08", undefined, [1, "week", [1, 2, 3, 4, 5]], "Meet"],
+    ["Meet every week on Mondays and Fridays", "every week on Mondays and Fridays", "2026-12-11", undefined, [1, "week", [1, 5]], "Meet"],
+    ["Desk every 2 weeks from Tuesday-Thursday at 9am", "every 2 weeks from Tuesday-Thursday at 9am", "2026-12-09", "09:00", [2, "week", [2, 3, 4]], "Desk"],
+    ["Rent every month on the 1st and the 15th", "every month on the 1st and the 15th", "2026-12-15", undefined, [1, "month", [1, 15]], "Rent"],
+    ["Payroll every other week", "every other week", "2026-12-08", undefined, [2, "week"], "Payroll"],
+    ["Rent every month on the 1st", "every month on the 1st", "2027-01-01", undefined, [1, "month"], "Rent"],
+    ["Meds 9pm every day", "9pm every day", "2026-12-08", "21:00", [1, "day"], "Meds"],
+  ])("%s", (text, written, date, time, repeat, rest) => {
+    expect(often(text)).toEqual({ written, date, time, repeat, rest });
+  });
+
+  // Names, how many times, and what tells of something else.
+  test.each(["每日一题", "每周例会", "每周总结 PPT", "每周三次健身", "每周三天居家", "每周三到五次运动", "每周一两次锻炼", "每周一、两次跑步", "每周一小时学习", "每周五公里", "每周一 2 次训练", "每两周三次", "每月10号到15号出差", "每周日报", "每月账单", "每年体检报告", "工作日志", "统计每天的开销", "记录每天用量", "每30分钟休息", "每个人都看一遍", "everyday carry", "每周"])("none in %s", (text) => {
+    expect(findDue(text === "每周" ? "写每周计划" : text, now, "monday")).toBeNull();
+  });
+
+  test("a day written counts before one that only says how often, which a time alone does not", () => {
+    expect(often("通知：每天都要登记，12月25日截止")).toMatchObject({ written: "12月25日", repeat: undefined });
+    expect(often("每天 背单词 21:00")).toMatchObject({ written: "每天", repeat: [1, "day"] });
   });
 });
 

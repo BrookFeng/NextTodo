@@ -2031,6 +2031,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2087,6 +2088,7 @@ dependencies = [
  "ohos-hilog-binding",
  "tokio",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -2098,6 +2100,7 @@ dependencies = [
  "nexttodo-server",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-oslog",
  "tracing-subscriber",
  "uuid",

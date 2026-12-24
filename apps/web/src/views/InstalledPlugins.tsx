@@ -42,6 +42,7 @@ import { useUpdateNextTodo } from "./About";
 import { PluginAiUsage } from "./AiUsage";
 import { PanelSwitches } from "./PluginPanels";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
+import { Help, helpWith, openHelp } from "../ui/help";
 import { useMedia } from "../ui/hooks";
 import { Bell, Icon, Puzzle, Search, X } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
@@ -286,7 +287,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
   const [, navigate] = useLocation();
   const { board } = useView();
   const [list, setList] = useState(() => (lastListed?.server === serverUrl() ? lastListed.plugins : null));
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ text: string; help?: string } | null>(null);
   const [slow, setSlow] = useState(false);
   const [round, setRound] = useState(0);
   const [query, setQuery] = useState("");
@@ -305,7 +306,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
           lastListed = { server, plugins: l.plugins };
           if (live) setList(l.plugins);
         },
-        (e) => live && setFailed(forUser(tr("读取社区插件"), e)),
+        (e) => live && setFailed({ text: forUser(tr("读取社区插件"), e), help: helpWith(e) }),
       )
       .finally(() => clearTimeout(slowly));
     return () => {
@@ -357,7 +358,8 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
       {list === null ? (
         failed ? (
           <p className="empty">
-            {failed}
+            {failed.text}
+            {failed.help && <Help to={failed.help}>{tr("查看办法")}</Help>}
             <br />
             <button className="text-btn" onClick={retry}>
               {tr("重试")}
@@ -934,7 +936,8 @@ function useInstall(id?: PluginId) {
       if (had && !c.plugin.startsWith("file/") && had.manifest.version === c.manifest.version) return snack(tr("已是最新版本"));
       setChecked(c);
     } catch (e) {
-      snack(forUser(tr("检查插件包"), e));
+      const help = helpWith(e);
+      snack({ text: forUser(tr("检查插件包"), e), ...(help && { action: tr("查看办法"), onAction: () => openHelp(help) }) });
     } finally {
       setBusy(null);
     }

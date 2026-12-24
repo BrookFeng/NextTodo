@@ -14,6 +14,7 @@ import { completionDateOps, completionTimeOps, lateness } from "../domain/calend
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, spanIn, startLabel, took, upperFirst } from "../domain/dates";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
+import { putOff } from "../domain/reschedule";
 import { appended } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
@@ -138,7 +139,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
   const ghost = !leaving.has(id) && was.get(id);
   const shown = ghost ? "done" : status;
   const shared = board.sharedRoot(t.folder_id);
-  // None while paused, nor overdue (docs/design/repeat.md#暂停); till the start of a span, till then.
+  // None while paused, nor overdue (docs/design.md#暂停); till the start of a span, till then.
   const countdown = t.due && status !== "paused" && t.done_at === null ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
@@ -211,16 +212,31 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
             {/* What it waits for. */}
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
+            {status === "paused" &&
+              (viewing ? (
+                t.pause_note && <span>{t.pause_note}</span>
+              ) : (
+                <button type="button" className="d-note" aria-label={tr("在等什么")} onClick={() => actions.notePause(t)}>
+                  {t.pause_note ?? tr("写上在等什么")}
+                </button>
+              ))}
             {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
             {today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
               (t.due ? (
-                <span className="m-warn">
-                  {by.due.from
-                    ? tr("晚于后续“{{title}}”的开始（{{v1}}）", { title: by.title, v1: formatDue(by.due.from, now) })
-                    : tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
-                </span>
+                <>
+                  <span className="m-warn">
+                    {by.due.from
+                      ? tr("晚于后续“{{title}}”的开始（{{v1}}）", { title: by.title, v1: formatDue(by.due.from, now) })
+                      : tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
+                  </span>
+                  {!viewing && putOff(board, t) && (
+                    <button type="button" className="d-note" onClick={() => actions.putOffAfter(t)}>
+                      {tr("后续一并顺延")}
+                    </button>
+                  )}
+                </>
               ) : (
                 <span>{byLabel(by, now)}</span>
               ))}

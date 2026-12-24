@@ -2,7 +2,6 @@ import { Want } from '@kit.AbilityKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Shell } from '../shell/Shell';
 import { Args } from './Plugin';
 import { updateApp } from '../widgets/Kept';
@@ -10,6 +9,7 @@ import { forget as forgetChanges } from './Changes';
 import { EPOCH, keepSession, KeptSession, LOCAL, localOn, MODE, prefs } from './Preferences';
 import { clearReminders } from './Reminders';
 import { backup, commit, prepare, pull, session, start } from './Server';
+import { failed, serverLog } from '../widgets/RunLog';
 
 /** How long the server may take to write into the drive what it has as the app goes to the background, as
  * on iOS. */
@@ -50,7 +50,7 @@ async function open(): Promise<Opened> {
   // The last run's, at a port no longer this app's: should the server not start, nothing goes there.
   keepSession(undefined);
   await prefs().flush();
-  const started = await start(dir());
+  const started = await start(dir(), serverLog());
   if (prefs().getSync(EPOCH, '') !== started.epoch) {
     // The reminders, the changes the cards made and the tasks done there are of data that is not there any more.
     await clearReminders();
@@ -76,7 +76,7 @@ class User {
 }
 
 /** Starts the server here, to enter local mode: the local user, whose data it has. */
-export const startLocal = async (): Promise<User> => new User((await start(dir())).user);
+export const startLocal = async (): Promise<User> => new User((await start(dir(), serverLog())).user);
 
 /** Enters local mode, from the next start; or leaves it, and the session with it. */
 export async function setLocalMode(args: Args): Promise<undefined> {
@@ -188,7 +188,7 @@ export function writeOut(): void {
     delay = backgroundTaskManager.requestSuspendDelay('drive', end).requestId;
   } catch (e) {
     // Out of the day's time, say: what waits is written when the app is back.
-    hilog.warn(0, 'NextTodo', 'no time to write the drive: %{public}d %{public}s', (e as BusinessError).code, (e as BusinessError).message);
+    failed('no time to write the drive', e as Error);
     return;
   }
   pull(WRITING_MS).finally(end);

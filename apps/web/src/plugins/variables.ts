@@ -65,6 +65,10 @@ export const OWN: Record<string, string> = {
   ...Object.fromEntries(Object.entries(PRESETS).map(([key, own]) => [`color-${key}`, own])),
 };
 
+/** The public variables of the shapes a card or badge drawn by itself can have too, measured for frames (look.ts), and
+ * NextTodo's own each is; a plugin's theme gives them its own way (`corneredBy`). */
+export const SHAPES: Record<string, string> = { radius: "--r-card", "radius-button": "--r-btn", "radius-small": "--r-field" };
+
 /** NextTodo's own variables as values `values` of a plugin's theme make them, in light or `dark`
  * (docs/design/plugins/theme.md): its fonts before `font`, the base theme's, its titles' too; and those it
  * can't give, from those it gives, each background one whose text was checked readable on it. The base's own

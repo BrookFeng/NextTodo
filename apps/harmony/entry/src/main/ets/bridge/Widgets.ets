@@ -1,9 +1,9 @@
-import { hilog } from '@kit.PerformanceAnalysisKit';
+import { clock } from '../widgets/Clock';
 import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
 import {
-  Agenda, app, AppKept, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, forgetCards, keepCards, keepList, listOf, Look, occurrence,
+  Agenda, app, AppKept, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, FilterPage, forgetCards, keepCards, keepList, listOf, Look, occurrence,
   Picked, Pictured, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
 } from '../widgets/Kept';
 import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
@@ -14,6 +14,7 @@ import { openLocal, writeOut } from './Local';
 import { localOn, session } from './Preferences';
 import { Args } from './Plugin';
 import { words } from './Words';
+import { failed } from '../widgets/RunLog';
 
 /** The cards on the home screen, as the app's page sees them (docs/harmonyos.md#小组件): it hands their lists,
  * colours and look to them through the files of `widgets/`, and completes the tasks ticked off on them. */
@@ -90,6 +91,7 @@ export async function setWidgetFilter(args: Args): Promise<undefined> {
       except_tags: args['except_tags'] as string[] | undefined,
       within: args['within'] as number | undefined,
       due: args['due'] as string | undefined,
+      page: args['page'] as FilterPage | undefined,
     };
   });
   // Its title may change.
@@ -155,6 +157,7 @@ interface PageList {
   except_tags?: string[];
   within?: number;
   due?: string;
+  page?: FilterPage;
   tasks?: PageTask[];
   tasks_switch?: Switch;
   agenda?: Agenda;
@@ -173,6 +176,7 @@ interface PageTask {
   tags?: string[];
   badges?: TitleBadge[];
   back_on?: string;
+  waiting?: boolean;
 }
 
 const taskOf = (t: PageTask): Task => ({
@@ -186,6 +190,7 @@ const taskOf = (t: PageTask): Task => ({
   tags: t.tags,
   badges: t.badges,
   back_on: t.back_on,
+  waiting: t.waiting,
 });
 
 /** A card's `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses
@@ -275,6 +280,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           except_tags: list.except_tags,
           within: list.within,
           due: list.due,
+          page: list.page,
         };
         const to = next ? list.tasks_switch : list.agenda_switch;
         if (to !== undefined) {
@@ -390,11 +396,19 @@ export async function speak(language: string): Promise<void> {
   await draw();
 }
 
+/** The time zone the page goes by, which the cards do too; `undefined` for the phone's. */
+export async function goBy(zone: string | undefined): Promise<void> {
+  updateApp((k) => {
+    k.zone = zone;
+  });
+  await draw();
+}
+
 /** The changes the cards made for `user` and could not send yet, which the page takes in; sent from here
  * too, as soon as can be. */
 export async function takeChanges(args: Args): Promise<Changes> {
   const changes = new Changes(await takeOver(args['user'] as string));
-  flush().catch((e: Error) => hilog.warn(0, 'NextTodo', 'changes not sent: %{public}s', e.message));
+  flush().catch((e: Error) => failed('changes not sent', e));
   return changes;
 }
 
@@ -430,9 +444,9 @@ export async function completeFromCard(c: Completing): Promise<void> {
   const start = Date.now();
   for (const id of cards()) {
     const kind = card(id)?.kind;
-    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), new Date(), ticking)
+    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), clock(kept.zone), ticking)
       .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
-    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
+    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, clock(kept.zone, start), ticking, c) : undefined;
     if (row !== undefined) {
       rows.set(id, row);
     }

@@ -24,6 +24,8 @@ use crate::drive::Route;
 use crate::error::ApiError;
 #[cfg(not(target_family = "wasm"))]
 use crate::files::{self, Files};
+#[cfg(not(target_family = "wasm"))]
+use crate::github::GitHub;
 use crate::{AppState, MUTATION_RETENTION_MS, attachments, auth, db};
 #[cfg(not(target_family = "wasm"))]
 use crate::{Clock, Db, plugins::counts::Counts, snapshots::Daily};
@@ -50,10 +52,12 @@ pub async fn start<T: Send + 'static>(
 ) -> anyhow::Result<(Started, T)> {
     let dir = db.parent().expect("a database in a directory");
     let files = Files::new(dir.join(files::DIR));
+    let on_device = local.is_some();
     let state = AppState {
         local,
         snapshots: Some(Daily::new(db.to_owned(), snapshots)),
         counts: Arc::new(Counts::open(dir.join("plugin-stats.json"))),
+        github: Arc::new(if on_device { GitHub::on_device() } else { GitHub::default() }),
         ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai)
     };
     // A stand-in for GitHub, to try plugins without it (docs/design/plugins/install.md).

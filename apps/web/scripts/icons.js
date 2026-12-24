@@ -383,9 +383,10 @@ writeFileSync("src/launch.svg", launchSvg(LAUNCH, "currentColor", { more: (s) =>
 const START_ICONS = Object.fromEntries(looks.filter((l) => l.theme === "default" && l.accent === "emerald").map((l) => [l.scheme, launchSvg(START, l.main)]));
 
 // iOS: the full square, which the system rounds, in the one size Xcode makes the others from, for the app
-// icon and the others; and the launch screen's drawing.
+// icon and each it changes to, the app's own too, as changing back to that otherwise fails on some (docs/ios.md#app-图标);
+// and the launch screen's drawing.
 png(square, 1024, `${IOS}/AppIcon.appiconset/AppIcon-512@2x.png`);
-for (const [name, icon] of others) {
+for (const [name, icon] of Object.entries(ICONS)) {
   const set = `${IOS}/AppIcon-${name}.appiconset`;
   mkdirSync(set, { recursive: true });
   png(tileSvg({ icon, round: false }), 1024, `${set}/icon.png`);

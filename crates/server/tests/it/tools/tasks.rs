@@ -570,3 +570,70 @@ async fn a_span_is_written_in_its_due_date_and_never_holds_it_back() {
         (Some("2026-12-28"), &json!("2026-12-28"), &json!("14:00"))
     );
 }
+
+#[tokio::test]
+async fn several_tasks_are_edited_rescheduled_or_chained_in_one_batch() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "写提纲" })).await;
+    t.ok(&s, "add", json!({ "title": "评审", "due": "2026-12-28 14:00-15:00", "start": "2026-12-27", "remind": "30m" })).await;
+    t.ok(&s, "add", json!({ "title": "周报", "due": "2026-12-29", "repeat": "1w", "repeat_until": "2027-01-10" })).await;
+    let show = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"].clone();
+
+    t.ok(&s, "edit", json!({ "tasks": [1, 2, 3], "tag": ["早上"], "starred": true })).await;
+    for n in 1..=3 {
+        let shown = show(n).await;
+        assert_eq!((&shown["tags"], &shown["starred"]), (&json!(["早上"]), &json!(true)));
+    }
+    let r = t.tool(&s, "edit", json!({ "tasks": [1, 2], "due": "2026-12-30" })).await;
+    assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("due")));
+
+    let moved = t.ok(&s, "reschedule", json!({ "tasks": [1, 2, 3], "to": "2026-12-30" })).await;
+    let meeting = json!({ "date": "2026-12-30", "time": "15:00", "reminders": [{ "before": 30 }], "from": { "date": "2026-12-30", "time": "14:00" } });
+    assert_eq!((&show(1).await["due"], &show(2).await["due"]), (&json!({ "date": "2026-12-30" }), &meeting));
+    assert_eq!(show(2).await["start"], "2026-12-29");
+    // Next week's is due when it was to be.
+    assert_eq!(show(3).await["due"]["repeat"]["moved_from"], "2026-12-29");
+    // Past what one repeats until, none is.
+    let r = t.tool(&s, "reschedule", json!({ "tasks": [1, 3], "to": "2027-01-11" })).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(show(1).await["due"]["date"], "2026-12-30");
+    t.ok(&s, "undo", json!({ "batch": moved["data"]["batch"] })).await;
+    assert_eq!((&show(1).await["due"], &show(2).await["due"]["date"]), (&Value::Null, &json!("2026-12-28")));
+
+    // The link there already stays the one it is.
+    t.ok(&s, "dep_add", json!({ "before": 1, "after": 2 })).await;
+    let chained = t.ok(&s, "dep_add", json!({ "tasks": [1, 2, 3] })).await;
+    assert_eq!(chained["data"]["changes"].as_array().unwrap().len(), 1, "{chained}");
+    assert_eq!(show(3).await["status"], "waiting");
+    let r = t.tool(&s, "dep_add", json!({ "tasks": [1] })).await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
+}
+
+#[tokio::test]
+async fn follow_ups_go_along_with_a_task_put_off_past_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let plan = json!({ "tasks": [
+        { "ref": "a", "title": "写初稿", "due": "2026-12-20" },
+        { "ref": "b", "title": "评审", "due": "2026-12-23 14:00-15:00", "after": ["a"] },
+        { "ref": "c", "title": "投稿", "due": "2026-12-26", "after": ["b"] },
+        { "title": "周报", "due": "2026-12-27", "repeat": "1w", "repeat_until": "2026-12-28", "after": ["c"] },
+    ] });
+    t.ok(&s, "apply", json!({ "plan": plan })).await;
+    let due = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"]["due"].clone();
+
+    // Alone, it is told of what it is now too late for.
+    let alone = t.ok(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24" })).await;
+    assert_eq!((numbers(&alone["data"]["late"]), &alone["data"]["late"][0]["due_by"]["number"]), (vec![1], &json!(2)), "{alone}");
+    assert!(text(&alone).contains("截止晚于后续 #2 评审的开始（2026-12-23 14:00）"), "{}", text(&alone));
+    // One that can't go along, repeating until before then, has none go.
+    let r = t.tool(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24", "with_after": true })).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    t.ok(&s, "dep_remove", json!({ "before": 3, "after": 4 })).await;
+    let along = t.ok(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24", "with_after": true })).await;
+    assert_eq!((&along["data"]["late"], due(2).await["from"]["date"].clone()), (&Value::Null, json!("2026-12-25")));
+    assert_eq!((due(3).await, due(4).await["date"].clone()), (json!({ "date": "2026-12-28" }), json!("2026-12-27")));
+    t.ok(&s, "undo", json!({ "batch": along["data"]["batch"] })).await;
+    assert_eq!((due(1).await["date"].clone(), due(3).await["date"].clone()), (json!("2026-12-24"), json!("2026-12-26")));
+}

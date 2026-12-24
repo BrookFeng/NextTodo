@@ -41,6 +41,8 @@ pub struct GitHub {
     kept: Mutex<HashMap<String, Answer>>,
     /// What the API said it allows more this hour, and when it allows more again; none before it said.
     left: Mutex<Option<Left>>,
+    /// Asked from the user's own device, in local mode, rather than from a server.
+    on_device: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -140,6 +142,11 @@ impl Default for GitHub {
 }
 
 impl GitHub {
+    /// As reached from the user's own device.
+    pub fn on_device() -> Self {
+        GitHub { on_device: true, ..GitHub::default() }
+    }
+
     /// What stands in for GitHub at `base`, answering for its API, its files and its website, which ask for
     /// paths of their own.
     pub fn stand_in(base: &str) -> Self {
@@ -155,7 +162,15 @@ impl GitHub {
             .timeout_per_read(Some(Duration::from_secs(60)))
             .build()
             .into();
-        GitHub { api: api.into(), raw: raw.into(), web: web.into(), agent, kept: Mutex::default(), left: Mutex::default() }
+        GitHub {
+            api: api.into(),
+            raw: raw.into(),
+            web: web.into(),
+            agent,
+            kept: Mutex::default(),
+            left: Mutex::default(),
+            on_device: false,
+        }
     }
 
     /// The latest release of `repo` now: one just published is what its author wants installed.
@@ -174,7 +189,7 @@ impl GitHub {
     fn tagged(&self, repo: &PluginId) -> Result<Release, ApiError> {
         let mut at = format!("{}/{}/releases/latest", self.web, repo.as_str());
         for _ in 0..3 {
-            let res = self.agent.get(&at).config().max_redirects(0).build().call().map_err(|e| unreachable(&e))?;
+            let res = self.agent.get(&at).config().max_redirects(0).build().call().map_err(|e| self.unreachable(&e))?;
             let to = match res.status().as_u16() {
                 300..=399 => res.headers().get("location").and_then(|l| l.to_str().ok()),
                 404 => None,
@@ -243,14 +258,14 @@ impl GitHub {
 
     /// The package at `url`, no bigger than any file is; none when there is none there.
     pub fn download(&self, url: &str) -> Result<Option<Vec<u8>>, ApiError> {
-        let res = self.agent.get(url).call().map_err(|e| unreachable(&e))?;
+        let res = self.agent.get(url).call().map_err(|e| self.unreachable(&e))?;
         match res.status().as_u16() {
             200..=299 => {}
             404 => return Ok(None),
             status => return Err(failed(status)),
         }
         let mut bytes = Vec::new();
-        res.into_body().as_reader().take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).map_err(|e| unreachable(&e))?;
+        res.into_body().as_reader().take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).map_err(|e| self.unreachable(&e))?;
         if bytes.len() > MAX_FILE_SIZE as usize {
             return Err(ApiError::too_large());
         }
@@ -287,7 +302,7 @@ impl GitHub {
             .header("Accept", accept)
             .header("X-GitHub-Api-Version", "2022-11-28")
             .call()
-            .map_err(|e| Refused::Failed(unreachable(&e)))?;
+            .map_err(|e| Refused::Failed(self.unreachable(&e)))?;
         let quota = quota(res.headers());
         if let Some(said) = quota {
             let mut left = self.left.lock().unwrap_or_else(PoisonError::into_inner);
@@ -304,14 +319,19 @@ impl GitHub {
             return Err(limited(until.saturating_duration_since(Instant::now())));
         }
         ok(&res).map_err(Refused::Failed)?;
-        res.body_mut().read_to_vec().map_err(|e| Refused::Failed(unreachable(&e)))
+        res.body_mut().read_to_vec().map_err(|e| Refused::Failed(self.unreachable(&e)))
+    }
+
+    fn unreachable(&self, e: &dyn std::fmt::Display) -> ApiError {
+        tracing::warn!(error = %e, "GitHub unreachable");
+        ApiError::github_unreachable(self.on_device)
     }
 
     /// What is at `url`, not through the API.
     fn read(&self, url: &str) -> Result<Vec<u8>, ApiError> {
-        let mut res = self.agent.get(url).call().map_err(|e| unreachable(&e))?;
+        let mut res = self.agent.get(url).call().map_err(|e| self.unreachable(&e))?;
         ok(&res)?;
-        res.body_mut().read_to_vec().map_err(|e| unreachable(&e))
+        res.body_mut().read_to_vec().map_err(|e| self.unreachable(&e))
     }
 }
 
@@ -344,11 +364,6 @@ fn no_release() -> ApiError {
 
 fn failed(status: u16) -> ApiError {
     ApiError::upstream(tr!("GitHub 出错（{{status}}）", status = status))
-}
-
-fn unreachable(e: &dyn std::fmt::Display) -> ApiError {
-    tracing::warn!(error = %e, "GitHub unreachable");
-    ApiError::upstream(tr!("无法连接 GitHub，请检查网络后重试"))
 }
 
 fn json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {

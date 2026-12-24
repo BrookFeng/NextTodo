@@ -18,7 +18,6 @@ import { ApiError, api, serverUrl } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import { tr } from "../i18n";
 import { editedFilter, filterParts, savedFilter } from "../next-filter";
-import { zoneHere } from "../prefs";
 import { useSession, useView } from "../session";
 import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
@@ -182,7 +181,6 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
   const [to, there] = mail ? (["address", !!user.email] as const) : kind === "qq" ? (["qq", user.qq !== null] as const) : (["target", !!ch.target] as const);
   const turn = (on: boolean) => {
     if (on && !there) return setOpen(to);
-    if (on) zoneHere(session);
     change({ enabled: on });
   };
   // The first time, it takes the way on.
@@ -190,7 +188,6 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
     await running.current;
     const first = !kept.current?.target;
     kept.current = await api<Channel>("PUT", url(kind), first ? { target, enabled: true } : { target });
-    if (first) zoneHere(session);
     setCh(kept.current);
     setOpen(null);
   };
@@ -250,7 +247,6 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
           address={user.email ?? ""}
           onClose={() => setOpen(null)}
           onVerified={(u) => {
-            zoneHere(session);
             session.setUser(u);
             setUser(u);
             // Verified, the address takes email reminders on.
@@ -265,7 +261,6 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
           bound={user.qq}
           onClose={() => setOpen(null)}
           onBound={(u) => {
-            zoneHere(session);
             session.setUser(u);
             setUser(u);
             // Bound, the QQ takes QQ reminders on.

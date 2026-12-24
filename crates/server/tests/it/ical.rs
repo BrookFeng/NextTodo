@@ -55,6 +55,19 @@ async fn a_link_reads_what_is_due_and_done_and_others_in_shared_folders_and_noth
         "{ics}"
     );
 
+    // With a time zone fixed, a time is the moment it is there, a date stays one.
+    let fix = async |zone: Option<&str>| {
+        let r = t.mutate(&alice, json!([{ "op": "prefs.set", "fixed_time_zone": zone }])).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    };
+    fix(Some("Asia/Shanghai")).await;
+    let fixed = read(&t, secret).await.1;
+    assert!(
+        fixed.contains("DTSTART:20251103T013000Z\r\nDURATION:PT0S\r\n") && fixed.contains("DTSTART;VALUE=DATE:20251105\r\n"),
+        "{fixed}"
+    );
+    fix(None).await;
+
     // An event stays the same one, to be updated where it is: a time of a repeating task once done, a task
     // moved.
     let (rent, meeting) = (uid(&ics, "交房租", ":20251105"), uid(&ics, "组会\\; 带电脑", ":20251103"));

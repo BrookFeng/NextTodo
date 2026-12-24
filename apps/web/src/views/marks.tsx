@@ -7,6 +7,8 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Dated } from "../domain/board";
 import { useView } from "../session";
 import { pace } from "../theme";
+import { tr } from "../i18n";
+import type { Snack } from "../ui/feedback";
 import { opensHere, useSelection } from "./nav";
 
 interface Marks {
@@ -35,7 +37,7 @@ interface Marking {
   flash(ids: TaskId[]): void;
   /** 查看 on the snackbar of what unlocked these: the one's details, or a dialog listing them; in the main window from
    * a widget with no room for it. None without any. */
-  viewing(unlocked: Task[]): (() => void) | undefined;
+  viewing(unlocked: Task[]): Snack["more"];
   /** Puts that dialog away. */
   unlist(): void;
 }
@@ -108,7 +110,7 @@ export function MarksProvider({ children }: { children: ReactNode }) {
         // A small widget has no room to list several.
         if (!ids.length || (ids.length > 1 && !opensHere())) return;
         // On the page as it is by then, which the user may have left meanwhile.
-        return () => (ids.length === 1 ? select.current(ids[0]) : setMarks((m) => ({ ...m, listed: ids })));
+        return { label: tr("查看"), onClick: () => (ids.length === 1 ? select.current(ids[0]) : setMarks((m) => ({ ...m, listed: ids }))) };
       },
       unlist: () => setMarks((m) => ({ ...m, listed: null })),
       completed(id, unlocked, by, was) {

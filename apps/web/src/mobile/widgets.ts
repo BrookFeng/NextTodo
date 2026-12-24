@@ -1,6 +1,7 @@
 // The home-screen widgets: how each is set, and what they are handed (docs/android/widgets.md).
 
-import { app, inCard } from "../api/http";
+import { app, beside, inCard } from "../api/http";
+import { windowless } from "../capacitor";
 import type { CardHtml } from "../api/types/CardHtml";
 import type { FileId } from "../api/types/FileId";
 import type { Plugin } from "../api/types/Plugin";
@@ -24,7 +25,7 @@ import type { PublicVariables } from "../theme";
 import { installedName } from "../views/plugin-switches";
 import { cardPicture } from "./card-picture";
 import { inTurn, session } from "./session";
-import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetCards, widgetDays, widgetLists } from "./widget-data";
+import { type Calendars, type CardLook, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
 
 /** Has the “插件卡片” widget `id` show card `name` of `plugin`. */
 export async function setWidgetCard(id: PlacedWidget["id"], plugin: PluginId, name: string) {
@@ -40,9 +41,9 @@ export async function setWidgetLook(look: WidgetLook) {
   session()?.changed();
 }
 
-/** Has the widget `id` list what `filter` lets through, and hands it its list. */
-export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filter: WidgetFilter) {
-  await NextTodo.setWidgetFilter({ id, filter: chosenFilter(filter), ...serverFilter(board, filter) });
+/** Has the widget `id` list what `chosen`, as `chosenFilter` or `showingPage` gives it, has, and hands it its list. */
+export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], chosen: string | undefined) {
+  await NextTodo.setWidgetFilter({ id, filter: chosen, ...widgetAsks(board, chosen) });
   session()?.changed();
 }
 
@@ -60,7 +61,7 @@ export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unkno
       const f = widgetFilter(board, w.filter);
       return f.tags.includes(from) || f.except_tags.includes(from);
     });
-    for (const w of had) await setWidgetFilter(board, w.id, retag(widgetFilter(board, w.filter), from, to));
+    for (const w of had) await setWidgetFilter(board, w.id, chosenFilter(retag(widgetFilter(board, w.filter), from, to)));
     return had;
   });
   done.catch(failed);
@@ -68,7 +69,7 @@ export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unkno
     void inTurn(async () => {
       const had = await done;
       const now = new Map((await NextTodo.widgets()).widgets.map((w) => [w.id, w.filter]));
-      for (const w of had) if (now.get(w.id) === chosenFilter(retag(widgetFilter(board, w.filter), from, to))) await setWidgetFilter(board, w.id, widgetFilter(board, w.filter));
+      for (const w of had) if (now.get(w.id) === chosenFilter(retag(widgetFilter(board, w.filter), from, to))) await setWidgetFilter(board, w.id, w.filter);
     }).catch(failed);
 }
 
@@ -157,6 +158,8 @@ export function widgetFeed(signedIn: Session) {
         readPackage(signedIn, file, css, (bytes) => {
           sheets[file] = sheetText(bytes);
           session()?.changed();
+          // What it is there for, maybe: a card just put on the home screen waits to be drawn.
+          if (windowless) session()?.now();
         });
     }
     return sheets[file];
@@ -191,11 +194,12 @@ export function widgetFeed(signedIn: Session) {
       seq,
       nextStart: start ? [start.date, start.time].filter(Boolean).join(" ") : undefined,
       plugins: drawn.map((p) => p.id),
+      acting: plugins.filter((p) => p.package!.manifest.background).map((p) => p.id),
       ...drawing,
     });
     dressed = dress;
-    // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
-    if (inCard) return;
+    // Not a page beside the app's, whose copy may be behind: the days last the widgets 400 days.
+    if (beside) return;
     const prefs = prefsOf(board);
     const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
     const from = labelledFrom(board.now.today, calendars.week_start);

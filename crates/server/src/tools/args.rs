@@ -3,12 +3,16 @@
 use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, RemindItem, RemindText, RepeatText, WhenText};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FolderColor,
-    FolderIcon, KeepDone, Language, MediaType, NewTasks, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, Title, WeekStart,
+    AiPictures, AttachmentId, BadgeText, Date, Description, DeviceName, DeviceNote, FileName, FilterDue, FilterName, FilterState,
+    FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag,
+    TagGroup, TimeZone, Title, WeekStart,
 };
+use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
+use serde::de::Error;
 use serde::{Deserialize, Deserializer};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -55,6 +59,13 @@ macro_rules! filtered {
             #[serde(default)]
             #[schemars(with = "Vec<String>", description = "不列出带其中任一标签的事项")]
             pub except_tags: Vec<Tag>,
+            #[serde(default)]
+            #[schemars(description = "true：须带 tags 中的全部标签，而不是任一个")]
+            pub every_tag: bool,
+            #[schemars(description = "按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的，或某人的用户名")]
+            pub assignee: Option<String>,
+            #[schemars(with = "Option<u16>", description = "仅列出这么多天没有改动过的事项，1 到 365")]
+            pub idle: Option<IdleDays>,
             $($last)*
         }
 
@@ -68,6 +79,9 @@ macro_rules! filtered {
                     starred: self.starred,
                     tags: &self.tags,
                     except_tags: &self.except_tags,
+                    every_tag: self.every_tag,
+                    assignee: self.assignee.as_deref(),
+                    idle: self.idle,
                 }
             }
         }
@@ -85,6 +99,9 @@ pub struct Asked<'a> {
     pub starred: bool,
     pub tags: &'a [Tag],
     pub except_tags: &'a [Tag],
+    pub every_tag: bool,
+    pub assignee: Option<&'a str>,
+    pub idle: Option<IdleDays>,
 }
 
 filtered! {
@@ -198,16 +215,6 @@ impl std::fmt::Display for TaskRef {
     }
 }
 
-/// A task number written as text: `"42"` or `"#42"`, or `"@alice#42"` with whose it is.
-pub fn task_ref(s: &str) -> Option<(Option<&str>, i64)> {
-    let s = s.trim();
-    let (user, number) = match s.strip_prefix('@') {
-        Some(rest) => rest.split_once('#').map(|(user, n)| (Some(user.trim()), n))?,
-        None => (None, s.strip_prefix('#').unwrap_or(s)),
-    };
-    Some((user, number.trim().parse().ok()?))
-}
-
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ShowArgs {
@@ -218,7 +225,9 @@ pub struct ShowArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SearchArgs {
-    #[schemars(description = "关键词，空格隔开；写 #标签名 的是带这个标签的事项，如 \"#早上 电话\"")]
+    #[schemars(
+        description = "关键词，空格隔开；写 #标签名 的是带这个标签的事项，如 \"#早上 电话\"；写事项编号（42 或 #42）的，那一项排在最前"
+    )]
     pub query: String,
     #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,
@@ -313,8 +322,13 @@ pub struct AddArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditArgs {
-    #[schemars(description = "事项编号")]
-    pub task: TaskRef,
+    /// Under its name while only one could be given, too.
+    #[serde(alias = "task", deserialize_with = "one_or_more")]
+    #[schemars(
+        description = "事项编号。几项一起改时，只能改 start、remind、assign、unassign、tag、untag、starred，其余的一项一项改；几项一起改到同一天用 reschedule",
+        length(min = 1)
+    )]
+    pub tasks: Vec<TaskRef>,
     #[schemars(with = "Option<String>", description = "新标题")]
     pub title: Option<Title>,
     #[schemars(with = "Option<String>", description = "新描述，Markdown，整段替换；仅修改其中一段时用 replace 或 append")]
@@ -381,7 +395,7 @@ pub struct EditArgs {
     pub starred: Option<bool>,
     #[schemars(
         with = "Option<String>",
-        description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻；未同时提供 today 和 time 时按 UTC 换算"
+        description = "修改已结束事项的完成时间，或一条完成记录完成的日期：仍在重复的默认改最晚完成的那条，用 record 指定别的；做完最后一次的重复事项，完成时间和这一次的记录一起改。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时保留原有的时刻"
     )]
     pub done_at: Option<DoneWhen>,
     #[schemars(
@@ -407,6 +421,39 @@ pub struct TasksArgs {
     pub tasks: Vec<TaskRef>,
 }
 
+/// The tasks given in a list, or one alone.
+fn one_or_more<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<TaskRef>, D::Error> {
+    let tasks = match Value::deserialize(d)? {
+        Value::Array(tasks) => tasks,
+        one => vec![one],
+    };
+    tasks.into_iter().map(|t| serde_json::from_value(t).map_err(D::Error::custom)).collect()
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RescheduleArgs {
+    #[schemars(description = "事项编号", length(min = 1))]
+    pub tasks: Vec<TaskRef>,
+    #[schemars(description = "改到哪天，YYYY-MM-DD")]
+    pub to: Date,
+    #[schemars(
+        description = "改完晚于后续的截止时，将后续（含后续的后续）一并顺延：最早的一项刚好不早于它，其余顺延同样多天，间隔不变；默认 false"
+    )]
+    #[serde(default)]
+    pub with_after: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PauseArgs {
+    #[schemars(description = "事项编号", length(min = 1))]
+    pub tasks: Vec<TaskRef>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "在等什么，一句话，如“等房东回复”，最多 100 个字；已暂停的事项也可再改，null 清除")]
+    pub note: Option<Option<PauseNote>>,
+}
+
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DoneArgs {
@@ -417,7 +464,7 @@ pub struct DoneArgs {
     pub end_repeat: bool,
     #[schemars(
         with = "Option<String>",
-        description = "补记完成时间：当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时使用当前的时刻，重复事项按 at 的日期而非 today 计算；未同时提供 today 和 time 时按 UTC 换算"
+        description = "补记完成时间：当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于当前时间；仅提供日期时使用当前的时刻，重复事项按 at 的日期而非今天计算"
     )]
     pub at: Option<DoneWhen>,
 }
@@ -605,6 +652,12 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
+        description = "固定的时区，IANA 名，如 Asia/Shanghai：今天、逾期、提醒和所有时间在每台设备上都按它算，设备和它的时区不同时才需要；null 恢复为跟随设备（默认）；未提供则不修改"
+    )]
+    pub time_zone: Option<Option<TimeZone>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<String>",
         description = "节假日插件标出哪个地区的节假日，“每个法定工作日”重复也按该地区的放假计算：地区代码 CN（中国大陆，默认）、HK、MO、TW、SG、MY、JP、KR、TH、VN、ID、PH、IN、AE、US、CA、MX、BR、GB、IE、FR、DE、IT、ES、NL、CH、SE、RU、AU、NZ；null 恢复默认；未提供则不修改"
     )]
     pub holiday_region: Option<Option<Region>>,
@@ -698,6 +751,18 @@ pub struct FilterArg {
     #[serde(default)]
     #[schemars(with = "BTreeMap<String, Vec<String>>", description = "不看带这些插件小标签的事项，写法同 badges")]
     pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    #[serde(default)]
+    #[schemars(description = "true：须带 tags 中的全部标签，而不是任一个")]
+    pub every_tag: bool,
+    #[schemars(
+        with = "Option<String>",
+        description = "只用于显示为页面的筛选：ready 仅查看可做的，waiting 仅查看还不能做的（等前置完成或未到可做时间）；未提供则都看"
+    )]
+    pub state: Option<FilterState>,
+    #[schemars(description = "按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的，或某人的用户名")]
+    pub assignee: Option<String>,
+    #[schemars(with = "Option<u16>", description = "仅查看这么多天没有改动过的事项，1 到 365")]
+    pub idle: Option<IdleDays>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
@@ -758,6 +823,18 @@ pub struct DeleteArgs {
     #[serde(default)]
     #[schemars(description = "要删除的文件夹路径，其中的内容一并删除")]
     pub folders: Vec<String>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DepAddArgs {
+    #[schemars(description = "前置事项的编号")]
+    pub before: Option<TaskRef>,
+    #[schemars(description = "后续事项的编号")]
+    pub after: Option<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "代替 before 和 after：至少两项，按先后连成一串，每一项须等前一项完成；已经连着的不重复连")]
+    pub tasks: Vec<TaskRef>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

@@ -1,13 +1,14 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { http } from '@kit.NetworkKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
+import { clock } from './Clock';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
 import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
+import { failed } from './RunLog';
 
 /** The server turned a request down: `message` its words for the user. */
 export class HttpError extends Error {
@@ -38,7 +39,7 @@ export const offline = (e: Error): boolean => OFFLINE.includes((e as BusinessErr
 /** What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: why, in the server's
  * words, or as out of reach; else to try again later, the cause going to the log. */
 export function forUser(say: resourceManager.ResourceManager, what: string, e: Error): string {
-  hilog.warn(0, 'NextTodo', '%{public}s failed: %{public}s', what, `${(e as BusinessError).code} ${e.message}`);
+  failed(e instanceof HttpError ? `told the user of a failure, ${e.status}` : 'told the user of a failure', e);
   if (e instanceof HttpError) {
     return say.getStringSync($r('app.string.failed_because').id, what, e.message);
   }
@@ -113,12 +114,17 @@ class ToolArgs {
 class NextArgs extends ToolArgs {
   within?: number;
   due?: string;
+  /** The page of a filter, by its name, with what can't be done yet, as it lists. */
+  filter?: string;
+  waiting?: boolean;
   limit: number;
 
   constructor(filter: Chosen, now: Date, limit: number, plugins: string[]) {
     super(filter, now, plugins);
     this.within = filter.within;
     this.due = filter.due;
+    this.filter = filter.page?.name;
+    this.waiting = filter.page === undefined ? undefined : true;
     this.limit = limit;
   }
 }
@@ -157,19 +163,35 @@ interface Resting extends Task {
   index: number;
 }
 
+/** One that can't be done yet, `status` why. */
+interface Waiting extends Task {
+  status: string;
+}
+
 interface NextData {
   tasks: Task[];
   total: number;
   resting?: Resting[];
+  waiting?: Waiting[];
+  waiting_total?: number;
   next_start?: string;
 }
 
-/** The tasks of `data`, with those back tomorrow in their places: as the app hands them over, to be listed then with no
- * server to ask. */
+/** The tasks of `data`, with those back tomorrow in their places, to be listed then with no server to ask, and after them
+ * those that can't be done yet: as the app hands them over. */
 function tasksOf(data: NextData): Task[] {
   const tasks = [...data.tasks];
   for (const t of data.resting ?? []) {
     tasks.splice(t.index, 0, t);
+  }
+  for (const t of data.waiting ?? []) {
+    t.waiting = true;
+    if (t.status === 'paused') {
+      // It has no deadline to make for as long.
+      t.due = undefined;
+      t.due_by = undefined;
+    }
+    tasks.push(t);
   }
   return tasks;
 }
@@ -180,7 +202,7 @@ const SERVER_MOST = 500;
 /** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now, with the
  * badges and marks of `plugins`; of the “接下来” ones', the first tasks, or `all` it gives. */
 async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
-  const now = new Date();
+  const now = clock(app().zone);
   if (next) {
     const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST, plugins))) as Read<NextData>;
     return {
@@ -189,7 +211,7 @@ async function fetchList(session: Session, next: boolean, filter: Chosen, plugin
       seq: read.seq,
       at: Date.now(),
       tasks: tasksOf(read.data),
-      more: read.data.total - read.data.tasks.length,
+      more: read.data.total - read.data.tasks.length + (read.data.waiting_total ?? 0) - (read.data.waiting?.length ?? 0),
       nextStart: read.data.next_start,
     };
   }
@@ -202,7 +224,7 @@ async function fetchList(session: Session, next: boolean, filter: Chosen, plugin
  * tool's, which the agenda has not. */
 async function nextStart(session: Session): Promise<string | undefined> {
   const empty: Chosen = {};
-  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, new Date(), 1, []))) as Read<NextData>).data.next_start;
+  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, clock(app().zone), 1, []))) as Read<NextData>).data.next_start;
 }
 
 /** Whether `a` and `b` are the same plugins: others handed over meanwhile, what was fetched is of those before. */
@@ -210,7 +232,7 @@ const samePlugins = (a: string[], b: string[]): boolean => a.length === b.length
 
 /** Fetches the lists of the cards `ids`, all by default, from the server when signed in: one for each kind
  * of list and filter they have, kept by this process as each card's; and, for the “插件卡片” cards, the cards of
- * the plugins on the device, should there be any. A folder listed that has been renamed or deleted elsewhere leaves
+ * the plugins on the device, should there be any. A folder listed, or a page shown, that has been renamed or deleted elsewhere leaves
  * the list as it is until the app hands over the paths as they are now. */
 export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const kept = app();
@@ -241,12 +263,16 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
   for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
     const next = card(by[0])?.kind === 'next';
+    // Gone, there is nothing to ask for.
+    if (filter.page !== undefined && filter.page.name === undefined) {
+      continue;
+    }
     let list: Listed;
     try {
       // A card switched to a folder finds that folder's among them.
       list = await fetchList(session, next, filter, plugins, by.some((id) => folderShown(id, kept) !== undefined));
     } catch (e) {
-      if (e instanceof HttpError && e.status === 404 && (filter.folders !== undefined || filter.except_folders !== undefined)) {
+      if (e instanceof HttpError && e.status === 404 && (filter.folders !== undefined || filter.except_folders !== undefined || filter.page !== undefined)) {
         continue;
       }
       throw e as Error;

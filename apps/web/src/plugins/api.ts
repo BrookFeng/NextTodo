@@ -199,7 +199,8 @@ export interface Card {
   progress?: number;
   /** How the plugin draws it in place of the rest, in phones' widgets too since 1.6: up to 16 KB of HTML (4
    * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
-   * `data-action` does nothing on it, its clicks come from another plugin's page. */
+   * Elements with `data-action` the background hears tapped in NextTodo's widgets, `card.action`, since 1.7; not on
+   * another plugin's page, whose clicks may be its own. */
   html?: string;
 }
 
@@ -305,11 +306,19 @@ export interface Events {
   /** An element with `data-action` clicked in its badge's HTML on task `task`, on this device: in the background alone.
    * Since 1.5. */
   "badge.action": { task: TaskId; action: string };
+  /** An element with `data-action` tapped in its card `card`, in a widget or the menu bar panel of this device: in the
+   * background alone, which a phone may have started for it with the app closed. What comes of it is waited for by the
+   * promise the listener returns, before the widget shows the card anew. Since 1.7. */
+  "card.action": { card: string; action: string };
+  /** Its cards in this phone's widgets are to be as they are now, put up with `nt.cards.set`: midnight has passed, or a
+   * notification of its came due. In the background alone, started for it and waited for as for `card.action`; on Android
+   * alone, a computer's background running on by itself. Since 1.7. */
+  "card.refresh": undefined;
 }
 
 export interface Nt {
   readonly context: Context;
-  on<E extends keyof Events>(event: E, listener: (value: Events[E]) => void): () => void;
+  on<E extends keyof Events>(event: E, listener: (value: Events[E]) => void | Promise<void>): () => void;
   /** The copy on this device; with `read`. */
   data(): Promise<Data>;
   /** Made together, one step to undo; each with its permission (`PluginOp`). */

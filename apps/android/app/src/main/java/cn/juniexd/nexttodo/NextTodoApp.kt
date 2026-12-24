@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
-import android.util.Log
 import cn.juniexd.nexttodo.reminders.ReminderReceiver
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
@@ -16,7 +15,9 @@ class NextTodoApp : Application() {
         super.onCreate()
         // `Restart`'s process, which ends this one, runs nothing of the app.
         if (processName() != packageName) return
+        Zone.apply(this)
         Server.migrate(this)
+        RunLog.open(this)
         Channels.create(this)
         // The system tells only receivers registered at run time of the phone being unlocked.
         registerReceiver(ReminderReceiver(), IntentFilter(Intent.ACTION_USER_PRESENT))
@@ -25,12 +26,17 @@ class NextTodoApp : Application() {
                 Local.open(this)
             } catch (e: Exception) {
                 // The page tries again, and says why it failed; the widget asks to open the app.
-                Log.w(TAG, "local mode did not start", e)
+                RunLog.failed("local mode did not start", e)
             }
         }
         Widget.split(this)
         // To the mode now: in local mode its refreshes need no network (docs/local.md#android).
         if (Widget.placed(this) || Agenda.placed(this)) Widget.schedule(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level != TRIM_MEMORY_UI_HIDDEN) RunLog.say("memory short, level $level")
     }
 
     private fun processName(): String =

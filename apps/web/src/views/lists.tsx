@@ -1,7 +1,7 @@
 // The bodies of the main pages: what is next, or what a saved filter picks, what is done, a folder (the root too),
 // search results.
 
-import { ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
+import { ChevronsDownUp, FolderPlus, Folders, type LucideIcon } from "lucide-react";
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
@@ -9,19 +9,21 @@ import type { Folder } from "../api/types/Folder";
 import type { Op } from "../api/types/Op";
 import type { FolderId } from "../api/types/FolderId";
 import type { AiJob } from "../api/types/AiJob";
+import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
 import type { FilterPageId } from "../api/types/FilterPageId";
-import { find, findFolders, names, searching } from "../domain/search";
+import { find, findFolders, names, numbers, searching } from "../domain/search";
 import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
+import { grouped } from "../domain/tags";
 import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
 import { day, daysFrom, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
-import { useKeptOn } from "../kept";
+import { useKept, useKeptOn } from "../kept";
 import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersGone, narrows, narrowsWithin, readyIn, setFilter, useListedBy, waitingIn } from "../next-filter";
 import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
 import { useDrawn } from "../ui/places";
@@ -29,19 +31,21 @@ import { Fold, FoldTitle, RowFold } from "../ui/fold";
 import { Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
-import { Icon, List, Workflow } from "../ui/icons";
+import { Clock, Folder as FolderIcon, Icon, List, Tag as TagIcon, Workflow } from "../ui/icons";
+import { MenuButton } from "../ui/menu";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
 import { BatchButton, GroupChoice, useChoice, useListed } from "./batch";
 import { Chain, goesOn, useChains } from "./chain";
-import { type DueGroup, type FolderGroup, type PageGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { type DueGroup, type FolderGroup, type PageGroup, type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { EditFilter } from "./filter";
 import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
+import { useTags } from "./tags";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { HandleOverdue } from "./overdue";
 import { said } from "./plugin-switches";
@@ -54,7 +58,7 @@ import { PluginPanels } from "./PluginPanels";
 import { EmptyArt } from "../ui/theme-art";
 
 /** A group of rows, by its key: its title, the title's class, its tasks. */
-type RowGroup = [DueGroup | PageGroup | FolderGroup, string, string, Task[]];
+type RowGroup = [DueGroup | PageGroup | FolderGroup | TagsGroup, string, string, Task[]];
 
 const GROUPS: [DueGroup, string, string][] = [
   ["overdue", tr("已逾期"), "overdue"],
@@ -67,16 +71,42 @@ const GROUPS: [DueGroup, string, string][] = [
 /** Where a switch of “接下来”'s is kept, or of the page of a filter apart, as its page's id is no user's alone. */
 const keptOf = (key: string, page?: FilterPageId) => (page ? `${key}:${page}` : key);
 
-/** Whether “接下来”, or the page of a filter, is grouped by folder rather than by when due, as picked on this device;
- * not in a desktop widget, which has no such choice. */
-function useByFolder(page?: FilterPageId): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKeptOn(keptOf("nexttodo.nextByFolder", page));
+/** Whether “接下来” is grouped by folder rather than by when due, as picked on this device; not in a desktop widget, which
+ * has no such choice. */
+function useByFolder(): [boolean, (on: boolean) => void] {
+  const [on, keep] = useKeptOn(BY_FOLDER);
   return [on && widgetLabel === null, keep];
 }
 
-/** The button in the title row of “接下来”, or of filter `of`'s page, grouping it by folder, pressed while it does. */
-export function ByFolderButton({ of }: { of?: PagedFilter }) {
-  const [on, set] = useByFolder(of?.page);
+/** How a filter's page is grouped; kept on this device, `folder` as `on`, for “接下来” has no other but by when due. */
+type Grouping = "due" | "folder" | "tag" | "none";
+const BY_FOLDER = "nexttodo.nextByFolder";
+
+function useGrouping(page?: FilterPageId): [Grouping, (by: Grouping) => void] {
+  const [kept, keep] = useKept(keptOf(BY_FOLDER, page));
+  const by: Grouping = kept === "on" ? "folder" : page && (kept === "tag" || kept === "none") ? kept : "due";
+  return [widgetLabel === null || page ? by : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
+}
+
+/** The button in the title row of filter `of`'s page: what it is grouped by. */
+export function GroupingButton({ of }: { of: PagedFilter }) {
+  const [by, set] = useGrouping(of.page);
+  const items: [Grouping, LucideIcon, string][] = [
+    ["due", Clock, tr("按截止")],
+    ["folder", FolderIcon, tr("按文件夹")],
+    ["tag", TagIcon, tr("按标签")],
+    ["none", List, tr("不分组")],
+  ];
+  return (
+    <MenuButton label={tr("分组")} className={`icon-btn${by === "due" ? "" : " on"}`} items={items.map(([to, icon, label]) => ({ icon, label, checked: by === to, onSelect: () => set(to) }))}>
+      <Icon of={Folders} />
+    </MenuButton>
+  );
+}
+
+/** The button in the title row of “接下来” grouping it by folder, pressed while it does. */
+export function ByFolderButton() {
+  const [on, set] = useByFolder();
   return (
     <Tip label={tr("按文件夹分组")}>
       <button type="button" className="icon-btn" aria-pressed={on} onClick={() => set(!on)}>
@@ -110,13 +140,22 @@ function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, T
   return board.everyFolder().filter((f) => of.has(f)).map((f) => [`folder:${f ?? "root"}`, board.place(f), "", of.get(f)!]);
 }
 
+/** `tasks`, in their order, by the first tag of each, in the order the user's `tags` are listed; those without last. */
+function byTags(tasks: Task[], tags: Tag[]): RowGroup[] {
+  const rank = new Map(tags.map((g, i) => [g, i]));
+  const at = (g: Tag) => rank.get(g) ?? Infinity;
+  const of = (t: Task) => (t.tags ?? []).reduce<Tag | null>((first, g) => (first === null || at(g) < at(first) ? g : first), null);
+  const groups = [...new Set(tasks.map(of))].sort((a, b) => (a === null ? Infinity : at(a)) - (b === null ? Infinity : at(b)) || Number(a === null) - Number(b === null));
+  return groups.map((g) => [`tag:${g ?? ""}`, g === null ? tr("无标签") : `#${g}`, "", tasks.filter((t) => of(t) === g)]);
+}
+
 const drawers = new Set<(id: TaskId) => void>();
 
 /** Draws the rows of “接下来”, or of a filter's page, down to task `id`'s, to be brought into sight: the rest of a long list is drawn as it
  * is scrolled to. */
 export const drawDownTo = (id: TaskId) => drawers.forEach((draw) => draw(id));
 
-/** Tasks that can be done now, grouped by when they are due, or by folder. On filter `of`'s page
+/** Tasks that can be done now, grouped by when they are due, or by folder, or on a page by tag or not at all. On filter `of`'s page
  * (docs/ui/pages.md#筛选页面), those it picks, each day after today apart where it picks by those, and after them
  * those that can't be done yet. */
 export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
@@ -143,12 +182,16 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by; one staying, as before it ended.
   const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.has(t.id) ? linger.get(t.id) : board.endedBy().get(t.id));
-  const [byFolder] = useByFolder(of?.page);
+  const [grouping] = useGrouping(of?.page);
+  const byFolder = grouping === "folder";
+  const tags = useTags();
   const closed = useClosedGroups(board.me, of?.page);
   const fold = (g: RowGroup[0], close: boolean) => setGroupClosed(board.me, g, close, of?.page);
   const chains = useChains(board);
   const listed = board.byDue([...ready, ...lingering.filter((t) => !waited(t)), ...staying], (t) => by(t) ?? t);
-  const waiting = of ? board.byDue([...waitingIn(board, filter).filter(come), ...lingering.filter(waited)], (t) => by(t) ?? t) : [];
+  const held = of ? waitingIn(board, filter).filter(come) : [];
+  const waiting = board.byDue([...held.filter((t) => !t.paused), ...lingering.filter(waited)], (t) => by(t) ?? t);
+  const paused = held.filter((t) => t.paused);
   const daily = of !== undefined && (filter.due === "tomorrow" || filter.due === "week");
   const kind = (t: Task): DueGroup | PageGroup => {
     const s = by(t);
@@ -159,10 +202,17 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   };
   const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
   const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
-  const groups: RowGroup[] = [
-    ...(byFolder ? inFolders(board, listed) : kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0)),
-    ...(waiting.length > 0 ? [["waiting", tr("等待中"), "", waiting] satisfies RowGroup] : []),
-  ];
+  const sorted = (of: Task[]): RowGroup[] => (byFolder ? inFolders(board, of) : byTags(of, grouped(tags, prefs.tag_styles ?? []).flatMap(([, list]) => list.map((u) => u.name))));
+  const last: RowGroup[] = ([["waiting", tr("等待中"), "", waiting], ["paused", tr("已暂停"), "", paused]] satisfies RowGroup[]).filter(([, , , tasks]) => tasks.length > 0);
+  // On a page of what can't be done yet alone, that is what is grouped.
+  const groups: RowGroup[] =
+    byFolder || grouping === "tag"
+      ? filter.state === "waiting"
+        ? [...sorted(waiting), ...last.filter(([g]) => g === "paused")]
+        : [...sorted(listed), ...last]
+      : grouping === "none"
+        ? [...(listed.length > 0 ? [["all", waiting.length ? tr("可做") : "", "", listed] satisfies RowGroup] : []), ...last]
+        : [...kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0), ...last];
   const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
   const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");
@@ -232,9 +282,9 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
         ))}
       {drawn.map(([[g, label, cls, tasks], rows]) => {
         const open = !closed.has(g);
-        const held = g === "waiting";
+        const waits = g === "waiting" || filter.state === "waiting";
         const list = rows.map((t) => {
-          const follows = !held && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
+          const follows = !waits && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
           const unfolded = follows && chains.open.has(t.id);
           return (
             <Fragment key={t.id}>
@@ -243,7 +293,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
                 board={board}
                 now={now}
                 path
-                underFolder={byFolder && !held}
+                underFolder={byFolder && g !== "waiting"}
                 step
                 // Not in a desktop widget, which keeps to its view; nor one done a moment ago, lingering.
                 batchable={widgetLabel === null && t.done_at === null}
@@ -261,13 +311,14 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
         });
         return (
           <section key={g}>
-            {choice.on ? (
+            {/* The only one, not grouped: under the page's own title. */}
+            {!label ? null : choice.on ? (
               <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => fold(g, false)} />
             ) : (
               <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} />} onToggle={() => fold(g, open)} />
             )}
-            <Fold open={open}>
-              {held ? (
+            <Fold open={open || !label}>
+              {waits ? (
                 <IntoGroup tasks={rows}>{list}</IntoGroup>
               ) : (
                 <NextGroup listed={listed} tasks={rows} by={(t) => by(t) ?? t}>
@@ -745,7 +796,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
                   now={now}
                   path
                   selected={selected === t.id}
-                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), number: numbers(q, board.label(t)) !== null, open: (a) => attachment.open(a, t.id) }}
                   actions={actions}
                 />
               ))}

@@ -2,11 +2,11 @@ import { Want } from '@kit.AbilityKit';
 import { uniformTypeDescriptor } from '@kit.ArkData';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import { Shell } from '../shell/Shell';
 import { Args } from './Plugin';
 import { words } from './Words';
+import { failed } from '../widgets/RunLog';
 
 /** Another app's share (docs/harmonyos.md#分享到-nexttodo), until the page takes it. */
 let waiting: Want | undefined;
@@ -61,8 +61,7 @@ export async function takeShared(args: Args): Promise<Taken> {
     try {
       files.push(await copy(shared[i].uri as string, shared[i].utd, `${sharedFiles()}/${i}`, args['max'] as number, args['shrunk'] as string | undefined));
     } catch (e) {
-      const cause = e as BusinessError;
-      hilog.error(0, 'NextTodo', '%{public}d %{public}s', cause.code, cause.message);
+      failed('a file shared not read', e as Error);
       const say = words();
       const error = new SharedFile();
       error.error = say.getStringSync($r('app.string.failed_retry').id, say.getStringSync($r('app.string.reading_shared_file').id, i + 1));

@@ -29,6 +29,7 @@ import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
 import cn.juniexd.nexttodo.widget.CalListWidgetReceiver
+import cn.juniexd.nexttodo.widget.CardCalls
 import cn.juniexd.nexttodo.widget.CardWidgetReceiver
 import cn.juniexd.nexttodo.widget.Cards
 import cn.juniexd.nexttodo.widget.Countdown
@@ -94,15 +95,15 @@ private const val ATTACHMENTS = "attachments"
         Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
     ],
 )
-class NextTodoPlugin : Plugin() {
+open class NextTodoPlugin : Plugin() {
     /** Whether a call waits for an activity's result: Capacitor answers only the latest, another would leave it
      * unanswered. Each `@ActivityCallback` clears it. */
     @Volatile private var waiting = false
 
     /** Calendar access as the calendars can be read: granted, the system's app ops may still turn it down
-     * (`DeviceCalendar.allowed`), and then the user is to allow it in the system's settings. */
+     * (`OwnCalendar.allowed`), and then the user is to allow it in the system's settings. */
     override fun getPermissionStates(): MutableMap<String, PermissionState> = super.getPermissionStates().also {
-        if (it["calendar"] == PermissionState.GRANTED && !DeviceCalendar.allowed(context)) it["calendar"] = PermissionState.DENIED
+        if (it["calendar"] == PermissionState.GRANTED && !OwnCalendar.allowed(context)) it["calendar"] = PermissionState.DENIED
     }
 
     override fun startActivityForResult(call: PluginCall, intent: Intent, callbackName: String) {
@@ -150,7 +151,7 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** Whether notifications can be asked for: only from Android 13 on, and only until allowed. */
-    private fun mayAsk() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED
+    protected open fun mayAsk() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED
 
     /** Signed out: no reminders, none put off, none shown. */
     @PluginMethod
@@ -163,7 +164,7 @@ class NextTodoPlugin : Plugin() {
 
     /** What reminders are allowed: `notify`, to show; `exact`, to come on time; whether the reminder
      * card is `card` on and `overlay`, allowed to draw over other apps; and whether their notifications
-     * are `ongoing`, `insistent` and set as alarm clocks. */
+     * are `ongoing`, `insistent` and set as alarm clocks, and the system's `calendar` has them too. */
     @PluginMethod
     fun reminderSettings(call: PluginCall) {
         call.resolve(
@@ -174,6 +175,7 @@ class NextTodoPlugin : Plugin() {
                 .put("ongoing", Reminders.ongoingOn(context))
                 .put("insistent", Reminders.insistentOn(context))
                 .put("alarmClock", Reminders.alarmClockOn(context))
+                .put("calendar", Reminders.calendarOn(context))
                 .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
                 .put("quiet", quiet()),
@@ -304,6 +306,13 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun setAlarmClock(call: PluginCall) {
         Reminders.setAlarmClock(context, call.getBoolean("on")!!)
+        call.resolve()
+    }
+
+    /** Has the system's calendar remind too from now on, for when the app doesn't, or not (docs/android/reminders.md#日历补发). */
+    @PluginMethod
+    fun setReminderCalendar(call: PluginCall) {
+        Reminders.setCalendar(context, call.getBoolean("on")!!)
         call.resolve()
     }
 
@@ -444,6 +453,7 @@ class NextTodoPlugin : Plugin() {
         val names = call.getString("names")
         val cardsHtml = call.getBoolean("cardsHtml", false)!!
         val cardLook = call.getString("cardLook")
+        val acting = call.getArray("acting")?.toString() ?: "[]"
         work(call, R.string.updating_widgets) {
             // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
             val token = Server.token(context) ?: return@work JSObject()
@@ -456,7 +466,7 @@ class NextTodoPlugin : Plugin() {
                 list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
-            cards?.let { Cards.show(context, it, names!!, cardsHtml, cardLook, seq, token) }
+            cards?.let { Cards.show(context, it, names!!, acting, cardsHtml, cardLook, seq, token) }
             JSObject()
         }
     }
@@ -517,6 +527,14 @@ class NextTodoPlugin : Plugin() {
             Channels.create(context)
             JSObject()
         }
+    }
+
+    /** The time zone the web app goes by, `zone`, for the widgets, the reminders and the calendar to go by it too;
+     * none for the phone's (docs/design/dates.md#时区). */
+    @PluginMethod
+    fun setTimeZone(call: PluginCall) = work(call, R.string.setting_time_zone) {
+        if (Zone.set(context, call.getString("zone"))) Widget.clockChanged(context)
+        JSObject()
     }
 
     @PluginMethod
@@ -595,9 +613,27 @@ class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Writes `log`, what the page has to say of itself (`PageLog`), into the log. */
+    @PluginMethod
+    fun log(call: PluginCall) {
+        RunLog.say("page ${call.getString("log")}")
+        call.resolve()
+    }
+
+    /** Offers the log in one file to the apps that take one, in the system's sheet. */
+    @PluginMethod
+    fun shareLog(call: PluginCall) = work(call, R.string.sharing_log) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", RunLog.gather(context))
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri(null, uri)
+        activity.startActivity(Intent.createChooser(intent, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(context, QuickAddActivity::class.java))))
+        JSObject()
+    }
+
     /** The web app has started: the build being tried works. */
     @PluginMethod
     fun webReady(call: PluginCall) {
+        RunLog.say("page ready")
         WebUpdate.ready(context)
         (activity as? AppActivity)?.let { app ->
             Widget.pageStarting(false)
@@ -876,7 +912,8 @@ class NextTodoPlugin : Plugin() {
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
-        ChosenFont.use(bridge.webView, bridge.localUrl)
+        ChosenFont.tell(bridge.webView, bridge.localUrl)
+        if (activity is AppActivity) BackPage.makeWay()
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)
@@ -889,8 +926,19 @@ class NextTodoPlugin : Plugin() {
         super.handleOnDestroy()
     }
 
+    /** The page is done with call `id` of a plugin's card (`CardCalls`). */
+    @PluginMethod
+    fun cardCalled(call: PluginCall) {
+        CardCalls.done(call.getInt("id")!!)
+        call.resolve()
+    }
+
     companion object {
         private const val MOVED = "moved"
+        const val CARD_CALL = "cardCall"
+
+        /** Hands the app's page `call` of a plugin's card (`CardCalls`); whether it is there. */
+        fun cardCall(call: JSObject): Boolean = synchronized(movesLock) { appPage?.apply { notifyListeners(CARD_CALL, call, true) } } != null
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
          * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page

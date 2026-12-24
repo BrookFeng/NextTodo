@@ -94,7 +94,7 @@ object Local {
 
     /** Starts the server, the first time: its address, the local user and the epoch. */
     fun start(context: Context): JSONObject {
-        val reply = JSONObject(server(context).start(dir(context)))
+        val reply = JSONObject(server(context).start(dir(context), File(RunLog.dir(context), "server.log").path))
         if (reply.has("error")) throw StartFailed(reply.getString("error"), reply.getBoolean("locked"))
         return reply
     }
@@ -127,8 +127,8 @@ private object LocalServer {
         System.loadLibrary("nexttodo_android")
     }
 
-    /** `{url, user, epoch}`, or `{error, locked}`. */
-    @JvmStatic external fun start(dir: String): String
+    /** `{url, user, epoch}`, or `{error, locked}`; what it says goes on in the file `log`. */
+    @JvmStatic external fun start(dir: String, log: String): String
 
     @JvmStatic external fun session(): String
 

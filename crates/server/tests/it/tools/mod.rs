@@ -10,6 +10,7 @@ mod plugins;
 mod repeat;
 mod tags;
 mod tasks;
+mod time_zone;
 
 use serde_json::Value;
 

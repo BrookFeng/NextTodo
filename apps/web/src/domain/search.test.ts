@@ -6,7 +6,7 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { emptySnapshot } from "./data";
-import { find, findFolders, holds, names, searching } from "./search";
+import { find, findFolders, holds, names, numbers, searching } from "./search";
 
 /** The titles a search for `query` finds among `tasks`, in order. */
 function found(query: string, tasks: (Partial<Task> & { title: string; files?: string[] })[]) {
@@ -30,6 +30,14 @@ const foundFolders = (query: string, folders: { name: string; description?: stri
 test.each(cases.tasks)("searches find what the fixtures say: $name", (c) => {
   expect(found(c.query, [c])).toEqual(c.found ? [c.title] : []);
   expect((c.files ?? []).filter((name) => names(searching(c.query), { name } as Attachment))).toEqual(c.names ?? []);
+});
+
+test.each(cases.numbers)("searches go by the number as the fixtures say: $name", (c) => {
+  expect(numbers(searching(c.query), c.label)).toBe(c.rank ?? null);
+});
+
+test("the task by its number comes first, done or not, then those with it written", () => {
+  expect(found("3", [{ title: "买 3 斤苹果" }, { title: "买菜" }, { title: "交报告", done_at: 1 }, { title: "3 月体检" }])).toEqual(["交报告", "买 3 斤苹果", "3 月体检"]);
 });
 
 test.each(cases.folders)("searches find folders as the fixtures say: $name", (c) => {

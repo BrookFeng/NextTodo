@@ -21,7 +21,7 @@
 
 1. 打开模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template)，点“Use this template”建自己的仓库，克隆下来。它本身就是一个插件“今天截止”。
 2. `npm install`，再 `npm run build`，打出 `dist/plugin.zip`。
-3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上点标题左边的按钮打开左栏）。
+3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上在底部栏的“更多”里）。
 4. 打开[开发者模式](#dev-mode)，改了代码几秒内就重新加载，不用再打包安装。
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板、插件的 `hidden` 文件夹、完成记录和给 agent 的动作。
@@ -79,7 +79,7 @@
 
 | 扩展点 | 写法 | 在哪 |
 |---|---|---|
-| 页面 | `pages: [{id, title, icon, file}]` | 左栏（手机上还可以放到底部栏上） |
+| 页面 | `pages: [{id, title, icon, file}]` | 左栏，手机上还有底部栏的“更多”（也可以直接放到底部栏上） |
 | 文件夹视图 | `views: [{id, title, icon, file}]` | 文件夹页“列表、关系图”的切换里，`nt.context.folder` 是这个文件夹 |
 | 面板 | `panels: [{id, at, file, description}]`，`at` 是 `detail`、`next`、`tray`（1.2 起）、`folder`、`calendar`、`done`（1.5 起）或 `sidebar`（1.6 起）；`description` 可以不写（1.6 起），一句话说它显示什么，写在用户关掉这个面板的开关下面 | 事项详情里描述下面，“接下来”的列表上面，桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载），文件夹页的列表上面（`nt.context.folder` 是这个文件夹，根目录没有），日历里月、周、年或时间轴下面，“已完成”的列表上面，或[左栏](#sidebar)里 |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
@@ -199,14 +199,14 @@ for (const { plugin, name } of chosen) {
 
 - 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
 - `<nt-plugin-card>` 按当前的主题画：一块同 `<nt-card>` 的底，上面是标题、值、说明和进度条；宽度跟着所在的地方，高度跟着内容，可以给它定高度。点了打开发布它的插件。没有这张卡片的（没装、停用了、去掉了）什么都不画。
-- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。卡片里的 `data-action` 不起作用：点击发生在别的插件的页面里。
+- 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。带 `data-action` 的元素在小组件和菜单栏小窗里是按钮（1.7 起），见[卡片上的按钮](#card-buttons)；在别的插件的页面里不起作用，点了同点卡片。
 - 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
 - 卡片要同步，写入算进每分钟 60 次里：不要每秒去改它，倒计时写成几点结束。几台设备都在记的，后台里要定时重算，见[数据怎么设计](#数据怎么设计)的“几台设备同时写”。
-- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，电脑的菜单栏小窗和桌面小组件的“插件卡片”视图显示全部。agent 用 `cards` 读到它们。
+- 卡片也显示在小组件里：手机的“插件卡片”小组件显示用户选的一张，电脑的菜单栏小窗和桌面小组件的“插件卡片”视图默认显示全部，用户可以去掉几张。agent 用 `cards` 读到它们。
 
 #### 自己设计卡片 {#card-design}
 
-给了 `html`，卡片怎么画全由你定，圆环、柱状图、日历格子都行；同一份画在别的插件的页面、电脑的小窗和桌面小组件，1.6 起也画在手机（Android 和鸿蒙）桌面的小组件里。比如左边一个圆环写今天的，右边七根柱子是这周的，窄了只留圆环：
+给了 `html`，卡片怎么画全由你定，圆环、柱状图、日历格子都行；同一份画在别的插件的页面、电脑的小窗和桌面小组件，1.6 起也画在手机（Android 和鸿蒙）桌面的小组件里。卡片上还能放按钮，点了不打开 App 就做，见[卡片上的按钮](#card-buttons)。比如左边一个圆环写今天的，右边七根柱子是这周的，窄了只留圆环：
 
 ```ts
 const [goal, days] = [120, [50, 75, 25, 100, 60, 0, 90]]; // 分钟，最后一个是今天
@@ -237,7 +237,7 @@ await nt.cards.set("week", { title: "本周专注", value: `${today} 分钟`, te
 }
 ```
 
-- 颜色都写主题变量，深色、浅色和别的主题下都合适；图表的颜色是 `--nt-chart-1` 到 `--nt-chart-5`。
+- 颜色都写主题变量，深色、浅色和别的主题下都合适；图表的颜色是 `--nt-chart-1` 到 `--nt-chart-5`。圆角变量（`--nt-radius-button` 这些）1.7 起在卡片里也有，照顾旧版本就写上备用的：`var(--nt-radius-button, 10px)`。
 - 宽度各处不同，手机上的还能拉大拉小：按卡片的宽度换排法写 `@container`（1.6 起），平常的样子写在它外面，旧的手机内核不认识它。手机小组件里整页就是这张卡片，太矮时要换的写 `@media (max-height: 100px)`。
 - 根元素写 `height: 100%`，在小组件里就撑满；在页面里高度照旧跟着内容，所以图表这类要自己定高度。
 - 要铺满整张卡片的底色或图，根元素往四周的留白里伸出去（1.6 起），代替上面的 `height: 100%`，圆角由卡片裁：
@@ -252,7 +252,52 @@ await nt.cards.set("week", { title: "本周专注", value: `${today} 分钟`, te
   }
   ```
 - 手机小组件里是一张图，动画不动；你发布了新的卡片就重画，Android 上不打开 App 也会更新。
-- `title`、`value`、`text` 照样写清楚：读屏读它们，画不了 `html` 时也只画它们和进度条。旧版本的 App 是这样；鸿蒙上卡片在 App 没开着时变了，手机上的插件更新了、还没打开过 App，都先画它们，打开 App 就换上你画的。
+- `title`、`value`、`text` 照样写清楚：读屏读它们，画不了 `html` 时也只画它们和进度条。旧版本的 App 是这样；鸿蒙上卡片在 App 没开着时变了，也先画它们，打开 App 就换上你画的；Android 上刚放上小组件、你的插件刚更新时，先画它们几秒。
+
+#### 卡片上的按钮 {#card-buttons}
+
+1.7 起，在 `html` 里给元素写上 `data-action`，它在 Android 的小组件、电脑的菜单栏小窗和桌面小组件里就是按钮：点了不打开 App 就做，打一次卡、开始和暂停番茄钟。谁来做：插件的后台，它收到 `card.action`。比如一张数喝了几杯水的卡片：
+
+```ts
+// background.html 里的脚本；`day()` 是今天，`YYYY-MM-DD`
+// 每点一下记一个键，1 或 -1，加起来是杯数：两台设备各点各的也都算上，只记一个总数就会少算
+async function cups() {
+  const keys = (await nt.storage.keys()).filter((k) => k.startsWith(`cup:${day()}:`));
+  const taps = (await Promise.all(keys.map((k) => nt.storage.get(k)))) as number[];
+  return Math.max(0, taps.reduce((a, b) => a + b, 0));
+}
+
+async function putCard() {
+  const n = await cups();
+  const html = `<div class="cups"><b>${n} 杯</b>${n ? `<span data-action="less" aria-label="少一杯">−</span>` : ""}<span data-action="more" aria-label="多一杯">＋</span></div>`;
+  await nt.cards.set("cups", { title: "喝水", value: `${n} 杯`, text: "今天", html });
+}
+
+nt.on("card.action", async ({ action }) => {
+  if (action === "more" || (await cups()) > 0) await nt.storage.set(`cup:${day()}:${nt.id()}`, action === "more" ? 1 : -1);
+  await putCard();
+});
+nt.on("card.refresh", putCard);
+await putCard();
+```
+
+```css
+/* cards.css */
+.cups { display: flex; align-items: center; gap: 8px; height: 100%; }
+.cups b { flex: 1; font-size: 1.8em; }
+.cups span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--nt-surface-container); }
+.cups span:last-child { color: var(--nt-on-primary); background: var(--nt-primary); }
+```
+
+- 收到的是 `{card, action}`：`card` 是卡片的名字，`action` 是你写在属性里的值，要带上是哪一项就写进去（`check 0193…`）。插件要有后台；没有后台、或 NextTodo 是旧版本的，点了同点卡片，打开你的插件。只为按钮不用把 `api` 提到 1.7，提了旧版本就装不了。
+- 改完数据，自己用 `nt.cards.set` 换上新的卡片，换了用户才看得到变化。处理函数返回 Promise，做完才算完：手机上 App 可能没开着，后台是为这一下临时加载的，返回以后随时会停下，别把事情留到 `setTimeout` 里做。最多 8 秒。
+- 在一台设备上连着点几下，一个做完才给下一个，读了再写不会少算。几台设备各点各的（有的还没联网），要靠一件事记一个键，见[数据怎么设计](#数据怎么设计)的“几台设备同时写”。
+- 按钮写它做什么，不写“切换”：没打卡的写 `check …`，打了的写 `clear …`。卡片可能是几分钟前画的，照它写的做，用户点两下也不会又取消。
+- 临时加载的后台没有界面，`nt.ui.confirm` 这类弹不出来：不能反悔的、要用户选的，不放按钮，让用户点卡片打开插件。
+- 按钮要手指点得准：宽、高至少 32，之间留空。只有符号的写 `aria-label`，读屏读它。
+- 鸿蒙的小组件里不起作用，点了打开插件：那里没有界面时运行不了网页。
+
+**跟着时间变**：App 没开着时，你的后台没在运行，卡片停在上次的样子。Android 的小组件上放着你的卡片时，过了零点、你的插件的[通知](#通知)弹出时，后台会收到 `card.refresh`（1.7 起；App 没开着时也是临时加载）：把卡片换成现在的，同上面的例子。别的时候没有人叫，所以倒计时写成“到 15:25”，不写还剩几分钟；电脑上后台一直开着，每分钟看一次就行。
 
 ### 左栏 {#sidebar}
 
@@ -305,6 +350,8 @@ nt.on("context", show);
 | `notification` | 用户点了插件的通知或通知上的按钮，带着 `{id, action}`，见[通知](#通知)。1.2 起 | 后台 |
 | `filter` | 这台设备上“接下来”或日历的筛选变了，不论是谁改的，带着 `{page, filter}`，同 `nt.filter.get`；要 `read`，选了范围的收不到。1.5 起 | 运行中的页面，含后台 |
 | `badge.action` | 用户点了小标签的 HTML 里带 `data-action` 的元素，带着 `{task, action}`，见[事项上的内容](#事项上的内容)。1.5 起 | 后台 |
+| `card.action` | 用户在小组件或菜单栏小窗里点了你的卡片上带 `data-action` 的元素，带着 `{card, action}`，见[卡片上的按钮](#card-buttons)。1.7 起 | 后台 |
+| `card.refresh` | Android 的小组件上放着你的卡片，过了零点，或你的插件的通知弹出了：把卡片换成现在的，见[卡片上的按钮](#card-buttons)。1.7 起 | 后台 |
 
 `data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。`changed` 在每台开着的设备上各发一次，插件没运行时的也不补：要对每个改动做一件只该做一次的事（比如往别的服务同步），写 `one_device`，启动时先按数据补上。整份数据重新下载时（加入或退出共享、离线太久），不逐个发 `changed`，后台重新加载，同样在启动时补上。
 
@@ -581,7 +628,7 @@ nt.actions.handle("books", async () =>
 
 ## 常见的坑
 
-- “今天”按这台设备的时区算，用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面换了一天时自己重画：数据没变，`data` 不会来。手机上 App 在后台时定时器可能停着，所以不定午夜的定时器，每分钟和回到前台（`visibilitychange`）时比一下日期。
+- “今天”按这台设备的时区算，用户固定了时区的，`new Date()` 和 `Intl` 在插件里已经按固定的那个（`Temporal.Now` 不会，传给它 `Intl.DateTimeFormat().resolvedOptions().timeZone`）。用 `getFullYear()`、`getMonth()`、`getDate()` 拼出 `YYYY-MM-DD`；`toISOString()` 是 UTC 的日期，北京时间早上 8 点前会差一天。显示“今天”的页面换了一天时自己重画：数据没变，`data` 不会来。手机上 App 在后台时定时器可能停着，所以不定午夜的定时器，每分钟和回到前台（`visibilitychange`）时比一下日期。
 - `data` 只用来重画，不在里面写数据：插件自己写数据也会引来它，再写一遍就停不下来。`task.*` 只当提示，见[事件](#事件)。
 - 不轮询：重画等 `data`；设置页改了 `nt.storage`，开着的别的页面也收到 `data`，在里面重读。后台的定时器不短于 1 分钟。
 - 圆角不写死：一块块的内容放进 `<nt-card>`，进度条和筛选那样的小块用 `<nt-progress>`、`<nt-chip>`（1.4 起），自己画的用 `--nt-radius`（卡片）、`--nt-radius-button`（按钮）、`--nt-radius-small`（输入框）。写死的 `border-radius` 在简洁、纸张主题下和 NextTodo 对不上；圆点、圆圈这类不跟主题变的才写死。
@@ -767,11 +814,11 @@ nt.actions.handle("books", async () =>
 插件在网页和 Android、iOS、鸿蒙、macOS、Windows、Linux 的 App 里都能运行，写的是同一份代码，差别在：
 
 - 通知：网页上不能发；桌面 App 退出后不发，再打开时补上，系统通知弹出后收不回，也没有按钮（Mac 和 Windows 的弹窗提醒卡片上有，也收得回），打开窗口只在这两种电脑上有；鸿蒙上由系统日历发出，点开的是日历里的日程，后台收不到，现在就发的发不出来。
-- 后台：手机上 App 退到后台时可能暂停，回到前台再接着跑，一般不重新加载。
+- 后台：手机上 App 退到后台时可能暂停，回到前台再接着跑，一般不重新加载。Android 上点了小组件里[卡片上的按钮](#card-buttons)时，App 没开着也会临时加载。
 - 位置：桌面 App 上取不到（`can.location` 是 `false`），可以让用户在插件的设置里选城市。
 - 登录别的网站：iPhone 主屏幕上打开的网页收不到登录的结果（它和 Safari 不共用存储），请用户用 App 或在 Safari 里登录。
 - 开发者模式：只在网页版和桌面 App 上有。
-- 桌面的菜单栏小窗里只运行放在那里的面板（`at: "tray"`）；桌面小组件和 Android 的快速添加卡片里不运行插件，小组件只画小标签和日历上的标记。
+- 桌面的菜单栏小窗里只运行放在那里的面板（`at: "tray"`）；桌面小组件和 Android 的快速添加卡片里不运行插件，小组件只画小标签、卡片和日历上的标记；卡片上的按钮在 Android、macOS、Windows 和 Linux 上能点，鸿蒙上点了打开插件。
 
 ## 规范
 

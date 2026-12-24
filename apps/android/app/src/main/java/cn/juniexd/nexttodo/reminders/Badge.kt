@@ -6,8 +6,8 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
 import cn.juniexd.nexttodo.AppIcon
+import cn.juniexd.nexttodo.RunLog
 
 /** The number on the app's icon where the launcher takes one, Huawei's and Honor's (docs/ui.md#应用图标上的数字).
  * The others count the notifications shown, or show a dot. */
@@ -36,7 +36,7 @@ object Badge {
         try {
             context.contentResolver.call(Uri.parse("content://$launcher/badge/"), "change_badge", null, extras)
         } catch (e: Exception) {
-            Log.w("NextTodo", "the launcher took no number", e)
+            RunLog.failed("the launcher took no number", e)
         }
     }
 }

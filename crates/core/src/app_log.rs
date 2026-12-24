@@ -25,6 +25,22 @@ pub enum PageLog {
     /// Sync couldn't connect or lost its connection: the server not reached (`None`), or the connection closed
     /// with `code`.
     Offline { code: Option<u16> },
+    /// Of the fonts a phone draws apps' text in, as the app listed them (docs/android.md#跟随系统的字体), what the page
+    /// did about the `nth`.
+    Font { nth: u8, is: ChosenFont },
+}
+
+/// A font the phone draws apps' text in, to the page.
+#[derive(Debug, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum ChosenFont {
+    /// What it draws its text in by itself.
+    Same,
+    /// Taken up, to be read as text comes to need it.
+    Given,
+    Loaded,
+    Failed,
 }
 
 /// The glass theme's look (docs/ui/themes.md#玻璃): what is behind it, and how much it blurs it in percent.

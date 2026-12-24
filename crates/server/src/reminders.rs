@@ -5,17 +5,19 @@ use axum::Json;
 use axum::extract::State;
 use jiff::{Timestamp, civil, tz};
 use nexttodo_core::board::{Board, Now};
-use nexttodo_core::model::{BuiltIn, Date, Time};
+use nexttodo_core::model::{BuiltIn, Date, Time, TimeZone};
 use nexttodo_core::reminders::{self, DeviceDigests, DeviceReminder, Telling, Zone};
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Auth;
 use crate::error::ApiError;
-use crate::tools::typed::utc_offset;
+use crate::tools::typed::local_millis;
 use crate::{AppState, store};
 
-/// A time zone of the database here.
+const QUARTER: i64 = 15 * 60_000;
+
+/// A time zone of the database here, or one so far from UTC all year.
 pub(crate) struct Local(tz::TimeZone);
 
 impl Local {
@@ -27,12 +29,39 @@ impl Local {
         tz::TimeZone::get(name).ok().map(Local)
     }
 
-    /// Where the user of a tool is: as far from UTC `now` as the day and time they gave; none without a time, or
-    /// where it is nowhere so.
+    /// Where the user is, whose day and time were `b`'s at moment `now`, or a little before: in the account's zone where
+    /// it is as far from UTC then, as it is at other times of the year too; else so far all year. None without a
+    /// time, or where it is nowhere so.
     pub(crate) fn of(b: &Board, now: i64) -> Option<Local> {
-        b.now().time.as_ref()?;
-        let ahead = i32::try_from(utc_offset(b.now(), now) / 1000).ok()?;
-        tz::Offset::from_seconds(ahead).ok().map(|ahead| Local(tz::TimeZone::fixed(ahead)))
+        let clock = b.now();
+        // Zones are whole quarters of an hour from UTC: what is left over is the time the request took to come.
+        let ahead = local_millis(&clock.today, clock.time.as_ref()?) - now;
+        let ahead = (ahead + QUARTER / 2).div_euclid(QUARTER) * QUARTER / 1000;
+        let ahead = tz::Offset::from_seconds(i32::try_from(ahead).ok()?).ok()?;
+        let at = Timestamp::from_millisecond(now).ok()?;
+        let there = b.prefs().zone().and_then(|zone| Local::named(zone.as_str()));
+        Some(there.filter(|there| there.0.to_offset(at) == ahead).unwrap_or_else(|| Local(tz::TimeZone::fixed(ahead))))
+    }
+
+    /// As `of`, or in UTC where that is none.
+    pub(crate) fn of_or_utc(b: &Board, now: i64) -> Local {
+        Local::of(b, now).unwrap_or(Local(tz::TimeZone::UTC))
+    }
+
+    /// The day it is at moment `ms`.
+    pub(crate) fn day(&self, ms: i64) -> Date {
+        self.clock(ms).map_or_else(|| Date::utc(ms), |(day, _)| day)
+    }
+
+    /// The moment it is on `date` what the clock reads at moment `ms`, to the millisecond; none out of range.
+    pub(crate) fn same_time(&self, date: &Date, ms: i64) -> Option<i64> {
+        let time = self.0.to_datetime(Timestamp::from_millisecond(ms).ok()?).time();
+        self.at(date, time)
+    }
+
+    fn at(&self, date: &Date, time: civil::Time) -> Option<i64> {
+        let date: civil::Date = date.as_str().parse().expect("YYYY-MM-DD");
+        self.0.to_timestamp(date.to_datetime(time)).ok().map(Timestamp::as_millisecond)
     }
 
     /// The date and time it is at moment `ms`; none before the first date there is.
@@ -41,6 +70,11 @@ impl Local {
         let date = Date::try_from(format!("{:04}-{:02}-{:02}", at.year(), at.month(), at.day())).ok()?;
         Some((date, Time::try_from(format!("{:02}:{:02}", at.hour(), at.minute())).expect("HH:MM")))
     }
+}
+
+/// The day and time it is at `ms` in `zone`, one of the account's (`Prefs::zone`); none in one not known here.
+pub(crate) fn now_in(zone: Option<&TimeZone>, ms: i64) -> Option<Now> {
+    Local::named(zone?.as_str())?.now(ms)
 }
 
 /// Android's time zones, where its C library looks for them, those updated first: jiff looks only where
@@ -54,9 +88,7 @@ static ANDROID_ZONES: std::sync::LazyLock<Option<tz::TimeZoneDatabase>> = std::s
 
 impl Zone for Local {
     fn moment(&self, date: &Date, time: &Time) -> Option<i64> {
-        let date: civil::Date = date.as_str().parse().expect("YYYY-MM-DD");
-        let time: civil::Time = time.as_str().parse().expect("HH:MM");
-        self.0.to_timestamp(date.to_datetime(time)).ok().map(Timestamp::as_millisecond)
+        self.at(date, time.as_str().parse().expect("HH:MM"))
     }
 
     fn now(&self, ms: i64) -> Option<Now> {
@@ -86,15 +118,17 @@ pub struct Fetched {
 }
 
 pub async fn device(State(st): State<AppState>, auth: Auth, Json(asked): Json<Asked>) -> Result<Json<Fetched>, ApiError> {
-    let zone = Local::named(&asked.zone)
+    let there = Local::named(&asked.zone)
         .ok_or_else(|| ApiError::invalid(tr!("时区“{{s}}”不是 IANA 时区名", s = asked.zone), Some("zone".into())))?;
-    let now = zone.now(asked.now).ok_or_else(|| ApiError::invalid(tr!("时间超出范围"), Some("now".into())))?;
     st.db
         .call(move |c| {
             // One read: the `delete-user` command may write between two (docs/design.md#账号).
             let c = c.transaction()?;
             let seq = store::latest_seq(&c, &auth.user_id)?;
             let snap = store::shown(&c, &auth.user_id)?;
+            // The zone fixed since the device last heard of it, too (docs/design/dates.md#时区).
+            let zone = snap.prefs.fixed_time_zone.as_ref().and_then(|z| Local::named(z.as_str())).unwrap_or(there);
+            let now = zone.now(asked.now).ok_or_else(|| ApiError::invalid(tr!("时间超出范围"), Some("now".into())))?;
             let board = Board::new(&snap, now, &auth.user_id);
             // Of a device on the list: the daily summary plugin on for it (docs/design/plugins.md#内置插件).
             let devices = store::session_devices(&c, &auth.token_id)?;

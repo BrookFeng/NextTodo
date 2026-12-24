@@ -133,7 +133,7 @@ For tasks alone, yes. The free plan limits requests and monthly traffic, and sev
 
 Baidu Netdisk, Quark, OneDrive, Google Drive and Dropbox, not directly. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS; outside China there are Koofr (WebDAV) and object storage like AWS S3 and Cloudflare R2 (S3). See [Sync through a cloud drive](./local#drive) for what to fill in.
 
-123pan has WebDAV, but we haven't tried it, and someone who did couldn't sync. Turning sync on checks first whether the drive works; if it says it doesn't, use one of those above.
+123pan has WebDAV, but it didn't work for someone who tried: turning sync on checks first whether the drive works, and with 123pan that says "Drive error (HTTP 500)", an error from the drive itself that trying again doesn't change. Use one of those above.
 
 If you want your data in one of those drives:
 
@@ -229,13 +229,13 @@ Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished pro
 
 ### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 
-Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days" and "Inbox", one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
+Open "Settings → Pages" and tap "Add a filter page": "Common" has "Today", "Tomorrow", "Next 7 days", "Inbox" and more, one tap each; see [Today, Inbox and other pages](./basics#pages). Next lists only what you can do now; these pages also list tasks still waiting for prerequisites or not available yet, and "Next 7 days" goes day by day.
 
 To look at a week or a month, use the [calendar](./basics#calendar): tasks sit on the days they're due.
 
-### Stopping a repeating task for a while {#pause}
+### Waiting for someone's reply, or putting a task aside {#pause}
 
-Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders. "Resume" picks it up again, the next time from today if its due date has passed; see [Pausing](./basics#pause).
+Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
 
 ### Throwaway tasks: I don't want them in "Done" once done {#no-record}
 
@@ -283,6 +283,7 @@ On time, the system wakes the app to send a reminder. When the system freezes th
 1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
 2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
 3. If reminders still come late or not at all (on OPPO and OnePlus phones, say), turn on "Alarm mode" in "Settings → Reminders": reminders are set as alarms, which usually come on time more reliably, though the status bar may show an alarm icon.
+4. If the system still often closes the app, turn on "Backup reminders" in "Settings → Reminders": when the app doesn't remind you on time, the system calendar does a minute later, even with the app closed. The calendar's reminders have no "Done" button; deal with the task in the app. Turn it off before uninstalling the app, or the calendar goes on reminding you; if the app is gone already, delete the "NextTodo reminders" calendar in the calendar app.
 
 When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders → Email", to see them in your inbox even if the phone stayed quiet.
 
@@ -321,6 +322,12 @@ No, and you don't need a server either: it works in local mode too. It uses an A
 ### How do AI and "Agents" differ? {#ai-vs-agent}
 
 AI is a feature in the app: write a passage, and the model you set up turns it into tasks. Agents are AI coding assistants on your computer like Claude Code and Codex, managing your tasks through the command line or MCP; see [Connect agents](./agent). If you don't use such tools, you can ignore "Agents" in the settings.
+
+### I have ChatGPT Plus or Claude Pro. Can I use it without buying API access? {#ai-subscription}
+
+Yes, by [connecting an agent](./agent). AI in the app goes through an API, paid for separately by use, and these subscriptions can't be entered there. But they come with an agent that runs commands on your computer: Codex with ChatGPT Plus, Claude Code with Claude Pro (see their own plan pages for what is included). Install it, sign in with your subscription's account, then click "Copy the connect message" in NextTodo's Settings → Agents and send it to the agent, which sets itself up. After that, just tell it "add what this notice asks for to my tasks" or "move everything due tomorrow to the day after"; its changes reach all your devices and can be undone.
+
+ChatGPT on the web can't connect to it with a custom connector for now: it asks for OAuth, and NextTodo's MCP takes a token in a request header.
 
 ### Can AI change tasks I already have? {#ai-edit}
 
@@ -374,7 +381,7 @@ Yes. NextTodo has an API, a command line and MCP, which do all the app can: writ
 
 ### A time I typed in the add box wasn't picked up {#typed-time}
 
-Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
+Without AI, common phrasings in the add box such as "report tomorrow 3pm", "meeting at 6pm on friday", "publish the page by jan 19" or "leave in half an hour" are picked up: the time is shaded, and becomes the due time, with the default reminders, once added. So is how often: "team meeting every friday 3pm", "practice every day", "gym every mon, wed and fri" or "standup every weekday at 9:30am" repeats that way once added. Still up past midnight and writing "tomorrow" for the day about to start? Tap "Make it today" beside the due time. With AI add on (✦ lit), they aren't: the whole passage goes to the AI, which reads the time itself, so the task still gets its due time. Tap a shaded time and it stays plain text, with no due time.
 
 ### Can I make a process a template to reuse? {#template}
 
@@ -386,6 +393,14 @@ There are no separate subtasks; pick what fits:
 
 - A few small steps, ticked off as they're done: write them in the description as a checklist. Lines starting with `- [ ] ` can be ticked right there.
 - Steps that each need their own due date, reminders or assignee: make them tasks and link them in order, and Next shows only the step you can do now, see [Set dependencies](./basics#set-dependencies). Many steps can go in a folder of their own.
+
+### How do I make a step wait for several things that can be done in any order? {#parallel}
+
+Make them all prerequisites of that step: a task can have several, and is ready once all of them are done or dropped. Say a summary has to wait for papers from ten offices:
+
+- If you only need to know whose have come in, make one task "Collect the papers", list the ten offices in its description as a checklist (a line each, starting with `- [ ] `), tick each off as it comes in, and complete the task once all are ticked; make "Write the summary" its follow-up.
+- If each needs its own due date, reminders or assignee, make a task for each, then tap "+ Prerequisite" in the details of "Write the summary" and add them one by one. Its row says how many it still waits for.
+- With [AI](./ai) set up, just tell it: "collect papers from offices A, B and C, then write the summary once all are in", and it makes the tasks and links them.
 
 ### Can folders have folders inside? {#nested-folders}
 
@@ -448,6 +463,10 @@ nexttodo add "Pay rent" --folder /Home --due 2026-12-20
 For many tasks, loop over `nexttodo add` in a script, or hand the list to an agent like Claude Code or Codex to add with the command line. A NextTodo backup exported elsewhere goes in with `nexttodo import <file>`. To install the command line, see [Agents](./agent#cli).
 
 ## Other
+
+### Something went wrong: how do I report it? {#report}
+
+On [GitHub](https://github.com/JunieXD/NextTodo/issues) or in the QQ group (1135479637), say what you did, what you saw and what you expected, with a screenshot. Attach the log too, which often saves asking back and forth: under "Settings → About", in the "App log" row, tap "Share" on phones and send the file; on computers click "Show" and send `nexttodo.log` from the folder (with `nexttodo.1.log` if there is one). It has the device, the system, the permissions and where in the code things failed, but nothing of your tasks, your account or your server's address. Get it soon after: old lines make way for new ones.
 
 ### Can it show how many days are left till the due date? {#countdown}
 
@@ -534,7 +553,7 @@ The sound when done is off by default, and set on each device: turned on on the 
 
 ### Installing a plugin says "Can't reach GitHub" {#plugin-github}
 
-Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If GitHub still can't be reached, on a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
+You don't need the GitHub app; having it changes nothing. Community plugins and installs from GitHub are downloaded by the server (in local mode, by this device), so they fail when the server can't reach GitHub. With a server, no proxy on your phone or computer helps. In local mode on a computer, NextTodo follows the system's proxy settings: turning on "System proxy" in your proxy app is enough (automatic configuration by a PAC script isn't supported); on a phone, use a proxy that works as a VPN. If GitHub still can't be reached, on a device that can open GitHub, go to the plugin's repository, download `plugin.zip` of the latest version under Releases, and use "Install from file" in "Settings → Plugins → Add plugin". Plugins installed from a file don't update by themselves: download new versions the same way and use "Update from file" on the plugin's page; see [Using plugins](./using-plugins).
 
 ### A plugin has a new version but never updates {#plugin-update}
 
@@ -552,6 +571,18 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 ### Swiping a task does nothing {#swipe}
 
 By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, Copy title, More or Delete.
+
+### How do I use the "Plugin card" widget? It has no cards to pick {#plugin-cards}
+
+Cards are made by plugins, which decide what is on them; with no plugin that makes any, there is nothing to pick. The official Pomodoro (the timer and how long you focused today) and Habits (progress today and this week) both do:
+
+1. Install them in "Settings → Plugins → Add plugin"; if you have them already, update them on their pages there (Pomodoro 1.4.0, Habits 2.1.0 or later).
+2. Leave NextTodo open for a moment, and the plugin gets its cards ready.
+3. On Android and HarmonyOS, add the "Plugin card" widget to the home screen and pick a card. On computers, switch the menu bar (tray) panel to "Plugin cards", or add a desktop widget of that kind, see [Desktop widgets](./install#desktop-widgets).
+
+Cards can have buttons that work right there, without opening the app: from Habits 2.2.0 you can check in on its card, and from Pomodoro 1.5.0 start and pause the timer. That works on Android and computers, with NextTodo 1.4 or later; on HarmonyOS a tap opens the plugin.
+
+Whether another plugin has cards is up to its author: ask them with "Report an issue" on the plugin's page. To make cards yourself, see [Cards](./plugins#cards).
 
 ### I turned a plugin off on one device and it's still on on the others {#plugin-per-device}
 

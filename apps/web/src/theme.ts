@@ -4,7 +4,7 @@
 
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
-import { app, inCard } from "./api/http";
+import { app, beside } from "./api/http";
 import type { Backdrop } from "./api/types/Backdrop";
 import type { GraphEdges } from "./api/types/GraphEdges";
 import type { PlaceId } from "./api/types/PlaceId";
@@ -19,7 +19,7 @@ import { type FolderPalette, dataColors, lateOn } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
-import { OWN, hexOfValue, ownOf } from "./plugins/variables";
+import { OWN, SHAPES, hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { dressWindow, inPanel, inReminderCard } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
@@ -246,6 +246,7 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: T
   }
   return {
     ...corneredBy(style),
+    ...(style?.cards === "flush" && { "--r-card": "0px" }),
     ...(title?.weight !== undefined && { "--title-weight": String(title.weight) }),
     ...(title?.tracking !== undefined && { "--title-tracking": `${title.tracking / 100}em` }),
     ...(style?.icons && { "--icon-stroke": STROKES[style.icons] }),
@@ -402,9 +403,9 @@ export function applyTheme() {
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
   if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   // The quick add card leaves the bars to the app it is over.
-  else if ((app === "android" || app === "harmony") && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
+  else if ((app === "android" || app === "harmony") && !beside) void NextTodo.setSystemBars({ color: surface, dark: night });
   // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
-  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
+  if (app === "android" && !beside) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
 }
 
 let native: { look: NativeLook; variables: PublicVariables } | undefined;
@@ -447,7 +448,7 @@ function readNative() {
     const css = getComputedStyle(doc.documentElement);
     return {
       colors: Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"],
-      variables: Object.fromEntries(Object.entries(OWN).map(([name, own]) => [`--nt-${name}`, css.getPropertyValue(own).trim()])),
+      variables: Object.fromEntries(Object.entries({ ...OWN, ...SHAPES }).map(([name, own]) => [`--nt-${name}`, css.getPropertyValue(own).trim()])),
     };
   };
   const [light, dark] = [of(false), of(true)];

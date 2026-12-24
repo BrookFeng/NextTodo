@@ -5,6 +5,7 @@ import type { Due } from "./Due.js";
 import type { DueAfter } from "./DueAfter.js";
 import type { FolderId } from "./FolderId.js";
 import type { Occurrence } from "./Occurrence.js";
+import type { PauseNote } from "./PauseNote.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
 import type { SortKey } from "./SortKey.js";
@@ -55,10 +56,14 @@ today?: Date,
  */
 occurrence?: Occurrence, 
 /**
- * Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;
- * the due date it is taken up with is given along with it.
+ * Pauses a task to do, or takes it up again (docs/design.md#暂停): only the mark; the due date a repeating one is taken
+ * up with is given along with it.
  */
 paused?: boolean, 
+/**
+ * What it is paused for, given as it is paused or while it is; `null` for nothing said.
+ */
+pause_note?: PauseNote | null, 
 /**
  * User ids to add to its assignees and to take off them, those it has then: two people
  * assigning at once both count.

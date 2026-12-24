@@ -1,8 +1,9 @@
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
+import { clock } from '../widgets/Clock';
 import { isoDay } from '../widgets/Due';
 import { forUser, HttpError, post } from '../widgets/Fetch';
-import { Completing, hide, Occurrence, unhide, updateApp } from '../widgets/Kept';
+import { app, Completing, hide, Occurrence, unhide, updateApp } from '../widgets/Kept';
 import { draw, tell } from '../widgets/Draw';
 import { Shell } from '../shell/Shell';
 import { keepSession, KeptSession, keptSession, prefs, session } from './Preferences';
@@ -113,7 +114,7 @@ export function complete(c: Completing): Promise<Outcome> {
     const what = words().getStringSync($r('app.string.completing').id, c.title);
     const id = uuid7();
     const user = changes().hasSync(USER) ? changes().getSync(USER, '') as string : undefined;
-    const change: Change = { id: id, ops: [new TaskDone(c.task, isoDay(new Date()), c.occurrence)], what: what, user: user };
+    const change: Change = { id: id, ops: [new TaskDone(c.task, isoDay(clock(app().zone)), c.occurrence)], what: what, user: user };
     await keep([...kept(), change]);
     const outcome = await send(id);
     if (outcome instanceof Refused || token === undefined || session()?.token !== token) {

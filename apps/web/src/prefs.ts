@@ -11,6 +11,7 @@ import type { WeekStart } from "./api/types/WeekStart";
 import { type Accent, accentOf } from "./domain/accent";
 import type { Board } from "./domain/board";
 import { type LanguageSetting, keepLanguage, language, languageOf, systemLanguage } from "./i18n";
+import { deviceZone, fixedZone, keepZone, zoneOf } from "./time-zone";
 import { reloadWhenIdle } from "./reload";
 import { keep, onKept, useKept, useKeptOn } from "./kept";
 import type { Session } from "./signed-in";
@@ -152,11 +153,11 @@ function tellHere(session: Zoning, here: (prefs: Prefs) => PrefsSet | null) {
   });
 }
 
-/** Has the account's time zone be this device's, for email reminders to come on time by its clock
+/** Has the account know this device's time zone, for the server to tell the user's time by with none fixed
  * (docs/design/push.md#什么时候发). */
 export function zoneHere(session: Zoning) {
   tellHere(session, (p) => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const zone = deviceZone();
     return p.time_zone === zone ? null : { time_zone: zone };
   });
 }
@@ -172,10 +173,11 @@ export function systemLanguageHere(session: Zoning) {
 
 /** Once the account's settings are known, has this device's own go into it where it has none yet, this
  * device take the account's look where it has none of its own (docs/ui/settings.md#跟着账号的设置), and the
- * language kept on this device follow the account's; returns how to stop. */
+ * language and time zone kept on this device follow the account's; returns how to stop. */
 export function followPrefs({ store, user }: Following): () => void {
   let moving = false;
   let spoken: LanguageSetting | undefined;
+  let zoned: string | null | undefined;
   const follow = () => {
     const prefs = store.getView().board.snapshot.prefs;
     if (!prefs) return;
@@ -204,7 +206,9 @@ export function followPrefs({ store, user }: Following): () => void {
     // put back what it had. Each window loads again in it as it hears of it.
     const setting = prefs.language ?? "system";
     if (setting !== spoken) keepLanguage((spoken = setting));
-    if (languageOf(setting) !== language) void reloadWhenIdle(store);
+    const zone = prefs.fixed_time_zone ?? null;
+    if (zone !== zoned) keepZone((zoned = zone));
+    if (languageOf(setting) !== language || zoneOf(zone) !== fixedZone) void reloadWhenIdle(store);
   };
   follow();
   return store.subscribe(follow);

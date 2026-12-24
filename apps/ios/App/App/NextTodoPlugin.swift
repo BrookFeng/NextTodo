@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 /// What to tell the user of `e`, which made `what` fail, in the app's language. The log says where it
 /// failed, not `what`, which is in the user's language.
 func forUser(_ what: String, _ e: Error, file: String = #fileID, line: Int = #line) -> String {
+    RunLog.failed("told the user of a failure at \(file):\(line)", e)
     switch e {
     case let e as Failure: return e.message
     case let e as Local.StartFailed: return e.message
@@ -29,7 +30,8 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage", "haptic", "vibrate", "location",
+        "appIcon", "setAppIcon", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
+        "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -154,6 +156,13 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         call.resolve()
     }
 
+    /// The time zone the web app goes by, `zone`, for the reminders to go by it too; none for the phone's
+    /// (docs/design/dates.md#时区).
+    @objc func setTimeZone(_ call: CAPPluginCall) {
+        Zone.set(call.getString("zone"))
+        call.resolve()
+    }
+
     /// Starts local mode's server here, to enter it: the local user, whose data it has.
     @objc func startLocal(_ call: CAPPluginCall) {
         work(call, tr("starting_local"), on: Local.queue) { ["user": try Local.start()["user"]!] }
@@ -218,14 +227,11 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// Shows the app icon `icon`; iOS says so in an alert. None when it shows already, for the alert not to
-    /// come for nothing.
+    /// Shows the app icon `icon`, one of the others by name even for the app's own; iOS says so in an alert.
     @objc func setAppIcon(_ call: CAPPluginCall) {
         let icon = call.getString("icon")!
-        let name = icon == "emerald-dark" ? nil : "AppIcon-\(icon)"
         DispatchQueue.main.async {
-            guard UIApplication.shared.alternateIconName != name else { return call.resolve() }
-            UIApplication.shared.setAlternateIconName(name) { error in
+            UIApplication.shared.setAlternateIconName("AppIcon-\(icon)") { error in
                 if let error { call.reject(forUser(tr("changing_icon"), error)) } else { call.resolve() }
             }
         }
@@ -326,6 +332,32 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
                 }
             } catch {
                 call.reject(forUser(tr("saving_attachment"), error))
+            }
+        }
+    }
+
+    /// Writes `log`, what the page has to say of itself (`PageLog`), into the log.
+    @objc func log(_ call: CAPPluginCall) {
+        RunLog.say("page \(call.getString("log")!)")
+        call.resolve()
+    }
+
+    /// Offers the log in one file to the apps that take one, in the system's sheet.
+    @objc func shareLog(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let refresh = UIApplication.shared.backgroundRefreshStatus.rawValue
+            self.work(call, tr("sharing_log"), on: self.files) {
+                let log = try RunLog.gather(refresh)
+                DispatchQueue.main.async {
+                    guard let page = self.bridge?.viewController else { return }
+                    let sheet = UIActivityViewController(activityItems: [log], applicationActivities: nil)
+                    // On an iPad it comes from somewhere: the middle of the page, with no arrow.
+                    sheet.popoverPresentationController?.sourceView = page.view
+                    sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.midX, y: page.view.bounds.midY, width: 0, height: 0)
+                    sheet.popoverPresentationController?.permittedArrowDirections = []
+                    page.present(sheet, animated: true)
+                }
+                return [:]
             }
         }
     }

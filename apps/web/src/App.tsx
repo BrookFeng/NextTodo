@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { app, inCard, webLocal } from "./api/http";
+import { app, beside, inCard, webLocal } from "./api/http";
 import { watchOldDigest } from "./builtins";
 import { watchDevices } from "./devices";
+import { windowless } from "./capacitor";
 import * as local from "./local";
 import { Session } from "./signed-in";
 import { Root } from "./ui/Root";
@@ -81,12 +82,12 @@ export function App() {
   const locked = useLocked();
   const old = useTooOld();
   const session = state.kind === "in" ? state.session : null;
-  // The phone apps too, for plugins turned on by device; not the panel's nor the Android quick add card's.
-  useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
-  useEffect(() => (session && app && !inPanel && !inCard ? watchOldDigest(session) : undefined), [session]);
+  // The phone apps too, for plugins turned on by device; not the panel's nor Android's pages beside the app's.
+  useEffect(() => (session && !inPanel && !beside ? watchDevices(session) : undefined), [session]);
+  useEffect(() => (session && app && !inPanel && !beside ? watchOldDigest(session) : undefined), [session]);
   // Only the main window asks GitHub.
   useEffect(
-    () => (session && (session.user.is_admin || app) && !local.inLocalMode() ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),
+    () => (session && (session.user.is_admin || app) && !local.inLocalMode() ? watchServer(session.user.is_admin && !inPanel && !beside) : undefined),
     [session],
   );
   // Whatever shows, the sign-in page or the app page's first one too: the parts of the version before
@@ -105,7 +106,8 @@ export function App() {
   // fail to render, the error boundary takes its place, and this never runs.
   const shown = state.kind !== "loading";
   useEffect(() => {
-    if (!shown) return;
+    // The one with no window runs the last build that did.
+    if (!shown || windowless) return;
     started();
     landed();
   }, [shown]);
@@ -115,6 +117,8 @@ export function App() {
 
   if (state.kind === "loading") return inCard ? <CardWaiting /> : null;
   const failed = state.kind === "failed" ? state.message : state.kind === "old" ? tooOldText(state.version, state.computer) : undefined;
+  // Nothing shows on it, and with no session none of the user's plugins run.
+  if (windowless && (state.kind !== "in" || (old && !local.inLocalMode()))) return null;
   if (inPanel && state.kind !== "in") {
     return (
       <Root className="app phone panel">

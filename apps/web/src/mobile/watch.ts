@@ -1,6 +1,6 @@
 // The reminders, the widgets and the calendar kept in step with the local copy, and the changes they made taken in.
 
-import { app, inCard } from "../api/http";
+import { app, beside } from "../api/http";
 import type { Mutation } from "../api/types/Mutation";
 import type { Op } from "../api/types/Op";
 import { atNextChange, badgeFrom } from "../badge";
@@ -22,6 +22,10 @@ import { widgetFeed } from "./widgets";
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
 const SETTLE_MS = 2000;
+
+/** For how long after the app is left what changes is handed over at once: the system may soon freeze the app, and a plugin
+ * writes its card a moment after the change it is of. */
+const LEFT_MS = 10_000;
 
 /** The plugins' notifications to hand over with the reminders, `hidden` saying only whose they are; the latest
  * `made` given here; and how to hear of a change but the local copy's (plugins/here.ts). */
@@ -47,6 +51,10 @@ export function watch(
   const { store } = signedIn;
   const user = signedIn.user.id;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** When the app was left, while it is. */
+  let left: number | undefined;
+  /** An update asked for and not begun, which has what changes until then. */
+  let queued = false;
   const feed = widgetFeed(signedIn);
   // On HarmonyOS, when to hand the number over again, which it doesn't keep the times of; none once stopped,
   // lest a handover under way then hand over the old session's again later.
@@ -90,7 +98,12 @@ export function watch(
   };
   // The calendar in a turn of its own: failing, it holds back neither the reminders nor the widget.
   const run = () => {
-    inTurn(update).catch(failed);
+    if (queued) return;
+    queued = true;
+    inTurn(() => {
+      queued = false;
+      return update();
+    }).catch(failed);
     if (app === "android" || app === "harmony") inTurn(calendar).catch(failed);
   };
   const now = () => {
@@ -99,6 +112,7 @@ export function watch(
     run();
   };
   const changed = () => {
+    if (left !== undefined && Date.now() - left < LEFT_MS) return now();
     timer ??= setTimeout(now, SETTLE_MS);
   };
   const waiting = () => {
@@ -107,9 +121,11 @@ export function watch(
   const shown = () => {
     // Leaving, what waits to settle is handed over at once: the system may soon freeze the app.
     if (document.visibilityState !== "visible") {
+      left = Date.now();
       waiting();
       return;
     }
+    left = undefined;
     takeOver().catch(failed);
     changed();
   };
@@ -119,9 +135,9 @@ export function watch(
   const unlooked = widgetsHere ? onTaskColors(changed) : () => {};
   const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
-  // The quick add card's page is not the app's, which the reminder card hands its tasks to move.
+  // A page beside the app's is not the one the reminder card hands its tasks to move.
   const moving =
-    app === "android" && !inCard
+    app === "android" && !beside
       ? NextTodo.addListener("moved", ({ task, occurrence, date }) => {
           // As the server has it now: the copy here is from before the app was last closed, or in the background.
           caughtUp()

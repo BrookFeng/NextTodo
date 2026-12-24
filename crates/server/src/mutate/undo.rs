@@ -124,7 +124,8 @@ fn restore_folder(step: Step<Folder>) -> Folder {
 /// Task `step.cur` with the step undone, but where it is; `again`, being that time of a repeating task once more. The times
 /// may not fit together, changed since (`check_times`), nor go with the reminders.
 fn restore_task(step: Step<Task>, again: bool) -> Task {
-    let mut restored = restore!(step, title, description, paused, starred, start_reminders, remind_at, unlocked_on, completions);
+    let mut restored =
+        restore!(step, title, description, paused, pause_note, starred, start_reminders, remind_at, unlocked_on, completions);
     // Ended or not and how, with when.
     (restored.done_at, restored.dropped) = step.back_with(again, |t| (t.done_at.is_some(), t.dropped), |t| (t.done_at, t.dropped));
     (restored.start, restored.start_time) = step.back(again, |t| (t.start.clone(), t.start_time.clone()));

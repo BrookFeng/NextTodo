@@ -462,6 +462,8 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
         ("completions", before.completions != after.completions && moved.is_none() && !ended),
         ("assignees", before.assignees != after.assignees),
         ("tags", before.tags != after.tags),
+        // Given as it is paused or gone as it is resumed, it is of that.
+        ("pause_note", before.paused && after.paused && before.pause_note != after.pause_note),
         ("order", before.sort_key != after.sort_key && before.folder_id == after.folder_id),
     ]
     .into_iter()
@@ -478,6 +480,7 @@ fn edited_names(e: &Effect, n: &Names) -> Vec<String> {
         ChangedField::Start => edited.contains(&"start"),
         ChangedField::Due => edited.contains(&"due"),
         ChangedField::Completions => edited.contains(&"completions"),
+        ChangedField::PauseNote => edited.contains(&"pause_note"),
         _ => true,
     };
     fields(e, n).into_iter().filter(|f| of_edit(f.field)).map(|f| f.name).collect()
@@ -555,10 +558,10 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                 (Some(_), None) => found.push((Kind::TaskReopened, n.item(t), n.task(t))),
                 _ => {}
             }
-            // A pause cleared by ending the task or its repeat is not a resume.
+            // A pause cleared by ending the task is not a resume.
             match (before.paused, t.paused) {
                 (false, true) => found.push((Kind::TaskPaused, n.item(t), n.task(t))),
-                (true, false) if t.done_at.is_none() && t.repeats() => found.push((Kind::TaskResumed, n.item(t), n.task(t))),
+                (true, false) if t.done_at.is_none() => found.push((Kind::TaskResumed, n.item(t), n.task(t))),
                 _ => {}
             }
             if before.starred != t.starred {
@@ -887,6 +890,7 @@ fn task_parts(t: &Task) -> Vec<(ChangedField, Value)> {
         (ChangedField::Repeat, json!(t.due.as_ref().and_then(|d| d.repeat.as_ref()))),
         (ChangedField::Assignees, json!(t.assignees)),
         (ChangedField::Tags, json!(t.tags)),
+        (ChangedField::PauseNote, json!(t.pause_note)),
         (ChangedField::Status, json!([t.done_at, t.dropped])),
     ]
 }
@@ -1120,6 +1124,7 @@ pub enum ChangedField {
     Completions,
     DoneAt,
     CompletionDate,
+    PauseNote,
     Status,
     Order,
     Name,
@@ -1148,6 +1153,7 @@ impl ChangedField {
             ChangedField::Completions => tr!("完成次数", context = "log"),
             ChangedField::DoneAt => tr!("完成时间", context = "log"),
             ChangedField::CompletionDate => tr!("完成日期", context = "log"),
+            ChangedField::PauseNote => tr!("在等什么"),
             ChangedField::Status => tr!("状态", context = "log"),
             ChangedField::Order => tr!("顺序", context = "log"),
             ChangedField::Name => tr!("名称", context = "log"),
@@ -1319,6 +1325,7 @@ fn task_values(t: &Task, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Assignees, (!people.is_empty()).then(|| people.join(&tr!("、")))),
         (ChangedField::Tags, (!t.tags.is_empty()).then(|| super::text::tag_names(&t.tags))),
         (ChangedField::Completions, t.completions.as_ref().map(|c| tr!("{{count}} 次", count = c.count.get()))),
+        (ChangedField::PauseNote, t.pause_note.as_ref().map(|n| n.as_str().to_owned())),
     ]
 }
 

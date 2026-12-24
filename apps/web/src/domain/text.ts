@@ -30,6 +30,22 @@ export const checkTitle = (s: string) => line(s, tr("标题"), MAX_TITLE);
 /** `s` on one line, as a title takes text pasted or shared: each break, with the blanks about it, a space. */
 export const oneLine = (s: string) => s.replace(/\s+/g, (blank) => (/[\r\n]/.test(blank) ? " " : blank));
 
+/** The most lines written or pasted that are offered as a task each. */
+const MAX_LINES = 100;
+// What a list has before its items: -, *, 1., 1、, (1), ①, and a box, ticked in one done.
+const BULLET = /^(?:[-*+•·](?:\s+|$)|\d{1,3}(?:[.．](?!\d)|[、)）])\s*|[(（]\d{1,3}[)）]\s*|[①-⑳]\s*)?(?:(\[[xX]\]|[☑✅✔])\s*|(?:\[ ?\]|☐)\s*)?/u;
+
+/** The items of `s`, a line each, without what marks them in a list; those ticked are done. None for a single one, or for
+ * too many to be a list of things to do. */
+export function linesIn(s: string): string[] | null {
+  const items = s.split(/[\r\n]+/).flatMap((l) => {
+    const line = l.trim();
+    const [mark, done] = BULLET.exec(line)!;
+    return done || blank(line.slice(mark.length)) ? [] : [line.slice(mark.length).trim()];
+  });
+  return items.length > 1 && items.length <= MAX_LINES ? items : null;
+}
+
 /** Whether `s` is too long for a title, once on a line. */
 export const tooLongTitle = (s: string) => length(asLine(s)) > MAX_TITLE;
 
@@ -173,6 +189,9 @@ export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 
 /** A widget's name, its title on the home screen (docs/android/widgets.md#小组件的设置): none for its kind's. */
 export const checkWidgetName = (s: string): Checked => (asLine(s) ? line(s, tr("名字"), 20) : { ok: true, value: "" });
+
+/** What a task is paused for, `PauseNote` in Rust: none for nothing said. */
+export const checkPauseNote = (s: string): Checked => (asLine(s) ? line(s, tr("在等什么"), 100) : { ok: true, value: "" });
 
 /** The longest a saved filter's name may be, in characters. */
 const MAX_FILTER_NAME = 20;

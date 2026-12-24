@@ -29,7 +29,7 @@ struct Card {
   @LocalStorageProp('view') @Watch('putAway') view: string = '';
   /** The folders the card can be switched to are in place of what it shows: until one is picked, or the card is drawn again. */
   @State picking: boolean = false;
-  /** The day picked on the “一周” card, or on the “月历” card without titles, there on the day `turnedOn`: past it, today. */
+  /** The day picked on the “一周” card, or on the “月历” card without titles, on the day `turnedOn`: past it, today. */
   @State picked: string = '';
   /** How many months the “月历” card was turned from this one, on the day `turnedOn`: past it, this one again. */
   @State turned: number = 0;
@@ -108,9 +108,9 @@ struct Card {
     };
   }
 
-  /** The day picked of the week `w`: today until another is, or once the one picked is past. */
+  /** The day picked of the week `w`: today until another is, and past midnight again. */
   dayOf(w: WeekView): WeekDay {
-    return w.days.find((d) => d.head.date === this.picked) ?? w.days.find((d) => d.head.date === w.today) ?? w.days[0];
+    return (this.turnedOn === w.today ? w.days.find((d) => d.head.date === this.picked) : undefined) ?? w.days.find((d) => d.head.date === w.today) ?? w.days[0];
   }
 
   // Built afresh each time the view changes, keyed by it: a builder's arguments are taken once.
@@ -271,7 +271,7 @@ struct Card {
           .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).head.date}?add` :
             v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` :
             v.month !== undefined ? `nexttodo://calendar/month/${this.pickedOf(v.month)}?add` :
-            v.into !== undefined ? `nexttodo://page/folders/${v.into}?add` : 'nexttodo://page/?add'))
+            v.adds ?? 'nexttodo://page/?add'))
       }
     }
     .width('100%')
@@ -459,7 +459,7 @@ struct Card {
   }
 
   /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
-   * circle completes it; the rest of the row opens it. */
+   * circle completes it, but one that can't be done yet; the rest of the row opens it. */
   @Builder
   task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number, dark: boolean) {
     Column() {
@@ -468,14 +468,16 @@ struct Card {
       }
       Row() {
         Stack() {
-          this.circle(row.ticked, false, r.mark, r.onMark)
+          this.circle(row.ticked, row.waiting, r.mark, r.onMark)
         }
         .width(EDGE + CIRCLE)
         .height('100%')
         .padding({ left: EDGE })
         .align(Alignment.Start)
         .onClick(() => {
-          if (!row.ticked) {
+          if (row.waiting) {
+            this.open(`nexttodo://task/${row.task}`);
+          } else if (!row.ticked) {
             this.complete(row.complete);
           }
         })
@@ -485,7 +487,7 @@ struct Card {
             Row() {
               Text(row.title)
                 .fontSize(15 * v.scale)
-                .fontColor(row.ticked ? t.done : row.doneToday ? t.secondary : t.text)
+                .fontColor(row.ticked ? t.done : row.doneToday || row.waiting ? t.secondary : t.text)
                 .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
                 .maxLines(row.lines)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -732,6 +734,7 @@ struct Card {
         .padding(2)
         .onClick(() => {
           if (v.week !== undefined) {
+            this.turnedOn = today;
             this.picked = d.date;
           } else {
             this.open(`nexttodo://calendar/time/${d.date}`);

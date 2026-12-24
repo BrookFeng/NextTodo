@@ -1,4 +1,6 @@
 import { calendarManager } from '@kit.CalendarKit';
+import { moment } from '../widgets/Clock';
+import { app } from '../widgets/Kept';
 import { allowed, deleteCalendar, deleteCalendars, makeCalendar, ownCalendars, writeEvents } from './Calendars';
 import { Args } from './Plugin';
 import { prefs } from './Preferences';
@@ -31,11 +33,15 @@ interface Due {
   from?: Due;
 }
 
-/** When `date` is at `time`, or starts, here. */
+/** When it is `time` on `date`, in the time zone fixed if one is; or when `date` starts, here, as days all day are the
+ * phone's. */
 function at(date: string, time?: string): number {
   const day = date.split('-').map(Number);
-  const hm = (time ?? '00:00').split(':').map(Number);
-  return new Date(day[0], day[1] - 1, day[2], hm[0], hm[1]).getTime();
+  if (time === undefined) {
+    return new Date(day[0], day[1] - 1, day[2]).getTime();
+  }
+  const hm = time.split(':').map(Number);
+  return moment(app().zone, day[0], day[1], day[2], hm[0], hm[1]);
 }
 
 /** A date alone is the day's, all day; with a time, the moment; with a span, from its start, all day from the day

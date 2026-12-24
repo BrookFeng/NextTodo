@@ -40,6 +40,7 @@ impl Cx<'_> {
             ai_pictures,
             tag_styles,
             filters,
+            fixed_time_zone,
             time_zone,
             system_language,
             if_unset,
@@ -76,6 +77,7 @@ impl Cx<'_> {
         set(&mut p.ai_pictures, ai_pictures, *if_unset);
         set(&mut p.tag_styles, tag_styles, *if_unset);
         set(&mut p.filters, filters, *if_unset);
+        set(&mut p.fixed_time_zone, fixed_time_zone, *if_unset);
         set(&mut p.time_zone, time_zone, *if_unset);
         set(&mut p.system_language, system_language, *if_unset);
         self.set_prefs(before, p)?;

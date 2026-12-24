@@ -11,8 +11,8 @@ use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
     DeviceApp, DeviceId, DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor,
     FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
-    Occurrence, Opened, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey, Tag,
-    TagStyles, TaskId, Theme, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
+    Occurrence, Opened, PauseNote, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey,
+    Tag, TagStyles, TaskId, Theme, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -549,11 +549,16 @@ pub struct TaskUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub occurrence: Option<Occurrence>,
-    /// Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;
-    /// the due date it is taken up with is given along with it.
+    /// Pauses a task to do, or takes it up again (docs/design.md#暂停): only the mark; the due date a repeating one is taken
+    /// up with is given along with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub paused: Option<bool>,
+    /// What it is paused for, given as it is paused or while it is; `null` for nothing said.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = or_null)]
+    #[ts(optional)]
+    pub pause_note: Option<Option<PauseNote>>,
     /// User ids to add to its assignees and to take off them, those it has then: two people
     /// assigning at once both count.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -594,6 +599,7 @@ impl TaskUpdate {
             today: None,
             occurrence: None,
             paused: None,
+            pause_note: None,
             assign: Vec::new(),
             unassign: Vec::new(),
             tag: Vec::new(),
@@ -786,6 +792,10 @@ pub struct PrefsSet {
     #[schemars(transform = or_null)]
     #[ts(optional)]
     pub filters: Option<Option<Filters>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = or_null)]
+    #[ts(optional)]
+    pub fixed_time_zone: Option<Option<TimeZone>>,
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]
     #[ts(optional)]

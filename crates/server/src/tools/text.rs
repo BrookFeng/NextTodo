@@ -3,9 +3,9 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FolderId, Language,
-    Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, SortBy,
-    Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BadgeText, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue, FilterState, FolderId,
+    Language, Manifest, NewTasks, Period, Permission, Plugin, PluginCard, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site,
+    SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 /// How much of a title is shown where a task is only mentioned, not listed.
 pub(super) const SHORT: usize = 30;
 
-/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`, `[已完成]` or
-/// `[已放弃]`.
+/// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`,
+/// `[已暂停：等房东回复]`, `[已完成]` or `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
     let start = || start(t).expect("a time to wait for");
     let tag = match b.status(t) {
@@ -24,7 +24,7 @@ pub fn status_tag(b: &Board, t: &Task) -> String {
         Status::Waiting { on, not_started: false } => tr!("等 {{count}} 项", count = on),
         Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 起可做", when = start()),
         Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 起可做", count = on, when = start()),
-        Status::Paused => tr!("已暂停"),
+        Status::Paused => t.pause_note.as_ref().map_or_else(|| tr!("已暂停"), |note| tr!("已暂停：{{note}}", note = note.as_str())),
         Status::Done => tr!("已完成"),
         Status::Dropped => tr!("已放弃"),
     };
@@ -238,10 +238,17 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             .chain(f.direct.then(|| tr!("不含子文件夹")))
             .chain(f.except_folders.iter().filter_map(path).map(out))
             .chain(f.starred.then(|| tr!("标星", context = "filter")))
-            .chain(f.tags.iter().map(tag))
+            .chain(if f.every_tag { vec![f.tags.iter().map(tag).collect::<Vec<_>>().join("+")] } else { f.tags.iter().map(tag).collect() })
             .chain(f.except_tags.iter().map(tag).map(out))
             .chain(f.badges.values().flatten().map(text))
             .chain(f.except_badges.values().flatten().map(text).map(out))
+            .chain(f.state.map(|s| if s == FilterState::Ready { tr!("可做") } else { tr!("等待中") }))
+            .chain(f.assignee.as_ref().map(|who| match who.as_deref() {
+                None => tr!("无人负责"),
+                Some(id) if id == b.me() => tr!("我负责"),
+                Some(id) => tr!("{{name}}负责", name = usernames(b, &[id.to_owned()])[0]),
+            }))
+            .chain(f.idle.map(|n| tr!("{{count}} 天没动", count = u16::from(n))))
             .collect();
         let picks = if parts.is_empty() { tr!("全部") } else { parts.join(&tr!("、")) };
         let said = tr!("{{v1}}（{{v2}}）", v1 = f.name.as_str(), v2 = picks);
@@ -263,6 +270,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
         tr!("仅有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
+        tr!("时区：{{zone}}", zone = p.fixed_time_zone.as_ref().map_or_else(|| tr!("跟随设备"), |z| z.as_str().to_owned())),
         tr!("节假日的地区：{{region}}", region = p.region().name()),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
@@ -296,6 +304,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "remind_timed": typed(&timed),
         "remind_dated": typed(&dated),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
+        "time_zone": p.fixed_time_zone,
         "holiday_region": p.region(),
         "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
@@ -337,6 +346,22 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 }
                 if !f.except_badges.is_empty() {
                     v["except_badges"] = json!(f.except_badges);
+                }
+                if f.every_tag {
+                    v["every_tag"] = json!(true);
+                }
+                if let Some(state) = f.state {
+                    v["state"] = json!(state);
+                }
+                if let Some(who) = &f.assignee {
+                    v["assignee"] = match who.as_deref() {
+                        None => json!("nobody"),
+                        Some(id) if id == b.me() => json!("me"),
+                        Some(id) => json!(usernames(b, &[id.to_owned()])[0]),
+                    };
+                }
+                if let Some(n) = f.idle {
+                    v["idle"] = json!(n);
                 }
                 v
             })
@@ -647,6 +672,9 @@ pub fn task_view(b: &Board, t: &Task) -> Value {
     }
     if t.starred {
         v["starred"] = true.into();
+    }
+    if let Some(note) = &t.pause_note {
+        v["pause_note"] = json!(note);
     }
     if let Status::Waiting { on, .. } = status
         && on > 0

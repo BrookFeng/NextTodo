@@ -25,6 +25,7 @@ You can also adjust:
 - **Keep ringing**: with it on, a reminder keeps ringing and vibrating until you look at it or deal with it, for when the phone is in a pocket and one ring is easy to miss; the sound and vibration still follow the system settings, and it stays silent when the phone is muted.
 - **Persistent notifications**: with it on, clearing all notifications keeps reminders; they go away when completed, snoozed or opened; from Android 14, one can still be swiped away while unlocked.
 - **Alarm mode**: turn it on when reminders come late or not at all (on Android 12, after allowing "Exact reminders"); reminders are then set as system alarms, see the [FAQ](./faq#background).
+- **Backup reminders**: turn it on when the system often closes the app and reminders don't come; when the app doesn't remind you on time, the system calendar does a minute later. It needs access to the calendar.
 
 <img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
@@ -39,13 +40,15 @@ Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and
 - **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
 - **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
 - **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month. Days can have just dots instead: tap the widget under "On the home screen" at the top of "Settings → Widgets" and turn off "Show titles"; then tap a day to list its tasks beside the month, tick them off there, or add one to that day with +.
-- **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin.
+- **Plugin card**: one card a plugin puts up, such as how long you focused today in a Pomodoro timer or today's progress in a habit tracker; pick the card as you place it, tap it to open that plugin; buttons on it, such as checking in or starting to focus, work right there without opening the app.
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 
 Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
+
+If you have made [pages like "Today" or "Work"](./basics.md#pages), the Next widget can show one: open it the same way and choose the page in "Page shown". Change the page later, and the widget follows; tasks that can't be done yet are listed last, with a dashed circle. Tap the title to open the page, + to add to it.
 
 You can also switch folders right on the widget: where the title of Next, Agenda, Week or Timeline has a small arrow down after it, tap the title, then a folder, to list only what's in it; tap "All" to go back. To switch among just a few folders, tick only those in the filter. While a widget shows one folder, + adds to it (on HarmonyOS only in Next: the + of Week and Timeline opens the calendar).
 
@@ -171,7 +174,7 @@ Click its menu bar icon to pop up the mini window: it shows what's next, to chec
 
 ### Desktop widgets {#desktop-widgets}
 
-To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline" or "Plugin cards" (the cards of the plugins on this computer); up to 6, each showing its own.
+To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month", "Timeline", "Plugin cards" (the cards of the plugins on this computer; the filter icon right of its title picks which to show) or one of your [pages](./basics.md#pages); up to 6, each showing its own.
 
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.

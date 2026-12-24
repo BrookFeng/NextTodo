@@ -310,8 +310,19 @@
           "type": "string",
           "const": "task.update"
         },
+        "pause_note": {
+          "description": "What it is paused for, given as it is paused or while it is; `null` for nothing said.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PauseNote"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "paused": {
-          "description": "Pauses a repeating task to do, or takes it up again (docs/design/repeat.md#暂停): only the mark;\nthe due date it is taken up with is given along with it.",
+          "description": "Pauses a task to do, or takes it up again (docs/design.md#暂停): only the mark; the due date a repeating one is taken\nup with is given along with it.",
           "type": "boolean"
         },
         "remind_at": {
@@ -975,6 +986,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/Filters"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fixed_time_zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TimeZone"
             },
             {
               "type": "null"
@@ -2327,9 +2348,16 @@
       "minimum": 0
     },
     "Filter": {
-      "description": "A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders\nand those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any\nof some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
+      "description": "A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders\nand those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any\nof some tags, or with `every_tag` all of them, when any is given (docs/design/tags.md#筛选), and with any of the badges\ngiven of each plugin (docs/design/plugins/runtime.md); and by the rest of a page's (docs/ui/pages.md#更多条件).",
       "type": "object",
       "properties": {
+        "assignee": {
+          "description": "Those assigned to this user, or, `null`, to nobody though they could be.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "badges": {
           "description": "The texts of badges, by plugin; those of a plugin not on a device pick nothing there.",
           "type": "object",
@@ -2346,6 +2374,10 @@
         },
         "due": {
           "$ref": "#/$defs/FilterDue"
+        },
+        "every_tag": {
+          "description": "Those with all of `tags`, not any.",
+          "type": "boolean"
         },
         "except_badges": {
           "type": "object",
@@ -2384,6 +2416,10 @@
             ]
           }
         },
+        "idle": {
+          "description": "Those nothing of was changed in so many days.",
+          "$ref": "#/$defs/IdleDays"
+        },
         "name": {
           "$ref": "#/$defs/FilterName"
         },
@@ -2394,6 +2430,9 @@
         "starred": {
           "description": "Only the tasks starred (docs/design/tags.md#星标).",
           "type": "boolean"
+        },
+        "state": {
+          "$ref": "#/$defs/FilterState"
         },
         "tags": {
           "type": "array",
@@ -2424,6 +2463,14 @@
     "FilterPageId": {
       "type": "string",
       "format": "uuid"
+    },
+    "FilterState": {
+      "description": "Of what a filter's page lists, what can be done now, or what can't yet (docs/ui/pages.md#更多条件).",
+      "type": "string",
+      "enum": [
+        "ready",
+        "waiting"
+      ]
     },
     "Filters": {
       "description": "The user's kept filters, in the order shown, each named once, no two the same page.",
@@ -2531,6 +2578,13 @@
         "regular",
         "bold"
       ]
+    },
+    "IdleDays": {
+      "description": "For how many days nothing of a task was changed: 1–365.",
+      "type": "integer",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0
     },
     "Inputs": {
       "description": "Fields filled, in a line round them, or over a line.",
@@ -2924,6 +2978,10 @@
         "floating"
       ]
     },
+    "PauseNote": {
+      "type": "string",
+      "format": "PauseNote"
+    },
     "Permission": {
       "description": "What a plugin may do beyond its own place (docs/design/plugins/permissions.md).",
       "type": "string",
@@ -2943,9 +3001,16 @@
       ]
     },
     "Picks": {
-      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the\nones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each\nplugin given; but none with any of `except_tags` or `except_badges`.",
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the\nones `starred` if it is set, with any of `tags`, any when none is, or `every_tag` all of them, and with any of the\n`badges` of each plugin given; but none with any of `except_tags` or `except_badges`; and by who it is assigned to and\nhow long it was left alone.",
       "type": "object",
       "properties": {
+        "assignee": {
+          "description": "Those assigned to this user, or, `null`, to nobody though they could be.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "badges": {
           "type": "object",
           "additionalProperties": {
@@ -2957,6 +3022,10 @@
         },
         "direct": {
           "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
+          "type": "boolean"
+        },
+        "every_tag": {
+          "description": "Those with all of `tags`, not any.",
           "type": "boolean"
         },
         "except_badges": {
@@ -2992,6 +3061,10 @@
               }
             ]
           }
+        },
+        "idle": {
+          "description": "Those nothing of was changed in so many days.",
+          "$ref": "#/$defs/IdleDays"
         },
         "starred": {
           "description": "Only the tasks starred (docs/design/tags.md#星标).",

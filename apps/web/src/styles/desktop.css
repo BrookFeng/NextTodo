@@ -27,7 +27,13 @@
 .panel-head .icon-btn.warn { color: var(--warn); }
 .sb-user .avatar { width: 32px; height: 32px; margin: 0; font-size: 14px; }
 .sb-user .folder-main > span:first-child { font-size: 14px; font-weight: 600; }
-.sb-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 12px 18px; }
+.sb-head { padding: 18px 16px 12px 18px; }
+/* What folds the sidebar away, at the right of its head, and opens it, left of the page's title: it goes along with the
+   sidebar's edge. `--clear`, how far the title keeps from the edge for it. */
+.desk-cols { --clear: 60px; }
+.side-toggle { position: absolute; z-index: 1; top: 11px; left: calc(var(--side-w) - 48px); transition: left .2s var(--ease), top .2s var(--ease), background-color .15s, box-shadow .15s; }
+.side-closed > .side-toggle { top: 31px; left: 14px; }
+.resizing > .side-toggle { transition: none; }
 .brand { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 .brand-mark { width: 26px; height: 26px; }
 /* Its edges where the items' are when pressed, its icon over theirs. */
@@ -46,12 +52,12 @@
 .sb-label { margin: 18px 10px 6px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); display: flex; align-items: center; justify-content: space-between; height: 16px; }
 .sb-label .sb-fold { width: 24px; height: 24px; border-radius: 6px; margin-right: -4px; }
 /* 更多 and the tree, wherever they are among the pages: what comes after isn't one of theirs. */
-.sb-part + .sb-item { margin-top: 18px; }
-.sb-scroll > .sb-part:first-child > .sb-label { margin-top: 6px; }
+.sb-pages > :is(.sb-part, .sb-tree) + .sb-row:not(.sb-tree) { margin-top: 18px; }
+.sb-pages > .sb-part:first-child > .sb-row > .sb-label, .sb-tree:first-child > .sb-part > .sb-label { margin-top: 6px; }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
-.main-tools { display: flex; justify-content: space-between; padding: 10px 14px 0; flex: none; }
 /* Where the actions don't fit beside the title, a narrow middle column, they go on a line below it. */
-.main-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 2px 28px 14px; flex: none; }
+.main-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 14px 28px; flex: none; transition: padding-left .2s var(--ease); }
+.side-closed .main-head { padding-left: var(--clear); }
 .crumbs { font-size: 13px; color: var(--on-surface-variant); margin-bottom: 2px; min-height: 18px; }
 .crumbs a, .crumb { color: inherit; transition: color .15s, opacity .15s; }
 .crumbs a:hover, .crumb:hover { color: var(--primary); }
@@ -65,7 +71,7 @@
 .head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-left: auto; }
 .main-head .add-slot { margin-left: -8px; }
 .main-scroll { flex: 1; overflow-y: auto; padding: 0 12px 40px; }
-.main > :not(.main-tools) { animation: fade .2s var(--ease); }
+.main > * { animation: fade .2s var(--ease); }
 .main-scroll .group-title:first-child { margin-top: 6px; }
 .desk .quick-add { position: relative; inset: auto; margin: 4px 28px 6px; box-shadow: none; border: 1px solid var(--outline-variant); }
 /* Choosing in the calendar (docs/ui/batch.md), in that bar's place and as high, for the days to stay where they are. */
@@ -106,16 +112,17 @@
 
 /* ---------- macOS app ---------- */
 /* The window's buttons sit at the top left, over the page, their middle 28 from the top
-   (src-tauri/src/window_buttons.rs): the phone layout's bar is 56 high, and the middle column's buttons come up to
-   it. The bars around them move the window (data-tauri-drag-region). */
+   (src-tauri/src/window_buttons.rs): the phone layout's bar is 56 high, and what folds the sidebar is level with them,
+   right of them when it is folded. The bars around them move the window (data-tauri-drag-region). */
 .macos { --zoom: 1; }
 .macos .brand { visibility: hidden; }
 .macos .phone .screen { --nav-h: 56px; }
-.macos .desk .main-tools { padding-top: 8px; transition: padding-left .2s var(--ease); }
 /* The window's buttons don't zoom with the page (docs/desktop.md#界面大小): what lines up with them is
    placed in the window's points, a pixel being `--zoom` of one. */
-.macos .desk .main-tools > *, .macos .phone .nav > *, .macos .viewer-bar > * { translate: 0 calc(28px / var(--zoom) - 28px); }
-.macos .side-closed .main-tools { padding-left: calc(84px / var(--zoom)); }
+.macos .phone .nav > *, .macos .viewer-bar > * { translate: 0 calc(28px / var(--zoom) - 28px); }
+.macos .side-toggle, .macos .side-closed > .side-toggle { top: calc(28px / var(--zoom) - 20px); }
+.macos .side-closed > .side-toggle { left: calc(84px / var(--zoom)); }
+.macos .desk-cols { --clear: calc(84px / var(--zoom) + 46px); }
 .macos .phone .nav, .macos .viewer-bar { padding-left: calc(84px / var(--zoom)); }
 /* A banner takes the top of the window, the buttons too: beside them, as high as the phone layout's bar. */
 .macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
@@ -231,8 +238,11 @@
 .plugin-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 12px; }
 .panel-scroll .plugin-cards > .group { margin: 0; }
 /* What a card's own HTML draws stays in it, `position: fixed` too, as in `<nt-plugin-card>`. */
-.plugin-card { --nt-card-padding-x: 14px; --nt-card-padding-y: 12px; display: block; width: 100%; height: 100%; padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; overflow: hidden; contain: layout paint; }
-.plugin-card:active { background: var(--press); }
+.plugin-card { --nt-card-padding-x: 14px; --nt-card-padding-y: 12px; position: relative; height: 100%; padding: 12px 14px; overflow: hidden; contain: layout paint; pointer-events: none; }
+/* Under what the card shows, which leaves it the pointer but for the plugin's own buttons on it. */
+.pc-open { position: absolute; inset: 0; width: 100%; border: 0; border-radius: inherit; background: none; cursor: pointer; pointer-events: auto; }
+.pc-open:active { background: var(--press); }
+.plugin-card > :not(.pc-open) { position: relative; }
 .pc-title { font-size: 13px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }

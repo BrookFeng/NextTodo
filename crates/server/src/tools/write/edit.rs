@@ -9,17 +9,46 @@ use nexttodo_core::model::{
 use nexttodo_core::ops::{Op, TaskUpdate};
 use nexttodo_core::tr;
 
+use super::tasks::each;
 use super::{Write, WriteCx, people};
 use crate::error::ApiError;
 use crate::mutate;
+use crate::reminders::Local;
 use crate::tools::args::{EditArgs, Replace};
 use crate::tools::dates::{RepeatGiven, due, due_after, lunar_days, no_span, on_days, others, repeat, repeating_after, when, when_due};
-use crate::tools::find_task;
 use crate::tools::text;
-use crate::tools::typed::{Monthly, PeriodText, RepeatText, utc_offset};
+use crate::tools::typed::{Monthly, PeriodText, RepeatText};
 
 pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
-    let t = find_task(w.board, &a.task)?;
+    if a.tasks.len() > 1 {
+        let alone = [
+            ("title", a.title.is_some()),
+            ("description", a.description.is_some()),
+            ("replace", !a.replace.is_empty()),
+            ("append", a.append.is_some()),
+            ("due", a.due.is_some()),
+            ("due_after", a.due_after.is_some()),
+            ("repeat", a.repeat.is_some()),
+            ("repeat_from", a.repeat_from.is_some()),
+            ("repeat_until", a.repeat_until.is_some()),
+            ("this_time", a.this_time),
+            ("done_at", a.done_at.is_some()),
+        ];
+        if let Some((field, _)) = alone.iter().find(|(_, given)| *given) {
+            return Err(ApiError::invalid(
+                tr!("{{field}} 只能一项一项改；几项一起改到同一天用 reschedule", field = field),
+                Some((*field).into()),
+            ));
+        }
+    }
+    let mut ops = Vec::new();
+    for (_, t) in each(w, &a.tasks)? {
+        ops.extend(edit_one(w, t, a.clone())?);
+    }
+    Ok(ops.into())
+}
+
+fn edit_one(w: &WriteCx, t: &Task, a: EditArgs) -> Result<Vec<Op>, ApiError> {
     let mut completion = None;
     let mut done_at = None;
     let record = a.record.as_ref();
@@ -36,8 +65,8 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         };
         // The record of the time that ended the task, while it ended that day: it and the done time change together, as in
         // the app; an ended task without one, its done time alone.
-        let offset = utc_offset(b.now(), w.now);
-        let ended = ending_record(b, t).filter(|r| t.done_at.is_some_and(|ms| Date::utc(ms + offset) == r.done));
+        let zone = Local::of_or_utc(b, w.now);
+        let ended = ending_record(b, t).filter(|r| t.done_at.is_some_and(|ms| zone.day(ms) == r.done));
         let changed = match record {
             Some(due) => {
                 Some(latest(Some(due)).ok_or_else(|| ApiError::not_found(tr!("该事项没有截止 {{due}} 的完成记录", due = due.as_str())))?)
@@ -52,7 +81,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
             completion = Some(Op::CompletionUpdate { task_id: t.id, due: r.due.clone(), again: r.again, done: at.date.clone() });
         }
         if t.done_at.is_some() && changed == ended {
-            done_at = Some(at.at(b.now(), w.now, t.done_at).map_err(|message| ApiError::invalid(message, Some("done_at".into())))?);
+            done_at = Some(at.at(&zone, w.now, t.done_at).map_err(|message| ApiError::invalid(message, Some("done_at".into())))?);
         }
     }
     let starred = a.starred;
@@ -81,7 +110,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         starred,
         ..TaskUpdate::of(id)
     });
-    Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
+    Ok(std::iter::once(op).chain(completion).collect())
 }
 
 /// The fields `edit` sets on a task, the due date in full; `None` where it leaves one as it is; and

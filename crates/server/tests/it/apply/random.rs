@@ -353,6 +353,11 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         made.batches.push(format!("m{b}"));
         batches.push(batch);
     }
+    // The days go forward to the last batch, for undoing it to bring back what was seen before it: a task due some days after a
+    // repeating one waits for it by the day it is, and would be given its date on an earlier one.
+    if let Some(latest) = batches.iter().filter_map(|b| b["today"].as_str()).max().map(str::to_owned) {
+        batches.last_mut().unwrap()["today"] = latest.into();
+    }
     let last = batches.last().unwrap().clone();
     if last["ops"].as_array().unwrap().iter().all(|op| op["op"] != "undo") {
         let mut undo = json!({ "id": UNDO, "ops": [{ "op": "undo", "mutation": last["id"] }] });
@@ -433,9 +438,9 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             let mut o = json!({ "op": kind, "id": task(rng, made) });
             let n = rng.random_range(1..=2);
             let fields: &[&str] = if made.shared {
-                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag", "assign", "unassign"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "pause_note", "tag", "untag", "assign", "unassign"]
             } else {
-                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "tag", "untag"]
+                &["title", "done", "folder_id", "due", "due_after", "start", "paused", "pause_note", "tag", "untag"]
             };
             let mut chosen: Vec<&str> = fields.sample(rng, n).copied().collect();
             // Never both, which only the API's form refuses (docs/api.md#前置完成后的截止).
@@ -462,6 +467,13 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
                         }
                     }
                     "paused" => rng.random_bool(0.6).into(),
+                    "pause_note" => {
+                        // Refused of one not paused, as most are.
+                        if rng.random_bool(0.7) {
+                            o["paused"] = true.into();
+                        }
+                        if rng.random_bool(0.8) { format!("n{}", rng.random_range(0..9)).into() } else { Value::Null }
+                    }
                     "due_after" => {
                         if rng.random_bool(0.8) {
                             json!({ "days": rng.random_range(0..=3) })

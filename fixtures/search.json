@@ -17,5 +17,15 @@
     { "name": "几个词可以分在名称和描述里", "query": "李老师 论文", "folder": "毕业论文", "description": "给李老师看过再交", "found": true },
     { "name": "少一个词就不算", "query": "论文 预算", "folder": "毕业论文", "found": false },
     { "name": "文件夹没有标签", "query": "#早上 论文", "folder": "毕业论文", "found": false }
+  ],
+  "numbers": [
+    { "name": "编号", "query": "42", "label": "#42", "rank": 0 },
+    { "name": "带 # 的编号，前后有空格", "query": " #42 ", "label": "#42", "rank": 0 },
+    { "name": "别人共享的，没写是谁的", "query": "#42", "label": "@alice#42", "rank": 1 },
+    { "name": "别人共享的，写了是谁的，不分大小写", "query": "@Alice#42", "label": "@alice#42", "rank": 0 },
+    { "name": "写了是谁的，不是自己的", "query": "@alice#42", "label": "#42" },
+    { "name": "数字的一部分不算", "query": "42", "label": "#142" },
+    { "name": "和别的词一起写的不是编号", "query": "42 报告", "label": "#42" },
+    { "name": "标签不是编号", "query": "#早上", "label": "#42" }
   ]
 }

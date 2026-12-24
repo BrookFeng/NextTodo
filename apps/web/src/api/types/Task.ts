@@ -5,6 +5,7 @@ import type { Description } from "./Description.js";
 import type { Due } from "./Due.js";
 import type { DueAfter } from "./DueAfter.js";
 import type { FolderId } from "./FolderId.js";
+import type { PauseNote } from "./PauseNote.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
 import type { SortKey } from "./SortKey.js";
@@ -23,10 +24,13 @@ done_at: number | null,
  */
 dropped: boolean, 
 /**
- * A repeating task left alone for a while (docs/design/repeat.md#暂停); only while it repeats and is
- * to do.
+ * Left alone for a while (docs/design.md#暂停); only while it is to do.
  */
 paused?: boolean, 
+/**
+ * What it is paused for, `等房东回复`; only while it is.
+ */
+pause_note?: PauseNote, 
 /**
  * Marked important by a star (docs/design/tags.md#星标).
  */

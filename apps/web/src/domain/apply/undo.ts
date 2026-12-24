@@ -345,7 +345,7 @@ function restoreTask(s: Step<Task>, again: boolean): Task {
   const byDate = ![s.cur, s.before, s.after].some((t) => t.due_after);
   const deadline = byDate ? { due: restoreDue(part(s, (t) => t.due), again), due_after: undefined } : back(s, again, deadlineOf);
   return {
-    ...restore(s, ["title", "description", "paused", "starred", "start_reminders", "remind_at", "unlocked_on", "completions"]),
+    ...restore(s, ["title", "description", "paused", "pause_note", "starred", "start_reminders", "remind_at", "unlocked_on", "completions"]),
     // Ended or not and how, with when.
     ...backWith(s, again, (t) => [t.done_at !== null, t.dropped], ({ done_at, dropped }) => ({ done_at, dropped })),
     ...back(s, again, ({ start, start_time }) => ({ start, start_time })),

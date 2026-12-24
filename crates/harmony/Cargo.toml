@@ -22,8 +22,10 @@ nexttodo-core = { path = "../core" }
 nexttodo-server = { path = "../server", default-features = false }
 ohos-hilog-binding = { version = "0.2.6", features = ["log"] }
 tokio = { version = "1.54.1", features = ["sync"] }
-# The server's events as `log` records, which ohos-hilog-binding writes to hilog.
-tracing = { version = "0.1.44", features = ["log"] }
+# The server's events as `log` records too, which ohos-hilog-binding writes to hilog: always, the log's file being another's
+# (crates/server/src/log_file.rs).
+tracing = { version = "0.1.44", features = ["log-always"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry"] }
 
 [build-dependencies]
 napi-build-ohos = "1.2.0"

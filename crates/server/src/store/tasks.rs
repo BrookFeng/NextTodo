@@ -24,6 +24,7 @@ columns!(Task {
     done_at,
     dropped,
     paused,
+    pause_note,
     starred,
     start as "start_date",
     start_time,

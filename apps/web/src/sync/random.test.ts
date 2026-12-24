@@ -419,6 +419,7 @@ function op(w: World, d: Device): Op {
             break;
           case "paused":
             o.paused = chance(0.6);
+            if (o.paused && chance(0.5)) o.pause_note = `n${int(9)}`;
             break;
           case "assign":
             o.assign = [pick([w.alice[0].user.id, w.bob[0].user.id])];

@@ -36,7 +36,6 @@ import { said, useTurn } from "../views/plugin-switches";
 import type { swipedMenu } from "../views/rows";
 import { type FrameRan, serve } from "./actions";
 import type { Changed, Context, ErrorCode, Json, SwipeAction } from "./api";
-import { onClicks, takeClicks } from "./badge-clicks";
 import { CALLS } from "./calls";
 import { type At, type Awake, type On, type Run, type Swiping, asked, Refused } from "./calls/asking";
 import { keepOn } from "./calls/device";
@@ -52,6 +51,7 @@ import { PanelShown, usePanel } from "./panels";
 import type { Call, FromFrame, ToFrame } from "./protocol";
 import { running } from "./safety";
 import { onThemeFonts, themeFonts } from "./theme";
+import { type Said, onTold, telling } from "./told";
 
 /** The file of `m` shown `at`. */
 function fileAt(m: Manifest, { place, id }: At): string {
@@ -327,21 +327,22 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
   // after.
   const runs = useRef({ next: 0, answering: new Map<number, { run: Run; answered: (r: FrameRan) => void }>(), stopped: false });
   const stuck = useEffectEvent(() => onStuck());
-  // The taps on its notifications and the clicks on its badges, to the background once loaded, between the actions it
-  // runs for agents.
+  // The taps on its notifications and what it is told of its badges and cards, to the background once loaded, between the
+  // actions it runs for agents.
+  const free = useEffectEvent(() => ready && !runs.current.answering.size && !runs.current.stopped && live());
+  const say = useEffectEvent((said: Said, id: number) => send({ nt: "event", ...said, id }));
+  const tells = useRef<ReturnType<typeof telling>>(undefined);
   const tellTaps = useEffectEvent(() => {
-    if (at.place !== "background" || !ready || runs.current.answering.size || runs.current.stopped || !live()) return;
+    if (at.place !== "background" || !free()) return;
     for (const t of takeTaps(user.id, plugin.id, k.generation)) send({ nt: "event", event: "notification", value: { id: t.id, action: t.action } });
-    for (const c of takeClicks(user.id, plugin.id)) send({ nt: "event", event: "badge.action", value: c });
+    tells.current?.next();
   });
   useEffect(() => {
+    tells.current = telling(user.id, plugin.id, free, say);
     tellTaps();
-    const [taps, clicks] = [onTaps(user.id, tellTaps), onClicks(user.id, tellTaps)];
-    return () => {
-      taps();
-      clicks();
-    };
-  }, [ready, user.id]);
+    const stops = [onTaps(user.id, tellTaps), onTold(user.id, tellTaps)];
+    return () => stops.forEach((stop) => stop());
+  }, [ready, user.id, plugin.id]);
   const acts = at.place === "background" && !!m.agent?.actions.length;
   const [actions] = useState(() => m.agent?.actions ?? []);
   useEffect(() => {
@@ -415,6 +416,7 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
         if (going) inRun.current = going.run;
         return;
       }
+      if (m?.nt === "heard") return tells.current?.heard(m.id);
       if (m?.nt === "ran") {
         const going = runs.current.answering.get(m.id);
         if (!going) return;

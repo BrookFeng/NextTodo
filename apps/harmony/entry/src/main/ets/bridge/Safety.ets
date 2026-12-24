@@ -1,6 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { Shell } from '../shell/Shell';
 import { Args } from './Plugin';
+import { log } from '../widgets/RunLog';
 
 /** For the plugins' safe mode (docs/design/plugins/fallback.md#出错和安全模式), as `Safety.kt` on Android: the app's pages
  * that got stuck or whose renderer went, by the ids they go by. The page notes the plugins it runs while in front,
@@ -78,12 +79,14 @@ export function watching(front: boolean): void {
       answered = Date.now();
       const was = stuck;
       if (was !== undefined) {
+        log('the page answers again');
         change((pages) => pages.filter((page) => page !== was));
       }
       stuck = undefined;
     }).catch(() => undefined);
     if (stuck === undefined && Date.now() - answered > STUCK) {
       stuck = asked;
+      log('the page does not answer');
       troubled(asked);
     }
   }, ASK_EVERY);

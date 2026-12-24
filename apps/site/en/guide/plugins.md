@@ -21,7 +21,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
-3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, tap the button left of the title to open it).
+3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, under More on the bottom bar).
 4. Turn on [developer mode](#dev-mode): a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
@@ -79,7 +79,7 @@ Each extension point names an HTML file. A plugin's interface loads when it show
 
 | Extension point | How | Where |
 |---|---|---|
-| Page | `pages: [{id, title, icon, file}]` | In the sidebar (on a phone it can be on the bottom bar too) |
+| Page | `pages: [{id, title, icon, file}]` | In the sidebar, and on a phone under More on the bottom bar (or on the bar itself) |
 | Folder view | `views: [{id, title, icon, file}]` | Beside List and Graph on a folder's page; `nt.context.folder` is the folder |
 | Panel | `panels: [{id, at, file, description}]`, `at` being `detail`, `next`, `tray` (since 1.2), `folder`, `calendar`, `done` (since 1.5) or `sidebar` (since 1.6); `description` is optional (since 1.6): a sentence on what it shows, written under the switch users hide the panel with | Under the description in a task's details, above the list in Next, above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens), above the list on a folder's page (`nt.context.folder` being the folder, none at the top), under the month, week, year or timeline in the calendar, above the list in Done, or in the [sidebar](#sidebar) |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
@@ -199,14 +199,14 @@ for (const { plugin, name } of chosen) {
 
 - A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn.
-- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). `data-action` does nothing on a card: it is clicked on another plugin's page.
+- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). Elements with `data-action` are buttons in widgets and the menu bar panel (since 1.7), see [Buttons on a card](#card-buttons); on other plugins' pages they do nothing, a click on one being a click on the card.
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
 - Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends. When several devices record, work them out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
-- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
+- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all, but for those the user unticks. Agents read them with `cards`.
 
 #### Designing a card {#card-design}
 
-With `html`, how the card looks is all yours, rings, bar charts and calendars included; the same card is drawn on other plugins' pages, in the computer's panel and desktop widgets and, since 1.6, in the widget on a phone's home screen (Android and HarmonyOS). Say a ring with today's minutes on the left and the week's in seven bars on the right, the ring alone where it's narrow:
+With `html`, how the card looks is all yours, rings, bar charts and calendars included; the same card is drawn on other plugins' pages, in the computer's panel and desktop widgets and, since 1.6, in the widget on a phone's home screen (Android and HarmonyOS). It can have buttons too, which do things without opening the app, see [Buttons on a card](#card-buttons). Say a ring with today's minutes on the left and the week's in seven bars on the right, the ring alone where it's narrow:
 
 ```ts
 const [goal, days] = [120, [50, 75, 25, 100, 60, 0, 90]]; // minutes, the last one today
@@ -237,7 +237,7 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
 }
 ```
 
-- Write colors as theme variables, for light, dark and other themes alike; charts have `--nt-chart-1` to `--nt-chart-5`.
+- Write colors as theme variables, for light, dark and other themes alike; charts have `--nt-chart-1` to `--nt-chart-5`. The variables for corners (`--nt-radius-button` and the like) are there on cards since 1.7; for older versions give a fallback: `var(--nt-radius-button, 10px)`.
 - Cards are as wide as where they are, and a phone's widget can be resized: lay one out by its width with `@container` (since 1.6), the usual look outside it, as phones with an old engine don't know it. In a phone's widget the card is the whole page, so for one too low write `@media (max-height: 100px)`.
 - `height: 100%` on the outermost element fills the widget; on a page the height still follows the content, so give a chart its own.
 - For a background or picture across the whole card, have the outermost element reach into the padding around it (since 1.6), in place of `height: 100%` above; the card cuts the corners round:
@@ -252,7 +252,52 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
   }
   ```
 - In a phone's widget it is a picture, so animations stand still; put the card up again and it is drawn anew, on Android with the app closed too.
-- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; and, until the app is next opened, on HarmonyOS once a card changes with the app closed, and on any phone once your plugin was updated.
+- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; on HarmonyOS once a card changes with the app closed, until the app is next opened; and on Android for a few seconds, once the widget was just placed or your plugin updated.
+
+#### Buttons on a card {#card-buttons}
+
+Since 1.7, an element with `data-action` in the `html` is a button in Android's widgets and in the computer's menu bar panel and desktop widgets: a tap does something without opening the app, such as checking in a habit, or starting and pausing a timer. Your plugin's background does it, hearing `card.action`. Say a card counting glasses of water:
+
+```ts
+// The script of background.html; `day()` is today, `YYYY-MM-DD`
+// A key for each tap, 1 or -1, which add up to the glasses: taps on two devices all count, where a total in one key loses some
+async function cups() {
+  const keys = (await nt.storage.keys()).filter((k) => k.startsWith(`cup:${day()}:`));
+  const taps = (await Promise.all(keys.map((k) => nt.storage.get(k)))) as number[];
+  return Math.max(0, taps.reduce((a, b) => a + b, 0));
+}
+
+async function putCard() {
+  const n = await cups();
+  const html = `<div class="cups"><b>${n}</b>${n ? `<span data-action="less" aria-label="One less">−</span>` : ""}<span data-action="more" aria-label="One more">＋</span></div>`;
+  await nt.cards.set("cups", { title: "Water", value: `${n}`, text: "Glasses today", html });
+}
+
+nt.on("card.action", async ({ action }) => {
+  if (action === "more" || (await cups()) > 0) await nt.storage.set(`cup:${day()}:${nt.id()}`, action === "more" ? 1 : -1);
+  await putCard();
+});
+nt.on("card.refresh", putCard);
+await putCard();
+```
+
+```css
+/* cards.css */
+.cups { display: flex; align-items: center; gap: 8px; height: 100%; }
+.cups b { flex: 1; font-size: 1.8em; }
+.cups span { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--nt-surface-container); }
+.cups span:last-child { color: var(--nt-on-primary); background: var(--nt-primary); }
+```
+
+- You hear `{card, action}`: `card` is the card's name and `action` what you wrote in the attribute; to say which item it is about, write that in too (`check 0193…`). It takes a background; without one, or in an older NextTodo, a tap is one on the card, opening your plugin. For buttons alone, leave `api` as it is: with 1.7, older versions couldn't install your plugin.
+- Having changed the data, put up the new card with `nt.cards.set` yourself: only then does the user see a change. Return a promise that settles when all is done: on a phone the app may be closed and the background loaded for this tap alone, and it can stop at any time after, so leave nothing to a `setTimeout`. It has 8 seconds.
+- On one device, several taps in a row come one at a time, the next once you are done with the last, so reading and then writing loses none. For taps on several devices, some of them offline, record each thing under a key of its own: see "Several devices writing" in [Designing the data](#designing-the-data).
+- Have a button say what it does, not "toggle": `check …` while not checked in, `clear …` once it is. The card may have been drawn minutes ago; do as it says, and a double tap doesn't undo itself.
+- A background loaded for a tap has no window, and `nt.ui.confirm` and the like don't show: for what can't be taken back or needs a choice, have no button, and let the user tap the card to open your plugin.
+- Make buttons easy to hit: at least 32 wide and high, with room between them. Give those with only a symbol an `aria-label`, which screen readers read.
+- They do nothing in HarmonyOS's widgets, where a tap opens your plugin: no web page runs there without a window.
+
+**Cards that change with time**: with the app closed your background isn't running, and the card stays as it was. While one of your cards is on an Android home screen, the background hears `card.refresh` once midnight has passed and as one of your plugin's [notifications](#notifications) comes (since 1.7; loaded for it if the app is closed): put up the card as it is now, as in the example above. No one calls at other times, so write a countdown as "Until 15:25", not as the minutes left; on computers the background keeps running, and once a minute is enough.
 
 ### Sidebar {#sidebar}
 
@@ -305,6 +350,8 @@ nt.on("context", show);
 | `notification` | The user tapped one of the plugin's notifications or a button on it, with `{id, action}`; see [Notifications](#notifications). Since 1.2 | The background |
 | `filter` | The filter of “接下来” or the calendar on this device changed, whoever changed it, with `{page, filter}` as `nt.filter.get` gives it; needs `read`, not with a scope. Since 1.5 | Pages running, the background too |
 | `badge.action` | The user clicked an element with `data-action` in a badge's HTML, with `{task, action}`; see [Content on tasks](#content-on-tasks). Since 1.5 | The background |
+| `card.action` | The user tapped an element with `data-action` on your card in a widget or the menu bar panel, with `{card, action}`; see [Buttons on a card](#card-buttons). Since 1.7 | The background |
+| `card.refresh` | Your card is on an Android home screen, and midnight has passed or a notification of your plugin's came: put up the card as it is now; see [Buttons on a card](#card-buttons). Since 1.7 | The background |
 
 Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint. `changed` comes once on each device open, and not for changes while the plugin wasn't running: to do something once for each change (syncing it to another service, say), set `one_device` and catch up from the data as it starts. When the whole copy is downloaded again (joining or leaving a shared folder, offline too long), changes don't come one by one as `changed`: the background loads again, and catches up as it starts.
 
@@ -581,7 +628,7 @@ nt.actions.handle("books", async () =>
 
 ## Pitfalls
 
-- "Today" is in this device's time zone: build `YYYY-MM-DD` from `getFullYear()`, `getMonth()` and `getDate()`; `toISOString()` gives the date in UTC, a day off in Beijing before 8 in the morning. A page showing "today" draws itself again when the day changes: the data hasn't changed, so no `data` comes. Timers may stop while the phone app is in the background, so rather than a timer for midnight, compare the date every minute and on coming back to the front (`visibilitychange`).
+- "Today" is in this device's time zone, or in the one the user has fixed, which `new Date()` and `Intl` already go by in a plugin (`Temporal.Now` doesn't: give it `Intl.DateTimeFormat().resolvedOptions().timeZone`). Build `YYYY-MM-DD` from `getFullYear()`, `getMonth()` and `getDate()`; `toISOString()` gives the date in UTC, a day off in Beijing before 8 in the morning. A page showing "today" draws itself again when the day changes: the data hasn't changed, so no `data` comes. Timers may stop while the phone app is in the background, so rather than a timer for midnight, compare the date every minute and on coming back to the front (`visibilitychange`).
 - Use `data` to draw again only, not to write: the plugin's own writes bring it too, and writing again then never stops. Take `task.*` as a hint only: see [Events](#events).
 - Don't poll: draw again on `data`. When the settings page changes `nt.storage`, the plugin's other pages on show get `data` too: read it again there. Keep background timers to a minute or longer.
 - Don't fix corners: blocks of content go in `<nt-card>`, progress bars and chips as in the filters are `<nt-progress>` and `<nt-chip>` (since 1.4), and what you draw yourself takes `--nt-radius` (cards), `--nt-radius-button` (buttons) or `--nt-radius-small` (fields). A fixed `border-radius` doesn't match NextTodo in the Plain and Paper themes; only dots and circles, which stay round in every theme, are fixed.
@@ -767,11 +814,11 @@ There are 8 at most, each a switch or one of a few: a switch gives `on`, what it
 Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Linux apps, from the same code. The differences:
 
 - Notifications: none on the web; none from the desktop app once it has quit, coming as it opens again, and its system notifications can't be taken back once shown nor have buttons (the pop-up reminder cards on Mac and Windows have them and can be), opening the window only on those two; on HarmonyOS the system calendar shows them, tapping one opens the event in the calendar without the background hearing of it, and one sent now doesn't come.
-- Background: may pause on phones while the app is in the background, going on when it comes back, usually without loading again.
+- Background: may pause on phones while the app is in the background, going on when it comes back, usually without loading again. On Android, a tap on a [button of a card](#card-buttons) in a widget loads it for a moment with the app closed.
 - Location: not in the desktop app (`can.location` is `false`); let the user pick a city in the plugin's settings.
 - Signing in to other sites: a web app opened from an iPhone's home screen doesn't get the result (it doesn't share Safari's storage); ask the user to sign in in the app or in Safari.
 - Developer mode: on the web and in the desktop app only.
-- The desktop app's menu bar mini window runs only the panels put there (`at: "tray"`); the desktop widgets and Android's quick add card run no plugins, the widgets drawing only badges and marks on the calendar.
+- The desktop app's menu bar mini window runs only the panels put there (`at: "tray"`); the desktop widgets and Android's quick add card run no plugins, the widgets drawing only badges, cards and marks on the calendar; buttons on cards work on Android, macOS, Windows and Linux, and on HarmonyOS a tap on one opens the plugin.
 
 ## Rules
 

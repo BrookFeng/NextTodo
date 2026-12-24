@@ -1,10 +1,12 @@
+// Before all else, for whatever reads the time as it loads.
+import { fixedZone, onZoneChange } from "./time-zone";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "wouter";
 import { App, resumeAtStart } from "./App";
 import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
-import { app, desktopOs, inCard, loadServer, native, phoneApp } from "./api/http";
+import { app, beside, desktopOs, loadServer, native, phoneApp } from "./api/http";
 import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
@@ -16,6 +18,7 @@ import { loadMode } from "./local";
 import { startLock } from "./lock";
 import { NextTodo, invoke } from "./native";
 import { loadAccounts } from "./accounts";
+import { followChosenFont } from "./chosen-font";
 import { onAccountElsewhere } from "./signed-in";
 import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -47,13 +50,17 @@ document.documentElement.dataset.running = "";
 listenForFailures();
 startAppLog();
 arrive();
-if (phoneApp) void NextTodo.setLanguage({ language });
+if (phoneApp) {
+  void NextTodo.setLanguage({ language });
+  void NextTodo.setTimeZone({ zone: fixedZone });
+}
 if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);
 keepShown();
+followChosenFont();
 applyTheme();
 if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();
-if (!inCard && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
+if (!beside && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
 if (app === "desktop") takeOverWithin();
 limitBrowserMenu();
 refuseStrayDrops();
@@ -84,9 +91,9 @@ if (desktop.inPanel) {
   onAccountElsewhere(() => location.reload());
 }
 // The app icon follows the accent from the main window, on a computer there from start to end: not from
-// Android's quick add card, which index.html marks before the page shows.
+// Android's pages beside the app's.
 if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
-else if (iconChanges && !inCard && !desktop.inPanel) followAccent();
+else if (iconChanges && !beside && !desktop.inPanel) followAccent();
 // A number an installed web app was left with: the session, should there be one, shows it anew.
 if (app === null && badgesHere) void showBadge(0);
 // The app carries its files in the package; only the web app needs a service worker for offline use, and
@@ -103,9 +110,10 @@ async function start() {
 
 const root = createRoot(document.getElementById("app")!);
 // The reminder card's page shows only what the app has on it: no account, data or sync of its own. It has
-// no session to follow the account's language by, as the other windows do: it hears of it from them.
+// no session to follow the account's language and time zone by, as the other windows do: it hears of them from those.
 if (desktop.inReminderCard) {
   onLanguageChange(() => location.reload());
+  onZoneChange(() => location.reload());
   root.render(
     <StrictMode>
       <ErrorBoundary>

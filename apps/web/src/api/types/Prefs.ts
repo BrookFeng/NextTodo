@@ -122,7 +122,13 @@ tag_styles?: TagStyles,
  */
 filters?: Filters, 
 /**
- * Where the device last opened is, for email reminders to come on time (docs/design/push.md#什么时候发).
+ * The time zone all goes by, whichever the devices are in (docs/design/dates.md#时区); none while each
+ * goes by its own.
+ */
+fixed_time_zone?: TimeZone, 
+/**
+ * Where the device last opened is, for the server to know the user's time with no zone fixed
+ * (docs/design/push.md#什么时候发).
  */
 time_zone?: TimeZone, 
 /**

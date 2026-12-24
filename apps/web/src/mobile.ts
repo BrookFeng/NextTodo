@@ -17,7 +17,8 @@ import type { sizeLimit } from "./attach";
 import type { Preset } from "./domain/accent";
 import type { WidgetLook } from "./domain/widget-look";
 import type { Started } from "./local";
-import type { serverFilter } from "./mobile/widget-data";
+import type { widgetAsks } from "./mobile/widget-data";
+import type { Said } from "./plugins/told";
 import type { Scheme } from "./theme";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
@@ -45,6 +46,8 @@ export interface ReminderSettings {
   insistent?: boolean;
   /** On Android, whether reminders are set as alarm clocks. */
   alarmClock?: boolean;
+  /** On Android, whether the system's calendar has the reminders too; an older app doesn't say. */
+  calendar?: boolean;
   /** On Android, whether the launcher takes a number on the icon. */
   badge?: boolean;
 }
@@ -59,6 +62,10 @@ export type IconColour = "emerald" | Preset | "mono";
 export const widgetsHere = app === "android" || app === "harmony";
 
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
+
+/** What `plugin`'s background is to hear of its cards in Android's widgets (docs/android/widgets.md#卡片上的按钮); without one,
+ * that the widgets want what they draw the cards with. */
+export type CardCall = { id: number } & ((Said & { plugin: PluginId }) | { plugin?: undefined });
 
 export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
@@ -120,6 +127,8 @@ export interface NextTodoPlugin {
   setInsistent(o: { on: boolean }): Promise<void>;
   /** Has reminders set as alarm clocks from now on, or as exact alarms (docs/android/reminders.md#提醒). */
   setAlarmClock(o: { on: boolean }): Promise<void>;
+  /** Has the system's calendar remind too from now on, for when the app doesn't, or not (docs/android/reminders.md#日历补发). */
+  setReminderCalendar(o: { on: boolean }): Promise<void>;
   /** The system page that allows drawing over other apps, which the card needs. */
   openOverlaySettings(): Promise<void>;
   /** Signing in as `user`: the changes the widget and reminders made for anyone else go, before the
@@ -134,9 +143,9 @@ export interface NextTodoPlugin {
   /** The widgets on the home screen, in the order they were put there, each with what it lists as
    * `chosenFilter` gave it (docs/android/widgets.md#小组件的设置). */
   widgets(): Promise<{ widgets: PlacedWidget[] }>;
-  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
-   * asking for it as `serverFilter` does. */
-  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof serverFilter>): Promise<void>;
+  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` or `showingPage` gives it, its own fetches
+   * asking for it as `widgetAsks` does. */
+  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string } & ReturnType<typeof widgetAsks>): Promise<void>;
   /** Gives the widget `id` the name `name`, its title on the home screen; none for its kind's
    * (docs/android/widgets.md#小组件的设置). */
   setWidgetName(o: { id: PlacedWidget["id"]; name?: string }): Promise<void>;
@@ -157,6 +166,8 @@ export interface NextTodoPlugin {
     seq: number;
     nextStart?: string;
     plugins: string[];
+    /** The plugins with a background, to hear of taps on their cards' buttons. */
+    acting: string[];
     cardsHtml: boolean;
     cardLook?: string;
     cardPictures?: string;
@@ -174,6 +185,8 @@ export interface NextTodoPlugin {
   /** Has the widgets, the notifications and the native screens speak `language`, this page's
    * (docs/design/languages.md#用哪种). */
   setLanguage(o: { language: Language }): Promise<void>;
+  /** The time zone fixed, for what the app does without the page to go by; `null` for the device's. */
+  setTimeZone(o: { zone: string | null }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
@@ -228,6 +241,10 @@ export interface NextTodoPlugin {
    * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
    * before the page listened come once it does. */
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
+  /** On Android, what plugins' cards in widgets want of the page, one after another. */
+  addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
+  /** Call `id` is done with: the widgets have the cards as it left them. */
+  cardCalled(o: { id: number }): Promise<void>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;
@@ -272,6 +289,10 @@ export interface NextTodoPlugin {
   paste(): Promise<{ text?: string }>;
   /** Android: puts `text` on the clipboard. */
   copy(o: { text: string }): Promise<void>;
+  /** Writes `log`, a `PageLog` as JSON, into the app's log (docs/android.md#运行日志). */
+  log(o: { log: string }): Promise<void>;
+  /** Offers the log, as one text file, to other apps in the system's sheet. */
+  shareLog(): Promise<void>;
   /** A light touch of the motor as the system has them, by its own setting too (ui/haptics.ts). */
   haptic(o: { touch: "done" | "lift" | "tick" }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: vibrates for `ms` milliseconds. */

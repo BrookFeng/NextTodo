@@ -4,8 +4,6 @@ import android.content.Context
 import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,10 +64,11 @@ class WeekWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown { Agenda.week(context, widget) }
+        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
         provideContent {
-            val week by changes.collectAsState(first)
-            val picked = currentState(PICKED)?.let(LocalDate::parse)
+            val week = Owed.shown(widget, first, changes)
+            // Past midnight, today again.
+            val picked = currentState(PICKED)?.takeIf { currentState(TURNED_ON) == week.now.toLocalDate().toString() }?.let(LocalDate::parse)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week, picked) } }
         }
     }
@@ -89,7 +88,6 @@ internal val DayKey = ActionParameters.Key<String>("day")
 private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     val now = week.now
     val today = now.toLocalDate()
-    // Past midnight, the day picked may be one of the seven no more.
     val day = picked?.takeIf { it in week.days } ?: today
     val look = week.look
     val calendar = open(context, "nexttodo://calendar")
@@ -308,18 +306,17 @@ private fun DayEntry(context: Context, said: DaySaid, lines: Int, first: Boolean
         if (todo && entry.editable) {
             CompositionLocalProvider(LocalColors provides colors) { Tick(context, entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
         } else {
-            // Not to be tapped: a tap here opens the task, as on the rest of the line.
-            val (circle, tint) = if (todo) R.drawable.ic_widget_check to colors.mark(entry.folder).first else R.drawable.ic_widget_dashed to colors.rail
-            Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {
-                Image(ImageProvider(circle), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
-            }
+            CompositionLocalProvider(LocalColors provides colors) { if (todo) Circle(R.drawable.ic_widget_check, colors.mark(entry.folder).first) else Dashed() }
         }
     }
 }
 
 class PickDayAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { it[PICKED] = parameters[DayKey]!! }
+        updateAppWidgetState(context, glanceId) {
+            it[PICKED] = parameters[DayKey]!!
+            it[TURNED_ON] = LocalDate.now().toString()
+        }
         WeekWidget().update(context, glanceId)
     }
 }

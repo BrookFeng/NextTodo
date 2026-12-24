@@ -6,7 +6,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { Board, FolderPicks } from "../domain/board";
 import { isoDate } from "../domain/dates";
-import { find, searching as looksFor } from "../domain/search";
+import { find, numbers, searching as looksFor } from "../domain/search";
 import { checkTitle } from "../domain/text";
 import { folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
@@ -180,7 +180,8 @@ export function TaskPicker({
   const open = (tasks: Task[]) => tasks.filter((t) => t.done_at === null);
   const row = (t: Task, path: boolean) => {
     const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));
-    const note = loop ? tr("添加后将形成循环") : path && board.place(t.folder_id);
+    const label = path && numbers(looksFor(query), board.label(t)) !== null && board.label(t);
+    const note = loop ? tr("添加后将形成循环") : path && [label, board.place(t.folder_id)].filter(Boolean).join(" · ");
     const status = board.status(t);
     return (
       <button key={t.id} className={`row dep ${status}`} disabled={!!loop} onClick={() => (onPick(t), onClose())}>

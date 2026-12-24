@@ -7,9 +7,9 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { UserError, tr } from "../i18n";
 import { dueDefaults, fromDefaults } from "../remind-settings";
-import type { Board } from "./board";
+import { type Board, type Dated, dueAfter, makes } from "./board";
 import { follow, inOrder } from "./dates";
-import { fromMoved, movedAlong, nextStart, occurrence, usual } from "./repeat";
+import { daysBefore, fromMoved, movedAlong, nextStart, occurrence, plus, usual } from "./repeat";
 
 /** Whether it repeats until before `date`, which it cannot then be due on. */
 export function pastUntil(t: Task, date: string) {
@@ -51,6 +51,21 @@ export function rescheduled(board: Board, t: Task, date: string, time?: string |
     if (t.start > date || late) start = { start: date, ...(late && { start_time: at }) };
   }
   return { op: "task.update", id: t.id, due: moved, ...start };
+}
+
+/** What puts off the tasks after `t` where it is due later than the first of them is to be done by
+ * (docs/design/dates.md#后续一并顺延): that one by as few `days` as have `t` due in time, and the others by as many, the time
+ * between them as it was, each at its own time of day. `late` can't be, repeating until before then. None where `t` is due in
+ * time, or none can be. */
+export function putOff(board: Board, t: Task): { days: number; ops: Op[]; late: number } | null {
+  const after = board.toMakeAfter(t);
+  if (t.done_at !== null || !t.due || !after.length || !dueAfter({ ...t, due: t.due }, after[0])) return null;
+  const by = makes(after[0]);
+  // Due on the same day, it may still be past the time.
+  const days = daysBefore(by.date, t.due.date) + ((t.due.time ?? "24:00") > (by.time ?? "24:00") ? 1 : 0);
+  const to = (a: Dated) => plus(a.due.date, days);
+  const ops = after.flatMap((a) => (pastUntil(a, to(a)) ? [] : (rescheduled(board, a, to(a)) ?? [])));
+  return ops.length ? { days, ops, late: after.length - ops.length } : null;
 }
 
 /** What moves `task` to `date` from a reminder card (docs/desktop.md#弹窗提醒), the reminder being of time

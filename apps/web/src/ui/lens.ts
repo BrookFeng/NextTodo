@@ -6,6 +6,9 @@
 /** How far a finger goes before it drags rather than taps. */
 const SLOP = 6;
 
+/** Whether a finger drags the lens of row `el` now. */
+export const lensDragged = (el: HTMLElement) => el.classList.contains("dragging");
+
 /** The row's ref: makes a lens of its marker for as long as it is on the page. */
 export function lens(el: HTMLElement | null) {
   if (!el) return;

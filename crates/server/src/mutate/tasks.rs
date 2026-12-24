@@ -72,6 +72,7 @@ impl Cx<'_> {
             done_at: done.then_some(done_at.unwrap_or(self.now)),
             dropped: false,
             paused: false,
+            pause_note: None,
             starred: *starred,
             start: start.clone(),
             start_time: start_time.clone(),
@@ -112,6 +113,7 @@ impl Cx<'_> {
             today,
             occurrence,
             paused,
+            pause_note,
             assign,
             unassign,
             tag,
@@ -163,14 +165,17 @@ impl Cx<'_> {
             }
             (None, None) => {}
         }
-        // Paused only while it repeats, the repeat taken off with the due date or before it
-        // ends (docs/design/repeat.md#暂停).
-        t.paused &= t.repeats();
         if let Some(paused) = paused {
-            if *paused && (!t.repeats() || t.done_at.is_some()) {
-                return Err(ApiError::invalid(tr!("只有待办的重复事项能暂停"), Some("paused".into())));
+            if *paused && t.done_at.is_some() {
+                return Err(ApiError::invalid(tr!("只有待办的事项能暂停"), Some("paused".into())));
             }
             t.paused = *paused;
+        }
+        if let Some(note) = pause_note {
+            if note.is_some() && !t.paused {
+                return Err(ApiError::invalid(tr!("只有暂停的事项能写在等什么"), Some("pause_note".into())));
+            }
+            t.pause_note = note.clone();
         }
         if let Some(k) = sort_key {
             t.sort_key = k.clone();
@@ -205,7 +210,8 @@ impl Cx<'_> {
         // Done from a list behind the task: that time of a repeating one is done already, or
         // gone (docs/api.md#改动).
         let behind = occurrence.as_ref().is_some_and(|o| t.paused || before.occurrence().is_some_and(|was| was != *o));
-        if *done == Some(true) && t.paused && occurrence.is_none() {
+        // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
+        if *done == Some(true) && t.stands_aside() && occurrence.is_none() {
             return Err(ApiError::invalid(tr!("“{{title}}”已暂停，请先恢复", title = t.title.as_str()), Some("done".into())));
         }
         // Done once given up, it was done after all, ending when it did; not a time of a
@@ -334,8 +340,9 @@ impl Cx<'_> {
     /// is `had`, undoing such a move, and still free.
     pub(super) fn update_task(&mut self, before: Task, owner: &str, mut after: Task, had: Option<i64>) -> Result<(), ApiError> {
         after.due = due_after(&after).unwrap_or(after.due);
-        // Paused only while it repeats and is to do (docs/design/repeat.md#暂停), however it came to end.
-        after.paused &= after.done_at.is_none() && after.repeats();
+        // Paused only while it is to do (docs/design.md#暂停), however it came to end, and with a note only while paused.
+        after.paused &= after.done_at.is_none();
+        after.pause_note = after.pause_note.filter(|_| after.paused);
         if after == before {
             return Ok(());
         }

@@ -2,10 +2,10 @@
 // filters kept, and among them in the sidebar the plugins' panels there, in the two parts this device keeps for each user
 // (page-order.ts).
 
-import { CalendarOff, CalendarRange, Inbox, Star, Sunrise } from "lucide-react";
+import { CalendarOff, CalendarRange, Inbox, Snail, Star, Sunrise, UserRound } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { inCard } from "../api/http";
+import { beside } from "../api/http";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { inPanel } from "../desktop";
 import { type PluginPageOf, pagesOf, useRunning } from "../plugins/here";
@@ -14,24 +14,24 @@ import { keep, useKept } from "../kept";
 import { type PagedFilter, pagedFilters } from "../next-filter";
 import { useBuiltIn, usePrefs, useView } from "../session";
 import { useWide } from "../ui/hooks";
-import { CalendarDays, CircleCheck, Folder, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
+import { CalendarDays, CircleCheck, Folder, Hourglass, Icon, ListFilter, Settings, Tag, Today } from "../ui/icons";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
-import { type Kept, MORE, OWN, type Own, PAGES, arranged, arrangedAs, filterKey, isPanelKey, keyAt, panelKey } from "./page-order";
+import { type Kept, MORE, OWN, type Own, PAGES, TAB, arranged, arrangedAs, filterKey, isPanelKey, keyAt, panelKey } from "./page-order";
 import { type PanelOf, panelsAt, useKeptPanels } from "./PluginPanels";
 import { PluginIcon, keyOf, named } from "./PluginPages";
 
 /** A page here: NextTodo's own, a plugin's, or a filter's. */
 export type Page = Own | PluginPageOf | PagedFilter;
 
-/** Among the pages: one, a plugin's panel in the sidebar, or there on a computer the group 更多. */
-export type Entry = Page | PanelOf | typeof MORE;
+/** Among the pages: one, a plugin's panel in the sidebar, or 更多: there on a computer the group, on a phone the tab bar's item. */
+export type Entry = Page | PanelOf | typeof MORE | typeof TAB;
 
 const ICONS: Record<Own, typeof Folder> = { next: CircleCheck, calendar: CalendarDays, folders: Folder, settings: Settings };
 const DUE_ICONS = { today: Today, tomorrow: Sunrise, week: CalendarRange, none: CalendarOff };
 
 export const isPanel = (e: Entry): e is PanelOf => typeof e !== "string" && "panel" in e;
 export const isPlugins = (e: Entry): e is PluginPageOf => typeof e !== "string" && "plugin" in e && !isPanel(e);
-export const isPage = (e: Entry): e is Page => e !== MORE && !isPanel(e);
+export const isPage = (e: Entry): e is Page => e !== MORE && e !== TAB && !isPanel(e);
 
 export const pageKey = (e: Entry): string => (typeof e === "string" ? e : isPanel(e) ? panelKey(e.key) : isPlugins(e) ? keyOf(e) : filterKey(e.page));
 
@@ -46,10 +46,12 @@ export function pageTitle(p: Page): string {
 }
 
 /** A filter's icon, by the first of what it picks by that has one (docs/ui/pages.md#图标). */
-function filterIcon({ due, folders, direct, starred, tags }: PagedFilter) {
+function filterIcon({ due, folders, direct, starred, tags, state, idle, assignee }: PagedFilter) {
   if (due) return DUE_ICONS[due];
   if (direct && (!folders?.length || (folders.length === 1 && folders[0] === null))) return Inbox;
-  return starred ? Star : tags?.length ? Tag : ListFilter;
+  if (starred) return Star;
+  if (tags?.length) return Tag;
+  return state === "waiting" ? Hourglass : assignee !== undefined ? UserRound : idle ? Snail : ListFilter;
 }
 
 export function PageIcon({ p, size }: { p: Page; size: number }) {
@@ -68,8 +70,10 @@ function useKeptPages(): [Kept, (change: Partial<Kept>) => void] {
 }
 
 /** The pages here as this device arranges them, a plugin's panels in the sidebar after its pages till moved, with those
- * turned off or hidden, as the settings list them; and those `shown`, on the tab bar and in the sidebar, 更多 only with any
- * shown in it. `home`, the address of the first page shown but 设置, the tab bar's before the others; 文件夹 without any. */
+ * turned off or hidden, as the settings list them, and whether the tab bar has 更多, `tab`; and those `shown`, on the tab
+ * bar and in the sidebar, 更多 only with any shown in it. `last`, the page 更多 shows on the tab bar while none in it is
+ * open: the one opened last, else the one it took the place of, else its only one. `home`, the address of the first page
+ * shown but 设置, the tab bar's, `last` for 更多, before the others; 文件夹 without any. */
 export function usePages() {
   const wide = useWide();
   const plugins = useRunning();
@@ -83,21 +87,30 @@ export function usePages() {
   const theirs = plugins.flatMap((p) => [...pagesOf(p), ...panelsAt([p], "sidebar", [])]);
   const pages = new Map([...own, ...theirs, ...filters].map((p) => [pageKey(p), p]));
   const here = [...pages.keys()];
-  const { bar, more } = arranged(kept, here, wide);
+  const { bar, more, tab, past } = arranged(kept, here, wide);
   const shows = (k: string) => (k === "next" ? next : k === "calendar" ? calendar : isPanelKey(k) ? !off.some((key) => panelKey(key) === k) : !kept.hidden.includes(k));
   const page = (k: string) => pages.get(k)!;
   const shownMore = more.filter(shows);
-  const shownBar = bar.filter((k) => (k === MORE ? shownMore.length > 0 : shows(k)));
-  const all = wide ? shownBar.flatMap((k) => (k === MORE ? shownMore : [k])) : [...shownBar, ...shownMore];
-  const entry = (k: string): Entry => (k === MORE ? MORE : page(k));
+  const behind = shownMore.filter((k) => !isPanelKey(k));
+  const shownBar = bar.filter((k) => (k === MORE ? shownMore.length > 0 : k === TAB ? tab && behind.length > 0 : shows(k)));
+  const last = [kept.last, past[0]].find((k) => k !== undefined && behind.includes(k)) ?? (behind.length === 1 ? behind[0] : undefined);
+  const all = [...shownBar.flatMap((k) => (k === MORE ? shownMore : k === TAB ? (last ?? []) : k)), ...shownMore];
+  const entry = (k: string): Entry => (k === MORE || k === TAB ? k : page(k));
   return {
     kept,
     change,
     here,
     bar: bar.map(entry),
     more: more.map(page),
+    tab,
+    last: last === undefined ? undefined : (page(last) as Page),
     shown: { bar: shownBar.map(entry), more: shownMore.map(page) },
     home: pageUrl(all.map(page).find((p) => isPage(p) && p !== "settings") ?? "folders"),
+    /** Puts the pages behind 更多 shown, by key, in the order `now`: those hidden and the panels keep their places. */
+    arrange: (now: string[]) => {
+      const next = now.values();
+      change(arrangedAs(kept, here, { bar, more: more.map((k) => (now.includes(k) ? next.next().value! : k)) }));
+    },
   };
 }
 
@@ -140,7 +153,7 @@ export function OpenHome() {
 export function useGoingHome(location: string): boolean {
   const next = useBuiltIn("next");
   const calendar = useBuiltIn("calendar");
-  return !next && keyAt(location, { next, calendar }) === "next" && !inPanel && !inCard;
+  return !next && keyAt(location, { next, calendar }) === "next" && !inPanel && !beside;
 }
 
 /** In place of “接下来” off here: home, with the address's parameters; quick add, to the root's. */

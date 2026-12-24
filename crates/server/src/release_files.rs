@@ -92,7 +92,7 @@ fn missing() -> ApiError {
 }
 
 fn unreached() -> ApiError {
-    ApiError::upstream(tr!("无法连接 GitHub，请检查网络后重试"))
+    ApiError::github_unreachable(false)
 }
 
 /// This server's address as the app asked for it, for SideStore, which takes no relative ones: as a

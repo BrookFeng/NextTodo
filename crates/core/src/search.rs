@@ -6,15 +6,29 @@ use crate::tags::take_tags;
 
 /// What a search looks for: tasks with each of the tags written in it as `#早上`, and each of its words in the title,
 /// the description or the name of an attachment, any case; and folders with each word in the name or the description.
+/// One that is a task's number finds that task too, before the others.
 pub struct Query {
     tags: Vec<Tag>,
     words: Vec<String>,
+    /// As tasks are labelled: `#42`, or `@alice#42`.
+    number: Option<String>,
 }
 
 impl Query {
     pub fn new(query: &str) -> Query {
         let (text, tags) = take_tags(query);
-        Query { tags, words: text.to_lowercase().split_whitespace().map(str::to_owned).collect() }
+        let number = task_ref(query).map(|(user, n)| user.map_or(format!("#{n}"), |u| format!("@{u}#{n}").to_lowercase()));
+        Query { tags, words: text.to_lowercase().split_whitespace().map(str::to_owned).collect(), number }
+    }
+
+    /// Whether the task labelled `label`, `#42` or `@alice#42`, has the number looked for: 0 for the very one, 1 for
+    /// another's by that number, whose it is not having been said.
+    pub fn numbers(&self, label: &str) -> Option<u8> {
+        let number = self.number.as_ref()?;
+        if label.to_lowercase() == *number {
+            return Some(0);
+        }
+        (number.starts_with('#') && label.ends_with(number)).then_some(1)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -47,6 +61,16 @@ impl Query {
         found.extend(described);
         found
     }
+}
+
+/// A task number written as text: `"42"` or `"#42"`, or `"@alice#42"` with whose it is.
+pub fn task_ref(s: &str) -> Option<(Option<&str>, i64)> {
+    let s = s.trim();
+    let (user, number) = match s.strip_prefix('@') {
+        Some(rest) => rest.split_once('#').map(|(user, n)| (Some(user.trim()), n))?,
+        None => (None, s.strip_prefix('#').unwrap_or(s)),
+    };
+    Some((user, number.trim().parse().ok()?))
 }
 
 /// Whether `s` has `word`, in lower case, in it, any case.

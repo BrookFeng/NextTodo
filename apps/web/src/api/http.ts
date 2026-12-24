@@ -3,7 +3,7 @@
 // sign in with a token, both kept in Capacitor Preferences (`localStorage` outside Capacitor), where
 // the native side reads them too. See docs/android.md, docs/ios.md and docs/desktop.md.
 
-import { CapacitorHttp, Preferences, phone, webFetch } from "../capacitor";
+import { CapacitorHttp, Preferences, phone, uncapped, webFetch, windowless } from "../capacitor";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 import { workerFetch } from "../browser/link";
@@ -23,6 +23,9 @@ export const harmonyComputer = onHarmonyComputer(navigator.userAgent);
 
 /** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
 export const inCard = app === "android" && location.pathname === "/quick-add";
+
+/** This page is one of Android's beside the app's own: that card's, or the one with no window. */
+export const beside = inCard || windowless;
 
 /** Running in an app rather than a browser. */
 export const native = app !== null;
@@ -268,8 +271,8 @@ export async function fetchServer(path: string, sent: Sent, timeoutMs: number, a
   if (app === "desktop") return tauriFetch(url, { ...init, ...(await route(init.signal)) });
   if (server.local) return (webLocal ? workerFetch : webFetch)(url, init);
   const { method = "GET" } = init;
-  // In the HarmonyOS app no plugin takes `fetch` over: all go by native HTTP.
-  return phoneApp && (method !== "GET" || app === "harmony") ? phoneSend(url, method, init, timeoutMs) : fetch(url, init);
+  // Without Capacitor no plugin takes `fetch` over: all go by native HTTP.
+  return phoneApp && (method !== "GET" || uncapped) ? phoneSend(url, method, init, timeoutMs) : fetch(url, init);
 }
 
 /** A request to the server: JSON, if anything, is sent. */

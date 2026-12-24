@@ -31,8 +31,8 @@ function intoUnder(x: number, y: number, lifted: HTMLElement): HTMLElement | nul
   );
 }
 
-/** What scrolls the page `el` is on: the main column's, the phone's or the desktop panel's. */
-export const scrollerOf = (el: HTMLElement) => el.closest<HTMLElement>(".scroll, .main-scroll, .panel-scroll")!;
+/** What scrolls `el`: the page's, the main column's, the phone's or the desktop panel's, or the sidebar's. */
+export const scrollerOf = (el: HTMLElement) => el.closest<HTMLElement>(".scroll, .main-scroll, .panel-scroll, .sb-scroll")!;
 
 /** How far to scroll `scroller` with the pointer held near its top or bottom, over it. */
 export function edgeStep(scroller: HTMLElement, x: number, y: number): number {
@@ -193,6 +193,8 @@ export interface Drag {
   /** The list is one of several stacked in its column: past its first or last row, the row is over another, not at
    * this one's ends. */
   stacked?: boolean;
+  /** The rows are not all the list's own children: some are further down, in a group of it that folds. */
+  deep?: boolean;
 }
 
 /** A place a row may go, `at` that in the list without it, and the order the rows take then. */
@@ -306,9 +308,17 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       s.ghost.style.width = `${width}px`;
       s.ghost.style.left = `${s.left + s.grab - grab}px`;
       s.ghost.style.transform = `translate(${s.x - s.startX}px, ${s.y - s.startY}px)`;
-      // Before row `i` by its top half, after it by its bottom half; as places in the list without the
-      // row lifted, those below it are one further up.
-      const beside = i === s.from || !s.nests ? i : i - Number(i > s.from) + Number(part >= 0.5);
+      // Among rows that take others in, before row `i` by its top half, after it by its bottom half; as places in the
+      // list without the row lifted, those below it are one further up. Among others, where it is closest to: past the
+      // rows whose middle its edge has gone past, so that one as tall as the sidebar's tree isn't passed at its start.
+      const half = s.heights[s.from] / 2;
+      const beside = s.held
+        ? s.from
+        : !s.nests
+          ? s.tops.filter((top, r) => r !== s.from && top + s.heights[r] / 2 < mid + (r > s.from ? half : -half)).length
+          : i === s.from
+            ? i
+            : i - Number(i > s.from) + Number(part >= 0.5);
       const past = s.held || !latest.current.stacked ? null : mid < 0 ? -1 : mid > s.tops.at(-1)! + s.heights.at(-1)! ? s.rows.length : null;
       s.target = over || out ? s.from : (past ?? Math.min(Math.max(beside, 0), s.rows.length - 1));
       const place = s.target < s.places[0].at || s.target > s.places.at(-1)!.at ? s.stay : nearest(s.places, s.target);
@@ -333,9 +343,9 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       l!.frame = requestAnimationFrame(scroll);
     };
     const drags = hearDrags(el, rows, {
-      can: (row) => row.parentElement === el && !latest.current.off && !("fixed" in row.dataset),
+      can: (row) => (latest.current.deep || row.parentElement === el) && !latest.current.off && !("fixed" in row.dataset),
       lift(row, x, y, held) {
-        const all = [...el.querySelectorAll<HTMLElement>(`:scope > ${rows}`)];
+        const all = [...el.querySelectorAll<HTMLElement>(latest.current.deep ? rows : `:scope > ${rows}`)];
         const from = all.indexOf(row);
         const places = latest.current.places(from);
         const nests = all.some((r) => "into" in r.dataset);
@@ -409,7 +419,10 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         else if (target !== from) latest.current.drop(from, target);
       },
     });
-    const rowsChanged = new MutationObserver((changes) => {
+    const rowsChanged = new MutationObserver((all) => {
+      // What changes in a row isn't the rows changing.
+      const changes = all.filter((c) => c.target === el || !(c.target as Element).closest(rows));
+      if (!changes.length) return;
       // Rows drawn after the last, the next batch of a long list (lists.tsx): it goes on among those it began with.
       if (l && changes.every((c) => !c.removedNodes.length && !c.nextSibling)) {
         l.sizes.set(el, el.getBoundingClientRect().height);
@@ -418,7 +431,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       }
       drags.cancel();
     });
-    rowsChanged.observe(el, { childList: true });
+    rowsChanged.observe(el, { childList: true, subtree: latest.current.deep });
     const resized = new ResizeObserver((sized) => {
       if (sized.some((e) => Math.abs(e.borderBoxSize[0].blockSize - l!.sizes.get(e.target)!) > 0.5)) drags.cancel();
     });

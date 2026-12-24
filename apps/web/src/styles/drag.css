@@ -6,6 +6,12 @@
 /* While a folder is dragged up or down its list, what the folders there have unfolded folds away. */
 .reorderable.reordering > .fold { display: none; }
 .reorderable > .row[data-lifted] { visibility: hidden; }
+/* The sidebar's pages, in their group 更多 too, each with the room about it, which goes along. */
+.sb-row { display: flow-root; -webkit-touch-callout: none; }
+.sb-pages.reordering .sb-row { transition: transform .2s var(--ease); }
+.sb-row[data-lifted] { visibility: hidden; }
+.drag-ghost.sb-pages { border-radius: 10px; background: var(--surface-high); }
+.drag-ghost .sb-item { margin-bottom: 0; }
 /* Where the rows don't make way, as in Next: it stays, faint, as it goes into a folder. */
 .row[data-lifted] { opacity: .4; }
 /* A copy of the row follows the pointer over the page, which its group would cut off past its corners;

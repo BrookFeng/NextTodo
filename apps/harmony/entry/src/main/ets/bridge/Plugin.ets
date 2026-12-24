@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Said } from './Server';
 import { words } from './Words';
+import { failed } from '../widgets/RunLog';
 
 /** What a call from the page comes with: its one object, from JSON. */
 export type Args = Record<string, Object>;
@@ -21,8 +21,7 @@ export function work(what: Resource, method: Method): Method {
       if (e instanceof Said) {
         throw e;
       }
-      const cause = e as BusinessError;
-      hilog.error(0, 'NextTodo', '%{public}d %{public}s', cause.code, cause.message);
+      failed('told the page of a failure', e as Error);
       const say = words();
       throw new Error(say.getStringSync($r('app.string.failed_retry').id, say.getStringSync(what.id)));
     }

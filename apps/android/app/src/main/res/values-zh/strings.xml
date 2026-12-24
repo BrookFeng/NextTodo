@@ -23,8 +23,10 @@
     <string name="pick_card">点按选择卡片</string>
     <string name="card_gone">卡片已不在，点按重新选择</string>
     <string name="choose_card">选择卡片</string>
-    <string name="no_cards">这台设备上的插件还没有发布卡片</string>
+    <string name="no_cards">这台设备上的插件还没有发布卡片。可在“设置 → 插件”中添加习惯打卡、番茄钟这类插件。</string>
     <string name="nothing_ready">暂无可做的事项</string>
+    <string name="nothing_picked">暂无符合条件的事项</string>
+    <string name="page_gone">页面已不在，点按重新选择</string>
     <string name="nothing_due_today">今天暂无要截止的可做事项</string>
     <string name="nothing_due_tomorrow">明天暂无要截止的可做事项</string>
     <string name="nothing_undated">暂无没有截止时间的可做事项</string>
@@ -122,6 +124,7 @@
 
     <string name="channel_reminders">提醒</string>
     <string name="channel_reminders_card">提醒（弹窗时）</string>
+    <string name="reminders_calendar">NextTodo 提醒</string>
     <string name="channel_digest">每日汇总</string>
     <string name="channel_refused">未生效的改动</string>
     <string name="channel_plugins">插件的通知</string>
@@ -155,6 +158,7 @@
     <string name="shared_file_refused">无法添加分享的第 %1$d 个文件</string>
     <string name="reading_shared_file">读取分享的第 %1$d 个文件</string>
     <string name="setting_language">设置语言</string>
+    <string name="setting_time_zone">设置时区</string>
     <string name="deleting_others_changes">删除小组件和提醒中其他账号的改动</string>
     <string name="reading_changes">读取小组件和提醒中的改动</string>
     <string name="deleting_changes">删除小组件和提醒中的改动</string>
@@ -183,6 +187,7 @@
     <string name="reading_attachment">读取附件</string>
     <string name="opening_attachment">打开附件</string>
     <string name="saving_attachment">保存附件</string>
+    <string name="sharing_log">分享运行日志</string>
     <string name="sharing">分享</string>
     <string name="copying">复制</string>
     <string name="sheet_open">还有一个选择或分享的面板没有关</string>

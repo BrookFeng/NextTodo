@@ -189,13 +189,11 @@ async fn a_time_skipped_moves_on_without_counting_as_done() {
 }
 
 #[tokio::test]
-async fn a_paused_task_holds_nothing_up_and_takes_up_again_from_today() {
+async fn a_repeating_task_paused_holds_nothing_up_and_takes_up_again_from_today() {
     let t = TestApp::new();
     let s = t.admin().await;
     t.ok(&s, "add", json!({ "title": "背单词", "start": "2026-11-15", "due": "2026-11-16", "repeat": "1w" })).await;
     t.ok(&s, "add", json!({ "title": "考四级", "after": [1] })).await;
-    t.ok(&s, "add", json!({ "title": "交房租", "due": "2026-11-16" })).await;
-    assert_eq!(t.tool(&s, "pause", json!({ "tasks": [3] })).await.status, StatusCode::CONFLICT);
     assert_eq!(t.tool(&s, "resume", json!({ "tasks": [1], "today": "2026-11-18" })).await.status, StatusCode::CONFLICT);
 
     // Paused, it holds nothing up, and can be neither done nor skipped.
@@ -226,6 +224,44 @@ async fn a_paused_task_holds_nothing_up_and_takes_up_again_from_today() {
     // Its repeat ended, the pause goes with it.
     t.ok(&s, "done", json!({ "tasks": [1], "end_repeat": true, "today": "2026-12-02" })).await;
     assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["status"], "done");
+}
+
+#[tokio::test]
+async fn any_task_to_do_can_be_paused_saying_what_for_with_those_after_it_waiting_still() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "寄材料", "due": "2026-11-16" })).await;
+    t.ok(&s, "add", json!({ "title": "签合同", "after": [1] })).await;
+    let paused = t.ok(&s, "pause", json!({ "tasks": [1], "note": "等回执" })).await;
+    assert_eq!(text(&paused).lines().next(), Some("暂停 #1 寄材料"), "{}", text(&paused));
+    let list = t.ok(&s, "list", json!({})).await;
+    assert!(text(&list).contains("#1 [已暂停：等回执] 寄材料") && text(&list).contains("#2 [等 1 项] 签合同"), "{}", text(&list));
+    assert_eq!(list["data"]["tasks"][0]["pause_note"], "等回执");
+
+    // In next only by a filter of what can't be done yet, after those waiting.
+    let next = t.ok(&s, "next", json!({ "waiting": true })).await;
+    assert_eq!((next["data"]["total"].as_i64(), next["data"]["waiting_total"].as_i64()), (Some(0), Some(1)));
+    t.ok(&s, "set_prefs", json!({ "filters": [{ "name": "卡住的", "state": "waiting" }] })).await;
+    let held = t.ok(&s, "next", json!({ "filter": "卡住的" })).await;
+    let held: Vec<_> = held["data"]["waiting"].as_array().unwrap().iter().map(|t| t["number"].as_i64().unwrap()).collect();
+    assert_eq!(held, [2, 1]);
+
+    // Said anew while paused, then nothing said; gone as it is taken up again, its due date as it was.
+    let again = t.ok(&s, "pause", json!({ "tasks": [1], "note": "等对方签收" })).await;
+    assert_eq!(text(&again).lines().next(), Some("修改 #1 寄材料（在等什么）"), "{}", text(&again));
+    t.ok(&s, "pause", json!({ "tasks": [1], "note": null })).await;
+    assert!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["pause_note"].is_null());
+    t.ok(&s, "pause", json!({ "tasks": [1], "note": "等对方签收" })).await;
+    t.ok(&s, "resume", json!({ "tasks": [1], "today": "2026-11-18" })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert_eq!((shown["data"]["status"].as_str(), shown["data"]["due"]["date"].as_str()), (Some("ready"), Some("2026-11-16")));
+    assert!(shown["data"]["pause_note"].is_null());
+
+    // Done while paused, it ends; ended, it can't be paused.
+    t.ok(&s, "pause", json!({ "tasks": [1] })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-11-18" })).await;
+    assert_eq!(t.tool(&s, "pause", json!({ "tasks": [1] })).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.ok(&s, "show", json!({ "task": 2 })).await["data"]["status"], "ready");
 }
 
 #[tokio::test]

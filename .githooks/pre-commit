@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
-# Checks commits that change the Android app's native part, which raise its native version: once
-# deployed, Android apps on a server must install a new APK to keep getting web updates
-# (docs/android.md#更新). The links to the docs there are put right then, as check.sh leaves them; and the
-# first such commit since the last release is stopped, as later ones before the next add nothing to that.
+# Two checks of what a commit takes. Turned on by `git config core.hooksPath .githooks`.
 set -euo pipefail
 
+# What users see is said in the changelogs in the same commit (docs/design/updates.md#更新日志): one that changes the
+# product and not them is stopped, unless it says that users won't notice.
+product=$(git diff --cached --name-only -- apps/web/src apps/android/app/src apps/ios/App apps/harmony/entry/src apps/desktop/src-tauri/src crates \
+  ':!*.test.ts' ':!*.test.tsx' ':!crates/*/tests')
+if [[ -n $product && ${NEXTTODO_INTERNAL:-} != 1 ]] && git diff --cached --quiet -- CHANGELOG.md; then
+  cat >&2 <<EOF
+这次提交改了产品，没有写更新日志。
+用户看得到的，写进 CHANGELOG.md 和 CHANGELOG.en.md 最上面的“未发布”一节（写法见 docs/design/updates.md#更新日志），一起提交。
+用户看不出来的（重构、测试、修正还没发布的功能），用 NEXTTODO_INTERNAL=1 git commit … 提交。
+EOF
+  exit 1
+fi
+
+# Commits that change the Android app's native part raise its native version: once deployed, Android apps on a server
+# must install a new APK to keep getting web updates (docs/android.md#更新). The links to the docs there are put right
+# then, as check.sh leaves them; and the first such commit since the last release is stopped, as later ones before the
+# next add nothing to that.
 native=(apps/android apps/web/capacitor.config.ts)
 staged=$(git diff --cached --name-only -- "${native[@]}")
 [[ -n $staged ]] || exit 0

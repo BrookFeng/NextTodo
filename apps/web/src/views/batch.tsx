@@ -18,7 +18,7 @@ import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/rep
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
-import { Tip, useFeedback } from "../ui/feedback";
+import { type Snack, Tip, useFeedback } from "../ui/feedback";
 import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
@@ -182,13 +182,13 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return here ? [t] : [];
     });
   /** Says what was done, with the undo, and ends the batch. */
-  const done = (r: { id: MutationId }, text: string, view?: () => void) => {
-    snack({ text, view, action: tr("撤销"), onAction: () => undo(r.id) });
+  const done = (r: { id: MutationId }, text: string, more?: Snack["more"]) => {
+    snack({ text, more, action: tr("撤销"), onAction: () => undo(r.id) });
     end();
   };
 
   const complete = async () => {
-    // Paused, it is not done (docs/design/repeat.md#暂停).
+    // Paused, it is not done (docs/design.md#暂停).
     const todo = chosen.filter((t) => t.done_at === null && !t.paused);
     if (!fits(todo.length)) return;
     const waiting = todo.filter((t) => board().status(t) === "waiting").length;
@@ -241,15 +241,15 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const open = chosen.filter((t) => t.done_at === null);
-  const pausable = (t: Task) => t.done_at === null && !!t.due?.repeat && !t.paused;
-  /** Pauses the repeating tasks chosen, or takes them up again (docs/design/repeat.md#暂停). */
+  const pausable = (t: Task) => t.done_at === null && !t.paused;
+  /** Pauses the tasks chosen, or takes them up again (docs/design.md#暂停). */
   const setPaused = async (on: boolean) => {
     const todo = chosen.filter((t) => (on ? pausable(t) : t.paused));
     if (!fits(todo.length)) return;
     const count = todo.length;
     const asked = on
       ? { title: tr("暂停 {{count}} 项？", { count }), body: tr("暂停期间不进“接下来”、日历和小组件，也不提醒。"), ok: tr("暂停") }
-      : { title: tr("恢复 {{count}} 项？", { count }), body: tr("截止已过的从今天接着算下一次。"), ok: tr("恢复", { context: "pause" }) };
+      : { title: tr("恢复 {{count}} 项？", { count }), body: tr("重复的事项截止已过时，从今天接着算下一次。"), ok: tr("恢复", { context: "pause" }) };
     if (!(await confirm(asked))) return;
     const going = still(todo).filter((t) => (on ? pausable(t) : t.paused));
     if (!going.length) return end();

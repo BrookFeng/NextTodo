@@ -5,7 +5,7 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "../domain/board";
 import { widgetAgenda, widgetLists } from "./widget-data";
-import { ALL, type WidgetFilter, chosenFilter } from "../next-filter";
+import { ALL, type WidgetFilter, chosenFilter, showingPage } from "../next-filter";
 import { emptySnapshot } from "../domain/data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -128,6 +128,24 @@ test("the “接下来” widget has a repeating task done today too, with the d
     widgetLists(board, [{ id: 1, kind: "next", filter: chosenFilter({ ...ALL, due }) }], [])[0].tasks!.map((t) => [t.title, "back_on" in t ? t.back_on : undefined]);
   expect(listed()).toEqual([["背单词", "2026-11-21"], ["买菜", undefined]]);
   expect(listed("week")).toEqual([["背单词", undefined], ["买菜", undefined]]);
+});
+
+test("a “接下来” widget showing a filter's page lists what can be done, then what can't yet, by its name; nothing once it is gone", () => {
+  const snapshot: Snapshot = {
+    ...emptySnapshot(),
+    tasks: [task(1, "买菜", { tags: ["家"] }), task(2, "做饭", { tags: ["家"] }), task(3, "交报告", {})],
+    dependencies: [{ before: id(1), after: id(2), created_at: 0 }],
+    prefs: { filters: [{ name: "家里", page: "p1", tags: ["家"] }, { name: "卡住的", page: "p2", state: "waiting" }] },
+  };
+  const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
+  const shown = (page: string) => {
+    const [{ tasks, tasks_switch, filter, ...asks }] = widgetLists(board, [{ id: 1, kind: "next", filter: showingPage(page) }], []);
+    expect([filter, tasks_switch]).toEqual([showingPage(page), { folders: [] }]);
+    return [tasks!.map((t) => [t.title, "waiting" in t]), asks];
+  };
+  expect(shown("p1")).toEqual([[["买菜", false], ["做饭", true]], { page: { id: "p1", name: "家里", adds: true } }]);
+  expect(shown("p2")).toEqual([[["做饭", true]], { page: { id: "p2", name: "卡住的", adds: false } }]);
+  expect(shown("p3")).toEqual([[], { page: { id: "p3" } }]);
 });
 
 test("a widget can be switched to the folders picked, or those in the only one, but not to those it leaves out", () => {

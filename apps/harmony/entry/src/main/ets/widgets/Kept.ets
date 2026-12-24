@@ -27,7 +27,7 @@ export interface DueBy extends Dated {
   tags?: string[];
 }
 
-/** A task as the `next` tool's data has it, and the page's `widgetTasks`. */
+/** A task as the `next` tool's data has it, and the page's `widgetTasks`, one that can't be done yet `waiting`. */
 export interface Task {
   id: string;
   title: string;
@@ -40,6 +40,7 @@ export interface Task {
   step?: number[];
   tags?: string[];
   badges?: TitleBadge[];
+  waiting?: boolean;
   /** Done today, a repeating one is listed again from this day on, as the app gives it (docs/design.md#接下来). */
   back_on?: string;
 }
@@ -188,7 +189,8 @@ export const dataOf = (s: Session): string => s.epoch === undefined ? s.token : 
 
 /** What a card lists, as the page picked it: `chosen` as `chosenFilter` gives it, none for all; the paths
  * of its folders and its tags, and of those taken out, whether only those `direct`ly in the folders and only the
- * `starred`, and for a “接下来” card `within` or `due`, as the `next` tool takes them. */
+ * `starred`, and for a “接下来” card `within` or `due`, as the `next` tool takes them; or in place of them all the `page` it
+ * shows, by `showingPage`. */
 export interface Chosen {
   chosen?: string;
   folders?: string[];
@@ -199,6 +201,15 @@ export interface Chosen {
   except_tags?: string[];
   within?: number;
   due?: string;
+  page?: FilterPage;
+}
+
+/** The page of a filter a “接下来” card shows (docs/android/widgets.md#显示页面), by its `name`, none once it is gone, with
+ * whether what is added from the card can show there. */
+export interface FilterPage {
+  id: string;
+  name?: string;
+  adds?: boolean;
 }
 
 /** What a card can be switched to at its title (docs/android/widgets.md#切换文件夹), as the page gives it (`switchOf` in
@@ -254,6 +265,8 @@ export interface AppKept {
   session?: Session;
   /** The page's language, `zh`; empty for the system's. */
   language: string;
+  /** The time zone the account has fixed; none for the phone's (`clock`). */
+  zone?: string;
   look: Look;
   /** The palettes as the page gives them (`nativeColors`); emerald's till then. */
   colors?: Object;

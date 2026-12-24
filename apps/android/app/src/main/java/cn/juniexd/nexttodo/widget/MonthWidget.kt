@@ -11,8 +11,6 @@ import android.util.TypedValue
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -79,9 +77,9 @@ class MonthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget, month = true)
-        val first = Widget.firstShown { Agenda.week(context, widget, month = true) }
+        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget, month = true) }
         provideContent {
-            val week by changes.collectAsState(first)
+            val week = Owed.shown(widget, first, changes)
             // Turned to another month today, by the arrows in the title: past midnight, or with the title
             // turned off, it is this month again. And no day is picked.
             val today = week.now.toLocalDate()
@@ -98,9 +96,9 @@ class MonthWidget : GlanceAppWidget() {
     }
 }
 
-/** The day the month was turned on, or another day picked (`PICKED`), in the widget's own state, and how many months
- * from this one it was turned to. */
-private val TURNED_ON = stringPreferencesKey("turned_on")
+/** The day the month was turned on, or another day picked (`PICKED`, the “一周” widget's too), in the widget's own state,
+ * and how many months from this one it was turned to. */
+internal val TURNED_ON = stringPreferencesKey("turned_on")
 private val TURNED_BY = intPreferencesKey("turned_by")
 
 /** The months the arrows turn through, from this one: last month to the month after next, all of which

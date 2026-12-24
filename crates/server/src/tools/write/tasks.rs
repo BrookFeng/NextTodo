@@ -3,16 +3,19 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-use nexttodo_core::model::{Due, MutationId};
+use nexttodo_core::model::{Date, Due, MutationId, Task};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
 use nexttodo_core::reminders::{self, Zone};
+use nexttodo_core::reschedule::{past_until, put_off, rescheduled};
 use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Write, WriteCx, folder_id};
 use crate::error::ApiError;
 use crate::reminders::Local;
-use crate::tools::args::{DeleteArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs};
+use crate::tools::args::{
+    DeleteArgs, DepAddArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, PauseArgs, RescheduleArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs,
+};
 use crate::tools::dates::when;
 use crate::tools::typed::{DoneWhen, LaterText};
 use crate::tools::{find_folder, find_task};
@@ -23,8 +26,8 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
     if tasks.is_empty() {
         return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
     }
-    let done_at =
-        at.as_ref().map(|at| at.at(w.board.now(), w.now, None)).transpose().map_err(|e| ApiError::invalid(e, Some("at".into())))?;
+    let zone = Local::of_or_utc(w.board, w.now);
+    let done_at = at.as_ref().map(|at| at.at(&zone, w.now, None)).transpose().map_err(|e| ApiError::invalid(e, Some("at".into())))?;
     let mut seen = HashSet::new();
     let mut ops = Vec::new();
     for r in &tasks {
@@ -132,17 +135,9 @@ pub fn snooze(w: &WriteCx, a: SnoozeArgs) -> Result<Write, ApiError> {
 
 /// Moves repeating tasks on to their next time without counting them done (docs/design/repeat.md#重复).
 pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
-    if a.tasks.is_empty() {
-        return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
-    }
     let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("跳过重复的事项须提供今天的日期"), Some("today".into())))?;
-    let mut seen = HashSet::new();
     let mut ops = Vec::new();
-    for r in &a.tasks {
-        let t = find_task(w.board, r)?;
-        if !seen.insert(t.id) {
-            continue;
-        }
+    for (r, t) in each(w, &a.tasks)? {
         let (Some(due @ Due { repeat: Some(repeat), .. }), None) = (&t.due, t.done_at) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 不是待办的重复事项", r = r)));
         };
@@ -166,53 +161,57 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-pub fn pause(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
-    set_paused(w, a, true)
-}
-
-pub fn resume(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
-    set_paused(w, a, false)
-}
-
-/// Pauses repeating tasks, those paused already staying so, or takes them up again from today, past due
-/// dates moving on (docs/design/repeat.md#暂停).
-fn set_paused(w: &WriteCx, a: TasksArgs, paused: bool) -> Result<Write, ApiError> {
-    if a.tasks.is_empty() {
-        return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
-    }
-    let today = match paused {
-        true => None,
-        false => Some(w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())))?),
-    };
-    let mut seen = HashSet::new();
+/// Pauses tasks, those paused already staying so, with what they are paused for (docs/design.md#暂停).
+pub fn pause(w: &WriteCx, a: PauseArgs) -> Result<Write, ApiError> {
     let mut ops = Vec::new();
-    for r in &a.tasks {
-        let t = find_task(w.board, r)?;
-        if !seen.insert(t.id) {
-            continue;
+    for (r, t) in each(w, &a.tasks)? {
+        if t.done_at.is_some() {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 已结束，不能暂停", r = r)));
         }
-        let (Some(due @ Due { repeat: Some(repeat), .. }), None) = (&t.due, t.done_at) else {
-            return Err(ApiError::conflict(tr!("事项 {{r}} 不是待办的重复事项", r = r)));
-        };
-        if t.paused == paused {
-            if paused {
-                continue;
-            }
+        if !t.paused || a.note.as_ref().is_some_and(|note| *note != t.pause_note) {
+            ops.push(Op::TaskUpdate(TaskUpdate { paused: Some(true), pause_note: a.note.clone(), ..TaskUpdate::of(t.id) }));
+        }
+    }
+    Ok(ops.into())
+}
+
+/// Takes paused tasks up again, a repeating one from today, a past due date moving on (docs/design.md#暂停).
+pub fn resume(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
+    let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())))?;
+    let mut ops = Vec::new();
+    for (r, t) in each(w, &a.tasks)? {
+        if !t.paused {
             return Err(ApiError::conflict(tr!("事项 {{r}} 没有暂停", r = r)));
         }
-        let next = today.and_then(|today| repeat.resumed(&due.date, today));
+        let moved = t.due.as_ref().and_then(|due| Some((due, due.repeat.as_ref()?.resumed(&due.date, today)?)));
         ops.push(Op::TaskUpdate(TaskUpdate {
-            start: next.as_ref().and_then(|next| t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), next)))),
-            due: next.map(|next| {
+            start: moved.as_ref().and_then(|(due, next)| t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), next)))),
+            due: moved.map(|(due, next)| {
                 let mut due = due.clone();
                 due.moved_on(next);
                 Some(due)
             }),
-            paused: Some(paused),
+            paused: Some(false),
             ..TaskUpdate::of(t.id)
         }));
     }
     Ok(ops.into())
+}
+
+/// The tasks `refs`, at least one, each once.
+pub(super) fn each<'a>(w: &'a WriteCx, refs: &'a [TaskRef]) -> Result<Vec<(&'a TaskRef, &'a Task)>, ApiError> {
+    if refs.is_empty() {
+        return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
+    }
+    let mut seen = HashSet::new();
+    let mut tasks = Vec::new();
+    for r in refs {
+        let t = find_task(w.board, r)?;
+        if seen.insert(t.id) {
+            tasks.push((r, t));
+        }
+    }
+    Ok(tasks)
 }
 
 pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
@@ -259,9 +258,48 @@ pub fn delete(w: &WriteCx, a: DeleteArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-pub fn dep_add(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {
+/// Has tasks due on another day, each as the app's 改期 has one (docs/ui.md#事项菜单), `with_after` those after them put off
+/// too, where they would be due too soon (docs/design/dates.md#后续一并顺延): all of them, or none.
+pub fn reschedule(w: &WriteCx, a: RescheduleArgs) -> Result<Write, ApiError> {
+    let past = |r: String, t: &Task| {
+        let until = t.due.as_ref().and_then(|d| d.repeat.as_ref()?.until.as_ref()).map_or("", Date::as_str);
+        ApiError::conflict(tr!("事项 {{r}} 重复到 {{until}}，不能改到这以后", r = r, until = until))
+    };
+    let mut ops = Vec::new();
+    let mut dues = Vec::new();
+    for (r, t) in each(w, &a.tasks)? {
+        if t.done_at.is_some() {
+            return Err(ApiError::conflict(tr!("事项 {{r}} 已结束，不能改期", r = r)));
+        }
+        if past_until(t, &a.to) {
+            return Err(past(r.to_string(), t));
+        }
+        let moved = rescheduled(w.board, t, &a.to);
+        dues.extend(moved.as_ref().map_or_else(|| t.due.clone(), |m| m.due.clone().flatten()).map(|due| (t, due)));
+        ops.extend(moved);
+    }
+    if a.with_after {
+        let off = put_off(w.board, &dues.iter().map(|(t, due)| (*t, due)).collect::<Vec<_>>());
+        if let Some(t) = off.late.first() {
+            return Err(past(w.board.label(t), t));
+        }
+        ops.extend(off.moved);
+    }
+    Ok(ops.into_iter().map(Op::TaskUpdate).collect::<Vec<_>>().into())
+}
+
+pub fn dep_add(w: &WriteCx, a: DepAddArgs) -> Result<Write, ApiError> {
     let b = w.board;
-    Ok(vec![Op::DepAdd { before: find_task(b, &a.before)?.id, after: find_task(b, &a.after)?.id }].into())
+    match (&a.before, &a.after, &a.tasks[..]) {
+        (Some(before), Some(after), []) => Ok(vec![Op::DepAdd { before: find_task(b, before)?.id, after: find_task(b, after)?.id }].into()),
+        (None, None, [_, _, ..]) => {
+            let tasks = each(w, &a.tasks)?;
+            let pairs = tasks.windows(2).map(|pair| (pair[0].1, pair[1].1));
+            let lacking = pairs.filter(|(before, after)| b.before(after).iter().all(|t| t.id != before.id));
+            Ok(lacking.map(|(before, after)| Op::DepAdd { before: before.id, after: after.id }).collect::<Vec<_>>().into())
+        }
+        _ => Err(ApiError::invalid(tr!("指定 before 和 after，或用 tasks 指定至少两项"), None)),
+    }
 }
 
 pub fn dep_remove(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {

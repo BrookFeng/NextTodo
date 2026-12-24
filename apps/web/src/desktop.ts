@@ -186,6 +186,7 @@ export function watch(
       localStorage.removeItem(widgetPageKey(removed));
       localStorage.removeItem(widgetNameKey(removed));
       localStorage.removeItem(widgetTitlesKey(removed));
+      localStorage.removeItem(widgetCardsKey(removed));
       localStorage.removeItem(widgetThroughKey(removed));
       localStorage.removeItem(widgetLockedKey(removed));
       widgetRemoved(removed);
@@ -440,6 +441,8 @@ export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
 export const widgetNameKey = (label: string) => `nexttodo.widgetName.${label}`;
 /** Under which it keeps whether its month shows titles. */
 export const widgetTitlesKey = (label: string) => `nexttodo.widgetTitles.${label}`;
+/** Under which it keeps the plugins' cards it leaves out. */
+export const widgetCardsKey = (label: string) => `nexttodo.widgetCards.${label}`;
 /** Kept while the pointer goes through the widget `label` (widget.ts). */
 export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${label}`;
 /** Kept while the widget `label` is locked in place (widget.ts). */

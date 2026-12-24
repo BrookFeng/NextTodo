@@ -419,7 +419,10 @@ enum Reminders {
         let due: [(Int64, () -> UNNotificationRequest)] = reminders + digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now, badge: count(d.at)) }) }
             + storedNotices.map { n in (n.at, { request(n, now: now, badge: count(n.at)) }) }
             + changes.map { at in (at, { request(counting: count(at), at: at, now: now) }) }
-        for (_, request) in due.filter({ $0.0 > now }).sorted(by: { $0.0 < $1.0 }).prefix(MOST) { center.add(request()) }
+        let coming = due.filter { $0.0 > now }.sorted { $0.0 < $1.0 }
+        for (_, request) in coming.prefix(MOST) { center.add(request()) }
+        let next = coming.first.map { Date(timeIntervalSince1970: Double($0.0) / 1000).ISO8601Format() } ?? "none"
+        RunLog.say("notifications scheduled: \(min(coming.count, MOST)) of \(coming.count), next \(next)")
     }
 
     /// `made`, the latest on the device as the list was handed over or taken away.
@@ -648,6 +651,7 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let request = response.notification.request
+        RunLog.say("a notification answered: \(["done", UNNotificationDefaultActionIdentifier].contains(response.actionIdentifier) ? response.actionIdentifier : "another button")")
         if Reminders.isNotice(request.content) {
             // A button's identifier is the address it opens.
             let open = response.actionIdentifier == UNNotificationDefaultActionIdentifier ? request.content.userInfo["open"] as! String : response.actionIdentifier

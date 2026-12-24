@@ -24,6 +24,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// The local server goes on where it was, and changes made on reminders meanwhile go out.
     func sceneWillEnterForeground(_ scene: UIScene) {
+        RunLog.say("app in front")
         Local.queue.async {
             if Local.on {
                 // Not before it has started: the address kept until then is the last run's.
@@ -37,6 +38,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// system gives for a while (docs/local/drive.md#运行). Waited for off `Local.queue`, so that coming
     /// back to the front does not wait for the drive.
     func sceneDidEnterBackground(_ scene: UIScene) {
+        RunLog.say("app left")
         var task = UIBackgroundTaskIdentifier.invalid
         let end = {
             guard task != .invalid else { return }

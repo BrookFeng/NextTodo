@@ -54,8 +54,8 @@ export interface Snack {
   /** Tells of what was done elsewhere or came later, not of what the user has just done: it stays
    * longer, and shows with undo snackbars off too. */
   news?: boolean;
-  /** Shows what it tells of: 查看 before the action, the two on a line of their own under the text. */
-  view?: () => void;
+  /** Another button before the action, 查看 say, the two on a line of their own under the text. */
+  more?: { label: string; onClick: () => void };
   /** News that other news doesn't take the place of while it shows: what this device can't run any more. */
   first?: boolean;
   /** Called once it is drawn: one another took the place of before then never was. */
@@ -210,14 +210,17 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
     close();
     snack?.onAction?.();
   };
-  const view = () => {
-    close();
-    snack?.view?.();
+  const more = snack?.more && {
+    label: snack.more.label,
+    onClick() {
+      close();
+      snack.more!.onClick();
+    },
   };
   return (
     <FeedbackContext value={feedback}>
       <Outside value={outside}>{children}</Outside>
-      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} onShown={snack.onShown} />}
+      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} more={more} onClose={close} onShown={snack.onShown} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
       {open?.kind === "prompt" && <PromptDialog {...open} close={(values) => (setOpen(null), open.resolve(values))} />}
@@ -245,8 +248,8 @@ export function useFloor(ref: RefObject<HTMLElement | null>, on: boolean) {
 
 /** A new one comes in over the one it replaces as that fades. It closes after `ms`, or before with
  * the ×, or swiped away sideways, as a notification is. */
-function Snackbar(p: { text: string; action?: string; ms: number; onAction(): void; onView?: () => void; onClose(): void; onShown?: () => void }) {
-  const { text, action, ms, onAction, onView, onClose, onShown } = p;
+function Snackbar(p: { text: string; action?: string; ms: number; onAction(): void; more?: Snack["more"]; onClose(): void; onShown?: () => void }) {
+  const { text, action, ms, onAction, more, onClose, onShown } = p;
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => onShown?.(), [onShown]);
   useLeave([el]);
@@ -260,11 +263,11 @@ function Snackbar(p: { text: string; action?: string; ms: number; onAction(): vo
     </Tip>
   );
   return (
-    <div ref={el} className={`snackbar enter${onView ? " two" : ""}`} role="status">
+    <div ref={el} className={`snackbar enter${more ? " two" : ""}`} role="status">
       <span>{text}</span>
-      {onView ? (
+      {more ? (
         <div className="snack-actions">
-          <button onClick={onView}>{tr("查看")}</button>
+          <button onClick={more.onClick}>{more.label}</button>
           {acting}
           {closing}
         </div>

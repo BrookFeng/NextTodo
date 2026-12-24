@@ -27,16 +27,20 @@ To see how far each project has got, press the "Group by folder" button (a folde
 
 If you're used to looking at "Today" or "Inbox", make each a page: open "Settings → Pages" and tap "Add a filter page".
 
-- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day) and "Inbox" (right at the top level, not filed in a folder yet); one tap adds it.
+- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day), "Inbox" (right at the top level, not filed in a folder yet), "Waiting" (tasks held up by a prerequisite, not available yet or paused) and "Long untouched" (not changed for 30 days, good for a clear-out now and then); one tap adds it.
 - Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
-- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, drag it into the "Bottom bar" part in "Settings → Pages".
+- "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
+- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, press and hold it in the sidebar and drag it above "More".
 - Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
+- The "Group" button right of the title groups them by due date, folder or tag, or not at all.
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
 - To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
 
-"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 pages at most) and "Sidebar only": the sidebar always has every page, and those you drag to the top are on the bottom bar too. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
+"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 at most) and "More": those you drag to the top are on the bottom bar. On computers you can put the ones you seldom use under "More" in the sidebar. To change the order alone, you don't need the settings: drag pages right in the sidebar (press and hold first on phones), where on phones those above "More" are the ones on the bottom bar. Each device has its own order, and the app opens on the first page.
 
-On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
+Once you have a plugin with a page, a phone's bottom bar also has "More", for the pages it has no room for: it shows the one you opened last, a tap away. Tap it again while you are on that page, or press and hold it at any time, for the others: tap one to go to it, or press and hold to put them in another order. If you don't want it, turn "More" off in "Settings → Pages", and those pages are in the sidebar only; if you have only added filter pages and want it, turn it on there.
+
+On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away; with many pages, tap "More" to fold away those not on the bottom bar, and the folders come right after. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
 ## Add tasks
 
@@ -49,7 +53,8 @@ Write the title in the add box and press Enter. The add box is at the bottom of 
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
 - If the add box takes too much room, choose "Folded in the calendar" or "Folded everywhere" for "Quick add bar" in "Settings → Lists and adding": folded, only a + is left, at the bottom right on phones, right of the title on computers. Tap it to write; tap elsewhere, and it folds again.
 - Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
-- Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; see the [FAQ](./faq#typed-time).
+- Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; write "every day" or "every friday 3pm", and it repeats that way; see the [FAQ](./faq#typed-time).
+- Paste a few lines, steps from your notes or a chat, say, and tap "Make it 5 tasks" to add one a line, or "5 tasks in a chain" to add them one after another, each waiting for the one before. Enter still adds them as one.
 - A long piece of text (shared from elsewhere, say) added as it is takes its first 200 characters as the title, and the whole text goes into the description.
 
 To write a long passage and have AI split it into tasks, see [AI](./ai).
@@ -59,7 +64,7 @@ To write a long passage and have AI split it into tasks, see [AI](./ai).
 Tap a task to open its details: on phones they slide up from the bottom, and can be pulled up to expand; on computers they're on the right, with a divider on each side between them, the sidebar and the middle: drag one to resize, double-click it to go back to the default width. In the details you can:
 
 - Change the title.
-- Write a description. Tap its text to edit it in place, with the cursor before the character tapped; tap elsewhere to save and see it laid out again. Descriptions support Markdown: lines starting with `- [ ] ` are checklist items, ticked with a tap; the buttons below the edit box turn lines into a checklist, a list or a numbered list. If ticking a checklist keeps opening the editor, choose "Double tap" in "Start editing" in "Settings → Lists and adding", and titles and descriptions open for editing only on a double tap.
+- Write a description. Tap its text to edit it in place, with the cursor before the character tapped; tap elsewhere to save and see it laid out again. Descriptions support Markdown: lines starting with `- [ ] ` are checklist items, ticked with a tap; the buttons below the edit box turn lines into a checklist, a list or a numbered list. If ticking a checklist keeps opening the editor, choose "Double tap" in "Edit titles and descriptions" in "Settings → Lists and adding", and titles and descriptions open for editing only on a double tap.
 - A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, "+ Link" below the description (**Link files on this computer** below the attachments, once there are some) adds links to the files or folders you pick, and so does dragging a folder in from Finder or Explorer (on Linux, only the button).
 - Add images and files, see [Attachments](#attachments).
 - Tap the star in the top row (left of the number) to star it, and again to unstar it. Starred tasks have a small star after their title in lists, and the filters of Next and the calendar can show only them; the task menu and swiping can star too.
@@ -69,7 +74,7 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 - To note something much the same, tap "Duplicate" under "More" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
 - "Reschedule", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it; if you no longer plan to do it, tap "Drop" there, see [Drop](#drop).
 
-To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. "Reschedule" is at the bottom of the details too; when several have piled up, "Go through them" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
+To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. "Reschedule" is at the bottom of the details too. When a task ends up due after one of its follow-ups, the message has "Put off follow-ups": the first of them moves just far enough to come after it and the rest by as many days, the time between them kept, undone in one step; those with no due date, paused, or repeating only until before the new day stay as they are; the same is in the details, after "Later than…". When several have piled up, "Go through" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
 
 ## Attachments
 
@@ -314,7 +319,7 @@ With days of the week or month picked, the next time is the nearest one after: w
 
 ### By the lunar calendar
 
-For lunar birthdays, the Mid-Autumn Festival, the 1st and 15th of lunar months and the like, choose "Every month" or "Every year", then turn on "By lunar calendar":
+For lunar birthdays, the Mid-Autumn Festival, the 1st and 15th of lunar months and the like, first turn on "Lunar calendar" in [Plugins](./using-plugins) (off by default in English); then choose "Every month" or "Every year" and turn on "By lunar calendar":
 
 - In the month calendar for picking dates, each day has its lunar day below it, with the month written on the first day, so you needn't look it up elsewhere.
 - To pick a day some months ahead, tap the month at the top of the calendar to pick a month first, then the day; on phones you can also swipe left and right between months.
@@ -334,7 +339,13 @@ For plans with an end, like a practice test every day until the day before the e
 
 ### Pausing {#pause}
 
-To stop a repeating task for a while (vocabulary practice over the holidays, say) without deleting it, choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and the tasks after it no longer wait for it. "Resume" picks it up again, the next time from today if its due date has passed. Only repeating tasks still to do can be paused.
+To put a task aside without deleting it, choose "Pause" in its menu or details: papers you've sent off and are waiting to hear about, something to leave for now, vocabulary practice over the holidays. It stays in its folder, greyed out, out of Next and the calendar, with no reminders, and is never overdue. "Resume", or its circle, picks it up again.
+
+- As you pause it you can say what it's waiting for, such as "the landlord's reply": it shows under the task, and you can change it in the details.
+- Tasks after it still wait for it. Repeating tasks are the exception: while vocabulary practice rests, the reading after it goes on.
+- A repeating task past due goes on from today when resumed; other due dates stay as they are.
+- Afraid of forgetting it? Make a ["Waiting" page](#pages): paused tasks are listed at its end.
+- When you know the day you can do it, an [available from](#available) time is easier: it shows up by itself.
 
 ### Check-ins
 
@@ -349,7 +360,7 @@ Once a repeating task is done this time, tasks after it can be done; when its ne
 To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the sidebar (where it is by default; move it in Settings → Pages).
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back (on a phone, a calendar icon with a 1 in it).
-- Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
+- Each day in the month calendar has its festival when there is one, and with "Lunar calendar" on in [Plugins](./using-plugins), its lunar day or solar term; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
 - On phones, scroll up and the month folds to the week of the day picked, leaving more room for the list below; scroll back to the top for the whole month.
 - Days you completed tasks on are colored, darker the more you did, so you can see at a glance which days moved things forward.
 - In the month view, tap the "Show titles" button on the month's row to write each day's tasks right in the cells. [Spans](#span) across days are drawn as bars from the start day to the due day.
@@ -385,6 +396,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
 
 - Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
+- Know a task's number (`#178` at the top right of its details)? Search for `178` or `#178`: it comes first.
 - Chinese in titles and in folders' and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
 
 ## Undo
@@ -416,9 +428,10 @@ In "Settings → Appearance" you can set:
 - **Tasks in folder colors**: on by default. Check circles, the calendar's dots and task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is. In the calendar, an overdue block has its title in red and a waiting one is paler; the dot of an overdue task stays red. Folders without a color take their parent's, and the accent color when none has one, overdue and waiting blocks then keeping the colors that show their state.
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.
 - **Show description**: tasks with a description get a small line under the title, with the description's first line.
-- **Calendar**: whether the week starts on Monday or Sunday, whose holidays, and "Timeline view".
+- **Calendar**: whether the week starts on Monday or Sunday, the time zone, whose holidays, and "Timeline view".
+- **Time zone**: follows the device by default. When a computer's is wrong and hard to change (a cloud server abroad, say), or you'd rather keep to the time at home while traveling, tap "Time zone" in the "Calendar" group and search for a city: today, what is overdue, reminders and all times go by it on every device.
 
-The language, count down for every task, the first day of the week and the holidays [follow the account](#prefs); the rest is set on each device, so your phone and computer can have different themes. A newly signed-in device starts with the theme, accent color, task colors and timeline view last picked on another device.
+The language, count down for every task, the first day of the week, the time zone and the holidays [follow the account](#prefs); the rest is set on each device, so your phone and computer can have different themes. A newly signed-in device starts with the theme, accent color, task colors and timeline view last picked on another device.
 
 On Android, iPhone, Mac and Windows you can also change the app's icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes; on a Mac only the Dock icon changes; on Windows only the window and tray icons change, not those on the taskbar, in the Start menu or on desktop shortcuts.
 
@@ -430,7 +443,7 @@ These settings are kept in the account: changed on one device, the others follow
 
 - Default reminders.
 - The language, count down for every task.
-- The calendar's "First day of the week" and "Holidays".
+- The calendar's "First day of the week", "Time zone" and "Holidays".
 - Which plugins are installed and on which devices each is on, see [Use plugins](./using-plugins).
 - "Keep recently done" and "Keep chains until all done".
 - The top level's sorting, and the folders set to "Hide from Next".

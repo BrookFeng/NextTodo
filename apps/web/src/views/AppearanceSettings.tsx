@@ -7,7 +7,8 @@ import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
 import { useBuiltIn, usePrefs, useSession, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
 import { keepPicture } from "../backdrop";
@@ -45,7 +46,12 @@ import { REGIONS, regionName } from "../domain/holidays";
 import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
+import { Icon } from "../ui/icons";
+import { deviceZone } from "../time-zone";
+import { zoneName } from "./zone-name";
 import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
+
+const TimeZonePicker = lazy(() => import("./TimeZonePicker"));
 
 const LANGUAGE_SETTINGS: [LanguageSetting, string][] = [["system", tr("跟随系统")], ...LANGUAGES];
 
@@ -117,6 +123,8 @@ export function Appearance() {
   // HCT hues from the red of what is overdue to the amber of what is due today.
   const hue = own && hueOf(own);
   const [picking, setPicking] = useState(false);
+  const [zoning, setZoning] = useState(false);
+  const [zone, here] = [prefs.fixed_time_zone, zoneName(deviceZone())];
   // Its own accent in the tiles of the built-in themes while a plugin's theme has another.
   const shown = own ? primaryOf(own, dark) : swatchOf(accent as "emerald" | Preset, dark);
   const mine = look?.[dark ? "dark" : "light"].accent ? { "--accent": shown, "--primary": shown } : undefined;
@@ -211,11 +219,28 @@ export function Appearance() {
             </span>
           </div>
         </div>
+        <button className="row" onClick={() => setZoning(true)}>
+          <div className="row-inner">
+            <span className="folder-main">
+              <span>{tr("时区")}</span>
+              {zone !== undefined && zoneName(zone) !== here && <span className="folder-sub">{tr("这台设备是{{zone}}", { zone: here })}</span>}
+            </span>
+            <span className="row-value long">{zone === undefined ? tr("跟随设备") : zoneName(zone)}</span>
+            <span className="chev">
+              <Icon of={ChevronRight} size={18} />
+            </span>
+          </div>
+        </button>
         {holidays && (
           <Select<Region> look="row" label={tr("节假日")} items={HOLIDAYS} value={regionOf(prefs)} onChange={(r) => setPrefs({ holiday_region: r === "CN" ? null : r })} />
         )}
         {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setLook({ time_grid: on })} />}
       </div>
+      {zoning && (
+        <Suspense>
+          <TimeZonePicker value={zone ?? null} onPick={(z) => setPrefs({ fixed_time_zone: z })} onClose={() => setZoning(false)} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -412,11 +437,14 @@ function AppIcons() {
   useEffect(() => void currentIcon().then(setShown), []);
   // Following, the icon is the accent's, which the app puts on the home screen a moment after it changes.
   const icon: AppIcon | undefined = follows ? `${color}-${follows}` : shown;
-  const show = (next: AppIcon, base: IconBase | null) => {
+  // One tapped is put there though the system says it is already: iOS may say so of one it failed to change to
+  // (docs/ios.md#app-图标).
+  const show = (next: AppIcon, base: IconBase | null, tapped: boolean) => {
     const was = follows;
     follow(base);
     setFollows(base);
     setShown(next);
+    if (!tapped && next === icon) return;
     // Not changed: back to following as before, and to the icon there is.
     changeIcon(next).catch((e: unknown) => {
       snack(forUser(tr("更换图标"), e));
@@ -433,7 +461,7 @@ function AppIcons() {
           {ICON_COLOURS.map(([a, name]) => {
             const it: AppIcon = `${a}-${base}`;
             return (
-              <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null)}>
+              <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null, true)}>
                 <img className={`app-icon ${a === "mono" ? "mono " : ""}${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": a === "mono" ? "var(--on-surface)" : swatchOf(a, dark) }} />
               </button>
             );
@@ -447,7 +475,7 @@ function AppIcons() {
           on={follows !== null}
           onChange={(on) => {
             const base = baseOf(icon ?? "emerald-dark");
-            show(`${color}-${base}`, on ? base : null);
+            show(`${color}-${base}`, on ? base : null, false);
           }}
         />
       </div>

@@ -57,6 +57,10 @@
       "value": "Saving the attachment"
     },
     {
+      "name": "sharing_log",
+      "value": "Sharing the log"
+    },
+    {
       "name": "sharing",
       "value": "Sharing"
     },
@@ -237,6 +241,14 @@
       "value": "All"
     },
     {
+      "name": "nothing_picked",
+      "value": "Nothing matches"
+    },
+    {
+      "name": "page_gone",
+      "value": "The page is gone; tap to pick another"
+    },
+    {
       "name": "nothing_ready",
       "value": "Nothing ready"
     },
@@ -351,6 +363,10 @@
     {
       "name": "setting_language",
       "value": "Setting the language"
+    },
+    {
+      "name": "setting_time_zone",
+      "value": "Setting the time zone"
     },
     {
       "name": "locating",

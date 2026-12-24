@@ -54,6 +54,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 /** The 4×2 "calendar + list" widget: a to-do list on the left, a month calendar on the right, picking a
@@ -73,8 +74,8 @@ class CalListWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val changes = Agenda.weekChanges(context, widget).onEach { lastWeeks[widget] = it }
-        val first = lastWeeks[widget] ?: Widget.firstShown { Agenda.week(context, widget) }.also { lastWeeks[widget] = it }
+        val changes = Agenda.weekChanges(context, widget).onEach { lastWeeks[widget] = it.shown }.map { it.shown }
+        val first = lastWeeks[widget] ?: Widget.firstShown(context, widget) { Agenda.week(context, widget) }.shown.also { lastWeeks[widget] = it }
         provideContent {
             val week by changes.collectAsState(first)
             val picked = currentState(CAL_PICKED)?.let(LocalDate::parse)

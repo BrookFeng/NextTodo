@@ -60,9 +60,11 @@ export interface RowActions {
   undoLastDone(t: Task): void;
   /** Moves a repeating task on to its next time without counting it done. */
   skip(t: Task): void;
-  /** Pauses a repeating task, or takes it up again (docs/design/repeat.md#暂停). */
+  /** Pauses it, asking what for unless it repeats, or takes it up again (docs/design.md#暂停). */
   pause(t: Task): void;
   resume(t: Task): void;
+  /** Asks again what it is paused for. */
+  notePause(t: Task): void;
   /** Gives it up (docs/design.md#放弃). */
   drop(t: Task): void;
   /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
@@ -70,6 +72,8 @@ export interface RowActions {
   move(t: Task, folder: FolderId | null): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
   reschedule(t: Task, date: string, time?: string | null): void;
+  /** Puts off the tasks after it, which it is due later than (docs/design/dates.md#后续一并顺延). */
+  putOffAfter(t: Task): void;
   /** Reminds of it once more at `until`, or for `null` no more (docs/design/dates.md#提醒). */
   remindLater(t: Task, until: number | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */
@@ -85,6 +89,9 @@ export interface RowActions {
 const FOUND_SHOWN = 3;
 /** How far a row is swiped, in px, for letting it go to do what that does. */
 const ACTS = 90;
+
+/** That it is paused, and what for. */
+export const pausedLabel = ({ pause_note: note }: Task) => (note ? tr("已暂停：{{note}}", { note }) : tr("已暂停"));
 
 /** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
 export function dueClass(t: Task, now: Date): string {
@@ -136,8 +143,8 @@ export function TaskRow({
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
   /** In a search's results, its attachments whose names have what was looked for, which open from a line
-   * of their own (docs/ui/attachments.md#搜索附件). */
-  found?: { list: Attachment[]; open(a: Attachment): void };
+   * of their own (docs/ui/attachments.md#搜索附件); and whether it is its `number` that was. */
+  found?: { list: Attachment[]; number: boolean; open(a: Attachment): void };
   actions: RowActions;
 }) {
   const marks = useMarks();
@@ -149,8 +156,9 @@ export function TaskRow({
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
+  if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
-  if (status === "paused") meta.push(<span key="paused">{tr("已暂停")}</span>);
+  if (status === "paused") meta.push(<span key="paused" className="m-wait"><span>{pausedLabel(t)}</span></span>);
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
@@ -474,7 +482,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...later.items,
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
-    ...(open && t.due?.repeat && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
+    ...(open && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
     ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),

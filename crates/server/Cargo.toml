@@ -17,8 +17,9 @@ required-features = ["mail"]
 default = ["mail"]
 # Reminders by email, QQ, bots and Webhooks (src/push.rs), only on a server: the apps' own servers have none.
 mail = ["dep:futures-util", "jiff/tzdb-bundle-always", "dep:lettre", "dep:tokio-tungstenite", "dep:url"]
-# Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs).
-agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls"]
+# Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs), whose today is worked out here when the
+# user has a time zone fixed (src/tools/mod.rs).
+agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls", "jiff/tzdb-bundle-always"]
 # Local mode's port for other devices, on the desktop (src/lan.rs).
 lan = ["dep:hyper-util"]
 
@@ -103,7 +104,7 @@ webpki-roots = "1.0.11"
 rustls-native-certs = "0.8.5"
 
 # The time zones Android has, in a file of its own, for the reminders the app fetches (src/reminders.rs):
-# a server has its own copy, with `mail`.
+# a server and the desktop have their own copy, with `mail` and `agent-port`.
 [target.'cfg(target_os = "android")'.dependencies]
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-concatenated"] }
 

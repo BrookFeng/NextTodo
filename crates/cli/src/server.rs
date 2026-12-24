@@ -248,7 +248,7 @@ impl Server {
             Err(e) => return Err(lost(self.unreachable(e))),
         };
         // None of the server's errors at these statuses.
-        let ours = |v: Value| matches!(v["code"].as_str(), Some("upstream" | "unavailable" | "outcome_unknown"));
+        let ours = |v: Value| matches!(v["code"].as_str(), Some("upstream" | "github_unreachable" | "unavailable" | "outcome_unknown"));
         let gateway = matches!(status.as_u16(), 502..=504) && !serde_json::from_str(&text).is_ok_and(ours);
         reply(status, &text).map_err(|e| if gateway { lost(e) } else { e })
     }

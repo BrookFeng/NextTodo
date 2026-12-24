@@ -29,10 +29,10 @@ import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { type PagedFilter, pageLine, readyIn, useFilter, useListedBy, waitingIn } from "../next-filter";
+import { type PagedFilter, pageLine, readyIn, takesNew, useFilter, useListedBy, waitingIn } from "../next-filter";
 import { addedAt, attachmentsAt, byItem, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { UnsentNote } from "./status";
@@ -40,7 +40,8 @@ import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
-import { keyAt } from "./page-order";
+import { MoreTab } from "./MoreGrid";
+import { TAB, keyAt } from "./page-order";
 import { NextGone, type Page, PageIcon, isPage, pageKey, pageTitle, pageUrl, useFilterPageAt, usePages } from "./pages";
 import { keepPlace, type Place, PlacesContext } from "../ui/places";
 import { type Levels, levelNames } from "../plugins/host";
@@ -161,7 +162,14 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
-  const bar = pages.shown.bar.filter(isPage);
+  const bar = pages.shown.bar.filter((e) => e === TAB || isPage(e));
+  // The page here behind 更多, hidden or not: the one opened there last from now on. “接下来” off here goes home.
+  const behind = pages.more.filter(isPage).find((p) => pageKey(p) === key && (p !== "next" || next));
+  const { change } = pages;
+  const isBehind = behind !== undefined;
+  useEffect(() => {
+    if (isBehind) change({ last: key });
+  }, [isBehind, change, key]);
   const root = useContext(RootContext);
   // The tab one is on goes to its first page, or there already, to its top; the calendar, to today.
   const again = (p: Page) => {
@@ -174,14 +182,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     if (hour) hour.scrollIntoView({ block: "start", behavior });
     else scroller.scrollTo({ top: 0, behavior });
   };
-  const go = (to: string) => {
-    // A day picked in the calendar is for the day it was picked on.
-    if (to === pageUrl("calendar") && pick.old) pick.pick(isoDate(now));
-    navigate(to);
-  };
   const open = (p: Page) => {
     const was = left.current.get(pageKey(p));
-    go(was ? byItem(was.location, was.item) : pageUrl(p));
+    navigate(was ? byItem(was.location, was.item) : pageUrl(p));
   };
   // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
   const [side, setSide] = useState(false);
@@ -195,8 +198,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     setSide(false);
     const [path] = to.split("?");
     if (path !== location) setFromSide({ ...fromSide, asked: path });
-    go(to);
+    navigate(to);
   };
+  const shows = behind ?? pages.last;
   const tabButton = (p: Page) => (
     <button key={pageKey(p)} className={`tab${pageKey(p) === key ? " on" : ""}`} onClick={() => (pageKey(p) === key ? again(p) : open(p))}>
       <span className="tab-ic">
@@ -208,7 +212,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // The keyboard up, or a search going on, has the bottom of the page to itself, as with no page on the tab bar: what
   // sat on it, the snackbar too, goes down to it.
   const away = !batch.on && (keyboard || searching || !bar.length);
-  const at = bar.findIndex((p) => pageKey(p) === key);
+  const at = bar.findIndex((e) => (e === TAB ? isBehind : pageKey(e) === key));
   useLayoutEffect(() => {
     if (!root || !away) return;
     root.style.setProperty("--tabbar-h", "var(--safe-bottom)");
@@ -223,7 +227,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <BatchBar />
       ) : away ? null : (
         <nav className={`tabbar${at < 0 ? " unpicked" : ""}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
-          {bar.map(tabButton)}
+          {bar.map((e) => (e === TAB ? <MoreTab key={TAB} of={shows} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (
@@ -383,19 +387,19 @@ function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: D
   const listed = useListedBy(board, of);
   const waiting = waitingIn(board, listed).length;
   return (
-    <Screen title={of.name} anim={anim} choosing={batch.on} after={!batch.on && <QuickAdd of={of} floats />}>
+    <Screen title={of.name} anim={anim} choosing={batch.on} after={takesNew(listed) ? !batch.on && <QuickAdd of={of} floats /> : undefined}>
       <div className="hero">
         <h1 className="large-title">{of.name}</h1>
         {!batch.on && (
           <span className="hero-actions">
             <EditFilterButton of={of} />
-            <ByFolderButton of={of} />
+            <GroupingButton of={of} />
             <NextBatchButton of={of} />
           </span>
         )}
       </div>
       <p className="subtitle">
-        {[pageLine(board, of.name, listed), tr("{{count}} 项可做", { count: readyIn(board, listed).length }), waiting > 0 && tr("{{count}} 项等待中", { count: waiting })].filter(Boolean).join(tr("，"))}
+        {[pageLine(board, of.name, listed), listed.state !== "waiting" && tr("{{count}} 项可做", { count: readyIn(board, listed).length }), waiting > 0 && tr("{{count}} 项等待中", { count: waiting })].filter(Boolean).join(tr("，"))}
       </p>
       <NextBody now={now} of={of} />
     </Screen>

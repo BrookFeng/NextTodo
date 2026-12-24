@@ -10,9 +10,10 @@ struct Failure: LocalizedError {
 /// to tell the user.
 enum LocalServer {
     /// Starts it on the data directory `dir`, at `port`, 0 for one the system picks; the same once
-    /// started: `{url, user, epoch}`.
+    /// started: `{url, user, epoch}`. What it says goes on in a file beside the app's log.
     static func start(dir: URL, port: UInt16) throws -> [String: Any] {
-        let reply = answer(dir.path.withCString { nexttodo_start($0, port) })
+        let log = RunLog.dir.appendingPathComponent("server.log")
+        let reply = answer(dir.path.withCString { dir in log.path.withCString { nexttodo_start(dir, port, $0) } })
         if let error = reply["error"] as? String { throw Local.StartFailed(message: error, locked: reply["locked"] as! Bool) }
         return reply["value"] as! [String: Any]
     }

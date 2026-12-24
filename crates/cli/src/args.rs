@@ -82,6 +82,8 @@ pub enum Command {
     Add(AddArgs),
     #[command(about = tr!("修改事项"))]
     Edit(EditArgs),
+    #[command(about = tr!("改期：一项或几项的截止改到某一天，各自的时刻、时段、提醒和重复不变"))]
+    Reschedule(RescheduleArgs),
     #[command(about = tr!("标为完成"))]
     Done(DoneArgs),
     #[command(about = tr!("放弃：不再执行，与完成一样不再阻挡后续；重复的事项整体结束"))]
@@ -92,9 +94,9 @@ pub enum Command {
     Skip(TasksArgs),
     #[command(about = tr!("稍后提醒：到时候提醒我一次，不改事项的提醒设置"))]
     Snooze(SnoozeArgs),
-    #[command(about = tr!("暂停重复事项：一段时间不做，期间不提醒、不阻挡后续"))]
-    Pause(TasksArgs),
-    #[command(about = tr!("恢复暂停的重复事项：截止已过的从今天接着算"))]
+    #[command(about = tr!("暂停事项：等别人回复、先放一放，期间不在 next 中，也不提醒"))]
+    Pause(PauseArgs),
+    #[command(about = tr!("恢复暂停的事项：重复的截止已过时从今天接着算"))]
     Resume(TasksArgs),
     #[command(about = tr!("新建文件夹，缺少的上级一并新建"))]
     Mkdir(MkdirArgs),
@@ -213,6 +215,13 @@ pub struct FilterArgs {
     #[arg(long = "except-tag", num_args = 1.., value_name = tr!("标签"), help = tr!("不列出带其中任一标签的事项"))]
     #[serde(skip_serializing_if = "unset")]
     pub except_tags: Vec<String>,
+    #[arg(long, requires = "tags", help = tr!("须带 --tag 中的全部标签，而不是任一个"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub every_tag: bool,
+    #[arg(long, value_name = tr!("用户名"), help = tr!("按负责人，仅共享的文件夹里的事项有：me 为我负责的，nobody 为无人负责的"))]
+    pub assignee: Option<String>,
+    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出这么多天没有改动过的事项"))]
+    pub idle: Option<u16>,
 }
 
 #[derive(Args, Serialize)]
@@ -341,6 +350,11 @@ pub struct PrefsArgs {
     pub no_language: bool,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
+    #[arg(long, value_name = tr!("时区名"), conflicts_with = "no_time_zone", help = tr!("固定的时区，如 Asia/Shanghai：今天、逾期、提醒和所有时间在每台设备上都按它算"))]
+    pub time_zone: Option<String>,
+    #[arg(long, help = tr!("时区改回跟随设备"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_time_zone: bool,
     #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标注哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
     pub holiday_region: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止均显示为剩余天数"))]
@@ -395,7 +409,7 @@ pub struct PrefsArgs {
         num_args = 0..,
         value_name = tr!("名字=条件"),
         conflicts_with = "no_filters",
-        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"，截止写 due:today（或 tomorrow、week、none），不含子文件夹写 direct，显示为页面写 page，如 \"收集箱=/,direct,page\"；不带值即全部清除")
+        help = tr!("保存的筛选，整组替换原有的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"，只看标星的写 ⭐（标签 ⭐ 写作 #⭐），排除的前面加 -，如 \"不含天气=-/天气\"，截止写 due:today（或 tomorrow、week、none），不含子文件夹写 direct，显示为页面写 page，如 \"收集箱=/,direct,page\"；还可以写 state:ready 或 state:waiting（只看可做的、等待中的，仅用于页面）、every_tag（标签全部都带）、assignee:me（或 nobody、用户名）、idle:30（30 天没有改动过）；不带值即全部清除")
     )]
     #[serde(skip)]
     pub filters: Option<Vec<String>>,
@@ -467,8 +481,9 @@ pub struct AddArgs {
 
 #[derive(Args, Serialize)]
 pub struct EditArgs {
-    #[arg(value_parser = task, help = task_help())]
-    pub task: String,
+    #[arg(required = true, value_parser = task, help = tr!("事项编号：12 或 #12；他人共享的文件夹中的写作 @alice#42。几项一起改时，只能改标签、负责人、标星、可做时间和提醒"))]
+    #[serde(skip)]
+    pub tasks: Vec<String>,
     #[arg(long)]
     pub title: Option<String>,
     #[arg(short, long, allow_hyphen_values = true, help = tr!("描述，整段替换"))]
@@ -592,9 +607,31 @@ pub struct DropArgs {
 }
 
 #[derive(Args, Serialize)]
+pub struct RescheduleArgs {
+    #[arg(required = true, value_parser = task, help = task_help())]
+    pub tasks: Vec<String>,
+    #[arg(long, value_name = tr!("日期"), help = tr!("改到哪天，如 2026-12-30"))]
+    pub to: String,
+    #[arg(long, help = tr!("改完晚于后续的截止时，将后续（含后续的后续）一并顺延，间隔不变"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub with_after: bool,
+}
+
+#[derive(Args, Serialize)]
 pub struct TasksArgs {
     #[arg(required = true, value_parser = task, help = task_help())]
     pub tasks: Vec<String>,
+}
+
+#[derive(Args, Serialize)]
+pub struct PauseArgs {
+    #[arg(required = true, value_parser = task, help = task_help())]
+    pub tasks: Vec<String>,
+    #[arg(long, allow_hyphen_values = true, conflicts_with = "no_note", help = tr!("在等什么，如“等房东回复”；已暂停的也可再改"))]
+    pub note: Option<String>,
+    #[arg(long, help = tr!("清除在等什么"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_note: bool,
 }
 
 #[derive(Args, Serialize)]
@@ -891,12 +928,10 @@ pub enum Skill {
 
 #[derive(Subcommand)]
 pub enum Dep {
-    #[command(about = tr!("添加依赖：前置完成后才能做后续"))]
+    #[command(about = tr!("添加依赖：前置完成后才能做后续；多写几项时按先后连成一串"))]
     Add {
-        #[arg(value_parser = task)]
-        before: String,
-        #[arg(value_parser = task)]
-        after: String,
+        #[arg(required = true, num_args = 2.., value_name = tr!("事项"), value_parser = task, help = task_help())]
+        tasks: Vec<String>,
     },
     #[command(about = tr!("删依赖"))]
     Rm {

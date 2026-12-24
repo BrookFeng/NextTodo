@@ -1,6 +1,113 @@
 # Changelog
 
-A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
+A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
+
+## 1.4.1304 · 2026-12-24
+
+### New features
+
+#### Tasks
+
+- The add box reads how often something repeats without AI, as in "practice every day", "team meeting every friday 3pm", "gym every mon, wed and fri" or "standup every weekday at 9:30am", and the task repeats that way.
+- When you write "tomorrow" in the add box between midnight and 4 am, it says which date that is, and "Make it today" switches to the day about to start.
+- Paste several lines into the add box to make each one a task, or a chain in that order.
+- Search finds a task by its number, such as 178 or #178, also when picking prerequisites and follow-ups.
+- When rescheduling leaves a task due after its follow-ups, "Put off follow-ups" in the message or the details moves those with a due date along, keeping the time between them, undone in one step.
+- Tasks that don't repeat can be paused too, with a word on what they're waiting for, such as "the landlord's reply"; tasks after them still wait.
+
+#### Next
+
+- "Add a filter page" offers two more common ones, "Waiting" and "Long untouched".
+- Filter pages can show only what is ready or waiting, what is assigned to someone, or what was untouched for some days, and can ask for all of the tags picked.
+- Filter pages can be grouped by due date, folder or tag, or not at all.
+
+#### Reminders
+
+- On Android, when the system often closes the app and reminders don't come, turn on "Backup reminders" in "Settings → Reminders": the system calendar sends the ones the app missed a minute later.
+
+#### Widgets and quick windows
+
+- The "Plugin cards" view of the computer's panel and desktop widgets lets you choose which cards to show.
+- Plugin cards can have buttons that work right in the widgets on Android and computers, without opening the app: check in a habit (from Habits 2.2.0), or start and pause a pomodoro (from Pomodoro 1.5.0).
+- The phone's Next widget can show one of your filter pages and follow it.
+- The computer's panel and desktop widgets can show your filter pages.
+
+#### Plugins
+
+- The plugin API is now 1.7.
+- Plugins can put buttons on their cards and act on taps in the widgets on Android and computers.
+
+#### Appearance
+
+- "Settings → Appearance" can fix the time zone: today, what is overdue, reminders and all times go by it on every device, for a computer whose zone is wrong and can't be changed, or to keep to the time at home while traveling.
+- Drag pages in the sidebar to reorder them; on phones, dragging one above "More" puts it on the bottom bar, and below takes it off.
+
+#### AI and agents
+
+- Agents' search takes a task's number too.
+- Agents can filter by state, assignee and how long tasks were untouched too.
+- When rescheduling, agents can put off a task's follow-ups too, and they're told when a due date they set comes after a follow-up's.
+
+#### Apps
+
+- In the phone apps, "Settings → About" can share a log to attach when you report a problem; it holds nothing of your tasks.
+
+### Improvements
+
+#### Tasks
+
+- "Start editing" in "Settings → Lists and adding" is now called "Edit titles and descriptions".
+
+#### Calendar
+
+- The lunar calendar is off by default in English, unless you have set it yourself; turn it on in "Settings → Plugins" to see it.
+
+#### Widgets and quick windows
+
+- On Android, plugin cards on the home screen are brought up to date after midnight and as the plugin's notifications come, without opening the app.
+- On Android, a plugin card just placed, or whose plugin was updated, is drawn as the plugin designed it within seconds, without opening the app first.
+
+#### Plugins
+
+- When a plugin can't be installed because GitHub can't be reached, the message says whether it's the server or this device, with a link to what helps.
+- When there are no plugin cards to pick, the message says which plugins to add.
+
+#### Appearance
+
+- On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
+- In the phone's sidebar, the pages not on the bottom bar are in a "More" group; tap its title to fold it, and the folders come right after.
+- On Android, Latin letters and digits in the Chinese interface are in the same font as in other apps.
+
+#### AI and agents
+
+- Agents can pause any open task and say what it's waiting for.
+- When an agent doesn't say what day it is, the time zone of the device you last opened NextTodo on is used, no longer UTC.
+- The command line and agents can reschedule, tag, assign or chain several tasks at once, undone in one step.
+
+#### Apps
+
+- "More" is back on the phone's bottom bar: it shows the page you opened last, and tapping it again or pressing and holding it brings up the others, the plugins' and filter pages the bar has no room for. Turn it off in "Settings → Pages" if you don't want it; the sidebar stays as it is.
+
+### Fixes
+
+#### Calendar
+
+- Fixed the calendar left open keeping the day picked the day before past midnight, so that tasks were added to that day.
+
+#### Widgets and quick windows
+
+- Fixed home screen widgets on Android staying on old content, until resized, when the system froze or ended the app in the background.
+- Fixed the "Week" widget set to this week staying on yesterday past midnight.
+- Fixed plugin cards in phones' widgets missing some of their borders.
+
+#### Appearance
+
+- Fixed the app's text not following the font chosen for the phone on some Android phones, such as OPPO's.
+- Fixed "Done" while writing a description and labels in the filter breaking over two lines on narrow phones.
+
+#### Apps
+
+- Fixed the icon not changing back to the default one on some iPhones.
 
 ## 1.3.1261 · 2026-12-24
 

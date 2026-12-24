@@ -22,14 +22,14 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { DoneViewSeg, RecapBody, useDoneView } from "./recap";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
 import { EditFilterButton, FilterButton } from "./filter";
 import { AddSlotContext, QuickAdd } from "./quick-add";
 import { LevelCrumbs, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { NextGone, useFilterPageAt, usePages } from "./pages";
 import { type Levels, levelNames } from "../plugins/host";
 import { said } from "./plugin-switches";
-import { type PagedFilter, pageLine, useListedBy } from "../next-filter";
+import { type PagedFilter, pageLine, takesNew, useListedBy } from "../next-filter";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
@@ -296,6 +296,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
       onTransitionEnd={(e) => (e.target === e.currentTarget || e.target === pane.current) && !open && setShown(null)}
     >
+      <Tip label={label}>
+        <button className="icon-btn side-toggle" onClick={() => setSideOpen(!sideOpen)} aria-pressed={sideOpen} inert={covering && !sideOpen}>
+          <Icon of={PanelLeft} />
+        </button>
+      </Tip>
       <nav className="sidebar">
         <Sidebar
           search={
@@ -315,13 +320,6 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
       >
         {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
-        <div className="main-tools" data-tauri-drag-region="deep">
-          <Tip label={label}>
-            <button className="icon-btn" onClick={() => setSideOpen(!sideOpen)} aria-pressed={sideOpen}>
-              <Icon of={PanelLeft} />
-            </button>
-          </Tip>
-        </div>
         {/* Each place a page of its own, which fades in. */}
         <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${filterPage?.page} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
@@ -338,7 +336,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
 function FilteredPage({ of, now }: { of: PagedFilter; now: Date }) {
   const { board } = useView();
   const batch = useBatch();
-  const line = pageLine(board, of.name, useListedBy(board, of));
+  const listed = useListedBy(board, of);
+  const line = pageLine(board, of.name, listed);
   return (
     <Page
       title={batch.on ? batchTitle(batch.tasks.length) : of.name}
@@ -349,12 +348,12 @@ function FilteredPage({ of, now }: { of: PagedFilter; now: Date }) {
         ) : (
           <div className="head-actions">
             <EditFilterButton of={of} />
-            <ByFolderButton of={of} />
+            <GroupingButton of={of} />
             <NextBatchButton of={of} />
           </div>
         )
       }
-      add={!batch.on && <QuickAdd key={of.page} of={of} />}
+      add={!batch.on && takesNew(listed) && <QuickAdd key={of.page} of={of} />}
     >
       <NextBody now={now} of={of} />
     </Page>

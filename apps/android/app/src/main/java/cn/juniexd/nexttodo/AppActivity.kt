@@ -103,6 +103,7 @@ class AppActivity : BridgeActivity() {
                 }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                RunLog.say("the page's process is gone, ${if (detail.didCrash()) "crashed" else "killed"}, priority ${detail.rendererPriorityAtExit()}")
                 shownPage?.let { Safety.troubled(this@AppActivity, it) }
                 return super.onRenderProcessGone(view, detail)
             }
@@ -163,6 +164,7 @@ class AppActivity : BridgeActivity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        RunLog.say("app in front")
     }
 
     override fun onPause() {
@@ -181,13 +183,18 @@ class AppActivity : BridgeActivity() {
     private val watch = object : Runnable {
         override fun run() {
             bridge.webView.evaluateJavascript("0") {
+                val held = SystemClock.uptimeMillis() - answered
                 answered = SystemClock.uptimeMillis()
-                stuck?.let { Safety.over(this@AppActivity, it) }
+                stuck?.let {
+                    RunLog.say("the page answers again, after $held ms")
+                    Safety.over(this@AppActivity, it)
+                }
                 stuck = null
             }
             val page = shownPage
             if (stuck == null && page != null && SystemClock.uptimeMillis() - answered > STUCK_MS) {
                 stuck = page
+                RunLog.say("the page does not answer")
                 Safety.troubled(this@AppActivity, page)
             }
             handler.postDelayed(this, WATCH_MS)
@@ -199,6 +206,7 @@ class AppActivity : BridgeActivity() {
     override fun onStop() {
         super.onStop()
         visible = false
+        RunLog.say("app left")
         Widget.pageStarting(false)
         if (!covered) AppIcon.show(this)
     }

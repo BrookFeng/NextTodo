@@ -7,6 +7,7 @@ import type { ReminderHandle } from "../../api/types/ReminderHandle";
 import type { Task } from "../../api/types/Task";
 import type { TaskId } from "../../api/types/TaskId";
 import { tr } from "../../i18n";
+import { standsAside } from "../board";
 import { same } from "../data";
 import { MAX_UNTIL, timesInOrder } from "../dates";
 import { firstKeys, lastKey } from "../keys";
@@ -88,12 +89,13 @@ export function taskUpdate(cx: Cx, op: OpOf<"task.update">) {
     }
     t.due_after = op.due_after ?? undefined;
   }
-  // Paused only while it repeats, the repeat taken off with the due date or before it ends
-  // (docs/design/repeat.md#暂停).
-  if (!t.due?.repeat) t.paused = undefined;
   if (op.paused !== undefined) {
-    if (op.paused && (!t.due?.repeat || t.done_at !== null)) throw new Rejected("invalid", tr("只有待办的重复事项能暂停"));
+    if (op.paused && t.done_at !== null) throw new Rejected("invalid", tr("只有待办的事项能暂停"));
     t.paused = op.paused || undefined;
+  }
+  if (op.pause_note !== undefined) {
+    if (op.pause_note !== null && !t.paused) throw new Rejected("invalid", tr("只有暂停的事项能写在等什么"));
+    t.pause_note = op.pause_note ?? undefined;
   }
   if (op.sort_key !== undefined) t.sort_key = op.sort_key;
   // Moved in with no place given, it goes where a new task there would, as in mutate/tasks.rs.
@@ -120,7 +122,8 @@ export function taskUpdate(cx: Cx, op: OpOf<"task.update">) {
   // (docs/api.md#改动).
   const time = occurrence(before);
   const behind = !!op.occurrence && (!!t.paused || (!!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions)));
-  if (op.done && t.paused && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
+  // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
+  if (op.done && standsAside(t) && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
   // Done once given up, it was done after all, ending when it did; not a time of a repeating one
   // a list behind showed, which giving it up ended (docs/api.md#改动).
   if (op.done && t.dropped) {
@@ -213,8 +216,9 @@ export function createTask(cx: Cx, task: Task) {
  * assignees who can't see it now, and belongs to the owner of where it is. */
 export function updateTask(cx: Cx, before: Task, changed: Task) {
   const given = dueAfter(changed);
-  // Paused only while it repeats and is to do (docs/design/repeat.md#暂停), however it came to end.
-  const after = given.paused && (given.done_at !== null || !given.due?.repeat) ? { ...given, paused: undefined } : given;
+  // Paused only while it is to do (docs/design.md#暂停), however it came to end, and with a note only while paused.
+  const paused = given.paused && given.done_at === null;
+  const after = paused || !(given.paused || given.pause_note) ? given : { ...given, paused: undefined, pause_note: undefined };
   if (same(before, after)) return;
   checkTask(after);
   if (after.folder_id !== before.folder_id && after.folder_id !== null) getFolder(cx, after.folder_id);

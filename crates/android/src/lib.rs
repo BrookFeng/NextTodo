@@ -3,23 +3,28 @@
 //! user.
 
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, Once};
 use std::time::Duration;
 
 use android_logger::Config;
 use jni::objects::{JClass, JString};
 use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, jni_str};
+use log::LevelFilter;
 use nexttodo_core::model::FileName;
 use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
+use nexttodo_server::log_file;
 use serde_json::json;
+use tracing_subscriber::layer::SubscriberExt;
 
 /// Runs the server's tasks for as long as the process does.
 static RUNTIME: LazyLock<tokio::runtime::Runtime> =
     LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime"));
+
+static LOG: Once = Once::new();
 
 /// The server once started, until the process ends.
 static SERVER: Mutex<Option<Arc<Local>>> = Mutex::new(None);
@@ -52,13 +57,27 @@ fn running<T>(f: impl FnOnce(&Local) -> anyhow::Result<T>) -> anyhow::Result<T> 
 }
 
 /// Starts the server on the data directory `dir`, the first time: `{url, user, epoch}` as JSON, or
-/// `{error, locked}` when it did not start, which a later call tries again.
+/// `{error, locked}` when it did not start, which a later call tries again. What it says goes on in the file `log`
+/// (docs/android.md#运行日志), and to logcat.
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_start<'a>(env: EnvUnowned<'a>, _: JClass<'a>, dir: JString<'a>) -> JString<'a> {
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_start<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    dir: JString<'a>,
+    log: JString<'a>,
+) -> JString<'a> {
     run(env, &tr!("启动本机模式"), |env| {
-        // As the app's own, tagged NextTodo; at the level a server logs at.
-        android_logger::init_once(Config::default().with_tag("NextTodo").with_max_level(log::LevelFilter::Info));
+        let log = path(env, &log)?;
+        LOG.call_once(|| {
+            // As the app's own, tagged NextTodo; at the level a server logs at.
+            android_logger::init_once(Config::default().with_tag("NextTodo").with_max_level(LevelFilter::Info));
+            tracing::subscriber::set_global_default(tracing_subscriber::registry().with(log_file::layer())).expect("the first");
+            log_file::with_panics();
+            if let Err(e) = log_file::open(log, Vec::new()) {
+                tracing::warn!("the log goes to logcat only: {e}");
+            }
+        });
         let dir = path(env, &dir)?;
         let mut server = SERVER.lock().expect("server lock");
         let started = match server.take() {

@@ -102,7 +102,7 @@ pub enum Status {
         on: usize,
         not_started: bool,
     },
-    /// A repeating task left alone for a while (docs/design/repeat.md#暂停).
+    /// Left alone for a while (docs/design.md#暂停).
     Paused,
     Done,
     /// Given up (docs/design.md#放弃): ended as done is.
@@ -150,6 +150,17 @@ fn to_make(t: &Task) -> Option<(&str, &str)> {
     }
 }
 
+/// How many days to put `by` off, at its own time of day, for a task before it due `own` to be done in time for it; none
+/// when that is already (docs/design/dates.md#后续一并顺延).
+pub(crate) fn behind(own: &Due, by: &Task) -> Option<u32> {
+    let (date, time) = match by.due.as_ref()?.from.as_ref() {
+        Some(f) => (&f.date, f.time().map_or("00:00", Time::as_str)),
+        None => by.due.as_ref().map(|d| (&d.date, d.time().map_or("24:00", Time::as_str)))?,
+    };
+    let past = i64::from(own.time().map_or("24:00", Time::as_str) > time);
+    u32::try_from(own.date.days_after(date) + past).ok().filter(|days| *days > 0)
+}
+
 /// When a repeating task done before holds up the tasks after it again: as its current occurrence
 /// begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复).
 fn again(t: &Task) -> Option<(&Date, Option<&Time>)> {
@@ -172,10 +183,10 @@ pub fn comes_round(t: &Task) -> bool {
     again(t).is_some()
 }
 
-/// Whether the tasks after `t` wait for it as of `now`: it is not done nor paused, and if it repeats, it
+/// Whether the tasks after `t` wait for it as of `now`: it is not done, and if it repeats, it is not paused, and
 /// has not been done yet or its current occurrence has begun (docs/design/repeat.md#重复).
 pub fn holds_up(t: &Task, now: &Now) -> bool {
-    t.done_at.is_none() && !t.paused && again(t).is_none_or(|(date, time)| !now.before(date, time))
+    t.done_at.is_none() && !t.stands_aside() && again(t).is_none_or(|(date, time)| !now.before(date, time))
 }
 
 /// The folders a filter picks (docs/ui/next.md#接下来的筛选): those ticked, `None` the root, which is all of them,
@@ -532,6 +543,26 @@ impl<'a> Board<'a> {
         found
     }
 
+    /// The tasks after `t` whose deadlines it is to make, those `due_by` goes by, the one to be done by first first.
+    pub fn to_make_after(&self, t: &Task) -> Vec<&'a Task> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::from([t.id]);
+        let mut todo = self.after(t);
+        while let Some(a) = todo.pop() {
+            if a.done_at.is_some() || a.stands_aside() || !seen.insert(a.id) {
+                continue;
+            }
+            if a.due.is_some() && !a.paused {
+                found.push(a);
+            }
+            if self.holds_up(a) {
+                todo.extend(self.after(a));
+            }
+        }
+        found.sort_by_key(|a| (to_make(a), a.id));
+        found
+    }
+
     pub fn unlocks(&self, t: &Task) -> Vec<&'a Task> {
         if !self.holds_up(t) || self.held_again(t) {
             return Vec::new();
@@ -695,6 +726,11 @@ impl<'a> Board<'a> {
         self.to_do(|s| matches!(s, Status::Waiting { .. }))
     }
 
+    /// Those paused, which only a page of what can't be done yet lists, after those (docs/ui/pages.md#更多条件).
+    pub fn paused(&self) -> Vec<&'a Task> {
+        self.to_do(|s| s == Status::Paused)
+    }
+
     fn to_do(&self, is: impl Fn(Status) -> bool) -> Vec<&'a Task> {
         let mut list: Vec<&Task> =
             self.tasks().filter(|t| self.mine(t) && is(self.status(t)) && self.shows(t.folder_id, Show::Next)).collect();
@@ -731,14 +767,15 @@ impl<'a> Board<'a> {
     /// For each task holding up open tasks after it, directly or through others holding them up, the
     /// one of them it is to be done by first (`to_make`: as its span starts, if it has one), where that is
     /// before the task itself is due, or the task has no deadline; of those at once, the first by ID
-    /// (docs/design/dates.md#后续的截止).
+    /// (docs/design/dates.md#后续的截止). None of them paused, but those past one that doesn't repeat count.
     pub fn due_by(&self) -> HashMap<TaskId, (&'a Task, &'a Due)> {
         let mut first: HashMap<TaskId, (&'a Task, &'a Due)> = HashMap::new();
         // Those after a task before it.
         for id in self.in_order().iter().rev().filter(|id| self.holds_up(self.tasks[*id])) {
-            let after = self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none() && !a.paused);
+            let after =
+                self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none() && !a.stands_aside());
             let soonest = after
-                .flat_map(|a| [a.due.as_ref().map(|d| (a, d)), first.get(&a.id).copied()])
+                .flat_map(|a| [a.due.as_ref().filter(|_| !a.paused).map(|d| (a, d)), first.get(&a.id).copied()])
                 .flatten()
                 .min_by_key(|&(a, _)| (to_make(a), a.id));
             if let Some(s) = soonest {
@@ -763,7 +800,9 @@ impl<'a> Board<'a> {
         let again = self
             .after
             .iter()
-            .filter(|(id, after)| !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].paused))
+            .filter(|(id, after)| {
+                !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].stands_aside())
+            })
             .filter_map(|(id, _)| again(self.tasks[id]));
         let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
         let rests = self.tasks.values().any(|t| t.done_at.is_none() && !t.paused && self.mine(t) && self.done_today(t));

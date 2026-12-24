@@ -58,7 +58,7 @@
 | GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是用户的各个 App 和浏览器，见[设备](data-model.md#devices)，`plugins` 是改过在哪里启用的内置插件和装上的插件，见[插件](data-model.md#plugins)，`plugin_data` 是插件存的数据 `{plugin, key, value}`，`plugin_badges` 是插件在看得到的事项上的小标签 `{plugin, task, text, color, place?}`，见[插件的数据](data-model.md#plugin_data)，`reminder_handles` 是这个用户在看得到的事项上[处理提醒](design/dates.md#提醒)的记录 `{task, at, until?, asked?}`，见 [reminder_handles](data-model.md#reminder_handles)，`next_order` 是这个用户在看得到的事项上[“接下来”里的顺序](design.md#排序) `{task, sort_key}`。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
 | GET | `/changes?since=<seq>` | 增量：`{seq, changes}`；`since` 早于保留期时返回 410 |
 | POST | `/mutations` | 提交一个改动，见下文 |
-| POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的（别处“知道了”的不在里面，推迟了的带着 `until`），文字用请求的语言。`zone` 是 IANA 时区名，`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
+| POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的（别处“知道了”的不在里面，推迟了的带着 `until`），文字用请求的语言。`zone` 是手机的 IANA 时区名（账号固定了[时区](design/dates.md#时区)时用固定的），`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
 | GET | `/sync` | WebSocket，见[同步协议](#同步协议) |
 | PUT | `/files/{id}` | 上传附件的文件，见[附件](#附件) |
 | GET | `/files/{id}` | 下载附件的文件 |
@@ -119,10 +119,11 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `root_sort_by` | 根目录里事项的[排序方式](design.md#排序)，取值同文件夹的 [`sort_by`](data-model.md#folders) | 没有：自定义 |
 | `root_name`、`root_color`、`root_icon` | 根目录在界面上显示的名字、颜色和图标，写法同文件夹的 [`name`、`color`、`icon`](data-model.md#folders)；只是显示，路径还是 `/`，见[文件夹的颜色和图标](ui.md#文件夹的颜色和图标) | 没有：“根目录”和它自己的图标 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
-| `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
+| `fixed_time_zone` | 固定的[时区](design/dates.md#时区)，IANA 名（如 `Asia/Shanghai`） | 没有：各台设备用自己的 |
+| `time_zone` | 最后打开的设备的时区，IANA 名，没有固定时服务端按它知道用户现在几点；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设 | `[]` |
-| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, page?, due?, direct?, starred?, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名；`page` 是做成[一页](ui/pages.md#筛选页面)的页面 ID（UUID），没有就不是一页；`due` 是要赶的截止：`today`（已逾期和今天）、`tomorrow`、`week`（已逾期、今天和 7 天内）、`none`（没有截止）；`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹；`direct` 为 `true` 时不含子文件夹，只算直接放在 `folders` 里的，`folders` 没有时是根目录里的，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`，`starred` 为 `true` 时只看[标了星的](design/tags.md#星标)；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)）；一样条件也没有是全部 | `[]` |
+| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, page?, due?, direct?, starred?, folders?, tags?, badges?, except_folders?, except_tags?, except_badges?, every_tag?, state?, assignee?, idle?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名；`page` 是做成[一页](ui/pages.md#筛选页面)的页面 ID（UUID），没有就不是一页；`due` 是要赶的截止：`today`（已逾期和今天）、`tomorrow`、`week`（已逾期、今天和 7 天内）、`none`（没有截止）；`folders` 是文件夹 ID，`null` 是根目录，没有是全部文件夹；`direct` 为 `true` 时不含子文件夹，只算直接放在 `folders` 里的，`folders` 没有时是根目录里的，`tags` 是标签名，`badges` 是插件的小标签 `{插件 ID: [文字…]}`，`starred` 为 `true` 时只看[标了星的](design/tags.md#星标)；`except_folders`、`except_tags`、`except_badges` 是去掉的，写法同前面的三个：事项按离它最近的勾上或去掉的文件夹算，带着去掉的标签、小标签的不列（[筛选和排序](design/plugins/runtime.md)）；一样条件也没有是全部；`every_tag` 为 `true` 时要带 `tags` 的全部，`state` 是 `ready` 或 `waiting`，`assignee` 是负责人的用户 ID，`null` 是无人负责，`idle` 是没有改动过的天数（1–365），见[更多条件](ui/pages.md#更多条件) | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 | `recap_prompts` | “AI 总结”的[快捷指令](ai.md#回顾总结)，同 `tidy_prompts` | 自带的四条 |
 | `ai_pictures` | AI 整理[识别过的图片](ai.md#附件)整理后留不留：`keep`、`drop`，`auto` 由模型判断 | `auto` |
@@ -181,7 +182,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 // 事项
 { "id": "…", "number": 5, "folder_id": "…", "title": "设计问卷", "description": "…", "done_at": null, "dropped": false, "start": "2026-10-30", "start_time": "09:00",
   // done_at 是结束的时间，待办为 null；dropped 是[放弃](design.md#放弃)了，这时 done_at 是放弃的时间
-  // 重复的事项[暂停](design/repeat.md#暂停)了时另有 "paused": true
+  // [暂停](design.md#暂停)了时另有 "paused": true，写了在等什么的还有 "pause_note": "等房东回复"
   // 可做时间（原来叫开始时间，字段名沿用）的日期和几点几分：没设时 start 为 null，只有日期时没有 start_time，见 design/dates.md#可做时间。
   // start 不是时段的开始，时段的开始是 due.from；沿用旧名是为了不改已有字段的意思，旧版本的 App、插件和脚本照旧读写它
   "start_reminders": [{ "before": 30 }], "remind_at": [{ "date": "2026-11-28", "time": "15:00" }],
@@ -278,7 +279,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 `task.update` 把有[重复](design/repeat.md#重复)的事项标为完成（`done: true`）时不记完成时间，而是按 `today`（发出改动的设备上的当天，`YYYY-MM-DD`）把截止日期顺延到下一次，`completions` 的次数加一、日期记为 `today`；这时缺了 `today` 返回 400。顺延出的下一次晚于重复的 `until` 时，这次就是最后一次：次数同样加一、日期记为 `today`，然后去掉重复、记完成时间。同一个改动里的 `due` 先生效，所以去掉重复的同时 `done: true` 就是结束重复并完成：记完成时间，不动 `completions`，也不看 `today`。别的事项只用 `today` 定下[前置完成后的截止](#前置完成后的截止)。带上 `occurrence`（要完成的那一次：`{due, completions}`，它的截止日期和那时完成过的次数）时，用操作前的事项判断是哪一次，匹配后按操作给的截止和重复完成。操作前的重复事项已经不是这一次的，这次完成不生效，改动照样成功：那一次已经在别处完成、跳过或改了日期，再完成就会把下一次也完成掉。只看日期不够：从完成那天算的提前完成了，下一次可能还是同一天截止。App 和网页上勾选完成（包括批量完成）、手机的通知、提醒卡片和小组件上的“完成”都给重复的事项带着它：列表可能过时，几台设备也可能离线时各自完成了同一次；结束重复并完成不带；不重复的事项不看 `occurrence`。[放弃](design.md#放弃)了的事项不再有下一次，带 `occurrence` 的完成对它不生效，不带的把它改成完成。已结束（完成或放弃）的事项不能有重复，截止日期不能晚于重复的 `until`，新建或修改出这样的事项返回 400。
 
-`paused: true/false` [暂停](design/repeat.md#暂停)或恢复重复的事项，只改这个标记；恢复时从今天接着算的截止（连同时段的开始）和可做时间由客户端算好，在同一个操作里用 `due`、`start` 给出。同一个操作里先改截止，再看 `paused`，最后看 `done`：暂停没有重复或已结束的事项返回 400；改完以后没有重复了的（清除了截止、去掉了重复、做完了最后一次、放弃），暂停一起去掉。暂停中的事项，带 `occurrence` 的完成不生效，同那一次已经过时；不带的返回 400。
+`paused: true/false` [暂停](design.md#暂停)或恢复事项，只改这个标记；恢复重复的事项时，从今天接着算的截止（连同时段的开始）和可做时间由客户端算好，在同一个操作里用 `due`、`start` 给出。`pause_note` 是在等什么（1–100 个字，一行，`null` 清空），暂停时一起给出，或者暂停着时再改；没暂停的给出文字返回 400。同一个操作里先改截止，再看 `paused` 和 `pause_note`，最后看 `done`：暂停已结束的事项返回 400；结束了的（完成、放弃），暂停和在等什么一起去掉。暂停中的重复事项，带 `occurrence` 的完成不生效，同那一次已经过时；不带的返回 400。
 
 `done_at` 是[完成时间](design.md#完成时间)（毫秒）：和 `done: true` 一起给时代替收到时的时间；单独给时改已结束的事项的完成（放弃）时间。不能与 `done: false` 一起给；新建时必须给 `done: true`。早于 `1970-01-01`（小于 0）、晚于服务端当前时间、不满足上述条件或给重复中的事项时返回 400（`field` 是 `done_at`）。重复的事项补记哪天的完成，`today` 给那天。
 
@@ -326,6 +327,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |
 | 429 | `too_many` | 发[邮件提醒](design/push.md#邮箱)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
+| 502 | `github_unreachable` | 连不上 GitHub（装、更新插件，读社区插件，经服务器取安装包）：文案写明是服务器连不上，本机模式是这台设备或电脑连不上 |
 | 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码或测试邮件时发信服务器出错 |
 | 410 | `resync` | `since` 早于保留期、比最新的还大，或者服务端恢复过快照，需要重新下载 `/snapshot` |
 | 503 | `unavailable` | 本机模式借网盘同步时连不上网盘：改动还没发出，没有生效，见[排定先后](local/drive.md#排定先后)；开启时连不上网盘 |

@@ -12,8 +12,6 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -63,9 +61,9 @@ class TimelineWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown { Agenda.week(context, widget) }
+        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
         provideContent {
-            val week by changes.collectAsState(first)
+            val week = Owed.shown(widget, first, changes)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
         }
     }

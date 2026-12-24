@@ -1,7 +1,7 @@
 import { BusinessError } from '@kit.BasicServicesKit';
 import { formBindingData, formProvider } from '@kit.FormKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
+import { clock } from './Clock';
 import { Files, picture } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
 import { agendaChangesAt, agendaView } from './AgendaList';
@@ -11,6 +11,7 @@ import { cardView } from './PluginCard';
 import { timelineView } from './TimelineList';
 import { weekView } from './WeekList';
 import { speaking } from './Say';
+import { log } from './RunLog';
 
 /** Drawing the cards, by the app's process or the extension's, whichever has something new
  * (docs/harmonyos.md#实现): from the files, both alike. */
@@ -34,7 +35,7 @@ const GONE = 16501001;
  * handed over, or as it is without them. */
 export function shown(id: string, c: Card, kept: AppKept = app(), told?: string, open?: fs.File[]): formBindingData.FormBindingData {
   const say = speaking(Files.context.resourceManager, kept.language);
-  const now = new Date();
+  const now = clock(kept.zone);
   const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : c.kind === 'week' ?
     weekView(id, c, kept, say, now, ticking, told) : c.kind === 'timeline' ? timelineView(id, c, kept, say, now, ticking, told) :
     c.kind === 'month' ? monthView(id, c, kept, say, now, ticking, told) : c.kind === 'card' ? cardView(id, c, kept, say, told) :
@@ -63,7 +64,7 @@ export async function draw(ids: string[] = cards()): Promise<void> {
   const kept = app();
   const told = telling;
   telling = undefined;
-  const now = new Date();
+  const now = clock(kept.zone);
   for (const id of ids) {
     const c = card(id);
     if (c === undefined) {
@@ -86,7 +87,7 @@ export async function draw(ids: string[] = cards()): Promise<void> {
       if ((e as BusinessError).code !== GONE) {
         throw e as Error;
       }
-      hilog.info(0, 'NextTodo', 'card %{public}s is gone', id);
+      log('a card is gone');
     } finally {
       open.forEach((f) => fs.closeSync(f));
     }

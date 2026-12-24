@@ -8,11 +8,11 @@ import type { FileId } from "../api/types/FileId";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginMark } from "../api/types/PluginMark";
 import type { TaskId } from "../api/types/TaskId";
-import { clickBadge } from "../plugins/badge-clicks";
 import { baseSheet, cleanContent, cleanSheet } from "../plugins/plugin-html";
 import { usePluginsHere } from "../plugins/here";
 import { marksOf } from "../plugins/on-device";
 import { readPackage } from "../plugins/package";
+import { tell } from "../plugins/told";
 import { useSession, useView } from "../session";
 
 export function useBadges(t: TaskId): PluginBadge[] {
@@ -124,7 +124,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
       const on = acting(e);
       if (!on) return;
       e.stopPropagation();
-      clickBadge(session.user.id, { plugin: badge.plugin, task: badge.task, action: on.getAttribute("data-action")! });
+      void tell(session.user.id, badge.plugin, { event: "badge.action", value: { task: badge.task, action: on.getAttribute("data-action")! } });
     };
     root.addEventListener("pointerdown", press);
     root.addEventListener("click", click);

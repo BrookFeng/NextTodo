@@ -273,6 +273,9 @@ export const weeksOf = (year: number, month: number, start: WeekStart) =>
 /** `11月2日 星期一`, `Monday, Nov 2`. */
 export const formatToday = (now: Date) => tr("{{date}} {{weekday}}", { date: monthDay(now), weekday: weekdayLong(now) });
 
+/** `12月25日 周五`, `Fri, Dec 25`. */
+export const dayText = (d: Date) => tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) });
+
 /** `今天`, `昨天`, `11月1日 周六`, `Sat, Nov 1`, with the year when it is not this year. */
 export function formatDay(ms: number, now: Date): string {
   const d = new Date(ms);

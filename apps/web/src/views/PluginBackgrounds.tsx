@@ -4,14 +4,18 @@
 // anew whole, the changes in it not told of one by one: as they start, they catch up from the data.
 
 import { useEffect, useState } from "react";
+import { windowless } from "../capacitor";
 import { logError } from "../plugins/errors";
 import { useRunning } from "../plugins/here";
 import { PluginFrame } from "../plugins/host";
+import { useTold } from "../plugins/told";
 import { useSession, useView } from "../session";
 import { webLocks } from "../sync/locks";
 
 export function PluginBackgrounds() {
-  const plugins = useRunning().filter((p) => p.package!.manifest.background);
+  const told = useTold();
+  // With no window, those it has something for alone: it is there for a moment.
+  const plugins = useRunning().filter((p) => p.package!.manifest.background && (!windowless || told.has(p.id)));
   const { fresh } = useView();
   const ours = useTurn(plugins.length > 0);
   if (!ours) return null;

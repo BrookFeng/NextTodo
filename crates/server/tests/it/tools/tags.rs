@@ -188,6 +188,46 @@ async fn a_kept_filter_lists_by_its_name_what_its_page_shows() {
 }
 
 #[tokio::test]
+async fn a_kept_filter_picks_by_state_all_its_tags_who_and_how_long_untouched() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "量尺寸", "tags": ["周末", "在家"] })).await;
+    t.ok(&s, "add", json!({ "title": "下单", "tags": ["周末"], "after": [1] })).await;
+    let kept = json!([
+        { "name": "等待中", "state": "waiting", "page": true },
+        { "name": "周末在家", "tags": ["周末", "在家"], "every_tag": true },
+        { "name": "我的", "assignee": "me", "idle": 30 },
+        { "name": "没人管", "assignee": "nobody" },
+    ]);
+    let set = t.ok(&s, "set_prefs", json!({ "filters": kept })).await;
+    let said = "等待中（等待中），显示为页面；周末在家（#周末+#在家）；我的（我负责、30 天没动）；没人管（无人负责）";
+    assert!(text(&set).contains(said), "{}", text(&set));
+    let told = t.ok(&s, "prefs", json!({})).await["data"]["filters"].clone();
+    assert_eq!(
+        (&told[0]["state"], &told[1]["every_tag"], &told[2]["assignee"], &told[2]["idle"], &told[3]["assignee"]),
+        (&json!("waiting"), &json!(true), &json!("me"), &json!(30), &json!("nobody"))
+    );
+    t.ok(&s, "set_prefs", json!({ "filters": told })).await;
+
+    let waiting = t.ok(&s, "next", json!({ "filter": "等待中" })).await;
+    assert_eq!(
+        (numbers(&waiting["data"]["tasks"]), numbers(&waiting["data"]["waiting"])),
+        (vec![], vec![2]),
+        "without asking for those too"
+    );
+    assert_eq!(numbers(&t.ok(&s, "next", json!({ "filter": "周末在家" })).await["data"]["tasks"]), [1]);
+    assert_eq!(numbers(&t.ok(&s, "next", json!({ "tags": ["周末", "在家"], "every_tag": true })).await["data"]["tasks"]), [1]);
+    assert_eq!(
+        numbers(&t.ok(&s, "next", json!({ "assignee": "nobody" })).await["data"]["tasks"]),
+        Vec::<i64>::new(),
+        "none of one's own, which nobody else could do"
+    );
+    assert_eq!(t.tool(&s, "agenda", json!({ "filter": "等待中" })).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(t.tool(&s, "next", json!({ "assignee": "bob" })).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.tool(&s, "next", json!({ "idle": 0 })).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
 async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
     let t = TestApp::new();
     let alice = t.admin().await;

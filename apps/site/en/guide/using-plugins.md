@@ -34,15 +34,16 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 | What a plugin adds | Where |
 |---|---|
-| Pages | In the sidebar: on a phone, tap the button left of the title to open it; on a computer, under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; on a phone, drag a page into the "Bottom bar" part to have it on the bottom bar as well |
+| Pages | On a phone, under More on the bottom bar, tapped again to go to another page, and in the sidebar (tap the button left of the title to open it); on a computer, in the sidebar under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; on a phone, drag a page into the "Bottom bar" part to have it on the bottom bar at all times |
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |
 | Menu items | In tasks' and folders' menus; on a phone, under "More" at the bottom of a task's details |
 | Badges | On tasks' rows and in their details |
+| Cards | In the phone's "Plugin card" widget, and in "Plugin cards" of the computer's menu bar panel and desktop widgets, see [FAQ](./faq#plugin-cards) |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
-The desktop app's menu bar mini window has only the panels plugins put there; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges and marks on the calendar.
+The desktop app's menu bar mini window has the panels plugins put there and their cards; plugins don't run in the desktop widgets or Android's quick add card, the widgets showing only their badges, cards and marks on the calendar. Buttons on a card work right there in the computer's and Android's widgets, without opening the app, such as checking in a habit or starting to focus.
 
 ## Which devices a plugin is on
 

@@ -574,6 +574,23 @@
         }
       }
     },
+    "sharing_log": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing the log"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享运行日志"
+          }
+        }
+      }
+    },
     "sheet_open": {
       "extractionState": "manual",
       "localizations": {

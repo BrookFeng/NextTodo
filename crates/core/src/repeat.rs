@@ -7,7 +7,7 @@ use crate::lunar;
 use crate::model::{Date, Period, Repeat, RepeatFrom, Weekdays, days_in_month};
 
 impl Repeat {
-    /// The due date a paused task due `due` is taken up again with `today` (docs/design/repeat.md#暂停):
+    /// The due date a paused task due `due` is taken up again with `today` (docs/design.md#暂停):
     /// the first time from today on, as if done today, or today when it counts from the day done. None
     /// when it stays as it is: not past yet, or no time left before `until`.
     pub fn resumed(&self, due: &Date, today: &Date) -> Option<Date> {

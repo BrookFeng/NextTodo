@@ -9,6 +9,7 @@ use ts_rs::TS;
 
 use super::{
     BadgeText, DefaultReminders, FilterPageId, FolderColor, FolderIcon, FolderId, JobText, Name, PlaceId, PluginId, SortBy, Tag, line,
+    nullable,
 };
 use crate::holidays::Region;
 use crate::{i18n, tr};
@@ -124,7 +125,13 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub filters: Option<Filters>,
-    /// Where the device last opened is, for email reminders to come on time (docs/design/push.md#什么时候发).
+    /// The time zone all goes by, whichever the devices are in (docs/design/dates.md#时区); none while each
+    /// goes by its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub fixed_time_zone: Option<TimeZone>,
+    /// Where the device last opened is, for the server to know the user's time with no zone fixed
+    /// (docs/design/push.md#什么时候发).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_zone: Option<TimeZone>,
@@ -157,6 +164,11 @@ impl Serialize for Prefs {
 }
 
 impl Prefs {
+    /// Where the user is, as far as the server knows: the zone they fixed, else that of the device they opened last.
+    pub fn zone(&self) -> Option<&TimeZone> {
+        self.fixed_time_zone.as_ref().or(self.time_zone.as_ref())
+    }
+
     /// Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区).
     pub fn region(&self) -> Region {
         self.holiday_region.unwrap_or(Region::CHINA)
@@ -510,11 +522,37 @@ text_enum!(
     FilterDue { Today = "today", Tomorrow = "tomorrow", Week = "week", Never = "none" }
 );
 
+text_enum!(
+    /// Of what a filter's page lists, what can be done now, or what can't yet (docs/ui/pages.md#更多条件).
+    FilterState { Ready = "ready", Waiting = "waiting" }
+);
+
+/// For how many days nothing of a task was changed: 1–365.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "u16", into = "u16")]
+#[ts(export, type = "number")]
+pub struct IdleDays(u16);
+
+impl TryFrom<u16> for IdleDays {
+    type Error = String;
+
+    fn try_from(n: u16) -> Result<Self, Self::Error> {
+        if (1..=365).contains(&n) { Ok(IdleDays(n)) } else { Err(tr!("没动过的天数须在 1 到 365 之间")) }
+    }
+}
+
+impl From<IdleDays> for u16 {
+    fn from(d: IdleDays) -> u16 {
+        d.0
+    }
+}
+
 /// Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but
 /// with no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders
 /// inside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the
-/// ones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each
-/// plugin given; but none with any of `except_tags` or `except_badges`.
+/// ones `starred` if it is set, with any of `tags`, any when none is, or `every_tag` all of them, and with any of the
+/// `badges` of each plugin given; but none with any of `except_tags` or `except_badges`; and by who it is assigned to and
+/// how long it was left alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -545,6 +583,19 @@ pub struct Picks {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
     pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    /// Those with all of `tags`, not any.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub every_tag: bool,
+    /// Those assigned to this user, or, `null`, to nobody though they could be.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = super::or_null)]
+    #[ts(as = "Option<Option<String>>", optional)]
+    pub assignee: Option<Option<String>>,
+    /// Those nothing of was changed in so many days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub idle: Option<IdleDays>,
 }
 
 impl Picks {
@@ -556,8 +607,8 @@ impl Picks {
 
 /// A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders
 /// and those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any
-/// of some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin
-/// (docs/design/plugins/runtime.md).
+/// of some tags, or with `every_tag` all of them, when any is given (docs/design/tags.md#筛选), and with any of the badges
+/// given of each plugin (docs/design/plugins/runtime.md); and by the rest of a page's (docs/ui/pages.md#更多条件).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -601,10 +652,26 @@ pub struct Filter {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(as = "Option<BTreeMap<PluginId, Vec<BadgeText>>>", optional)]
     pub except_badges: BTreeMap<PluginId, Vec<BadgeText>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub state: Option<FilterState>,
+    /// Those with all of `tags`, not any.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub every_tag: bool,
+    /// Those assigned to this user, or, `null`, to nobody though they could be.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = super::or_null)]
+    #[ts(as = "Option<Option<String>>", optional)]
+    pub assignee: Option<Option<String>>,
+    /// Those nothing of was changed in so many days.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub idle: Option<IdleDays>,
 }
 
 impl Filter {
-    /// What it picks, but for `due`.
+    /// What it picks, but for `due` and `state`.
     pub fn picks(&self) -> Picks {
         Picks {
             starred: self.starred,
@@ -615,6 +682,9 @@ impl Filter {
             except_folders: self.except_folders.clone(),
             except_tags: self.except_tags.clone(),
             except_badges: self.except_badges.clone(),
+            every_tag: self.every_tag,
+            assignee: self.assignee.clone(),
+            idle: self.idle,
         }
     }
 }

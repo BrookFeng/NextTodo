@@ -33,11 +33,11 @@ async function saidLater<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** Starts local mode's server on the data directory `dir`, the first time (docs/harmonyos.md#本机模式):
- * where it listens, whose data it has and the database's epoch. Fails with code `locked` while an earlier
+ * where it listens, whose data it has and the database's epoch; what it says goes on in the file `log`. Fails with code `locked` while an earlier
  * process of the app still has the data. */
-export async function start(dir: string): Promise<Started> {
+export async function start(dir: string, log: string): Promise<Started> {
   server.speak(language());
-  const started = await server.start(dir);
+  const started = await server.start(dir, log);
   if (started.kind === 'Failed') {
     const failed = started as Failed;
     throw new Said(failed.error, failed.locked ? 'locked' : undefined);

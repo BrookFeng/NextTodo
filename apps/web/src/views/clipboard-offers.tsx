@@ -39,7 +39,11 @@ export function ClipboardOffers() {
     const offered = await clipboard.offer();
     // Nor over a dialog or menu, which the question would take the place of, what is written there lost.
     if (!latest() || !offered || opened("dialog")) return;
-    if (offered.kind === "text" && !findDue(offered.text, nowOf(new Date()), weekStart)) return;
+    if (offered.kind === "text") {
+      // “每天” alone is in many a text that is nothing to do.
+      const w = findDue(offered.text, nowOf(new Date()), weekStart);
+      if (!w || (w.repeat && !w.time)) return;
+    }
     const ok = await confirm({
       title: tr("添加剪贴板里的文字？"),
       body:

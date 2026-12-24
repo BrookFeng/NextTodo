@@ -3,6 +3,7 @@
 // hand such links to the browser.
 
 import type { ReactNode } from "react";
+import { ApiError } from "../api/http";
 import { language } from "../i18n";
 
 /** The website in Chinese, or else in English, whose pages and sections are named the same
@@ -19,6 +20,12 @@ export const REPOSITORY = "https://github.com/JunieXD/NextTodo";
 
 /** Where users can support the work with money, and the ones who have are thanked. */
 export const SPONSOR = `${SITE}sponsor`;
+
+/** What opens the page `to` of the guide in the browser, for a button. */
+export const openHelp = (to: string) => void window.open(GUIDE + to, "_blank", "noopener");
+
+/** Where the guide says what helps with `e`, if it does: when GitHub can't be reached. */
+export const helpWith = (e: unknown) => (e instanceof ApiError && e.code === "github_unreachable" ? "faq#plugin-github" : undefined);
 
 /** A link to the page `to` of the guide, such as `ai` or `#modes` (the guide's first page). */
 export function Help({ to, children }: { to: string; children: ReactNode }) {
