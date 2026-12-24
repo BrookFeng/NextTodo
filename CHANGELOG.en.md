@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+
+### Improvements
+
+#### Server
+
+- After five wrong passwords in a row the next try has to wait a minute, longer after each one more, up to 15 minutes, so that passwords can't be found by trying.
 ### Fixes
 
 #### Appearance

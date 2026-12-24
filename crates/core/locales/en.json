@@ -1752,6 +1752,8 @@
   "连接成功，但模型未按要求仅输出 JSON，整理时可能失败": "Connected, but the model didn't output JSON alone as asked, so AI may fail",
   "连接成功，用时 {{seconds}} 秒": "Connected in {{seconds}} s",
   "连接服务器失败（{{error}}），第 {{attempt}} 次重试": "Couldn't reach the server ({{error}}); retrying, attempt {{attempt}}",
+  "连续输错多次，请 {{count}} 分钟后重试_one": "Wrong too many times in a row; try again in {{count}} minute",
+  "连续输错多次，请 {{count}} 分钟后重试_other": "Wrong too many times in a row; try again in {{count}} minutes",
   "退出": "Quit",
   "选择保存位置": "Choosing where to save",
   "选择文件": "Choosing a file",

@@ -6,6 +6,60 @@ use serde_json::{Value, json};
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn wrong_passwords_in_a_row_make_the_next_one_wait() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    let login = async |name: &str, password: &str| {
+        let r = t.login(name, password).await;
+        (r.status, r.body["message"].as_str().unwrap_or_default().to_owned())
+    };
+    let held = |minutes: u32| (StatusCode::TOO_MANY_REQUESTS, format!("连续输错多次，请 {minutes} 分钟后重试"));
+
+    // Sent all at once, no more of them are tried. A name no account has is held up just the same.
+    for name in ["alice", "nobody"] {
+        let all = futures_util::future::join_all((0..12).map(|_| t.login(name, "wrong password"))).await;
+        assert_eq!(all.iter().filter(|r| r.status == StatusCode::UNAUTHORIZED).count(), 5, "{name}");
+        assert_eq!(login(name, "wrong password").await, held(1));
+    }
+    assert_eq!(login("ALICE", "correct horse").await, held(1), "the right one waits too");
+    assert_eq!(login("bob", "wrong password").await.0, StatusCode::UNAUTHORIZED, "no one else does");
+
+    // After the wait one more, then twice as long; right at last, they no longer count.
+    t.advance(60_000);
+    assert_eq!(login("alice", "wrong password").await.0, StatusCode::UNAUTHORIZED);
+    t.advance(60_000);
+    assert_eq!(login("alice", "correct horse").await, held(1));
+    t.advance(60_000);
+    for _ in 0..2 {
+        assert_eq!(login("alice", "correct horse").await.0, StatusCode::OK);
+        for _ in 0..4 {
+            assert_eq!(login("alice", "wrong password").await.0, StatusCode::UNAUTHORIZED);
+        }
+    }
+
+    // Signed in, unlocking with it is counted apart, so that no one else can keep them from it.
+    assert_eq!(login("alice", "wrong password").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(login("alice", "correct horse").await, held(1));
+    let verify = async |password: &str| t.call("POST", "/auth/verify", Some(&alice), Some(json!({ "password": password }))).await.status;
+    assert_eq!(verify("correct horse").await, StatusCode::NO_CONTENT);
+    for _ in 0..5 {
+        assert_eq!(verify("wrong password").await, StatusCode::BAD_REQUEST);
+    }
+    assert_eq!(verify("correct horse").await, StatusCode::TOO_MANY_REQUESTS);
+
+    // A new password can be used at once.
+    for _ in 0..5 {
+        login("bob", "wrong password").await;
+    }
+    assert_eq!(login("bob", "correct horse").await, held(1));
+    let id = t.me(&bob).await;
+    let set = t.call("POST", &format!("/admin/users/{id}/password"), Some(&alice), Some(json!({ "password": "battery staple" }))).await;
+    assert_eq!(set.status, StatusCode::NO_CONTENT, "{}", set.body);
+    assert_eq!(login("bob", "battery staple").await.0, StatusCode::OK);
+}
+
+#[tokio::test]
 async fn login_sessions_and_logout() {
     let t = TestApp::new();
     let admin = t.admin().await;
