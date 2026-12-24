@@ -12,6 +12,7 @@ import android.graphics.fonts.SystemFonts
 import android.graphics.text.TextRunShaper
 import android.net.Uri
 import android.os.Build
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.widget.TextView
 import androidx.annotation.RequiresApi
@@ -35,12 +36,21 @@ object ChosenFont {
     /** What they are measured at: over 256, Skia measures letters at 64 and scales that up. */
     private const val SIZE = 250f
 
+    /** Where the pages were told they can read them; asked for on another thread. */
+    @Volatile private var urls = emptySet<String>()
+
+    /** Lets plugins' frames, of no origin, read the fonts too: `response` to a request for `url`. */
+    fun share(url: Uri, response: WebResourceResponse?) = response?.apply {
+        if (url.toString() in urls) responseHeaders = responseHeaders.orEmpty() + ("Access-Control-Allow-Origin" to "*")
+    }
+
     /** Tells the pages of `origin` in `webView` which fonts those are, before anything of theirs runs: they take up those
      * they don't draw their text in by themselves (apps/web/src/chosen-font.ts). */
     fun tell(webView: WebView, origin: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return RunLog.say("fonts: not to be told here")
         try {
             val fonts = drawnIn(webView.context).mapIndexedNotNull { i, (font, letters) -> told(webView.context, origin, i, font, letters) }
+            urls = fonts.map { it.getString("url") }.toSet()
             WebViewCompat.addDocumentStartJavaScript(webView, "globalThis.chosenFonts = ${JSONArray(fonts)};", setOf(origin))
         } catch (e: IOException) {
             // No room for a copy, say: the page goes without.

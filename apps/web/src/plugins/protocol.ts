@@ -2,6 +2,7 @@
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
 import type { Theme } from "../api/types/Theme";
+import type { ChosenFace } from "../chosen-font";
 import type { Context, ErrorCode, Events, Nt } from "./api";
 
 /** The functions of `T` that answer later, by where they are in it: `ui.toast`. */
@@ -96,6 +97,8 @@ export interface Start {
   zone: string | null;
   context: Context;
   look: Look;
+  /** The phone's own font, where the page took one up: `--nt-font` names it (docs/android.md#跟随系统的字体). */
+  faces: ChosenFace[];
   /** `nt.auth.redirect`. */
   redirect: string;
 }
