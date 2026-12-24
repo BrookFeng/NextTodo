@@ -18,6 +18,8 @@
     <string name="timeline_widget_description">The week\'s tasks hour by hour; tap an empty slot to add one at that hour</string>
     <string name="month_widget_name">Month</string>
     <string name="month_widget_description">What\'s due each day, month by month</string>
+    <string name="cal_list_widget_name">Calendar + List</string>
+    <string name="cal_list_widget_description">Calendar list: a square mark means a day off, a triangle means a make-up workday</string>
     <string name="card_widget_name">Plugin card</string>
     <string name="card_widget_description">A card a plugin puts up, such as today\'s focus or habits</string>
     <string name="quick_add">Quick add</string>
@@ -57,6 +59,7 @@
         <item quantity="other">Nothing due in these %d days</item>
     </plurals>
     <string name="nothing_due_on_day">Nothing due this day</string>
+    <string name="no_data_on_day">No data for this day</string>
     <string name="nothing_open_on_day">Nothing left open this day</string>
     <string name="overdue">Overdue</string>
     <plurals name="overdue_count">
