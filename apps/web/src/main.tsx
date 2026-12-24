@@ -18,6 +18,7 @@ import { loadMode } from "./local";
 import { startLock } from "./lock";
 import { NextTodo, invoke } from "./native";
 import { loadAccounts } from "./accounts";
+import { followChosenFont } from "./chosen-font";
 import { onAccountElsewhere } from "./signed-in";
 import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -55,6 +56,7 @@ if (phoneApp) {
 }
 if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);
 keepShown();
+followChosenFont();
 applyTheme();
 if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();

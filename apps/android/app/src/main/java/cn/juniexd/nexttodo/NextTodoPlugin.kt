@@ -898,7 +898,7 @@ class NextTodoPlugin : Plugin() {
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
-        ChosenFont.use(bridge.webView, bridge.localUrl)
+        ChosenFont.tell(bridge.webView, bridge.localUrl)
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)

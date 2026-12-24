@@ -61,6 +61,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On computers the button that folds the sidebar is now at its top, and left of the title once folded, instead of a row of its own: the calendar and lists have that much more height.
 - In the phone's sidebar, the pages not on the bottom bar are in a "More" group; tap its title to fold it, and the folders come right after.
+- On Android, Latin letters and digits in the Chinese interface are in the same font as in other apps.
 
 #### AI and agents
 
@@ -84,6 +85,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Appearance
 
+- Fixed the app's text not following the font chosen for the phone on some phones, such as OPPO's.
 - Fixed "Done" while writing a description and labels in the filter breaking over two lines on narrow phones.
 
 #### Apps

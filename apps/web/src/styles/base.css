@@ -24,8 +24,9 @@
   --graph-ready: var(--primary-container); --graph-waiting: var(--group-bg); --graph-done: var(--surface-container); --graph-edge: var(--outline);
   --shadow-1: 0 1px 2px rgba(23, 29, 26, .08), 0 1px 3px rgba(23, 29, 26, .06);
   --shadow-3: 0 4px 8px rgba(23, 29, 26, .10), 0 2px 3px rgba(23, 29, 26, .08);
-  /* First what the user chose for the phone, which the Android app puts in (ChosenFont.kt). */
-  --font: var(--chosen-font,) -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", Roboto, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  /* First what was chosen for an Android phone (chosen-font.ts). */
+  --font: var(--chosen-font,) var(--system-font);
+  --system-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "MiSans", "HarmonyOS Sans SC", "Noto Sans SC", Roboto, "Segoe UI", "Microsoft YaHei UI", sans-serif;
   /* In the Android app, Capacitor's SystemBars writes the insets too: some WebViews say 0 for `env()`
      while the page runs under the system bars, and SystemBars cuts them down to whole pixels. */
   --system-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));

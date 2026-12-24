@@ -70,6 +70,8 @@ pub fn page_log(window: WebviewWindow, log: PageLog) {
         PageLog::Busy { ms } => tracing::warn!(window, ms, "a page busy at once"),
         PageLog::Online { tries, offline_s } => tracing::info!(window, tries, offline_s, "sync connected"),
         PageLog::Offline { code } => tracing::warn!(window, code, "sync not connected"),
+        // A phone's.
+        PageLog::Font { .. } => {}
     }
 }
 
