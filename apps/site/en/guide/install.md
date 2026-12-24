@@ -304,4 +304,5 @@ The app page and the web version opened over HTTPS check for new versions themse
 The version is in "Settings → About":
 
 - Tap "App version" ("Web version" on the app page and the web version over HTTPS) to check for updates now; the result shows below it, including when the server or GitHub can't be reached.
+- To update only when you choose, turn off "Check for updates automatically": the app stops checking, downloading and telling of new versions by itself, and you tap "App version" when you want one. Devices that sync through a cloud drive are best updated together: an older app may not be able to read what an updated one saved, and stops to ask for an update.
 - Android connected to a server rarely needs a new installer, so the installer's version is often older than the app version. When they differ, the installer's is written below "App version" too.

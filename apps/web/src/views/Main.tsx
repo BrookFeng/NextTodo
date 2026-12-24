@@ -29,12 +29,13 @@ import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { keepTap, noticeTap } from "../plugins/here";
 import { useDev } from "../plugins/dev";
+import { useKept } from "../kept";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
 import { SwipedMenus } from "../plugins/host";
 import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
-import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
+import { AUTO_UPDATE, EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
@@ -256,9 +257,10 @@ function LocalRunner() {
   return null;
 }
 
-/** Looks for updates when the app opens, comes back to the front, and while it runs, and tells the
- * user once about one waiting. */
+/** Looks for updates when the app opens, comes back to the front, and while it runs, unless turned off, and
+ * tells the user once about one waiting. */
 function Updates() {
+  const [auto] = useKept(AUTO_UPDATE);
   const { snack } = useFeedback();
   const [, navigate] = useLocation();
   const pending = usePending();
@@ -266,6 +268,7 @@ function Updates() {
   const { local } = useSession().user;
   const server = useServerVersions()?.server ?? null;
   useEffect(() => {
+    if (auto === "off") return;
     const shown = () => document.visibilityState === "visible" && void check({ local, server });
     void check({ local, server });
     document.addEventListener("visibilitychange", shown);
@@ -275,7 +278,7 @@ function Updates() {
       document.removeEventListener("visibilitychange", shown);
       clearInterval(timer);
     };
-  }, [local, server]);
+  }, [auto, local, server]);
   useEffect(() => {
     if (pending?.kind === "apk") {
       const downloading = () => snack({ text: tr("正在下载 {{version}}…", { version: pending.version }), action: tr("查看"), onAction: () => navigate(settingsUrl("about")), news: true });

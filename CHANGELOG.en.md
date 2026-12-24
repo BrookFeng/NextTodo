@@ -14,6 +14,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Agents and the command line can copy several tasks at once, as `nexttodo cp 12 13 14 /Work` does, with the dependencies between them.
 
+#### Apps
+
+- "Settings → About" has a "Check for updates automatically" switch, on by default.
+
 ### Improvements
 
 #### Tasks

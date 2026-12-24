@@ -159,6 +159,9 @@ async function fetchJson<T>(url: string): Promise<T> {
 /** The installed app's version, which on Android the web app's updates outgrow; null in a browser. */
 export const appVersion = async () => (phoneApp ? (await NextTodo.appInfo()).version : app === "desktop" ? getVersion() : null);
 
+/** Kept "off" on this device, in an app that looks for updates only when the user asks (docs/design/updates.md). */
+export const AUTO_UPDATE = "nexttodo.autoUpdate";
+
 /** How often to look again: the web app, Android's and a browser's, changes with nearly every release;
  * the desktop app is a download of a few MB. */
 export const EVERY_MS = app === "android" || !app ? 3600_000 : 6 * 3600_000;

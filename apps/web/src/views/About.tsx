@@ -6,17 +6,18 @@ import { useLocation } from "wouter";
 import { app } from "../api/http";
 import { showLog } from "../desktop";
 import { NextTodo } from "../native";
+import { useKept } from "../kept";
 import { inLocalMode } from "../local";
 import { reloadWhenIdle } from "../reload";
 import { checkServer, useServerVersions } from "../server-update";
 import { useSession } from "../session";
 import { ago } from "../domain/dates";
 import { useCopy } from "../ui/clipboard";
-import { Info } from "../ui/controls";
+import { Info, Switch } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
-import { appVersion, check, failureText, install, newer, progressText, restart, useChecked, useChecking, usePending, useProgress, useWorker } from "../updates";
+import { AUTO_UPDATE, appVersion, check, failureText, install, newer, progressText, restart, useChecked, useChecking, usePending, useProgress, useWorker } from "../updates";
 import { Changelog } from "./Changelog";
 import { settingsUrl } from "./nav";
 import { tr } from "../i18n";
@@ -48,6 +49,7 @@ export function About() {
   const { user } = useSession();
   const server = useServerVersions();
   const worker = useWorker();
+  const [auto, setAuto] = useKept(AUTO_UPDATE);
   const [installed, setInstalled] = useState<string | null>(null);
   const [changelog, setChangelog] = useState(false);
   useEffect(() => {
@@ -115,6 +117,15 @@ export function About() {
               )}
             </div>
           </div>
+        )}
+        {app && (
+          <Switch
+            label={tr("自动检查更新")}
+            // Devices syncing through a drive wait for the App to be updated once another writes in a newer format.
+            sub={inLocalMode() ? tr("关闭后须点按“App 版本”手动更新。多台设备的版本不同时，借网盘同步可能停止") : tr("关闭后须点按“App 版本”手动更新")}
+            on={auto !== "off"}
+            onChange={(on) => setAuto(on ? "on" : "off")}
+          />
         )}
         <button className="row" onClick={() => setChangelog(true)}>
           <div className="row-inner">
