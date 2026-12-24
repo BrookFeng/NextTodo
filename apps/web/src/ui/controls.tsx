@@ -191,11 +191,12 @@ export function Seg<T extends string>({
 
 /** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked, each with what
  * a third part says of it on its right, such as a count; a line between those `null` parts. A `row` of settings,
- * `label` on the left and the value on the right;
+ * `label` on the left, with `sub` under it, and the value on the right;
  * `text`, the value and ▾ among the buttons of a title row; or a box like a text field's, labelled above
  * by the field. */
 export function Select<T extends string>({
   label,
+  sub,
   look,
   items,
   value,
@@ -203,6 +204,7 @@ export function Select<T extends string>({
   disabled,
 }: {
   label: string;
+  sub?: string;
   look?: "row" | "text";
   items: ([T, string, string?] | null)[];
   value: T;
@@ -219,7 +221,14 @@ export function Select<T extends string>({
         <Choice.Trigger className="row pick" aria-label={label}>
           <div className="row-inner">
             {/* Its name already: what is read out after it is the value. */}
-            <span className="row-name" aria-hidden>{label}</span>
+            {sub ? (
+              <span className="folder-main" aria-hidden>
+                <span className="full">{label}</span>
+                <span className="folder-sub full">{sub}</span>
+              </span>
+            ) : (
+              <span className="row-name" aria-hidden>{label}</span>
+            )}
             <span className="row-value long">{text}</span>
             {chevron}
           </div>

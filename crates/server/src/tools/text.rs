@@ -9,6 +9,7 @@ use nexttodo_core::model::{
 };
 use nexttodo_core::{i18n, lunar, tr};
 
+use super::args::KeepChains;
 use super::typed::{by_remind_text, remind_text};
 use serde_json::{Value, json};
 
@@ -274,7 +275,14 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("节假日的地区：{{region}}", region = p.region().name()),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
-        tr!("一串结束前保留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
+        tr!(
+            "一串结束前保留在原处：{{place}}",
+            place = match KeepChains::from(p.keep_chains) {
+                KeepChains::None => tr!("不保留", context = "chains"),
+                KeepChains::Folders => tr!("文件夹中"),
+                KeepChains::All => tr!("文件夹和“接下来”中"),
+            }
+        ),
         tr!("快速添加到：{{folder}}", folder = adding),
         tr!(
             "新事项位置：{{at}}",
@@ -308,7 +316,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "holiday_region": p.region(),
         "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
-        "keep_chains": p.keep_chains == Some(true),
+        "keep_chains": KeepChains::from(p.keep_chains),
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
         "root_sort_by": p.root_sort_by,

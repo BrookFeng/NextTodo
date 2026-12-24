@@ -130,7 +130,7 @@ If you remember to tick something off later (the meeting was yesterday, you tick
 
 For daily or weekly reports, use the "Recap" view of the "Done" page: pick a day, week, month, quarter, year or custom days, and it lists by folder what was done in it, then the tasks due in it that are still overdue, which you can copy as text. With [AI](./ai) set up, tap the ✦ next to "Copy as text" ("AI summary") to have AI look at how the stretch went, where the time went and what kept slipping, with suggestions: it's written in the background, says when it's ready, and can be copied or exported as an image. Recap is a built-in plugin: if you don't need it, turn it off in "Settings → Plugins".
 
-To keep tasks you just completed in their folder a while longer, to compare against, set "Keep recently done" in "Settings → Lists and adding": the latest few done in a folder stay in place, struck through, and earlier ones move to the bottom.
+In a folder, while a chain of tasks linked by dependencies hasn't all ended, its done tasks stay in place, struck through, so you see how far along it is; once all of it has, they move to "Done" at the bottom together. To have them move at once, or stay in Next as well, change "Keep chains until all done" in "Settings → Lists and adding". Tasks linked to none move to the bottom once done; to keep them a while longer, to compare against, set "Keep recently done" there: the latest few done in a folder stay in place, struck through, and earlier ones move.
 
 ## Drop
 

@@ -11,7 +11,7 @@ use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
 use schemars::JsonSchema;
 use serde::de::Error;
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -523,6 +523,35 @@ pub struct SortArgs {
     pub by: SortChoice,
 }
 
+/// Where ended tasks stay in place while their chain goes on, as `Prefs::keep_chains` keeps it.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum KeepChains {
+    None,
+    Folders,
+    All,
+}
+
+impl From<Option<bool>> for KeepChains {
+    fn from(kept: Option<bool>) -> Self {
+        match kept {
+            None => Self::Folders,
+            Some(true) => Self::All,
+            Some(false) => Self::None,
+        }
+    }
+}
+
+impl From<KeepChains> for Option<bool> {
+    fn from(k: KeepChains) -> Self {
+        match k {
+            KeepChains::None => Some(false),
+            KeepChains::Folders => None,
+            KeepChains::All => Some(true),
+        }
+    }
+}
+
 /// How a folder lists its tasks as `sort` takes it: manual order, or `SortBy`.
 #[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -667,8 +696,10 @@ pub struct SetPrefsArgs {
     pub countdown_all: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0", range(max = 20))]
     pub keep_done: Option<KeepDone>,
-    #[schemars(description = "有先后关系的一串事项全部结束前，文件夹和“接下来”中做完的保留在原处，默认 false")]
-    pub keep_chains: Option<bool>,
+    #[schemars(
+        description = "有先后关系的一串事项全部结束前，做完的在哪里保留在原处：folders 仅文件夹中（默认），all 文件夹和“接下来”中，none 都不保留；未提供则不修改"
+    )]
+    pub keep_chains: Option<KeepChains>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",

@@ -361,8 +361,8 @@ pub struct PrefsArgs {
     pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
-    #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹和“接下来”中已完成的保留在原处"))]
-    pub keep_chains: Option<bool>,
+    #[arg(long, value_parser = ["none", "folders", "all"], help = tr!("有先后关系的一串事项全部结束前，已完成的在哪里保留在原处：不保留 none、文件夹中 folders（默认）、文件夹和“接下来”中 all"))]
+    pub keep_chains: Option<String>,
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]

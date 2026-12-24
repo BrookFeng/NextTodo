@@ -112,7 +112,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `countdown_all` | [倒数日](ui.md#事项行)插件开着时，所有事项的截止都写成还有几天；否则只有开了倒数日的[标签](design/tags.md#颜色和日历标记)上的 | `false` |
 | `keep_done` | 0–20 | 0 |
-| `keep_chains` | 和还没结束的事项有先后关系的已结束事项在文件夹和“接下来”里留不留在原处，见[设置](ui/settings.md) | `false` |
+| `keep_chains` | 和还没结束的事项有先后关系的已结束事项留不留在原处，见[设置](ui/settings.md)：`true` 文件夹和“接下来”里都留，`false` 都不留 | 只在文件夹里留 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`，没给 `sort_key` 移进别的文件夹的事项也一样；同一个改动里的几项按改动里的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |

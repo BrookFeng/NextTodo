@@ -393,7 +393,7 @@ function useHeld() {
   const { board } = useView();
   const { linger, was, leaving } = useMarks();
   const prefs = usePrefs();
-  const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
+  const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains !== false, new Set(linger.keys()), leaving);
   const sortedBy = useBadgeSorts();
   return (folder: FolderId | null) => {
     const finished = board.ended(folder);
