@@ -109,7 +109,7 @@ export function App() {
     // The one with no window runs the last build that did.
     if (!shown || windowless) return;
     started();
-    landed();
+    void landed();
   }, [shown]);
   useEffect(() => {
     if (!shown) void (resuming ??= resume()).then(setState);

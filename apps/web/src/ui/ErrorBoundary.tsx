@@ -14,12 +14,12 @@ export class ErrorBoundary extends Component<{ error?: Error; children?: ReactNo
 
   // In place of the first page, as the launch screen goes.
   componentDidMount() {
-    if (this.state.error) landed();
+    if (this.state.error) void landed();
   }
 
   componentDidCatch(error: Error) {
     logFailure(error);
-    landed();
+    void landed();
   }
 
   render() {

@@ -13,31 +13,62 @@
     <title>NextTodo</title>
     <style>
       /* The phone apps' launch screen, going on from the system's (docs/ui.md#启动画面): its parts move into the
-         logo once the system's has faded, 0.2 s in; once the first page is drawn, it goes (launch.ts). */
-      #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--surface, #F5FBF6); color: var(--primary, #1B6B51); }
-      :root[data-scheme="dark"] #launch { background: var(--surface, #0F1512); color: var(--primary, #8BD6B6); }
-      #launch svg { width: var(--launch-size, 120px); height: var(--launch-size, 120px); }
-      #launch [class^="l-"] { transform-box: fill-box; transform-origin: center; }
-      #launch .l-todo { animation: launch-todo .26s .28s cubic-bezier(.2, .8, .2, 1) both; }
-      #launch .l-done { opacity: 0; animation: launch-done .42s .28s cubic-bezier(.34, 1.56, .64, 1) both; }
-      #launch .l-title { animation: launch-title .3s .5s cubic-bezier(.45, 0, .55, 1) both; }
-      #launch .l-rail { transform-origin: top; transform: scaleY(0); animation: launch-rail .26s .53s cubic-bezier(.2, .8, .2, 1) both; }
-      #launch .l-ready { animation: launch-ready .38s .74s cubic-bezier(.45, 0, .55, 1) both; }
-      /* Not there before it flashes. */
-      #launch .l-glow { opacity: 0; animation: launch-glow .48s .74s cubic-bezier(.2, .8, .2, 1) forwards; }
-      #launch.out { pointer-events: none; animation: launch-out .3s .06s ease-out both; }
-      #launch.out svg { animation: launch-leave .26s ease-in both; }
-      @keyframes launch-todo { to { opacity: 0; transform: scale(.7); } }
-      @keyframes launch-done { from { opacity: 0; transform: scale(.45); } to { opacity: 1; transform: none; } }
+         logo once the system's has faded, 0.2 s in; once the first page is there, it goes (launch.ts). */
+      #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; color: var(--primary, #1B6B51); }
+      #launch .l-back { position: absolute; inset: 0; background: var(--surface, #F5FBF6); }
+      :root[data-scheme="dark"] #launch { color: var(--primary, #8BD6B6); }
+      :root[data-scheme="dark"] #launch .l-back { background: var(--surface, #0F1512); }
+      #launch .l-logo { position: relative; display: grid; }
+      #launch .l-logo > div { grid-area: 1 / 1; }
+      #launch svg { display: block; width: var(--launch-size, 120px); height: var(--launch-size, 120px); }
+      /* One stretch of time for all, from the first frame on, in which each waits its turn: one with a delay, WebKit starts
+         on the main thread once that is over, and the app's scripts keep that busy. */
+      #launch .l-logo > div { animation-duration: 1.25s; animation-timing-function: linear; animation-fill-mode: both; }
+      #launch .l-todo { animation-name: launch-todo; }
+      #launch .l-done { opacity: 0; animation-name: launch-done; }
+      #launch .l-title { animation-name: launch-title; }
+      #launch .l-rail { transform: scaleY(0); animation-name: launch-rail; }
+      #launch .l-ready { animation-name: launch-ready; }
+      #launch .l-glow { opacity: 0; animation-name: launch-glow; }
+      #launch.out { pointer-events: none; }
+      /* Each by itself: together, they would first be drawn into a picture as large as the screen. */
+      #launch.out .l-back { animation: launch-out .3s ease-out both; }
+      #launch.out .l-logo { animation: launch-leave .26s ease-in both; }
+      /* The first page isn't drawn under it while its parts move. */
+      #launch:not(.still) ~ #app { opacity: 0; }
+      /* `scale(1)`, not `none`: starting from that, WebKit scales them round their middles. */
+      @keyframes launch-todo {
+        0%, 22% { opacity: 1; transform: scale(1); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+        43%, to { opacity: 0; transform: scale(.7); }
+      }
+      @keyframes launch-done {
+        0%, 22% { opacity: 0; transform: scale(.45); animation-timing-function: cubic-bezier(.34, 1.56, .64, 1); }
+        56%, to { opacity: 1; transform: scale(1); }
+      }
       /* As the logo's done task's title. */
-      @keyframes launch-title { to { opacity: .45; } }
-      @keyframes launch-rail { from { transform: scaleY(0); } to { transform: none; } }
-      @keyframes launch-ready { 45% { transform: scale(1.16); } }
-      @keyframes launch-glow { from { opacity: .5; transform: none; } to { opacity: 0; transform: scale(2.3); } }
+      @keyframes launch-title {
+        0%, 40% { opacity: 1; animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+        64%, to { opacity: .45; }
+      }
+      @keyframes launch-rail {
+        0%, 42% { transform: scaleY(0); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+        63%, to { transform: scale(1); }
+      }
+      @keyframes launch-ready {
+        0%, 59% { transform: scale(1); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+        73% { transform: scale(1.16); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+        90%, to { transform: scale(1); }
+      }
+      @keyframes launch-glow {
+        0%, 58.9% { opacity: 0; transform: scale(1); }
+        59% { opacity: .5; transform: scale(1); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+        98%, to { opacity: 0; transform: scale(2.3); }
+      }
       @keyframes launch-out { to { opacity: 0; } }
       @keyframes launch-leave { to { opacity: 0; transform: scale(1.12); } }
       @media (prefers-reduced-motion: reduce) {
-        #launch [class^="l-"], #launch.out svg { animation: none; }
+        #launch .l-logo > div { animation: none; }
+        #launch.out .l-logo { animation-name: launch-out; }
       }
     </style>
     <script>
@@ -95,7 +126,7 @@
     </script>
   </head>
   <body>
-    <div id="launch"><!-- launch.svg --></div>
+    <div id="launch" aria-hidden="true"><div class="l-back"></div><div class="l-logo"><!-- launch.html --></div></div>
     <div id="app"></div>
     <script>
       // Only where the app waits for it to be up, to let its own go: the phone apps' page, not the quick add

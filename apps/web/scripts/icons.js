@@ -175,14 +175,14 @@ async function launchLooks() {
 /** A shape's colour and opacity in `colour`. */
 const paint = (s, colour) => [colour[s.tone], (s.alpha ?? 1) * (s.tone === "soft" ? (colour.softAlpha ?? 1) : 1)];
 
-function svgShapes(colour, shapes = SHAPES, more = () => []) {
+function svgShapes(colour, shapes = SHAPES) {
   return shapes.map((s) => {
     const [c, alpha] = paint(s, colour);
     const attrs = s.fill
       ? [`fill="${c}"`, `fill-rule="evenodd"`]
       : [`fill="none"`, `stroke="${c}"`, `stroke-width="${s.stroke}"`, `stroke-linecap="${s.cap}"`];
     if (alpha < 1) attrs.push(`opacity="${alpha}"`);
-    return `<path d="${s.d}" ${[...attrs, ...more(s)].join(" ")}/>`;
+    return `<path d="${s.d}" ${attrs.join(" ")}/>`;
   }).join("");
 }
 
@@ -202,13 +202,12 @@ function tileSvg({ icon = APP, inset = 0, radius = 230, round = true, shadow = f
   return svg(1024, `<defs>${gradient(icon.tile)}${shadow ? SHADOW : ""}</defs>${tile}${place({ k: size / 1024, dx: inset, dy: inset }, svgShapes(icon.logo))}`);
 }
 
-/** The launch screen's logo in `colour`, its soft parts at half of it together, not one over another; `more` as for
- * `svgShapes`, and `under` behind it all. */
-function launchSvg(shapes, colour, { more, under = [], attrs = "" } = {}) {
+/** The launch screen's `shapes` in `colour`, the soft ones at half of it together, not one over another. */
+function launchSvg(shapes, colour) {
   const { from, size } = LAUNCH_VIEW;
-  const one = { main: colour, soft: colour };
-  const of = (tone) => svgShapes(one, shapes.filter((s) => s.tone === tone), more);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size} ${size}"${attrs}>${svgShapes(one, under, more)}<g opacity=".5">${of("soft")}</g>${of("main")}</svg>\n`;
+  const of = (tone) => svgShapes({ main: colour, soft: colour }, shapes.filter((s) => s.tone === tone));
+  const soft = of("soft");
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size} ${size}">${soft && `<g opacity=".5">${soft}</g>`}${of("main")}</svg>\n`;
 }
 
 /** The logo alone in one colour, fitted to a square of `size` with `pad` around it. */
@@ -375,9 +374,18 @@ ${kotlin.join("\n")}
 `,
 );
 
-// The page's launch screen, which goes on from the system's; index.html has it at its first paint, and animates its
-// parts by their names.
-writeFileSync("src/launch.svg", launchSvg(LAUNCH, "currentColor", { more: (s) => (s.part ? [`class="l-${s.part}"`] : []), under: [GLOW], attrs: ` aria-hidden="true"` }));
+// The page's launch screen, which goes on from the system's; index.html has it at its first paint, and moves its parts by
+// their names: each a picture of its own in an element of its own, all of one size, one over another. Moved as SVG, they
+// would stand still while the app's scripts start: on a screen of any other density than 1, Chromium leaves that to the main
+// thread. `at` is what a part grows and shrinks from.
+const PARTS = [["glow", [X, Y[1]]], [], ["rail", [X, Y[0] + 60]], ["todo", [X, Y[0]]], ["done", [X, Y[0]]], ["ready", [X, Y[1]]], ["title"]];
+const share = (v) => `${f(((v - LAUNCH_VIEW.from) / LAUNCH_VIEW.size) * 100)}%`;
+writeFileSync(
+  "src/launch.html",
+  PARTS.map(([part, at]) =>
+    `<div${part ? ` class="l-${part}"` : ""}${at ? ` style="transform-origin: ${at.map(share).join(" ")}"` : ""}>${launchSvg([GLOW, ...LAUNCH].filter((s) => s.part === part), "currentColor").trim()}</div>\n`,
+  ).join(""),
+);
 
 /** The launch screen's icon on the phones that have only the default theme's, light or dark as the system is. */
 const START_ICONS = Object.fromEntries(looks.filter((l) => l.theme === "default" && l.accent === "emerald").map((l) => [l.scheme, launchSvg(START, l.main)]));

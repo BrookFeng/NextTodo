@@ -74,6 +74,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Appearance
 
+- Fixed the phone apps' opening animation freezing and skipping to its end.
 - Fixed the details looking grey in the Glass theme when they cover the list in a narrower window; with a mouse, what shows of the list is no longer dimmed and stays clickable.
 
 #### Accounts and sync
