@@ -7,6 +7,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Folders and tags
+
+- In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.
+
 #### Server
 
 - After five wrong passwords in a row the next try has to wait a minute, longer after each one more, up to 15 minutes, so that passwords can't be found by trying.

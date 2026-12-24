@@ -183,6 +183,7 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 - Drag to pan; on phones pinch to zoom; on computers swipe with two fingers on the trackpad to pan and pinch to zoom, or hold Ctrl and scroll the wheel to zoom.
 - Tap a task to open its details and highlight the whole chain before and after it; tap again to close them.
 - Tap "Link", then a prerequisite and a follow-up, to link them. Go on with the next pair, and tap "Done" when finished. Tap a line to delete it (after confirming).
+- Tasks linked together are a chain, and each chain has a block of its own, in the list's order: to have one come first, drag it up in the list. Tasks linked to no others come last.
 - The "Show done" and "Include subfolders" switches choose which tasks are shown.
 - The graph has an add box too, and tasks added there are drawn right in, ready to link.
 

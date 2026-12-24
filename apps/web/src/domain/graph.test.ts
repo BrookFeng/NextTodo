@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { TaskId } from "../api/types/TaskId";
-import { type Edge, reduce, widest } from "./graph";
+import { type Edge, chainsOf, reduce, widest } from "./graph";
 
 test("reduce drops exactly the dependencies that a longer path implies", () => {
   let seed = 7;
@@ -15,6 +15,19 @@ test("reduce drops exactly the dependencies that a longer path implies", () => {
       edges.some((e) => e !== without && e[0] === from && (e[1] === to || reaches(e[1], to, without)));
     expect(reduce(edges)).toEqual(edges.filter((e) => !reaches(e[0], e[1], e)));
   }
+});
+
+test("the chains come in the order of their first tasks, those linked with none apart", () => {
+  const ids = ["late", "a", "alone", "b", "c", "d", "other"] as TaskId[];
+  // "late" is first in the list, though last in its chain; "d" and "a" are linked through "c".
+  const edges = [["a", "c"], ["d", "c"], ["b", "late"]] as Edge[];
+  expect(chainsOf(ids, edges)).toEqual({
+    chains: [
+      { tasks: ["late", "b"], edges: [["b", "late"]] },
+      { tasks: ["a", "c", "d"], edges: [["a", "c"], ["d", "c"]] },
+    ],
+    loose: ["alone", "other"],
+  });
 });
 
 test("a layer holds those right after the longest way to them", () => {

@@ -106,6 +106,38 @@ export function lineage(edges: Edge[], id: TaskId): { up: Set<TaskId>; down: Set
   return { up: walk(1), down: walk(0) };
 }
 
+/** Tasks linked with each other, directly or through others, and the dependencies between them. */
+export interface Chain {
+  tasks: TaskId[];
+  edges: Edge[];
+}
+
+/** `tasks` as `edges` link them: the chains, in the order of the first of each, their tasks in the order given; and the
+ * tasks linked with none of the others. */
+export function chainsOf(tasks: TaskId[], edges: Edge[]): { chains: Chain[]; loose: TaskId[] } {
+  const linked = new Map<TaskId, TaskId[]>(tasks.map((id) => [id, []]));
+  for (const [a, b] of edges) {
+    linked.get(a)!.push(b);
+    linked.get(b)!.push(a);
+  }
+  const of = new Map<TaskId, Chain>();
+  const chains: Chain[] = [];
+  for (const first of tasks) {
+    if (of.has(first) || !linked.get(first)!.length) continue;
+    const chain: Chain = { tasks: [], edges: [] };
+    chains.push(chain);
+    const todo = [first];
+    for (let id = todo.pop(); id; id = todo.pop()) {
+      if (of.has(id)) continue;
+      of.set(id, chain);
+      todo.push(...linked.get(id)!);
+    }
+  }
+  for (const id of tasks) of.get(id)?.tasks.push(id);
+  for (const e of edges) of.get(e[0])!.edges.push(e);
+  return { chains, loose: tasks.filter((id) => !of.has(id)) };
+}
+
 /** The most tasks side by side in one layer, which sets how wide nodes can be on a phone. */
 export function widest(tasks: TaskId[], edges: Edge[]): number {
   const after = new Map<TaskId, TaskId[]>(tasks.map((id) => [id, []]));

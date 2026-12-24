@@ -523,6 +523,10 @@ label.row { cursor: pointer; }
 .graph-defs { position: absolute; width: 0; height: 0; }
 #arrow path, #arrow-hl path { fill: none; stroke: var(--graph-edge); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 #arrow-hl path { stroke: var(--primary); }
+/* Under a chain, to tell it from the next: over the dots, under its lines and tasks, as round as they are; so light that the
+   lines a theme gives show on it as on the page. */
+.graph-band { position: absolute; z-index: -1; top: 0; left: 0; border-radius: calc(var(--node-r, 14px) + 6px); background: var(--surface-low); pointer-events: none; }
+@supports (color: color-mix(in srgb, red, red)) { .graph-band { background: color-mix(in srgb, var(--on-surface), transparent 96%); } }
 .react-flow__handle { visibility: hidden; }
 /* React Flow turns off pointer events on nodes it has no handlers for; the tasks handle their own. */
 .react-flow__node .node { pointer-events: auto; }
