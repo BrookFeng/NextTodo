@@ -2343,7 +2343,7 @@
   "等 {{count}} 项_one": "Waits for {{count}}",
   "等 {{count}} 项_other": "Waits for {{count}}",
   "等“{{title}}”": "Waits for “{{title}}”",
-  "等前置完成，或没到可做时间的": "Waiting for prerequisites, or not available yet",
+  "等前置完成、没到可做时间，或已暂停的": "Waiting for prerequisites, not available yet, or paused",
   "等待上传": "Waiting to upload",
   "等待中": "Waiting",
   "等待整理": "Waiting for AI",
