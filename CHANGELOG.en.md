@@ -41,6 +41,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Fixes
 
+#### Tasks
+
+- Fixed "Friday 12/25" in the add box being read as the nearest Friday only.
+
 #### Appearance
 
 - Fixed the details looking grey in the Glass theme when they cover the list in a narrower window; with a mouse, what shows of the list is no longer dimmed and stays clickable.

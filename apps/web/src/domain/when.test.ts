@@ -138,6 +138,19 @@ describe("a due written in a title", () => {
     ["Submit the report by this Friday", "by this Friday", "2026-12-11", undefined, "Submit the report"],
     ["Rent due on 12/31", "due on 12/31", "2026-12-31", undefined, "Rent"],
     ["Party Fri, Jan 1 at 6pm", "Fri, Jan 1 at 6pm", "2027-01-01", "18:00", "Party"],
+    // A day of the week with the date it is right after it, in words or in short.
+    ["周五 12月18日 聚餐", "周五 12月18日", "2026-12-18", undefined, "聚餐"],
+    ["周五12/18下午3点聚餐", "周五12/18下午3点", "2026-12-18", "15:00", "聚餐"],
+    ["Lunch Fri 12/18", "Fri 12/18", "2026-12-18", undefined, "Lunch"],
+    ["周五 12.25 圣诞聚餐", "周五 12.25", "2026-12-25", undefined, "圣诞聚餐"],
+    ["周五 12.11 聚餐", "周五 12.11", "2026-12-11", undefined, "聚餐"],
+    ["今天12.8（周二）聚餐", "今天12.8（周二）", "2026-12-08", undefined, "聚餐"],
+    ["明天（12/9）聚餐", "明天（12/9）", "2026-12-09", undefined, "聚餐"],
+    ["周五 3/4 的人到场", "周五", "2026-12-11", undefined, "3/4 的人到场"],
+    ["12.18号聚餐", "12.18号", "2026-12-18", undefined, "聚餐"],
+    ["3.5日下午3点体检", "3.5日下午3点", "2027-03-05", "15:00", "体检"],
+    ["12/25号聚餐", "12/25号", "2026-12-25", undefined, "聚餐"],
+    ["12/25日语课", "12/25", "2026-12-25", undefined, "日语课"],
   ])("%s", (text, written, date, time, rest) => {
     expect(read(text)).toEqual({ written, date, time, rest });
   });
@@ -260,6 +273,10 @@ describe("a due written in a title", () => {
     "周二、周四练琴",
     "周六日加班",
     "今天和明天值班",
+    "周五 12.11-12.13 出差",
+    "12.25号-12.27号出差",
+    "周五 12月17日 聚餐",
+    "买 42.5号的鞋",
   ])("not in %s", (text) => {
     expect(findDue(text, now, "monday")).toBeNull();
   });
