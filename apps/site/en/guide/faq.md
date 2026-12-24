@@ -50,7 +50,7 @@ Yes, though it isn't on the App Store: install it from a computer with iloader, 
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Yes. Phones, tablets and computers on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
+Yes. Phones, tablets and computers on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account. The first time takes a computer or an Android phone; after that it can all be done on the HarmonyOS phone. See [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
 
 ### On HarmonyOS, installing says the app identity in pack.info doesn't match the HAP's manifest {#harmony-identity}
 

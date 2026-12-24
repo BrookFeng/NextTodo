@@ -122,16 +122,18 @@ If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" a
 
 Requires a phone, tablet or computer on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).
 
-NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost.
+NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost. The first time takes a computer or an Android phone: HarmonyOS can't install its first sideloading tool by itself.
 
-1. Install a sideloading tool (such as Xiaobai Debug Assistant or Qingqi Installer) and sign in to your Huawei account as it explains.
-2. As the tool explains, turn on developer mode and wireless debugging on the phone (or tablet, or HarmonyOS computer), and connect the tool to it.
+1. On a computer or an Android phone, install a sideloading tool (such as Xiaobai Debug Assistant or HoKit) and sign in to your Huawei account as it explains.
+2. As the tool explains, turn on developer mode and wireless debugging on the HarmonyOS phone (or tablet, or computer), and connect the tool to it.
 3. Download [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) and install it with the tool.
 4. Open NextTodo and [choose how to use it](./#modes).
 
 ::: warning Reinstall before the signature expires
 Apps the tool signs expire: after 14 days with a Huawei account not verified with your real name, after 180 days with one that is. Before then, install it again with the same account in the tool; your data stays.
 :::
+
+To do without the other device from then on, also install a sideloading tool that runs on HarmonyOS (such as Qingqi Installer) that first time: installing, updating and reinstalling before the signature expires all happen on the HarmonyOS phone.
 
 ### Reminders {#harmonyos-reminders}
 

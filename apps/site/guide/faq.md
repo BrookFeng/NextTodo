@@ -50,7 +50,7 @@ NextTodo 没有上架任何应用商店：上架要付费的开发者账号、�
 
 ### 华为鸿蒙能用吗？ {#harmonyos}
 
-能。HarmonyOS 5 及以上（纯血鸿蒙）的手机、平板和电脑有鸿蒙版 App，不上架应用市场，用侧载工具和自己的华为账号签名安装，见[鸿蒙](./install#harmonyos)。鸿蒙 4 及以前的华为手机装 Android 的安装包，按 [Android](./install#android) 的步骤安装。
+能。HarmonyOS 5 及以上（纯血鸿蒙）的手机、平板和电脑有鸿蒙版 App，不上架应用市场，用侧载工具和自己的华为账号签名安装；第一次要借一台电脑或 Android 手机，之后可以都在鸿蒙手机上做，见[鸿蒙](./install#harmonyos)。鸿蒙 4 及以前的华为手机装 Android 的安装包，按 [Android](./install#android) 的步骤安装。
 
 ### 鸿蒙上安装时提示“pack.info 与 HAP 清单的应用身份不一致” {#harmony-identity}
 
