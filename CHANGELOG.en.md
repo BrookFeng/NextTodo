@@ -17,6 +17,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Apps
 
 - "Settings → About" has a "Check for updates automatically" switch, on by default.
+- "History" can be searched, and "Restore" brings back what is listed under "Deleted"; a search that finds no task can go on among what was deleted.
 
 ### Improvements
 

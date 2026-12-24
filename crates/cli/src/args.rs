@@ -313,6 +313,8 @@ pub struct LogArgs {
     #[arg(long, help = tr!("仅列出删除了事项、文件夹或附件的批次"))]
     #[serde(skip_serializing_if = "unset")]
     pub deleted: bool,
+    #[arg(short, long, value_name = tr!("关键词"), help = tr!("仅列出改动的事项、文件夹或附件符合关键词的批次，写法同 search"))]
+    pub query: Option<String>,
     #[arg(long, value_name = "ID", help = tr!("仅列出该插件做的改动"))]
     pub plugin: Option<String>,
 }

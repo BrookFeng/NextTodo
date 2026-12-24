@@ -281,6 +281,7 @@
 /* The change log: what was done as an icon, to what, how and by whom, and when on the right. */
 .log-list { --sep-left: 60px; }
 .log-row > .row-inner { width: 100%; text-align: start; }
+.log-restore { flex: none; margin: -8px -14px -8px -6px; }
 /* A run's batches unfolded under it, a step in (docs/ui/history.md). */
 .log-list .fold { --sep-left: 76px; }
 .log-list .fold .log-row > .row-inner { padding-left: 32px; }

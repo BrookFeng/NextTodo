@@ -521,7 +521,7 @@ Tasks repeating every day or week are drawn on NextTodo's calendar each time. To
 
 ### Can I get a deleted task back? {#restore}
 
-Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, and undo that change there; see [History](./basics#log). History keeps 90 days and lists the last 7 at first: for older ones tap "Show changes older than 7 days" at the bottom, then "Load more" if it's not there yet.
+Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, search for words from its title or description, and tap "Restore" on the right; see [History](./basics#log). When a search finds nothing and it may have been deleted, "Look among what was deleted" under it takes you there. History keeps only 90 days: what was deleted earlier can't be brought back.
 
 ### Can I put everything back as it was a few days ago? {#go-back}
 

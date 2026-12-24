@@ -413,7 +413,9 @@ Missed the bar, or want to take back something earlier? Find it in [History](#lo
 - Grouped by day, newest first, starting with the last 7 days. Each says what changed, with how and by whom in small print below, and the time on the right; the same change made to several tasks in a row goes as one, which a tap opens up.
 - Tap one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
 - Tap "Undo" in "Change details" to take that one back. What was changed again since stays as it is now, and the bar says which; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
-- Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, to get back what was deleted by mistake.
+- Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, and tap "Restore" on the right to bring back what one deleted.
+- Type words from the name or description of a task, folder or attachment in the search box to find the changes made to it, instead of paging back; under "Deleted" it looks only among what was deleted.
+- Only 90 days are kept: earlier changes are cleared, and what they deleted can't be brought back.
 
 Connected to a server, it needs a connection.
 

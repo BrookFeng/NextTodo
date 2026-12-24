@@ -44,6 +44,11 @@ impl Query {
                 .all(|w| has(t.title.as_str(), w) || has(t.description.as_str(), w) || attachments.iter().any(|a| has(a.name.as_str(), w)))
     }
 
+    /// Whether attachment `a` is found by itself, its name having each of the words. It has no tags.
+    pub fn finds_attachment(&self, a: &Attachment) -> bool {
+        self.tags.is_empty() && self.words.iter().all(|w| has(a.name.as_str(), w))
+    }
+
     /// Whether attachment `a`'s name has one of the words looked for.
     pub fn names(&self, a: &Attachment) -> bool {
         self.words.iter().any(|w| has(a.name.as_str(), w))

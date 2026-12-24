@@ -2,8 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use nexttodo_core::model::{Effect, PluginId};
+use nexttodo_core::model::{Attachment, Change, Effect, Holder, PluginId};
 use nexttodo_core::ops::Op;
+use nexttodo_core::search::Query;
 use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -24,6 +25,30 @@ use crate::{mutate, store};
 const HIDDEN: &str = "CASE WHEN d.effects IS NULL THEN e.key IN (SELECT value FROM json_each(m.hidden))
     ELSE EXISTS (SELECT 1 FROM json_each(m.hidden) h WHERE json_extract(m.effects, '$[' || h.value || ']') = e.value) END";
 
+/// Whether `query` finds one of the tasks, folders and attachments `effects` changed, or of those they `deleted` alone, as
+/// it was before or is after.
+fn finds(query: &Query, effects: &[Effect], deleted: bool) -> bool {
+    fn sides<T: Clone>(c: &Change<T>, deleted: bool) -> Vec<&T> {
+        match c {
+            Change::Deleted(was) => vec![was],
+            _ if deleted => Vec::new(),
+            Change::Created(is) => vec![is],
+            Change::Updated { before, after } => vec![before, after],
+        }
+    }
+    let attachments: Vec<&Attachment> =
+        effects.iter().flat_map(|e| if let Effect::Attachment(c) = e { sides(c, deleted) } else { Vec::new() }).collect();
+    let of = |task| attachments.iter().copied().filter(|a| a.holder == Holder::Task(task)).collect::<Vec<_>>();
+    attachments.iter().any(|a| query.finds_attachment(a))
+        || effects.iter().any(|e| match e {
+            Effect::Task(c) => {
+                sides(c, deleted).iter().any(|t| query.numbers(&format!("#{}", t.number)).is_some() || query.finds(t, &of(t.id)))
+            }
+            Effect::Folder(c) => !query.folders(sides(c, deleted).into_iter()).is_empty(),
+            _ => false,
+        })
+}
+
 pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     // One batch in full, or a page of them, each kind of change listing a few items.
     let (limit, before, deleted, items) = match a.batch {
@@ -32,6 +57,10 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     };
     if !(1..=100).contains(&limit) {
         return Err(ApiError::invalid(tr!("条数须在 1 到 100 之间"), Some("limit".into())));
+    }
+    let query = a.query.as_deref().filter(|_| a.batch.is_none()).map(Query::new);
+    if query.as_ref().is_some_and(Query::is_empty) {
+        return Err(ApiError::invalid(tr!("关键词不能为空"), Some("query".into())));
     }
     let mut stmt = c.prepare(&format!(
         "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id, m.plugin,
@@ -60,7 +89,9 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     }
     let mut rows = Vec::new();
     let only = if a.batch.is_some() { None } else { a.plugin };
-    for r in stmt.query_map(params![cx.user, limit, before, deleted, a.batch, only], |r| {
+    // Looked through here, as far back as it takes to find that many.
+    let most = if query.is_some() { -1 } else { i64::from(limit) };
+    for r in stmt.query_map(params![cx.user, most, before, deleted, a.batch, only], |r| {
         let kind: Option<String> = r.get(3)?;
         let name: Option<String> = r.get(4)?;
         Ok((
@@ -81,11 +112,21 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         let effects: Vec<Effect> = serde_json::from_str(&effects)?;
         // What went on in plugins' hidden folders is not told (docs/design/plugins/folders.md).
         let hidden = mutate::hidden_seen(&effects, all, hidden)?;
-        let effects = effects.into_iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e).collect();
+        let effects: Vec<Effect> = effects.into_iter().enumerate().filter(|(i, _)| !hidden.contains(i)).map(|(_, e)| e).collect();
+        if query.as_ref().is_some_and(|q| !finds(q, &effects, deleted)) {
+            continue;
+        }
         rows.push(Row { id, seq, user, actor, plugin, device, ops: serde_json::from_str(&ops)?, effects, created_at });
+        if rows.len() == limit as usize {
+            break;
+        }
     }
     if rows.is_empty() {
-        return Ok(Output { text: tr!("暂无改动记录。"), data: json!([]) });
+        let text = match &a.query {
+            Some(q) if query.is_some() => tr!("90 天内未找到符合“{{query}}”的改动。", query = q.trim()),
+            _ => tr!("暂无改动记录。"),
+        };
+        return Ok(Output { text, data: json!([]) });
     }
     let is_undone = undone(c, cx.user, rows[rows.len() - 1].seq)?;
     let snap = store::shown(c, cx.user)?;
@@ -169,6 +210,8 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             changes,
             undoes,
             undone,
+            only_deletes: !r.ops.is_empty()
+                && r.ops.iter().all(|op| matches!(op, Op::TaskDelete { .. } | Op::FolderDelete { .. } | Op::AttachmentDelete { .. })),
             items: detail,
         });
     }
@@ -194,6 +237,8 @@ pub struct LogBatch {
     changes: Vec<String>,
     undoes: Option<i64>,
     undone: bool,
+    /// Whether deleting tasks, folders or attachments is all that was asked, which undoing it brings back.
+    only_deletes: bool,
     /// Each thing it changed, in full, of the one batch asked for.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

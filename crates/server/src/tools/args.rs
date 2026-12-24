@@ -256,6 +256,10 @@ pub struct LogArgs {
     #[schemars(description = "仅列出删除了事项、文件夹或附件的批次")]
     #[serde(default)]
     pub deleted: bool,
+    #[schemars(
+        description = "关键词，写法同 search：仅列出改动的事项、文件夹或附件（改动前或改动后）符合的批次；同时提供 deleted 时，仅按删除的那些查找"
+    )]
+    pub query: Option<String>,
     #[schemars(description = "插件 ID：仅列出该插件做的改动")]
     pub plugin: Option<String>,
     #[schemars(description = "批次号：仅查看该批次，每类变化列出全部事项；提供此参数时其他参数无效")]
