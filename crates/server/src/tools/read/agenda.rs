@@ -245,6 +245,17 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
     }
     let zone = Local::of_or_utc(&b, cx.now);
     let got = recap::recap(&b, &from, &to, |ms| zone.day(ms), passes);
+    let described = |t: &Task| -> Vec<String> {
+        let lines = t.description.as_str().lines().filter(|l| a.descriptions && !l.trim().is_empty());
+        lines.map(|l| format!("    {l}")).collect()
+    };
+    let view = |t: &Task| {
+        let mut v = task_view(&b, t);
+        if a.descriptions {
+            v["description"] = json!(t.description);
+        }
+        v
+    };
     let mut lines = vec![tr!("{{from}} 至 {{to}}", from = from.as_str(), to = to.as_str())];
     if got.done.is_empty() && got.overdue.is_empty() {
         lines.push(tr!("这段时间没有完成的事项，也没有逾期的。"));
@@ -264,23 +275,27 @@ pub fn recap(c: &Connection, cx: &Cx, a: RecapArgs) -> Result<Output, ApiError> 
                 tr!("完成 {{count}} 次，最近 {{date}}", count = d.count, date = d.last.as_str())
             };
             lines.push(format!("  {} {} · {when}", b.label(d.task), text::titled(d.task)));
+            lines.extend(described(d.task));
         }
     }
     if !got.overdue.is_empty() {
         lines.push(String::new());
         lines.push(tr!("已逾期 {{count}} 项", count = got.overdue.len()));
-        lines.extend(got.overdue.iter().map(|t| format!("  {}", task_line(&b, t, t.folder_id.is_some(), false, None))));
+        for t in &got.overdue {
+            lines.push(format!("  {}", task_line(&b, t, t.folder_id.is_some(), false, None)));
+            lines.extend(described(t));
+        }
     }
     let done: Vec<Value> = got
         .done
         .iter()
         .map(|d| {
-            let mut v = task_view(&b, d.task);
+            let mut v = view(d.task);
             v["times"] = d.count.into();
             v["last_done"] = d.last.as_str().into();
             v
         })
         .collect();
-    let overdue: Vec<Value> = got.overdue.iter().map(|t| task_view(&b, t)).collect();
+    let overdue: Vec<Value> = got.overdue.iter().map(|t| view(t)).collect();
     Ok(Output { text: lines.join("\n"), data: json!({ "from": from, "to": to, "done": done, "overdue": overdue }) })
 }

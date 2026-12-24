@@ -622,6 +622,7 @@
   "同一个标签只能设一次": "Each tag can be set only once",
   "同一层级已有名为“{{name}}”的文件夹": "There is already a folder named “{{name}}” here",
   "同一种扩展点的 ID 不能重复": "IDs can't repeat within one kind of extension point",
+  "同时列出每项的描述": "List each task's description too",
   "同时给出这些插件放在标题后面的小标签和日历上的标记（--json 时）": "Also give these plugins' badges after titles and marks on the calendar (with --json)",
   "同时给出这些插件放在标题后面的小标签（--json 时）": "Also give these plugins' badges after titles (with --json)",
   "同步": "Syncing",

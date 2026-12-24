@@ -13,7 +13,7 @@
 /* Two cards one after the other, with no title between them, apart all the same. */
 :is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
-.row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
+.row + .row::before, .rail-list + .row::before, .recap-note + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
 .row:active > .row-inner, .row.pressed > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .row.selected > .row-inner { background: var(--secondary-container); }
@@ -610,6 +610,11 @@ label.row { cursor: pointer; }
 .recap-sum { margin: 0 32px; font-size: 13px; color: var(--on-surface-variant); }
 .recap-title > span { white-space: nowrap; }
 .recap-days { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+/* A task's description under it, 4 lines of it till unfolded, in line with its title. */
+.recap-note { margin: -4px 0 0; padding: 0 16px 12px 52px; }
+.recap-note .md { padding: 0; font-size: 14px; line-height: 1.6; color: var(--on-surface-variant); cursor: auto; }
+.recap-note .folded .md { max-height: 6.4em; overflow: hidden; }
+.recap-note .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 /* The AI's report on the days shown (docs/ui/recap.md#ai-总结), above what is listed: 8 lines of its Markdown till
    unfolded, fading out where they are cut. */
 .recap-report { margin-top: 4px; margin-bottom: 16px; }

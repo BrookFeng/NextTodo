@@ -9,10 +9,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - "More" in batch actions adds "Duplicate": the tasks picked are copied together, all to do and with the dependencies between them; the "Done" page has it too, to go through a string of steps again.
+- The recap can show the tasks' descriptions, turned on in its filter and copied along as text.
 
 #### AI and agents
 
 - Agents and the command line can copy several tasks at once, as `nexttodo cp 12 13 14 /Work` does, with the dependencies between them.
+- Agents can search the history of changes, and get each task's description in the recap.
 
 #### Apps
 

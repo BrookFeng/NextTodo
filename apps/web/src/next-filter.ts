@@ -113,10 +113,10 @@ export type WidgetFilter = Omit<NextFilter, "badges" | "except_badges" | keyof M
 /** Whose filter: “接下来”'s, the calendar's or the recap's. */
 export type FilterPage = "next" | "calendar" | "recap";
 
-/** What the calendar may leave out besides by its filter, the times repeating tasks will be due later and
- * what has ended (docs/ui/calendar.md). */
-export type Shown = "later" | "ended";
-const SHOWN: Record<Shown, boolean> = { later: true, ended: true };
+/** What a page shows or not besides what its filter picks: the calendar the times repeating tasks will be due later and
+ * what has ended (docs/ui/calendar.md), the recap the descriptions (docs/ui/recap.md). By default, on whose page. */
+export type Shown = "later" | "ended" | "descriptions";
+const SHOWN: Record<Shown, [FilterPage, boolean]> = { later: ["calendar", true], ended: ["calendar", true], descriptions: ["recap", false] };
 
 const PAGES: FilterPage[] = ["next", "calendar", "recap"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile/calendar.ts`).
@@ -131,7 +131,7 @@ const key = (part: Part | Shown, page: FilterPage, user: string, label: string |
 
 /** Calls `l` whenever a filter changes, in this window or another. */
 export const onFilters = (l: () => void) =>
-  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|starred|later|ended):/.test(key)) && l());
+  onKept((key) => (key === null || /^(next|calendar-filter|recap-filter|widget)-((except_)?(folders|tags|badges)|direct|due|starred|later|ended|descriptions):/.test(key)) && l());
 
 function stored(page: FilterPage, user: string, label = widgetLabel) {
   const get = (part: Part) => localStorage.getItem(key(part, page, user, label));
@@ -362,18 +362,22 @@ export function useCalendarShows(board: Board): Shows {
   return { task: (t) => board.onCalendar(t) && passes(board, filter, t), later, ended };
 }
 
-/** Whether the calendar shows `part`, as `user` picked on this device; in a desktop widget, which has no
+/** Whether its page shows `part`, as `user` picked on this device; in a desktop widget, which has no
  * such choice, as it does by default. */
 export const useShown = (user: string, part: Shown) => useSyncExternalStore(onFilters, () => shownHere(user, part));
 
 /** `useShown`'s, read once. */
 export function shownHere(user: string, part: Shown) {
-  const kept = widgetLabel === null ? localStorage.getItem(key(part, "calendar", user, null)) : null;
-  return kept === null ? SHOWN[part] : kept === "on";
+  const [page, usual] = SHOWN[part];
+  const kept = widgetLabel === null ? localStorage.getItem(key(part, page, user, null)) : null;
+  return kept === null ? usual : kept === "on";
 }
 
 /** Kept only when not as by default. */
-export const setShown = (user: string, part: Shown, on: boolean) => keep(key(part, "calendar", user, null), on === SHOWN[part] ? null : on ? "on" : "off");
+export function setShown(user: string, part: Shown, on: boolean) {
+  const [page, usual] = SHOWN[part];
+  keep(key(part, page, user, null), on === usual ? null : on ? "on" : "off");
+}
 
 /** Whether filter `f` saved goes by folders that are all gone. */
 export const foldersGone = (board: Board, f: Filter) => !!f.folders?.length && !f.folders.some((x) => board.inTree(x));

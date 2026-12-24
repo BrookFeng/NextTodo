@@ -271,6 +271,9 @@ pub struct RecapArgs {
     pub from: Option<String>,
     #[arg(long, value_name = tr!("日期"), help = tr!("结束日期，含当天，默认今天"))]
     pub to: Option<String>,
+    #[arg(long, help = tr!("同时列出每项的描述"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub descriptions: bool,
     #[command(flatten)]
     #[serde(flatten)]
     pub filter: FilterArgs,

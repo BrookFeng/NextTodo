@@ -171,6 +171,9 @@ filtered! {
         pub from: Option<Date>,
         #[schemars(with = "Option<String>", description = "结束日期，YYYY-MM-DD，含当天，默认今天；不早于 from，从 from 到 to 最多 366 天")]
         pub to: Option<Date>,
+        #[serde(default)]
+        #[schemars(description = "同时给出每项的描述，默认 false；过程、交接这类细节常写在描述中")]
+        pub descriptions: bool,
     }
     {
     }

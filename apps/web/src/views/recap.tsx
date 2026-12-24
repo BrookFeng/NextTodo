@@ -1,22 +1,26 @@
 // The recap view of “已完成” (docs/ui/recap.md): what was done over some days, and what of them is overdue.
 
 import { ChevronLeft, ChevronRight, Copy, ScrollText, Sparkles } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { Fragment, Suspense, useEffect, useEffectEvent, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { Task } from "../api/types/Task";
 import { type Board, nowOf } from "../domain/board";
 import { dateOf, day, daysOf, isoDate, monthTitle, weekdayName, yearTitle } from "../domain/dates";
-import { type Period, type Recap, periodOf, recap } from "../domain/recap";
+import { type Period, type Recap, periodOf, plain, recap } from "../domain/recap";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
-import { passes, useFilter } from "../next-filter";
+import { passes, useFilter, useShown } from "../next-filter";
 import { useBuiltIn, useView, useWeekStart } from "../session";
 import { copyText } from "../ui/clipboard";
 import { Seg } from "../ui/controls";
 import { Tip, useFeedback } from "../ui/feedback";
+import { Cut } from "../ui/fold";
 import { Icon, List } from "../ui/icons";
+import { Description } from "../ui/lazy-markdown";
 import { useTaskActions } from "./actions";
+import { useOpenAttachment } from "./attachments";
+import { useShowPath } from "./detail-text";
 import { FilterButton } from "./filter";
 import { DatePicker } from "./pickers";
 import { RecapReport, reportOn, useAskReport } from "./recap-report";
@@ -80,20 +84,21 @@ function titleOf(kind: Kind, { from, to }: { from: string; to: string }, now: Da
 }
 
 /** The recap as text to paste into a report: done by folder, how many times for those done more than once;
- * then what is overdue. */
-function recapText(board: Board, title: string, r: Recap, now: Date): string {
+ * then what is overdue; each with its description under it, if `described`. */
+function recapText(board: Board, title: string, r: Recap, described: boolean, now: Date): string {
   const lines = [tr("回顾：{{period}}", { period: title })];
+  const under = (t: Task) => (described ? plain(t.description).split("\n").filter((l) => l.trim()).map((l) => `  ${l}`) : []);
   if (r.done.length) {
     lines.push("", tr("完成 {{count}} 项", { count: r.done.length }));
     let folder: string | null | undefined;
     for (const d of r.done) {
       if (d.task.folder_id !== folder) lines.push(board.place((folder = d.task.folder_id)));
-      lines.push(d.count > 1 ? tr("- {{title}}（{{count}} 次）", { title: d.task.title, count: d.count }) : `- ${d.task.title}`);
+      lines.push(d.count > 1 ? tr("- {{title}}（{{count}} 次）", { title: d.task.title, count: d.count }) : `- ${d.task.title}`, ...under(d.task));
     }
   }
   if (r.overdue.length) {
     lines.push("", tr("已逾期 {{count}} 项", { count: r.overdue.length }));
-    for (const t of r.overdue) lines.push(tr("- {{title}}（截止 {{date}}）", { title: t.title, date: dateOf(day(t.due!.date), now) }));
+    for (const t of r.overdue) lines.push(tr("- {{title}}（截止 {{date}}）", { title: t.title, date: dateOf(day(t.due!.date), now) }), ...under(t));
   }
   return lines.join("\n");
 }
@@ -139,6 +144,9 @@ export function RecapBody({ now }: { now: Date }) {
   const kind = followed?.kind ?? keptKind;
   const [picking, setPicking] = useState<"from" | "to" | null>(null);
   const filter = useFilter(board, "recap");
+  const described = useShown(board.me, "descriptions");
+  const showPath = useShowPath();
+  const attachment = useOpenAttachment();
   const span = kind === "custom" ? custom : periodOf(kind, shown ?? today, weekStart);
   const got = recap(board, span.from, span.to, (ms) => isoDate(new Date(ms)), (t) => passes(board, filter, t), at);
   const ai = useBuiltIn("ai");
@@ -154,8 +162,23 @@ export function RecapBody({ now }: { now: Date }) {
       return to.from <= to.to ? to : { from: to.to, to: to.from };
     });
   };
-  const copy = () => copyText(recapText(board, named, got, now)).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
-  const row = (t: Task, meta: string, done: boolean) => <Occurrence key={t.id} task={t} done={done} path={!done} meta={meta} onOpen={() => actions.open(t)} />;
+  const copy = () => copyText(recapText(board, named, got, described, now)).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
+  const row = (t: Task, meta: string, done: boolean) => (
+    <Fragment key={t.id}>
+      <Occurrence task={t} done={done} path={!done} meta={meta} onOpen={() => actions.open(t)} />
+      {described && t.description.trim() && (
+        <div className="recap-note">
+          <Cut source={t.description}>
+            <div className="md">
+              <Suspense fallback={<p>{t.description}</p>}>
+                <Description source={t.description} attachments={board.attachments(t.id)} onAttachment={(a) => void attachment.open(a, t.id)} onPath={showPath} />
+              </Suspense>
+            </div>
+          </Cut>
+        </div>
+      )}
+    </Fragment>
+  );
   const groups: Task[][] = [];
   for (const d of got.done) {
     const last = groups[groups.length - 1];
@@ -265,6 +288,7 @@ export function RecapBody({ now }: { now: Date }) {
           <div className="group">{got.overdue.map((t) => row(t, tr("截止 {{date}}", { date: dateOf(day(t.due!.date), now) }), false))}</div>
         </>
       )}
+      {attachment.viewer}
       {picking && <DatePicker title={picking === "from" ? tr("开始日期") : tr("结束日期")} value={custom[picking]} onClose={() => setPicking(null)} onPick={(d) => pick(picking, d)} />}
     </div>
   );

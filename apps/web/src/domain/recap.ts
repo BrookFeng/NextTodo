@@ -60,6 +60,20 @@ export function recap(board: Board, from: string, to: string, dayOf: (ms: number
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** Markdown `text` as plain text to paste: no `#` before the titles, no `**` around what is bold, the lists' items after
+ * `- `, and an attachment it refers to by its name alone. */
+export const plain = (text: string) =>
+  text
+    .split("\n")
+    .map((l) =>
+      l
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^(\s*)[*+-]\s+/, "$1- ")
+        .replace(/\*\*(.+?)\*\*/g, "$1")
+        .replace(/!?\[([^\]]*)\]\(attachment:[^)]*\)/g, "$1"),
+    )
+    .join("\n");
+
 /** How long a recap looks back over: a day, a week, a month, a quarter or a year. */
 export type Period = "day" | "week" | "month" | "quarter" | "year";
 

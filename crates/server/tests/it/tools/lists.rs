@@ -277,6 +277,12 @@ async fn recap_lists_what_was_done_from_the_first_day_of_the_week_on_the_users_d
     let data = &recap["data"];
     assert_eq!((numbers(&data["done"]), numbers(&data["overdue"])), (vec![1, 2], vec![3]));
     assert_eq!((data["done"][1]["times"].as_u64(), data["done"][1]["last_done"].as_str()), (Some(2), Some("2025-10-29")));
+    assert_eq!(data["done"][0]["description"], Value::Null, "only when asked for");
+    // Each with its description under it.
+    t.ok(&s, "edit", json!({ "task": 1, "description": "- 交给张三\n\n- 周五前要" })).await;
+    let recap = t.ok(&s, "recap", json!({ "today": "2025-11-01", "time": "20:26", "descriptions": true })).await;
+    assert!(text(&recap).contains("  #1 写周报 · 2025-10-28 完成\n    - 交给张三\n    - 周五前要\n  #2 站会"), "{}", text(&recap));
+    assert_eq!(recap["data"]["done"][0]["description"], "- 交给张三\n\n- 周五前要");
 
     t.ok(&s, "set_prefs", json!({ "week_start": "sunday" })).await;
     let sunday = t.ok(&s, "recap", json!({ "today": "2025-11-01", "time": "20:26", "folders": ["/工作"] })).await;
