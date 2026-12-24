@@ -2,7 +2,7 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
-## Unreleased
+## 1.4.1304 · 2026-12-24
 
 ### New features
 
@@ -12,7 +12,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When you write "tomorrow" in the add box between midnight and 4 am, it says which date that is, and "Make it today" switches to the day about to start.
 - Paste several lines into the add box to make each one a task, or a chain in that order.
 - Search finds a task by its number, such as 178 or #178, also when picking prerequisites and follow-ups.
-- When rescheduling leaves a task due after its follow-ups, "Put off follow-ups" in the message or the details moves them along, keeping the time between them, undone in one step.
+- When rescheduling leaves a task due after its follow-ups, "Put off follow-ups" in the message or the details moves those with a due date along, keeping the time between them, undone in one step.
 - Tasks that don't repeat can be paused too, with a word on what they're waiting for, such as "the landlord's reply"; tasks after them still wait.
 
 #### Next
@@ -35,7 +35,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - The plugin API is now 1.7.
-- Plugins can put buttons on their cards and act on taps in the widgets.
+- Plugins can put buttons on their cards and act on taps in the widgets on Android and computers.
 
 #### Appearance
 
@@ -60,7 +60,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Calendar
 
-- The lunar calendar is off by default in English; turn it on in "Settings → Plugins" to see it.
+- The lunar calendar is off by default in English, unless you have set it yourself; turn it on in "Settings → Plugins" to see it.
 
 #### Widgets and quick windows
 
@@ -102,12 +102,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Appearance
 
-- Fixed the app's text not following the font chosen for the phone on some phones, such as OPPO's.
+- Fixed the app's text not following the font chosen for the phone on some Android phones, such as OPPO's.
 - Fixed "Done" while writing a description and labels in the filter breaking over two lines on narrow phones.
 
 #### Apps
 
-- On some iPhones the icon couldn't be changed back to the default one.
+- Fixed the icon not changing back to the default one on some iPhones.
 
 ## 1.3.1261 · 2026-12-24
 
