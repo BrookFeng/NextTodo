@@ -39,6 +39,9 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.
 - A folder or filter page whose name starts with an emoji, like "👔Work", has the emoji as its icon.
 
+#### Plugins
+- When GitHub can't be reached to install a plugin, its package can be downloaded in the browser and installed from the file.
+
 #### Accounts and sync
 
 - When Nutstore gets a wrong username or password, the message says what to enter.
