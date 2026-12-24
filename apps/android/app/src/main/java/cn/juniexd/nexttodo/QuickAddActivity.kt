@@ -7,11 +7,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.webkit.WebView
-import androidx.activity.OnBackPressedCallback
 import androidx.core.content.IntentCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.JSArray
-import com.getcapacitor.CapConfig
 import com.getcapacitor.JSObject
 import com.getcapacitor.WebViewListener
 import java.io.File
@@ -21,72 +19,29 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
-import org.json.JSONObject
 
 /** The quick add card over another app (docs/android.md#快速添加小窗): the web app's page `/quick-add`
  * in a window of its own, the app it was opened over showing dimmed behind it. Opened by the widget's
  * `+`, the app's shortcut, the Quick Settings tile, and what other apps share. */
 class QuickAddActivity : BridgeActivity() {
-    private var motion: QuickAddMotion? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
-        // 自用：首次加载直接打开快速添加页，避免 Capacitor 先载入默认首页再换页。
-        config = quickAddConfig()
         super.onCreate(savedInstanceState)
         // Without a WebView, Capacitor shows its error page and makes no bridge.
         if (bridge == null) return
         OldWebView.version(this)?.let { return OldWebView.show(this, it) }
         bridge.webView.setBackgroundColor(Color.TRANSPARENT)
-        // 自用：仿 GestureEVO 的自绘弹窗动画，系统窗口转场已关闭。
-        motion = QuickAddMotion(this, bridge)
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = hideWithAnimation {
-                finish()
-                @Suppress("DEPRECATION")
-                overridePendingTransition(0, 0)
-            }
-        })
+        // Capacitor's first page, the app's, may be drawn before the card's replaces it: over the app the card
+        // is opened on, all of it, for half a second. Unseen until the card's is.
+        bridge.webView.alpha = 0f
         bridge.addWebViewListener(object : WebViewListener() {
             override fun onPageCommitVisible(view: WebView, url: String) {
-                if (Uri.parse(url).path == PAGE) motion?.show()
+                if (Uri.parse(url).path == PAGE) view.alpha = 1f
             }
         })
-        if (Uri.parse(bridge.webView.url ?: "").path == PAGE) motion?.show()
-    }
-
-    /** 自用：按 GestureEVO 的退场曲线淡出后，再交回调用方收起/关闭卡片。 */
-    fun hideWithAnimation(onEnd: () -> Unit) {
-        val m = motion
-        if (m == null) onEnd() else m.hide(onEnd)
-    }
-
-    override fun onDestroy() {
-        motion?.release()
-        motion = null
-        super.onDestroy()
-    }
-
-    /** 自用：沿用默认 Capacitor 配置，只把起始路径设为快速添加页，保留混合内容、插件等全部设置。 */
-    private fun quickAddConfig(): CapConfig {
-        val json = JSONObject(assets.open("capacitor.config.json").bufferedReader().use { it.readText() })
-        val server = json.optJSONObject("server") ?: JSONObject().also { json.put("server", it) }
-        server.put("appStartPath", startPath())
-        @Suppress("DEPRECATION")
-        return CapConfig(assets, json)
-    }
-
-    /** 自用：快速添加页的起始路径，与 `open` 带同样的参数。 */
-    private fun startPath(): String {
-        val built = Uri.parse("https://localhost").buildUpon().path(PAGE).appendQueryParameter("add", "")
-        intent.getStringExtra(INTO)?.let { built.appendQueryParameter(INTO, it) }
-        intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }?.let { on ->
-            built.appendQueryParameter(ON, on.toString())
-            intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) }?.let { at ->
-                built.appendQueryParameter(AT, at.truncatedTo(ChronoUnit.MINUTES).toString())
-            }
-        }
-        return built.build().let { "${it.path}?${it.query}" }
+        // Posted: with a downloaded build, Capacitor has also posted a load of its first page
+        // (Bridge.setServerBasePath), which would replace the card if it ran after this one.
+        bridge.webView.post { open() }
     }
 
     /** Opened again while still here, behind a window that did not cover it all: anew, with what is
@@ -101,13 +56,14 @@ class QuickAddActivity : BridgeActivity() {
 
     /** The page, with `?add` for typing at once, the keyboard up; `into`, the folder it adds to, from a widget that shows
      * one; `on`, the day it adds to, when opened from a day of the “一周” or “时间轴” widget; and `at`, the time on it, from
-     * an hour of the latter. */
+     * an hour of the latter; or the page of a filter it adds to, from a widget that shows it. */
     private fun open() {
         // From another app, as the activity is exported for sharing, they may be anything.
         val on = intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }
         val at = on?.let { intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) } }
         val url = Uri.parse(bridge.appUrl).buildUpon().path(PAGE).appendQueryParameter("add", "")
         intent.getStringExtra(INTO)?.let { url.appendQueryParameter("into", it) }
+        intent.getStringExtra(FILTER)?.let { url.appendQueryParameter("page", it) }
         on?.let { url.appendQueryParameter("on", it.toString()) }
         at?.let { url.appendQueryParameter("at", it.truncatedTo(ChronoUnit.MINUTES).toString()) }
         bridge.webView.loadUrl(url.build().toString())
@@ -211,6 +167,9 @@ class QuickAddActivity : BridgeActivity() {
 
         /** The ID of the folder to add to, which the page checks. */
         const val INTO = "into"
+
+        /** The ID of the page of a filter to add to, which the page looks up. */
+        const val FILTER = "filter"
 
         /** The day, `2026-11-26`, to add a task due on. */
         const val ON = "on"

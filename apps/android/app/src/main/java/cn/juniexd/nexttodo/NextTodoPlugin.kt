@@ -632,9 +632,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun hideCard(call: PluginCall) {
         Toast.makeText(context, call.getString("toast")!!, Toast.LENGTH_SHORT).show()
-        val quick = activity as? QuickAddActivity
-        if (quick != null) quick.hideWithAnimation { activity.moveTaskToBack(true) }
-        else activity.moveTaskToBack(true)
+        activity.moveTaskToBack(true)
         call.resolve()
     }
 
@@ -643,9 +641,7 @@ class NextTodoPlugin : Plugin() {
      * have kept out. */
     @PluginMethod
     fun closeCard(call: PluginCall) {
-        val quick = activity as? QuickAddActivity
-        if (quick != null) quick.hideWithAnimation { activity.finishAndRemoveTask() }
-        else activity.finishAndRemoveTask()
+        activity.finishAndRemoveTask()
         call.resolve()
     }
 
