@@ -42,6 +42,8 @@ import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.ui.NextTodoTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /** Where a “插件卡片” widget gets its card (docs/android/widgets.md#插件卡片): as it is put on the home screen, set up
@@ -73,6 +75,8 @@ class CardWidgetConfigure : ComponentActivity() {
                         Cards.choose(applicationContext, id, it.plugin, it.name)
                         setResult(RESULT_OK, placed)
                         finish()
+                        // Past this activity: as its plugin draws it, which only the page can say how.
+                        CoroutineScope(Dispatchers.Main).launch { CardCalls.handOver(applicationContext) }
                     }
                 }
             }

@@ -65,6 +65,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - On Android, plugin cards on the home screen are brought up to date after midnight and as the plugin's notifications come, without opening the app.
+- On Android, a plugin card just placed, or whose plugin was updated, is drawn as the plugin designed it within seconds, without opening the app first.
 
 #### Plugins
 

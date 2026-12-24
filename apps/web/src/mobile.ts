@@ -63,8 +63,9 @@ export const widgetsHere = app === "android" || app === "harmony";
 
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
 
-/** What `plugin`'s background is to hear of its cards in Android's widgets (docs/android/widgets.md#卡片上的按钮). */
-export type CardCall = Said & { id: number; plugin: PluginId };
+/** What `plugin`'s background is to hear of its cards in Android's widgets (docs/android/widgets.md#卡片上的按钮); without one,
+ * that the widgets want what they draw the cards with. */
+export type CardCall = { id: number } & ((Said & { plugin: PluginId }) | { plugin?: undefined });
 
 export interface PlacedWidget {
   /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
@@ -240,7 +241,7 @@ export interface NextTodoPlugin {
    * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
    * before the page listened come once it does. */
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
-  /** On Android, what plugins' cards in widgets want of their backgrounds, one after another. */
+  /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
   /** Call `id` is done with: the widgets have the cards as it left them. */
   cardCalled(o: { id: number }): Promise<void>;

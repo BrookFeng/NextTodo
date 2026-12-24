@@ -25,9 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** What plugins' cards on the home screen want of their plugins' backgrounds (docs/android/widgets.md#卡片上的按钮): to do as a
- * button tapped says, or to bring the cards up to date. Each goes to the app's page or, that not there, to the one with no
- * window. On the main thread, but for what others call. */
+/** What plugins' cards on the home screen want of the page (docs/android/widgets.md#卡片上的按钮): their plugins' backgrounds to do
+ * as a button tapped says or to bring the cards up to date, or what the cards are drawn with. Each goes to the app's page or,
+ * that not there, to the one with no window. On the main thread, but for what others call. */
 internal object CardCalls {
     /** Those under way, each by the number the page knows it by: over once the page says so. */
     private val going = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
@@ -67,23 +67,29 @@ internal object CardCalls {
             busy[widget] = action
             redraw(context, Kind.CARD)
         }
-        call(context, plugin, "card.action", JSObject().put("card", card).put("action", action))
+        call(context, heard(plugin, "card.action", JSObject().put("card", card).put("action", action)))
         turning.cancel()
         if (busy.remove(widget, action)) redraw(context, Kind.CARD)
     }
 
     /** Has those of `plugins` with cards on the home screen bring them up to date. */
     suspend fun refresh(context: Context, plugins: Collection<String>) = withContext(Dispatchers.Main) {
-        for (plugin in Cards.acting(context).intersect(plugins.toSet())) call(context, plugin, "card.refresh", null)
+        for (plugin in Cards.acting(context).intersect(plugins.toSet())) call(context, heard(plugin, "card.refresh"))
     }
 
-    /** Has `plugin`'s background hear `event`, an event of the plugins' interface, and waits till it is done with it. */
-    private suspend fun call(context: Context, plugin: String, event: String, value: JSObject?) {
+    /** Has the page hand the widgets what they show and what they draw it with. */
+    suspend fun handOver(context: Context) = withContext(Dispatchers.Main) { call(context, JSObject()) }
+
+    /** That `plugin`'s background is to hear `event`, an event of the plugins' interface. */
+    private fun heard(plugin: String, event: String, value: JSObject? = null) = JSObject().put("plugin", plugin).put("event", event).put("value", value)
+
+    /** Asks the page for `call` and waits till that is done. */
+    private suspend fun call(context: Context, call: JSObject) {
         val start = SystemClock.elapsedRealtime()
         val id = last.incrementAndGet()
         val done = CompletableDeferred<Unit>()
         going[id] = done
-        val call = JSObject().put("id", id).put("plugin", plugin).put("event", event).put("value", value)
+        call.put("id", id)
         // The one with no window, while it is there: it has the backgrounds till it goes.
         val there = !BackPage.there && NextTodoPlugin.cardCall(call)
         if (!there) BackPage.call(context, call)
@@ -94,7 +100,7 @@ internal object CardCalls {
             going.remove(id)
             if (!waiting) BackPage.rest()
         }
-        RunLog.say("$event, in ${if (there) "the app's page" else "the page with no window"}: ${if (over) "done" else "not done"} in ${SystemClock.elapsedRealtime() - start} ms")
+        RunLog.say("${call.getString("event") ?: "cards handed over"}, in ${if (there) "the app's page" else "the page with no window"}: ${if (over) "done" else "not done"} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 }
 

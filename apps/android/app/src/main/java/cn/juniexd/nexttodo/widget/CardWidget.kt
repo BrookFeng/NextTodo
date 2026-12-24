@@ -112,6 +112,9 @@ object Cards {
     /** The day the cards were last brought up to date for. */
     private const val DAY = "day"
 
+    /** The packages whose style sheets the cards on the home screen wanted, none being here, as last asked for, and the day. */
+    private const val ASKED = "asked"
+
     /** What the cards' HTML is drawn with, as JSON, `{light, dark, sheets}`, the style sheets by their packages' IDs: see
      * `CardDress`. */
     private const val LOOK = "look"
@@ -224,6 +227,16 @@ object Cards {
 
     /** The plugins with cards on the home screen and a background to bring them up to date. */
     fun acting(context: Context): Set<String> = ids(context).mapNotNull { chosen(context, it)?.first }.filter { acts(context, it) }.toSet()
+
+    /** Has the page hand over the style sheets the cards on the home screen want and that aren't here, their plugins updated on
+     * another device say: asked for once a day, as it may come by none either. */
+    suspend fun askLook(context: Context) {
+        val wanted = ids(context).mapNotNull { shown(context, it).card }.filter { it.html != null && it.of != null && dress(context, it.of) == null }.map { it.of!! }.toSet()
+        val asked = wanted + LocalDate.now().toString()
+        if (wanted.isEmpty() || asked == prefs(context).getStringSet(ASKED, null)) return
+        CardCalls.handOver(context)
+        prefs(context).edit().putStringSet(ASKED, asked).apply()
+    }
 
     /** Has those bring them up to date once midnight has passed: most cards tell of a day. */
     suspend fun turnDay(context: Context) {

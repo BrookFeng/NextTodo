@@ -1,6 +1,7 @@
 // The home-screen widgets: how each is set, and what they are handed (docs/android/widgets.md).
 
-import { app, beside } from "../api/http";
+import { app, beside, inCard } from "../api/http";
+import { windowless } from "../capacitor";
 import type { CardHtml } from "../api/types/CardHtml";
 import type { FileId } from "../api/types/FileId";
 import type { Plugin } from "../api/types/Plugin";
@@ -157,6 +158,8 @@ export function widgetFeed(signedIn: Session) {
         readPackage(signedIn, file, css, (bytes) => {
           sheets[file] = sheetText(bytes);
           session()?.changed();
+          // What it is there for, maybe: a card just put on the home screen waits to be drawn.
+          if (windowless) session()?.now();
         });
     }
     return sheets[file];
@@ -170,11 +173,11 @@ export function widgetFeed(signedIn: Session) {
     // from before, which turns `plugins` down, to be asked as before where there are none.
     const plugins = pluginsHere(board, pausedNow());
     const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
-    // The cards as the plugins draw them, where a widget shows one; not from a page beside the app's, which goes as soon as it can.
+    // The cards as the plugins draw them, where a widget shows one; not from the quick add card, which goes as soon as it can.
     const draws = widgets.some((w) => w.kind === "card");
     let dress = dressed;
     let drawing: { cardLook?: string; cardPictures?: string } = {};
-    if (draws && !beside) {
+    if (draws && !inCard) {
       const own = plugins.filter((p) => board.snapshot.plugin_cards.some((c) => c.plugin === p.id && c.html));
       const cardLook: CardLook = { ...variables(), sheets: Object.fromEntries(own.map((p) => [p.package!.file, sheetOf(p)])) };
       const worn = app === "harmony" ? await NextTodo.widgetLook() : undefined;

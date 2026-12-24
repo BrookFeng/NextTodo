@@ -1,8 +1,10 @@
-// What plugins' cards in Android's widgets want of their backgrounds (docs/android/widgets.md#卡片上的按钮): to do as a button
-// tapped says, or to bring the cards up to date. The app hands it its page or, that not there, the one with no window.
+// What plugins' cards in Android's widgets want of the page (docs/android/widgets.md#卡片上的按钮): their plugins' backgrounds
+// to do as a button tapped says or to bring the cards up to date, or what the cards are drawn with. The app asks its page or,
+// that not there, the one with no window.
 
 import { useEffect } from "react";
 import type { CardCall } from "../mobile";
+import { session } from "../mobile/session";
 import { settle } from "../mobile/watch";
 import { NextTodo } from "../native";
 import { pausedHere } from "../plugins/safety";
@@ -32,11 +34,16 @@ const sent = (store: Store) =>
 export function CardCalls() {
   const { user, store } = useSession();
   useEffect(() => {
-    const act = async ({ id, plugin, ...said }: CardCall) => {
-      if (!pausedHere()) await within(CALL_MS, tell(user.id, plugin, said));
+    const act = async (call: CardCall) => {
+      if (call.plugin === undefined) {
+        session()?.changed();
+      } else if (!pausedHere()) {
+        const { id: _, plugin, ...said } = call;
+        await within(CALL_MS, tell(user.id, plugin, said));
+      }
       // The widgets have the cards as they are now, not once they settle.
       await Promise.all([settle(), within(SEND_MS, sent(store))]);
-      await NextTodo.cardCalled({ id });
+      await NextTodo.cardCalled({ id: call.id });
     };
     const heard = NextTodo.addListener("cardCall", (call) => void act(call));
     return () => void heard.then((h) => h.remove());

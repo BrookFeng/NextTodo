@@ -252,7 +252,7 @@ await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, te
   }
   ```
 - In a phone's widget it is a picture, so animations stand still; put the card up again and it is drawn anew, on Android with the app closed too.
-- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; and, until the app is next opened, on HarmonyOS once a card changes with the app closed, and on any phone once your plugin was updated.
+- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; on HarmonyOS once a card changes with the app closed, until the app is next opened; and on Android for a few seconds, once the widget was just placed or your plugin updated.
 
 #### Buttons on a card {#card-buttons}
 

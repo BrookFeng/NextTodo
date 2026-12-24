@@ -890,6 +890,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
             if (Cards.placed(applicationContext)) {
                 Cards.refresh(applicationContext)
+                Cards.askLook(applicationContext)
                 Cards.turnDay(applicationContext)
             }
             if (synced || !soon) Result.success() else Result.retry()
