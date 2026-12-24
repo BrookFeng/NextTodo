@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.webkit.WebView
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.IntentCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.JSArray
@@ -26,6 +27,8 @@ import org.json.JSONObject
  * in a window of its own, the app it was opened over showing dimmed behind it. Opened by the widget's
  * `+`, the app's shortcut, the Quick Settings tile, and what other apps share. */
 class QuickAddActivity : BridgeActivity() {
+    private var motion: QuickAddMotion? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
         // 自用：首次加载直接打开快速添加页，避免 Capacitor 先载入默认首页再换页。
@@ -35,14 +38,33 @@ class QuickAddActivity : BridgeActivity() {
         if (bridge == null) return
         OldWebView.version(this)?.let { return OldWebView.show(this, it) }
         bridge.webView.setBackgroundColor(Color.TRANSPARENT)
-        // Capacitor's first page, the app's, may be drawn before the card's replaces it: over the app the card
-        // is opened on, all of it, for half a second. Unseen until the card's is.
-        bridge.webView.alpha = 0f
-        bridge.addWebViewListener(object : WebViewListener() {
-            override fun onPageCommitVisible(view: WebView, url: String) {
-                if (Uri.parse(url).path == PAGE) view.alpha = 1f
+        // 自用：仿 GestureEVO 的自绘弹窗动画，系统窗口转场已关闭。
+        motion = QuickAddMotion(this, bridge)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = hideWithAnimation {
+                finish()
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
             }
         })
+        bridge.addWebViewListener(object : WebViewListener() {
+            override fun onPageCommitVisible(view: WebView, url: String) {
+                if (Uri.parse(url).path == PAGE) motion?.show()
+            }
+        })
+        if (Uri.parse(bridge.webView.url ?: "").path == PAGE) motion?.show()
+    }
+
+    /** 自用：按 GestureEVO 的退场曲线淡出后，再交回调用方收起/关闭卡片。 */
+    fun hideWithAnimation(onEnd: () -> Unit) {
+        val m = motion
+        if (m == null) onEnd() else m.hide(onEnd)
+    }
+
+    override fun onDestroy() {
+        motion?.release()
+        motion = null
+        super.onDestroy()
     }
 
     /** 自用：沿用默认 Capacitor 配置，只把起始路径设为快速添加页，保留混合内容、插件等全部设置。 */
