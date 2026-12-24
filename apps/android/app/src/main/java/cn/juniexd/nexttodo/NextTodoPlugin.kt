@@ -177,7 +177,8 @@ open class NextTodoPlugin : Plugin() {
                 .put("calendar", Reminders.calendarOn(context))
                 .put("badge", Badge.here(context))
                 .put("overlay", Settings.canDrawOverlays(context))
-                .put("quiet", quiet()),
+                .put("quiet", quiet())
+                .put("held", Reminders.held(context)),
         )
     }
 
@@ -935,6 +936,9 @@ open class NextTodoPlugin : Plugin() {
 
         /** Hands the app's page `call` of a plugin's card (`CardCalls`); whether it is there. */
         fun cardCall(call: JSObject): Boolean = synchronized(movesLock) { appPage?.apply { notifyListeners(CARD_CALL, call, true) } } != null
+
+        /** Tells the app's page, where it is there, that the system held a reminder back (`Reminders.held`). */
+        fun reminderHeld(): Unit = synchronized(movesLock) { appPage?.notifyListeners("reminderHeld", JSObject()) }
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
          * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with no page

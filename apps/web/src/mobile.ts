@@ -50,6 +50,9 @@ export interface ReminderSettings {
   calendar?: boolean;
   /** On Android, whether the launcher takes a number on the icon. */
   badge?: boolean;
+  /** On Android, the last reminder the system held back, due at `at` and shown at `shown` (docs/android/reminders.md#来晚了);
+   * none from an older app. */
+  held?: { at: number; shown: number };
 }
 
 /** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
@@ -241,6 +244,8 @@ export interface NextTodoPlugin {
    * `occurrence` of a repeating one, to be due on `date` (docs/android/reminders.md#弹窗提醒). Those asked for
    * before the page listened come once it does. */
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
+  /** On Android, a reminder has just come that the system held back (`ReminderSettings.held`). */
+  addListener(event: "reminderHeld", f: () => void): Promise<PluginListenerHandle>;
   /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;
   /** Call `id` is done with: the widgets have the cards as it left them. */

@@ -39,6 +39,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - In the graph each chain has a block of its own on a light band, in the list's order, with the tasks linked to no others last, instead of all mixed together; on phones the tasks are wider and show more of their titles.
 - A folder or filter page whose name starts with an emoji, like "👔Work", has the emoji as its icon.
 
+#### Reminders
+
+- On Android, when the system held a reminder back, Next says how late it came and what to set.
+
 #### Plugins
 
 - A plugin's package that GitHub won't give comes from a mirror in China instead.

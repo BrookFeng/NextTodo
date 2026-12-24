@@ -1,5 +1,6 @@
 package cn.juniexd.nexttodo.reminders
 
+import android.app.ActivityManager
 import android.app.AlarmManager
 import android.app.KeyguardManager
 import android.app.Notification
@@ -12,12 +13,14 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.compose.ui.graphics.toArgb
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Channels
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.Language
+import cn.juniexd.nexttodo.NextTodoPlugin
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.OwnCalendar
 import cn.juniexd.nexttodo.R
@@ -28,6 +31,7 @@ import cn.juniexd.nexttodo.hhmm
 import cn.juniexd.nexttodo.upperFirst
 import cn.juniexd.nexttodo.widget.CardRefreshWorker
 import cn.juniexd.nexttodo.widget.Widget
+import com.getcapacitor.JSObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -118,6 +122,16 @@ object Reminders {
 
     /** Up to when reminders have been shown, in milliseconds. */
     private const val MARK = "mark"
+
+    /** The last reminder the system held back, as JSON `{at, shown}`: when it was to show, and when it did
+     * (docs/android/reminders.md#来晚了). */
+    private const val HELD = "held"
+
+    /** How late a reminder is that was held back, not just slow to come. */
+    private const val HELD_MS = 5 * 60_000L
+
+    /** When the phone last said it was up and unlocked: no app reminds before. */
+    private const val STARTED = "started"
 
     /** How long after its time a reminder missed is still shown (docs/design/dates.md#提醒). */
     private const val CATCH_UP_MS = 72 * 3600 * 1000L
@@ -560,6 +574,7 @@ object Reminders {
             if (every > 0 && n < MOST_AGAIN) again.put(r.task, JSONObject().put("at", r.at).put("until", now + every * 60_000L).put("n", n + 1)) else again.remove(r.task)
         }
         prefs(context).edit().putLong(MARK, now).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).putString(AGAIN, again.toString()).commit()
+        holdBack(context, came.map { it.second }, now)
         schedule(context)
         val card = card(context)
         val present = present(context)
@@ -583,6 +598,27 @@ object Reminders {
         for (n in carded) locked.put(lockedKey(n), n.at)
         prefs(context).edit().putString(LOCKED, locked.toString()).commit()
         return emptyList()
+    }
+
+    /** Keeps the first of the reminders due at `times` that the system let come only `now`, for the app to say what to do
+     * about it: not one due while the phone was off, nor where it could not come on time or the calendar stood in. */
+    private fun holdBack(context: Context, times: List<Long>, now: Long) {
+        val up = maxOf(now - SystemClock.elapsedRealtime(), prefs(context).getLong(STARTED, 0))
+        val at = times.filter { it > up && now - it >= HELD_MS }.minOrNull() ?: return
+        if (!exact(context) || calendarOn(context) || !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return
+        prefs(context).edit().putString(HELD, JSONObject().put("at", at).put("shown", now).toString()).commit()
+        NextTodoPlugin.reminderHeld()
+    }
+
+    /** `HELD`; none so far. */
+    fun held(context: Context) = prefs(context).getString(HELD, null)?.let { JSObject(it) }
+
+    /** The phone is up and unlocked, as it says once: what was due till now could not come. From Android 15 an app stopped
+     * by force is told the same as it is opened: what it missed was held back. */
+    fun started(context: Context) {
+        val stopped = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+            context.getSystemService(ActivityManager::class.java).getHistoricalProcessStartReasons(1).any { it.wasForceStopped() }
+        if (!stopped) prefs(context).edit().putLong(STARTED, System.currentTimeMillis()).apply()
     }
 
     /** Which plugin's notification it is among the reminders come due while the phone was locked, which are by task. */
@@ -673,7 +709,7 @@ object Reminders {
     @Synchronized
     fun clear(context: Context) {
         prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).remove(HANDLED).remove(NOTICES)
-            .remove(TELLING).remove(DIGEST_TIME).remove(BADGE).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
+            .remove(HELD).remove(TELLING).remove(DIGEST_TIME).remove(BADGE).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
         schedule(context)
         backUp(context, false)
         Badge.show(context, 0)

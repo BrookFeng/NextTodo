@@ -281,10 +281,13 @@ Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the
 
 ### On Android, reminders stop soon after the app goes to the background {#background}
 
-On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again:
+On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again, and the top of Next says "The last reminder came … late". Set it up like this:
 
 1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
-2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
+2. Allow it to start by itself and run in the background, and lift the battery limits; each brand calls these something else:
+   - Xiaomi, Redmi (HyperOS): allow "Autostart", and set the battery saver to "No restrictions". Autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
+   - Honor, Huawei: under "Apps → App launch" in the system settings, turn off "Manage automatically" for NextTodo, and turn on "Auto-launch", "Secondary launch" and "Run in background".
+   - OPPO, OnePlus, vivo and others: search the system settings for "auto-launch" and "battery usage", and let NextTodo start by itself and run in the background.
 3. If reminders still come late or not at all (on OPPO and OnePlus phones, say), turn on "Alarm mode" in "Settings → Reminders": reminders are set as alarms, which usually come on time more reliably, though the status bar may show an alarm icon.
 4. If the system still often closes the app, turn on "Backup reminders" in "Settings → Reminders": when the app doesn't remind you on time, the system calendar does a minute later, even with the app closed. The calendar's reminders have no "Done" button; deal with the task in the app. Turn it off before uninstalling the app, or the calendar goes on reminding you; if the app is gone already, delete the "NextTodo reminders" calendar in the calendar app.
 

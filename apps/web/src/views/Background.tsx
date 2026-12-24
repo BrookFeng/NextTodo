@@ -8,15 +8,22 @@ import { calendarFolders, calendarState, setCalendar, setCalendarFolders } from 
 import { NextTodo } from "../native";
 import { app } from "../api/http";
 import type { FolderPicks } from "../domain/board";
+import { duration } from "../domain/dates";
+import { useKept } from "../kept";
 import { folderParts } from "../next-filter";
 import { useSession, useView } from "../session";
 import { Select, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
+import { openHelp } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { FolderChecks } from "./pickers";
-import { tr } from "../i18n";
+import { sentences, tr } from "../i18n";
 
 const TIP_SEEN = "nexttodo.backgroundTip";
+/** When the user last put away that a reminder had been held back, in milliseconds. */
+const HELD_SEEN = "nexttodo.heldTip";
+/** How long it isn't said again after that, should another be. */
+const HELD_AGAIN = 7 * 24 * 3600_000;
 
 /** Whether the reminder card was turned on without the permission it needs, which the system
  * settings opened for: it goes on once that is given. */
@@ -121,16 +128,13 @@ export function SystemSettings() {
     <>
       {app === "android" && (
         <div className="group">
-          <Row title={tr("自启动和省电")} sub={HYPER_OS} action={[tr("打开设置"), () => NextTodo.openAppSettings()]} />
+          <Row title={tr("自启动和省电")} sub={sentences([tr("请允许自启动，并将省电策略设为“无限制”（各品牌的叫法不同），小组件和提醒才能按时工作。"), tr("如需在屏幕顶部弹出提醒，还需在通知设置的“提醒”中允许“悬浮通知”")])} action={[tr("打开设置"), () => NextTodo.openAppSettings()]} />
         </div>
       )}
       {calendar !== null && <CalendarSettings allowed={calendar} />}
     </>
   );
 }
-
-/** What HyperOS needs for the widget and reminders: docs/android.md#澎湃-os. */
-const HYPER_OS = tr("澎湃 OS 需允许自启动、将省电策略设为“无限制”，小组件和提醒才能按时工作；如需在屏幕顶部弹出提醒，还需在通知设置的“提醒”中允许“悬浮通知”");
 
 function Row({ title, sub, action }: { title: string; sub: string; action?: [string, () => unknown] }) {
   return (
@@ -232,20 +236,57 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
   );
 }
 
-/** Shown once on the first start: autostart is off by default on HyperOS. */
+/** Shown once on the first start, autostart being off by default on many phones; and from then on where the system held a
+ * reminder back, how late it came (docs/android/reminders.md#来晚了), for those it never happens to never to hear of it. */
 export function BackgroundTip() {
   const [seen, setSeen] = useState(() => localStorage.getItem(TIP_SEEN) !== null);
-  if (seen) return null;
+  if (seen) return <HeldTip />;
   const dismiss = () => {
     localStorage.setItem(TIP_SEEN, "");
     setSeen(true);
   };
   return (
     <div className="tip-card">
-      <p>{tr("为确保提醒和小组件按时工作，请在系统设置中允许 NextTodo 自启动，并将省电策略设为“无限制”；如需在屏幕顶部弹出提醒，还需在通知设置的“提醒”中允许“悬浮通知”。此项也可在设置中找到。")}</p>
+      <p>{tr("为确保提醒和小组件按时工作，请在系统设置中允许 NextTodo 自启动，并将省电策略设为“无限制”（各品牌的叫法不同）；如需在屏幕顶部弹出提醒，还需在通知设置的“提醒”中允许“悬浮通知”。此项也可在设置中找到。")}</p>
       <div className="tip-actions">
         <button className="text-btn" onClick={dismiss}>
           {tr("关闭")}
+        </button>
+        <button
+          className="text-btn"
+          onClick={() => {
+            dismiss();
+            void NextTodo.openAppSettings();
+          }}
+        >
+          {tr("前往设置")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const heldReminder = async () => (await NextTodo.reminderSettings()).held;
+
+function HeldTip() {
+  const [held, check] = useAllowed(heldReminder);
+  const [seen, keepSeen] = useKept(HELD_SEEN);
+  // Opening the app is often what lets it through: it comes while the page is there.
+  useEffect(() => {
+    const told = NextTodo.addListener("reminderHeld", () => void check());
+    return () => void told.then((t) => t.remove());
+  }, [check]);
+  if (!held || held.shown < (seen === null ? 0 : Number(seen) + HELD_AGAIN)) return null;
+  const dismiss = () => keepSeen(`${Date.now()}`);
+  return (
+    <div className="tip-card">
+      <p>{tr("上个提醒晚了 {{late}}：系统未让 NextTodo 在后台运行。请在系统设置中允许自启动和后台运行，并取消省电限制。", { late: duration(held.shown - held.at) })}</p>
+      <div className="tip-actions">
+        <button className="text-btn" onClick={dismiss}>
+          {tr("关闭")}
+        </button>
+        <button className="text-btn" onClick={() => openHelp("faq#background")}>
+          {tr("查看办法")}
         </button>
         <button
           className="text-btn"
