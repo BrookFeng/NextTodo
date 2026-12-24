@@ -353,6 +353,11 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         made.batches.push(format!("m{b}"));
         batches.push(batch);
     }
+    // The days go forward to the last batch, for undoing it to bring back what was seen before it: a task due some days after a
+    // repeating one waits for it by the day it is, and would be given its date on an earlier one.
+    if let Some(latest) = batches.iter().filter_map(|b| b["today"].as_str()).max().map(str::to_owned) {
+        batches.last_mut().unwrap()["today"] = latest.into();
+    }
     let last = batches.last().unwrap().clone();
     if last["ops"].as_array().unwrap().iter().all(|op| op["op"] != "undo") {
         let mut undo = json!({ "id": UNDO, "ops": [{ "op": "undo", "mutation": last["id"] }] });

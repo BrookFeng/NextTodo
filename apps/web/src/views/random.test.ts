@@ -297,6 +297,12 @@ async function run(n: number) {
     if (!Object.keys(mine).length) return;
     await second.page.goto(page.url());
     await second.page.waitForTimeout(1200);
+    // Signed out from the first, by 退出其他所有设备 say.
+    if (await second.page.locator("input[autocomplete=username]").count()) {
+      await signIn(second.page, name);
+      await second.page.goto(page.url());
+      await second.page.waitForTimeout(1200);
+    }
     await settle(second.page);
     const theirs = await rows(second.page);
     const still = await rows(page);
