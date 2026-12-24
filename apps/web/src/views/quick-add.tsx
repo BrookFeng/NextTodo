@@ -350,7 +350,7 @@ export function QuickAdd({
   const [dating, setDating] = useState<DatesTab | null>(null);
   const [full, setFull] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
-  const { flash } = useMarking();
+  const { flash, viewingAdded } = useMarking();
   const [enterSends] = useEnterSends();
   const online = useConnection() === "online";
   const vision = useAiVision(user.id, online && ai && staged.some((f) => isPicture(f.type)));
@@ -691,6 +691,10 @@ export function QuickAdd({
     if (folder === undefined) addedTo(board, page, into);
     snack({
       text: links.length ? tr("已添加 {{count}} 项并串联", { count: tasks.length }) : tr("已添加 {{count}} 项", { count: tasks.length }),
+      more: viewingAdded(
+        sent.id,
+        tasks.map((t) => t.id),
+      ),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });
@@ -762,6 +766,7 @@ export function QuickAdd({
         : to === here
           ? tr("已添加“{{value}}”", { value: words.title })
           : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
+      more: viewingAdded(sent.id, [id]),
       action: tr("撤销"),
       onAction: () => undo(sent.id),
     });

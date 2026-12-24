@@ -24,7 +24,7 @@ import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
-import { addedAt, addedUrl, folderPageAt, useFolderView, useSelection } from "./nav";
+import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue, useDays } from "./reschedule";
@@ -161,14 +161,12 @@ type BatchAction = { icon: LucideIcon; label: string; danger?: boolean; disabled
 /** What can be done to the tasks chosen on `place`, each asked first; and the panel to pick a folder
  * or people in. Done, the batch ends. */
 function useBatchActions(place: Place, chosen: Task[], end: () => void): { actions: BatchAction[]; remove(): void; panel: ReactNode } {
-  const { store, user } = useSession();
+  const { store } = useSession();
   const commit = useCommit();
   const commitCopy = useCommitCopy();
   const undo = useUndo();
   const { confirm, snack } = useFeedback();
   const marking = useMarking();
-  const [, navigate] = useLocation();
-  const { select } = useSelection();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
@@ -327,8 +325,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const r = await commitCopy(ops, files, tr("复制事项"));
     if (!r) return;
     marking.flash(copies);
-    const view = () => (copies.length > 1 ? navigate(addedUrl(user.id, r.id, copies)) : select(copies[0]));
-    done(r, tr("已复制 {{count}} 项", { count: copies.length }), { label: tr("查看"), onClick: view });
+    done(r, tr("已复制 {{count}} 项", { count: copies.length }), marking.viewingAdded(r.id, copies));
   };
 
   const move = (folder: FolderId | null) => {
