@@ -17,7 +17,7 @@ docker compose logs nexttodo | grep "setup code"
 然后打开网页，创建第一个管理员，见下面的[第一个管理员](#第一个管理员)。
 
 - 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。
-- 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。
+- 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。[直接用 HTTP](#直接用-http) 时不能用[浏览器禁止连接的端口](design.md#连不上的端口)，如 6666；反向代理对外的端口也是。
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
 - Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
 - [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。
@@ -192,7 +192,7 @@ docker compose start
 NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/deploy.sh
 ```
 
-- 先用 `deploy/build.sh` 构建（见[构建发布](#构建发布)），再按服务器的架构打出镜像，用 `docker save | ssh <主机> docker load` 传过去。工作区干净、`target/deploy` 已经是这个提交构建的（比如刚用 `release.sh` 发布过）时，直接用它，不再构建：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记。
+- 先用 `deploy/build.sh` 构建（见[构建发布](#构建发布)；这个提交已经构建过的直接用，比如刚用 `release.sh` 发布过），再按服务器的架构打出镜像，用 `docker save | ssh <主机> docker load` 传过去。
 - 三个环境变量都要给出：ssh 主机名、服务器上的绝对路径（只含字母、数字和 `/._-`）、本机监听的端口。端口没有默认值，免得部署时把正在运行的服务换到反向代理不知道的端口。
 - 服务器上的 `NEXTTODO_DIR` 里放 `compose.yaml`、`.env` 和 `data/`。`deploy/switch.sh` 负责换版本：先检查新配置，留着旧的 `compose.yaml` 和 `.env`（`.env` 只换 `NEXTTODO_IMAGE` 和 `NEXTTODO_PORT`，其他设置如 `NEXTTODO_SECRET_KEY` 保持不变，文件只有 root 能读），新版本启动后 30 秒内首页没有响应就换回上一个。
 
@@ -237,11 +237,12 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`；发版前在干净的工作区里跑过 `./check.sh release` 的，它把通过的提交记在 `target/checked`，这个提交就不再跑），再构建全部，版本 `<deploy/version>.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
-| `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)）和 GitHub Releases：GitHub 上先传成草稿，同时推镜像，镜像推完再传 AtomGit，都传完才公开 GitHub 的版本（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`；发版前在干净的工作区里跑过 `./check.sh release` 的（它还照 `deploy/site.sh --app` 构建一次网页本机版），它把通过的提交记在 `target/checked`，这个提交就不再跑），再构建全部，版本 `<deploy/version>.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/release.sh` | 发布已推送的提交，先用 `build.sh` 构建：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)）和 GitHub Releases：GitHub 上先传成草稿，同时推镜像，镜像推完再传 AtomGit，都传完才公开 GitHub 的版本（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。
+- 一个提交只构建一次：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记；再运行它（`release.sh` 和 `deploy.sh` 都先运行它）时，记的就是当前提交、两个目录都在的直接用。所以发版前可以先构建好，发布时只剩上传，约 4 分钟；上传失败重跑也不用重新构建。要重新构建的，先删掉 `target/deploy`。
 - `release.sh` 推送镜像或传 AtomGit 失败时停下，不发 GitHub Release；已经推上去的标签和传上去的文件不撤回，修好后在同一个提交上重跑（AtomGit 上同名的文件会被覆盖）。
 - 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
@@ -269,9 +270,9 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 - 收款码 `qr.png` 是把微信收款码里的链接重新画成的二维码：纠错等级 H，模块用主色、相邻的连成一片、外角倒圆，中间放 NextTodo 的图标。页面上它放在白卡片上，外面一圈微信绿，顶上写“微信支付”，像微信自己的收款码，一眼认得出；不用微信的图标。换收款码时照样重画，存成 128 色的调色板 PNG（约 22 KB，和原图看不出差别），画好后先用微信扫一下确认。手机上看时，提示长按保存图片、再在微信“扫一扫”里从相册选取。
 - 名单开头一句“收到 N 位朋友的 M 份心意”：人数含不具名的，份数是笔数，不说金额，也不说“几杯奶茶”（奶茶只是个说法）。
-- 下面每笔一条留言：QQ 头像，旁边是付款备注的气泡，指向头像；按赞助的先后排，居中换行，气泡轮换几种淡色。同一个人的每条备注各占一条，一条备注都没写的只放一次头像。不显示名字和金额：QQ 昵称要登录才查得到，名字靠作者一个个找又太费事。
+- 下面每笔一条留言：QQ 头像（没留 QQ 号、留了 GitHub 用户名的用 GitHub 头像），旁边是付款备注的气泡，指向头像；按赞助的先后排，居中换行，气泡轮换几种淡色。同一个人的每条备注各占一条，一条备注都没写的只放一次头像。不显示名字和金额：QQ 昵称要登录才查得到，名字靠作者一个个找又太费事。
 - 累计金额分三档，不写档次名：50 元以下是淡色气泡；50 元起头像大一些、带图标配色的圆环，气泡用主色；200 元起头像和字再大一些，气泡是主色渐变。
-- 没留 QQ 号的、不想上名单的，头像和备注都不显示，只算进“还有 N 位不具名的朋友”。默认本人同意上名单、公开备注，不愿意的由作者改成不具名；记录时备注照抄，微信表情换成 emoji，备注里留的 QQ 号不抄。
-- QQ 号不进仓库，也不出现在网页上（QQ 头像的地址里带着 QQ 号）。赞助记录放在仓库外的 `~/.config/nexttodo/sponsors.txt`，按先后一行一笔：QQ 号、金额（元，最多两位小数）、备注，用空格隔开，备注可以不写；没留 QQ 号的写 `-`，不想上名单的在 QQ 号前面加 `-`（只要有一笔加了就不上），`#` 开头的是注释。同一个 QQ 号的多笔金额相加。
-- `node apps/site/sponsors/update.mjs` 读这份记录：下载上名单的人的 QQ 头像存进 `avatars/`（按第一次赞助的先后编号，文件名不带 QQ 号），写出 `sponsors.json`（每条留言的头像文件、档次和备注，以及人数、笔数和不具名的人数）。页面构建时收款码和头像都内联进页面（`.vitepress/config.ts` 的 `assetsInlineLimit`），不单独请求：国内不开代理时，github.io 上的页面文字能显示，单独请求的图片却常加载不出来。
+- QQ 号和 GitHub 用户名都没留的、不想上名单的，头像和备注都不显示，只算进“还有 N 位不具名的朋友”。默认本人同意上名单、公开备注，不愿意的由作者改成不具名；记录时备注照抄，微信表情换成 emoji，备注里留的 QQ 号不抄。
+- QQ 号和 GitHub 用户名不进仓库，也不出现在网页上（头像的地址里带着它们）。赞助记录放在仓库外的 `~/.config/nexttodo/sponsors.txt`，按先后一行一笔：QQ 号或 `@GitHub 用户名`、金额（元，最多两位小数）、备注，用空格隔开，备注可以不写；都没留的写 `-`，不想上名单的在最前面加 `-`（只要有一笔加了就不上），`#` 开头的是注释。同一个人的多笔金额相加。
+- `node apps/site/sponsors/update.mjs` 读这份记录：下载上名单的人的头像存进 `avatars/`（按第一次赞助的先后编号，文件名不带 QQ 号和用户名），写出 `sponsors.json`（每条留言的头像文件、档次和备注，以及人数、笔数和不具名的人数）。页面构建时收款码和头像都内联进页面（`.vitepress/config.ts` 的 `assetsInlineLimit`），不单独请求：国内不开代理时，github.io 上的页面文字能显示，单独请求的图片却常加载不出来。
 - 加人：改记录、运行脚本、提交，再发布官网。

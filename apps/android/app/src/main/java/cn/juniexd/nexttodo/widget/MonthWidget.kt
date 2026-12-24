@@ -1,8 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
-import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.Intent
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.text.LineBreaker
@@ -33,12 +31,10 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
@@ -46,6 +42,7 @@ import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -62,7 +59,6 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.formatDate
 import cn.juniexd.nexttodo.weekdays
@@ -71,42 +67,39 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 /** The home-screen month: the weeks of its days and the titles of what is due on them, done ones struck
- * through, from last month's to the month after next's. See docs/android/widgets.md#月历. */
+ * through, or a dot each and the list of the day picked, from last month's to the month after next's. See
+ * docs/android/widgets.md#月历. */
 class MonthWidget : GlanceAppWidget() {
-    // One copy, as the time grid's: the launcher takes the whole widget at once, and this one has much in
-    // it. Laid out by the height the options give (`height`).
     override val sizeMode = SizeMode.Single
 
     override val previewSizeMode = previewAt(300.dp, 330.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown { Agenda.week(context, widget) }
+        val changes = Agenda.weekChanges(context, widget, month = true)
+        val first = Widget.firstShown { Agenda.week(context, widget, month = true) }
         provideContent {
             val week by changes.collectAsState(first)
             // Turned to another month today, by the arrows in the title: past midnight, or with the title
-            // turned off, it is this month again.
-            val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
+            // turned off, it is this month again. And no day is picked.
+            val today = week.now.toLocalDate()
+            val turned = currentState(TURNED_ON) == today.toString()
             val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
-            val options = size()
-            val size = DpSize(currentState(WIDTH)?.dp ?: options.width, currentState(HEIGHT)?.dp ?: options.height)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, by, size) }
+            val picked = currentState(PICKED)?.takeIf { turned }?.let(LocalDate::parse)
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { MonthContent(week.speaking, week, by, picked) } }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, 0, size()) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, 0, null) }
     }
 }
 
-/** The day the month was turned on, in the widget's own state, and how many months from this one to. */
+/** The day the month was turned on, or another day picked (`PICKED`), in the widget's own state, and how many months
+ * from this one it was turned to. */
 private val TURNED_ON = stringPreferencesKey("turned_on")
 private val TURNED_BY = intPreferencesKey("turned_by")
 
@@ -115,12 +108,6 @@ private val TURNED_BY = intPreferencesKey("turned_by")
 private val MONTHS = -1..2
 
 private val ByKey = ActionParameters.Key<Int>("by")
-
-/** Its size as `size` has it, in dp, as the launcher gave it on resizing it since: Glance keeps the options
- * it started drawing with, and draws one of one size (`SizeMode.Single`) again only as its state or what it
- * shows changes. */
-private val WIDTH = intPreferencesKey("width")
-private val HEIGHT = intPreferencesKey("height")
 
 /** Below the weeks. */
 private val BOTTOM = 4.dp
@@ -132,15 +119,21 @@ private val HEAD_UNDER = 2.dp
 private val HEAD = HEAD_TOP + 30.dp + HEAD_UNDER
 
 @Composable
-private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
+private fun MonthContent(context: Context, week: Week, by: Int, picked: LocalDate?) {
+    val size = LocalSize.current
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
     val scale = look.scale
     val first = today.withDayOfMonth(1).plusMonths(by.toLong())
-    // The calendar on its day: today in this month, else the first.
-    val calendar = open(context, "nexttodo://calendar/month/${if (by == 0) today else first}")
-    val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, today.toString()))
+    val start = first.minusDays(intoWeek(first, week.weekStart))
+    // Four to six, as the app's month.
+    val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
+    // The calendar on its day: without titles, the one picked while the month has it; else today in this month, the first
+    // in another.
+    val day = picked?.takeIf { !week.titled && it >= start && it < start.plusDays(7L * weeks) } ?: if (by == 0) today else first
+    val calendar = open(context, "nexttodo://calendar/month/$day")
+    val add = quickAdd(context, week.switch.into, if (week.titled) today else day)
     val refresh = actionRunCallback<AgendaRefreshAction>()
     Card {
         // Signing out, the list is emptied after the token is gone.
@@ -152,15 +145,12 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         }
         // Heights in dp as the text in them grows, with the system's font size too.
         val grow = scale * LocalContext.current.resources.configuration.fontScale
-        Row(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow).clickable(calendar), verticalAlignment = Alignment.CenterVertically) {
-            val weekdays = context.weekdays()
-            for (w in if (week.weekStart == DayOfWeek.SUNDAY) listOf(weekdays.last()) + weekdays.dropLast(1) else weekdays) {
-                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center, fontFamily = LocalColors.current.font))
-            }
+        val high = size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM
+        if (!week.titled) {
+            DotMonth(context, week, first, start, weeks, day, size.width, high, size.height >= STACKED_FROM * grow, grow, calendar)
+            return@Card
         }
-        val start = first.minusDays(intoWeek(first, week.weekStart))
-        // Four to six, as the app's month.
-        val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
+        Weekdays(context, week, grow, calendar)
         // Those due, then those ended, each by the time they start that day or are due, those with one first, as the app's;
         // not a span on the day it ends at midnight.
         val drawnAt = { e: Entry -> e.due.spanStart?.takeIf { it.date == e.due.date }?.time ?: e.due.time ?: LocalTime.MAX }
@@ -169,7 +159,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
             val on = { e: Entry -> e.due.spanStart == null || e.due.spanStart.date >= day || day != e.due.date || e.due.time != LocalTime.MIDNIGHT }
             week.due[day].orEmpty().filter(on).sortedBy(drawnAt) + week.ended[day].orEmpty().filter(on).sortedBy(drawnAt)
         }
-        val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
+        val row = high / weeks
         // The paddings stay as they are as the text grows; the day's number does not.
         val colors = LocalColors.current
         val room = row - textLine(context, 12f * scale, colors.face(colors.medium)) - CELL_TOP - 1.dp
@@ -227,6 +217,82 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         }
     }
 }
+
+@Composable
+private fun Weekdays(context: Context, week: Week, grow: Float, calendar: Action) {
+    Row(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow).clickable(calendar), verticalAlignment = Alignment.CenterVertically) {
+        val weekdays = context.weekdays()
+        for (w in if (week.weekStart == DayOfWeek.SUNDAY) listOf(weekdays.last()) + weekdays.dropLast(1) else weekdays) {
+            Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * week.look.scale, textAlign = TextAlign.Center, fontFamily = LocalColors.current.font))
+        }
+    }
+}
+
+/** The month without titles, its `weeks` from `start` with a dot for each task due, tapped to pick a day, and what is
+ * due on the one `picked`: `stacked`, the month over the list, else to its right (docs/android/widgets.md#不显示标题的月历).
+ * In what the widget has under its header: `wide`, and `high` without the weekdays' row. */
+@Composable
+private fun ColumnScope.DotMonth(context: Context, week: Week, first: LocalDate, start: LocalDate, weeks: Int, picked: LocalDate, wide: Dp, high: Dp, stacked: Boolean, grow: Float, calendar: Action) {
+    val scale = week.look.scale
+    val colors = LocalColors.current
+    val month = if (stacked) wide else wide * 3 / 5
+    val dayWide = (if (stacked) month else month - MONTH_END) / 7
+    val width = (dayWide.value * context.resources.displayMetrics.density).toInt()
+    val withDots = { (sp, gap): Pair<Float, Dp> -> textLine(context, sp * scale, colors.face(colors.medium)) + textLine(context, DOT_SIZE, colors.face()) + gap * 3 }
+    val full = withDots(NUMBERS.first()) + dayTextHigh(context, "国", width, scale, colors)
+    val row = if (stacked) ((high - LIST_LEAST * grow) / weeks).coerceIn(withDots(NUMBERS.first()), full) else high / weeks
+    val fits = NUMBERS.firstOrNull { row >= withDots(it) }
+    val (number, gap) = fits ?: NUMBERS.last()
+    val mark = { digits: Dp -> listOf(1f, 0.85f).firstOrNull { dayWide - DAY_MARGIN * 2 >= digits + em(context, HOLIDAY_MARK * scale * it) * 13 / 8 } }
+    val em = em(context, number * scale)
+    // Two digits are 9/8 of their size wide, 11/8 with today's disc (`DayNumber`).
+    val look = DotLook(number, gap, dots = fits != null, text = stacked && row >= full, mark(em * 9 / 8), mark(em * 11 / 8), width)
+    val grid: @Composable ColumnScope.() -> Unit = {
+        Weekdays(context, week, grow, calendar)
+        for (w in 0 until weeks) {
+            Row(GlanceModifier.defaultWeight().fillMaxWidth()) {
+                for (d in 0..6) {
+                    val day = start.plusDays(7L * w + d)
+                    DotDay(GlanceModifier.defaultWeight(), context, week, day, day.month == first.month, day == picked, look)
+                }
+            }
+        }
+    }
+    val list: @Composable ColumnScope.(DpSize) -> Unit = { size ->
+        CompositionLocalProvider(LocalSize provides size) { DayTasks(context, week, picked, MOST, calendar, 0.dp) }
+    }
+    if (stacked) {
+        Column(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow + row * weeks), content = grid)
+        list(DpSize(wide, high - row * weeks))
+    } else {
+        Row(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
+            Column(GlanceModifier.width(wide - month).fillMaxHeight()) { list(DpSize(wide - month, high)) }
+            Column(GlanceModifier.defaultWeight().fillMaxHeight().padding(end = MONTH_END), content = grid)
+        }
+    }
+}
+
+/** From this height on, the month without titles is over its list. */
+private val STACKED_FROM = 300.dp
+
+/** The least the list under it has: the day and two tasks. */
+private val LIST_LEAST = 96.dp
+
+/** After the month beside its list, for 休 and 班 not to touch the widget's edge. */
+private val MONTH_END = 6.dp
+
+/** A day's number in the month without titles, and the gap above it, above its dots and under them: as large as leaves
+ * the dots room, the smallest for six weeks in the lowest widget, and without the dots where larger text leaves them none. */
+private val NUMBERS = listOf(12f to 2.dp, 11f to 1.dp, 10f to 0.dp)
+
+/** How the days of the month without titles are drawn: the `number` that large, the `gap` around it (`NUMBERS`), the
+ * `dots` and the `text` written with it or not, `mark`, how large 休 and 班 are beside it, `markToday` beside today's,
+ * none without room for them, and the day's `width` in pixels. */
+private data class DotLook(val number: Float, val gap: Dp, val dots: Boolean, val text: Boolean, val mark: Float?, val markToday: Float?, val width: Int)
+
+/** The most tasks listed under it, as in the “接下来” widget, the month taking its share of what the launcher is handed
+ * at once. */
+private const val MOST = 20
 
 /** The weekdays' row. */
 private val WEEKDAYS = 14.dp
@@ -311,18 +377,6 @@ private class Fill(val kept: Int, val labels: List<Entry>, val hidden: Int) {
     fun views(lines: Int) = if (lines == 0) 0 else shown(lines) + (if (more(lines) > 0) 1 else 0)
 }
 
-/** The widget's size on the home screen as Glance has its options, from when it started drawing it: upright,
- * their least width and largest height; before the launcher has given any, the least it may be. */
-@Composable
-private fun size(): DpSize {
-    val options = LocalAppWidgetOptions.current
-    val least = LocalSize.current
-    return DpSize(
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }?.dp ?: least.width,
-        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }?.dp ?: least.height,
-    )
-}
-
 /** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month
  * from another, red `逾期 3` when anything is, which opens it on today, and the buttons; as `Header` is,
  * edge to edge. */
@@ -382,25 +436,8 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
     Column(cell.background(if (today) colors.todayColumn else colors.none)) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = lane * fill.kept), verticalAlignment = Alignment.CenterVertically) {
             DayNumber(day.dayOfMonth, inMonth, today, scale)
-            // A tag marked, or else a plugin's mark, before the festival, the solar term or the lunar day, as the app has it.
-            val text = mark ?: pluginMark?.text ?: label?.text
-            if (text != null) {
-                val color = when {
-                    !inMonth -> colors.done
-                    mark != null -> colors.tag(mark)
-                    pluginMark != null -> colors.badge(pluginMark.color)
-                    label?.note == true -> colors.primary
-                    else -> colors.secondary
-                }
-                // A long tag cut where it ends, as a title is.
-                val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                val small = GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = listOfNotNull(mark ?: pluginMark?.text, label?.say).joinToString(" ") }
-                Text(
-                    text,
-                    if (cut) small.height(firstLine(context, text, titles, 8f * scale, colors.face())) else small,
-                    style = TextStyle(color = color, fontSize = 8.sp * scale, fontFamily = colors.font),
-                    maxLines = if (cut) 2 else 1,
-                )
+            if (mark != null || pluginMark != null || label != null) {
+                DayText(GlanceModifier.defaultWeight().padding(start = 2.dp), context, inMonth, label, mark, pluginMark, TextAlign.Start, titles, scale)
                 label?.holiday?.let { HolidayMark(context, it, false, !inMonth, scale) }
             }
         }
@@ -422,13 +459,67 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
     }
 }
 
-/** A day's number, faint in another month; today's in a disc of the primary colour, as the app's month: one
+/** What is written with a day, if anything, in a line `width` pixels wide: a tag marked, or else a plugin's mark, before
+ * the festival, the solar term or the lunar day, as the app has it. */
+@Composable
+private fun DayText(modifier: GlanceModifier, context: Context, inMonth: Boolean, label: DayLabel?, mark: String?, pluginMark: Badge?, align: TextAlign, width: Int, scale: Float) {
+    val colors = LocalColors.current
+    val text = mark ?: pluginMark?.text ?: label?.text ?: return
+    val color = when {
+        !inMonth -> colors.done
+        mark != null -> colors.tag(mark)
+        pluginMark != null -> colors.badge(pluginMark.color)
+        label?.note == true -> colors.primary
+        else -> colors.secondary
+    }
+    // A long tag cut where it ends, as a title is.
+    val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val small = modifier.semantics { contentDescription = listOfNotNull(mark ?: pluginMark?.text, label?.say).joinToString(" ") }
+    Text(
+        text,
+        if (cut) small.height(dayTextHigh(context, text, width, scale, colors)) else small,
+        style = TextStyle(color = color, fontSize = 8.sp * scale, textAlign = align, fontFamily = colors.font),
+        maxLines = if (cut) 2 else 1,
+    )
+}
+
+/** How high `DayText` is. */
+private fun dayTextHigh(context: Context, text: String, width: Int, scale: Float, colors: Colors) =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) firstLine(context, text, width, 8f * scale, colors.face()) else textLine(context, 8f * scale, colors.face())
+
+/** A day of the month without titles, as `look` has it: its number, 休 or 班 beside it, what is written with it and a dot
+ * for each of up to three tasks due on it; a line around the one `picked`. All of it picks it. In at most nine views, two
+ * more with 休 or 班 and for the one picked, so that the widget's 500 are enough (see `Cell`). */
+@Composable
+private fun DotDay(modifier: GlanceModifier, context: Context, week: Week, day: LocalDate, inMonth: Boolean, picked: Boolean, look: DotLook) {
+    val colors = LocalColors.current
+    val scale = week.look.scale
+    val label = week.labels[day]
+    val tapped = modifier.fillMaxHeight().padding(top = look.gap, start = DAY_MARGIN, end = DAY_MARGIN).clickable(actionRunCallback<PickMonthDayAction>(actionParametersOf(DayKey to day.toString())))
+    val cell = if (picked) tapped.background(ImageProvider(R.drawable.widget_picked), colorFilter = ColorFilter.tint(colors.primary)) else tapped
+    val today = day == week.now.toLocalDate()
+    val mark = if (today) look.markToday else look.mark
+    val number = @Composable { DayNumber(day.dayOfMonth, inMonth, today, scale, look.number) }
+    Column(cell, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (label?.holiday == null || mark == null) {
+            number()
+        } else {
+            Row {
+                number()
+                HolidayMark(context, label.holiday, false, !inMonth, scale * mark)
+            }
+        }
+        if (look.text) DayText(GlanceModifier.fillMaxWidth(), context, inMonth, label, week.marked[day], week.pluginMarks[day], TextAlign.Center, look.width, scale)
+        if (look.dots) Dots(week.due[day].orEmpty().map { it to stateOf(it, week.now) }, look.gap)
+    }
+}
+
+/** A day's number, `sp` large, faint in another month; today's in a disc of the primary colour, as the app's month: one
  * view, as `HolidayMark` is, rounded from Android 12 on, and no higher than the other days' numbers. Two
  * digits nearly fill one as wide: the narrowest widget has room for no more beside 休 or 班. */
 @Composable
-private fun DayNumber(number: Int, inMonth: Boolean, today: Boolean, scale: Float) {
-    val metrics = LocalContext.current.resources.displayMetrics
-    val em = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f * scale, metrics) / metrics.density).dp
+private fun DayNumber(number: Int, inMonth: Boolean, today: Boolean, scale: Float, sp: Float = 12f) {
+    val em = em(LocalContext.current, sp * scale)
     val colors = LocalColors.current
     Text(
         "$number",
@@ -436,7 +527,7 @@ private fun DayNumber(number: Int, inMonth: Boolean, today: Boolean, scale: Floa
             .padding(horizontal = if (!today) 0.dp else if (number < 10) em * 3 / 8 else em / 8),
         style = TextStyle(
             color = if (today) colors.onPrimary else if (inMonth) colors.text else colors.done,
-            fontSize = 12.sp * scale,
+            fontSize = sp.sp * scale,
             fontWeight = if (today) FontWeight.Bold else colors.medium,
             fontFamily = colors.font,
         ),
@@ -495,17 +586,6 @@ private fun Lane(bars: List<Bar>, top: Dp, wide: Dp, high: Dp, scale: Float) {
     }
 }
 
-/** How high a line of `sp` large text in `face` is, with the system's font size: as a `TextView` with its font
- * padding has it. */
-private fun textLine(context: Context, sp: Float, face: Typeface): Dp {
-    val metrics = context.resources.displayMetrics
-    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
-        typeface = face
-    }
-    return (paint.fontMetricsInt.let { it.bottom - it.top } / metrics.density).dp
-}
-
 /** How high the first line of `text` is, `width` pixels wide, in `sp` large text in `face`, with the system's font
  * size and the fonts it falls back to, as a `TextView` lays it out: not the whole text on a line, a higher font
  * of a later line would have some of that show. */
@@ -524,9 +604,9 @@ private fun firstLine(context: Context, text: String, width: Int, sp: Float, fac
 }
 
 /** A dot for each of the first three of `entries`, in their states, as the app's month: those overdue
- * first, in the error colour, the rest in their folders'. Those of a colour side by side are a text. */
+ * first, in the error colour, the rest in their folders'; `gap` above them. Those of a colour side by side are a text. */
 @Composable
-private fun Dots(entries: List<Pair<Entry, State>>) {
+private fun Dots(entries: List<Pair<Entry, State>>, gap: Dp = DOTS_TOP) {
     val colors = LocalColors.current
     val runs = mutableListOf<Pair<ColorProvider, Int>>()
     for ((entry, state) in entries.take(3).sortedBy { it.second != State.OVERDUE }) {
@@ -534,7 +614,7 @@ private fun Dots(entries: List<Pair<Entry, State>>) {
         val c = if (state == State.OVERDUE) ink.overdue else ink.mark(entry.folder).first
         if (runs.lastOrNull()?.first == c) runs[runs.lastIndex] = c to runs.last().second + 1 else runs += c to 1
     }
-    Row(GlanceModifier.fillMaxWidth().padding(top = DOTS_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
+    Row(GlanceModifier.fillMaxWidth().padding(top = gap), horizontalAlignment = Alignment.CenterHorizontally) {
         runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = DOT_SIZE.sp, fontFamily = colors.font)) }
     }
 }
@@ -547,10 +627,25 @@ class TurnMonthAction : ActionCallback {
             if (by == 0) {
                 it.remove(TURNED_ON)
                 it.remove(TURNED_BY)
+                it.remove(PICKED)
             } else {
                 it[TURNED_ON] = today
                 it[TURNED_BY] = by
+                it[PICKED] = LocalDate.parse(today).withDayOfMonth(1).plusMonths(by.toLong()).toString()
             }
+        }
+        MonthWidget().update(context, glanceId)
+    }
+}
+
+/** Picks a day of the month without titles, which stays on the month it is turned to. */
+class PickMonthDayAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        updateAppWidgetState(context, glanceId) {
+            val today = LocalDate.now().toString()
+            if (it[TURNED_ON] != today) it.remove(TURNED_BY)
+            it[TURNED_ON] = today
+            it[PICKED] = parameters[DayKey]!!
         }
         MonthWidget().update(context, glanceId)
     }
@@ -562,6 +657,7 @@ class ThisMonthAction : ActionCallback {
         updateAppWidgetState(context, glanceId) {
             it.remove(TURNED_ON)
             it.remove(TURNED_BY)
+            it.remove(PICKED)
         }
         MonthWidget().update(context, glanceId)
     }
@@ -582,28 +678,5 @@ class MonthWidgetReceiver : WidgetReceiver() {
         super.onDisabled(context)
         Widget.unschedule(context)
         Agenda.placedChanged(context)
-    }
-
-    /** Resized, it is drawn again for its size (`WIDTH`, `HEIGHT`), while the broadcast lasts: not through Glance's
-     * handling of it, which holds the broadcast only for its own, nothing for one of one size. */
-    override fun onReceive(context: Context, intent: Intent) {
-        val options = intent.getBundleExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)
-        val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (intent.action != AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED || options == null || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-            return super.onReceive(context, intent)
-        }
-        val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                val id = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
-                updateAppWidgetState(context, id) {
-                    it[WIDTH] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-                    it[HEIGHT] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                }
-                glanceAppWidget.update(context, id)
-            } finally {
-                pending.finish()
-            }
-        }
     }
 }

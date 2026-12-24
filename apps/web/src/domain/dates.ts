@@ -31,6 +31,9 @@ const WEEK_CIRCLE = new Set(cut).size === 7 ? cut : WEEK;
 const MONTH_DAY = { month: "short", day: "numeric" } as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** A day, and a time on it if any. */
+export type Moment = { date: string; time?: string };
+
 /** `YYYY-MM-DD` of a moment, in local time. */
 export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -88,6 +91,7 @@ export const weekdayLong = (d: Date) => WEEK_LONG[d.getDay()];
 const monthShort = format({ month: "short" });
 const monthFull = format({ month: "long" });
 const monthLong = format({ year: "numeric", month: "long" });
+const monthYear = format({ year: "numeric", month: "short" });
 const yearLong = format({ year: "numeric" });
 
 /** Month `month`, 1–12, as a yearly repeat names it: `五月`, `May`. As `i18n::month` in Rust. */
@@ -99,6 +103,8 @@ export const monthName = (month: number) => monthShort(new Date(2000, month, 1))
 /** A calendar's title: `2026年12月`, `December 2026`; a year's, `2026年`, `2026`. */
 export const monthTitle = (year: number, month: number) => monthLong(new Date(year, month, 1));
 export const yearTitle = (year: number) => yearLong(new Date(year, 0, 1));
+/** What the year adds before and after `monthName`: `2027年` and nothing, nothing and ` 2027`. */
+export const yearAround = (year: number, month: number) => monthYear(new Date(year, month, 1)).split(monthName(month));
 
 /** `3 天`, `3 days`; and so for hours and minutes. */
 export const daysText = (count: number) => tr("{{count}} 天", { count });
@@ -120,7 +126,7 @@ export function deadline(due: Due): Date {
   return d;
 }
 
-const daysFrom = (now: Date, date: string) =>
+export const daysFrom = (now: Date, date: string) =>
   Math.round((day(date).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 864e5);
 
 export type DueKind = "overdue" | "today" | "week" | "later";
@@ -396,6 +402,9 @@ export const MAX_REMIND = 30 * 1440;
 
 /** How many reminders a due date may have, as the server has it. */
 export const MAX_REMINDERS = 100;
+
+/** The last moment a reminder can be put off to, as the server has it: the last there is a date for in every time zone. */
+export const MAX_UNTIL = 253_402_207_200_000;
 
 export type RemindUnit = "minute" | "hour" | "day";
 

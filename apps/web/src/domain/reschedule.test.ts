@@ -1,7 +1,8 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { movedFromCard, pastUntil, rescheduled } from "./reschedule";
+import { emptySnapshot } from "./data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const ID = "019a4b2c-0000-7000-8000-000000000001";
@@ -35,12 +36,22 @@ function moved(t: Task, date: string, time?: string | null) {
 
 function boardOf(t: Task) {
   const prefs = { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "20:00" }] } };
-  return new Board({ folders: [], tasks: [t], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-12-13" }, ME);
+  return new Board({ ...emptySnapshot(), tasks: [t], prefs }, { today: "2026-12-13" }, ME);
 }
 
 test("moving keeps the time and the reminders, and takes the start along", () => {
   const t = task({ start: "2026-12-08", start_time: "09:00", due: { date: "2026-12-10", time: "18:00", reminders: [{ before: 60 }] } });
   expect(moved(t, "2026-12-14")).toEqual({ op: "task.update", id: ID, due: { date: "2026-12-14", time: "18:00", reminders: [{ before: 60 }] }, start: "2026-12-12", start_time: "09:00" });
+});
+
+test("the start is taken along by the calendar and the clock, whatever the clocks are put forward in between", () => {
+  vi.stubEnv("TZ", "America/New_York");
+  onTestFinished(() => void vi.unstubAllEnvs());
+  // At 02:00 on March 14 the clocks there go on to 03:00.
+  expect(new Date("2027-03-14T02:30").getHours()).toBe(3);
+  const t = task({ start: "2027-03-13", start_time: "02:30", due: { date: "2027-03-13", time: "03:00" } });
+  expect(moved(t, "2027-03-14")).toMatchObject({ due: { date: "2027-03-14", time: "03:00" }, start: "2027-03-14", start_time: "02:30" });
+  expect(moved(t, "2027-03-14", "05:00")).toMatchObject({ start: "2027-03-14", start_time: "04:30" });
 });
 
 test("a repeating task moves this time only", () => {

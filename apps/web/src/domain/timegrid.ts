@@ -62,6 +62,13 @@ function pieceOf(due: Due, day: string): Pick<Block, "start" | "part" | "across"
   return due.time === "00:00" ? null : { part: "tail" };
 }
 
+/** What is picked on a day of the time grid to add to: the half hour `time` begins, or a stretch dragged out, `from` a time
+ * to `time`. */
+export type Slot = { time: string; from?: string };
+
+/** The stretch of a day from the half hour `a` to `b`, both in, whichever comes first. */
+export const stretch = (a: number, b: number): Required<Slot> => ({ from: slotTime(Math.min(a, b)), time: timeAt(Math.min(24 * 60 - 1, (Math.max(a, b) + 1) * 30)) });
+
 /** `HH:MM` where half hour `slot` begins. */
 export const slotTime = (slot: number) => `${String(Math.floor(slot / 2)).padStart(2, "0")}:${slot % 2 ? "30" : "00"}`;
 

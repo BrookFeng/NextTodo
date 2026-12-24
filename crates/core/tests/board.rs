@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use nexttodo_core::board::{Board, Now, Snapshot, Status};
+use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
-use nexttodo_core::model::{Date, FolderId, Task, Time};
+use nexttodo_core::filter;
+use nexttodo_core::model::{Date, Filter, FilterDue, FolderId, Task, Time};
 use nexttodo_core::recap;
 use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
@@ -40,7 +41,7 @@ struct Case {
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
-    /// How the user handled reminders elsewhere: `{task, at, until?}`, the task by name, the moments
+    /// How the user handled reminders elsewhere: `{task, at, until?, asked?}`, the task by name, the moments
     /// as `2026-11-12 20:00`.
     #[serde(default)]
     handles: Vec<Value>,
@@ -73,6 +74,8 @@ struct Expect {
     #[serde(default)]
     in_next: HashMap<String, Vec<String>>,
     #[serde(default)]
+    filtered: Vec<FilteredWant>,
+    #[serde(default)]
     steps: HashMap<String, Option<(usize, usize)>>,
     /// Each task due by another after it, by name: all of them.
     due_by: Option<HashMap<String, String>>,
@@ -95,6 +98,14 @@ struct Expect {
     snoozed: Vec<(String, String, String)>,
     /// The daily digests at 21:00 the device takes: when, and what each lists.
     digests: Option<Vec<(String, Vec<String>)>>,
+}
+
+/// What a kept filter, its folders by name, lets through of what can be done and of what can't yet.
+#[derive(Deserialize)]
+struct FilteredWant {
+    filter: Value,
+    next: Vec<String>,
+    waiting: Vec<String>,
 }
 
 /// A reminder as the device takes it: `[task, "2026-11-12 20:00", completable, "2026-11-12 #3" of the time
@@ -169,6 +180,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
                 "start_reminders": t.get("start_reminders").cloned().unwrap_or_else(|| json!([])),
                 "remind_at": t.get("remind_at").cloned().unwrap_or_else(|| json!([])),
                 "assignees": people(names, &t["assignees"]),
+                "tags": t.get("tags").cloned().unwrap_or_else(|| json!([])), "starred": t["starred"].as_bool().unwrap_or(false),
                 "created_at": t["created"].as_i64().unwrap_or(0), "updated_at": 0, "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
             })
         })
@@ -204,7 +216,12 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     let handles: Vec<Value> = case
         .handles
         .iter()
-        .map(|h| json!({ "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment) }))
+        .map(|h| {
+            json!({
+                "task": names.id(h["task"].as_str().unwrap()), "at": moment(&h["at"]), "until": h.get("until").map(moment),
+                "asked": h["asked"].as_bool().unwrap_or(false),
+            })
+        })
         .collect();
     let next_order: Vec<Value> = case.next_order.iter().map(|(t, key)| json!({ "task": names.id(t), "sort_key": key })).collect();
     serde_json::from_value(json!({
@@ -317,7 +334,7 @@ fn board_matches_fixtures() {
             assert_eq!(done, want.done, "{c}: recap");
             assert_eq!(got.overdue.iter().map(|t| names.name(t)).collect::<Vec<_>>(), want.overdue, "{c}: recap overdue");
         }
-        let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc)
+        let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc, moment(&board))
             .into_iter()
             .map(|r| {
                 let at = Now::utc(r.at);
@@ -335,8 +352,7 @@ fn board_matches_fixtures() {
             format!("{} {}", at.today.as_str(), at.time.unwrap().as_str())
         };
         if let Some(want) = &case.expect.device {
-            let now = Utc.moment(&board.now().today, board.now().time.as_ref().unwrap()).unwrap();
-            let device = reminders::device_reminders(&board, &Utc, Telling::Brief, now);
+            let device = reminders::device_reminders(&board, &Utc, Telling::Brief, moment(&board));
             let mut got: Vec<_> = device
                 .iter()
                 .map(|r| {
@@ -368,12 +384,37 @@ fn board_matches_fixtures() {
         for (f, want) in &case.expect.in_next {
             let from = folder(&mut names, f);
             assert_eq!(
-                &list(&names, board.next().into_iter().filter(|t| board.picks(t.folder_id, &[from], &[], true)).collect()),
+                &list(&names, board.next().into_iter().filter(|t| board.picks(t.folder_id, ticked(&[from]), true)).collect()),
                 want,
                 "{c}: in next from {f}"
             );
         }
+        for want in &case.expect.filtered {
+            let mut kept = want.filter.clone();
+            kept["name"] = "名字".into();
+            for k in ["folders", "except_folders"] {
+                for f in kept.get_mut(k).and_then(Value::as_array_mut).into_iter().flatten() {
+                    *f = json!(folder(&mut names, f.as_str().unwrap()));
+                }
+            }
+            let kept: Filter = serde_json::from_value(kept).unwrap();
+            let (picks, by) = (kept.picks(), board.due_by());
+            let passes = filter::passes(&board, &picks, &[], true);
+            let made = kept.due.map(|due| filter::made_by(due, &by, &board.now().today));
+            let ahead = matches!(kept.due, Some(FilterDue::Tomorrow | FilterDue::Week));
+            let through = |mut tasks: Vec<_>| {
+                tasks.retain(|&t| passes(t) && made.as_ref().is_none_or(|made| made(t)) && (ahead || !filter::rests(&board, &by, t)));
+                list(&names, tasks)
+            };
+            assert_eq!(through(board.next()), want.next, "{c}: next by {}", want.filter);
+            assert_eq!(through(board.waiting()), want.waiting, "{c}: waiting by {}", want.filter);
+        }
     }
+}
+
+/// These folders ticked, each with those inside it.
+fn ticked(folders: &[Option<FolderId>]) -> FolderPicks<'_> {
+    FolderPicks { folders, except_folders: &[], direct: false }
 }
 
 /// The user's local times as UTC's, which the web app's tests have for the local times wherever they run.
@@ -391,6 +432,13 @@ impl Zone for Utc {
     fn now(&self, ms: i64) -> Option<Now> {
         Some(Now::utc(ms))
     }
+}
+
+/// The moment it is on `board`: midnight where a case gives no time.
+fn moment(board: &Board) -> i64 {
+    let now = board.now();
+    let midnight = Time::try_from("00:00".to_owned()).unwrap();
+    Utc.moment(&now.today, now.time.as_ref().unwrap_or(&midnight)).unwrap()
 }
 
 #[test]

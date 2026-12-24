@@ -3,8 +3,9 @@
 # `pnpm harmony:build` in apps/web builds first, and crates/harmony:
 #   build.sh            the release, unsigned, as build/NextTodo-harmony.hap: sideloading tools sign it
 #                       with the user's own Huawei account;
-#   build.sh --install  a debug build, signed with DevEco's automatic signing (.sign/, the developer's own
-#                       Huawei account), installed on the device or emulator hdc is connected to, and started.
+#   build.sh --install  a debug build installed on the emulator or device hdc is connected to, and started; for
+#                       a device signed with DevEco's automatic signing (.sign/, the developer's own Huawei
+#                       account), which an emulator doesn't ask for.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -31,19 +32,25 @@ cp -R ../web/dist entry/src/main/resources/rawfile/web
 hvigor() { "$tools/hvigor/bin/hvigorw" --no-daemon "$@"; }
 
 if [ "${1:-}" = --install ]; then
-  hvigor assembleHap --mode module -p product=default -p buildMode=debug
   hdc=$sdk/toolchains/hdc
-  "$hdc" install -r entry/build/default/outputs/default/entry-default-signed.hap
+  case $("$hdc" list targets) in
+    127.0.0.1:*) task=default@PackingCheck hap=unsigned ;;
+    *) task=assembleHap hap=signed ;;
+  esac
+  hvigor "$task" --mode module -p product=default -p buildMode=debug
+  "$hdc" install -r "entry/build/default/outputs/default/entry-default-$hap.hap"
   "$hdc" shell aa start -a EntryAbility -b cn.juniexd.nexttodo
   exit
 fi
 
 # The version, as the other apps of the same commit have it (docs/harmonyos.md#更新); hvigorfile.ts
 # writes it in. Not incremental: hvigor's pack.info task doesn't count that version among its inputs and
-# would keep the last build's pack.info, which sideloading tools read the version from.
+# would keep the last build's pack.info, which sideloading tools read the version from. Up to the last task
+# before signing: `assembleHap` signs too where DevEco has signed the project once, with a debug certificate that
+# expires in 14 days, and fails from then on.
 version=$(<../../deploy/version).$(git rev-list --count HEAD)
 rm -rf build
-NEXTTODO_VERSION=$version hvigor assembleHap --no-incremental --mode module -p product=default -p buildMode=release
+NEXTTODO_VERSION=$version hvigor default@PackingCheck --no-incremental --mode module -p product=default -p buildMode=release
 mkdir -p build
 cp entry/build/default/outputs/default/entry-default-unsigned.hap build/NextTodo-harmony.hap
 echo "已构建 build/NextTodo-harmony.hap（$version）"

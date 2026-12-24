@@ -6,9 +6,10 @@ mod dates;
 mod log;
 mod read;
 pub(crate) mod text;
+pub(crate) mod typed;
 pub(crate) mod write;
 
-pub use args::due_typed;
+pub use typed::due_typed;
 
 pub(crate) use dates::{RepeatGiven, defaults_for, new_due, others, when};
 pub(crate) use write::{Edit, edit_fields};
@@ -141,17 +142,17 @@ macro_rules! tools {
 tools! {
     Read "tree"(NoArgs) => read::tree, "文件夹树，以及每个文件夹中（含子文件夹）的待办数和可做数；共享的文件夹注明共享人和成员，他人共享给我的列在最后。";
     Read "list"(ListArgs) => read::list, "列出一个文件夹的子文件夹和事项，事项按先后顺序；默认不含已完成的，默认最多列出 50 项（limit 最多 500）。文件夹中有 AI 整理请求时在开头注明；位于共享的文件夹中时在开头写明共享人和成员。";
-    Read "next"(NextArgs) => read::next, "接下来：当前可做的事项（前置均已完成），按最紧的截止时间从早到晚排列（自己的截止时间，或后续更早的截止时间，此时带 due_by；后续设了时段的按时段的开始），没有截止时间的排在后面，默认最多列出 50 项（limit 最多 500）；共享的文件夹中仅列出交给我的和未指定负责人的。回答“现在该做什么”时使用。";
+    Read "next"(NextArgs) => read::next, "接下来：当前可做的事项（前置均已完成），按最紧的截止时间从早到晚排列（自己的截止时间，或后续更早的截止时间，此时带 due_by；后续设了时段的按时段的开始），没有截止时间的排在后面，默认最多列出 50 项（limit 最多 500）；今天做过的重复事项明天起再列；共享的文件夹中仅列出交给我的和未指定负责人的。回答“现在该做什么”时使用。";
     Read "agenda"(AgendaArgs) => read::agenda, "日程：从今天（或 from 指定的日期）起若干天（默认 7 天，最多 140 天）内每天截止的事项和时段经过那天的事项（时段经过的每一天都列），重复事项之后的每一次也列在当天并注明；开头另列在这段时间之前截止、已逾期的事项；done 时每天另列当天截止、已完成或已放弃的事项；同时列出这几天的节日、节气和国家规定的放假、补班。共享的文件夹中他人的事项也列出，set_prefs 的 calendar_only_mine 中的文件夹除外（仅列出我的事项）。回答“这周有什么要做”“哪天有什么截止”“哪天放假”时使用；做完了哪些用 recap。";
     Read "recap"(RecapArgs) => read::recap, "回顾：一段时间（from 到 to，默认本周第一天到今天）里完成了什么、还有什么逾期，按文件夹分组。不重复的事项按完成时刻所在的当地日期算（同时提供 today 和 time 时按当地时间，否则按 UTC），重复事项按每次的完成记录合成一行、写次数；放弃的不算。已逾期是截止在这段时间里、已经过了、还没完成的。仅列出我的事项。回答“上周做完了哪些”、写日报周报和总结时使用。";
     Read "show"(ShowArgs) => read::show, "事项详情：状态、文件夹、负责人、截止时间和提醒、前置、后续、附件、来源和描述。";
-    Read "search"(SearchArgs) => read::search, "按关键词搜索事项的标题、描述和附件的名称，不区分大小写，最多列出 50 项；附件的名称对上的，在事项下面列出这些附件。";
+    Read "search"(SearchArgs) => read::search, "按关键词搜索事项（标题、描述和附件的名称）和文件夹（名称和描述），不区分大小写，空格隔开的几个词都要有，各最多列出 50 个；词写成 #标签名（如 #早上）时列出带这个标签的事项，这时不找文件夹；附件的名称对上的，在事项下面列出这些附件。";
     Read "graph"(GraphArgs) => read::graph, "文件夹（含子文件夹）中的事项和依赖，按先后顺序列出，每项后面是它的前置；连到文件夹外的事项也一并列出。";
     Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹中所做的。撤销时须用批次号。";
     Read "tags"(NoArgs) => read::tags, "用户的标签：可见事项上的标签，以及新建或设置了颜色、标记、倒数日的标签，常用的在前；列出各自的待办数、颜色、是否在月历上标出和倒数日。添加标签前先查看已有哪些，沿用已有的写法。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认附带的提醒、日历中一周的第一天和节假日的地区、保留的最近完成事项数、快速添加放入的文件夹。主题、主题色等外观各设备自己设，不在此列。插件的启用见 plugins。";
     Read "devices"(NoArgs) => read::devices, "用户的设备：名称、手机还是电脑、哪种 App、ID；网页和桌面 App 可远程锁定，另写是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
-    Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件、回顾、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；装上的插件另有写给 agent 的说明和它给 agent 的动作（用 plugin_run 运行）。隐私锁和写入系统日历只能在那台设备上开关。";
+    Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、附件页、回顾、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；装上的插件另有写给 agent 的说明和它给 agent 的动作（用 plugin_run 运行）。隐私锁和写入系统日历只能在那台设备上开关。";
     Read "cards"(CardsArgs) => read::cards, "插件发布的卡片：番茄钟今天专注了多久、习惯打卡今天的进度这类插件给人看的现状，按插件装上的先后、再按卡片的名字排。用户问某个插件里现在怎样时先看它。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理和插件调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理或插件用了多少 token、哪个模型更快时使用。";
@@ -166,6 +167,7 @@ tools! {
     Write "skip"(TasksArgs) => write::skip, "跳过重复事项的本次：截止时间顺延到下一次，但不算完成，须提供 today。已是最后一次的不能跳过，不再做时用 done 的 end_repeat。";
     Write "pause"(TasksArgs) => write::pause, "暂停重复事项：一段时间不做，期间不在 next 和日历中、不提醒、不阻挡后续，截止时间不变；以后用 resume 恢复。仅本次不做用 skip，不再做用 done 的 end_repeat。";
     Write "resume"(TasksArgs) => write::resume, "恢复暂停的重复事项，须提供 today：截止已过的从今天接着算下一次（按完成日算的改为今天）。";
+    Write "snooze"(SnoozeArgs) => write::snooze, "稍后提醒：到时候提醒用户一次，不改事项的提醒设置，须提供 today 和 time。重复事项完成、跳过或改了这一次后作废。只提醒用户自己，不记入改动记录，用 until 为 null 取消。以后每次都要的提醒用 edit 的 remind。";
     Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺少的层级一并新建。";
     Write "rename"(RenameArgs) => write::rename, "重命名文件夹或附件；根目录 / 只改界面上显示的名字，存在账号的设置里，不进改动记录。";
     Write "move"(MoveArgs) => write::move_to, "将事项或文件夹移到一个已有的文件夹，/ 即根目录。移入、移出共享的文件夹时，移除连到外部的依赖和无法查看新位置的负责人，并改用新主人的编号。";
@@ -192,7 +194,7 @@ tools! {
     Destructive "rollback"(RollbackArgs) => write::rollback, "把插件退回上一个版本：插件的数据和小标签回到更新前，用新版本以后记下的会丢掉，之后不再自动更新到退掉的版本；只有更新过、留着上一个版本的能退回（见 plugins）。退回前向用户说明，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Run "plugin_run"(RunArgs) => run_action, "运行插件给 agent 的动作（见 plugins），同用户在插件的界面里操作：在用户开着 NextTodo、启用着这个插件的一台设备上运行，最多等 30 秒，返回插件给的结果；没有这样的设备时，可排队的动作排队（看不到结果），其余的报错，请用户打开 NextTodo 后再试。插件的数据和它 hidden 的文件夹只经动作读写。";
-    Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
+    Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。之后又改过的地方保留现在的，结果中列出。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
 }
 
 /// A tool's arguments and `today` and `time`, which every tool takes (docs/agent.md#引用); a write's
@@ -202,7 +204,7 @@ fn with_common(schema: Arc<JsonObject>, retried: bool) -> Arc<JsonObject> {
     let properties = s.entry("properties").or_insert_with(|| json!({}));
     properties["today"] = json!({
         "type": "string",
-        "description": "用户当地今天的日期，如 2026-11-08：用于判断可做时间是否已到；完成重复事项时按 at 的日期，未提供 at 时必须提供 today，下一次的截止日期据此计算。未提供 today 时，可做时间按 UTC 判断",
+        "description": "用户当地今天的日期，如 2026-11-08：用于判断可做时间是否已到、重复的事项今天是否做过；完成重复事项时按 at 的日期，未提供 at 时必须提供 today，下一次的截止日期据此计算。未提供 today 时，两项判断都按 UTC",
     });
     properties["time"] = json!({
         "type": "string",

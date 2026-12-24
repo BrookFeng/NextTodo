@@ -17,12 +17,14 @@ import type { Plugin } from "../api/types/Plugin";
 import type { PluginId } from "../api/types/PluginId";
 import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
-import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { AiJobId } from "../api/types/AiJobId";
-import { type Base, type Data, Rejected, apply, copy, completionKey, fromSnapshot, hiddenIn, lastDone, localOf, replay, toSnapshot } from "../domain/apply";
-import { Board, before, cmp, nowOf, shown } from "../domain/board";
+import { MAX_BYTES, Rejected, apply, hiddenIn, localOf } from "../domain/apply";
+import { lastDone } from "../domain/apply/records";
+import { type Base, type Data, copy, completionKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
+import { Board, cmp, nowOf, shown, turned } from "../domain/board";
+import { tr } from "../i18n";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
 export interface Pending {
@@ -125,7 +127,7 @@ export class Store {
   }
 
   static empty(): Saved {
-    return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, outbox: [], log: [] };
+    return { seq: 0, base: emptySnapshot(), outbox: [], log: [] };
   }
 
   /** Calls `f` with the changes the server tells of, made here or anywhere else, once the copy has them, what went on
@@ -152,17 +154,10 @@ export class Store {
     return this.turnedDown.has(id) ? "turned down" : "confirmed";
   }
 
-  /** Moves the view on as a task's start comes, what starts then can be done, or back as the clock is
-   * turned back past one; and on a new day (docs/design/dates.md#可做时间). */
+  /** Moves the view on with the time, as what the board shows goes by it (`turned`). By all tasks, those of plugins'
+   * hidden folders too, which plugins see the states of. */
   tick = () => {
-    const now = nowOf(new Date());
-    const { board, all } = this.view;
-    // By the user's day and time, not the moment: a start comes or goes again also as the clock or the
-    // time zone is turned back. Of plugins' hidden folders too, which plugins see the states of.
-    const crossed = all.tasks.some(
-      (t) => t.done_at === null && t.start !== null && before(board.now, t.start, t.start_time) !== before(now, t.start, t.start_time),
-    );
-    if (!crossed && now.today === board.now.today) return;
+    if (!turned(this.view.all.tasks, this.view.board.now, nowOf(new Date()))) return;
     this.recompute();
     for (const listener of this.listeners) listener();
   };
@@ -233,6 +228,8 @@ export class Store {
     // elsewhere, it would take back another time.
     let n = 0;
     made.ops = ops.map((op) => (op.op === "completion.undo" ? { op: "undo", mutation: undid[n++] } : op));
+    // The server would drop the connection it comes on, and all after it wait for good.
+    if (new TextEncoder().encode(JSON.stringify(made)).length > MAX_BYTES) throw new Rejected("invalid", tr("每次改动不能超过 8 MB，请分几次进行"));
     this.outbox.push(pending);
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,
     // which only works if it is there by then.
@@ -409,9 +406,9 @@ export class Store {
   }
 
   /** A fresh copy of everything from the server; changes not yet confirmed stay queued. */
-  resync(snapshot: Omit<SeqSnapshot, "prefs" | "devices"> & Partial<Pick<SeqSnapshot, "prefs" | "devices">>) {
-    Object.assign(this.base, fromSnapshot(snapshot));
-    this.seq = snapshot.seq;
+  resync({ seq, base }: Omit<Copy, "log">) {
+    Object.assign(this.base, fromSnapshot(base));
+    this.seq = seq;
     this.log.clear();
     this.fresh++;
     void this.changed();
@@ -494,7 +491,7 @@ function sharedIn(base: Data, d: Data, effects: Effect[], me: string): Map<Folde
   const shared = new Map<FolderId, string>();
   for (const data of [base, d]) {
     const ofTask = (id: TaskId) => (data.tasks.get(id) ?? tasks.get(id))?.folder_id ?? null;
-    const ofJob = (id: AiJobId) => data.jobs.get(id)?.folder_id ?? null;
+    const ofJob = (id: AiJobId) => data.ai_jobs.get(id)?.folder_id ?? null;
     const places = effects.flatMap((e): (FolderId | null)[] => {
       switch (e.kind) {
         case "folder":

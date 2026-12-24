@@ -170,6 +170,15 @@ export function FolderGlyph({ board, id, size = 18, className = "" }: { board: B
   );
 }
 
+/** An icon as folders have, in a colour as theirs, or a dot of the colour alone: a plugin's item's in the sidebar. */
+export function LookGlyph({ icon, color, size = 18 }: { icon?: FolderIcon; color?: FolderColor; size?: number }) {
+  const palette = useFolderPalette();
+  const of = icon && GLYPHS.get(icon);
+  const hex = color ? hexOfColor(color, palette) : null;
+  if (of) return <span {...tint("folder-glyph", hex)}><Icon of={of} size={size} /></span>;
+  return hex && <span className="look-dot-box"><span {...tint("look-dot", hex)} /></span>;
+}
+
 /** A colour or an icon a folder had, by its code, drawn and named, as the change log shows it: one of
  * the user's own colours by its `#rrggbb`. A newer server's that this version doesn't know shows by its
  * code. */

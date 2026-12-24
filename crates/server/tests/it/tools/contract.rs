@@ -109,6 +109,38 @@ async fn permissions_idempotency_and_bad_arguments() {
     assert!(tools.as_array().unwrap().iter().any(|t| t["name"] == "apply" && t["input_schema"]["properties"]["plan"].is_object()));
 }
 
+/// Clients check arguments against the schemas: what the words offer must pass there.
+#[tokio::test]
+async fn schemas_take_null_where_their_words_say_what_it_does_and_no_more_than_the_limit() {
+    /// The fields under `schema` whose words speak of `null` and that don't take it.
+    fn without_null(schema: &Value, defs: &Value, path: &str, found: &mut Vec<String>) {
+        let named = |s: &Value| s["$ref"].as_str().map_or(s.clone(), |r| defs[r.rsplit('/').next().unwrap()].clone());
+        let takes = |s: &Value| s["type"] == "null" || s["type"].as_array().is_some_and(|t| t.contains(&json!("null")));
+        for (key, field) in named(schema)["properties"].as_object().into_iter().flatten() {
+            let at = format!("{path}.{key}");
+            let choices = field["anyOf"].as_array().cloned().unwrap_or_default();
+            let speaks = field["description"].as_str().is_some_and(|d| d.contains("null"));
+            if speaks && !takes(field) && !choices.iter().any(|c| takes(&named(c))) {
+                found.push(at.clone());
+            }
+            for inner in choices.iter().chain([field, &field["items"]]) {
+                without_null(inner, defs, &at, found);
+            }
+        }
+    }
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let tools = t.call("GET", "/tools", Some(&s), None).await.body;
+    let mut found = Vec::new();
+    for tool in tools.as_array().unwrap() {
+        let schema = &tool["input_schema"];
+        without_null(schema, &schema["$defs"], tool["name"].as_str().unwrap(), &mut found);
+    }
+    assert_eq!(found, Vec::<String>::new());
+    let prefs = tools.as_array().unwrap().iter().find(|t| t["name"] == "set_prefs").unwrap();
+    assert_eq!(prefs["input_schema"]["properties"]["keep_done"]["maximum"], 20);
+}
+
 #[tokio::test]
 async fn mcp_serves_the_same_tools() {
     let t = TestApp::new();
@@ -207,7 +239,7 @@ async fn a_change_that_does_several_things_reports_each() {
         undone["data"]["changes"],
         json!([{ "kind": "task_reopened", "task": 1 }, { "kind": "task_edited", "task": 1, "fields": ["title"] }])
     );
-    assert!(text(&undone).starts_with("重新打开 #1 交初稿\n修改 #1 交初稿\n"), "{}", text(&undone));
+    assert!(text(&undone).starts_with("重新打开 #1 交初稿\n修改 #1 交初稿（标题）\n"), "{}", text(&undone));
     t.mutate(&s, json!([{ "op": "folder.update", "id": a, "name": "Z", "parent_id": b }])).await;
     let undone = t.ok(&s, "undo", json!({ "batch": 5 })).await;
     assert_eq!(

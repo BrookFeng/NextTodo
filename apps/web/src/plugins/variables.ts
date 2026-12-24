@@ -2,7 +2,26 @@
 // NextTodo's own each is, for plugins' frames to get and plugins' themes to give. What NextTodo's own are
 // called is its business; only the public names are promised.
 
+import type { ColorPreset } from "../api/types/ColorPreset";
 import { type Hex, hexOf, rgbOf } from "../domain/color";
+
+/** Each preset colour, and NextTodo's own variable it is (`dataColors`). */
+const PRESETS: Record<ColorPreset, string> = {
+  red: "--preset-red",
+  orange: "--preset-orange",
+  amber: "--preset-amber",
+  yellow: "--preset-yellow",
+  lime: "--preset-lime",
+  green: "--preset-green",
+  teal: "--preset-teal",
+  cyan: "--preset-cyan",
+  blue: "--preset-blue",
+  indigo: "--preset-indigo",
+  purple: "--preset-purple",
+  pink: "--preset-pink",
+  brown: "--preset-brown",
+  gray: "--preset-gray",
+};
 
 /** Each public variable of a colour or the font, and NextTodo's own it is. */
 export const OWN: Record<string, string> = {
@@ -38,6 +57,12 @@ export const OWN: Record<string, string> = {
   font: "--font",
   "font-weight": "--text-weight",
   "line-height": "--leading",
+  "chart-1": "--chart-1",
+  "chart-2": "--chart-2",
+  "chart-3": "--chart-3",
+  "chart-4": "--chart-4",
+  "chart-5": "--chart-5",
+  ...Object.fromEntries(Object.entries(PRESETS).map(([key, own]) => [`color-${key}`, own])),
 };
 
 /** NextTodo's own variables as values `values` of a plugin's theme make them, in light or `dark`
@@ -63,6 +88,8 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
   const alpha = (name: string, a: number) => `rgba(${rgb(name).join(", ")}, ${a})`;
   const [variant, outline] = [rgb("outline-variant"), rgb("outline")];
   const rail = (i: 0 | 1 | 2) => Math.round(variant[i] * 0.75 + outline[i] * 0.25);
+  const text = rgb("text");
+  const faint = (i: 0 | 1 | 2) => Math.round(outline[i] * 0.75 + text[i] * 0.25);
   // Those it gives of what is worked out here, in their place.
   const selection = values.selection ? "selection" : "surface-high";
   Object.assign(own, {
@@ -70,6 +97,7 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
     "--secondary-container": v(selection),
     "--on-secondary-container": values["on-selection"] ?? v("text"),
     "--seg-on": dark ? v("surface-high") : v("group"),
+    "--on-surface-faint": hexOf([faint(0), faint(1), faint(2)]),
     "--rail": values.rail ?? hexOf([rail(0), rail(1), rail(2)]),
     "--inverse-surface": values["inverse-surface"] ?? v("text"),
     "--inverse-on-surface": values["on-inverse-surface"] ?? v("surface"),
@@ -79,8 +107,9 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
     ...(values["graph-edge"] && { "--graph-edge-opacity": "1" }),
   });
   // As styles/themes.css has glass's own: the cards as opaque as set (`--glass-alpha`), the bars' tint under
-  // their blur, and what the list fades to under them.
-  if (glass === "solid") Object.assign(own, { "--bar-bg": v("surface-low"), "--bar-tint": v("group"), "--edge-fade": alpha("surface", 0.82) });
+  // their blur, and what is over the background of what opens over the page.
+  if (glass) own["--pane-veil"] = alpha("surface-high", dark ? 0.72 : 0.5);
+  if (glass === "solid") Object.assign(own, { "--bar-bg": v("surface-low"), "--bar-tint": v("group") });
   if (glass === "frosted") {
     Object.assign(own, {
       "--group-bg": `rgba(${rgb("group").join(", ")}, var(--glass-alpha))`,
@@ -91,7 +120,6 @@ export function ownOf(values: Record<string, string>, dark: boolean, font: strin
       "--seg-on": dark ? alpha("surface-high", 0.9) : alpha("group", 0.95),
       "--bar-bg": alpha("surface", dark ? 0.7 : 0.74),
       "--bar-tint": alpha("surface", dark ? 0.5 : 0.46),
-      "--edge-fade": alpha("surface", dark ? 0.78 : 0.82),
     });
   }
   return own;

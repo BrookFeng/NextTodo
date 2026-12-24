@@ -1,7 +1,7 @@
 //! Files: attached and downloaded, and all of one's data moved out and back in (`export`, `import`).
 
 use crate::printable;
-use crate::server::{Call, Server, TRANSFER_TIMEOUT, connect, reply};
+use crate::server::{Call, Server, TRANSFER_TIMEOUT, connect};
 use crate::{Out, here};
 use anyhow::{Context, anyhow, bail};
 use base64::Engine;
@@ -300,14 +300,9 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     }
     let change = out.change();
     let body = json!({ "id": change, "database": database.with_context(not_a_backup)?, "files": files });
-    let (status, text) = server.send("/api/v1/import", Some(&token), None, &body).map_err(|e| {
-        anyhow!(tr!(
-            "{{error}}；导入可能已完成，重发时添加 --request-id {{id}}，不会重复导入",
-            error = format!("{:#}", server.unreachable(e)),
-            id = change
-        ))
+    let made = server.outcome(server.send("/api/v1/import", Some(&token), None, &body), |e| {
+        anyhow!(tr!("{{error}}；导入可能已完成，重发时添加 --request-id {{id}}，不会重复导入", error = format!("{e:#}"), id = change))
     })?;
-    let made = reply(status, &text)?;
     if out.json {
         println!("{}", serde_json::to_string_pretty(&made)?);
     } else {

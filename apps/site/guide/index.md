@@ -7,7 +7,7 @@ NextTodo 是一个待办应用。和普通待办不同的是，事项之间可�
 | 平台 | 下载 | 要求 |
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 及以上 |
-| iOS | 用 SideStore 安装，见[下载和安装](./install#ios) | iOS 16.4 及以上 |
+| iOS | 用电脑装 [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)，见[下载和安装](./install#ios) | iOS 16.4 及以上 |
 | 鸿蒙 | 用侧载工具安装 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，见[下载和安装](./install#harmonyos) | HarmonyOS 5 及以上 |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple 芯片，macOS 14 及以上 |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel 芯片，macOS 14 及以上 |
@@ -50,8 +50,10 @@ NextTodo 是一个待办应用。和普通待办不同的是，事项之间可�
 ## 3. 开始使用
 
 1. 在添加框里写下一件事，按回车。添加框在手机屏幕底部，电脑上在标题下方。
-2. 点开这一项，在“前置”里选出要先完成的事项。
+2. 点开这一项，点“＋ 前置”，选出要先完成的事项。
 3. 回到“接下来”，那里只列出现在能做的事。
+
+想先看看效果，点“接下来”里的“放入示例计划”（还没有事项时才有）：勾掉第一项，等着它的两项就会出现。试完删除“周末露营（示例）”文件夹即可。
 
 详见[基本用法](./basics)。
 

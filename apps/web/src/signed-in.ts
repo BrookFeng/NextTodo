@@ -18,7 +18,8 @@ import type { PluginId } from "./api/types/PluginId";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
-import * as mobile from "./mobile";
+import { findComputer, learnComputer } from "./mobile/computer";
+import * as mobile from "./mobile/watch";
 import { watchBadge } from "./badge";
 import { badgesHere } from "./remind-settings";
 import * as desktop from "./desktop";
@@ -98,11 +99,11 @@ async function logout(device?: DeviceId): Promise<boolean> {
  * they are in, instead of saving the data again; that the server turned a change down, which only
  * the tab that sent it hears, so that tabs that took it from the outbox drop it too, and with why when
  * it was a file that could not go, for the tab the user is in; that a file has been uploaded, so that
- * the change waiting for it goes; and the changes a closing tab leaves the server to confirm, so that
- * they go from another, not at the next start. A sign-in the desktop app's panel or widget makes as it
- * opens, with no data saved, says so: it takes on the main window's server and session, nothing for
- * the other to load anew. And that the app's main window left its account, keeping its data, to add
- * another (docs/design/accounts.md#添加账号). */
+ * the change waiting for it goes, or which is stuck; and the changes a closing tab leaves the server to
+ * confirm, so that they go from another, not at the next start. A sign-in the desktop app's panel or
+ * widget makes as it opens, with no data saved, says so: it takes on the main window's server and
+ * session, nothing for the other to load anew. And that the app's main window left its account, keeping
+ * its data, to add another (docs/design/accounts.md#添加账号). */
 type Message =
   | { signedIn: Login; panel?: true }
   | { signedOut: Login }
@@ -147,6 +148,8 @@ export class Session {
   private readonly unbadge?: () => void;
   private readonly ticking: ReturnType<typeof setInterval>;
   connection: Connection = "connecting";
+  /** How many connections in a row did not open though the server answered a request right after. */
+  private barred = 0;
   private readonly watchers = new Set<() => void>();
   private listeners: Listeners = { rejected() {}, arrived() {}, unsaved() {}, appFailed() {}, signedOut() {}, told() {} };
   /** How the session has ended here, once it has: when that is done, and whether the user's data
@@ -206,7 +209,7 @@ export class Session {
       // A computer the phone is paired with, at another address now (docs/local/lan.md#地址变了).
       ...(phoneApp && {
         relocate: () =>
-          mobile.findComputer().then(
+          findComputer().then(
             (moved) => {
               if (moved) this.note();
               return moved;
@@ -217,9 +220,25 @@ export class Session {
             },
           ),
       }),
+      unopened: () => {
+        const heard = (barred: number) => {
+          this.barred = barred;
+          for (const w of this.watchers) w();
+        };
+        void api("GET", "/me").then(
+          () => heard(this.barred + 1),
+          // Not reached, or signed out, which the connection hears once made.
+          () => heard(0),
+        );
+      },
       status: (c) => {
         this.connection = c;
-        if (c === "online" && phoneApp) mobile.learnComputer(user).then(this.note, failed);
+        if (c === "online") {
+          this.barred = 0;
+          // What failed to go while offline.
+          this.files.retryNow();
+          if (phoneApp) learnComputer(user).then(this.note, failed);
+        }
         for (const w of this.watchers) w();
       },
     });
@@ -251,7 +270,7 @@ export class Session {
       return this.settled();
     };
     // The main window hands the desktop app the reminders, not the panel too.
-    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, caughtUp, commit, failed);
+    if (phoneApp) this.unwatch = mobile.watch(this, notices, caughtUp, commit, failed);
     else if (app === "desktop" && !desktop.inPanel) {
       // A button of a plugin's notification clicked on the reminder card, as tapped on a phone's.
       const tap = (link: string) => {
@@ -285,7 +304,7 @@ export class Session {
       if (user === this.user.id) this.store.adopt(changes);
       // Turning some off, those it paused for too: a page gone that the other did not know of, say.
       resumedElsewhere((mine) => !off.length || this.offHere([...off, ...mine]));
-    } else if ("uploaded" in data) this.files.heard(data);
+    } else if ("uploaded" in data || "stuck" in data) this.files.heard(data);
     // The windows that hear it load again.
     else if ("away" in data) return;
     // A message can be heard late: only a sign-in or sign-out after this session's sign-in ends it.
@@ -341,6 +360,16 @@ export class Session {
     this.watchers.add(w);
     return () => this.watchers.delete(w);
   };
+
+  /** Whether the server answers requests while no sync connection to it opens: something in between, a reverse
+   * proxy say, passes no WebSocket on. Not after the first, which a network just back may have missed. */
+  syncBarred = () => this.connection === "offline" && this.barred > 1;
+
+  /** Tries again now to get to the server what it has not got, as asked by the user. */
+  retry() {
+    if (this.connection === "offline") this.socket.reconnect();
+    this.files.retryNow();
+  }
 
   /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
    * drive catches up with the other devices after the page does with it: then once it has read in what
@@ -623,11 +652,10 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } =
-    await download(user.id);
+  const data = await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order } });
+    return new Session(user, id, copy, { ...Store.empty(), ...data });
   });
 }
 
@@ -661,34 +689,9 @@ async function finishSignOut(out: SignOut) {
   if (loggedOut) localStorage.removeItem(SIGNED_OUT);
 }
 
-/** The user's data from the server, unless this browser has signed in as someone else by now. A server
- * from before attachments has none to send, and one from before completion records none of those; one
- * from before settings went with the account sends none, which is not having set any; one from before
- * members could only view, shares without viewers; one from before remote locking, no devices, as it
- * keeps none; one from before folders had descriptions, folders without. */
+/** The user's data from the server, unless this browser has signed in as someone else by now. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "folders" | "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order">> & {
-      folders: older.OlderFolder[];
-      attachments?: older.OlderAttachment[];
-      shares: older.OlderShare[];
-      devices?: older.OlderDevice[];
-    };
-  const snapshot = await api<Sent>("GET", "/snapshot");
-  if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
-  return {
-    ...snapshot,
-    folders: snapshot.folders.map(older.folder),
-    attachments: (snapshot.attachments ?? []).map(older.attachment),
-    completions: snapshot.completions ?? [],
-    shares: snapshot.shares.map(older.share),
-    devices: snapshot.devices?.map(older.device),
-    plugins: snapshot.plugins ?? [],
-    plugin_data: snapshot.plugin_data ?? [],
-    plugin_badges: snapshot.plugin_badges ?? [],
-    plugin_marks: snapshot.plugin_marks ?? [],
-    plugin_cards: snapshot.plugin_cards ?? [],
-    reminder_handles: snapshot.reminder_handles ?? [],
-    next_order: snapshot.next_order ?? [],
-  };
+  const { user: whose, seq, ...data } = await api<Pick<SeqSnapshot, "user" | "seq"> & older.OlderBase>("GET", "/snapshot");
+  if (whose !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
+  return { seq, base: older.base(data) };
 }

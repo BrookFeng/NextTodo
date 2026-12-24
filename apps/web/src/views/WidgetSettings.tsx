@@ -2,19 +2,21 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { Check, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
-import { app } from "../api/http";
+import { app, harmonyComputer } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
-import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
+import { TEXT_SCALES, type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
 import { checkWidgetName } from "../domain/text";
-import { type PlacedWidget, type WidgetKind, setWidgetCard, setWidgetFilter } from "../mobile";
+import type { PlacedWidget, WidgetKind } from "../mobile";
+import { switchOf } from "../mobile/widget-data";
+import { setWidgetCard, setWidgetFilter, setWidgetLook } from "../mobile/widgets";
 import { NextTodo } from "../native";
-import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
+import { type WidgetFilter, chosenFilter, filterText, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
@@ -22,13 +24,13 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { composing } from "../ui/keys";
 import { Icon, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
 import { FilterPanel } from "./filter";
+import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
 import { CARDS_PAGE, PAGES, PanelPageIcon, PanelPageName, usePageTitle } from "./Panel";
 import { useCardGroups } from "./plugin-cards";
@@ -36,8 +38,6 @@ import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
 import type { PluginCard } from "../api/types/PluginCard";
 import type { Task } from "../api/types/Task";
-
-const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
 
 const SIZES: [WidgetTextSize, string][] = [
   ["small", tr("小")],
@@ -155,10 +155,9 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const { board } = useView();
   const [kept] = useKept(widgetPageKey(label));
   const path = kept ?? "/";
-  const filter = useFilter(board, "next", label);
-  // Only a “接下来” one's: kept meanwhile for when it shows that again.
-  const range = useWithin(board.me, label);
-  const within = path === "/" ? range : undefined;
+  const listing = path === "/";
+  // By when what it lists is due only while it shows “接下来”: kept meanwhile for when it shows that again.
+  const filter = useFilter(board, listing ? "next" : "calendar", label);
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
@@ -168,7 +167,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
   const filtered = PAGES.some((p) => p.path === path) && path !== CARDS_PAGE;
   const title = usePageTitle();
-  const nameField = <NameField name={named ?? undefined} placeholder={title(path)} onName={rename} />;
+  const nameField = <NameField name={named ?? ""} placeholder={title(path)} check={checkWidgetName} onName={(to) => rename(to || undefined)} />;
   return (
     <div className="row">
       <div className="row-inner">
@@ -177,7 +176,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
           <span>{named ?? <PanelPageName path={path} />}</span>
           {filtered ? (
             <span className="folder-sub">
-              {widgetFilterName(board, { ...filter, within })}
+              {filterText(board, filter)}
               {marks && ` · ${marks}`}
             </span>
           ) : (
@@ -206,8 +205,9 @@ function DesktopWidgetRow({ label }: { label: string }) {
         (filtered ? (
           <FilterPanel
             filter={filter}
-            set={(to) => setFilter(board.me, "next", to, label)}
-            within={path === "/" ? { value: within, set: (to) => setWithin(board.me, label, to) } : undefined}
+            set={(to) => setFilter(board.me, listing ? "next" : "calendar", to, label)}
+            due={listing}
+            kept="pick"
             head={nameField}
             onClose={() => setPicking(false)}
           />
@@ -217,47 +217,6 @@ function DesktopWidgetRow({ label }: { label: string }) {
           </Modal>
         ))}
     </div>
-  );
-}
-
-/** A widget's name, kept as the box is left or the page closes, however it closes; none, its kind's, the
- * `placeholder` (docs/android/widgets.md#小组件的设置). */
-function NameField({ name, placeholder, onName }: { name: string | undefined; placeholder: string; onName(to: string | undefined): void }) {
-  const [text, setText] = useState(name ?? "");
-  const [error, setError] = useState("");
-  const kept = useRef(name ?? "");
-  const keep = () => {
-    const c = checkWidgetName(text);
-    if (c.ok && c.value !== kept.current) {
-      kept.current = c.value;
-      onName(c.value || undefined);
-    }
-    return c;
-  };
-  const left = useEffectEvent(() => void keep());
-  useEffect(() => () => left(), []);
-  return (
-    <label className={`field${error ? " error" : ""}`}>
-      {tr("名字")}
-      <input
-        value={text}
-        placeholder={placeholder}
-        enterKeyHint="done"
-        aria-invalid={error ? true : undefined}
-        onChange={(e) => (setText(e.target.value), setError(""))}
-        onBlur={() => {
-          const c = keep();
-          if (c.ok) setText(c.value);
-          else setError(c.error);
-        }}
-        onKeyDown={(e) => e.key === "Enter" && !composing(e) && e.currentTarget.blur()}
-      />
-      {error && (
-        <span className="hint error-text" role="alert">
-          {error}
-        </span>
-      )}
-    </label>
   );
 }
 
@@ -283,7 +242,7 @@ function AndroidWidgets() {
     clearTimeout(saving);
     saving = window.setTimeout(
       () =>
-        void NextTodo.setWidgetLook(next).catch((e: unknown) => {
+        void setWidgetLook(next).catch((e: unknown) => {
           // Opened again, the page shows what the widgets have.
           if (chosen === next) chosen = null;
           snack(forUser(tr("设置小组件的外观"), e));
@@ -298,7 +257,7 @@ function AndroidWidgets() {
       <Colors look={look} change={change} />
       <h2 className="group-title">{tr("标题栏")}</h2>
       <div className="group settings">
-        <Switch label={tr("标题")} sub={tr("点按打开 App")} on={look.title} onChange={(title) => change({ title })} />
+        <Switch label={tr("标题")} sub={tr("点按切换文件夹，点右侧空白处打开 App")} on={look.title} onChange={(title) => change({ title })} />
         <Switch label={tr("刷新按钮")} sub={tr("关闭后仍将定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
         <Switch label={tr("添加按钮")} sub={tr("“日程”无添加按钮")} on={look.add} onChange={(add) => change({ add })} />
       </div>
@@ -381,12 +340,19 @@ function PlacedWidgets() {
       setRound((r) => r + 1);
     });
   };
+  const showTitles = (w: PlacedWidget, titled: boolean) => {
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, titled } : x)));
+    NextTodo.setWidgetTitled({ id: w.id, titled }).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件是否显示标题"), e));
+      setRound((r) => r + 1);
+    });
+  };
   // Those of a kind numbered as they were put there.
   const kindOf = (w: PlacedWidget) => {
     const kind = widgets.filter((x) => x.kind === w.kind);
     return kind.length > 1 ? `${kindName(w.kind)} ${kind.indexOf(w) + 1}` : kindName(w.kind);
   };
-  const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name} placeholder={kindOf(w)} onName={(to) => rename(w, to)} />;
+  const nameField = (w: PlacedWidget) => <NameField key={w.id} name={w.name ?? ""} placeholder={kindOf(w)} check={checkWidgetName} onName={(to) => rename(w, to || undefined)} />;
   const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
     const filter = { ...widgetFilter(board, w.filter), ...to };
     setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
@@ -405,7 +371,7 @@ function PlacedWidgets() {
               <div className="row-inner">
                 <Icon of={PAGE_OF[w.kind].icon} size={18} />
                 <span className="row-name">{w.name ?? kindOf(w)}</span>
-                <span className="row-value long">{w.kind === "card" ? cardOf(w) : widgetFilterName(board, widgetFilter(board, w.filter))}</span>
+                <span className="row-value long">{w.kind === "card" ? cardOf(w) : filterText(board, widgetFilter(board, w.filter))}</span>
                 <Icon of={ChevronRight} size={16} />
               </div>
             </button>
@@ -416,7 +382,13 @@ function PlacedWidgets() {
           </div>
         )}
       </div>
-      <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
+      <p className="group-note">
+        {harmonyComputer
+          ? tr("右键点按桌面上的 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
+          : app === "harmony"
+            ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
+            : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
+      </p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>
           {nameField(chosen)}
@@ -451,8 +423,18 @@ function PlacedWidgets() {
           <FilterPanel
             filter={widgetFilter(board, chosen.filter)}
             set={(to) => pick(chosen, to)}
-            within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
-            head={nameField(chosen)}
+            due={chosen.kind === "next"}
+            kept="pick"
+            head={
+              <>
+                {nameField(chosen)}
+                {chosen.titled !== undefined && (
+                  <div className="group settings filter-titled">
+                    <Switch label={tr("显示标题")} sub={tr("关闭后格子里只画小圆点，点某一天列出那天的事项")} on={chosen.titled} onChange={(on) => showTitles(chosen, on)} />
+                  </div>
+                )}
+              </>
+            }
             onClose={close}
           />
         )
@@ -585,13 +567,15 @@ function Preview({
   desktop?: boolean;
 }) {
   const { board } = useView();
-  const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
+  const filter = widgetFilter(board);
+  const tasks = readyIn(board, filter).slice(0, 3);
   const c = widgetColors(look, dark, useNativeLook());
   const taskColor = useTaskColor();
   const counts = useCountdown();
   const countdown = (t: Task) => (written === "follow" ? counts(t) : written === "countdown");
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
+  const switches = head.title && !desktop && switchOf(board, filter, true).folders.length > 0;
   return (
     <div className="widget-stage" aria-label={tr("小组件预览")} role="img">
       <div className="widget-wall">
@@ -602,7 +586,7 @@ function Preview({
             "--w-bg": c.background,
             "--w-opacity": look.opacity / 100,
             color: c.text,
-            "--scale": SCALES[size],
+            "--scale": TEXT_SCALES[size],
             "--w-divider": c.divider,
             "--w-primary": c.primary,
             // HarmonyOS's cards are in the system's font whatever the theme's (docs/harmonyos.md).
@@ -611,7 +595,10 @@ function Preview({
         >
           {headed && (
             <div className={`widget-head${head.title ? "" : " low"}`}>
-              <b>{head.title && tr("接下来")}</b>
+              <b>
+                {head.title && tr("接下来")}
+                {switches && <ChevronDown size={18} strokeWidth={1.8} color={c.secondary} />}
+              </b>
               <span className="widget-buttons" style={{ color: c.secondary }}>
                 {head.refresh && <Icon of={RefreshCw} size={18} />}
                 {head.add && <Icon of={Plus} size={20} />}

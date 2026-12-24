@@ -29,7 +29,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
-        "appIcon", "setAppIcon", "setLanguage", "vibrate", "location",
+        "appIcon", "setAppIcon", "setLanguage", "haptic", "vibrate", "location",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -40,6 +40,9 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     private var picked: ((URL?) -> Void)?
     /// The file the preview showing has.
     private var previewing: URL?
+    /// What `haptic` touches with; on the main thread.
+    private lazy var impact = UIImpactFeedbackGenerator(style: .medium)
+    private lazy var selection = UISelectionFeedbackGenerator()
     /// What `vibrate` plays on, kept between calls; on the main thread.
     private var haptics: CHHapticEngine?
     /// What `location` asks, made on first use; on the main thread.
@@ -324,6 +327,14 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
             } catch {
                 call.reject(forUser(tr("saving_attachment"), error))
             }
+        }
+    }
+
+    /// A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.
+    @objc func haptic(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if call.getString("touch") == "tick" { self.selection.selectionChanged() } else { self.impact.impactOccurred() }
+            call.resolve()
         }
     }
 

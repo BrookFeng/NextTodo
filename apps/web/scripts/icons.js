@@ -1,7 +1,7 @@
 // Draws the logo (docs/ui.md#产品图标) and writes every icon made from it: the web's, Android's, iOS's,
 // HarmonyOS's and the desktop app's, and the apps' other icons in the accents' colours (docs/ui.md#换图标). Run
-// it from apps/web with `node scripts/icons.js` after changing the logo; it needs rsvg-convert (librsvg)
-// and macOS's iconutil.
+// it from apps/web with `node scripts/icons.js` after changing the logo; it needs rsvg-convert (librsvg),
+// macOS's iconutil and Playwright's Chromium.
 //
 // The logo is a list as the app draws one: a rail with three tasks on it, done, ready and waiting,
 // each with its title bar. Every shape is a path, so the same drawing serves SVG and Android's
@@ -10,9 +10,11 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromium } from "playwright";
 import { createServer } from "vite";
 
 const ANDROID = "../android/app/src/main/res";
+const KOTLIN = "../android/app/src/main/java/cn/juniexd/nexttodo";
 const DESKTOP = "../desktop/src-tauri/icons";
 const IOS = "../ios/App/App/Assets.xcassets";
 const HARMONY = "../harmony";
@@ -90,24 +92,26 @@ const SHAPES = [
 const COLOUR = { main: "#FFFFFF", soft: MINT };
 const MONO = (c) => ({ main: c, soft: c, softAlpha: 0.6 });
 
-// The launch screen's (docs/ui.md#启动画面): the logo before its first task is done, an empty ring for it, its
+// The launch screen's (docs/ui.md#启动画面): the logo alone, before its first task is done: an empty ring for it, its
 // title not faded yet and no rail on from it. The page then draws it done: it has the logo's parts too, and a
-// glow behind the second task, each turning about its own point.
+// glow behind the second task.
 const TODO = { d: circle(X, Y[0], 66), stroke: 34, cap: "butt", tone: "soft", part: "todo" };
 const GLOW = { d: circle(X, Y[1], 66), fill: true, tone: "main", part: "glow" };
 const undimmed = ({ alpha, ...s }) => s;
 const START = SHAPES.flatMap((s) => (s.part === "rail" ? [] : s.part === "done" ? [TODO] : s.part === "title" ? [undimmed(s)] : [s]));
-const LAUNCH = [GLOW, ...SHAPES.flatMap((s) => (s.part === "done" ? [TODO, s] : s.part === "title" ? [undimmed(s)] : [s]))];
-const ORIGIN = { glow: [X, Y[1]], rail: [X, Y[0] + 60], todo: [X, Y[0]], done: [X, Y[0]], ready: [X, Y[1]], title: [X + 166, Y[0]] };
-/** Android's launch screen icon is 288dp, of which it shows the circle 192dp across; the tile fits in it. */
-const LAUNCH_DP = 152;
-/** HarmonyOS draws its launch window's icon at its pixels, one to a pixel of the screen: 152vp at the usual 3.5. The
+const LAUNCH = SHAPES.flatMap((s) => (s.part === "done" ? [TODO, s] : s.part === "title" ? [undimmed(s)] : [s]));
+/** The square of the drawing the logo fills the middle of, from this far in from its left and its top. */
+const LAUNCH_VIEW = { from: 192, size: 640 };
+/** How large that square is shown. Android's launch screen icon is 288dp, of which it shows the circle 192dp across;
+ * the square fits in it. */
+const LAUNCH_DP = 120;
+/** HarmonyOS draws its launch window's icon at its pixels, one to a pixel of the screen: 120vp at the usual 3.5. The
  * page's (index.html) and the one over the page until then (Index.ets) are sized by it. */
 const HARMONY_START_PX = LAUNCH_DP * 3.5;
 
 // The accents' hues, from the app's own code, and Material's HCT, loaded as the app has them.
 const vite = await createServer({ configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, ssr: { noExternal: true } });
-const { EMERALD_HUE, PRESETS } = await vite.ssrLoadModule("/src/domain/accent.ts");
+const { EMERALD_HUE, PRESETS, colors } = await vite.ssrLoadModule("/src/domain/accent.ts");
 const { Hct, hexFromArgb } = await vite.ssrLoadModule("@material/material-color-utilities");
 await vite.close();
 /** The colour of `hue` (none, gray) at `chroma` and `tone`. */
@@ -127,6 +131,44 @@ const ICONS = Object.fromEntries([
   ["mono-white", { tile: ["#FFFFFF", "#FFFFFF"], logo: MONO("#000000") }],
 ]);
 const APP = ICONS["emerald-dark"];
+
+/** What the launch screen is drawn in, by theme, accent and light or dark: the surface, the primary, and the soft
+ * parts' colour, half the primary over the surface; read off the app's stylesheets in a browser, dressed as
+ * theme.ts dresses the page. */
+async function launchLooks() {
+  const css = ["base", "themes"].map((name) => readFileSync(`src/styles/${name}.css`, "utf8")).join("\n");
+  const combinations = ["default", "plain", "paper"].flatMap((theme) =>
+    ["emerald", ...Object.keys(PRESETS)].flatMap((accent) =>
+      ["light", "dark"].map((scheme) => ({ theme, accent, scheme, made: accent === "emerald" ? {} : colors(PRESETS[accent], scheme === "dark") })),
+    ),
+  );
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  await page.addStyleTag({ content: css });
+  const looks = await page.evaluate((combinations) => {
+    const root = document.documentElement;
+    const probe = document.body.appendChild(document.createElement("i"));
+    const pixel = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const fill = (name, alpha) => {
+      probe.style.color = `var(${name})`;
+      pixel.globalAlpha = alpha;
+      pixel.fillStyle = getComputedStyle(probe).color;
+      pixel.fillRect(0, 0, 1, 1);
+      return `#${[...pixel.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+    };
+    return combinations.map(({ theme, accent, scheme, made }) => {
+      root.dataset.theme = theme;
+      root.dataset.scheme = scheme;
+      root.removeAttribute("style");
+      if (made["--primary"]) root.style.setProperty("--accent", made["--primary"]);
+      if (made["--surface"] && theme === "default") root.style.setProperty("--surface", made["--surface"]);
+      const surface = fill("--surface", 1);
+      return { theme, accent, scheme, surface, soft: fill("--primary", 0.5), main: fill("--primary", 1) };
+    });
+  }, combinations);
+  await browser.close();
+  return looks;
+}
 
 // ---------- SVG ----------
 
@@ -160,12 +202,14 @@ function tileSvg({ icon = APP, inset = 0, radius = 230, round = true, shadow = f
   return svg(1024, `<defs>${gradient(icon.tile)}${shadow ? SHADOW : ""}</defs>${tile}${place({ k: size / 1024, dx: inset, dy: inset }, svgShapes(icon.logo))}`);
 }
 
-/** The launch screen's tile, as the system shows it. */
-const startSvg = () => svg(1024, `<defs>${gradient(APP.tile)}</defs><rect width="1024" height="1024" rx="230" fill="url(#g)"/>${svgShapes(APP.logo, START)}`);
-
-/** The page's launch screen, its parts named for index.html to animate them. */
-const launchSvg = () =>
-  `<svg viewBox="0 0 1024 1024" aria-hidden="true"><defs>${gradient(APP.tile, "launch-g")}</defs><rect width="1024" height="1024" rx="230" fill="url(#launch-g)"/>${svgShapes(APP.logo, LAUNCH, (s) => (s.part ? [`class="l-${s.part}"`, `style="transform-origin:${ORIGIN[s.part].map(f).join("px ")}px"`] : []))}</svg>\n`;
+/** The launch screen's logo in `colour`, its soft parts at half of it together, not one over another; `more` as for
+ * `svgShapes`, and `under` behind it all. */
+function launchSvg(shapes, colour, { more, under = [], attrs = "" } = {}) {
+  const { from, size } = LAUNCH_VIEW;
+  const one = { main: colour, soft: colour };
+  const of = (tone) => svgShapes(one, shapes.filter((s) => s.tone === tone), more);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${from} ${from} ${size} ${size}"${attrs}>${svgShapes(one, under, more)}<g opacity=".5">${of("soft")}</g>${of("main")}</svg>\n`;
+}
 
 /** The logo alone in one colour, fitted to a square of `size` with `pad` around it. */
 const glyphSvg = (size, pad, colour) => svg(size, place(fit(size, pad), svgShapes(colour)));
@@ -182,24 +226,8 @@ function fit(size, pad) {
 
 // ---------- Android vector drawables ----------
 
-/** The rounded tile in the 1024 of the logo's group, in the gradient `[from, to]`. */
-const roundTile = ([from, to]) => `        <path android:pathData="M230,0H794A230,230 0 0 1 1024,230V794A230,230 0 0 1 794,1024H230A230,230 0 0 1 0,794V230A230,230 0 0 1 230,0Z">
-            <aapt:attr name="android:fillColor">
-                <gradient
-                    android:type="linear"
-                    android:startX="0"
-                    android:startY="0"
-                    android:endX="1024"
-                    android:endY="1024">
-                    <item android:offset="0" android:color="${from}" />
-                    <item android:offset="1" android:color="${to}" />
-                </gradient>
-            </aapt:attr>
-        </path>`;
-
-/** The logo, or `shapes`, as a vector drawable `dp` square, placed by `k`, `dx` and `dy`, in `colour`; on its
- * rounded `tile`, should it have one. */
-function vector(dp, { k, dx, dy }, colour, { shapes = SHAPES, tile } = {}) {
+/** The logo, or `shapes`, as a vector drawable `dp` square, placed by `k`, `dx` and `dy`, in `colour`. */
+function vector(dp, { k, dx, dy }, colour, shapes = SHAPES) {
   const paths = shapes.map((s) => {
     const [c, alpha] = paint(s, colour);
     const attrs = [`android:pathData="${s.d}"`];
@@ -208,13 +236,13 @@ function vector(dp, { k, dx, dy }, colour, { shapes = SHAPES, tile } = {}) {
     if (alpha < 1) attrs.push(`android:${s.fill ? "fill" : "stroke"}Alpha="${alpha}"`);
     return `        <path\n            ${attrs.join("\n            ")} />`;
   });
-  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"${tile ? `\n    xmlns:aapt="http://schemas.android.com/aapt"` : ""}
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="${dp}dp"
     android:height="${dp}dp"
     android:viewportWidth="${dp}"
     android:viewportHeight="${dp}">
     <group android:translateX="${f(dx)}" android:translateY="${f(dy)}" android:scaleX="${+k.toPrecision(5)}" android:scaleY="${+k.toPrecision(5)}">
-${[...(tile ? [roundTile(tile)] : []), ...paths].join("\n")}
+${paths.join("\n")}
     </group>
 </vector>`;
 }
@@ -302,17 +330,60 @@ writeFileSync(`${ANDROID}/drawable/ic_stat_nexttodo.xml`, xml("The notification 
 for (const [name, icon] of others) {
   writeFileSync(`${ANDROID}/mipmap-anydpi-v26/ic_launcher_${name.replace("-", "_")}.xml`, xml(`The app icon ${name} (docs/ui.md#换图标).`, adaptive(icon)));
 }
-const middle = (288 - LAUNCH_DP) / 2;
+const zoom = LAUNCH_DP / LAUNCH_VIEW.size;
+const middle = (288 - LAUNCH_DP) / 2 - LAUNCH_VIEW.from * zoom;
 writeFileSync(
   `${ANDROID}/drawable/launch_icon.xml`,
-  xml("The launch screen's icon: the app icon before its first task is done (docs/ui.md#启动画面).", vector(288, { k: LAUNCH_DP / 1024, dx: middle, dy: middle }, APP.logo, { shapes: START, tile: APP.tile })),
+  xml(
+    "The launch screen's icon: the logo before its first task is done, in its style's colours (docs/ui.md#启动画面).",
+    vector(288, { k: zoom, dx: middle, dy: middle }, { main: "?attr/launchMain", soft: "?attr/launchSoft" }, START),
+  ),
+);
+// Its styles: the system's light or dark by the resources' night mode, or the one set in the app, below its name.
+const looks = await launchLooks();
+const cap = (word) => word[0].toUpperCase() + word.slice(1);
+const styleOf = ({ theme, accent }, ...scheme) => ["Launch", ...[theme, accent, ...scheme].map(cap)];
+const style = (names, look, parent = "") => `    <style name="${names.join(".")}"${parent}>
+        <item name="windowSplashScreenBackground">${look.surface}</item>
+        <item name="launchMain">${look.main}</item>
+        <item name="launchSoft">${look.soft}</item>
+    </style>`;
+const bySystem = (scheme) => looks.filter((l) => l.scheme === scheme).map((l) => style(styleOf(l), l, ` parent="AppTheme.NoActionBarLaunch"`));
+const resources = (body) => `<resources>\n${body.join("\n")}\n</resources>`;
+writeFileSync(
+  `${ANDROID}/values/launch.xml`,
+  xml("The launch screens, by theme, accent, and light or dark: as the system is, or as set.", resources([
+    `    <attr name="launchMain" format="color" />\n    <attr name="launchSoft" format="color" />`,
+    ...bySystem("light"),
+    ...looks.map((l) => style(styleOf(l, l.scheme), l)),
+  ])),
+);
+writeFileSync(`${ANDROID}/values-night/launch.xml`, xml("The launch screens as the system is, dark.", resources(bySystem("dark"))));
+const kotlin = looks
+  .filter((l) => l.scheme === "light")
+  .flatMap((l) => ["system", "light", "dark"].map((s) => `    "${l.theme}-${l.accent}-${s}" to R.style.${styleOf(l, ...(s === "system" ? [] : [s])).join("_")},`));
+writeFileSync(
+  `${KOTLIN}/LaunchLooks.kt`,
+  `// Written by apps/web/scripts/icons.js; change it there.
+
+package cn.juniexd.nexttodo
+
+/** The launch screens, \`<theme>-<accent>-<scheme>\` (docs/ui.md#启动画面). */
+internal val LAUNCH_LOOKS = mapOf(
+${kotlin.join("\n")}
+)
+`,
 );
 
-// The page's launch screen, which goes on from the system's; index.html has it at its first paint.
-writeFileSync("src/launch.svg", launchSvg());
+// The page's launch screen, which goes on from the system's; index.html has it at its first paint, and animates its
+// parts by their names.
+writeFileSync("src/launch.svg", launchSvg(LAUNCH, "currentColor", { more: (s) => (s.part ? [`class="l-${s.part}"`] : []), under: [GLOW], attrs: ` aria-hidden="true"` }));
+
+/** The launch screen's icon on the phones that have only the default theme's, light or dark as the system is. */
+const START_ICONS = Object.fromEntries(looks.filter((l) => l.theme === "default" && l.accent === "emerald").map((l) => [l.scheme, launchSvg(START, l.main)]));
 
 // iOS: the full square, which the system rounds, in the one size Xcode makes the others from, for the app
-// icon and the others; and the launch screen's icon, at @2x and @3x.
+// icon and the others; and the launch screen's drawing.
 png(square, 1024, `${IOS}/AppIcon.appiconset/AppIcon-512@2x.png`);
 for (const [name, icon] of others) {
   const set = `${IOS}/AppIcon-${name}.appiconset`;
@@ -322,14 +393,19 @@ for (const [name, icon] of others) {
   // As Xcode writes it, a space before each colon.
   writeFileSync(`${set}/Contents.json`, `${JSON.stringify(contents, null, 2).replaceAll('":', '" :')}\n`);
 }
-png(startSvg(), LAUNCH_DP * 2, `${IOS}/Splash.imageset/splash@2x.png`);
-png(startSvg(), LAUNCH_DP * 3, `${IOS}/Splash.imageset/splash@3x.png`);
+// As SVG, which Xcode draws at each scale; its size is the one it is shown at.
+for (const [scheme, icon] of Object.entries(START_ICONS)) {
+  writeFileSync(`${IOS}/Splash.imageset/splash-${scheme}.svg`, icon.replace("<svg ", `<svg width="${LAUNCH_DP}" height="${LAUNCH_DP}" `));
+}
 
 // HarmonyOS: the layered icon's tile and logo, each the full square the system rounds, as on iOS; and the
 // launch window's icon (docs/harmonyos.md#结构).
 png(svg(1024, `<defs>${gradient(APP.tile)}</defs><rect width="1024" height="1024" fill="url(#g)"/>`), 1024, `${HARMONY}/AppScope/resources/base/media/background.png`);
 png(svg(1024, svgShapes(APP.logo)), 1024, `${HARMONY}/AppScope/resources/base/media/foreground.png`);
-png(startSvg(), HARMONY_START_PX, `${HARMONY}/AppScope/resources/base/media/startIcon.png`);
+for (const [scheme, dir] of [["light", "base"], ["dark", "dark"]]) {
+  mkdirSync(`${HARMONY}/entry/src/main/resources/${dir}/media`, { recursive: true });
+  png(START_ICONS[scheme], HARMONY_START_PX, `${HARMONY}/entry/src/main/resources/${dir}/media/startIcon.png`);
+}
 
 // macOS: the tile inset with a shadow as macOS draws app icons, and a template image for the menu bar.
 const mac = tileSvg({ inset: 100, radius: 185, shadow: true });

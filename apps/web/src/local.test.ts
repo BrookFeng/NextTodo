@@ -12,19 +12,13 @@ vi.stubGlobal("window", globalThis);
 vi.stubGlobal("document", { documentElement: {}, visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("removeEventListener", () => {});
-vi.stubGlobal(
-  "WebSocket",
-  class {
-    send() {}
-    close() {}
-  },
-);
 
 /** The app: what `start_local` gives, the server run on the database the test says; whether it is in
  * local mode; the commands the page called, and the one that fails. */
 const app = vi.hoisted(() => ({ user: "", epoch: "", mode: true, invoked: [] as string[], failing: "" }));
 
 vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class {},
   invoke: async (command: string) => {
     app.invoked.push(command);
     if (command === app.failing) throw "磁盘已满";

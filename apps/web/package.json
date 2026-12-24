@@ -54,6 +54,7 @@
     "fake-indexeddb": "6.2.7",
     "globals": "17.14.0",
     "i18next-cli": "1.96.1",
+    "pinyin-pro": "3.29.5",
     "playwright": "1.63.0",
     "rolldown": "1.2.16",
     "tailwindcss": "4.3.3",

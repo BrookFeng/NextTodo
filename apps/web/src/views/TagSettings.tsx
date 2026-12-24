@@ -9,10 +9,11 @@ import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import { type Hex, roles } from "../domain/color";
 import { BLUE, folderColors, hexOfColor } from "../domain/folder-color";
+import { holds } from "../domain/search";
 import { MAX_TAG_STYLES, type TagUse, arranged, grouped, movedInto, regrouped, styled, tagsOf } from "../domain/tags";
 import { checkTag, checkTagGroup } from "../domain/text";
 import { retagFilter } from "../next-filter";
-import { retagWidgets } from "../mobile";
+import { retagWidgets } from "../mobile/widgets";
 import { prefsOf } from "../prefs";
 import { useBuiltIn, useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { useFolderPalette } from "../theme";
@@ -50,7 +51,7 @@ export function TagSettings() {
   const [grouping, setGrouping] = useState(false);
   // The settings as they are when changed: others may have changed them meanwhile.
   const stylesNow = () => prefsOf(store.getView().board).tag_styles ?? [];
-  const typed = query.trim().replace(/^#/, "").toLowerCase();
+  const typed = query.trim().replace(/^#/, "");
   const groups = grouped(tags, styles);
   const named = groups.some(([g]) => g !== null);
   const groupNames = new Set(groups.map(([g]) => g));
@@ -111,7 +112,7 @@ export function TagSettings() {
         {adds}
       </>
     );
-  const found = groups.flatMap(([, list]) => list).filter((u) => u.name.toLowerCase().includes(typed));
+  const found = groups.flatMap(([, list]) => list).filter((u) => holds(u.name, typed));
   return (
     <>
       {tags.length > SEARCHED && (

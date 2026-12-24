@@ -3,8 +3,12 @@
 // desktop widget takes its colours from the same (docs/desktop.md#桌面小组件).
 
 import { type Hex, luminance, parseHex, rgbOf } from "./color";
+import { lateOn } from "./folder-color";
 
 export type WidgetTextSize = "small" | "standard" | "large";
+
+/** How much larger or smaller than standard the text of each size is, as `Look.scale` in apps/android. */
+export const TEXT_SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
 
 /** The “一周” widget's days: today and the six after, or this week, from the day weeks start on. */
 export type WidgetWeek = "today" | "week";
@@ -35,8 +39,9 @@ export interface WidgetLook {
 }
 
 /** The colours the native parts take (`Palette.kt`): the widgets, and on Android the reminder card; each the
- * page's custom property here, as its theme has it light and dark. The widgets' divider is fainter than the
- * page's lines: the tone of surface-highest in light, of surface-high in dark. */
+ * page's custom property here, as its theme has it light and dark. `outline` is their faint text's, by the name the apps
+ * installed read it by. The widgets' divider is fainter than the page's lines: the tone of surface-highest in
+ * light, of surface-high in dark. */
 export const nativeRoles = (dark: boolean) => ({
   primary: "--primary",
   onPrimary: "--on-primary",
@@ -50,7 +55,7 @@ export const nativeRoles = (dark: boolean) => ({
   surfaceHighest: "--surface-highest",
   onSurface: "--on-surface",
   onSurfaceVariant: "--on-surface-variant",
-  outline: "--outline",
+  outline: "--on-surface-faint",
   rail: "--rail",
   segOn: "--seg-on",
   error: "--error",
@@ -99,6 +104,8 @@ export function widgetColors(look: Pick<WidgetLook, "background" | "opacity" | "
     primaryContainer: tone.primaryContainer,
     onPrimaryContainer: tone.onPrimaryContainer,
     errorContainer: tone.errorContainer,
+    /** What is overdue on a block of its folder's colour. */
+    late: lateOn(tone.error, tone === palettes.dark),
     /** Under the text where the desktop widget can't be see-through: a row as it is swiped. */
     surface: tone.surface,
     /** Which of the accent's palettes those are of: the folders' colours of tasks go by it too. */

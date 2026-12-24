@@ -139,6 +139,7 @@ describe("what a plugin hands nt.apply", () => {
     const ok = async (f: object) => (await readFilter(f)).ok;
     expect(await ok({})).toBe(true);
     expect(await ok({ folders: [null, folder], except_folders: [folder], tags: ["早上"], badges: { "file/quadrants": ["重要"] } })).toBe(true);
+    expect(await ok({ page: folder, due: "week", folders: [null], direct: true })).toBe(true);
     expect(await ok({ name: "早上", tags: ["早上"] })).toBe(false);
     expect(await ok({ tags: ["#早上"] })).toBe(false);
     expect(await ok({ folders: ["工作"] })).toBe(false);

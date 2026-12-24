@@ -7,7 +7,6 @@ import type { BuiltIn } from "../api/types/BuiltIn";
 import type { PluginId } from "../api/types/PluginId";
 import { app, phoneApp } from "../api/http";
 import * as local from "../local";
-import { canLock } from "../lock";
 import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugins/dev";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
@@ -21,7 +20,6 @@ import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
 import { InstalledSettings, PanelSettings } from "./PluginPages";
-import { PageSettings } from "./pages";
 import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { onHere } from "../plugins/on-device";
 import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, said } from "./plugin-switches";
@@ -80,11 +78,6 @@ interface OwnState {
   note?: string;
 }
 
-function useLock(): OwnState {
-  const { on, turn, dialog } = useLockSwitch();
-  return canLock() ? { on, turn, dialog } : { on, turn, note: tr("经 HTTP 打开时无法使用隐私锁，请改用 HTTPS") };
-}
-
 function useCalendar(): OwnState {
   const [on, turn] = useSystemCalendar();
   return { on, turn: (to) => void turn(to) };
@@ -114,7 +107,6 @@ export function PluginsPage() {
       <div className="group settings">
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
       </div>
-      <PageSettings />
       <PanelSettings />
       {!phoneApp && <DevGroup />}
     </>
@@ -177,7 +169,7 @@ function OwnRow({ p, own }: { p: Own; own: OwnState }) {
   );
 }
 
-const LockRow = () => <OwnRow p="privacy_lock" own={useLock()} />;
+const LockRow = () => <OwnRow p="privacy_lock" own={useLockSwitch()} />;
 const CalendarRow = () => <OwnRow p="system_calendar" own={useCalendar()} />;
 
 /** What a plugin is for, and whose. */
@@ -222,7 +214,7 @@ function OwnPage({ p, own }: { p: Own; own: OwnState }) {
   );
 }
 
-const LockPluginPage = () => <OwnPage p="privacy_lock" own={useLock()} />;
+const LockPluginPage = () => <OwnPage p="privacy_lock" own={useLockSwitch()} />;
 const CalendarPluginPage = () => <OwnPage p="system_calendar" own={useCalendar()} />;
 
 function BuiltInPage({ b }: { b: BuiltIn }) {

@@ -201,6 +201,10 @@
       "value": "Naming the widget"
     },
     {
+      "name": "setting_widget_titled",
+      "value": "Setting whether the widget shows titles"
+    },
+    {
       "name": "setting_widget_card",
       "value": "Setting the widget's card"
     },
@@ -229,12 +233,24 @@
       "value": "Open NextTodo to sign in"
     },
     {
+      "name": "all_folders",
+      "value": "All"
+    },
+    {
       "name": "nothing_ready",
       "value": "Nothing ready"
     },
     {
       "name": "nothing_due_today",
       "value": "Nothing ready is due today"
+    },
+    {
+      "name": "nothing_due_tomorrow",
+      "value": "Nothing ready is due tomorrow"
+    },
+    {
+      "name": "nothing_undated",
+      "value": "Nothing ready is without a due date"
     },
     {
       "name": "nothing_due_in_week",

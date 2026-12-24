@@ -23,8 +23,8 @@ import { focusAtEnd } from "../ui/focus";
 import { useNow } from "../ui/hooks";
 import { Bell, Hourglass, Clock, Icon, Tag as TagIcon, Users, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
-import { AddFiles, StagedFiles } from "./attachments";
-import { Links } from "./Detail";
+import { StagedFiles } from "./attachments";
+import { Adders, Links } from "./detail-links";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import type { DatesTab } from "./due";
 import { TaskPicker } from "./pickers";
@@ -135,6 +135,14 @@ export function NewTaskPage(p: {
   const made = (id: string) => set.made?.find((m) => m.id === id);
   const before = (set.before ?? []).flatMap((id) => board.task(id) ?? made(id) ?? []).map((o) => ("number" in o ? o : { ...asTask(board, o.title, {}, undefined, o.folder), id: o.id }));
   const after = (id: string, more: Setting = {}) => onSet({ ...set, ...more, before: [...new Set([...(set.before ?? []), id])] });
+  const files = {
+    onAdd: p.onStage,
+    onLink: (links: string) => {
+      const c = appended(set.description ?? "", links);
+      if (!c.ok) return snack(c.error);
+      onSet({ ...set, description: c.value });
+    },
+  };
   return (
     <Dialog.Root open onOpenChange={(o) => !o && p.onClose()}>
       <Dialog.Portal container={root}>
@@ -160,9 +168,17 @@ export function NewTaskPage(p: {
                 </Dialog.Close>
               </Tip>
             </div>
+            <Links
+              dir="pred"
+              task={t}
+              list={before}
+              board={board}
+              now={now}
+              onRemove={(o) => onSet({ ...set, before: set.before?.filter((id) => id !== o.id), made: set.made?.filter((m) => m.id !== o.id) })}
+            />
             <div className="d-head">
               <span className="new-check">
-                <Check status="ready" color={null} large />
+                <Check picture status="ready" color={null} large />
               </span>
               <div className="d-title-wrap">
                 <textarea
@@ -193,32 +209,17 @@ export function NewTaskPage(p: {
                 }}
               />
             </div>
-            <div className="d-sec">
-              <h3>{tr("附件")}</h3>
-            </div>
-            <div className="group attachments">
-              <StagedFiles files={p.staged} onRemove={p.onUnstage} />
-              <AddFiles
-                onAdd={p.onStage}
-                onLink={(links) => {
-                  const c = appended(set.description ?? "", links);
-                  if (!c.ok) return snack(c.error);
-                  onSet({ ...set, description: c.value });
-                }}
-              />
-            </div>
-            <Links
-              title={tr("前置")}
-              note={tr("以下事项完成后，才能开始此项")}
-              board={board}
-              list={before}
-              onOpen={() => undefined}
-              edit={{
-                remove: (o) => onSet({ ...set, before: set.before?.filter((id) => id !== o.id), made: set.made?.filter((m) => m.id !== o.id) }),
-                add: () => setPanel("pred"),
-                label: tr("添加前置"),
-              }}
-            />
+            <Adders before={() => setPanel("pred")} files={files} />
+            {p.staged.length > 0 && (
+              <>
+                <div className="d-sec">
+                  <h3>{tr("附件")}</h3>
+                </div>
+                <div className="group attachments">
+                  <StagedFiles files={p.staged} onRemove={p.onUnstage} />
+                </div>
+              </>
+            )}
           </div>
           <div className="editor-foot">
             <button type="button" className="filled-btn" disabled={!p.canAdd} onMouseDown={(e) => e.preventDefault()} onClick={p.onAdd}>

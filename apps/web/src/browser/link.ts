@@ -171,7 +171,9 @@ export class WorkerSocket {
     tell({ type: "say", id: this.id, text });
   }
 
+  /** What the server said before it ends comes no more, as with a WebSocket. */
   close() {
+    this.onmessage = null;
     tell({ type: "close", id: this.id });
   }
 }

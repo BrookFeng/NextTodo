@@ -5,16 +5,17 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
-use nexttodo_core::board::{Board, Now, Snapshot, Status};
+use nexttodo_core::board::{Board, FolderPicks, Now, Snapshot, Status};
 use nexttodo_core::calendar;
-use nexttodo_core::model::{Access, Date, Folder, FolderId, Show, Task, TaskId, Time};
+use nexttodo_core::filter;
+use nexttodo_core::model::{Access, Date, FilterDue, Folder, FolderId, Show, Task, TaskId, Time};
 use nexttodo_core::reminders;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{RngExt, SeedableRng};
 use serde_json::{Value, json};
 
-use super::{Case, Names, Utc, snapshot, status_name};
+use super::{Case, Names, Utc, moment, snapshot, status_name, ticked};
 
 /// The batch `fixtures/random/board.jsonl` holds.
 const SEED: u64 = 1;
@@ -106,6 +107,8 @@ fn random_boards() {
     some("a task unlocking others", &|r| r["unlocks"].as_object().unwrap().values().any(|v| !v.as_array().unwrap().is_empty()));
     some("a deadline to make", &|r| !r["due_by"].as_object().unwrap().is_empty());
     some("a reminder", &|r| !r["reminders"].as_array().unwrap().is_empty());
+    some("a reminder put off", &|r| r["reminders"].as_array().unwrap().iter().any(|r| !r[3].is_null()));
+    some("a reminder seen", &|r| r["reminders"].as_array().unwrap().iter().any(|r| r[4] == true));
     some("an end on the calendar", &|r| !r["agenda"]["done"].as_object().unwrap().is_empty());
     some("three steps", &|r| r["steps"].as_object().unwrap().values().any(|s| s[1].as_u64().is_some_and(|n| n >= 3)));
     let by_start = cases.iter().zip(&results).any(|(c, r)| {
@@ -304,6 +307,31 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     if !put.is_empty() {
         c["next_order"] = put.into();
     }
+
+    // How the user handled reminders: seen, put off or asked for, the one by when a task is due or another there is not.
+    let mut handles = Vec::new();
+    for t in c["tasks"].as_array().unwrap() {
+        if !rng.random_bool(0.3) {
+            continue;
+        }
+        let (date, time) = if t["due"].get("reminders").is_some() && rng.random_bool(0.7) {
+            (t["due"]["date"].as_str().unwrap().to_owned(), t["due"]["time"].as_str().unwrap().to_owned())
+        } else {
+            (day(today + rng.random_range(-1..=1)), hm(rng))
+        };
+        let mut h = json!({ "task": t["id"], "at": format!("{date} {time}") });
+        if rng.random_bool(0.7) {
+            let on = Date::try_from(date).unwrap().plus(rng.random_range(1..=2));
+            h["until"] = format!("{} {}", on.as_str(), hm(rng)).into();
+            if rng.random_bool(0.5) {
+                h["asked"] = true.into();
+            }
+        }
+        handles.push(h);
+    }
+    if !handles.is_empty() {
+        c["handles"] = handles.into();
+    }
     c
 }
 
@@ -327,12 +355,13 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
     let per_task = |of: &dyn Fn(&Task) -> Value| tasks.iter().map(|t| (names.name(t), of(t))).collect::<BTreeMap<_, _>>();
     let per_folder = |of: &dyn Fn(Option<FolderId>) -> Value| folders.iter().map(|(n, f)| (n.clone(), of(*f))).collect::<BTreeMap<_, _>>();
     let steps = board.steps();
-    let mut told: Vec<(String, String, String)> = reminders::reminders(board, &Utc)
+    let minute = |ms: i64| {
+        let at = Now::utc(ms);
+        format!("{} {}", at.today.as_str(), at.time.unwrap().as_str())
+    };
+    let mut told: Vec<(String, String, String, Option<String>, bool)> = reminders::reminders(board, &Utc, moment(board))
         .into_iter()
-        .map(|r| {
-            let at = Now::utc(r.at);
-            (names.name(r.task), format!("{} {}", at.today.as_str(), at.time.unwrap().as_str()), r.body)
-        })
+        .map(|r| (names.name(r.task), minute(r.at), r.body, r.until.map(minute), r.seen))
         .collect();
     told.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
     let today = &board.now().today;
@@ -348,6 +377,11 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
             (day.as_str().to_owned(), list.iter().map(|d| names.name(d.task) + if d.record.is_some() { "✓" } else { "" }).collect())
         })
         .collect();
+    let due_by = board.due_by();
+    let to_do = [board.next(), board.waiting()].concat();
+    let made = [FilterDue::Today, FilterDue::Tomorrow, FilterDue::Week, FilterDue::Never]
+        .map(|due| filter::made_by(due, &due_by, today))
+        .map(|made| list(to_do.iter().copied().filter(|&t| made(t)).collect()));
     json!({
         "status": per_task(&|t| status_name(board.status(t)).into()),
         "unlocks": per_task(&|t| list(board.unlocks(t)).into()),
@@ -360,13 +394,15 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
             all.sort();
             all.into()
         }),
-        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[f], &[], true)).collect()).into()),
+        "in_next": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, ticked(&[f]), true)).collect()).into()),
         // All but it, those it holds back from “接下来” there too.
-        "but": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, &[None], &Vec::from_iter(f), true)).collect()).into()),
+        "but": per_folder(&|f| list(board.next().into_iter().filter(|t| board.picks(t.folder_id, FolderPicks { except_folders: &Vec::from_iter(f), ..ticked(&[None]) }, true)).collect()).into()),
         "paths": per_folder(&|f| board.path(f).into()),
         "next": list(board.next()),
+        "waiting": list(board.waiting()),
+        "made": made,
         "next_start": board.next_start().map(|(d, t)| t.map_or_else(|| d.as_str().to_owned(), |t| format!("{} {}", d.as_str(), t.as_str()))),
-        "due_by": board.due_by().into_iter().map(|(id, (s, _))| (names.name(board.task(id).unwrap()), names.name(s))).collect::<BTreeMap<_, _>>(),
+        "due_by": due_by.iter().map(|(id, (s, _))| (names.name(board.task(*id).unwrap()), names.name(s))).collect::<BTreeMap<_, _>>(),
         "reminders": told,
         "digest": list(reminders::digest(board, today)),
         "agenda": { "overdue": list(agenda.overdue), "due": due, "done": done },

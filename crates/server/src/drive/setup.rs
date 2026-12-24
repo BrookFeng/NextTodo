@@ -452,11 +452,10 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
             let mut c = Connection::open(&copy)?;
             c.pragma_update(None, "foreign_keys", true)?;
             let user: String = c.query_row("SELECT id FROM users", [], |r| r.get(0))?;
-            // As each change was read in here, for the local user, and the log cleared up to where it
-            // was: the snapshot has neither.
-            c.execute_batch(
-                "INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE effects IS NOT NULL;
-                 UPDATE users SET pruned_seq = (SELECT coalesce(max(seq), 0) FROM mutations WHERE effects IS NULL);",
+            // As each change was read in here, for the local user: the snapshot doesn't have it.
+            c.execute(
+                "INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE effects IS NOT NULL",
+                [],
             )?;
             c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, ?1, ?2)", params![generation, number])?;
             for (n, body) in (number + 1..).zip(&commits) {

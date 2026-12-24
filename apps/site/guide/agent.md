@@ -64,7 +64,7 @@ curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
 
 agent 改完后，App 的提示条会写明它做了什么，比如“Claude Code 在‘求职’中添加了 4 项”，点“撤销”即可撤回。
 
-每次改动都有记录。错过了提示条，可以在“设置 → 改动记录”里找到这一次，点“撤销”，见[改动记录](./basics#log)；也可以让 agent 运行 `nexttodo log` 查看最近的改动，再用 `nexttodo undo <批次>` 撤销其中一次。
+每次改动都有记录。错过了提示条，可以在“设置 → 改动记录”里找到这一次，点开再点“撤销”，见[改动记录](./basics#log)；也可以让 agent 运行 `nexttodo log` 查看最近的改动，再用 `nexttodo undo <批次>` 撤销其中一次。
 
 命令行还能用 `nexttodo export`、`nexttodo import` 导出和导入账号的数据，见[搬到服务器和搬回本机](./local#move)。
 

@@ -18,8 +18,6 @@
     <string name="timeline_widget_description">The week\'s tasks hour by hour; tap an empty slot to add one at that hour</string>
     <string name="month_widget_name">Month</string>
     <string name="month_widget_description">What\'s due each day, month by month</string>
-    <string name="cal_list_widget_name">Calendar + List</string>
-    <string name="cal_list_widget_description">Calendar list: a square mark means a day off, a triangle means a make-up workday</string>
     <string name="card_widget_name">Plugin card</string>
     <string name="card_widget_description">A card a plugin puts up, such as today\'s focus or habits</string>
     <string name="quick_add">Quick add</string>
@@ -32,6 +30,8 @@
     <string name="no_cards">The plugins on this device have put up no cards yet</string>
     <string name="nothing_ready">Nothing ready</string>
     <string name="nothing_due_today">Nothing ready is due today</string>
+    <string name="nothing_due_tomorrow">Nothing ready is due tomorrow</string>
+    <string name="nothing_undated">Nothing ready is without a due date</string>
     <string name="nothing_due_in_week">Nothing ready is due in the next 7 days</string>
     <string name="done_today">Done today</string>
     <string name="follow_up_due">Follow-up %1$s</string>
@@ -40,6 +40,10 @@
     <string name="mark_done">Mark done</string>
     <string name="refresh">Refresh</string>
     <string name="add_task">Add task</string>
+    <string name="switch_folder">Switch folder</string>
+    <string name="all_folders">All</string>
+    <string name="card_comma">", "</string>
+    <string name="shown_now">Shown now</string>
     <plurals name="more">
         <item quantity="one">%d more</item>
         <item quantity="other">%d more</item>
@@ -53,7 +57,6 @@
         <item quantity="other">Nothing due in these %d days</item>
     </plurals>
     <string name="nothing_due_on_day">Nothing due this day</string>
-    <string name="no_data_on_day">No data for this day</string>
     <string name="nothing_open_on_day">Nothing left open this day</string>
     <string name="overdue">Overdue</string>
     <plurals name="overdue_count">
@@ -179,6 +182,7 @@
     <string name="updating_widgets">Updating the widgets</string>
     <string name="setting_widget_filter">Setting the widget\'s filter</string>
     <string name="naming_widget">Naming the widget</string>
+    <string name="setting_widget_titled">Setting whether the widget shows titles</string>
     <string name="setting_widget_card">Setting the widget\'s card</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>

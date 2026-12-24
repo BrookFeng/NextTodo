@@ -2,6 +2,7 @@
 // version of the web app (docs/design/updates.md).
 
 import type { Store } from "./sync/store";
+import { still } from "./ui/motion";
 import { typing } from "./ui/typing";
 
 /** Whether all the changes made so far are written on this device, those made while waiting too. */
@@ -45,7 +46,7 @@ const ARRIVING = "nexttodo.arriving";
 /** The page fades out before it loads again, and the new one in, rather than gone and back at once,
  * which flashes; at once for those who would rather have less motion. Held at its end with `fill`. */
 const fade = (app: HTMLElement, keyframes: Keyframe[], ms: number, fill: FillMode) =>
-  app.animate(keyframes, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms, easing: "ease-out", fill });
+  app.animate(keyframes, { duration: still() ? 0 : ms, easing: "ease-out", fill });
 
 /** Loads the page again, in the language now set or the version the service worker has now, once nothing
  * is being typed or asked and all `store` has is saved; there is none before signing in. Should saving

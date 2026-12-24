@@ -1,14 +1,13 @@
 // Tags written in text as `#早上` (docs/design/tags.md#加标签): in what is typed in the quick add bar,
-// and in what is searched for. A twin of `crates/core/src/tags.rs`; both are checked against
+// and in what is searched for (search.ts). A twin of `crates/core/src/tags.rs`; both are checked against
 // `fixtures/tags.json`.
 
-import type { Attachment } from "../api/types/Attachment";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import type { TagStyle } from "../api/types/TagStyle";
 import type { Task } from "../api/types/Task";
-import { cmp, matches } from "./board";
+import { cmp } from "./board";
 import { type Span, checkTag, endsTag, opens, starts, without } from "./text";
 
 /** The most tags a task may have, as `MAX_TAGS` in the core. */
@@ -55,20 +54,6 @@ export function tagAt(text: string, caret: number): { at: number; typed: string 
   const next = text[caret];
   return [...typed].some(endsTag) || (next !== undefined && !endsTag(next)) ? null : { at, typed };
 }
-
-/** What a search looks for (docs/design/tags.md#搜索): tasks with each of the tags written in it as
- * `#早上`, whose title, description or the name of one of their attachments has the rest, any case
- * (docs/ui/attachments.md#搜索附件). */
-export function searching(query: string): { tags: Tag[]; text: string } {
-  const [text, tags] = takeTags(query);
-  return { tags, text: text.toLowerCase() };
-}
-
-export const finds = (q: { tags: Tag[]; text: string }, t: Task, attachments: Attachment[]) =>
-  q.tags.every((g) => t.tags?.includes(g)) && (matches(t, q.text) || attachments.some((a) => names(q, a)));
-
-/** Whether attachment `a`'s name has the text looked for; none does when only tags are. */
-export const names = (q: { text: string }, a: Attachment) => q.text !== "" && a.name.toLowerCase().includes(q.text);
 
 /** As `TagStyles::renamed`: styles once tag `from` is renamed `to`, or with none deleted: its style goes
  * to the new name where it was, unless that has a group, a colour or a mark of its own. */

@@ -8,7 +8,7 @@ use nexttodo_core::model::{
 };
 use nexttodo_core::tr;
 
-use super::args::{DueAfterText, DueText, FromText, Monthly, PeriodText, RemindText, RepeatText, WhenText};
+use super::typed::{DueAfterText, DueText, FromText, Monthly, PeriodText, RemindText, RepeatText, WhenText};
 use crate::error::ApiError;
 use crate::mutate;
 

@@ -2,26 +2,14 @@
 // `--nt-` and the name, their values those of NextTodo's own as its theme, scheme and accent make them now; and
 // the components' parts, drawn as NextTodo's own elements are.
 
-import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
 import type { Status } from "../domain/board";
-import { hexOfArgb, roles } from "../domain/color";
-import { FOLDER_COLORS, folderColors } from "../domain/folder-color";
-import { controls, folderPalette, isDark, motion, pluginLook, theme, themePicture } from "../theme";
+import { controls, isDark, motion, theme, themePicture } from "../theme";
 import type { Place } from "./api";
 import type { Backdrop, Look } from "./protocol";
 import { OWN } from "./variables";
 
 /** Lengths, the same in every theme. */
 const LENGTHS = { space: "16px", "font-size": "16px" };
-
-/** The hues of the data in charts, apart and in order: of the folders' colours. */
-const CHART = ["blue", "orange", "green", "purple", "pink"].map((key) => FOLDER_COLORS.find(([k]) => k === key)![2]);
-
-/** A chart colour in `hex`'s hue, as light or dark as text on the surface needs. */
-const chartTone = (hex: string, dark: boolean) => {
-  const hct = Hct.fromInt(argbFromHex(hex));
-  return hexOfArgb(TonalPalette.fromHueAndChroma(hct.hue, Math.max(hct.chroma, 48)).tone(dark ? 75 : 50));
-};
 
 const STATUSES: Status[] = ["ready", "waiting", "paused", "done", "dropped"];
 /** The colours of `nt-badge`, as those of plugins' badges on tasks. */
@@ -31,7 +19,7 @@ const BADGES = ["primary", "error", "warn", "neutral"];
 const SAMPLES = `<div class="large-title">A</div>
 <div class="group-title">A</div>
 <div class="group settings"><div class="row"><div class="row-inner">A</div></div><div class="row"><div class="row-inner">A</div></div></div><div class="group"></div>
-<div class="group-note">A</div>
+<div class="group-note">A</div><span class="muted">A</span>
 <button class="filled-btn">A</button><button class="tonal-btn">A</button>
 <div class="field"><input></div>
 <button class="select">A</button>
@@ -91,6 +79,7 @@ const PARTS: Part[] = [
   [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
   [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
   [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
+  ["li.ck.on > .ck-own, .box::placeholder", ".muted", ["color"]],
   [".editor .box", ".md-edit", ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "padding-top", "padding-right", "padding-bottom", "padding-left", "min-height"]],
   [".editor .tool", ".md-tools .icon-btn", ["border-radius", "color", ...MOTION]],
   [".editor .done", ".md-tools .text-btn", ["padding-left", "padding-right", "border-radius", "color", "font-size", "font-weight", ...MOTION]],
@@ -113,11 +102,6 @@ export function look(place: Place, panel?: Element): Look {
   const variables: Record<string, string> = {};
   for (const [name, own] of Object.entries(OWN)) variables[`--nt-${name}`] = css.getPropertyValue(own).trim();
   for (const [name, value] of Object.entries(LENGTHS)) variables[`--nt-${name}`] = value;
-  // Of the plugin's theme where it gives them.
-  const given = pluginLook()?.[dark ? "dark" : "light"];
-  CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = given?.[`chart-${i + 1}`] ?? chartTone(hex, dark)));
-  // As folders' icons have them, `nt-glyph` too, the plugin's theme's where it gives them.
-  for (const [key, , hex] of folderColors(folderPalette())) variables[`--nt-color-${key}`] = roles(hex)[dark ? "dark" : "light"];
 
   const samples = document.createElement("div");
   samples.inert = true;

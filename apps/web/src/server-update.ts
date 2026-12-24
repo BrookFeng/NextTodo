@@ -134,6 +134,14 @@ export function signsOutDevices(): boolean {
   return v !== null && newer(v, "1.0.822");
 }
 
+/** Whether the server gives the cards of plugins with their HTML, for the widgets fetching them (docs/android/widgets.md#插件卡片):
+ * since the release after 1.2.1154. False for one not heard yet. */
+export function givesCardHtml(): boolean {
+  if (connectedLocally()) return true;
+  const v = versions?.of === serverUrl() ? versions.server : null;
+  return v !== null && newer(v, "1.2.1154");
+}
+
 /** Whether an app's server, or the computer it is connected to, is older than the app: a change it turns
  * down as invalid is then most likely one it can't read yet (docs/design/updates.md). */
 export function olderThanApp(): boolean {

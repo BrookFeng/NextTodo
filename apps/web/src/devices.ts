@@ -3,7 +3,7 @@
 // (docs/design.md#远程锁定和解锁).
 
 import { v7 as uuidv7 } from "uuid";
-import { app, deviceName, phoneApp } from "./api/http";
+import { app, deviceName, harmonyComputer, phoneApp } from "./api/http";
 import type { Device } from "./api/types/Device";
 import type { DeviceApp } from "./api/types/DeviceApp";
 import type { DeviceId } from "./api/types/DeviceId";
@@ -33,11 +33,11 @@ export const thisApp: DeviceApp = app === "android" || app === "ios" || app === 
 /** A phone or a computer: a browser by the system it runs on, an iPad's saying it is a Mac's but for its
  * touch screen. */
 export const thisKind: DeviceKind =
-  thisApp !== "browser"
-    ? thisApp === "desktop"
-      ? "computer"
-      : "phone"
-    : /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+  harmonyComputer || thisApp === "desktop"
+    ? "computer"
+    : thisApp !== "browser" ||
+        /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony/.test(navigator.userAgent) ||
+        (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
       ? "phone"
       : "computer";
 

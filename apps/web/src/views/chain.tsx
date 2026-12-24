@@ -43,6 +43,26 @@ export function useChains(board: Board) {
   return { open: new Set(parse(kept)), toggle };
 }
 
+type Countdown = ReturnType<typeof useCountdown>;
+
+/** When `a` is due, after its title. */
+export const dueNote = (a: Task, now: Date, countdown: Countdown) => a.due && <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown(a)))}</span>;
+
+/** What a task after `t` says after its title: that `t` is all it waits for, what else it does, but for those `listed`
+ * with it, from when it can be done, or when it is due. */
+export function followNote(board: Board, t: Task, now: Date, countdown: Countdown, listed: ReadonlySet<TaskId> = new Set()) {
+  const unlocks = new Set(board.unlocks(t).map((a) => a.id));
+  return (a: Task) => {
+    if (unlocks.has(a.id)) return <span className="chain-note m-unlock">{tr("完成后可做")}</span>;
+    const others = board.before(a).filter((p) => p.id !== t.id && !listed.has(p.id) && board.holdsUp(p));
+    if (others.length) return <span className="chain-note">{tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) })}</span>;
+    if (board.notStarted(a)) return <span className="chain-note">{upperFirst(startLabel(a.start!, a.start_time, now))}</span>;
+    if (a.due) return dueNote(a, now, countdown);
+    if (a.due_after) return <span className="chain-note">{dueAfterLabel(a.due_after)}</span>;
+    return null;
+  };
+}
+
 /** The open tasks after `task`, not past a paused one, the rail going on from its circle in the row above; `off` while tasks are
  * being chosen, which these are not among. */
 export function Chain({ task: t, board, now, selected, actions, off }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions; off: boolean }) {
@@ -56,24 +76,15 @@ export function Chain({ task: t, board, now, selected, actions, off }: { task: T
   const item = ITEM * textScale();
   const row = (i: number): RailRow =>
     i === 0 ? { top: 0, mid: 0, bottom: 12, clear: 0 } : { top: (i - 1) * item, mid: (i - 0.5) * item, bottom: i * item, clear: 8 };
-  const layout = railLayout([t, ...shown], board, MAX_LANES[wide ? "wide" : "narrow"], row);
+  const layout = railLayout([t, ...shown], board, MAX_LANES[wide ? "wide" : "narrow"]);
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const chained = new Set(after.map((a) => a.id));
-  const unlocks = new Set(board.unlocks(t).map((a) => a.id));
-  const note = (a: Task) => {
-    if (unlocks.has(a.id)) return <span className="chain-note m-unlock">{tr("完成后可做")}</span>;
-    const others = board.before(a).filter((p) => p.id !== t.id && !chained.has(p.id) && board.holdsUp(p));
-    if (others.length) return <span className="chain-note">{tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) })}</span>;
-    if (board.notStarted(a)) return <span className="chain-note">{upperFirst(startLabel(a.start!, a.start_time, now))}</span>;
-    if (a.due) return <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown(a)))}</span>;
-    if (a.due_after) return <span className="chain-note">{dueAfterLabel(a.due_after)}</span>;
-    return null;
-  };
+  const note = followNote(board, t, now, countdown, chained);
   return (
     <div className="chain" inert={off} style={{ "--gutter": `${rail.gutter}px` }}>
       <svg className="rail" width={rail.gutter} height={shown.length * item}>
         {layout ? (
-          layout.paths.map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
+          layout.paths(row).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
         ) : (
           // Without the lines, still on from the row, ready as all in “接下来” are, to the first, which
           // always follows it directly.

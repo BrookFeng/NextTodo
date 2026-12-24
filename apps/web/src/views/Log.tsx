@@ -116,13 +116,17 @@ export function LogPage() {
   /** Whether it changed something. */
   const undo = (batch: number) => {
     setUndoing((s) => new Set(s).add(batch));
-    // Its changes (docs/agent.md#输出): none when what the batch changed is gone or changed back.
-    return api<{ data: { changes: unknown[] } }>("POST", "/tools/undo", { batch })
+    // Its changes (docs/agent.md#输出): none when what the batch changed is gone or changed back; and what it left alone,
+    // changed again since, which servers older than the app don't say.
+    return api<{ data: { changes: unknown[]; kept?: { text: string }[] } }>("POST", "/tools/undo", { batch })
       .then(
         ({ data }) => {
           const changed = data.changes.length > 0;
           if (changed) setShown((s) => s && { ...s, batches: s.batches.map((b) => (b.batch === batch ? { ...b, undone: true } : b)) });
-          snack(changed ? tr("已撤销") : tr("无变化"));
+          const said = changed ? tr("已撤销") : tr("无变化");
+          const kept = data.kept ?? [];
+          const items = kept.length > 1 ? tr("{{item}} 等 {{count}} 项", { count: kept.length, item: kept[0].text }) : kept[0]?.text;
+          snack(items ? tr("{{said}}，保留之后的修改：{{items}}", { said, items }) : said);
           return changed;
         },
         (e: unknown) => {

@@ -5,7 +5,7 @@ use nexttodo_core::tr;
 
 use crate::error::ApiError;
 
-use super::Space;
+use super::places::Space;
 
 /// Reminders by when a task can be done from as given, for that at `time`.
 pub(super) fn by_start(time: Option<&nexttodo_core::model::Time>, given: &[Remind]) -> Result<Vec<Remind>, ApiError> {
@@ -36,7 +36,7 @@ pub(super) fn due_after(t: &Task) -> Option<Option<Due>> {
     Some(t.unlocked_on.as_ref().map(|on| after.due(t.start.as_ref().filter(|s| *s > on).unwrap_or(on))))
 }
 
-/// A repeating task is never done: done, it moves on (docs/design/repeat.md#重复); nor due where it can't repeat
+/// A repeating task is never done, it moves on (docs/design/repeat.md#重复); nor due where it can't repeat
 /// from, which `Due` takes care of as given, and an undo may come to; nor are its times out of order
 /// (`check_times`).
 pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
@@ -132,4 +132,19 @@ pub(super) fn check_assignees(space: &Space, users: &[String]) -> Result<(), Api
         return Err(ApiError::invalid(tr!("负责人须是该文件夹的共享人或可编辑的成员"), Some("assignees".into())));
     }
     Ok(())
+}
+
+/// When something was done, as given at `now`.
+pub(super) fn check_done_at(at: i64, now: i64) -> Result<(), ApiError> {
+    if at < 0 {
+        return Err(done_at_error(tr!("完成时间不能早于 1970-01-01")));
+    }
+    if at > now {
+        return Err(done_at_error(tr!("完成时间不能晚于当前时间")));
+    }
+    Ok(())
+}
+
+pub(super) fn done_at_error(message: String) -> ApiError {
+    ApiError::invalid(message, Some("done_at".into()))
 }

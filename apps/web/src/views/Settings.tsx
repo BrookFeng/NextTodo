@@ -1,6 +1,6 @@
 // The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { ArrowLeftRight, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles } from "lucide-react";
+import { ArrowLeftRight, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, LayoutPanelLeft, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
@@ -23,7 +23,7 @@ import { IcalSettings } from "./ical";
 import { widgetsHere } from "../mobile";
 import { LanIcalSettings } from "./lan";
 import { RemindSettings } from "./RemindSettings";
-import { syncLine, useDriveSync } from "./DriveSync";
+import { useDriveSync, useSyncLine } from "./DriveSync";
 import { LockPage } from "./Lock";
 import { LogPage } from "./Log";
 import { ServerPage } from "./ServerSettings";
@@ -35,6 +35,7 @@ import { LocalMode } from "./LocalSettings";
 import { WebLocalMode } from "./WebLocal";
 import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
+import { PageSettings } from "./PageSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
 import { type PluginAt, PluginPage, PluginsPage, usePluginAt } from "./PluginSettings";
@@ -46,6 +47,7 @@ const TITLES: Record<SettingsSection, string> = {
   log: tr("改动记录"),
   lock: tr("隐私锁"),
   appearance: tr("外观"),
+  pages: tr("页面", { context: "group" }),
   lists: tr("列表和添加"),
   tags: tr("标签"),
   reminders: tr("提醒"),
@@ -63,6 +65,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
   log: History,
   lock: Lock,
   appearance: Palette,
+  pages: LayoutPanelLeft,
   lists: ListPlus,
   tags: Tag,
   reminders: Bell,
@@ -98,7 +101,7 @@ function useSections(): SettingsSection[][] {
     [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; the calendar to look at
     // elsewhere everywhere (docs/design/ical.md).
-    ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
+    ["appearance", "pages", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
   ];
   groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
@@ -246,6 +249,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     log: () => <LogPage />,
     lock: () => <LockPage />,
     appearance: () => <Appearance />,
+    pages: () => <PageSettings />,
     lists: () => <Lists />,
     tags: () => <TagSettings />,
     reminders: () => (
@@ -273,12 +277,12 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
 /** In place of the account's row: where the data is, and how syncing it through a drive goes. */
 function LocalCard() {
   const [sync] = useDriveSync(false);
-  // Held up or stopped, the reason whole: it says what to do (docs/ui.md#同步状态).
-  const held = sync?.status?.problem || sync?.stopped;
+  const { text, warn } = useSyncLine(sync);
   return (
     <span className="folder-main">
       <span>{tr("本机模式")}</span>
-      <span className={held ? "folder-sub full" : "folder-sub"}>{sync ? syncLine(sync, new Date()) : " "}</span>
+      {/* Held up or stopped, the reason whole: it says what to do (docs/ui.md#同步状态). */}
+      <span className={warn ? "folder-sub full" : "folder-sub"}>{text}</span>
     </span>
   );
 }

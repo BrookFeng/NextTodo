@@ -130,12 +130,13 @@ static CLOSING: AtomicBool = AtomicBool::new(false);
 /// which gives the focus back as it closes. Pinned, the app it gives the focus back to as it closes is the
 /// one in front now (macOS).
 pub fn blurred(window: &Window) {
+    let Some(panel) = crate::webview(window) else { return };
     #[cfg(target_os = "macos")]
     let closing = CLOSING.swap(false, Ordering::Relaxed);
     #[cfg(not(target_os = "macos"))]
     let closing = false;
     #[cfg(not(target_os = "linux"))]
-    if !closing && asking(&crate::webview(window)) {
+    if !closing && asking(&panel) {
         ASKING.store(true, Ordering::Relaxed);
         return;
     }
@@ -148,7 +149,7 @@ pub fn blurred(window: &Window) {
         return;
     }
     *window.state::<Hidden>().0.lock().unwrap() = Some(Instant::now());
-    let _ = crate::seen::hide(&crate::webview(window));
+    let _ = crate::seen::hide(&panel);
 }
 
 /// A file dialog of its own is up, or was: as one closes, macOS may give the focus to the app's window in

@@ -189,6 +189,10 @@
       "value": "设置小组件的名字"
     },
     {
+      "name": "setting_widget_titled",
+      "value": "设置小组件是否显示标题"
+    },
+    {
       "name": "setting_widget_card",
       "value": "设置小组件的卡片"
     },
@@ -217,12 +221,24 @@
       "value": "打开 NextTodo 登录"
     },
     {
+      "name": "all_folders",
+      "value": "全部"
+    },
+    {
       "name": "nothing_ready",
       "value": "暂无可做的事项"
     },
     {
       "name": "nothing_due_today",
       "value": "今天暂无要截止的可做事项"
+    },
+    {
+      "name": "nothing_due_tomorrow",
+      "value": "明天暂无要截止的可做事项"
+    },
+    {
+      "name": "nothing_undated",
+      "value": "暂无没有截止时间的可做事项"
     },
     {
       "name": "nothing_due_in_week",

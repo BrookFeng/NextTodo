@@ -7,13 +7,13 @@
 | Task | Something to do. It has a title, and can have a description, a due time, images and files |
 | Prerequisite, follow-up | "B can be done only after A": A is B's prerequisite, B is A's follow-up |
 | Ready | Its prerequisites are all done or dropped (or it has none), and its available-from time has come: it can be done now |
-| Waiting | A prerequisite isn't over yet (done or dropped), or it isn't available yet; shown in gray, marked "Waits for N" or "available from Nov 14" |
+| Waiting | A prerequisite isn't over yet (done or dropped), or it isn't available yet; shown in gray, marked with the task it waits for ("Waits for N" when there are several) or "available from Nov 14" |
 | Next | The home page, listing every ready task |
 | Folder | Keeps projects apart, nested as deep as you like |
 
 When something breaks down into steps that come one after another, write each step as a task and link them as prerequisites. Next then shows only the step to do now.
 
-To see fewer tasks at once, tap the filter icon to the right of the Next title (right of the search icon on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. To leave out just one folder, keep "Top level" ticked and untick that one: the rest stay, folders made later too; tags and plugin badges can leave one out the same way. Turn on "Starred only" at the top to list only starred tasks. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's.
+To see fewer tasks at once, tap the filter icon to the right of the Next title (right of the search icon on phones), and tap a folder's name under "Folders" to see only it and its subfolders, like only "Work" on a computer; tap it again to go back to all. To see several at once, tick the boxes at the right of the others. To leave out just one folder, keep "Top level" ticked and untick that one: the rest stay, folders made later too; tags and plugin badges can leave one out the same way. You can also pick by "Due": only what is due today, tomorrow or in the next 7 days, or has no due date; "Starred only" lists only starred tasks. Turn off "Include subfolders" at the top of "Folders" to see only what sits right in the folders ticked. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's. A filter you use often can be a page of its own, see [Today, Inbox and other pages](#pages).
 
 For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" under "More" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
 
@@ -21,17 +21,33 @@ Next groups tasks by due time; tap a group's title to fold it, and again to unfo
 
 Tasks due at the same time (like several due today without an hour) can be put in the order you'll do them by dragging them in Next: long-press to pick one up on phones, press and drag on computers; they move only among the tasks due at the same time.
 
-To see how far each project has got, press the "Group by folder" button (a folder icon) right of Next's title: each folder with tasks ready gets a group, in the left column's order, its tasks still by due time. Each device remembers its own choice.
+To see how far each project has got, press the "Group by folder" button (a folder icon) right of Next's title: each folder with tasks ready gets a group, in the sidebar's order, its tasks still by due time. Each device remembers its own choice.
+
+## Today, Inbox and other pages {#pages}
+
+If you're used to looking at "Today" or "Inbox", make each a page: open "Settings → Pages" and tap "Add a filter page".
+
+- "Common" has "Today" (overdue tasks too), "Tomorrow", "Next 7 days" (day by day) and "Inbox" (right at the top level, not filed in a folder yet); one tap adds it.
+- Tap "Custom…" to pick for yourself, like only what is due in the next 7 days in the "Work" folder, or only the tasks tagged `#morning`. [Filters you've saved](#tags) can be made pages too.
+- They go in the sidebar, with how many tasks they have after the name. To have one on a phone's bottom bar too, drag it into the "Bottom bar" part in "Settings → Pages".
+- Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
+- A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
+- To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
+
+"Settings → Pages" also sets the order of "Next", "Calendar", "Folders" and the plugins' pages, and hides those you don't want to see. On phones it has two parts, "Bottom bar" (5 pages at most) and "Sidebar only": the sidebar always has every page, and those you drag to the top are on the bottom bar too. On computers you can put the ones you seldom use under "More" in the sidebar. Each device has its own order, and the app opens on the first page.
+
+On phones, the button left of the title opens the sidebar: search, all your pages and the folder tree are in it, one tap away. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
 ## Add tasks
 
 Write the title in the add box and press Enter. The add box is at the bottom of the screen on phones, below the title on computers.
 
-- Added in a folder, the task goes in that folder.
+- Added in a folder, the task goes in that folder. If it has subfolders, the add box gets a folder button: tap it to put this one task in a subfolder instead; desktop widgets have it too.
 - Added in Next, it goes in the folder picked in the add box, by default the one last picked in Next; the calendar remembers its own. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
 - New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding". Tasks moved into a folder go there too.
 - Text not yet sent stays in the box, even when you switch pages or close the app.
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
+- If the add box takes too much room, choose "Folded in the calendar" or "Folded everywhere" for "Quick add bar" in "Settings → Lists and adding": folded, only a + is left, at the bottom right on phones, right of the title on computers. Tap it to write; tap elsewhere, and it folds again.
 - Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
 - Write a time like "tomorrow 3pm", "in half an hour" or "end of the month", and it becomes the due time when the task is added; see the [FAQ](./faq#typed-time).
 - A long piece of text (shared from elsewhere, say) added as it is takes its first 200 characters as the title, and the whole text goes into the description.
@@ -40,26 +56,26 @@ To write a long passage and have AI split it into tasks, see [AI](./ai).
 
 ## Edit tasks
 
-Tap a task to open its details: on phones they slide up from the bottom, and can be pulled up to expand; on computers they're on the right, with a divider on each side between them, the left column and the middle: drag one to resize, double-click it to go back to the default width. In the details you can:
+Tap a task to open its details: on phones they slide up from the bottom, and can be pulled up to expand; on computers they're on the right, with a divider on each side between them, the sidebar and the middle: drag one to resize, double-click it to go back to the default width. In the details you can:
 
 - Change the title.
 - Write a description. Tap its text to edit it in place, with the cursor before the character tapped; tap elsewhere to save and see it laid out again. Descriptions support Markdown: lines starting with `- [ ] ` are checklist items, ticked with a tap; the buttons below the edit box turn lines into a checklist, a list or a numbered list. If ticking a checklist keeps opening the editor, choose "Double tap" in "Start editing" in "Settings → Lists and adding", and titles and descriptions open for editing only on a double tap.
-- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, **Link files on this computer** below the attachments adds links to the files or folders you pick, and so does dragging a folder in from Finder or Explorer (on Linux, only the button).
+- A description can link to a folder or file on a computer, like `[Files](D:\Files\Beijing)` or `[Downloads](~/Downloads)`: clicked in the desktop app, it is selected in Finder or Explorer (on Linux, its folder opens), never opened or run. In the desktop app, "+ Link" below the description (**Link files on this computer** below the attachments, once there are some) adds links to the files or folders you pick, and so does dragging a folder in from Finder or Explorer (on Linux, only the button).
 - Add images and files, see [Attachments](#attachments).
 - Tap the star in the top row (left of the number) to star it, and again to unstar it. Starred tasks have a small star after their title in lists, and the filters of Next and the calendar can show only them; the task menu and swiping can star too.
 - Tap the folder path at the top to move it to another folder; tap the arrow after the path to open the folder it's in ("Show in folder" in the right-click menu does the same).
 - Below the title is how the task stands, like "Ready" and "3 days left"; below that, a row of chips shows the due date (written as a span, like "Dec 21 14:00–15:00", when it has a start), Available from, reminders, tags and so on that are set: tap one to change it, or the "+" at the end to add one not set yet; see [Due dates and reminders](#due-dates-and-reminders), [Spans](#span) and [Available from](#available).
-- Add or remove prerequisites and follow-ups, see the next section but one.
-- To note something much the same, tap "Duplicate" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
-- Tap "Delete task" at the very bottom to delete it; if you no longer plan to do it, tap "Drop task", see [Drop](#drop).
+- Above the title are its prerequisites and below it its follow-ups: tap one to see it. For adding and removing them, see the next section but one.
+- To note something much the same, tap "Duplicate" under "More" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
+- "Reschedule", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it; if you no longer plan to do it, tap "Drop" there, see [Drop](#drop).
 
-To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. An overdue task has "Reschedule" right after "2 days overdue" in its details; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
+To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. "Reschedule" is at the bottom of the details too; when several have piled up, "Go through them" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
 
 ## Attachments
 
 Tasks can have images and files, like screenshots, receipts and contracts, each up to 20 MB.
 
-- **Add**: tap "Add attachment" in the details' "Attachments" group: on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
+- **Add**: tap "+ File" below the description in the details: on phones take a photo, pick from the photo library or pick a file; on computers pick files, several at once if you like. On computers you can also drag files onto the details, or paste with ⌘ + V (Ctrl + V on Windows) in the details.
 - **With a new task**: tap the paperclip in the add box (on phones take a photo, pick from the photo library or pick a file), or paste or drag files into the window on a computer, and the new task takes them when sent.
 - **View**: tap an image to open the viewer; pinch or scroll to zoom, swipe left and right for the task's other images; on computers the arrow keys switch and + − zoom too. Tap other files to open them with the system's default app (Quick Look on iPhone, from which you can share them to other apps); in the web version, images, PDFs and text open in a new tab, and other files download.
 - **Link in description**: choose "Link in description" in the attachment's "…" menu (or right-click it on computers), and a small tag appears in the description; tap it to open the attachment. While editing the description, paste or drag a file in to add it as an attachment and link it at the cursor.
@@ -72,8 +88,8 @@ You can add them offline too: they upload once online. JPEG photos are scaled do
 
 In the details:
 
-- The "Prerequisites" section lists "This can start once these are done". Tap "Add prerequisite" and pick the tasks to finish first.
-- The "Follow-ups" section lists "These can start once this is done". Tap "Add follow-up" to add.
+- Tap "+ Prerequisite" below the description and pick the tasks to finish first. Once added, they are listed above the title; tap "+ Prerequisite" again for more.
+- Tap "+ Follow-up" and pick the tasks that can start only once this one is done, listed under "Follow-ups" likewise.
 - Tap the × on the right of one to remove that dependency.
 
 When picking, tasks in the same folder are listed first; you can also go into other folders, or search at the top. Dependencies can cross folders. Tasks that would make a loop (A waits for B, and B for A) can't be picked.
@@ -82,7 +98,7 @@ If the task to link isn't written down yet, type its title in the search box and
 
 You can also link them in the [graph](#graph).
 
-Done tasks can be picked as prerequisites or follow-ups too, linking something with how it came about.
+Done tasks can be picked as prerequisites or follow-ups too, linking something with how it came about: open "Completed N tasks" at the end of the list, or just search.
 
 For linked tasks, Next and the widgets show which step it is out of how many after the title, like "2/5": along the dependencies, this task is step 2, and the longest chain has 5 steps. Tasks that can be done at the same time are the same step; done ones count as steps too, so the numbers stay put when you do them out of order.
 
@@ -91,19 +107,19 @@ For linked tasks, Next and the widgets show which step it is out of how many aft
 Tap the circle on the left of a task to complete it. Then:
 
 - It stays in place a moment before going.
-- The tasks it unlocked appear in Next, and the bar says what it unlocked.
+- The tasks it unlocked appear in Next, and the bar says what it unlocked, with "View" to open them.
 - "Undo" on the bar takes the completion back.
 - The bar also says how long it took from adding to completing, like "Took 6 days 8 hours"; open the task, and it says "Took" below the title too. Under a minute isn't shown, nor for repeating or dropped tasks.
 
 <img src="../../../../docs/images/en/guide-took.webp" width="560" alt="After ticking off Sort out the expense claims, the bar says it took 6 days 8 hours; the task's details say the same below its title">
 
-On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done", "Reschedule", "Move to", "Star", "More" or "Delete" for swiping left and right.
+On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done", "Reschedule", "Move to", "Star", "Copy title", "More" or "Delete" for swiping left and right.
 
-To hear a sound when you complete a task, pick one in "Sound when done" in "Settings → Lists and adding"; it's "Off" by default.
+To hear a sound when you complete a task, pick one in "Sound when done" in "Settings → Lists and adding"; it's "Off" by default. On a phone, completing, dragging and swiping tasks vibrates lightly; turn that off under "Haptic feedback" on the same page.
 
 Tasks whose prerequisites aren't done can be marked done too (in real life, steps get skipped), after confirming once.
 
-Done tasks are kept in "Done": at the top right of Next on phones, in the left column on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the bottom of Next's "Today" group: open "Done today" there.
+Done tasks are kept in "Done": at the top right of Next on phones, in the sidebar on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the very bottom of Next: open "Done today" there.
 
 If you remember to tick something off later (the meeting was yesterday, you tick it today), change the done time to when it was really done: open the task, tap the chip with the done time (like "Done today 14:30"), and change the date and time; the calendar and "Done" go by the changed time. For dropped tasks, tap the chip with the dropped time the same way. For repeating tasks, tap a row in "Completions" near the bottom of the details to change the day of that completion.
 
@@ -113,7 +129,7 @@ To keep tasks you just completed in their folder a while longer, to compare agai
 
 ## Drop
 
-For things that didn't happen and won't, tap "Drop task" at the bottom of the details (or choose "Drop" in the right-click menu on computers). Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
+For things that didn't happen and won't, tap "Drop" under "More" at the bottom of the details (or choose "Drop" in the right-click menu on computers). Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
 
 - It's no longer in Next, widgets or reminders, nor overdue; tasks after it no longer wait for it.
 - When it has follow-ups not yet done, it asks whether to "Drop only this one" or drop the follow-ups with it.
@@ -124,23 +140,23 @@ For things that didn't happen and won't, tap "Drop task" at the bottom of the de
 
 To complete, reschedule, chain, move or delete several tasks at once:
 
-1. Choose "Batch actions" in the "…" menu at the top of a folder page, or tap the "Batch actions" button by the title of Next. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac).
-2. Tap the tasks. On computers, Shift-click picks a range.
+1. Choose "Batch actions" in the "…" menu at the top of a folder page, or tap the "Batch actions" button by the title of Next or the calendar (on phones, the calendar's is by the date picked). On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), in the calendar's days too.
+2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
 "Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
-- **New**: tap the "…" button at the top of a folder page and choose "New" in the row of icons at the top of the menu ("New subfolder" in a folder shared with you); at the top level it's "New folder". On computers you can also right-click a folder in the left column.
+- **New**: tap the "…" button at the top of a folder page and choose "New" in the row of icons at the top of the menu ("New subfolder" in a folder shared with you); at the top level it's "New folder". On computers you can also right-click a folder in the sidebar.
 - **Rename, move, delete**: in the same row at the top of the menu. Deleting a folder deletes the tasks in it too; it asks first, and can be undone.
 - **Sort by**: the "Sort by" button beside a folder page's title switches from "Custom" (the order you dragged) to sorting by "Due", "Available from" or "Date created"; a chain of tasks with an order between them stays together. The sorting is kept on the folder, the same on every device.
 - **Description**: "Add description" under "More" in the same menu, for what goes in the folder or the project's background, in Markdown. It sits under the folder's title, one line until you tap "Expand"; tap the text to edit it in place. AI adding and organizing take it into account, and agents can read it.
-- **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the left column and the folder path under tasks show it, so you know the folder at a glance.
+- **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the sidebar and the folder path under tasks show it, so you know the folder at a glance.
 - **The top level** can have its own name, color and icon too, like "Home" with a green house: choose "Rename" or "Color and icon…" in its "…" menu. Only what you see changes: AI, agents and the command line still call it the top level.
 - **Copy**: "Copy…" under "More" copies the folder with its subfolders, tasks, attachments and dependencies, handy for processes you go through again and again: put the price review, stamping and legal representative's signature a contract needs in a folder as a template, and copy and rename it each time. Tasks in the copy are all open, fixed dates stay as they were, and due dates "After prerequisites" are worked out afresh in the copy; copying can be undone.
 - **Order**: on phones, long-press a row to pick it up and drag it; on computers, drag with the mouse. Tasks move only within what their dependencies allow: past that they spring back, and it says which task is in the way.
-- **Drag into folders**: drag a task or folder onto a folder, and let go when that row changes color to move it in. On computers you can also drag onto folders in the left column; folders in the left column can be dragged to reorder them or move them into other folders.
+- **Drag into folders**: drag a task or folder onto a folder, and let go when that row changes color to move it in. On computers you can also drag onto folders in the sidebar; folders in the sidebar can be dragged to reorder them or move them into other folders.
 
 Tasks in a folder are ordered by their dependencies, and the "track" on the left draws them: circles are the nodes on the track, and lines run from prerequisites to follow-ups.
 
@@ -149,7 +165,7 @@ Tasks in a folder are ordered by their dependencies, and the "track" on the left
 Folders keep projects apart; tags sort tasks across folders: things for the morning, errands, calls. A task can have up to 10 tags.
 
 - **Add tags**: write `Groceries #morning` in the add box, and the task is titled "Groceries" with the tag "morning"; all digits (like `#42`) is a task number, not a tag. Or tick them from the details: tap a tag's chip, or "+" then "Tags" when it has none; or add and remove them on the selected tasks in [batch actions](#batch-actions).
-- **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog.
+- **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog; it can also be [a page of its own](#pages).
 - **Search**: write `#morning` in the search box to find tasks with that tag, alone or with other words, like `#morning call`.
 - **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due; turn on "Countdown", and tasks with it show the days left till they are due, whether or not "Count down for every task" is on; it's there when "Countdown" is on in [Plugins](./using-plugins). New tags, renaming (to an existing name, merging the two) and deleting are here too.
 - Tags go with the task: everyone in a shared folder sees the same tags, and those who can edit can add and remove them; colors, month view marks and saved filters are each person's own, [following the account](#prefs).
@@ -167,7 +183,7 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 
 ## Due dates and reminders
 
-Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07. In the same dialog, "Start" at the top sets the start of a [span](#span), "Available" sets [Available from](#available), and the "Reminders" row sets reminders along the way; they're all saved together.
+Tap the due date's chip in the details ("Due date" when none is set) and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07. In the same dialog, "Start" at the top sets the start of a [span](#span), "Available" sets [Available from](#available), and the "Reminders" row sets reminders along the way; they're all saved together. To change just the day, tap "Today", "Tomorrow" or "Next Monday" above the month: it's saved at once.
 
 Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: give it the prerequisites, then choose "After prerequisites" for its due date and set "Within" how many days (0 is the same day).
 
@@ -197,6 +213,8 @@ On Android, reminders pop up at the top of the screen:
 
 - Tap "Done" right there, without opening the app.
 - Or tap "Snooze" to put it off 5 minutes to 24 hours, or to 09:00 tomorrow: only this time, without changing the due time, and on your other devices too.
+
+Swiped the notification away, or want to be reminded once more a little later? The app can do it too: right-click the task (on phones, it's under "More" when swiping, or "More" in its details), choose "Snooze", then how long from now, or any day and time. It works for tasks without reminders too and reminds you just that once; to call it off, choose "Cancel the snooze" in the same place.
 
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
@@ -253,7 +271,7 @@ A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "
 
 ## Spans {#span}
 
-Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the "Dates and reminders" dialog, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
+Things that take up a stretch of time, like meetings, trips and classes, can have a start besides the due time, and from the start to the due is their span: a meeting from 14:00 to 15:00, a trip from Dec 21 to 23. Tap the due date's chip in the details, tap "Start" at the top of the panel that opens, pick the start's day and hour, and tap "Save"; set the due date first if there's none. Typing "meeting 2pm to 3pm" in the add box makes such a span too; for ones across days, like "trip from the 21st to the 23rd", use [AI adding](./ai).
 
 - The details and lists write it as "Dec 21 14:00–15:00"; before the start it says "starts in 3 days", after it "Under way · 40 min left".
 - The calendar draws spans: a block from start to end in the timeline, and a bar across the days in the month view; what goes into the system calendar and calendar subscriptions is the span too.
@@ -263,11 +281,11 @@ Things that take up a stretch of time, like meetings, trips and classes, can hav
 
 ## Available from {#available}
 
-Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap "+" in the details and choose "Available from" (or "Available" at the top of the "Dates and reminders" dialog), pick a date, set the hour on the "Time" row if needed, and tap "Save":
+Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap "+" in the details and choose "Available from" (or tap the due date's chip, then "Available" at the top of the panel that opens), pick a date, set the hour on the "Time" row if needed, and tap "Save":
 
 - Until then it's not in Next or the Next widget, and it's gray in its folder, marked "available from Nov 14" or "available from 20:00"; it appears when the time comes. Tasks after it wait too. Without an hour it's available from 0:00 that day.
 
-  <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+  <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks not available yet and tasks waiting for prerequisites are gray; the setting of when a task is available says it is hidden from Next until then">
 - It can't be after the due time: a due date without an hour counts to the end of that day; with both on the same day and both with hours, Available from can't be later than the due. There's no reminder when it comes by default; if you want one, add one by the available-from time in "Reminders", see [Due dates and reminders](#due-dates-and-reminders).
 - Tasks can be marked done before they're available too, after confirming once.
 - With the due time on a fixed date, you can also choose "Before due" in "Available" and fill in "Days before", counting back from the due date; repeating tasks have it chosen when opened. Changing the due date later doesn't change it; but each time a repeating task moves on, it moves with it, keeping the same days before the due and the same hour: a renewal available 30 days before it expires shows up 30 days before every year.
@@ -283,12 +301,12 @@ Things done regularly, like the weekly meeting or the monthly rent, need setting
 - Custom's "Common" row fills in a usual one with a tap, to change as you like: official workdays, six-day workweek (Monday to Saturday), alternating weeks (Monday to Saturday this week, Monday to Friday the next, and so on) and every day off (weekends and days off, without the weekends made workdays, for what you do when you're off), all by official days off; and two on, two off;
 - Shifts: custom every 2 to 31 days, pick the days you work on "Days on", and on "Day 1 is" when a cycle starts, the due date unless you change it; two days on and two off is days 1 and 2 of every 4. Holidays don't change shifts.
 
-Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" at the bottom of the details. "Next time from" counts the next time in one of two ways:
+Tapping a repeating task's circle strikes this time through and moves the due time on to the next time, without completing the task (when that's tomorrow or later, it is marked "Done today" and leaves Next until tomorrow), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" under "More" at the bottom of the details. "Next time from" counts the next time in one of two ways:
 
 - **Due date** (the default): keeps to the schedule. Tick off Monday's weekly meeting on Wednesday, and the next is still next Monday. Tick off a missed time later, and the next is today at the earliest: learning words every day, ticking off yesterday's today leaves today's to do.
 - **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later. With days of the week or month chosen, ticked before it's due, the next is the first of them after the due date.
 
-For a time you missed and won't make up, tap "Skip this time" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
+For a time you missed and won't make up, tap "Skip this time" under "More" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
 
 To move just this time (this week's meeting on Wednesday instead), change the due date. If later dates would change too, saving asks "This time only?": "This time only" keeps next week on Monday; "All future times" moves the rest to the new day.
 
@@ -312,7 +330,7 @@ For plans with an end, like a practice test every day until the day before the e
 - After that day, a last time not yet ticked off shows as overdue as usual, without completing itself. Ticking it off still counts; if you'd rather it didn't, tap "End repeat and complete".
 - Tasks after it can be done for good once the last time is done: like "Take the exam" after "A practice test every day".
 - The due date can't be after the repeat-until day.
-- If the last time was ticked off by mistake, tap "Undo the last completion" at the bottom of the details, and it goes back to repeating.
+- If the last time was ticked off by mistake, tap "Undo the last completion" under "More" at the bottom of the details, and it goes back to repeating.
 
 ### Pausing {#pause}
 
@@ -320,24 +338,25 @@ To stop a repeating task for a while (vocabulary practice over the holidays, say
 
 ### Check-ins
 
-For long-term things with no due date, like reading a book or practicing an instrument, repeating tasks make check-ins: choose "Repeat: every day" right in "Due" (the date is today by default). Tap the circle each day you do it: the task is marked "Done today", and opens again the next day; the "Completions" row near the bottom of the details keeps count of your check-ins, and opens the completions: the day each was done, the day it was due, and how many days late or early.
+For long-term things with no due date, like reading a book or practicing an instrument, repeating tasks make check-ins: choose "Repeat: every day" right in "Due" (the date is today by default). Tap the circle each day you do it: the task leaves Next for "Done today" at its very bottom, and is back the next day; the "Completions" row near the bottom of the details keeps count of your check-ins, and opens the completions: the day each was done, the day it was due, and how many days late or early.
 
-When it's all done, tap "End repeat and complete" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
+When it's all done, tap "End repeat and complete" under "More" at the bottom of the details (or in the right-click menu on computers): it loses its repeat and goes into "Done". This doesn't count as a check-in.
 
 Once a repeating task is done this time, tasks after it can be done; when its next time comes (from Available from if it has one, else from the start of its span if it has one, else from the due date), they wait for it again. Learning words before reading every day, say: once the words are done, reading appears in Next; the next day, the words come first again. Making up yesterday's today, today's words are still to do, and reading still waits.
 
 ## Calendar
 
-To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column (where it is by default; move it in Settings → Plugins → Pages).
+To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the sidebar (where it is by default; move it in Settings → Pages).
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back (on a phone, a calendar icon with a 1 in it).
 - Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default; the first day of the week is set in "Appearance" too. To do without lunar days or holidays, turn off "Lunar calendar" or "Holidays" in [Plugins](./using-plugins). The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
+- On phones, scroll up and the month folds to the week of the day picked, leaving more room for the list below; scroll back to the top for the whole month.
 - Days you completed tasks on are colored, darker the more you did, so you can see at a glance which days moved things forward.
 - In the month view, tap the "Show titles" button on the month's row to write each day's tasks right in the cells. [Spans](#span) across days are drawn as bars from the start day to the due day.
-- The timeline lays out a week by the hour: tasks with a time are drawn at that hour, and those with only a date in the "All day" row at the top. Tap an empty spot to select that hour or half hour, and a "+" box appears in the cell: tap it to start typing, and the task is due then; tapped the wrong spot, just tap another.
+- The timeline lays out a week by the hour, on phones three days from today unless you tap "Show the whole week" at its top left: tasks with a time are drawn at that hour, and those with only a date in the "All day" row at the top. Tap an empty spot to select that hour or half hour, and a "+" box appears in the cell; the task you add is due then. On computers just type after the click, on phones tap the box to start typing; tapped the wrong spot, just tap another. On computers you can also drag over an empty stretch, from one hour to another, and the task you add takes up [that span](#span).
 - In the month and week views, tap a day to list the tasks due and done that day below, with the overdue ones first when today is picked (tap "Overdue" to fold them); tasks added in the add box then are due on that day. Tasks due can be ticked off as usual; later times of repeating tasks say "A later time"; completions say which time it was and how late, and the circle of the latest undoes it; tap any of them to open the task.
-- The calendar's add box has ✦ too, for [AI add](./ai): days the text names are kept; without a day, tasks are due on the day picked (at the hour picked, in the timeline); with only an hour, at that hour on the day picked.
-- On phones, swipe left and right for other months (weeks, years); on computers, click ‹ ›, or move the day picked with the arrow keys.
+- The calendar's add box has ✦ too, for [AI add](./ai): days the text names are kept; without a day, tasks are due on the day picked (at the hour picked or over the stretch dragged out, in the timeline); with only an hour, at that hour on the day picked.
+- On phones, swipe left and right for other months (weeks, years; week by week while the month is folded, three days in the timeline); on computers, click ‹ ›, swipe sideways on the touchpad or turn the wheel with Shift held, or move the day picked with the arrow keys.
 - Drag a task to another day: on phones long-press it for half a second to pick it up, on computers just drag it. In the timeline you can drag it to another time too, or drag a block's top or bottom edge to change its start and due time (on phones long-press it and let go without moving, and handles appear). Undo it on the bar that follows.
 - When repeating tasks fill the calendar, turn off "Later times of repeating tasks" in the "Show" group of the calendar's filter, leaving only each one's current time; "Done tasks" can be turned off too.
 - Tasks others are on in shared folders are in the calendar too, paler and marked with the assignee; see [Shared folders](./share#my-tasks).
@@ -360,10 +379,13 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 
 ## Search
 
-- On computers: "Search" in the left column.
+- On computers: "Search" in the sidebar.
 - On phones: the search box at the top of the "Folders" page, or the search icon right of Next's title.
 
-It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder.
+It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
+
+- Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
+- Chinese in titles and in folders' and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".
 
 ## Undo
 
@@ -375,9 +397,9 @@ Missed the bar, or want to take back something earlier? Find it in [History](#lo
 
 "Settings → History" lists every change in the last 90 days, whichever device made it, by you or by an agent; others' changes in shared folders are there too.
 
-- Grouped by day, newest first. Each says what changed, with who did it, the time and the batch number in small print below.
-- Tap "Undo" on the right to take that one back: only what it changed goes back, and later changes stay; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
-- Tap elsewhere on one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
+- Grouped by day, newest first, starting with the last 7 days. Each says what changed, with how and by whom in small print below, and the time on the right; the same change made to several tasks in a row goes as one, which a tap opens up.
+- Tap one to open its "Change details": each task, folder, attachment and so on it changed is listed, with each change before and after, like the due date it moved from and to, or what the description said. Things added or deleted are listed with what they held then.
+- Tap "Undo" in "Change details" to take that one back. What was changed again since stays as it is now, and the bar says which; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
 - Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, to get back what was deleted by mistake.
 
 Connected to a server, it needs a connection.
@@ -389,8 +411,9 @@ In "Settings → Appearance" you can set:
 - **Language**: Follow system, 简体中文, English.
 - **Theme**: Default, Plain, Paper, Glass, each with its own colors, fonts, corners and cards; with Glass you can also pick the background and set the blur and the cards' opacity.
 - **Light or dark**: Follow system, Light, Dark.
+- **Font**: goes with the theme, with no setting of its own. On phones with a font of your own set, the app's text uses it too (Android 12 and later; not in themes that bring a font, like Paper).
 - **Accent color**: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own.
-- **Tasks in folder colors**: on by default. Check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one.
+- **Tasks in folder colors**: on by default. Check circles, the calendar's dots and task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is. In the calendar, an overdue block has its title in red and a waiting one is paler; the dot of an overdue task stays red. Folders without a color take their parent's, and the accent color when none has one, overdue and waiting blocks then keeping the colors that show their state.
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.
 - **Show description**: tasks with a description get a small line under the title, with the description's first line.
 - **Calendar**: whether the week starts on Monday or Sunday, whose holidays, and "Timeline view".
@@ -426,11 +449,11 @@ Connected to a server, they're kept on it; used on the device, they sync with th
 
 Others sometimes use your work computer? Turn on the privacy lock in the web and computer versions, and NextTodo locks itself when you're away a while, unlocked with a PIN when you're back.
 
-1. In "Settings → Plugins", turn on "Privacy lock".
+1. In "Settings → Plugins", turn on "Privacy lock" (or on its own page, where the settings have a "Privacy lock" page already).
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
-- Once it's on, the settings have a "Privacy lock" page: it locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
+- Once it's on, the settings have a "Privacy lock" page: it locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the sidebar, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
 - Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.
@@ -463,7 +486,7 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 ### Dependencies
 
-- Next lists only ready tasks. Tasks still waiting for prerequisites aren't listed in Next on their own: in their folder they're gray, marked "Waits for N", appearing once the prerequisites are all done or dropped. Tasks not available yet are the same, appearing when they are.
+- Next lists only ready tasks. Tasks still waiting for prerequisites aren't listed in Next on their own: in their folder they're gray, marked with the task they wait for, appearing once the prerequisites are all done or dropped. Tasks not available yet are the same, appearing when they are.
 - Prerequisites in other folders count too. A task moved to another folder takes its dependencies with it.
 - When a done task is opened again, the tasks after it that were ready go back to waiting.
 - Deleting a task deletes its dependencies with it; undoing the deletion brings them back too.
@@ -474,7 +497,7 @@ These rules don't always show in the app; check them when you wonder "where did 
 - Next groups tasks by due time: overdue, today, within 7 days, later, and no due time.
   - Tasks with due times go from earliest to latest, and a date without an hour counts as the end of that day.
   - A task holding up a follow-up with a due time is grouped and ordered by the earlier of its own due time and its follow-up's: with the report due Nov 28, "Look up sources", without a due time, is ordered by Nov 28 too, its row saying "Follow-up Nov 28". One with its own due time, but later than its follow-up's, goes by the follow-up's too, with "Later than follow-up" after its due time, most likely set wrong. This only affects order and hints: it doesn't set a due time, put it in the calendar or remind you.
-  - Tasks due at the same time (the same date and hour; with only a date, the same day; those without a due time count as one stretch) follow the order you dragged them in within Next; those never dragged come after, in the order of their folders in the left column, top to bottom, and within a folder the order you dragged them in.
+  - Tasks due at the same time (the same date and hour; with only a date, the same day; those without a due time count as one stretch) follow the order you dragged them in within Next; those never dragged come after, in the order of their folders in the sidebar, top to bottom, and within a folder the order you dragged them in.
 - In a folder, tasks are ordered by dependencies first, with linked ones together:
   - Follow-ups come right after their prerequisite, one chain finished before the next task; one with several prerequisites follows whichever of them is last.
   - Dependencies through other folders count too (A waits for X outside, which waits for B: A goes below B), until the task between is done.
@@ -491,6 +514,6 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 - Everything takes effect on this device at once, without waiting for the network. It works offline as usual, syncing once online.
 - If a task's title or description is changed elsewhere (another device or an agent) while you're editing it, saving pops up a dialog to keep theirs or overwrite it with yours.
-- "Undo" on the bar can be tapped only for the few seconds it shows, and the bar goes as soon as you make another change. Undoing changes back only what that change changed; later changes stay. If a repeating task was ticked off by mistake, "Undo the last completion" at the bottom of the details still works after the bar is gone.
+- "Undo" on the bar can be tapped only for the few seconds it shows, and the bar goes as soon as you make another change. Undoing puts back what that change changed unless it was changed again since; later changes stay. If a repeating task was ticked off by mistake, "Undo the last completion" under "More" at the bottom of the details still works after the bar is gone.
 - Deleting a folder deletes its subfolders and tasks with it, and can be undone too.
 - Data used on the device and on a server are kept apart: switching doesn't carry it over by itself; carry it with a backup file, see [Moving to a server and back](./local#move).

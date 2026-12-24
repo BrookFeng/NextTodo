@@ -10,7 +10,7 @@ import type { Due } from "../api/types/Due";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp, compareCompletion } from "./board";
-import { day, isoDate } from "./dates";
+import { isoDate } from "./dates";
 import { daysBefore, movedOn, nextDue, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
 
@@ -76,15 +76,18 @@ function byDay<T extends { task: Task }>(days: Map<string, T[]>, on: (item: T, d
 /** The tasks the calendar `shows` due from `from` to `to` (`YYYY-MM-DD`, both in), or with their span over those
  * days, by day, in the order of the calendar's list of the day (`inDay`), else as “接下来” has them (`sortInNext`). A
  * repeating one is due again each time on from its due date, as if done on the day, up to the day it repeats until,
- * unless `shows` leaves out those `later`. As `due_between` in Rust. */
-export function dueBetween(board: Board, from: string, to: string, shows = showsAll(board)): Map<string, DueOn[]> {
+ * unless `shows` leaves out those `later`. As `due_between` in Rust, but for those `just` done and still shown where
+ * they were, a repeating one as it was at that time, its time now being one of those later meanwhile. */
+export function dueBetween(board: Board, from: string, to: string, shows = showsAll(board), just: Task[] = []): Map<string, DueOn[]> {
   const days = new Map<string, DueOn[]>();
-  for (const task of board.sortInNext(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t)))) {
+  const done = new Set(just.map((t) => t.id));
+  const open = board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t) && (shows.later || !done.has(t.id)));
+  for (const task of board.sortInNext([...open, ...just])) {
     if (!task.due) continue;
     // As it goes on when done each time, till a time begins after the days.
-    for (let at = task.due, later = false; ; later = true) {
+    for (let at = task.due, later = task.done_at === null && done.has(task.id); ; later = true) {
       for (const d of daysOf(at, from, to)) add(days, d, { task, later, due: at.date });
-      const next = shows.later && at.repeat ? nextDue(at.repeat, at.date, at.date) : null;
+      const next = shows.later && task.done_at === null && at.repeat ? nextDue(at.repeat, at.date, at.date) : null;
       if (!next) break;
       at = movedOn(at, next);
       if ((at.from?.date ?? at.date) > to) break;
@@ -166,11 +169,14 @@ export const overdue = (board: Board, day: string, shown = (t: Task) => board.on
   board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && t.due !== null && t.due.date < day && shown(t)));
 
 /** What is due over `days` days from `from`, which may be before the board's today, by day in order;
- * and before them, what is `overdue`: the days before today have what is overdue from then on. */
-export function agenda(board: Board, from: string, days: number, shows = showsAll(board)) {
-  const d = day(from);
-  const due = dueBetween(board, from, isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days - 1)), shows);
-  return { overdue: overdue(board, from < board.now.today ? from : board.now.today, shows.task), days: [...due].sort(([a], [b]) => cmp(a, b)) };
+ * and before them, what is `overdue`: the days before today have what is overdue from then on. With those `just`
+ * done, as `dueBetween` has them. */
+export function agenda(board: Board, from: string, days: number, shows = showsAll(board), just: Task[] = []) {
+  const due = dueBetween(board, from, plus(from, days - 1), shows, just);
+  const first = from < board.now.today ? from : board.now.today;
+  const done = new Set(just.map((t) => t.id));
+  const late = overdue(board, first, (t) => shows.task(t) && !done.has(t.id));
+  return { overdue: board.byDue([...late, ...just.filter((t) => t.due && t.due.date < first)]), days: [...due].sort(([a], [b]) => cmp(a, b)) };
 }
 
 /** The record of the time that ended `task`, done for good the last time it repeated: its due date

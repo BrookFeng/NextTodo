@@ -3,16 +3,17 @@
 // that send.
 
 import { useState } from "react";
-import { phoneApp } from "../api/http";
+import { harmonyComputer, phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
-import { useBlankCloses } from "../prefs";
+import { type BarFolded, useBarFolded, useBlankCloses } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, useThemeSounds } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useEditTwice } from "../ui/edit-tap";
+import { HAPTICS, hasHaptics } from "../ui/haptics";
 import { useMedia, useThreeColumns, useWide } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
@@ -35,6 +36,7 @@ export function Lists() {
   const [sound] = useKept(DONE_SOUND);
   const [others, keepOthers] = useKept(THEME_SOUNDS);
   const themeSounds = useThemeSounds();
+  const [haptics, keepHaptics] = useKept(HAPTICS);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   const ai = useBuiltIn("ai");
@@ -78,6 +80,7 @@ export function Lists() {
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
+      <FoldBar />
       {offersClipboard && <ClipboardSwitch />}
       <h2 className="group-title">{tr("新事项")}</h2>
       <div className="group">
@@ -113,7 +116,15 @@ export function Lists() {
         </>
       )}
       {touch && <Swipes />}
-      {!phoneApp && ai && <SendKeys />}
+      {hasHaptics && (
+        <>
+          <h2 className="group-title">{tr("触感反馈")}</h2>
+          <div className="group">
+            <Switch label={tr("操作时轻微震动")} sub={tr("完成、拖动、滑动事项，或滚动选择时间时")} on={haptics !== "off"} onChange={(on) => keepHaptics(on ? "on" : "off")} />
+          </div>
+        </>
+      )}
+      {(!phoneApp || harmonyComputer) && ai && <SendKeys />}
     </>
   );
 }
@@ -261,6 +272,29 @@ function AddTo() {
             : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
+    </>
+  );
+}
+
+/** Where the quick add bar is folded into a +, on this device (docs/ui.md#收起快速添加栏). */
+function FoldBar() {
+  const [folded, setFolded] = useBarFolded();
+  return (
+    <>
+      <div className="group">
+        <Select<BarFolded>
+          look="row"
+          label={tr("快速添加栏")}
+          items={[
+            ["nowhere", tr("始终显示")],
+            ["calendar", tr("日历中收起")],
+            ["everywhere", tr("所有页面收起")],
+          ]}
+          value={folded}
+          onChange={setFolded}
+        />
+      </div>
+      <p className="group-note">{tr("收起后点按 + 添加事项，点按别处再次收起。")}</p>
     </>
   );
 }

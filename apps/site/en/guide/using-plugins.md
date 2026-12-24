@@ -16,7 +16,7 @@ The web app used on this device can only install from a file.
 
 Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust.
 
-<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its introduction and lists the page, panel and menu item it adds and the access it needs">
+<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its screenshot and introduction and lists the page and panel it adds">
 
 | Permission | What it means |
 |---|---|
@@ -30,14 +30,15 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 ## Where plugins show up
 
-<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under More in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
+<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the button left of the title opens the sidebar, where the plugins' pages are; Focus on this as a menu item under More at the bottom of a task's details">
 
 | What a plugin adds | Where |
 |---|---|
-| Pages | On a computer, under More in the sidebar, below Calendar; on a phone, under More in the bottom bar: a tap opens the page you used last; tap again or press and hold for a grid of your pages, which you can drag to reorder. Reorder them in Settings → Plugins → Pages too, or hide them there to leave them out of the sidebar and the grid; there you can also drag a page onto the bottom bar (the sidebar on a computer), and order Next, Calendar, Folders and Settings |
+| Pages | In the sidebar: on a phone, tap the button left of the title to open it; on a computer, under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; on a phone, drag a page into the "Bottom bar" part to have it on the bottom bar as well |
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
-| Menu items | In tasks' and folders' menus; on a phone, under "…" at the top right of a task's details |
+| Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |
+| Menu items | In tasks' and folders' menus; on a phone, under "More" at the bottom of a task's details |
 | Badges | On tasks' rows and in their details |
 | Settings | On the plugin's page, and under Settings next to the title of its pages |
 
@@ -51,7 +52,7 @@ The desktop app's menu bar mini window has only the panels plugins put there; pl
 
 ## Updates and rolling back
 
-- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there: the app tells you once when it opens, and the Plugins row in Settings says "1 update to approve". To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too. When the daily check couldn't get through (say, the server can't reach GitHub), the plugin's page says why under Check for updates.
+- Plugins installed from GitHub update by themselves every day. On their page, Check for updates looks now, and Release notes says what changed. A new version that needs more permissions waits for you to confirm it there: the app tells you once when it opens, and the Plugins row in Settings says "1 update to approve"; with a few of them, tap Update all on the Plugins page, which lists what each asks for more: untick any you'd rather not update. To update a plugin only when you say so, turn off Auto-update on its page: new versions then wait for you to confirm them too. When the daily check couldn't get through (say, the server can't reach GitHub), the plugin's page says why under Check for updates.
 - If a new version has problems, roll back to the one before on the plugin's page: the plugin's data goes back to what it was before the update, and it won't update again to the version you rolled back from.
 - Plugins found to be malicious go on a block list: they turn off on every device, and their page says why.
 

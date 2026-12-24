@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launch screens as the system is, dark. Written by apps/web/scripts/icons.js; change the drawing there. -->
+<resources>
+    <style name="Launch.Default.Emerald" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#0F1512</item>
+        <item name="launchMain">#8BD6B6</item>
+        <item name="launchSoft">#4D7564</item>
+    </style>
+    <style name="Launch.Default.Lime" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#13140D</item>
+        <item name="launchMain">#C0CE7E</item>
+        <item name="launchSoft">#697145</item>
+    </style>
+    <style name="Launch.Default.Cyan" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#0E1415</item>
+        <item name="launchMain">#82D3E1</item>
+        <item name="launchSoft">#48747B</item>
+    </style>
+    <style name="Launch.Default.Blue" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#111318</item>
+        <item name="launchMain">#A6C8FF</item>
+        <item name="launchSoft">#5B6D8C</item>
+    </style>
+    <style name="Launch.Default.Indigo" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#131318</item>
+        <item name="launchMain">#C1C1FF</item>
+        <item name="launchSoft">#6A6A8C</item>
+    </style>
+    <style name="Launch.Default.Purple" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#151218</item>
+        <item name="launchMain">#DAB9F9</item>
+        <item name="launchSoft">#776689</item>
+    </style>
+    <style name="Launch.Default.Pink" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#181114</item>
+        <item name="launchMain">#FCB0D5</item>
+        <item name="launchSoft">#8A6075</item>
+    </style>
+    <style name="Launch.Default.Gray" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#131313</item>
+        <item name="launchMain">#C6C6C6</item>
+        <item name="launchSoft">#6C6C6C</item>
+    </style>
+    <style name="Launch.Plain.Emerald" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#8BD6B6</item>
+        <item name="launchSoft">#466B5B</item>
+    </style>
+    <style name="Launch.Plain.Lime" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#C0CE7E</item>
+        <item name="launchSoft">#60673F</item>
+    </style>
+    <style name="Launch.Plain.Cyan" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#82D3E1</item>
+        <item name="launchSoft">#416A71</item>
+    </style>
+    <style name="Launch.Plain.Blue" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#A6C8FF</item>
+        <item name="launchSoft">#536480</item>
+    </style>
+    <style name="Launch.Plain.Indigo" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#C1C1FF</item>
+        <item name="launchSoft">#616180</item>
+    </style>
+    <style name="Launch.Plain.Purple" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#DAB9F9</item>
+        <item name="launchSoft">#6D5D7D</item>
+    </style>
+    <style name="Launch.Plain.Pink" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#FCB0D5</item>
+        <item name="launchSoft">#7E586B</item>
+    </style>
+    <style name="Launch.Plain.Gray" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#000000</item>
+        <item name="launchMain">#C6C6C6</item>
+        <item name="launchSoft">#636363</item>
+    </style>
+    <style name="Launch.Paper.Emerald" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#ACDABD</item>
+        <item name="launchSoft">#637969</item>
+    </style>
+    <style name="Launch.Paper.Lime" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#CED596</item>
+        <item name="launchSoft">#747755</item>
+    </style>
+    <style name="Launch.Paper.Cyan" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#A6D8DB</item>
+        <item name="launchSoft">#607878</item>
+    </style>
+    <style name="Launch.Paper.Blue" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#BCD1F1</item>
+        <item name="launchSoft">#6B7583</item>
+    </style>
+    <style name="Launch.Paper.Indigo" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#CECCF1</item>
+        <item name="launchSoft">#747283</item>
+    </style>
+    <style name="Launch.Paper.Purple" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#E0C6ED</item>
+        <item name="launchSoft">#7D6F81</item>
+    </style>
+    <style name="Launch.Paper.Pink" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#F9C0D3</item>
+        <item name="launchSoft">#8A6C74</item>
+    </style>
+    <style name="Launch.Paper.Gray" parent="AppTheme.NoActionBarLaunch">
+        <item name="windowSplashScreenBackground">#1B1814</item>
+        <item name="launchMain">#D2CFC8</item>
+        <item name="launchSoft">#76746E</item>
+    </style>
+</resources>

@@ -530,8 +530,8 @@ fn a_panel_in_the_menu_bar_panel_needs_api_1_2() {
 }
 
 #[test]
-fn panels_on_folder_pages_in_the_calendar_and_in_done_need_api_1_5() {
-    for at in ["folder", "calendar", "done"] {
+fn panels_on_folder_pages_in_the_calendar_and_in_done_need_api_1_5_and_in_the_sidebar_1_6() {
+    for (at, since, before) in [("folder", "1.5", "1.4"), ("calendar", "1.5", "1.4"), ("done", "1.5", "1.4"), ("sidebar", "1.6", "1.5")] {
         let panel = |api: &str| {
             let manifest = POMODORO.replace(r#""api":"1.0""#, &format!(r#""api":"{api}""#)).replace(
                 r#""screenshots":["shot.png"],"#,
@@ -539,8 +539,8 @@ fn panels_on_folder_pages_in_the_calendar_and_in_done_need_api_1_5() {
             );
             pomodoro(&manifest, &[("timer.html", b"")])
         };
-        assert!(check(&panel("1.5")).unwrap().1.is_empty());
-        assert!(refused(&panel("1.4")).contains("1.5"));
+        assert!(check(&panel(since)).unwrap().1.is_empty());
+        assert!(refused(&panel(before)).contains(since));
     }
 }
 

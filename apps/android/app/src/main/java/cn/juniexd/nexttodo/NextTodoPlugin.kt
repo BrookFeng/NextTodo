@@ -17,6 +17,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -27,7 +28,6 @@ import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
-import cn.juniexd.nexttodo.widget.CalListWidgetReceiver
 import cn.juniexd.nexttodo.widget.CardWidgetReceiver
 import cn.juniexd.nexttodo.widget.Cards
 import cn.juniexd.nexttodo.widget.Countdown
@@ -81,13 +81,6 @@ private val movesLock = Any()
 
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
-
-/** The launch screens by theme, then by light or dark as set (docs/ui.md#启动画面). */
-private val LAUNCH = mapOf(
-    "default" to mapOf("system" to R.style.AppTheme_NoActionBarLaunch, "light" to R.style.Launch_Default_Light, "dark" to R.style.Launch_Default_Dark),
-    "plain" to mapOf("system" to R.style.Launch_Plain, "light" to R.style.Launch_Plain_Light, "dark" to R.style.Launch_Plain_Dark),
-    "paper" to mapOf("system" to R.style.Launch_Paper, "light" to R.style.Launch_Paper_Light, "dark" to R.style.Launch_Paper_Dark),
-)
 
 /** What the web app asks of Android beyond the stock plugins: see `apps/web/src/mobile.ts`. Its
  * permission `calendar` is checked and asked for with the plugin's own `checkPermissions` and
@@ -229,6 +222,21 @@ class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** A light touch as the user does something (docs/ui.md#触感反馈), none with the system's touch feedback off. */
+    @PluginMethod
+    fun haptic(call: PluginCall) {
+        val touch =
+            when (call.getString("touch")) {
+                "tick" -> HapticFeedbackConstants.CLOCK_TICK
+                "lift" -> HapticFeedbackConstants.LONG_PRESS
+                else -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+            }
+        activity.runOnUiThread {
+            bridge.webView.performHapticFeedback(touch)
+            call.resolve()
+        }
+    }
+
     /** The page's colour and whether it is dark, once the page has told them. */
     private var page: Pair<Int, Boolean>? = null
 
@@ -262,13 +270,15 @@ class NextTodoPlugin : Plugin() {
         activity.window.decorView.post(::paintBars)
     }
 
-    /** The next start's launch screen in the app's theme, light or dark as set (docs/ui.md#启动画面): from Android
-     * 13, which can be told ahead; glass and plugins' themes as the default. */
+    /** The next start's launch screen in the app's theme and accent, light or dark as set (docs/ui.md#启动画面): from
+     * Android 13, which can be told ahead; glass as the default theme. The page can be older than the app, naming no
+     * accent, or newer, with one the app has no style for (docs/design/updates.md). */
     @PluginMethod
     fun setLaunchLook(call: PluginCall) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity is AppActivity) {
-            val styles = LAUNCH[call.getString("theme")] ?: LAUNCH.getValue("default")
-            activity.splashScreen.setSplashScreenTheme(styles[call.getString("scheme")] ?: styles.getValue("system"))
+            val theme = call.getString("theme").takeIf { it == "plain" || it == "paper" } ?: "default"
+            val look = LAUNCH_LOOKS["$theme-${call.getString("accent", "emerald")}-${call.getString("scheme")}"]
+            activity.splashScreen.setSplashScreenTheme(look ?: R.style.Launch_Default_Emerald)
         }
         call.resolve()
     }
@@ -336,9 +346,10 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, titled?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline`, `month` and `card`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
-     * them was left, to list what “接下来” did, and `card` the one a card widget shows, `{plugin, name}`, once picked
+     * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
+     * `titled` whether a month writes titles
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
@@ -348,9 +359,6 @@ class NextTodoPlugin : Plugin() {
             "week" to WeekWidgetReceiver::class.java,
             "timeline" to TimelineWidgetReceiver::class.java,
             "month" to MonthWidgetReceiver::class.java,
-            // The calendar+list widget lists the same agenda data as the other non-"next" widgets.
-            // Reported as "month" so the app's WidgetKind needs no change: it is an agenda-list widget.
-            "month" to CalListWidgetReceiver::class.java,
             "card" to CardWidgetReceiver::class.java,
         )
         val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
@@ -359,13 +367,14 @@ class NextTodoPlugin : Plugin() {
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
                 JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
+                    .putOpt("titled", Widget.titled(prefs).takeIf { kind == "month" })
             },
         )
         call.resolve(JSObject().put("widgets", widgets))
     }
 
     /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for
-     * the `folders`, `tags` and `within` as the `next` tool takes them; none for all. */
+     * what it has as the `next` tool takes it (`Filter.of`); none for all. */
     @PluginMethod
     fun setWidgetFilter(call: PluginCall) {
         val id = call.getInt("id")!!
@@ -388,6 +397,17 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
+    /** Has the “月历” widget `id` write titles, or not (docs/android/widgets.md#不显示标题的月历). */
+    @PluginMethod
+    fun setWidgetTitled(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val titled = call.getBoolean("titled")!!
+        work(call, R.string.setting_widget_titled) {
+            Widget.setTitled(context, id, titled)
+            JSObject()
+        }
+    }
+
     /** Has the “插件卡片” widget `id` show card `name` of `plugin` (docs/android/widgets.md#插件卡片). */
     @PluginMethod
     fun setWidgetCard(call: PluginCall) {
@@ -400,9 +420,10 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, except_folders?, starred?, tags?, except_tags?, within?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, …, tasks?, agenda?}]`, the filter also as `Filter.of` takes it: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
-     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; and the cards, `cards`,
+     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's, each with what they can be
+     * switched to, `tasks_switch` and `agenda_switch` (`Switch`), none from a page from before that; and the cards, `cards`,
      * as JSON in the shape of the `cards` tool's data, with the plugins on the device, `names`, their names by ID; as of
      * the change `seq`. At `nextStart`, as the `next` tool's `next_start` gives it, the widgets fetch their lists
      * themselves. */
@@ -417,6 +438,8 @@ class NextTodoPlugin : Plugin() {
         // Nor from one from before the card widget.
         val cards = call.getString("cards")
         val names = call.getString("names")
+        val cardsHtml = call.getBoolean("cardsHtml", false)!!
+        val cardLook = call.getString("cardLook")
         work(call, R.string.updating_widgets) {
             // Of the session they were made in: once it ends (`Widget.ended`), a hand-over under way takes no more.
             val token = Server.token(context) ?: return@work JSObject()
@@ -425,11 +448,11 @@ class NextTodoPlugin : Plugin() {
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
                 val filter = Filter.of(list)
-                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq, token) || kept }
-                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq, token) || kept }
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
+                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
-            cards?.let { Cards.show(context, it, names!!, seq, token) }
+            cards?.let { Cards.show(context, it, names!!, cardsHtml, cardLook, seq, token) }
             JSObject()
         }
     }
@@ -845,10 +868,11 @@ class NextTodoPlugin : Plugin() {
 
     /** Before the bridge loads the page: the attachments opened in the last run go, as the app's page loads,
      * not the quick add card's, which would take away a file just handed to another app; and what the page's
-     * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面). */
+     * launch screen says it is up with is put in, to be there as it loads (docs/ui.md#启动画面), as is the phone's font. */
     override fun load() {
         if (activity !is QuickAddActivity) File(context.cacheDir, ATTACHMENTS).deleteRecursively()
         (activity as? AppActivity)?.hearLaunch(bridge.webView, bridge.localUrl)
+        ChosenFont.use(bridge.webView, bridge.localUrl)
         if (activity is AppActivity) synchronized(movesLock) {
             appPage = this
             for (move in moves) notifyListeners(MOVED, move, true)

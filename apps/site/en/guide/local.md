@@ -75,7 +75,7 @@ Set the bucket's access to private read and write.
 
 - Changes take effect on the device at once, and reach other devices within tens of seconds; the app syncs right away when it comes back to the foreground. Offline it works as usual, catching up when online.
 - Attachments added on other devices download from the drive the first time they're opened.
-- Under the large title of Next on phones, and under the name at the bottom left of the left column on computers, it says how long ago it last synced; to see what another device just did, tap that line on phones, or the sync button at its right end on computers (the menu bar mini window has one at the top too), to sync now. When syncing is held up, the reason is there, like "Sync blocked: can't connect to the drive".
+- Under the large title of Next on phones, and under the name at the bottom left of the sidebar on computers, it says how long ago it last synced; to see what another device just did, tap that line on phones, or the sync button at its right end on computers (the menu bar mini window has one at the top too), to sync now. When syncing is held up, the reason is there, like "Sync blocked: can't connect to the drive".
 - The local mode card in "Settings" shows which drive it syncs to and when it last did, and the reason when something's wrong.
 - The AI setup can sync to every device through the drive, see [AI](./ai); [settings that follow the account](./basics#prefs), like default reminders and the accent color, sync through it too.
 - The data on the drive isn't encrypted: the drive's provider can see it.

@@ -118,6 +118,24 @@ pub enum Call<'a> {
     Run,
 }
 
+impl Call<'_> {
+    /// What to say of `e`, the server's answer lost: it may have gone in, and a write is sent again as the same change,
+    /// its ID given as `option` (docs/agent.md#重试).
+    fn lost(self, e: anyhow::Error, option: &str) -> anyhow::Error {
+        let error = format!("{e:#}");
+        match self {
+            Call::Read => e,
+            Call::Write(id) => anyhow!(tr!(
+                "{{error}}；改动可能已生效，重发时添加 {{option}} {{id}}，不会重复生效",
+                error = error,
+                option = option,
+                id = id
+            )),
+            Call::Run => anyhow!(tr!("{{error}}；动作可能已运行：看改动记录确认后再试", error = error)),
+        }
+    }
+}
+
 pub struct Server {
     agent: ureq::Agent,
     pub url: String,
@@ -218,8 +236,25 @@ impl Server {
         Ok(res)
     }
 
-    /// Posts an MCP message to `/mcp`: its reply, or none when it accepted a notification.
-    pub fn mcp(&self, token: &str, message: &str, version: Option<&str>) -> anyhow::Result<Option<Value>> {
+    /// What came of a request: the body of its reply, or the server's error. `lost` has what to say when the answer
+    /// never came, or a gateway's own came in its place: what was asked may have gone in.
+    pub fn outcome(
+        &self,
+        sent: Result<(StatusCode, String), ureq::Error>,
+        lost: impl Fn(anyhow::Error) -> anyhow::Error,
+    ) -> anyhow::Result<Value> {
+        let (status, text) = match sent {
+            Ok(answer) => answer,
+            Err(e) => return Err(lost(self.unreachable(e))),
+        };
+        // None of the server's errors at these statuses.
+        let ours = |v: Value| matches!(v["code"].as_str(), Some("upstream" | "unavailable" | "outcome_unknown"));
+        let gateway = matches!(status.as_u16(), 502..=504) && !serde_json::from_str(&text).is_ok_and(ours);
+        reply(status, &text).map_err(|e| if gateway { lost(e) } else { e })
+    }
+
+    /// Posts an MCP message to `/mcp`, `call` if it calls a tool: its reply, or none when it accepted a notification.
+    pub fn mcp(&self, token: &str, call: Call, message: &str, version: Option<&str>) -> anyhow::Result<Option<Value>> {
         let mut req = self
             .agent
             .post(format!("{}/mcp", self.url))
@@ -232,12 +267,11 @@ impl Server {
         if let Some(version) = version {
             req = req.header("MCP-Protocol-Version", version);
         }
-        let mut res = req.send(message).map_err(|e| self.unreachable(e))?;
-        if res.status() == StatusCode::ACCEPTED {
+        let sent = req.send(message).and_then(|mut res| Ok((res.status(), res.body_mut().read_to_string()?)));
+        if matches!(sent, Ok((StatusCode::ACCEPTED, _))) {
             return Ok(None);
         }
-        let text = res.body_mut().read_to_string().map_err(|e| self.unreachable(e))?;
-        reply(res.status(), &text).map(Some)
+        self.outcome(sent, |e| call.lost(e, "request_id")).map(Some)
     }
 
     /// Uploads `bytes` as file `id`, of `media_type`.
@@ -267,31 +301,18 @@ impl Server {
             Call::Write(id) => Some(id),
             Call::Read | Call::Run => None,
         };
-        // The server's answer lost on the way back, or a gateway's in its place: it may have gone in
-        // (docs/agent.md#重试).
-        let lost = |e: anyhow::Error| match call {
-            Call::Write(id) => {
-                anyhow!(tr!("{{error}}；改动可能已生效，重发时添加 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
-            }
-            Call::Run => anyhow!(tr!("{{error}}；动作可能已运行：看改动记录确认后再试", error = format!("{e:#}"))),
-            Call::Read => e,
-        };
         let mut attempt = 0;
-        let (status, text) = loop {
+        let sent = loop {
             match self.send(&path, Some(token), change, args) {
-                Ok(res) => break res,
                 Err(e) if attempt < 2 && !matches!(call, Call::Run) && !self.mismatch(&e) => {
                     attempt += 1;
                     std::thread::sleep(Duration::from_millis(500 * attempt));
                     eprintln!("{}", printable(&tr!("连接服务器失败（{{error}}），第 {{attempt}} 次重试", error = e, attempt = attempt)));
                 }
-                Err(e) => return Err(lost(self.unreachable(e))),
+                sent => break sent,
             }
         };
-        // A gateway's own answer: none of the server's errors at these statuses.
-        let ours = |v: Value| matches!(v["code"].as_str(), Some("upstream" | "unavailable" | "outcome_unknown"));
-        let gateway = matches!(status.as_u16(), 502..=504) && !serde_json::from_str(&text).is_ok_and(ours);
-        match reply(status, &text).map_err(|e| if gateway { lost(e) } else { e })? {
+        match self.outcome(sent, |e| call.lost(e, "--request-id"))? {
             Value::Object(mut reply) => match (reply.remove("text"), reply.remove("data")) {
                 (Some(Value::String(text)), Some(data)) => Ok((text, data)),
                 _ => bail!(tr!("服务器回复缺少 text 或 data")),

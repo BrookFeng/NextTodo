@@ -12,8 +12,6 @@
     <string name="timeline_widget_description">按钟点查看一周截止的事项，点按空格添加到该钟点</string>
     <string name="month_widget_name">月历</string>
     <string name="month_widget_description">按月查看每天截止的事项</string>
-    <string name="cal_list_widget_name">日历清单</string>
-    <string name="cal_list_widget_description">日历清单，正方形角标代表休假日，三角形代表补班日</string>
     <string name="card_widget_name">插件卡片</string>
     <string name="card_widget_description">显示插件发布的一张卡片，如今天的专注、打卡</string>
     <string name="quick_add">快速添加</string>
@@ -26,6 +24,8 @@
     <string name="no_cards">这台设备上的插件还没有发布卡片</string>
     <string name="nothing_ready">暂无可做的事项</string>
     <string name="nothing_due_today">今天暂无要截止的可做事项</string>
+    <string name="nothing_due_tomorrow">明天暂无要截止的可做事项</string>
+    <string name="nothing_undated">暂无没有截止时间的可做事项</string>
     <string name="nothing_due_in_week">7 天内暂无要截止的可做事项</string>
     <string name="done_today">今天已完成</string>
     <string name="follow_up_due">后续 %1$s</string>
@@ -34,6 +34,10 @@
     <string name="mark_done">标为完成</string>
     <string name="refresh">刷新</string>
     <string name="add_task">添加事项</string>
+    <string name="switch_folder">切换文件夹</string>
+    <string name="all_folders">全部</string>
+    <string name="card_comma">"，"</string>
+    <string name="shown_now">正在显示</string>
     <plurals name="more">
         <item quantity="other">另有 %d 项</item>
     </plurals>
@@ -44,7 +48,6 @@
         <item quantity="other">这 %d 天内无截止的事项</item>
     </plurals>
     <string name="nothing_due_on_day">这天无截止的事项</string>
-    <string name="no_data_on_day">暂无这天的数据</string>
     <string name="nothing_open_on_day">这天无未完成的事项</string>
     <string name="overdue">已逾期</string>
     <plurals name="overdue_count">
@@ -155,6 +158,7 @@
     <string name="updating_widgets">更新小组件</string>
     <string name="setting_widget_filter">设置小组件的筛选</string>
     <string name="naming_widget">设置小组件的名字</string>
+    <string name="setting_widget_titled">设置小组件是否显示标题</string>
     <string name="setting_widget_card">设置小组件的卡片</string>
     <string name="updating_days">更新小组件的日子</string>
     <string name="updating_colors">更新小组件的颜色</string>

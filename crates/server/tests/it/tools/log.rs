@@ -63,7 +63,7 @@ async fn the_list_heads_each_batch_by_what_it_did_to_what() {
         [
             "folder_deleted /生活 | 删除文件夹，连同其他 1 处改动 | false",
             "task_moved 乙 | 移到“/生活” | true",
-            "task_edited 甲 | 修改截止 | true",
+            "task_edited 甲 | 修改截止、提醒 | true",
             "task_done 交季度报告 | 完成 | true",
             "task_created 添加 4 项 | 甲、乙、丙 等 | false",
             "task_created iPhone 配件 | 添加 | true",
@@ -314,6 +314,89 @@ async fn the_log_pages_back_finds_deletions_and_says_what_is_undone() {
     let r = t.mutate(&s, json!([{ "op": "undo", "mutation": second }, { "op": "undo", "mutation": first }])).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(log(json!({ "limit": 3 })).await.iter().map(|b| b.1).collect::<Vec<_>>(), [false, true, true]);
+}
+
+#[tokio::test]
+async fn undoing_says_what_it_left_alone_as_it_changed_again_since() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    for title in ["甲", "乙", "丙", "丁"] {
+        t.ok(&s, "add", json!({ "title": title, "due": "2026-12-10 18:00" })).await;
+    }
+    t.ok(&s, "mkdir", json!({ "path": "/工作" })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/生活" })).await;
+    let snap = t.snapshot(&s).await;
+    let id =
+        |kind: &str, key: &str, name: &str| snap[kind].as_array().unwrap().iter().find(|x| x[key] == json!(name)).unwrap()["id"].clone();
+    let work = id("folders", "name", "工作");
+    let made = t
+        .mutate(
+            &s,
+            json!([
+                { "op": "task.update", "id": id("tasks", "title", "甲"), "title": "甲改", "due": { "date": "2026-12-12" }, "tag": ["急"] },
+                { "op": "task.update", "id": id("tasks", "title", "乙"), "folder_id": work },
+                { "op": "task.update", "id": id("tasks", "title", "丙"), "done": true },
+                { "op": "task.update", "id": id("tasks", "title", "丁"), "title": "丁改" },
+                { "op": "folder.update", "id": work, "name": "公司" },
+                { "op": "folder.create", "id": common::id(), "name": "归档" },
+            ]),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::OK, "{}", made.body);
+    let batch = made.body["seq"].clone();
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-15", "starred": true })).await;
+    t.ok(&s, "move", json!({ "tasks": [2], "to": "/生活" })).await;
+    t.ok(&s, "reopen", json!({ "tasks": [3] })).await;
+    t.ok(&s, "drop", json!({ "tasks": [3] })).await;
+    t.ok(&s, "rename", json!({ "folder": "/公司", "name": "单位" })).await;
+    t.ok(&s, "add", json!({ "title": "旧合同", "folder": "/归档" })).await;
+
+    let undone = t.ok(&s, "undo", json!({ "batch": batch })).await;
+    let said = "\n保留之后的修改：/单位（名称）、/归档、#1 甲（截止）、#2 乙（所在文件夹）、#3 丙（状态）\n批次 ";
+    assert!(text(&undone).contains(said), "{}", text(&undone));
+    let kept = &undone["data"]["kept"];
+    assert_eq!(kept[1], json!({ "folder": "/归档", "fields": [], "text": "/归档" }));
+    assert_eq!(kept[2], json!({ "task": 1, "fields": ["due"], "text": "#1 甲（截止）" }));
+    // Undone once more, nothing is left to put back, and those are still as changed since.
+    let again = t.ok(&s, "undo", json!({ "batch": batch })).await;
+    assert_eq!((&again["data"]["changes"], &again["data"]["kept"]), (&json!([]), kept));
+    // An attachment's name too.
+    let file = t.attach(&s, id("tasks", "title", "丁").as_str().unwrap(), "合同.txt", b"abc").await;
+    let named = t.mutate(&s, json!([{ "op": "attachment.update", "id": file, "name": "合同一稿.txt" }])).await.body["seq"].clone();
+    t.mutate(&s, json!([{ "op": "attachment.update", "id": file, "name": "合同终稿.txt" }])).await;
+    let undone = t.ok(&s, "undo", json!({ "batch": named })).await;
+    assert_eq!(text(&undone), "无变化\n保留之后的修改：合同终稿.txt（名称）");
+    assert_eq!(undone["data"]["kept"][0], json!({ "attachment": file, "task": 4, "fields": ["name"], "text": "合同终稿.txt（名称）" }));
+    // Moved on from where the batch put it, both folders gone since; a done date set by hand, opened again since.
+    let seq = async |ops: Value| t.mutate(&s, ops).await.body["seq"].clone();
+    let (from, to) = (common::id(), common::id());
+    let ding = id("tasks", "title", "丁");
+    seq(json!([{ "op": "folder.create", "id": from, "name": "从" }, { "op": "folder.create", "id": to, "name": "到" }, { "op": "task.update", "id": ding, "folder_id": from }])).await;
+    let moved = seq(json!([{ "op": "task.update", "id": ding, "folder_id": to }])).await;
+    t.ok(&s, "move", json!({ "tasks": [4], "to": "/生活" })).await;
+    t.ok(&s, "delete", json!({ "folders": ["/从", "/到"] })).await;
+    assert_eq!(t.ok(&s, "undo", json!({ "batch": moved })).await["data"]["kept"][0]["fields"], json!(["folder"]));
+    t.ok(&s, "done", json!({ "tasks": [4] })).await;
+    let dated = t.ok(&s, "edit", json!({ "task": 4, "done_at": "2025-10-09" })).await["data"]["batch"].clone();
+    t.ok(&s, "reopen", json!({ "tasks": [4] })).await;
+    assert_eq!(t.ok(&s, "undo", json!({ "batch": dated })).await["data"]["kept"][0]["fields"], json!(["status"]));
+    // All of it back, there is nothing to say: also of a task deleted, made anew with its ID and changed in one batch.
+    let edited = t.ok(&s, "edit", json!({ "task": 4, "title": "丁二" })).await["data"]["batch"].clone();
+    t.ok(&s, "edit", json!({ "task": 4, "due": null })).await;
+    assert_eq!(t.ok(&s, "undo", json!({ "batch": edited })).await["data"].get("kept"), None);
+    let task = id("tasks", "title", "丁");
+    let anew = json!([
+        { "op": "task.delete", "id": task },
+        { "op": "task.create", "id": task, "title": "丁三" },
+        { "op": "task.update", "id": task, "title": "丁四" },
+    ]);
+    let anew = t.mutate(&s, anew).await;
+    assert_eq!(anew.status, StatusCode::OK, "{}", anew.body);
+    let undone = t.ok(&s, "undo", json!({ "batch": anew.body["seq"] })).await;
+    assert_eq!(
+        (undone["data"].get("kept"), t.snapshot(&s).await["tasks"].as_array().unwrap().iter().any(|t| t["title"] == "丁")),
+        (None, true)
+    );
 }
 
 #[tokio::test]

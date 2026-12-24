@@ -1,24 +1,68 @@
-.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); transition: opacity var(--in-panel); }
-.scrim.half { opacity: 0; pointer-events: none; }
+.scrim { position: absolute; z-index: 20; inset: 0; background: rgba(0, 0, 0, .36); }
 .scrim.enter { animation: fade var(--in-card); }
 .scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
-.sheet { position: absolute; z-index: 21; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
+/* The pane and, over it at the bottom of the screen, the foot (ui/Sheet.tsx). `--shown`: how much of the screen it takes. */
+.sheet { --shown: calc(100 * var(--dvh) - var(--safe-top) - 10px); position: absolute; z-index: 21; inset: 0; outline: none; pointer-events: none; transition: transform var(--in-panel) var(--ease); }
+.sheet.half { --shown: calc(60 * var(--dvh)); }
+.sheet > * { pointer-events: auto; }
+.sheet-pane { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100 * var(--dvh) - var(--safe-top) - 10px); display: flex; flex-direction: column;
   background: var(--surface-low); border-radius: 28px 28px 0 0; box-shadow: 0 -8px 32px rgba(0, 0, 0, .14); transition: transform var(--in-panel) var(--ease); }
-.sheet.half { transform: translateY(calc(100% - 60 * var(--dvh))); }
-.sheet.enter { animation: sheet-in var(--in-panel) var(--ease); }
-.sheet.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
+.sheet.half > .sheet-pane { transform: translateY(calc(40 * var(--dvh) - var(--safe-top) - 10px)); }
+.sheet-foot { position: absolute; left: 0; right: 0; bottom: 0; }
+.sheet.enter { animation: panel-in var(--in-panel) var(--ease); }
+.sheet.leave { animation: panel-out var(--out-panel) var(--ease-exit) forwards; }
+@keyframes panel-in { from { transform: translateY(var(--shown)); } }
+@keyframes panel-out { to { transform: translateY(var(--shown)); } }
+/* What comes up from the bottom as tall as it is. */
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
-.sheet.dragging { transition: none; }
+.sheet.dragging, .sheet.dragging > .sheet-pane { transition: none; }
 .sheet-grab { flex: none; height: 26px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--outline-variant); }
-.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + var(--safe-bottom)); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
+.sheet-scroll { --pad: calc(24px + var(--safe-bottom)); flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: var(--pad); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
 /* in the half state the lower part of the sheet is off screen; pad so the content can still scroll fully into view */
-.sheet.half .sheet-scroll { padding-bottom: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
+.sheet.half .sheet-scroll { --pad: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
 
 .detail { padding-bottom: 8px; }
+.detail.from-pred { animation: from-pred .24s var(--ease); }
+.detail.from-succ { animation: from-succ .24s var(--ease); }
+@keyframes from-pred { from { transform: translateY(-24px); opacity: 0; } }
+@keyframes from-succ { from { transform: translateY(24px); opacity: 0; } }
+/* What is done with the task: on a phone at the panel's foot, over the end of what it scrolls; on a computer at the bottom
+   of the pane, over what that scrolls, which has the pane's own room at the bottom above it. */
+.sheet-scroll > .detail.barred { padding-bottom: 60px; }
+.pane-inner > .detail { display: flex; flex-direction: column; min-height: calc(100% + var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: 0; }
+.pane-inner > .detail > .d-body { flex: 1 0 auto; padding-bottom: var(--pad); }
+/* Sticking, it would stay above the pane's room at the bottom. */
+.pane-inner .d-bar { position: sticky; z-index: 3; bottom: calc(-1 * var(--pad)); }
+.d-bar { display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 16px calc(6px + var(--safe-bottom)) 8px;
+  background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
+.d-act { flex: 0 1 auto; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--on-surface-variant); }
+.d-act:active, .d-act[data-state="open"] { background: var(--surface-highest); }
+@media (hover: hover) { .d-act:hover { background: var(--surface-highest); } }
+.d-bar > :is(.filled-btn, .tonal-btn) { flex: 1 1 auto; min-width: 0; height: 46px; margin-left: 8px; border-radius: 23px; font-size: 15px; }
+/* What the task waits for and what waits for it, on a rail with its check: 15 from the edge of the text's column, as wide as it. */
+.d-links { --line: var(--rail); padding: 0 8px 0 16px; }
+.d-links.live { --line: var(--primary); }
+.d-links.live > ::before { opacity: .65; }
+.d-links.pred { padding-bottom: 2px; }
+.d-links.succ { margin-top: -10px; padding-bottom: 14px; }
+.d-links-head { position: relative; display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0; padding-left: 44px; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
+.d-links-head > span { font-weight: var(--text-weight); color: var(--on-surface-faint); }
+.d-links-head .text-btn { position: relative; min-height: 28px; margin-left: auto; padding: 0 8px; font-size: 12px; }
+.d-links-head .text-btn::before { content: ""; position: absolute; inset: -8px 0; }
+.d-link { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+.d-link-dot { flex: none; width: 30px; margin-right: 6px; display: grid; place-items: center; }
+.d-link .dot { width: 12px; height: 12px; border-radius: 6px; }
+/* Each part of the line stops short of the circle in the middle of its row. */
+.d-link::before, .d-links.succ > .d-links-head::before { content: ""; position: absolute; left: 14px; top: 0; bottom: 0; width: 2px; background: linear-gradient(var(--in, var(--line)) calc(50% - 9px), transparent 0 calc(50% + 9px), var(--out, var(--line)) 0); pointer-events: none; }
+.d-links.succ > .d-links-head::before { background: var(--line); }
+.d-links.pred > .d-links-head + .d-link { --in: transparent; }
+.d-links.succ > .d-link:last-child { --out: transparent; }
+.d-link .dep-main { align-self: stretch; justify-content: center; }
+.d-link .chain-note { flex: none; max-width: 45%; }
 /* Where the task is, above its title (docs/ui.md#详情): the path, which moves it, and the button showing it
    there; its number and closing at the other end. */
 .d-crumb { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 16px; font-size: 13px; color: var(--on-surface-variant); }
@@ -31,8 +75,11 @@
    viewed. */
 .d-star.on { color: var(--warn); }
 .d-star.on svg { fill: currentColor; }
-.d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
+.d-number { padding: 0 4px; color: var(--on-surface-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-head { position: relative; display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
+/* The rail on from its check to what waits for it. */
+.d-head.to::before { content: ""; position: absolute; left: 30px; top: calc(22px * 1.3 / 2 * var(--text-scale) + 18px); bottom: 10px; width: 2px; background: var(--rail); }
+.d-head.to.live::before { background: var(--primary); opacity: .65; }
 /* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */
 .d-head .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
 .d-title-wrap { flex: 1; min-width: 0; }
@@ -40,23 +87,23 @@
 .d-title button { text-align: left; }
 /* In a narrow column the parts go on to another line whole; a long `@alice#42` breaks anywhere. */
 .d-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 13px; color: var(--on-surface-variant); overflow-wrap: anywhere; }
-.d-status .d-reschedule { min-height: 0; padding: 2px 6px; margin: -2px -6px; font-size: 13px; font-weight: 500; color: var(--primary); border-radius: 6px; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
-.pill:is(.waiting, .paused) { background: var(--surface-highest); color: var(--on-surface-variant); }
-.pill.done, .pill.dropped { background: var(--surface-highest); color: var(--outline); }
+.pill:is(.waiting, .paused, .done, .dropped) { background: var(--surface-highest); color: var(--on-surface-variant); }
 .prop .row-inner { min-height: 50px; gap: 12px; }
 .prop svg { color: var(--on-surface-variant); }
 /* A row with a button of its own at the end: the rest of the row is a button too, and the two share
    the whole row, a finger's width for the one at the end. */
 .prop-split > .row-inner { padding: 0; gap: 0; }
 .prop-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 16px; }
+/* The box at the end of a row whose name picks it alone (docs/ui/next.md#接下来的筛选). */
+.check-end { flex: none; align-self: stretch; display: grid; place-items: center; padding: 0 16px; }
 /* A text button at the end of the row instead: locking another device (docs/ui/lock.md), signing one out. */
 .row-end { flex: none; margin: 0 6px; }
 .row-end:disabled { color: var(--outline); }
 .d-sec { margin: 22px 32px 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
-.d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--outline); }
+.d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--on-surface-faint); }
 .md { padding: 14px 16px; font-size: 15px; line-height: 1.65; cursor: text; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
@@ -79,13 +126,13 @@
    below. The margin beside the item's words does as well (Markdown.tsx). */
 .md li.ck .box::before { content: ""; position: absolute; inset: -7px -13px -6px; }
 @media (pointer: fine) { .md li.ck .box::before { inset: 0; } }
-.md li.ck.on > .ck-own { color: var(--outline); text-decoration: line-through; }
+.md li.ck.on > .ck-own { color: var(--on-surface-faint); text-decoration: line-through; }
 /* A list in an item, a level in: as close to it as its items are to one another. */
 .md li > :is(ul, ol) { margin: 0; }
 .md blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--primary-container); color: var(--on-surface-variant); }
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
 /* An empty description: the line that starts writing one. */
-.md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--outline); }
+.md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--on-surface-faint); }
 .md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
    for that to be scrolled into sight (ui/description-box.tsx). */
@@ -96,7 +143,8 @@
    its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner, .scroll, the
    new task's, a folder's own). Their group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
-.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+.writing:focus-within .md-tools { position: sticky; z-index: 1; bottom: 0; }
+.barred .writing:focus-within .md-tools { bottom: calc(60px + var(--safe-bottom) - var(--pad)); }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
 .md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
@@ -117,16 +165,21 @@
 .changes li + li { margin-top: 6px; }
 .changes .version { margin-left: 8px; padding: 0 6px; border-radius: 6px; background: var(--surface-container); font-size: 12px; color: var(--on-surface-variant); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .earlier { margin: 8px 2px 0; }
-.dep .row-inner { min-height: 52px; gap: 12px; }
 .dot { width: 10px; height: 10px; border-radius: 5px; border: 2px solid var(--outline); flex: none; margin: 0 7px; }
 .dot.ready { border-color: var(--primary); } .dot.done { background: var(--primary); border-color: var(--primary); } .dot.dropped { background: var(--outline); border-color: var(--outline); } .dot.waiting { border-style: dashed; border-color: var(--outline-variant); }
 .dep-main { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
 .dep-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dep.done .dep-title, .dep.dropped .dep-title { color: var(--outline); text-decoration: line-through; }
+.dep.done .dep-title, .dep.dropped .dep-title { color: var(--on-surface-faint); text-decoration: line-through; }
 .dep-path { font-size: 12px; color: var(--on-surface-variant); }
 .add-row .row-inner { color: var(--primary); font-weight: 500; min-height: 48px; }
-/* As wide as the dots of the rows below it. */
-.add-row.dep svg { margin: 0 2px; flex: none; }
+/* What a task has none of yet, side by side (docs/ui.md#详情), a line between each two. */
+.adders { display: flex; flex-wrap: wrap; }
+/* The line is left of each and over it, the card's edges cutting off those at its sides: too wide, they wrap. */
+.adders > .row { flex: auto; width: auto; box-shadow: -.5px -.5px var(--outline-variant); }
+/* Four, with the desktop app's links: two a row. */
+.adders > .row:first-of-type:nth-last-of-type(4), .adders > .row:first-of-type:nth-last-of-type(4) ~ .row { flex-basis: 40%; }
+.adders > .row::before { display: none; }
+.adders .row-inner { justify-content: center; gap: 6px; padding-inline: 8px; white-space: nowrap; }
 /* Attachments (docs/ui/attachments.md): pictures as square thumbnails, three a row on a phone and four on a
    computer; other files as rows; the files staged in an add box; references in a description. */
 .spin svg { animation: spin 1s linear infinite; }
@@ -159,7 +212,7 @@
 .ref-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; max-width: 100%; padding: 0 6px; border-radius: 6px; vertical-align: -5px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 13px; line-height: 22px; }
 .ref-chip svg { flex: none; }
 .ref-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ref-chip.gone { background: var(--surface-container); color: var(--outline); text-decoration: line-through; cursor: default; }
+.ref-chip.gone { background: var(--surface-container); color: var(--on-surface-faint); text-decoration: line-through; cursor: default; }
 .staged-list { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 2px; scrollbar-width: none; }
 .staged { position: relative; flex: none; height: 48px; }
 .staged-main { height: 48px; max-width: 180px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: 10px; background: var(--surface-high); font-size: 13px; }
@@ -199,13 +252,13 @@
 .viewer-foot { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 24px 16px calc(14px + var(--safe-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .6)); color: inherit; font-size: 15px; text-align: left; }
 .viewer-foot span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .viewer-foot svg { flex: none; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .6)); }
-.provenance { margin: 18px 32px 0; font-size: 12px; color: var(--outline); display: flex; align-items: center; gap: 6px; }
+.provenance { margin: 18px 32px 0; font-size: 12px; color: var(--on-surface-faint); display: flex; align-items: center; gap: 6px; }
 
 /* At its panel's level: one panel over another dims it. */
 .modal-scrim { position: absolute; z-index: 31; inset: 0; background: rgba(0, 0, 0, .36); }
 .modal-scrim.enter { animation: fade var(--in-card); }
 .modal-scrim.leave { animation: fade-out var(--out-panel) var(--ease-exit) forwards; }
-.modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(86 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
+.modal { position: absolute; z-index: 31; left: 0; right: 0; bottom: 0; max-height: calc(92 * var(--dvh)); display: flex; flex-direction: column; background: var(--surface-low); border-radius: 28px 28px 0 0; padding-bottom: calc(16px + var(--safe-bottom)); overflow: hidden; }
 .modal.enter { animation: sheet-in var(--in-panel) var(--ease); }
 .modal.leave { animation: sheet-out var(--out-panel) var(--ease-exit) forwards; }
 /* One page of the settings for another: the panel stays, its content moves on or back. */
@@ -218,10 +271,28 @@
 .page-back { animation: page-back calc(.3s * var(--pace)) var(--ease); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 12px 10px 16px; }
 .modal-head h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.modal-head > .seg { flex: 1; margin-right: 12px; }
 .modal-body { overflow-y: auto; padding-bottom: 8px; }
 .actions.modal-foot { flex-wrap: wrap; margin: 0; padding: 12px 16px 0; border-top: .5px solid var(--outline-variant); }
 /* What went wrong as a button below was pressed: in the footer, as the content may have scrolled it out of sight. */
 .modal-foot .form-error { flex-basis: 100%; margin: 0; }
+/* 处理逾期 (views/overdue.tsx): the task, the days beside each other, and under them what was done to the one before. */
+.group.late-card { min-height: 100px; margin: 0 16px; padding: 14px 16px; }
+.late-card > * { margin: 0; overflow-wrap: anywhere; }
+.late-path, .late-words, .late-held { font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
+.late-path { display: flex; justify-content: space-between; gap: 12px; }
+.late-title { margin-top: 2px; font-size: 18px; line-height: 1.4; font-weight: 600; }
+.late-due { margin-top: 4px; font-size: 14px; color: var(--error); }
+.late-words { margin-top: 8px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.late-held { margin-top: 6px; }
+.late-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 8px; margin: 16px 16px 0; }
+.late-days button { flex-direction: column; gap: 0; height: auto; min-height: 52px; padding: 6px 4px; border-radius: 14px; }
+.late-days small { font-size: 11px; font-weight: 400; white-space: normal; }
+.late-done { display: flex; width: calc(100% - 32px); height: 48px; margin: 8px 16px 0; border-radius: 24px; font-size: 15px; }
+.late-more { display: flex; margin: 4px 16px 0; }
+.late-more button { flex: 1; min-height: 44px; text-align: center; }
+.late-foot { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px; padding-left: 4px; font-size: 13px; color: var(--on-surface-variant); }
+.late-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search { margin: 0 16px 12px; height: 40px; border-radius: 12px; background: var(--surface-container); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--on-surface-variant); }
 .search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); min-width: 0; appearance: none; }
 .search input::-webkit-search-cancel-button { appearance: none; }

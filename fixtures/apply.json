@@ -95,6 +95,15 @@
     "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
+    "name": "只读成员移进共享的文件夹、可做时间又晚于截止，先说只能查看",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["日记", null]],
+    "ops": [{ "op": "task.update", "id": "日记", "folder_id": "装修", "start": "2026-11-22", "due": { "date": "2026-11-15" } }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
     "name": "只读成员不能去掉共享的文件夹里的依赖",
     "me": "bob",
     "folders": [["装修", null]],
@@ -245,6 +254,60 @@
     "deps": [["量客厅", "买沙发"], ["日记", "量客厅"]],
     "ops": [{ "op": "folder.update", "id": "家具", "parent_id": "装修" }],
     "expect": { "folders": { "装修": null, "私人": null, "家具": "装修" }, "deps": [["量客厅", "买沙发"]] }
+  },
+  {
+    "name": "几项一起移进共享的文件夹，它们之间的依赖留着，连到没移的去掉",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["量客厅", null], ["买沙发", null], ["日记", null]],
+    "deps": [["量客厅", "买沙发"], ["买沙发", "日记"]],
+    "ops": [{ "op": "task.update", "id": "量客厅", "folder_id": "装修" }, { "op": "task.update", "id": "买沙发", "folder_id": "装修" }],
+    "expect": { "tasks": { "量客厅": "装修", "买沙发": "装修", "日记": null }, "deps": [["量客厅", "买沙发"]] }
+  },
+  {
+    "name": "几个文件夹和事项一起移出共享的文件夹，它们之间的依赖留着",
+    "folders": [["装修", null], ["水电", "装修"], ["家具", "装修"]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["布线", "水电"], ["买沙发", "家具"], ["验收", "装修"], ["量尺寸", "装修"]],
+    "deps": [["布线", "买沙发"], ["买沙发", "验收"], ["量尺寸", "布线"]],
+    "ops": [
+      { "op": "folder.update", "id": "水电", "parent_id": null },
+      { "op": "folder.update", "id": "家具", "parent_id": null },
+      { "op": "task.update", "id": "验收", "folder_id": null }
+    ],
+    "expect": { "deps": [["布线", "买沙发"], ["买沙发", "验收"]] }
+  },
+  {
+    "name": "移进共享的文件夹又移回来，依赖没变",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["量客厅", null], ["买沙发", null]],
+    "deps": [["量客厅", "买沙发"]],
+    "ops": [{ "op": "task.update", "id": "量客厅", "folder_id": "装修" }, { "op": "task.update", "id": "量客厅", "folder_id": null }],
+    "expect": { "deps": [["量客厅", "买沙发"]] }
+  },
+  {
+    "name": "一起移进共享的文件夹后反过来连，原来的依赖不回来",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["量客厅", null], ["买沙发", null]],
+    "deps": [["量客厅", "买沙发"]],
+    "ops": [
+      { "op": "task.update", "id": "量客厅", "folder_id": "装修" },
+      { "op": "task.update", "id": "买沙发", "folder_id": "装修" },
+      { "op": "dep.add", "before": "买沙发", "after": "量客厅" }
+    ],
+    "expect": { "deps": [["买沙发", "量客厅"]] }
+  },
+  {
+    "name": "撤销几项一起移进共享的文件夹，依赖还在",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "tasks": [["量客厅", null], ["买沙发", null], ["日记", null]],
+    "deps": [["量客厅", "买沙发"], ["买沙发", "日记"]],
+    "prior": [{ "id": "moved", "ops": [{ "op": "task.update", "id": "量客厅", "folder_id": "装修" }, { "op": "task.update", "id": "买沙发", "folder_id": "装修" }] }],
+    "ops": [{ "op": "undo", "mutation": "moved" }],
+    "expect": { "tasks": { "量客厅": null, "买沙发": null, "日记": null }, "deps": [["买沙发", "日记"], ["量客厅", "买沙发"]] }
   },
   {
     "name": "文件夹移出共享的文件夹，里面的事项的负责人清空",
@@ -534,6 +597,17 @@
     ],
     "today": "2026-11-20",
     "expect": { "due": { "复诊": "2026-11-23" } }
+  },
+  {
+    "name": "等着重复的前置时只改标题，在日期还没到它这一次的设备上改，也不定下截止日期",
+    "prior": [
+      { "id": "made", "ops": [{ "op": "task.create", "id": "浇花", "title": "浇花", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } }] },
+      { "id": "done", "today": "2026-11-20", "ops": [{ "op": "task.update", "id": "浇花", "done": true, "today": "2026-11-20" }] },
+      { "id": "waits", "today": "2026-11-21", "ops": [{ "op": "task.create", "id": "施肥", "title": "施肥", "due_after": { "days": 1 } }, { "op": "dep.add", "before": "浇花", "after": "施肥" }] }
+    ],
+    "ops": [{ "op": "task.update", "id": "施肥", "title": "给月季施肥" }],
+    "today": "2026-11-20",
+    "expect": { "due": { "浇花": "2026-11-21" } }
   },
   {
     "name": "截止日期和前置完成后几天内只能给一个",
@@ -921,11 +995,51 @@
 {"name": "最近一次完成的记录改了日子，completion.undo 先要撤销改日子", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "背单词", "title": "背单词", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "due"}}}], "today": "2026-11-21"}, {"id": "d1", "ops": [{"op": "task.update", "id": "背单词", "done": true, "today": "2026-11-21"}], "today": "2026-11-21"}, {"id": "d2", "ops": [{"op": "task.update", "id": "背单词", "done": true, "today": "2026-11-21"}], "today": "2026-11-21"}, {"id": "edit", "ops": [{"op": "completion.update", "task_id": "背单词", "due": "2026-11-21", "again": 0, "done": "2026-11-20"}], "today": "2026-11-21"}], "today": "2026-11-21", "ops": [{"op": "completion.undo", "task_id": "背单词"}], "error": {"code": "conflict", "message": "“背单词”没有能撤销的那次完成"}},
 {"name": "同一批恢复记录、改它的日子又完成一次，completion.undo 照样撤销这一批", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "背单词", "title": "背单词", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "due"}}}], "today": "2026-11-20"}, {"id": "d20", "ops": [{"op": "task.update", "id": "背单词", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "del", "ops": [{"op": "completion.delete", "task_id": "背单词", "due": "2026-11-20", "again": 0}], "today": "2026-11-21"}, {"id": "mix", "ops": [{"op": "completion.restore", "task_id": "背单词", "due": "2026-11-20", "again": 0}, {"op": "completion.update", "task_id": "背单词", "due": "2026-11-20", "again": 0, "done": "2026-11-19"}, {"op": "task.update", "id": "背单词", "done": true, "today": "2026-11-21"}], "today": "2026-11-21"}], "today": "2026-11-21", "ops": [{"op": "completion.undo", "task_id": "背单词"}], "expect": {"completions": {"背单词": {"count": 1, "last": "2026-11-20"}}, "due": {"背单词": "2026-11-21"}, "records": [["背单词", "2026-11-20", 0, "2026-11-20", "deleted"]]}},
   {"name": "撤销去掉时段的开始，之后截止又改得早于那个开始：时间对不上，撤销不了", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "评审", "title": "评审", "due": {"date": "2026-12-21", "time": "15:00", "from": {"date": "2026-12-21", "time": "14:00"}}}]}, {"id": "plain", "ops": [{"op": "task.update", "id": "评审", "due": {"date": "2026-12-21", "time": "15:00"}}]}, {"id": "earlier", "ops": [{"op": "task.update", "id": "评审", "due": {"date": "2026-12-21", "time": "12:00"}}]}], "ops": [{"op": "undo", "mutation": "plain"}], "error": {"code": "conflict", "message": "之后又改了时间，无法撤销"}},
-  {"name": "撤销清除前置完成后几天内截止，之后另设了时段：撤销不了", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "报名", "title": "报名"}, {"op": "task.create", "id": "复盘", "title": "复盘", "due_after": {"days": 1}}, {"op": "dep.add", "before": "报名", "after": "复盘"}]}, {"id": "cleared", "ops": [{"op": "task.update", "id": "复盘", "due_after": null}]}, {"id": "spanned", "ops": [{"op": "task.update", "id": "复盘", "due": {"date": "2026-12-23", "time": "15:00", "from": {"date": "2026-12-23", "time": "14:00"}}}]}], "ops": [{"op": "undo", "mutation": "cleared"}], "error": {"code": "conflict", "message": "之后又改了时间，无法撤销"}},
+  {"name": "撤销清除前置完成后几天内截止，之后另设了时段：时段留着", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "报名", "title": "报名"}, {"op": "task.create", "id": "复盘", "title": "复盘", "due_after": {"days": 1}}, {"op": "dep.add", "before": "报名", "after": "复盘"}]}, {"id": "cleared", "ops": [{"op": "task.update", "id": "复盘", "due_after": null}]}, {"id": "spanned", "ops": [{"op": "task.update", "id": "复盘", "due": {"date": "2026-12-23", "time": "15:00", "from": {"date": "2026-12-23", "time": "14:00"}}}]}], "ops": [{"op": "undo", "mutation": "cleared"}], "no_effects": true, "expect": {"dues": {"报名": null, "复盘": {"date": "2026-12-23", "time": "15:00", "from": {"date": "2026-12-23", "time": "14:00"}}}}},
+  {"name": "撤销一次改了标题、截止和标星的，之后又改过的标题留着，别的回去", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "周报", "title": "周报", "due": {"date": "2026-12-20"}}]}, {"id": "changed", "ops": [{"op": "task.update", "id": "周报", "title": "月报", "due": {"date": "2026-12-22"}, "starred": true}]}, {"id": "renamed", "ops": [{"op": "task.update", "id": "周报", "title": "季报"}]}], "ops": [{"op": "undo", "mutation": "changed"}], "expect": {"titles": {"周报": "季报"}, "due": {"周报": "2026-12-20"}, "starred": []}},
+  {"name": "撤销改截止日期，之后定的几点留着", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "周报", "title": "周报", "due": {"date": "2026-12-20"}}]}, {"id": "later", "ops": [{"op": "task.update", "id": "周报", "due": {"date": "2026-12-22"}}]}, {"id": "timed", "ops": [{"op": "task.update", "id": "周报", "due": {"date": "2026-12-22", "time": "15:00"}}]}], "ops": [{"op": "undo", "mutation": "later"}], "expect": {"dues": {"周报": {"date": "2026-12-20", "time": "15:00"}}}},
+  {"name": "撤销移走，之后又移去别处的留在那里", "folders": [["甲", null], ["乙", null], ["丙", null]], "tasks": [["周报", "甲"]], "prior": [{"id": "moved", "ops": [{"op": "task.update", "id": "周报", "folder_id": "乙"}]}, {"id": "again", "ops": [{"op": "task.update", "id": "周报", "folder_id": "丙"}]}], "ops": [{"op": "undo", "mutation": "moved"}], "no_effects": true, "expect": {"tasks": {"周报": "丙"}}},
+  {"name": "撤销移走，之后只在新的文件夹里排过，照样移回原处", "folders": [["甲", null], ["乙", null]], "tasks": [["周报", "甲"]], "prior": [{"id": "moved", "ops": [{"op": "task.update", "id": "周报", "folder_id": "乙", "sort_key": "a5"}]}, {"id": "placed", "ops": [{"op": "task.update", "id": "周报", "sort_key": "a7"}]}], "ops": [{"op": "undo", "mutation": "moved"}], "expect": {"tasks": {"周报": "甲"}, "sort_keys": {"周报": "a0"}}},
+  {"name": "撤销移走文件夹、改它的名字，之后又改过的名字留着", "folders": [["甲", null], ["乙", null], ["丙", "甲"]], "prior": [{"id": "moved", "ops": [{"op": "folder.update", "id": "丙", "parent_id": "乙", "name": "丁"}]}, {"id": "renamed", "ops": [{"op": "folder.update", "id": "丙", "name": "戊"}]}], "ops": [{"op": "undo", "mutation": "moved"}], "expect": {"folders": {"甲": null, "乙": null, "丙": "甲"}, "folder_names": {"甲": "甲", "乙": "乙", "丙": "戊"}}},
+  {"name": "撤销完成，之后补过完成时间的照样回到没完成", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "周报", "title": "周报"}]}, {"id": "done", "ops": [{"op": "task.update", "id": "周报", "done": true}]}, {"id": "retimed", "ops": [{"op": "task.update", "id": "周报", "done_at": 1761900000000}]}], "ops": [{"op": "undo", "mutation": "done"}], "expect": {"ended": {}, "done_at": {"周报": null}}},
+  {"name": "撤销改完成时间，之后又改过的留着", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "周报", "title": "周报"}]}, {"id": "done", "ops": [{"op": "task.update", "id": "周报", "done": true}]}, {"id": "retimed", "ops": [{"op": "task.update", "id": "周报", "done_at": 1761900000000}]}, {"id": "again", "ops": [{"op": "task.update", "id": "周报", "done_at": 1761800000000}]}], "ops": [{"op": "undo", "mutation": "retimed"}], "no_effects": true, "expect": {"done_at": {"周报": 1761800000000}}},
+  {"name": "撤销完成，之后改成放弃的仍是放弃", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "周报", "title": "周报"}]}, {"id": "done", "ops": [{"op": "task.update", "id": "周报", "done": true}]}, {"id": "dropped", "ops": [{"op": "task.drop", "id": "周报"}]}], "ops": [{"op": "undo", "mutation": "done"}], "no_effects": true, "expect": {"ended": {"周报": "dropped"}}},
+  {"name": "撤销重复事项的完成，下一次的日期之后改过，照样回到那一次", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "done", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "moved", "ops": [{"op": "task.update", "id": "打卡", "due": {"date": "2026-11-23", "repeat": {"every": 1, "unit": "day", "from": "due"}}}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "undo", "mutation": "done"}], "expect": {"due": {"打卡": "2026-11-20"}, "completions": {"打卡": null}, "records": []}},
+  {"name": "一批里撤销了上一次完成又完成一次，撤销这一批回到原来那次完成", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "first", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-19"}], "today": "2026-11-19"}, {"id": "second", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "again", "ops": [{"op": "completion.undo", "task_id": "打卡"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20", "tag": ["早上"]}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "undo", "mutation": "again"}], "expect": {"due": {"打卡": "2026-11-20"}, "completions": {"打卡": {"count": 2, "last": "2026-11-20"}}, "tags": {}, "records": [["打卡", "2026-11-18", 0, "2026-11-19"], ["打卡", "2026-11-19", 0, "2026-11-20"]]}},
   {"name": "事项在接下来里排的位置只记在自己这里，文件夹里的顺序不变", "tasks": [["跑步", null], ["读书", null]], "ops": [{"op": "next.order", "task": "读书", "sort_key": "a0"}], "expect": {"next_order": {"读书": "a0"}, "order": ["跑步", "读书"]}},
   {"name": "只读成员也能在自己的接下来里排共享的事项", "me": "carol", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob", "carol"], ["carol"]]], "tasks": [["量尺寸", "装修"], ["布线", "装修"]], "ops": [{"op": "next.order", "task": "布线", "sort_key": "a0"}], "expect": {"next_order": {"布线": "a0"}}},
   {"name": "插件 hidden 的文件夹里的事项，处理不了它的提醒", "folders": [["习惯", null, "hidden"]], "tasks": [["跑步", "习惯"]], "ops": [{"op": "reminder.handle", "task": "跑步", "at": 1763600000000}], "error": {"code": "not_found", "message": "事项不存在"}},
+  {"name": "要了一次稍后提醒，在它之前的提醒点了“知道了”，要的那次照样来", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "until": 500, "asked": true}, {"op": "reminder.handle", "task": "缴费", "at": 300}], "expect": {"handles": {"缴费": [300, 500, true]}}},
+  {"name": "取消要的那次稍后提醒：和它一起处理的那条就算看过了", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "until": 500, "asked": true}, {"op": "reminder.handle", "task": "缴费", "at": 100}], "expect": {"handles": {"缴费": [100, null, false]}}},
+  {"name": "要的那次稍后提醒到了，点了“知道了”就没有了", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "until": 500, "asked": true}, {"op": "reminder.handle", "task": "缴费", "at": 500}], "expect": {"handles": {"缴费": [500, null, false]}}},
+  {"name": "要的那次稍后提醒到了又推迟，还是要的那一次", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "until": 500, "asked": true}, {"op": "reminder.handle", "task": "缴费", "at": 500, "until": 900}], "expect": {"handles": {"缴费": [500, 900, true]}}},
+  {"name": "推迟了别的提醒，换掉要的那次稍后提醒", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "until": 500, "asked": true}, {"op": "reminder.handle", "task": "缴费", "at": 300, "until": 700}], "expect": {"handles": {"缴费": [300, 700, false]}}},
+  {"name": "没说到什么时候的，不是要一次稍后提醒", "tasks": [["缴费", null]], "ops": [{"op": "reminder.handle", "task": "缴费", "at": 100, "asked": true}], "expect": {"handles": {"缴费": [100, null, false]}}},
+  {"name": "只读成员也能要一次稍后提醒，只管自己的", "me": "carol", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob", "carol"], ["carol"]]], "tasks": [["量尺寸", "装修"]], "ops": [{"op": "reminder.handle", "task": "量尺寸", "at": 100, "until": 500, "asked": true}], "expect": {"handles": {"量尺寸": [100, 500, true]}}},
   {"name": "删掉事项，它在接下来里的位置一起去掉", "tasks": [["跑步", null], ["读书", null]], "prior": [{"id": "排", "ops": [{"op": "next.order", "task": "跑步", "sort_key": "a1"}, {"op": "next.order", "task": "读书", "sort_key": "a0"}]}], "ops": [{"op": "task.delete", "id": "跑步"}], "expect": {"next_order": {"读书": "a0"}}},
+  {"name": "一批里改了两次标题，之后又改成中间那个的，撤销这一批不动它", "tasks": [["周报", null]], "prior": [{"id": "twice", "ops": [{"op": "task.update", "id": "周报", "title": "二稿"}, {"op": "task.update", "id": "周报", "title": "三稿", "starred": true}]}, {"id": "again", "ops": [{"op": "task.update", "id": "周报", "title": "二稿"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"titles": {"周报": "二稿"}, "starred": []}},
+  {"name": "一批里移了两次，之后又移回中间那个文件夹的，撤销这一批留在那里", "folders": [["甲", null], ["乙", null], ["丙", null]], "tasks": [["周报", "甲"]], "prior": [{"id": "twice", "ops": [{"op": "task.update", "id": "周报", "folder_id": "乙"}, {"op": "task.update", "id": "周报", "folder_id": "丙"}]}, {"id": "again", "ops": [{"op": "task.update", "id": "周报", "folder_id": "乙"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "no_effects": true, "expect": {"tasks": {"周报": "乙"}}},
+  {"name": "一批里加了又去掉的标签和负责人，之后又加上的，撤销这一批不动它们", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"]]], "tasks": [["布线", "装修", ["alice"], ["急"]]], "prior": [{"id": "twice", "ops": [{"op": "task.update", "id": "布线", "tag": ["周末"], "assign": ["bob"]}, {"op": "task.update", "id": "布线", "untag": ["周末"], "unassign": ["bob"], "title": "布线和验线"}]}, {"id": "again", "ops": [{"op": "task.update", "id": "布线", "tag": ["周末"], "assign": ["bob"]}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"titles": {"布线": "布线"}, "tags": {"布线": ["急", "周末"]}, "assignees": {"布线": ["alice", "bob"]}}},
+  {"name": "一批里改了两次文件夹的名字，之后又改成中间那个的，撤销这一批不动它", "folders": [["甲", null]], "prior": [{"id": "twice", "ops": [{"op": "folder.update", "id": "甲", "name": "乙"}, {"op": "folder.update", "id": "甲", "name": "丙"}]}, {"id": "again", "ops": [{"op": "folder.update", "id": "甲", "name": "乙"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "no_effects": true, "expect": {"folder_names": {"甲": "乙"}}},
+  {"name": "一批里连上又断开的，之后又连上，撤销这一批还连着", "tasks": [["量客厅", null], ["买沙发", null]], "prior": [{"id": "twice", "ops": [{"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "dep.remove", "before": "量客厅", "after": "买沙发"}]}, {"id": "again", "ops": [{"op": "dep.add", "before": "量客厅", "after": "买沙发"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "no_effects": true, "expect": {"deps": [["量客厅", "买沙发"]]}},
+  {"name": "一批里断开又连上的，之后又断开，撤销这一批照旧断着", "tasks": [["量客厅", null], ["买沙发", null]], "deps": [["量客厅", "买沙发"]], "prior": [{"id": "twice", "ops": [{"op": "dep.remove", "before": "量客厅", "after": "买沙发"}, {"op": "dep.add", "before": "量客厅", "after": "买沙发"}]}, {"id": "again", "ops": [{"op": "dep.remove", "before": "量客厅", "after": "买沙发"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "no_effects": true, "expect": {"deps": []}},
+  {"name": "一批里改了两次截止，之后设了比中间那次晚的可做时间，撤销这一批截止照样回去", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "交报告", "title": "交报告", "due": {"date": "2026-12-30"}}]}, {"id": "twice", "ops": [{"op": "task.update", "id": "交报告", "due": {"date": "2026-12-10"}}, {"op": "task.update", "id": "交报告", "due": {"date": "2026-12-20"}}]}, {"id": "later", "ops": [{"op": "task.update", "id": "交报告", "start": "2026-12-15"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"due": {"交报告": "2026-12-30"}, "start": {"交报告": "2026-12-15"}}},
+  {"name": "一批里清空又改了可做时间，之后加了按它算的提醒，撤销这一批提醒还在", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "交报告", "title": "交报告", "start": "2026-11-18"}]}, {"id": "twice", "ops": [{"op": "task.update", "id": "交报告", "start": null}, {"op": "task.update", "id": "交报告", "start": "2026-11-20"}]}, {"id": "later", "ops": [{"op": "task.update", "id": "交报告", "start_reminders": [{"days": 2, "time": "09:00"}]}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"start": {"交报告": "2026-11-18"}, "start_reminders": {"交报告": [{"days": 2, "time": "09:00"}]}}},
+  {"name": "一批里新建又改了截止的事项，之后设了可做时间，撤销这一批照样删掉", "prior": [{"id": "twice", "ops": [{"op": "task.create", "id": "交报告", "title": "交报告", "due": {"date": "2026-12-10"}}, {"op": "task.update", "id": "交报告", "due": {"date": "2026-12-20"}}]}, {"id": "later", "ops": [{"op": "task.update", "id": "交报告", "start": "2026-12-15"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"tasks": {}}},
+  {"name": "一批里连着完成两次，撤销这一批回到没完成过", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "twice", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"due": {"打卡": "2026-11-18"}, "completions": {"打卡": null}, "records": []}},
+  {"name": "一批里改了重复规则又完成，之后另改了规则，撤销这一批回到那一次、规则照后来的", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "both", "ops": [{"op": "task.update", "id": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "week", "from": "due"}}}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-18"}], "today": "2026-11-18"}, {"id": "monthly", "ops": [{"op": "task.update", "id": "打卡", "due": {"date": "2026-11-25", "repeat": {"every": 1, "unit": "month", "from": "due"}}}]}], "today": "2026-11-18", "ops": [{"op": "undo", "mutation": "both"}], "expect": {"dues": {"打卡": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "month", "from": "due"}}}, "completions": {"打卡": null}, "records": []}},
+  {"name": "一批里连着完成两次，整批撤销以后，再往前的一次照样能撤销", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "once", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "twice", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "undone", "ops": [{"op": "undo", "mutation": "twice"}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "undo", "mutation": "once"}], "expect": {"due": {"打卡": "2026-11-18"}, "completions": {"打卡": null}, "records": []}},
+  {"name": "一批里连着完成两次，整批撤销以后，上一次完成是再往前的那次", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "once", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "twice", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "undone", "ops": [{"op": "undo", "mutation": "twice"}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "completion.undo", "task_id": "打卡"}], "expect": {"due": {"打卡": "2026-11-18"}, "completions": {"打卡": null}, "records": []}},
+  {"name": "一批里撤销上一次完成、换了一天重新完成，整批撤销以后，上一次完成还是原来那次", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "once", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-19"}], "today": "2026-11-19"}, {"id": "again", "ops": [{"op": "completion.undo", "task_id": "打卡"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-20"}], "today": "2026-11-20"}, {"id": "undone", "ops": [{"op": "undo", "mutation": "again"}], "today": "2026-11-20"}], "today": "2026-11-20", "ops": [{"op": "completion.undo", "task_id": "打卡"}], "expect": {"due": {"打卡": "2026-11-18"}, "completions": {"打卡": null}, "records": []}},
+  {"name": "同一批里撤销后同一天又完成了，再撤销原来那次被拒绝", "prior": [{"id": "made", "ops": [{"op": "task.create", "id": "打卡", "title": "打卡", "due": {"date": "2026-11-18", "repeat": {"every": 1, "unit": "day", "from": "due"}}}]}, {"id": "once", "ops": [{"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-19"}], "today": "2026-11-19"}, {"id": "again", "ops": [{"op": "undo", "mutation": "once"}, {"op": "task.update", "id": "打卡", "done": true, "today": "2026-11-19"}], "today": "2026-11-19"}], "today": "2026-11-19", "ops": [{"op": "undo", "mutation": "once"}], "error": {"code": "conflict", "message": "“打卡”此后又完成或撤销过，请先撤销之后的那次"}},
+  {"name": "一批里连上又断开的，之后反过来连，撤销这一批不动它", "tasks": [["量客厅", null], ["买沙发", null]], "prior": [{"id": "twice", "ops": [{"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "dep.remove", "before": "量客厅", "after": "买沙发"}]}, {"id": "later", "ops": [{"op": "dep.add", "before": "买沙发", "after": "量客厅"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "no_effects": true, "expect": {"deps": [["买沙发", "量客厅"]]}},
+  {"name": "一批里换了几条连线，有的断开又连上，撤销这一批都回到原来的", "tasks": [["甲", null], ["乙", null], ["丙", null]], "deps": [["甲", "乙"], ["乙", "丙"]], "prior": [{"id": "twice", "ops": [{"op": "dep.remove", "before": "甲", "after": "乙"}, {"op": "dep.add", "before": "丙", "after": "甲"}, {"op": "dep.remove", "before": "乙", "after": "丙"}, {"op": "dep.add", "before": "甲", "after": "乙"}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"deps": [["乙", "丙"], ["甲", "乙"]]}},
+  {"name": "一批里连上、断开又连上，撤销这一批就断开", "tasks": [["量客厅", null], ["买沙发", null]], "prior": [{"id": "thrice", "ops": [{"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "dep.remove", "before": "量客厅", "after": "买沙发"}, {"op": "dep.add", "before": "量客厅", "after": "买沙发"}]}], "ops": [{"op": "undo", "mutation": "thrice"}], "expect": {"deps": []}},
+  {"name": "一批里断开、连上又断开，撤销这一批就连上", "tasks": [["量客厅", null], ["买沙发", null]], "deps": [["量客厅", "买沙发"]], "prior": [{"id": "thrice", "ops": [{"op": "dep.remove", "before": "量客厅", "after": "买沙发"}, {"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "dep.remove", "before": "量客厅", "after": "买沙发"}]}], "ops": [{"op": "undo", "mutation": "thrice"}], "expect": {"deps": [["量客厅", "买沙发"]]}},
+  {"name": "一批里改了两次标签名，之后给中间那个名字设了同样的颜色，撤销这一批它留着", "tasks": [["跑步", null, [], ["早上"]]], "prior": [{"id": "red", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "早上", "color": "red"}]}]}, {"id": "twice", "ops": [{"op": "tag.rename", "from": "早上", "to": "早晨"}, {"op": "tag.rename", "from": "早晨", "to": "清晨"}]}, {"id": "again", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "清晨", "color": "red"}, {"name": "早晨", "color": "red"}]}]}], "ops": [{"op": "undo", "mutation": "twice"}], "expect": {"tags": {"跑步": ["早上"]}, "prefs": {"tag_styles": [{"name": "早上", "color": "red"}, {"name": "早晨", "color": "red"}], "filters": []}}},
+  {"name": "撤销连上又一起移进共享的文件夹的那批，连线一起撤掉", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"]]], "tasks": [["量客厅", null], ["买沙发", null]], "prior": [{"id": "linked", "ops": [{"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "task.update", "id": "量客厅", "folder_id": "装修"}, {"op": "task.update", "id": "买沙发", "folder_id": "装修"}]}], "ops": [{"op": "undo", "mutation": "linked"}], "expect": {"tasks": {"量客厅": null, "买沙发": null}, "deps": []}},
+  {"name": "一起移进共享的文件夹、在那里又连上、再一起移回来，连线还在", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"]]], "tasks": [["量客厅", null], ["买沙发", null]], "deps": [["量客厅", "买沙发"]], "ops": [{"op": "task.update", "id": "量客厅", "folder_id": "装修"}, {"op": "task.update", "id": "买沙发", "folder_id": "装修"}, {"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "task.update", "id": "量客厅", "folder_id": null}, {"op": "task.update", "id": "买沙发", "folder_id": null}], "expect": {"tasks": {"量客厅": null, "买沙发": null}, "deps": [["量客厅", "买沙发"]]}},
+  {"name": "一起移进共享的文件夹、在那里又连上再断开，不再连着", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"]]], "tasks": [["量客厅", null], ["买沙发", null]], "deps": [["量客厅", "买沙发"]], "ops": [{"op": "task.update", "id": "量客厅", "folder_id": "装修"}, {"op": "task.update", "id": "买沙发", "folder_id": "装修"}, {"op": "dep.add", "before": "量客厅", "after": "买沙发"}, {"op": "dep.remove", "before": "量客厅", "after": "买沙发"}], "expect": {"tasks": {"量客厅": "装修", "买沙发": "装修"}, "deps": []}},
   {"name": "撤销删掉的事项，它在接下来里的位置跟着回来", "tasks": [["跑步", null]], "prior": [{"id": "排", "ops": [{"op": "next.order", "task": "跑步", "sort_key": "a1"}]}, {"id": "删", "ops": [{"op": "task.delete", "id": "跑步"}]}], "ops": [{"op": "undo", "mutation": "删"}], "expect": {"tasks": {"跑步": null}, "next_order": {"跑步": "a1"}}},
   {"name": "撤销在接下来里排的位置，位置不改回去，同别的设置", "tasks": [["跑步", null]], "prior": [{"id": "排", "ops": [{"op": "next.order", "task": "跑步", "sort_key": "a1"}]}], "ops": [{"op": "undo", "mutation": "排"}], "no_effects": true, "expect": {"next_order": {"跑步": "a1"}}},
   {"name": "不存在的事项不能排进接下来", "ops": [{"op": "next.order", "task": "跑步", "sort_key": "a0"}], "error": {"code": "not_found", "message": "事项不存在"}},

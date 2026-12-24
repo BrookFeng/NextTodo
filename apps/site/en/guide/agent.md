@@ -64,7 +64,7 @@ The script installs the latest version into `~/.local/bin`. If that folder isn't
 
 When an agent has made changes, the app's bar says what it did, like "Claude Code added 4 tasks in “Job hunt”"; tap "Undo" to take them back.
 
-Every change is recorded. If you missed the bar, find the change in "Settings → History" and tap "Undo", see [History](./basics#log); or have the agent run `nexttodo log` to see recent changes, and `nexttodo undo <batch>` to undo one.
+Every change is recorded. If you missed the bar, find the change in "Settings → History", open it and tap "Undo", see [History](./basics#log); or have the agent run `nexttodo log` to see recent changes, and `nexttodo undo <batch>` to undo one.
 
 The command line can also export and import an account's data with `nexttodo export` and `nexttodo import`; see [Moving to a server and back](./local#move).
 

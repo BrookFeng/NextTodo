@@ -149,6 +149,7 @@ impl GitHub {
     fn at(api: &str, raw: &str, web: &str) -> Self {
         let agent = ureq::Agent::config_builder()
             .tls_config(crate::tls::ureq())
+            .middleware(crate::proxy::by_system)
             .http_status_as_error(false)
             .timeout_connect(Some(Duration::from_secs(30)))
             .timeout_per_read(Some(Duration::from_secs(60)))

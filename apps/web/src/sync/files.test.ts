@@ -141,6 +141,22 @@ test("a file a server from before attachments has nowhere to take is turned down
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
 });
 
+test("a file that does not go for now is told of, in the other tabs too, until it does", async () => {
+  const u = user(9);
+  const m = adding(1);
+  await device(u, [m], [{ id: id(6), uploaded: false }]);
+  const open = tab(u, [m]);
+  const stuck = { name: "图片 1.png", reason: "无法连接服务器，请检查网络后重试" };
+  await vi.waitFor(() => expect(open.files.stuck()).toEqual(stuck));
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response(null, { status: 204 })));
+  open.files.retryNow();
+  await vi.waitFor(() => expect(open.sent).toEqual([m]));
+  expect(open.files.stuck()).toBeUndefined();
+  expect(open.told).toEqual([{ stuck }, { stuck: undefined }, { uploaded: id(6) }]);
+  open.files.stop();
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
+});
+
 test("files kept over the limit for changes still to be confirmed make room once they are", async () => {
   const u = user(4);
   const m = adding(1);
@@ -218,13 +234,18 @@ test("a copy waiting for a change a tab left that closed before sending it holds
   const open = tab(u, [mine]);
   await vi.waitFor(() => expect(open.sent).toEqual([mine]));
   expect(asked).toEqual([id(6), id(8)]);
+  const over = async () => {
+    const { held, pending } = await navigator.locks.query();
+    expect([held, pending]).toEqual([[], []]);
+  };
+  // Confirmed before its round is over, the copy would wait for the timer.
+  await vi.waitFor(over);
   // Nor one added once the copy is all that waits, the server having confirmed the rest.
   const asks = locks.mock.calls.length;
   open.store.acked(mine.id, 0);
-  await vi.waitFor(async () => {
+  await vi.waitFor(() => {
     expect(locks.mock.calls.length).toBeGreaterThan(asks);
-    const { held, pending } = await navigator.locks.query();
-    expect([held, pending]).toEqual([[], []]);
+    return over();
   });
   const more = adding(4);
   await db.put("outbox", { mutation: more, at: 0 }, [u, more.id]);
@@ -235,6 +256,32 @@ test("a copy waiting for a change a tab left that closed before sending it holds
   await vi.waitFor(() => expect(open.sent).toEqual([mine, more]), { timeout: 500 });
   expect(asked).toEqual([id(6), id(8), id(9)]);
   locks.mockRestore();
+  open.files.stop();
+  vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
+});
+
+test("a file uploaded lets its change go, and the files after it too, even as the device's storage fails", async () => {
+  const u = user(8);
+  const [m, more] = [adding(1), adding(2)];
+  await device(u, [m, more], [{ id: id(6), uploaded: false }, { id: id(7), uploaded: false }]);
+  const asked: string[] = [];
+  vi.stubGlobal("fetch", (url: string) => (asked.push(url.replace(/.*\/files\//, "")), Promise.resolve(new Response('{"size":3}'))));
+  const failure = new DOMException("Connection to Indexed Database server lost", "UnknownError");
+  const put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    throw failure;
+  });
+  // The user is told of it as of any failure nothing handled (ui/failures.tsx); here it is the test's.
+  const listeners = process.listeners("unhandledRejection");
+  process.removeAllListeners("unhandledRejection");
+  const told = new Promise((resolve) => process.once("unhandledRejection", resolve));
+  const open = tab(u, [m, more]);
+  expect(await told).toBe(failure);
+  for (const l of listeners) process.on("unhandledRejection", l);
+  await vi.waitFor(() => expect(open.sent).toEqual([m]));
+  open.store.acked(m.id, 0);
+  await vi.waitFor(() => expect(open.sent).toEqual([m, more]), { timeout: 3000 });
+  expect(asked).toEqual([id(6), id(7)]);
+  put.mockRestore();
   open.files.stop();
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests")));
 });

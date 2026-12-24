@@ -1,5 +1,5 @@
-// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or on what is done,
-// then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
+// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
+// on what is done, then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
 // change that one undo takes back.
 
 import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
@@ -20,9 +20,10 @@ import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
+import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
-import { addedAt, useFolderView, useSelection } from "./nav";
+import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue, useDays } from "./reschedule";
@@ -39,11 +40,11 @@ const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 type Place = FolderId | null | "next" | "done";
 
 /** As the pages are routed: a page batch operations start on that is neither what is done nor a folder's
- * is “接下来”, as is the calendar's address while the calendar is off. */
+ * is as “接下来”: a filter's and the calendar, whose tasks are in any folder too. */
 function placeAt(location: string): Place {
   if (location === "/done") return "done";
   if (location === "/folders") return null;
-  return location.match(/^\/folders\/([^/]+)$/)?.[1] ?? "next";
+  return folderPageAt(location) ?? "next";
 }
 
 interface Chosen {
@@ -108,6 +109,7 @@ export function useChoice() {
   const { chosen, setChosen, listed, start } = useContext(BatchContext);
   return {
     on: chosen !== null,
+    ids: chosen?.ids,
     has: (id: TaskId) => chosen?.ids.has(id) ?? false,
     start,
     /** Chooses `id` or lets it go; with `run`, chooses every task from the one tapped last. */
@@ -180,8 +182,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return here ? [t] : [];
     });
   /** Says what was done, with the undo, and ends the batch. */
-  const done = (r: { id: MutationId }, text: string) => {
-    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+  const done = (r: { id: MutationId }, text: string, view?: () => void) => {
+    snack({ text, view, action: tr("撤销"), onAction: () => undo(r.id) });
     end();
   };
 
@@ -218,14 +220,14 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return end();
     }
     const after = board().next();
-    const unlocked = after.filter((t) => !readyBefore.has(t.id)).map((t) => t.id);
+    const unlocked = after.filter((t) => !readyBefore.has(t.id));
     playDone({ clear: listedBefore && !after.some(listedIn(board(), nextFilter(board()))), unlock: unlocked.length > 0 });
     // As one completed alone: each stays a moment before folding away, a repeating one's time before its next
     // takes its place, and what they unlocked flashes.
     const at = Date.now();
     took.forEach((t) => marking.completed(t.id, [], by.get(t.id), board().task(t.id)?.done_at === null ? { ...t, done_at: at } : undefined));
-    marking.flash(unlocked);
-    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
+    marking.flash(unlocked.map((t) => t.id));
+    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }), marking.viewing(unlocked));
   };
 
   const reopen = async () => {
@@ -408,14 +410,35 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
 }
 
 /** The button in a page's title row that starts choosing there. */
-export function BatchButton() {
+export function BatchButton({ small = false }: { small?: boolean }) {
   const batch = useBatch();
   return (
     <Tip label={tr("批量操作")}>
-      <button className="icon-btn" onClick={() => batch.start()}>
-        <Icon of={ListChecks} />
+      <button type="button" className={`icon-btn${small ? " sm" : ""}`} onClick={() => batch.start()}>
+        <Icon of={ListChecks} size={small ? 18 : undefined} />
       </button>
     </Tip>
+  );
+}
+
+/** A group's title while tasks are being chosen: choosing all of its `tasks`, unfolded first, or letting
+ * them go; its title alone where it has none that can be. */
+export function GroupChoice({ label, className = "", as: Title = "h2", tasks, open = true, onOpen }: { label: string; className?: string; as?: "h2" | "h3"; tasks: Task[]; open?: boolean; onOpen?(): void }) {
+  const choice = useChoice();
+  const ids = tasks.map((t) => t.id);
+  const chosen = ids.filter((id) => choice.has(id)).length;
+  if (!ids.length) return <Title className={`group-title ${className}`}>{label}</Title>;
+  const choose = () => {
+    if (!open) onOpen?.();
+    choice.group(ids);
+  };
+  return (
+    <Title className={`group-title ${className}`}>
+      <button type="button" className="fold-title" aria-pressed={chosen === ids.length} onClick={choose}>
+        {label}
+        <Box checked={chosen === ids.length ? true : chosen > 0 && "mixed"} />
+      </button>
+    </Title>
   );
 }
 

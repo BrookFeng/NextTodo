@@ -11,7 +11,7 @@
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
 /* Two cards one after the other, with no title between them, apart all the same. */
-.group + .group { margin-top: 22px; }
+:is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
 .row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
@@ -20,13 +20,13 @@
 /* Batch operations: the box on the right, the row tinted once chosen; what cannot be chosen fades. */
 .row.chosen > .row-inner { background: var(--secondary-container); }
 .folder-row, .row.job, .add-row, .rail-note, .chain { transition: opacity .2s; }
-.choosing .folder-row, .choosing .row.job, .choosing .add-row, .choosing .rail-note, .choosing .chain { opacity: .4; pointer-events: none; }
+.choosing :is(.folder-row, .row.job, .add-row, .rail-note, .chain, .row.occurrence, .row.task.off) { opacity: .4; pointer-events: none; }
 .row.task .box, .group-title .box { width: 20px; height: 20px; animation: box-in .2s var(--ease); }
 .group-title .box { margin-left: auto; }
 @keyframes box-in { from { transform: scale(.5); opacity: 0; } }
 .row-value { margin-left: auto; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 /* After .row-value, which it greys. */
-.muted { color: var(--outline); }
+.muted { color: var(--on-surface-faint); }
 /* Under a row swiped, the left half what a swipe to the right does, the right half the other. */
 .swipe-bg { position: absolute; inset: 0; display: flex; font-size: 14px; font-weight: 600; }
 .swipe-bg span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
@@ -40,7 +40,7 @@
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }
 .row.swiping .swipe-bg :is(.reschedule, .star) { background: var(--warn); }
-.row.swiping .swipe-bg :is(.move, .more) { background: var(--outline); }
+.row.swiping .swipe-bg :is(.move, .copy, .more) { background: var(--outline); }
 .row.swiping .row-inner { transition: none; }
 
 .check { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--outline); display: grid; place-items: center; place-content: center; color: transparent; flex: none; background: var(--group-bg); transition: background .2s, border-color .2s, color .15s; }
@@ -55,7 +55,7 @@
 .check.done.pop { animation-name: pop-done; }
 @keyframes pop { 40% { transform: scale(1.22); } }
 @keyframes pop-done { 40% { transform: scale(1.22); } }
-@media (hover: hover) { .check.ready:not(:disabled):hover { color: var(--primary); } }
+@media (hover: hover) { button.check.ready:not(:disabled):hover { color: var(--primary); } }
 .check:disabled { cursor: default; }
 .check.lg { width: 30px; height: 30px; }
 
@@ -66,7 +66,8 @@
 .task-found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 13px; color: var(--on-surface-variant); }
 .task-found .ref-chip { vertical-align: 0; }
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-.task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color calc(.3s * var(--pace)); }
+/* Two lines at most: a phone's holds some 18 Chinese characters, fewer than many titles have. */
+.task-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; transition: color calc(.3s * var(--pace)); }
 /* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
 .title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
 /* A plugin's badge drawn as the HTML it gives (docs/design/plugins/runtime.md#事项上的内容): what is in it stays inside it,
@@ -81,12 +82,17 @@
 .task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
 .task.theirs > .row-inner > :not(.people) { opacity: .55; }
-.task.done .task-title, .task.dropped .task-title { --strike: color-mix(in srgb, var(--outline), transparent 40%); color: var(--outline); text-decoration: line-through; text-decoration-color: var(--strike); }
+.task.done .task-title, .task.dropped .task-title { --strike: color-mix(in srgb, var(--outline), transparent 40%); color: var(--on-surface-faint); text-decoration: line-through; text-decoration-color: var(--strike); }
+.task:is(.done, .dropped):is(.selected, .chosen) .task-title { color: var(--on-surface-variant); }
 .task-note { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
 /* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
 .task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
+/* The task it waits for, a long title cut short. */
+.task-meta > .m-wait { min-width: 0; }
+.m-wait svg { flex: none; }
+.m-wait > span { overflow: hidden; text-overflow: ellipsis; }
 .m-tag { display: inline-flex; align-items: center; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
 .below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
@@ -104,11 +110,13 @@
 .tag-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
 .tag-dot.fc { background: var(--fc-accent); box-shadow: none; }
 .tag-rows .row-inner { min-height: 48px; }
-.tag-rows .row-inner > .tag-dot { margin: 0 6px; }
+.tag-rows .row-inner .tag-dot { margin: 0 6px; }
 /* A group's "…" in its title, before the arrow; the calendar icon of a tag marked on it. */
 .group-title:has(> .fold-menu) { position: relative; }
 .fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
 @media (hover: hover) { .fold-menu:hover { color: var(--on-surface); } }
+/* What is done with a group's tasks, at the end of its title. */
+.group-title > .group-act { flex: none; height: 32px; margin: -7px -12px -7px 4px; font-size: 13px; }
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
@@ -136,11 +144,10 @@
 
 /* rail list: the dependency gutter */
 .rail-list { position: relative; }
-/* As tall as the rail takes each row: 64, 84 with a line of description (domain/rail.ts). */
 .rail-list .row { --row-h: 64px; }
-.rail-list .row.noted { --row-h: 84px; }
-.rail-list .row-inner { height: calc(var(--row-h) * var(--text-scale)); min-height: 0; padding-left: var(--gutter); }
-.rail-list .check { position: absolute; z-index: 2; top: calc(var(--row-h) / 2 * var(--text-scale) - 12px); }
+.rail-list .row-inner { min-height: calc(var(--row-h) * var(--text-scale)); padding-left: var(--gutter); }
+/* In its middle, where the rail runs through it (views/rows.tsx `Rail`). */
+.rail-list .check { position: absolute; z-index: 2; top: calc(50% - 12px); }
 .rail { position: absolute; z-index: 1; top: 0; left: 0; pointer-events: none; overflow: visible; transition: opacity .2s; }
 /* A completed task fades, then folds away, the rows below moving up; the rail waits for them to settle. */
 .task.leaving { overflow: hidden; animation: fold .4s var(--ease-move) forwards; }
@@ -178,6 +185,9 @@
    (docs/ui.md#布局): the glyph stands where the tick of a task one level further out does. */
 .folder-row { --sep-left: calc(64px + var(--depth) * 16px); }
 .folder-row > .row-inner { padding-left: calc(8px + var(--depth) * 16px); }
+/* Found by a search, with no arrow: in line with the tasks found under it. */
+.folder-row.found { --sep-left: 52px; }
+.folder-row.found > .row-inner { padding-left: 16px; }
 .unfold { flex: none; align-self: stretch; display: flex; align-items: center; gap: 4px; margin: -10px 0; padding: 10px 0; }
 .unfold .tw { width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
 .unfold.open .tw { transform: rotate(90deg); }
@@ -190,8 +200,8 @@
 .group-title .fold-all::before { content: ""; position: absolute; inset: -8px; }
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
-.fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-faint: var(--tc-faint-l); }
-:root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-faint: var(--tc-faint-d); }
+.fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); --tc-wait: var(--tc-wait-l); --tc-faint: var(--tc-faint-l); }
+:root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); --tc-wait: var(--tc-wait-d); --tc-faint: var(--tc-faint-d); }
 /* A task's marks in its folder's colour (docs/ui.md#事项的颜色). */
 :is(.check, .dot, .rail circle, .cal-dots i).fc { --primary: var(--fc-accent); --on-primary: var(--fc-on); }
 .node.ready.fc { --ring: var(--tc); background: var(--tc); color: var(--tc-on); }
@@ -248,7 +258,7 @@
 .folder-main > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .folder-sub { font-size: 13px; color: var(--on-surface-variant); }
 .note-place { margin: 0 16px 10px; font-size: 13px; color: var(--on-surface-variant); }
-.note-above { margin: 0 16px 12px; max-height: 160px; overflow: auto; font-size: 13px; line-height: 1.5; color: var(--outline); }
+.note-above { margin: 0 16px 12px; max-height: 160px; overflow: auto; font-size: 13px; line-height: 1.5; color: var(--on-surface-faint); }
 .note-above p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-above b { margin-right: 6px; font-weight: 600; }
 /* Unless it is to be read in full: why updates failed, say, or a device's name. */
@@ -280,7 +290,7 @@
 .log-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .log-title, .log-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .log-sub { font-size: 13px; color: var(--on-surface-variant); }
-.log-row.undone .log-title { text-decoration: line-through; color: var(--outline); }
+.log-row.undone .log-title { text-decoration: line-through; color: var(--on-surface-faint); }
 .log-time { flex: none; align-self: flex-start; margin-top: 2px; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .log-time svg { transition: transform .2s; }
 [aria-expanded="true"] > .log-time svg { transform: rotate(180deg); }
@@ -298,9 +308,9 @@
 .look-value { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .look-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--fc-accent); }
 .chev { color: var(--outline); }
-.done-toggle .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
-.done-toggle .chev { transition: transform .2s; margin-left: auto; }
-.done-toggle.open .chev { transform: rotate(90deg); }
+.fold-row .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
+.fold-row .chev { transition: transform .2s; margin-left: auto; }
+.fold-row.open .chev { transform: rotate(90deg); }
 /* Unfolding into place and folding away (ui/fold.tsx); clipped only meanwhile, so that a folder
    dragged out of its place in the tree still shows. */
 .fold { display: grid; grid-template-rows: 1fr; }
@@ -316,6 +326,9 @@
 .empty { margin: 8px 16px; color: var(--on-surface-variant); font-size: 15px; line-height: 1.6; }
 /* A plugin's theme's pictures (ui/theme-art.tsx): over the words, and above the phone's large titles. */
 .empty-art { display: block; max-width: min(160px, 100%); max-height: 160px; margin-bottom: 8px; }
+.empty.first-plan { margin-top: 20px; }
+.first-plan h2 { margin: 0 0 4px; color: var(--on-surface); font-size: 16px; font-weight: 600; }
+.first-plan p { max-width: 440px; margin: 0 0 14px; }
 .header-art { display: block; width: 100%; max-height: 120px; object-fit: contain; }
 
 /* segmented control */
@@ -452,6 +465,10 @@ label.row { cursor: pointer; }
 .graph-tools { display: flex; gap: 8px; padding: 10px 16px 8px; overflow-x: auto; flex: none; }
 .chip { min-height: 32px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--outline-variant); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; }
 .chip.on { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
+/* The days most dues are set to, over the month of the dates dialog (docs/ui/dialogs.md). */
+.quick-days { display: flex; gap: 8px; margin: 0 16px 14px; }
+.quick-days .chip { flex: 1; justify-content: center; min-height: 36px; color: var(--on-surface); }
+.quick-days .chip:disabled { opacity: .38; }
 /* The quick instructions under a tidying's request. */
 .prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
 /* “接下来”'s folder filter, when it filters; when not, it is an icon button. Narrower on the narrowest
@@ -459,21 +476,36 @@ label.row { cursor: pointer; }
 .next-filter { min-height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s, box-shadow .15s; }
 .next-filter:active { opacity: .7; }
 .next-filter span { overflow: hidden; text-overflow: ellipsis; }
+/* A phone's, under its title. */
+.next-filter.filter-note { max-width: calc(100% - 32px); margin: 4px 16px 0; padding: 0 8px 0 14px; }
 /* The phone's calendar has only its icon, tinted while it filters. */
 .icon-btn.filtering { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 /* The calendar's 显示, above the filters kept, as far from them as a widget's 截止 is. */
-.filter-besides { margin-bottom: 14px; }
+.filter-besides, .filter-titled { margin-bottom: 14px; }
+/* Under a filter's name, whether it is a page; over the folders, whether those inside them count. */
+.filter-paged { margin-bottom: 14px; }
+.filter-inside { margin-bottom: 8px; }
 /* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
    last. */
 .kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }
 .filter-starred { margin-top: 14px; }
 .kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
+.kept-filters + .field { margin-top: 14px; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
 .empty.spin { display: flex; align-items: center; gap: 6px; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;
   background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 100vmax var(--hover), var(--shadow-3); }
 .fab.on { background: var(--primary); color: var(--on-primary); }
+/* The quick add bar folded into a + (docs/ui.md#收起快速添加栏): floating where the bar comes on a phone, else among the
+   buttons beside the page's title; a dot while something is left in the bar. */
+.fab.plus { width: 56px; padding: 0; justify-content: center; }
+.icon-btn.plus { position: relative; }
+.plus-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.fab .plus-dot { top: 13px; right: 13px; }
+.add-slot { display: flex; }
+.add-slot:empty { display: none; }
+.quick-add.folds { animation: fade .2s var(--ease); }
 /* On phones the graph's 连线 stands over its quick add bar (docs/ui/graph.md): the two in one column
    at the bottom, out of each other's way however tall the bar grows. */
 .graph-bottom { position: absolute; z-index: 4; left: 16px; right: 16px; bottom: calc(var(--tabbar-h) + 10px); display: flex; flex-direction: column; align-items: flex-end; gap: 12px; pointer-events: none; }
@@ -502,7 +534,7 @@ label.row { cursor: pointer; }
 .node { border-radius: var(--node-r, 14px); padding: 8px 12px; display: flex; flex-direction: column; justify-content: center; gap: 2px; text-align: left;
   background: var(--graph-waiting); border: 1px solid var(--outline-variant); color: var(--on-surface); transition: opacity .2s, box-shadow .2s; }
 .node.ready { background: var(--graph-ready); color: var(--on-primary-container); border-color: transparent; }
-.node.done, .node.dropped { background: var(--graph-done); border-color: transparent; color: var(--outline); }
+.node.done, .node.dropped { background: var(--graph-done); border-color: transparent; color: var(--on-surface-faint); }
 .node.done .n-title, .node.dropped .n-title { text-decoration: line-through; }
 .node.ghost { background: color-mix(in srgb, var(--surface), transparent 20%); border: 1.5px dashed var(--outline); color: var(--on-surface-variant); }
 .node.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary); }
@@ -552,7 +584,10 @@ label.row { cursor: pointer; }
 .plugin-readme .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
 .plugin-readme > .desc-fold { margin: 0 16px 12px; }
 .plugin-panel > .plugin-failed { margin: var(--panel-y) 0; }
-.plugin-panel > .plugin-frame { display: block; width: calc(100% + 2 * var(--panel-x)); max-height: 50vh; margin: 0 calc(-1 * var(--panel-x)); }
+.plugin-panel.in-sidebar { --panel-x: 10px; --panel-y: 6px; }
+.plugin-panel > .plugin-frame { display: block; width: calc(100% + 2 * var(--panel-x)); margin: 0 calc(-1 * var(--panel-x)); }
+/* The room kept for one not loaded yet too. */
+.plugin-panel > :is(.plugin-frame, .plugin-room) { max-height: 50vh; }
 .plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 .plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }

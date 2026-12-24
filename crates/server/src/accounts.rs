@@ -121,8 +121,7 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
                  WHERE files.id IN (package ->> '$.file', package ->> '$.previous.file', package ->> '$.pending.file'))",
         [now],
     )?;
-    let cut = db::skip_seq(&tx)?;
-    tx.execute("UPDATE users SET pruned_seq = ?1", [cut])?;
+    db::cut_seq(&tx, 0)?;
     let mut told: Vec<String> = tx.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     tx.commit()?;
     told.push(user.to_owned());

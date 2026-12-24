@@ -3,8 +3,10 @@
 
 import { ApiError } from "../api/http";
 import type { FileId } from "../api/types/FileId";
+import type { Plugin } from "../api/types/Plugin";
 import type { Session } from "../signed-in";
 import type { Files } from "../sync/files";
+import { cleanCss } from "./plugin-html";
 
 /** The files in `zip`, by their paths, each on its own: one handed to a frame takes nothing else along. */
 function unpack(zip: Uint8Array<ArrayBuffer>): Map<string, Uint8Array<ArrayBuffer>> {
@@ -33,6 +35,15 @@ export function packageFiles(files: Files, file: FileId) {
     unpacked.set(file, found);
   }
   return found;
+}
+
+/** The style sheet a package has as `css`, cleaned, as text; empty for none. */
+export const sheetText = (css: Uint8Array<ArrayBuffer> | undefined) => (css ? cleanCss(new TextDecoder().decode(css)) : "");
+
+/** The style sheet the HTML of plugin `p`'s cards goes with. */
+export async function cardSheet(files: Files, p: Plugin): Promise<string> {
+  const { file, manifest } = p.package!;
+  return manifest.cards?.css ? sheetText((await packageFiles(files, file)).get(manifest.cards.css)) : "";
 }
 
 /** Hands `path` in package `file` to `got` once it is read, none when the package has no such file; read again

@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { ArrowDownUp, Copy, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
+import { ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -12,7 +12,8 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { SortBy } from "../api/types/SortBy";
 import { aiReady } from "../ai";
-import { MAX_OPS, lastKey } from "../domain/apply";
+import { MAX_OPS } from "../domain/apply";
+import { lastKey } from "../domain/keys";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
 import { useKeptOn } from "../kept";
 import { localTime } from "../domain/dates";
@@ -29,7 +30,7 @@ import { useAiNote } from "./AiNotes";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
 import { useBatch } from "./batch";
 import { FolderLookDialog, RootLookDialog } from "./folder-look";
-import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
+import { attachmentsUrl, folderPageAt, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { PromptChips, PromptList } from "./quick-prompts";
@@ -328,13 +329,13 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     const r = commit([{ op: "folder.delete", id: f.id }]);
     if (!r) return;
     // Out of a page that has gone with it.
-    const shown = location.match(/^\/folders\/([^/]+)$/)?.[1];
+    const shown = folderPageAt(location);
     if (shown && board.inSubtree(shown, f.id)) navigate(folderUrl(f.parent_id), { replace: true });
     snack({ text: tr("已删除“{{name}}”", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   const theirs = sharer(board, f.id);
-  const copying = { icon: Copy, label: tr("复制…"), onSelect: () => void copy(f) };
+  const copying = { icon: CopyPlus, label: tr("复制…"), onSelect: () => void copy(f) };
   // Shown on the folder's page, which the menu bar panel and the desktop widgets have no room for.
   const describing = inPanel ? [] : [{ icon: FileText, label: f.description ? tr("编辑描述") : tr("添加描述"), onSelect: () => describe(f.id) }];
   // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).

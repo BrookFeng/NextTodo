@@ -2,6 +2,7 @@
 
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
+import { holds } from "./search";
 import { type Span, endsTag, opens, starts, without } from "./text";
 
 /** Whether `c`, after a folder written in text, ends it: the end, a blank or a stop, but not a `/`, which
@@ -76,7 +77,7 @@ export function folderAt(text: string, caret: number): { at: number; typed: stri
  * whether what is typed is a way of writing it already. */
 export type FolderOption = { id: FolderId; written: string; full: boolean };
 
-/** The folders the user can add to whose name has `typed` in it, any case, or with a `/` in it, a way of
+/** The folders the user can add to whose name has `typed` in it, any case, or is read so in part, or with a `/` in it, a way of
  * writing them; those whose name starts with it first, then in the order of the folder list. Those that
  * have no way of writing only theirs are left out. */
 export function foldersFor(board: Board, typed: string): FolderOption[] {
@@ -87,7 +88,7 @@ export function foldersFor(board: Board, typed: string): FolderOption[] {
     const forms = writings(board, f);
     const name = board.folderName(f).toLowerCase();
     const own = forms.find((w) => ways.get(w.toLowerCase())!.length === 1);
-    const has = t.includes("/") ? forms.some((w) => w.toLowerCase().includes(t)) : name.includes(t);
+    const has = t.includes("/") ? forms.some((w) => w.toLowerCase().includes(t)) : holds(name, t);
     const full = forms.some((w) => w.toLowerCase() === t);
     return own && has ? [{ id: f, written: own, full, first: name.startsWith(t) }] : [];
   });

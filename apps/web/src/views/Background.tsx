@@ -3,10 +3,12 @@
 
 import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { type CalendarTarget, type ReminderSettings, calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile";
+import type { CalendarTarget, ReminderSettings } from "../mobile";
+import { calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile/calendar";
 import { NextTodo } from "../native";
 import { app } from "../api/http";
-import { type FolderPicks, folderParts } from "../next-filter";
+import type { FolderPicks } from "../domain/board";
+import { folderParts } from "../next-filter";
 import { useSession, useView } from "../session";
 import { Select, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
@@ -195,7 +197,7 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
       </>
     );
   }
-  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台手机上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台手机上。");
+  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台设备上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台设备上。");
   return (
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>

@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <color name="launch_default">@color/launch_default_dark</color>
-    <color name="launch_plain">@color/launch_plain_dark</color>
-    <color name="launch_paper">@color/launch_paper_dark</color>
-</resources>

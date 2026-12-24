@@ -47,8 +47,7 @@ import kotlinx.coroutines.launch
 
 /** The home-screen agenda: what is due each of the next days. See docs/android/widgets.md#日程. */
 class AgendaWidget : GlanceAppWidget() {
-    /** Laid out for the size it is, as the “接下来” widget is. */
-    override val sizeMode = SizeMode.Exact
+    override val sizeMode = SizeMode.Single
 
     override val previewSizeMode = previewAt(300.dp, 170.dp)
 
@@ -58,7 +57,7 @@ class AgendaWidget : GlanceAppWidget() {
         val first = Widget.firstShown { Agenda.shown(context, widget) }
         provideContent {
             val shown by changes.collectAsState(first)
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AtItsSize(widget) { AgendaContent(shown.speaking, shown) } }
         }
     }
 
@@ -76,18 +75,28 @@ private fun AgendaContent(context: Context, shown: Agendas) {
     val narrow = LocalSize.current.width < NARROW_BELOW
     val tiny = LocalSize.current.width < TINY_BELOW
     val calendar = open(context, "nexttodo://calendar")
+    val days = shown.days.map { day -> day.date to day.entries.map { EntrySaid(context, it, day.date == null, now, shown.countdown.of(it.tags), compact, narrow, tiny) } }
+    val lines = titleLines(
+        days.flatMap { (_, entries) -> listOf(dayRow(context, look.scale)) + entries.mapIndexed { i, said -> said.row(context, i == 0, look.scale) } } + listOfNotNull(if (shown.more > 0) agendaMoreRow(context, look.scale) else null),
+        LocalSize.current.height - headerHeight(look, false),
+        look.scale,
+    )
     Card {
-        Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
+        Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null, shown.switch)
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            shown.switch.picking -> Folders(context, shown.switch, look.scale)
             shown.days.isEmpty() && shown.more == 0 -> Note(context.resources.getQuantityString(R.plurals.nothing_due_in_days, Agenda.DAYS, Agenda.DAYS), calendar)
             // Under the list, all the rest of the widget, as in the “接下来” widget.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 Box(GlanceModifier.fillMaxSize().clickable(calendar)) {}
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
-                    for (day in shown.days) {
-                        item { DayTitle(context, day.date, now.toLocalDate(), look.scale) }
-                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown.of(entry.tags), compact, narrow, tiny, look.scale) }
+                    var at = 0
+                    for ((date, entries) in days) {
+                        item { DayTitle(context, date, now.toLocalDate(), look.scale) }
+                        val first = at + 1
+                        itemsIndexed(entries) { i, said -> EntryItem(context, said, lines[first + i], i == 0, look.scale) }
+                        at = first + entries.size
                     }
                     if (shown.more > 0) item { AgendaMore(context, shown.more, look.scale) }
                 }
@@ -95,6 +104,14 @@ private fun AgendaContent(context: Context, shown: Agendas) {
         }
     }
 }
+
+/** The row `DayTitle` is. */
+@Composable
+internal fun dayRow(context: Context, scale: Float) = ListRow(textLine(context, 12f * scale, LocalColors.current.face(FontWeight.Bold)) + 10.dp * scale + 2.dp)
+
+/** The row `AgendaMore` is. */
+@Composable
+internal fun agendaMoreRow(context: Context, scale: Float) = ListRow(textLine(context, 13f * scale, LocalColors.current.face()) + 16.dp * scale)
 
 /** `已逾期` over what is overdue, `今天`, `明天`, then `周日 11月22日`, `Sun, Nov 22`; it opens the calendar. */
 @Composable
@@ -115,32 +132,54 @@ internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scal
     )
 }
 
-/** A task due on its day, and when; an `overdue` one says which day, short when `narrow`, and none `tiny`.
- * It opens the task, the line above it too. */
+/** What a row says of a task due on its day: when; an `overdue` one, which day, short when `narrow`; under its title, its
+ * folder, unless `compact`; `tiny`, the title alone. */
+private class EntrySaid(context: Context, val entry: Entry, overdue: Boolean, now: LocalDateTime, countdown: Boolean, val compact: Boolean, narrow: Boolean, tiny: Boolean) {
+    val time = when {
+        tiny -> null
+        overdue -> (if (narrow) entry.due.shortLabel(context, now, countdown) else entry.due.label(context, now, countdown)).upperFirst()
+        else -> entry.due.timeLabel(context, now, narrow)
+    }
+    val later = context.getString(R.string.a_later_time).takeIf { entry.later && !narrow }
+
+    // A later time is due when the one now is done: it is late only by that one, which is not its own.
+    val late = !entry.later && entry.due.overdue(now)
+    val badges = if (tiny) emptyList() else entry.badges
+    val folder = entry.folder.takeIf { !compact && it != "/" }?.let(::folderName)
+
+    /** What is not the title's of its line but for its badges. */
+    fun beside(context: Context, scale: Float, colors: Colors) = EDGE * 2 + taken(context, later, 6.dp, scale, colors.face()) + taken(context, time, 8.dp, scale, colors.face())
+
+    @Composable
+    fun row(context: Context, first: Boolean, scale: Float): ListRow {
+        val colors = LocalColors.current
+        val beside = beside(context, scale, colors)
+        return taskRow(context, entry.title, beside + badgesWide(context, badges, beside, scale), folder != null, entrySpace(compact) * scale, false, first, scale, colors.face())
+    }
+}
+
+/** The space over and under what a row says. */
+internal fun entrySpace(compact: Boolean) = if (compact) 6.dp else 8.dp
+
+/** A task due on its day, its title on up to `lines`. It opens the task, the line above it too. */
 @Composable
-private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, scale: Float) {
+private fun EntryItem(context: Context, said: EntrySaid, lines: Int, first: Boolean, scale: Float) {
+    val entry = said.entry
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
         if (!first) Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider))
         val ink = if (entry.mine) colors else colors.theirs
-        val title = TextStyle(color = ink.text, fontSize = 15.sp * scale, fontFamily = colors.font)
+        val title = TextStyle(color = ink.text, fontSize = TITLE_SIZE.sp * scale, fontFamily = colors.font)
         val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
-        // A later time is due when the one now is done: it is late only by that one, which is not its own.
-        val time = when {
-            tiny -> null
-            overdue -> (if (narrow) entry.due.shortLabel(context, now, countdown) else entry.due.label(context, now, countdown)).upperFirst()
-            else -> entry.due.timeLabel(context, now, narrow)
-        }
-        val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
-        Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
+        val timeStyle = TextStyle(color = if (said.late) ink.overdue else ink.secondary, fontSize = 12.sp * scale, fontFamily = colors.font)
+        Column(GlanceModifier.fillMaxWidth().padding(vertical = entrySpace(said.compact) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                val later = context.getString(R.string.a_later_time).takeIf { entry.later && !narrow }
-                if (!tiny && entry.badges.isNotEmpty()) TitleBadges(entry.badges, EDGE * 2 + taken(context, later, 6.dp, scale, colors.face()) + taken(context, time, 8.dp, scale, colors.face()), scale)
-                later?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1) }
-                if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
+                Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = lines)
+                if (said.badges.isNotEmpty()) TitleBadges(said.badges, said.beside(context, scale, colors), scale)
+                said.later?.let { Text(it, GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1) }
+                said.time?.let { Text(it, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1) }
             }
-            if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
+            said.folder?.let { Text(it, style = faint, maxLines = 1) }
         }
     }
 }

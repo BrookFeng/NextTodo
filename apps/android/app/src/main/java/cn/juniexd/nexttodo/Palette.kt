@@ -20,6 +20,7 @@ data class Palette(
     val surfaceHighest: Color,
     val onSurface: Color,
     val onSurfaceVariant: Color,
+    /** Faint text's, the page's on-surface-faint. */
     val outline: Color,
     val rail: Color,
     /** The picked item of a segmented control. */
@@ -48,7 +49,7 @@ data class Palette(
             surfaceHighest = Color(0xFFDEE4DF),
             onSurface = Color(0xFF171D1A),
             onSurfaceVariant = Color(0xFF404944),
-            outline = Color(0xFF707973),
+            outline = Color(0xFF636B66),
             rail = Color(0xFFBFC9C2),
             segOn = Color(0xFFFFFFFF),
             error = Color(0xFFBA1A1A),
@@ -71,7 +72,7 @@ data class Palette(
             surfaceHighest = Color(0xFF343A37),
             onSurface = Color(0xFFDEE4DF),
             onSurfaceVariant = Color(0xFFBFC9C2),
-            outline = Color(0xFF89938D),
+            outline = Color(0xFF969F99),
             rail = Color(0xFF56605A),
             segOn = Color(0xFF3A413D),
             error = Color(0xFFFFB4AB),
@@ -92,9 +93,10 @@ data class Palette(
 }
 
 /** A folder's colours for its tasks, on a light background or a dark one: the circle and the dot, the
- * mark on them filled; the ground of a block ready to do and the text on it, the text of a later time, and
- * the ground of one ended, none in colours kept before there was one. */
-data class Tint(val mark: Color, val onMark: Color, val block: Color, val onBlock: Color, val later: Color, val ended: Color?)
+ * mark on them filled; the ground of a block to do and the text on it, the text of a waiting one and of a later
+ * time; the text of one overdue, and the grounds of a waiting one and of one ended, none in colours kept before there
+ * were those. */
+data class Tint(val mark: Color, val onMark: Color, val block: Color, val onBlock: Color, val soft: Color, val late: Color?, val waiting: Color?, val ended: Color?)
 
 /** The app's look, as the app last handed it over (`Widget.setPalettes`): the colours of its theme and theme
  * colour, and whether the theme's text is in a serif font. */
@@ -106,8 +108,9 @@ data class Palettes(val light: Palette, val dark: Palette, val serif: Boolean = 
         val EMERALD = Palettes(Palette.light, Palette.dark)
 
         /** As the app gives them: `{light, dark, serif, folders: {<path>: {mark: {on, light, dark}, block:
-         * {light, onLight, textLight, dark, onDark, textDark, faintLight, faintDark}}}, tags: {<name>: {light,
-         * dark}}}`, a colour `#rrggbb`; kept before there were `tags`, the faint ones and `serif`, none of those. */
+         * {light, onLight, textLight, lateLight, waitLight, faintLight, dark, onDark, textDark, lateDark, waitDark,
+         * faintDark}}}, tags: {<name>: {light, dark}}}`, a colour `#rrggbb`; kept before there were `tags`, the late,
+         * waiting and faint ones and `serif`, none of those. */
         fun from(o: JSONObject): Palettes {
             val folders = o.getJSONObject("folders").let { f -> f.keys().asSequence().associateWith(f::getJSONObject) }
             val tints = { dark: Boolean ->
@@ -115,9 +118,9 @@ data class Palettes(val light: Palette, val dark: Palette, val serif: Boolean = 
                     val mark = c.getJSONObject("mark")
                     val block = c.getJSONObject("block")
                     if (dark) {
-                        Tint(mark.color("dark"), mark.color("on"), block.color("dark"), block.color("onDark"), block.color("textDark"), block.maybeColor("faintDark"))
+                        Tint(mark.color("dark"), mark.color("on"), block.color("dark"), block.color("onDark"), block.color("textDark"), block.maybeColor("lateDark"), block.maybeColor("waitDark"), block.maybeColor("faintDark"))
                     } else {
-                        Tint(mark.color("light"), mark.color("on"), block.color("light"), block.color("onLight"), block.color("textLight"), block.maybeColor("faintLight"))
+                        Tint(mark.color("light"), mark.color("on"), block.color("light"), block.color("onLight"), block.color("textLight"), block.maybeColor("lateLight"), block.maybeColor("waitLight"), block.maybeColor("faintLight"))
                     }
                 }
             }

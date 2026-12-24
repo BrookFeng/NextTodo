@@ -4,13 +4,16 @@ import { Check, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
-import { type Board, matches } from "../domain/board";
+import type { Board, FolderPicks } from "../domain/board";
 import { isoDate } from "../domain/dates";
+import { find, searching as looksFor } from "../domain/search";
 import { checkTitle } from "../domain/text";
-import { type FolderPicks, folderTick, tickFolder } from "../next-filter";
+import { folderTick, tickFolder } from "../next-filter";
 import { useView } from "../session";
-import { Box } from "../ui/controls";
+import { CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
+import { Batches } from "../ui/batches";
+import { RowFold } from "../ui/fold";
 import { Back, Icon, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
@@ -22,11 +25,12 @@ import { tr } from "../i18n";
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
  * a note for AI organizing, any; for a plugin, any but the root. The folders others share with the user
- * follow, apart. */
+ * follow, apart. With `top`, that folder and those in it alone. */
 export function FolderPicker({
   mode,
   current,
   exclude,
+  top,
   only,
   onPick,
   onClose,
@@ -34,17 +38,19 @@ export function FolderPicker({
   mode: "add" | "move" | "note" | "plugin";
   current?: FolderId | null;
   exclude?: FolderId;
+  top?: FolderId;
   /** For a plugin limited to some folders, those it reads. */
   only?: (f: FolderId) => boolean;
   onPick(f: FolderId | null): void;
   onClose(): void;
 }) {
   const { board } = useView();
+  const depth = (f: FolderId | null) => Math.max(0, board.depth(f) - (top ? board.depth(top) : 1));
   const row = (f: FolderId | null) => {
     const disabled = (mode === "move" && f === current) || (exclude !== undefined && !board.canMove(exclude, f));
     return (
       <button key={f ?? "root"} className="row" disabled={disabled} onClick={() => (onPick(f), onClose())}>
-        <div className="row-inner" style={{ paddingLeft: 16 + Math.max(0, board.depth(f) - 1) * 22 }}>
+        <div className="row-inner" style={{ paddingLeft: 16 + depth(f) * 22 }}>
           <FolderGlyph board={board} id={f} size={22} />
           <span className="folder-main">
             <span>
@@ -62,11 +68,11 @@ export function FolderPicker({
   };
   // Those it can be put in: not where the user can only view (docs/ui/sharing.md); for a plugin, any but
   // the root.
-  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)));
-  const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
+  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)) && (!top || board.inSubtree(f, top)));
+  const theirs = top ? [] : tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
     <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]} onClose={onClose}>
-      <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
+      <div className="group picker">{tree.filter((f) => !theirs.includes(f)).map(row)}</div>
       {theirs.length > 0 && (
         <>
           <h2 className="group-title">{tr("共享给我")}</h2>
@@ -102,24 +108,30 @@ export function FolderChecks({ title, picks, onChange, onClose }: { title: strin
   );
 }
 
-/** Ticks `folders`, each with the folders inside it, all, some or none, the root being all of them: one
- * with all or some ticks all, one with all ticks none (docs/ui/next.md#接下来的筛选). */
-export function FolderCheckRows({ folders, picks, onChange }: { folders: (FolderId | null)[]; picks: FolderPicks; onChange(to: FolderPicks): void }) {
+/** Ticks `folders`, each with the folders inside it, all, some or none, the root being all of them: a box
+ * with none or some ticks all, one with all ticks none. With `only`, a folder's name picks it alone
+ * (docs/ui/next.md#接下来的筛选). */
+export function FolderCheckRows({ folders, picks, only = false, onChange }: { folders: (FolderId | null)[]; picks: FolderPicks; only?: boolean; onChange(to: FolderPicks): void }) {
   const { board } = useView();
+  const alone = (f: FolderId | null) => picks.folders.length === 1 && picks.folders[0] === f && !picks.except_folders.length;
   const row = (f: FolderId | null) => {
     const ticked = folderTick(board, picks, f);
     return (
-      <button key={f ?? "root"} className="row" role="checkbox" aria-checked={ticked} onClick={() => onChange(tickFolder(board, picks, f, ticked !== true))}>
-        <div className="row-inner" style={{ paddingLeft: 16 + Math.max(0, board.depth(f) - 1) * 22 }}>
-          <FolderGlyph board={board} id={f} size={22} />
-          <span className="folder-main">
-            <span>
-              <FolderName board={board} id={f} />
-            </span>
+      <CheckRow
+        key={f ?? "root"}
+        ticked={ticked}
+        onTick={() => onChange(tickFolder(board, picks, f, ticked !== true))}
+        only={only ? { on: alone(f), pick: () => onChange({ folders: [alone(f) ? null : f], except_folders: [] }) } : undefined}
+        name={board.folderName(f)}
+        indent={16 + Math.max(0, board.depth(f) - 1) * 22}
+      >
+        <FolderGlyph board={board} id={f} size={22} />
+        <span className="folder-main">
+          <span>
+            <FolderName board={board} id={f} />
           </span>
-          <Box checked={ticked} />
-        </div>
-      </button>
+        </span>
+      </CheckRow>
     );
   };
   return <div className="group picker">{folders.map(row)}</div>;
@@ -146,8 +158,9 @@ export function TaskPicker({
 }) {
   const { board } = useView();
   const [query, setQuery] = useState("");
-  // `move`: the last step, into a subfolder or up, whose way the folder's page slides in.
-  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back" }>({ folder: link?.task.folder_id ?? null });
+  // `move`: the last step, into a subfolder or up, whose way the folder's page slides in; `ended`: the finished ones
+  // of the folder are shown.
+  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back"; ended?: boolean }>({ folder: link?.task.folder_id ?? null });
   const top = link ? (board.sharedRoot(link.task.folder_id) ?? null) : null;
   // Deleted meanwhile, on another device say, out of the task's shared folder, the task moved, or out of the
   // folder tree, as a plugin's the task is in may be: from the top.
@@ -164,6 +177,7 @@ export function TaskPicker({
   const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
   const choice = (t: Task) => board.shows(t.folder_id, "tree") && (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
   const choices = board.snapshot.tasks.filter(choice);
+  const open = (tasks: Task[]) => tasks.filter((t) => t.done_at === null);
   const row = (t: Task, path: boolean) => {
     const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));
     const note = loop ? tr("添加后将形成循环") : path && board.place(t.folder_id);
@@ -181,14 +195,9 @@ export function TaskPicker({
     );
   };
 
-  const q = query.trim().toLowerCase();
   let list;
-  if (q) {
-    // Finished ones last, as in the search's results.
-    const found = board
-      .sort(choices.filter((t) => matches(t, q)))
-      .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null))
-      .slice(0, 100);
+  if (searching) {
+    const found = find(board, looksFor(query), choices).slice(0, 100);
     const title = link ? checkTitle(query) : null;
     list = (
       <>
@@ -215,9 +224,10 @@ export function TaskPicker({
     // Only the folders with something to pick, at any depth.
     // At the root, the folders others share with the user too.
     const subs = [...board.subfolders(at), ...(at === null ? board.sharedWithMe() : [])]
-      .map((f) => ({ f, n: choices.filter((t) => board.inSubtree(t.folder_id, f.id)).length }))
-      .filter(({ n }) => n > 0);
+      .map((f) => ({ f, inside: choices.filter((t) => board.inSubtree(t.folder_id, f.id)) }))
+      .filter(({ inside }) => inside.length > 0);
     const here = board.tasksIn(at).filter(choice);
+    const ended = here.filter((t) => t.done_at !== null);
     list = (
       // Gone back to the root by itself, it doesn't slide in: that answers no step of the user's.
       <div key={at ?? "root"} className={at === nav.folder && nav.move ? `page-${nav.move}` : undefined}>
@@ -237,13 +247,13 @@ export function TaskPicker({
               </div>
             </button>
           )}
-          {subs.map(({ f, n }) => (
+          {subs.map(({ f, inside }) => (
             <button key={f.id} className="row" onClick={() => go(f.id, "forth")}>
               <div className="row-inner">
                 <FolderGlyph board={board} id={f.id} size={22} />
                 <span className="folder-main">
                   <span>{f.name}</span>
-                  <span className="folder-sub">{tr("{{count}} 项可选", { count: n })}</span>
+                  <span className="folder-sub">{open(inside).length ? tr("{{count}} 项可选", { count: open(inside).length }) : tr("已完成 {{count}} 项", { count: inside.length })}</span>
                 </span>
                 <span className="chev">
                   <Icon of={ChevronRight} size={18} />
@@ -251,7 +261,12 @@ export function TaskPicker({
               </div>
             </button>
           ))}
-          {here.map((t) => row(t, false))}
+          <Batches>{open(here).map((t) => row(t, false))}</Batches>
+          {ended.length > 0 && (
+            <RowFold label={tr("已完成 {{count}} 项", { count: ended.length })} open={!!nav.ended} onToggle={() => setNav({ folder: at, ended: !nav.ended })}>
+              <Batches>{ended.map((t) => row(t, false))}</Batches>
+            </RowFold>
+          )}
         </div>
         {subs.length + here.length === 0 && (
           <p className="empty">
@@ -267,6 +282,11 @@ export function TaskPicker({
   }
   return (
     <Modal title={link ? (link.dir === "pred" ? tr("添加前置") : tr("添加后续")) : tr("选择事项")} onClose={onClose}>
+      {link && (
+        <p className="group-note">
+          {link.dir === "pred" ? tr("所选事项完成后，才能开始“{{title}}”", { title: link.task.title }) : tr("“{{title}}”完成后，才能开始所选事项", { title: link.task.title })}
+        </p>
+      )}
       <label className="search" ref={field}>
         <Icon of={Search} size={18} />
         {/* Back from the results, the folder's page shows again without sliding in. */}

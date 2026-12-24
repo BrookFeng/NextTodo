@@ -3,9 +3,9 @@
 // before the update, or from a server too old to keep them (docs/design/updates.md). And how this device
 // looks, its own, which the account has the latest pick of for a device without its own to start from.
 
-import type { Op } from "./api/types/Op";
 import type { PluginThemeId } from "./api/types/PluginThemeId";
 import type { Prefs } from "./api/types/Prefs";
+import type { PrefsSet } from "./api/types/PrefsSet";
 import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
 import { type Accent, accentOf } from "./domain/accent";
@@ -62,7 +62,7 @@ function devicePrefs(user: string): Prefs {
 }
 
 /** The fields of how a device looks, as `prefs.set` sets them. */
-export type Look = Pick<Extract<Op, { op: "prefs.set" }>, "accent" | "theme" | "plugin_theme" | "time_grid" | "task_colors">;
+export type Look = Pick<PrefsSet, "accent" | "theme" | "plugin_theme" | "time_grid" | "task_colors">;
 
 /** Keeps the fields of `look` given as this device's own, `null` the default: kept as such, for the
  * account's not to take its place (`followPrefs`). */
@@ -88,6 +88,13 @@ export function useRowNotes(): [boolean, (on: boolean) => void] {
 /** Whether a click on the blank of the middle column closes the details in a column beside it, on this device
  * (docs/ui.md#布局). */
 export const useBlankCloses = () => useKeptOn("nexttodo.blankClosesDetails");
+/** Where the quick add bar is folded into a + on this device (docs/ui.md#收起快速添加栏). */
+export type BarFolded = "nowhere" | "calendar" | "everywhere";
+const BAR_FOLDED = "nexttodo.quickAddFolded";
+export function useBarFolded(): [BarFolded, (to: BarFolded) => void] {
+  const [kept] = useKept(BAR_FOLDED);
+  return [(kept as BarFolded | null) ?? "nowhere", (to) => keep(BAR_FOLDED, to === "nowhere" ? null : to)];
+}
 export const useTaskColorsOn = () => useKept(TASK_COLORS)[0] !== "off";
 export const useTimeGridOn = () => useKept(TIME_GRID)[0] !== "off";
 /** Calls `l` as the folder colours' switch here changes; returns how to stop. */
@@ -130,7 +137,7 @@ type Zoning = Pick<Session, "store" | "connection" | "watchConnection">;
 /** Once caught up with the server and in front, sets what `here` says of this device where the account's
  * settings have otherwise: as the account has them then, not as the copy here does, which another device
  * may have changed since. One left in the background tells as it comes back, not as it reconnects there. */
-function tellHere(session: Zoning, here: (prefs: Prefs) => Omit<Extract<Op, { op: "prefs.set" }>, "op"> | null) {
+function tellHere(session: Zoning, here: (prefs: Prefs) => PrefsSet | null) {
   // Whether it was caught up, and so it is.
   const told = () => {
     if (session.connection !== "online" || document.hidden) return false;

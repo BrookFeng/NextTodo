@@ -231,7 +231,7 @@
 | remind | INTEGER | 到点提醒，默认 1 |
 | digest | TEXT，可空 | 每日汇总的发送时间 `HH:MM`；空为不发 |
 | digested | TEXT，可空 | 上次发每日汇总的日期，一天只发一次 |
-| filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?, except_folders?, except_tags?}`，同[保存的筛选](api.md#跟着账号的设置)；空为全部 |
+| filter | TEXT（JSON），可空 | 只发哪些文件夹、标签和标了星的：`{starred?, folders?, direct?, tags?, except_folders?, except_tags?}`，同[保存的筛选](api.md#跟着账号的设置)；空为全部 |
 | hide | INTEGER | 隐藏内容，默认 0 |
 | quiet | TEXT（JSON），可空 | 免打扰时段 `{from, to}`；空为关 |
 | target | TEXT（JSON），可空 | 群机器人和 Webhook 发到哪里：`{url, secret?, body?, origin}`，机器人或 Webhook 的地址、签名密钥、Webhook 自定义的请求体，和链接用的网页版地址（[群机器人和 Webhook](design/push.md#群机器人和-webhook)）；没填过和邮件、QQ 的为空 |
@@ -262,6 +262,7 @@
 | task_id | TEXT → tasks | 和 `owner_id` 一起是主键：每人每个事项只记一条，后来的换掉先前的 |
 | at | INTEGER | 处理的那条提醒的时刻（毫秒） |
 | until | INTEGER | 推迟到的时刻（毫秒），晚于 `at`；“知道了”的为空 |
+| asked | INTEGER | 1 是在 App 里或由 agent 要的[稍后提醒](design/dates.md#提醒)：到 `until` 另外提醒一次，不是 `at` 那条再弹一次。只在有 `until` 时 |
 
 ### next_order
 
@@ -285,7 +286,7 @@
 | kind | TEXT | `organize`（整理请求）、`tidy`（整理文件夹）或 `recap`（回顾总结） |
 | text | TEXT | 原文，或整理文件夹、回顾总结的要求（回顾总结的可以为空）；1–10000 字；除换行和制表符外不含控制字符 |
 | local_time | TEXT | 提交时的本地时间，如 `2026-11-04 16:30 星期三`，单行，最长 40 字 |
-| day / time | TEXT，可空 | 提交时在日历里选中的日期、钟点，重试不变；见 [AI 整理](ai.md#接口) |
+| day / time / from_time | TEXT，可空 | 提交时在日历里选中的日期、钟点，拖出一段时间的另有它的开始，重试不变；见 [AI 整理](ai.md#接口) |
 | apply | INTEGER | 整理文件夹完成后[直接应用](ai.md#整理文件夹)，只用于 `tidy`；重试不变，撤销应用后请求回来时为 0 |
 | to_tidy | INTEGER | 整理请求的原文里有要修改已有事项的部分，[留给整理文件夹](ai.md#添加)：这时 `text` 换成摘出的那几句，`state` 是 `failed`，`error` 说明原因；只用于 `organize`，重试后为 0 |
 | reminders | TEXT，可空 | 提交（或重试）整理的设备的[默认提醒](ai.md#提示词和结果)，JSON `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`（`*_from` 按时段的开始，`*_start` 按可做时间）：`timed`、`timed_from`、`timed_start` 是 `[{before}]`，`dated`、`dated_from`、`dated_start` 是 `[{days, time}]`，各自排好序、不重复，同一行（`timed*` 三样、`dated*` 三样）合计最多 100 个；那台设备没设的为空 |
@@ -428,7 +429,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | text | TEXT | 说明，1 到 200 个字 |
 | value | TEXT，可空 | 大字写的值，1 到 12 个字，一行 |
 | progress | REAL，可空 | 进度，0 到 1 |
-| html | TEXT，可空 | 插件自己画的样子，最多 4096 字节，存的是给的原样，画的时候净化 |
+| html | TEXT，可空 | 插件自己画的样子，最多 16384 字节，存的是给的原样，画的时候净化 |
 
 ### plugin_runs
 
@@ -477,7 +478,9 @@ agent 让插件运行的[动作](design/plugins/agent.md)：排着等设备的�
 
 主键 `(user_id, seq)`。增量同步、改动记录和撤销都按这张表取一个人的改动。
 
-[恢复快照](deploy.md#备份和恢复)时，换上的数据库接着此前的序号编号：`mutations` 的自增序号和每个用户的 `pruned_seq` 都设为快照和被替换的数据库里最大的序号加一，且不小于恢复时的毫秒时间戳，之前的行一并清空。设备记着的序号都比它小，于是收到 `resync`、重新下载；之后的改动序号也都比设备见过的大，小组件这样按序号取舍的列表照常更新。被替换的数据库坏了或丢了、读不出序号时，靠的是时间戳：此前的序号从 1 或从上次恢复时起逐个增加，只要时钟没有回拨到上次恢复之前，上次恢复以来的改动也没有快过一毫秒一个，就都比它小；否则见过更大序号的设备收不到 `resync`，留着恢复前的数据，要让那台设备联网同步之后退出登录、重新登录，才会重新下载（退出登录会删掉设备上还没发出的改动）。
+[恢复快照](deploy.md#备份和恢复)时，换上的数据库接着此前的序号编号：`mutations` 的自增序号和每个用户的 `pruned_seq` 都设为快照和被替换的数据库里最大的序号加一，且不小于恢复时的毫秒时间戳，之前的行一并清空。设备记着的序号都比它小，于是收到 `resync`、重新下载；之后的改动序号也都比设备见过的大，小组件这样按序号取舍的列表照常更新。被替换的数据库坏了或丢了、读不出序号时，靠的是时间戳：此前的序号从 1 或从上次恢复时起逐个增加，都比它小，除非时钟回拨到了上次恢复之前。那样的设备记着的序号比最新的还大，服务端同样叫它重新下载。
+
+本机模式[恢复备份](local/backup.md#恢复)、[加入网盘的同步](local/drive.md#开启)时也从当前的毫秒时间戳接着编，之前的行留着，改动记录和撤销照旧：重新配对的[手机和浏览器](local/lan.md#已连接的设备)记着换掉的数据的序号，由此重新下载。
 
 ### epoch
 

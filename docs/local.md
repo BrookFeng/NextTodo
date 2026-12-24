@@ -6,7 +6,7 @@
 
 ## 做法
 
-服务端本来就是一个 Rust 库（`crates/server`）。本机模式下，App 在自己的进程里启动它，只监听 `127.0.0.1`（桌面上打开[让其他设备连接](local/lan.md)时另有一个局域网端口）；页面和连服务器时一样走 HTTP 和 WebSocket（App 连服务器的那一套），只是地址是本机，令牌由 App 的原生部分交给页面。依赖规则、编号、改动记录和撤销、AI 整理都用同一份代码，前端不另写一套。
+服务端本来就是一个 Rust 库（`crates/server`）。本机模式下，App 在自己的进程里启动它，只监听 `127.0.0.1`（桌面上打开[让其他设备连接](local/lan.md)时另有一个局域网端口）；页面和连服务器时一样走 HTTP 和 WebSocket（App 连服务器的那一套），只是地址是本机，令牌由 App 的原生部分交给页面；桌面上同步连接不走 WebSocket，由 App 传（[页面直连](#页面直连)）。依赖规则、编号、改动记录和撤销、AI 整理都用同一份代码，前端不另写一套。
 
 手机上也走 HTTP，不另做进程内调用：页面和 Android 的小组件都已经用 HTTP，换传输方式两边都要另写一套。
 
@@ -149,13 +149,23 @@ local/
   - reqwest 只要给了显式的代理，就不再用系统代理和环境变量；`noProxy` 又让到 `127.0.0.1` 的请求直连。
   - `noProxy` 要写 IP 本身：`*` 只匹配域名，对 IP 地址不起作用。
   - macOS 和 Windows 上已实测。
-- WebSocket 走 WebView 自己的网络。macOS 的 WebKit 和 Windows 的 WebView2 上实测，连 `127.0.0.1` 都不走代理，给 WebView 单独设了代理也一样。
+- 桌面的同步连接不经网络：页面用 Tauri 的消息和进程里的服务端说话（`src/sync.rs`，网页端是 `sync/app-socket.ts`），服务端处理它的代码和 WebSocket 共用，同[网页端本机模式](local/web.md#做法)。WebView 自己的 WebSocket 靠不住：Chromium 的[本地网络访问](https://github.com/MicrosoftEdge/WebView2Announcements/issues/126)限制打开以后，WebView2 里的页面连 `127.0.0.1` 要先等用户在弹出的提示里允许，没点或拒绝了，改动就一直留在页面里：HTTP 不受影响，网盘也照常同步，看上去一切正常。一个窗口一条连接，页面重新加载或窗口关掉时断开。
+- 手机上的同步连接是 WebView 的 WebSocket，连 `127.0.0.1` 不走代理。
 - Android：系统设了代理（Wi-Fi 代理或全局代理）时，`HttpURLConnection` 默认连 `127.0.0.1` 也走代理。CapacitorHttp 和小组件都用它发请求，而 CapacitorHttp 不能按请求关掉代理。所以本机模式下：
   - 页面的 HTTP 改用 WebView 自己的 `fetch`。Capacitor 给 `fetch` 打补丁之前，把原来的存在了 `window.CapacitorWebFetch`。WebView 连 `127.0.0.1` 不走代理，也不算混合内容。
   - 本机的服务端在手机上允许来源跨域（Android 和鸿蒙的 `https://localhost`，iOS 的 `capacitor://localhost`），请求头 `Authorization` 和 `Content-Type`。
   - 顺带，写请求也能按时取消了：CapacitorHttp 不转发 `AbortSignal`。
   - 小组件的请求用 `Proxy.NO_PROXY`。
   - Android 16、17 的模拟器上已实测。
+
+### 系统代理
+
+本机的服务端自己也要上网：装插件和检查插件更新（GitHub）、[借网盘同步](local/drive.md)、AI 整理。电脑上开着代理的，浏览器跟着系统设置走，服务端也一样（`crates/server/src/proxy.rs`），不用另外设置：
+
+- 先看代理环境变量（`HTTPS_PROXY`、`NO_PROXY` 等），没有再看系统设置，每个请求查一次，开关代理立即生效：Windows 和 macOS 读系统的 HTTP、HTTPS 代理（`hyper-util`，不支持 PAC 脚本），Linux [问 gio](desktop.md#linux)。
+- 连这台设备和局域网的一律直连：不公开的 IP 地址、不带点的主机名和 `.local`。家里的 NAS、这台电脑上的模型都不经代理。
+- 手机上的服务端没有系统设置可读，直接连接；VPN 方式的代理照常管用。
+- 服务器不受影响，只看环境变量；用户填的 AI 接口在服务器上一直[直连](ai.md)，才能确定连的就是检查过的地址。
 
 ### agent 接入
 
@@ -181,7 +191,8 @@ local/
   - 请求头：`Accept: application/json, text/event-stream`、`Content-Type: application/json`，初始化之后带上协商好的 `MCP-Protocol-Version`。
   - 服务端是无状态的，直接回 JSON（`crates/server/src/mcp.rs`）。通知得到 202，什么也不输出；回复不是 JSON 的当作错误，现在的工具不会这样回。
   - 连不上或 HTTP 出错时：带 `id` 的请求回一个同样 `id` 的 JSON-RPC 错误，写明原因；通知只把错误写到标准错误。
-  - 不自动重试：MCP 的写操作没有幂等键，重发可能做两遍。
+  - 不自动重试。agent 没给 `request_id` 的写操作，转接时补上一个；没收到回应或网关代答时，错误里写明它，agent 带上它原样重发，不会做两遍，见[重试](agent.md#重试)。哪些工具有 `request_id`，看服务端回的 `tools/list`。
+  - `tools/call` 的 `arguments` 不是对象时回 `-32602`，接着读下一条。
 - **令牌页给出的写法**（本机模式下）：
   - 命令行用的环境变量：`NEXTTODO_URL=local` 和 `NEXTTODO_TOKEN`，写法和现在一样，macOS 写进 shell 配置，Windows 用 `setx`。
   - Claude Code：`claude mcp add nexttodo --env NEXTTODO_URL=local --env NEXTTODO_TOKEN=<令牌> -- nexttodo mcp`。
@@ -286,6 +297,8 @@ local/
 - 格式 32：AI 整理请求可以是[回顾总结](ai.md#回顾总结)（`kind` 为 `recap`，带 `recap`，完成后有 `report`），跟着账号的设置多了 `recap_prompts`。数据库升到版本 90，请求记下这两项（`ai_jobs.recap`、`ai_jobs.report`）。
 - 格式 33：[重复](design/repeat.md#重复)按周的选了周几就能[按调休](design/repeat.md#重复)（`legal`，周几和每几周不限），每 2–4 周可以每一周分开选周几（`weeks`、`cycle_from`），按月的可以选第几个周几（`nth`）；去掉了格式 31 的 `big_week` 和 `skip_holidays`。数据库升到版本 91，事项多了 `repeat_nth`，去掉了那两项的列。
 - 格式 34：事项可以[标星](design/tags.md#星标)（`starred`），[保存的筛选](design/tags.md#保存的筛选)、[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以只看标星的。数据库升到版本 92，事项多了 `starred`。
+- 格式 35：[日历里的 AI 整理](ai.md#提示词和结果)请求可以带拖出的一段时间的开始 `from_time`。数据库升到版本 93，保存它。
+- 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。[保存的筛选](design/tags.md#保存的筛选)可以按截止（`due`）、不含子文件夹（`direct`），可以做成一页（`page`），[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以不含子文件夹。处理提醒的 `reminder.handle` 和变化可以带 `asked`，即[稍后提醒](design/dates.md#提醒)。插件的[卡片](design/plugins/runtime.md#卡片)的 `html` 最多 16 KB，以前是 4 KB。数据库升到版本 94，处理提醒的记录记下它（`reminder_handles.asked`）。
 
 ## 不做
 
@@ -305,7 +318,8 @@ local/
 
 - 桌面重启：用 `request_restart` 时，单实例插件不会把新进程当成第二个实例；新进程等旧进程退出后拿到锁（Windows 上等了 83 毫秒）。
 - 端口：监听期间别的用户抢不走。macOS 上连同一用户都绑不上同一个地址和端口；Windows 上另一个用户绑同一地址被拒（tokio 不设 `SO_REUSEADDR`），不用设 `SO_EXCLUSIVEADDRUSE`。两边绑 `0.0.0.0`（macOS 上还有 `[::]`）的，都收不到发往 `127.0.0.1` 的连接。
-- 页面直连：HTTP 插件默认会把到 `127.0.0.1` 的请求发给代理环境变量里的代理；带上[页面直连](#页面直连)的设置后直连，也不跟随重定向。WebKit 和 WebView2 的 WebSocket 和 fetch 连 `127.0.0.1` 都不走代理，WebView 单独设了代理也一样。页面（`tauri://localhost`、`http://tauri.localhost`）连 `ws://127.0.0.1` 不算混合内容。
+- 页面直连：HTTP 插件默认会把到 `127.0.0.1` 的请求发给代理环境变量里的代理；带上[页面直连](#页面直连)的设置后直连，也不跟随重定向。
+- 本地网络访问：Windows 11、WebView2 159，用启动参数打开这项限制后，页面到 `ws://127.0.0.1` 的 WebSocket 一直停在连接中，等用户允许；经 App 传的同步连接照常。
 - 命令行连 HTTPS 端口（ureq，只信任这次的 CA，不经代理，不跟随重定向）：连对的运行正常；连另一次运行的端口，握手失败，对方收不到请求；连只收字节的程序，对方只收到握手的开头，没有令牌和路径；有代理环境变量也直连；一个连接不握手，不影响别的连接。生成证书在 macOS 上约 1 毫秒，Windows（ARM 上模拟 x64）上第一次 65 毫秒。
 - 加密后端：桌面现有的依赖加上 `tokio-rustls`（只开 ring）和 `rcgen`，仍然只有 ring，rustls 不会 panic。
 - Windows 上的改名：进程刚退出就改名它用过的目录，200 次都成功；一边读地址文件一边改名替换它，2000 次没有失败，也没读到写了一半的内容。
@@ -319,7 +333,7 @@ local/
 
 - Rust：
   - 启动顺序：拿不到锁时等待和报错；拒绝版本不合法和版本更新的数据库，并且没写过它；先处理中断的整理，再接受请求；监听失败时没有启动后台任务；地址文件在监听后才写，每次运行换一张证书。
-  - 命令行和 `nexttodo mcp`：地址文件过时或缺失时报错，不发出任何内容；设了代理环境变量也直连；App 重启后自动重试失败、不发给新的一次运行；`nexttodo mcp` 的请求、通知、出错时回的 JSON-RPC 错误，以及 App 重启后连上新端口。
+  - 命令行和 `nexttodo mcp`：地址文件过时或缺失时报错，不发出任何内容；设了代理环境变量也直连；App 重启后自动重试失败、不发给新的一次运行；`nexttodo mcp` 的请求、通知、出错时回的 JSON-RPC 错误、写操作没收到回应时给出的 `request_id`，以及 App 重启后连上新端口。
   - 规范本机用户：没有密码、不是管理员、没有邀请码和服务器上的 AI 配置；同步到网盘的 AI 配置借网盘同步时留着，没借时删掉。签发会话时作废旧的。
   - 备份：拒绝存进数据目录。
   - 恢复的准备：拒绝多用户、版本更新、表结构不符、损坏的文件；接受以前版本的备份和单用户的服务器数据库；换了数据代号。

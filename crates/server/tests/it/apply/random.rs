@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 
-use super::{Batch, Case, World, give};
+use super::{Batch, Case, World, give, kept};
 
 /// The batch `fixtures/random/apply.jsonl` holds.
 const SEED: u64 = 1;
@@ -140,16 +140,21 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
         let after = w.t.snapshot(&w.secrets[&me]).await;
         if went {
             let now = w.seen_in(&after);
+            if kept(&snapshot, body["effects"].as_array().unwrap()) != kept(&after, &[]) {
+                broken.push(format!("{name}, {}: its effects on what was there come to something else", b.id));
+            }
             for problem in invalid(&w, &after) {
                 broken.push(format!("{name}, {}: {problem}", b.id));
             }
             // docs/design/history.md: undoing a batch just made brings back what was seen before it, but where the
-            // user put tasks in 接下来, which is not undone (docs/design.md#排序).
+            // user put tasks in 接下来, which is not undone (docs/design.md#排序), and how they handled reminders
+            // (docs/design/dates.md#提醒).
             if b.id == UNDO
                 && let Some((was, true)) = before.last()
             {
                 let ordered = batches[batches.len() - 2].ops.iter().any(|op| op["op"] == "next.order");
-                let differ: Vec<&String> = now.keys().filter(|k| now[*k] != was[*k] && !(ordered && *k == "next_order")).collect();
+                let differ: Vec<&String> =
+                    now.keys().filter(|k| now[*k] != was[*k] && !(ordered && *k == "next_order") && *k != "handles").collect();
                 if !differ.is_empty() {
                     broken.push(format!("{name}: undoing the last batch leaves another {differ:?}"));
                 }
@@ -223,7 +228,7 @@ fn invalid(w: &World, snap: &Value) -> Vec<String> {
 }
 
 /// The operations made, how often each is among the others.
-const KINDS: [(&str, u32); 17] = [
+const KINDS: [(&str, u32); 18] = [
     ("task.create", 4),
     ("task.update", 8),
     ("task.drop", 1),
@@ -241,6 +246,7 @@ const KINDS: [(&str, u32); 17] = [
     ("completion.undo", 1),
     ("undo", 2),
     ("next.order", 1),
+    ("reminder.handle", 2),
 ];
 
 const TAGS: [&str; 3] = ["家", "工作", "急"];
@@ -525,6 +531,17 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
             json!({ "op": kind, "task_id": id })
         }
         "next.order" => json!({ "op": kind, "task": task(rng, made), "sort_key": format!("a{}", rng.random_range(0..5)) }),
+        // Few moments, so that those handled one after another are the same or before one asked for.
+        "reminder.handle" => {
+            let mut o = json!({ "op": kind, "task": task(rng, made), "at": rng.random_range(1..=4) });
+            if rng.random_bool(0.6) {
+                o["until"] = rng.random_range(2..=6).into();
+                if rng.random_bool(0.6) {
+                    o["asked"] = true.into();
+                }
+            }
+            o
+        }
         _ => match made.batches.choose(rng) {
             Some(b) => json!({ "op": "undo", "mutation": b }),
             None => json!({ "op": "task.update", "id": task(rng, made), "done": true }),

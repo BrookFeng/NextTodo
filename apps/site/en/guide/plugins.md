@@ -21,7 +21,7 @@ You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app
 
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
-3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, under More in the bottom bar).
+3. In NextTodo, pick it in Settings → Plugins → Add plugin → Install from file. "Due today" now shows in the sidebar (on a phone, tap the button left of the title to open it).
 4. Turn on [developer mode](#dev-mode): a few seconds after you change the code, the plugin reloads, with nothing to build or install.
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel, a `hidden` folder of its own, completions and actions for agents.
@@ -75,18 +75,19 @@ A plugin installed from GitHub has the ID `owner/repository`; one installed from
 
 Each extension point names an HTML file. A plugin's interface loads when it shows; its background, as NextTodo opens.
 
-<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under More in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
+<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the button left of the title opens the sidebar, where the plugins' pages are; Focus on this as a menu item under More at the bottom of a task's details">
 
 | Extension point | How | Where |
 |---|---|---|
-| Page | `pages: [{id, title, icon, file}]` | In the sidebar on a computer, under More in the bottom bar on a phone (which can be moved onto the bar) |
+| Page | `pages: [{id, title, icon, file}]` | In the sidebar (on a phone it can be on the bottom bar too) |
 | Folder view | `views: [{id, title, icon, file}]` | Beside List and Graph on a folder's page; `nt.context.folder` is the folder |
-| Panel | `panels: [{id, at, file}]`, `at` being `detail`, `next`, `tray` (since 1.2), `folder`, `calendar` or `done` (since 1.5) | Under the description in a task's details, above the list in Next, above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens), above the list on a folder's page (`nt.context.folder` being the folder, none at the top), under the month, week, year or timeline in the calendar, or above the list in Done |
+| Panel | `panels: [{id, at, file, description}]`, `at` being `detail`, `next`, `tray` (since 1.2), `folder`, `calendar`, `done` (since 1.5) or `sidebar` (since 1.6); `description` is optional (since 1.6): a sentence on what it shows, written under the switch users hide the panel with | Under the description in a task's details, above the list in Next, above the list in the desktop app's menu bar mini window (in all three of its views, Next, the agenda and the calendar, loaded as it opens), above the list on a folder's page (`nt.context.folder` being the folder, none at the top), under the month, week, year or timeline in the calendar, above the list in Done, or in the [sidebar](#sidebar) |
 | Menu item | `menus: [{id, on, title, file}]`, `on` being `task` or `folder` | In a task's or a folder's menu; it opens the plugin in a dialog |
 | Dialog | `dialogs: [{id, file}]` (since 1.2) | Opened by the plugin with `nt.ui.dialog`, over the whole window as NextTodo's dialogs are (a sheet from the bottom on phones); put forms here, not in half of the page |
 | Badge | `nt.badges.set(task ID, {text, color, place?, html?})` | On a task's row and in its details, up to 8 characters, drawn by NextTodo; with `html`, drawn as the plugin gives it |
 | Mark in the calendar | `nt.marks.set(day, {text, color})` | Under the day's date in the calendar, up to 4 characters, drawn by NextTodo (from API 1.2) |
 | Card | `nt.cards.set(name, {title, text, value?, progress?, html?})` | On other plugins' pages (a home page, a dashboard), put there with `<nt-plugin-card>` and drawn by NextTodo (since 1.5) |
+| Content in the sidebar | `nt.sidebar.set(page ID, {value?, items?})` | On the page's item in the [sidebar](#sidebar): a value at its right and shortcuts under it, drawn by NextTodo (since 1.6) |
 | Settings | `settings: "settings.html"` | On the plugin's page in Settings → Plugins, and from Settings beside its pages' titles |
 | Background | `background: "background.html"` | Unseen; runs while NextTodo is open, in one page at a time on each device (on a web page opened over plain HTTP, one in each tab); paused on phones while the app is in the background |
 
@@ -98,31 +99,32 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 
 | API | What it does |
 |---|---|
-| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`; since 1.2 also `can.notifyActions`, `can.notifyWindow`, `can.paste`, `can.share`, `can.vibrate`, `can.keepAwake`; since 1.3 also `can.location`), in a dialog what it was opened with (`args`, since 1.2), and in a panel in Next or the calendar how the view it is in is now (`view`, since 1.5: `{byFolder}` in Next; `{view, date}` in the calendar, `view` being `month`, `week`, `year` or `time` and `date` the day picked), and what swiping a task row left or right does on this device (`swipe`, since 1.5: `{left, right}`, each `done`, `reschedule`, `move`, `star`, `more` or `delete`, `null` where none is set or this plugin can't do it); the `context` event tells of a change |
+| `nt.context` | The plugin's own ID (`plugin`), where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`; since 1.2 also `can.notifyActions`, `can.notifyWindow`, `can.paste`, `can.share`, `can.vibrate`, `can.keepAwake`; since 1.3 also `can.location`), in a dialog what it was opened with (`args`, since 1.2), on a page which item of the sidebar it was opened by (`item`, since 1.6, see [Sidebar](#sidebar)), and in a panel in Next or the calendar how the view it is in is now (`view`, since 1.5: `{byFolder}` in Next; `{view, date}` in the calendar, `view` being `month`, `week`, `year` or `time` and `date` the day picked), and what swiping a task row left or right does on this device (`swipe`, since 1.5: `{left, right}`, each `done`, `reschedule`, `move`, `star`, `copy` (since 1.6), `more` or `delete`, `null` where none is set or this plugin can't do it); the `context` event tells of a change |
 | `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions (deleted ones too, with `deleted: true`, no longer counted; a task's `completions` is how often it was done, deleted ones included), shares and people, since 1.2 also attachments `attachments` (without their files, which `nt.files.read` reads), and with `read` the account's settings `prefs`, the plugins `plugins` (built in and installed, `{id, name, version?, on}`, `on` being whether it is on on this device) and AI's jobs `ai_jobs`; needs `read`, except for the plugin's [own folders](#the-plugin-s-folders); where the user chose a [scope](#permissions), only what is in those folders |
 | `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
-| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; needs `write`, except when changing only the plugin's own folders. Since 1.2 also attachments (`attachment.update`, `attachment.delete`, with `attach`), the account's settings (`prefs.set`, with `settings`), sharing (`share.*`, with `share`) and AI's jobs (`ai_job.*`, with `ai` and `write`, and AI on on this device), which need these permissions in its own folders too; `share.*` goes on its own, straight to the server: it needs a connection and returns once the server has it, this device's data following as it syncs, and what this device hasn't synced yet (a folder just made, say) the server doesn't know |
+| `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API to tasks, folders, dependencies, tags and completions (`task.*`, `folder.*`, `dep.*`, `tag.*`, `completion.*`: a completion can have its day changed, be deleted and restored, and `completion.undo` takes back the latest, with `write` and no scope), all or none, undone in one step; an ID made otherwise than by `nt.id()` is turned down at once; needs `write`, except when changing only the plugin's own folders. Since 1.2 also attachments (`attachment.update`, `attachment.delete`, with `attach`), the account's settings (`prefs.set`, with `settings`), sharing (`share.*`, with `share`) and AI's jobs (`ai_job.*`, with `ai` and `write`, and AI on on this device), which need these permissions in its own folders too; `share.*` goes on its own, straight to the server: it needs a connection and returns once the server has it, this device's data following as it syncs, and what this device hasn't synced yet (a folder just made, say) the server doesn't know. In a repeat, `cycle_from`, `weeks`, `nth`, and `days` with `legal`, since 1.5 |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color, place?, html?, rank?})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `place: "title"` puts it right after the title on the task's row, where a long title is cut short first (from API 1.2), `"end"` at the row's right end and `"below"` in a strip as wide as the row under it (since 1.5), and without it, it goes with the tags; `html` is how the plugin draws it, up to 1024 bytes, see [Content on tasks](#content-on-tasks) (since 1.5); `rank`, a 32-bit integer, negative too, is what the task sorts by where the user lists a folder by this plugin's badges, the smallest first, and orders the badges in the filters (from API 1.2); `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.marks` | `set(day, {text, color})` puts a mark on a day in the calendar, the day being `YYYY-MM-DD` and `color` as a badge's; `null` takes it off; `set({day: mark or null, …})` sets up to 1000 days at once; `list(from, to)` lists those it put on those days. 2000 days a plugin at most; a day with a tag's calendar mark or several plugins' shows one, the tag's first, then by the order the plugins were installed (from API 1.2) |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window})` sends a notification on this device when it is due, `cancel(id)` takes it back, `list()` gives those still scheduled (from API 1.2); needs `notify`, see [Notifications](#notifications) |
-| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `pickLook` the colour and icon dialog folders have (since 1.2), `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog (in one `dialog` opened, `close(result)` hands the result back), `onBack` registers a level to [go back](#going-back) from (since 1.2), `dialog(ID, {title, args})` opens a dialog of the plugin's own and gives what it hands back, `null` when it is dismissed, its arguments and result JSON of up to 100 KB each (since 1.2), `pickTime({at, value, optional})` NextTodo's time picker, giving `HH:MM`, starting at the next five minutes without a `value`, an empty string for “no time” with `optional`, or `null` when closed on the `value` it started from (since 1.2), `go(page, options)` opens “接下来” (`"next"`), the calendar on a day (`"calendar"`, `{date}`), “已完成” (`"done"`), the search with words filled in (`"search"`, `{text}`) a plugin's page (`"page"`, `{id, plugin}`, its own without `plugin`) or another plugin (`"plugin"`, `{id}`, as tapping its notification does: its first page, or its page in “插件” where it has none), `quickAdd({text, folder})` opens quick add with the text filled in, adding to `folder` when given, `swipe(task ID, "left" or "right", {at})` does what swiping a task row that way does on this device, its menus for 改期 and 更多 under element `at`, all but 更多 with `write`, `sound("done")` plays the sound of a task done, also `"unlock"` and `"clear"`, as the user's done sound and theme have them (these four since 1.5; `go` and `quickAdd` first close the panels the plugin is in, its dialogs and settings alike, and aren't for the background). A page has one picker, menu, `pickTime` or `dialog` open at a time: asking for another meanwhile gives `null` at once |
-| `nt.filter` | The filters of “接下来” and the calendar on this device: `get("next")` and `get("calendar")` give one, `set(page, filter)` replaces it, as the user picking in the filter dialog does; in the format of a saved filter without its `name`: `{folders, except_folders, tags, except_tags, badges, except_badges}`, any left out, `{}` being everything; the `filter` event comes as one changes. For example, a panel above “接下来” drawing a row of tags that filter it when tapped. Needs `read`, not with a scope. Since 1.5 |
+| `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `pickLook` the colour and icon dialog folders have (since 1.2), `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog (in one `dialog` opened, `close(result)` hands the result back), `onBack` registers a level to [go back](#going-back) from (since 1.2), `dialog(ID, {title, args})` opens a dialog of the plugin's own and gives what it hands back, `null` when it is dismissed, its arguments and result JSON of up to 100 KB each (since 1.2), `pickTime({at, value, optional})` NextTodo's time picker, giving `HH:MM`, starting at the next five minutes without a `value`, an empty string for “no time” with `optional`, or `null` when closed on the `value` it started from (since 1.2), `go(page, options)` opens “接下来” (`"next"`), the calendar on a day (`"calendar"`, `{date}`), “已完成” (`"done"`), the search with words filled in (`"search"`, `{text}`) a plugin's page (`"page"`, `{id, plugin, item}`, its own without `plugin`, `item` being which one in the [sidebar](#sidebar), since 1.6) or another plugin (`"plugin"`, `{id}`, as tapping its notification does: its first page, or its page in “插件” where it has none), `quickAdd({text, folder})` opens quick add with the text filled in, adding to `folder` when given, `swipe(task ID, "left" or "right", {at})` does what swiping a task row that way does on this device, the menus of Reschedule and More under element `at`, all but copying the title and More with `write`, `sound("done")` plays the sound of a task done, also `"unlock"` and `"clear"`, as the user's done sound and theme have them (these four since 1.5; `go` and `quickAdd` first close the panels the plugin is in, its dialogs and settings alike, and aren't for the background). A page has one picker, menu, `pickTime` or `dialog` open at a time: asking for another meanwhile gives `null` at once |
+| `nt.filter` | The filters of “接下来” and the calendar on this device: `get("next")` and `get("calendar")` give one, `set(page, filter)` replaces it, as the user picking in the filter dialog does; in the format of a saved filter without its `name`: `{folders, except_folders, starred, tags, except_tags, badges, except_badges}`, and since 1.6 `due` (`today` for overdue or due today, `tomorrow`, `week` for the next 7 days, `none` for no due date; the calendar doesn't filter by it) and `direct` (`true` leaves out subfolders), any left out, `{}` being everything; the `filter` event comes as one changes. For example, a panel above “接下来” drawing a row of tags that filter it when tapped. Needs `read`, not with a scope. Since 1.5 |
 | `nt.actions` | `handle(action ID, handler)` implements an action for agents in the background, see [For agents](#for-agents) |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left", and from 1.4 a due date with a span "Dec 21 14:00–15:00"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
-| `nt.dates` | NextTodo's own reckoning of days, as its lists and calendar have it, with no permission: `next(repeat, due, today)` the due date after one done that day, `null` after the last time; `times(due, from, to)` each day between two days (both in) it is due, as the calendar shows; `day(date)` that day's lunar date, festival, solar term and day off or working day (`holiday` is `off` or `work`), in the region the settings have for days off. Since 1.2 |
+| `nt.dates` | NextTodo's own reckoning of days, as its lists and calendar have it, with no permission: `next(repeat, due, today)` the due date after one done that day, `null` after the last time; `times(due, from, to)` each day between two days (both in) it is due, as the calendar shows; for a due date with a time span both give the due day alone, its start as far before it as `from` in the due date is; `day(date)` that day's lunar date, festival, solar term and day off or working day (`holiday` is `off` or `work`), in the region the settings have for days off. Since 1.2 |
 | `nt.files` | `read(attachment ID)` reads an attachment's file as a `Blob`; needs `read`, except in its own folders. `attach(task ID, file, name)` uploads a file and adds it to the task, giving the attachment's ID, named as one added in the app is (a photo's system-made name, or none, becomes a numbered one), up to 20 MB, returning once made on this device, the file uploaded as it syncs; needs `attach`. `open({accept, multiple})` asks the user for files, giving a list of `File`s, empty when they cancel; `save(file, name)` asks the user to keep a file, a download on the web; for both, see [This device](#this-device) below. Since 1.2 |
 | `nt.device` | `copy(text)` copies; `paste()` reads the text on the clipboard, `null` with none, needs `clipboard`; `share({title, text, url, files})` uses the system's sharing; `vibrate(ms)` vibrates 1 to 5000 ms; `keepAwake(on)` keeps the screen on while the plugin shows; `location()` gives the rough location `{latitude, longitude}` to two decimals (about a kilometre), needs `location`, since 1.3; `storage` keeps data on this device alone, used as `nt.storage`, up to 20 KB, not synced, emptied when the plugin is rolled back or removed and installed again. See [This device](#this-device). Since 1.2 |
 | `nt.history(options)` | The history, as agents' `log` has it: newest first, `{limit, before}` to page back, `batch` for one batch in full, `plugin` for what one plugin did, `deleted` for those that deleted; needs `read`, not with a scope. Since 1.2 |
 | `nt.undo(batch)` | Undoes a batch of `nt.history`, as the history does, online; gives the batch undoing it, `null` when nothing was left to undo; needs `undo`, not with a scope. As in the history, except in plugins' folders: what is in hidden ones stays, and view-only ones of other plugins can't change. Since 1.2 |
 | `nt.cards` | `set(name, {title, text, value?, progress?, html?})` puts up a card for other plugins to put on their pages, see [Cards](#cards); `null` takes it down; `set({name: card or null, …})` sets several; `list()` lists those put up. 8 at most for a plugin. Since 1.5 |
+| `nt.sidebar` | `set(page ID, {value?, items?})` puts a value and shortcuts on the page's item in the sidebar, `null` takes them off, `get(page ID)` reads them back, see [Sidebar](#sidebar). Since 1.6 |
 | `nt.plugins` | Other plugins' public data: `keys(plugin ID)`, `get(plugin ID, key)`, see [Designing the data](#designing-the-data); `cards()`, the cards of the plugins on this device, see [Cards](#cards) (since 1.5); needs `read`, not with a scope. Since 1.2 |
 | `nt.ai` | `complete({system, messages, images, json, thinking})` answers with the model the user has in use for AI, giving `{text, json?, usage?}`; `thinking` is `off`, `low` or `high`, the config's when left out. `available()` gives the model in use, `{model, images}`, `null` with none set up. Needs `ai`, see [Calling AI](#calling-ai). Since 1.2 |
 | `nt.auth` | `signIn(authorization address)` asks the user to sign in to an account on another site, giving what the site sends back; `redirect` is the callback address to register with the site. Needs `network`, see [Signing in to other sites](#signing-in-to-other-sites). Since 1.3 |
 | `nt.backup()` | gives the same file as Export backup in Settings, `{name, file}` (a `.tar`, `file` a `Blob`): the account's tasks, attachments, settings and plugin data, without folders others share, for plugins that back up to a cloud drive; works in the background too. Throws `failed` when the server can't be reached, `too_fast` while the last one isn't done. To restore, the plugin hands the file it downloaded to the user with `nt.files.save`, who picks it in Import backup. Throws `unsupported` in local mode, the devices paired with a computer in local mode included. Needs `backup`, not with a scope chosen. Since 1.3 |
 
-On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
+On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
 ```ts
 import type { Badge, TaskId } from "@nexttodo/plugin";
@@ -165,7 +167,7 @@ await nt.badges.set(badges);
 ```
 
 - Each badge is drawn in a shadow root of its own, its styles reaching only what is inside; one on the row is at most a line of text tall, one `below` three, the rest cut off.
-- Only the tags that lay out text stay (`span`, `div`, `b`, `i`, `img`, `progress`, `meter` and the like), with `class`, `style` and `data-action`; scripts and all else go, and pictures can only be `data:image/` ones. Nothing in the styles loads anything from the web: of what has `url(`, only `data:` stays, and `@import`, `@font-face` and rules with `:host` go. The colours and fonts of the theme variables can be used, as `var(--nt-primary)`.
+- Only the tags that lay out text stay (`span`, `div`, `b`, `i`, `img`, `progress`, `meter` and the like), with `class`, `style` and `data-action`; scripts and all else go, and pictures can only be `data:image/` ones. Since 1.6 you can also draw with `<svg>` written right in it: shapes, text and gradients, with no links, animations or anything from elsewhere. Nothing in the styles loads anything from the web: of what has `url(`, only `data:` stays, and `@import`, `@font-face` and rules with `:host` go. The colours and fonts of the theme variables can be used, as `var(--nt-primary)`.
 - Clicks: elements with `data-action` can be clicked, the background hearing `badge.action` with `{task, action}`; a click elsewhere opens the task as before. It takes a background.
 
 ```ts
@@ -195,12 +197,102 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 4 KB); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
+- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn.
-- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file. `data-action` does nothing on a card: it is clicked on another plugin's page.
+- With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). `data-action` does nothing on a card: it is clicked on another plugin's page.
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
-- Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends.
-- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, drawing its `title`, `value`, `text` and `progress` but not its `html`, so a card with `html` should say what it is in those too; the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
+- Cards are synced, their writes counting with the 60 a minute: don't change one every second; write a countdown as when it ends. When several devices record, work them out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
+- Cards show in widgets too: the phone's "Plugin card" widget shows the one the user picked, the "Plugin cards" view of the computer's menu bar panel and desktop widgets shows them all. Agents read them with `cards`.
+
+#### Designing a card {#card-design}
+
+With `html`, how the card looks is all yours, rings, bar charts and calendars included; the same card is drawn on other plugins' pages, in the computer's panel and desktop widgets and, since 1.6, in the widget on a phone's home screen (Android and HarmonyOS). Say a ring with today's minutes on the left and the week's in seven bars on the right, the ring alone where it's narrow:
+
+```ts
+const [goal, days] = [120, [50, 75, 25, 100, 60, 0, 90]]; // minutes, the last one today
+const today = days.at(-1)!;
+const top = Math.max(goal, ...days);
+const html = `<div class="week">
+  <svg class="ring" viewBox="0 0 36 36">
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-rail)" stroke-width="4"/>
+    <circle cx="18" cy="18" r="15" fill="none" stroke="var(--nt-primary)" stroke-width="4" stroke-linecap="round" pathLength="100" stroke-dasharray="${Math.min(100, (100 * today) / goal)} 100" transform="rotate(-90 18 18)"/>
+    <text x="18" y="21" font-size="9" text-anchor="middle">${today}</text>
+  </svg>
+  <div class="bars">${days.map((m) => `<div style="height: ${(100 * m) / top}%"></div>`).join("")}</div>
+</div>`;
+await nt.cards.set("week", { title: "Focus this week", value: `${today} min`, text: `This week: ${days.reduce((a, b) => a + b)} min`, html });
+```
+
+```css
+/* cards.css */
+.week { display: flex; align-items: center; gap: 14px; height: 100%; }
+.ring { flex: none; width: 64px; }
+.ring text { fill: var(--nt-text); font-weight: 600; }
+.bars { flex: 1; display: flex; align-items: flex-end; gap: 6px; height: 64px; }
+.bars div { flex: 1; min-height: 3px; border-radius: 3px; background: var(--nt-chart-1); }
+.bars div:last-child { background: var(--nt-primary); }
+@container (max-width: 170px) {
+  .week { justify-content: center; }
+  .bars { display: none; }
+}
+```
+
+- Write colors as theme variables, for light, dark and other themes alike; charts have `--nt-chart-1` to `--nt-chart-5`.
+- Cards are as wide as where they are, and a phone's widget can be resized: lay one out by its width with `@container` (since 1.6), the usual look outside it, as phones with an old engine don't know it. In a phone's widget the card is the whole page, so for one too low write `@media (max-height: 100px)`.
+- `height: 100%` on the outermost element fills the widget; on a page the height still follows the content, so give a chart its own.
+- For a background or picture across the whole card, have the outermost element reach into the padding around it (since 1.6), in place of `height: 100%` above; the card cuts the corners round:
+
+  ```css
+  .full {
+    box-sizing: border-box;
+    min-height: calc(100% + 2 * var(--nt-card-padding-y));
+    margin: calc(-1 * var(--nt-card-padding-y)) calc(-1 * var(--nt-card-padding-x));
+    padding: var(--nt-card-padding-y) var(--nt-card-padding-x);
+    background: linear-gradient(135deg, var(--nt-chart-1), var(--nt-chart-4));
+  }
+  ```
+- In a phone's widget it is a picture, so animations stand still; put the card up again and it is drawn anew, on Android with the app closed too.
+- Write `title`, `value` and `text` all the same: screen readers read them, and where `html` can't be drawn they and the progress bar are what shows. So it is in older versions of the app; and, until the app is next opened, on HarmonyOS once a card changes with the app closed, and on any phone once your plugin was updated.
+
+### Sidebar {#sidebar}
+
+Each page of a plugin has an item in the sidebar, which phones open with the button left of the title and computers always show. Since 1.6 a plugin can add to it, in two ways that go together.
+
+**A value and shortcuts**: you give the text and NextTodo draws it, without waiting for your plugin to load, the same on every device.
+
+```ts
+// In the background or on a page, as your data changes; "main" is the page's id in plugin.json
+await nt.sidebar.set("main", {
+  value: "90 min",
+  items: [
+    { id: "paper", title: "Thesis", value: "50", icon: "pen", color: "purple" },
+    { id: "words", title: "Vocabulary", value: "40", color: "orange" },
+  ],
+});
+```
+
+```ts
+// On the page: which one opened it; a context event as another does
+const show = () => draw(nt.context.item ?? "all");
+show();
+nt.on("context", show);
+```
+
+- `value` is at the right, up to 12 characters. `items` holds 20 at most, which the user can fold away; `id` is yours, up to 64 characters, no two the same; `title` up to 30 characters; `icon` and `color` are as folders have them, a color alone showing as a dot, and both are optional.
+- When the user goes to another one on your page, call `nt.ui.go("page", { id: "main", item: "words" })` for the sidebar to follow.
+- Take an `item` you don't know, a project deleted since, say, as none, and show everything.
+- Don't change it every second: write when a countdown ends, and put numbers that tick in a panel. When several devices record, work it out again in the background from time to time: see "Several devices writing" in [Designing the data](#designing-the-data).
+
+**A block of your own**: a panel with `at` set to `sidebar` in `panels` of `plugin.json`, its content your web page, written like any other panel.
+
+```json
+"panels": [{ "id": "month", "at": "sidebar", "file": "month.html", "description": { "zh": "本月的小月历", "en": "This month" } }]
+```
+
+- It goes under your page's item at first; users drag it elsewhere or turn it off in "Settings → Pages", where `description` is under its switch.
+- The sidebar is narrow, about 260 px on phones; on computers users drag it wider or narrower, down to about 160: lay it out by its width, without fixed sizes.
+- Phones load it anew each time the sidebar opens, so keep it small and quick; keep how it last was in `nt.device.storage`, draw that first and then update it.
+- Open something else with `nt.ui.go` or `nt.ui.open`, and the sidebar closes by itself on phones.
 
 ### Events
 
@@ -326,7 +418,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 
 | Permission | What it allows | Shown as |
 |---|---|---|
-| None | Its own interface, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, its [own folders](#the-plugin-s-folders), themes | |
+| None | Its own interface, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`, its [own folders](#the-plugin-s-folders), themes | |
 | `read` | `nt.data()`, task events | Read your tasks, folders and shares |
 | `write` | `nt.apply` for tasks, folders, dependencies and tags; includes `read` | Change your tasks and folders |
 | `network` | The sites in `network`, over HTTPS only | Connect to api.example.com, with `network_reason` |
@@ -367,6 +459,7 @@ Decide where the data goes before you start, and you will redo less later.
 | A little state on a task for people to see | `nt.badges` | The number of pomodoros, "Today" |
 | A little state on a day for people to see | `nt.marks` | A check-in's "✓", the day's pomodoros |
 | How it is now, for other plugins to put on their pages | `nt.cards` | The minutes focused today, today's check-ins |
+| What to see and tap without opening the page | `nt.sidebar` | The minutes focused today, the groups of habits |
 
 **IDs**
 
@@ -380,6 +473,7 @@ Decide where the data goes before you start, and you will redo less later.
 
 - When several devices write the same `nt.storage` key, the last to reach the server wins, and what was written offline gets there once back online. So keep one thing in a key, not a whole list or a count: when two devices each record one, the later whole replaces the earlier.
 - For something to be recorded once (a pomodoro ending, say), give it an ID fixed when it starts, and write one record keyed by that ID: written from several devices and pages, it is still the same value under the same key. Count from the records rather than keeping a count.
+- What you work out from the records for people to see (`nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`) is synced too. A device records something offline, and once it is online the records come together, but what is shown is still what one device worked out before, for someone to write anew. Do it in the background: work it out as the background loads and once a minute after that, and write only what differs from what is there (`nt.sidebar.get`, `nt.cards.list` and the like); still don't write on `data`. Every device has to work out the same, or they keep undoing each other: devices may be in different time zones, so write in each record the day it counts for (`YYYY-MM-DD`) rather than sorting them into days by the time zone each time, and keep which day the figure of "today" is of, leaving it alone when that is a later day already.
 - For what should happen on one device only (syncing with another service, say), set `"one_device": true` in `plugin.json`.
 
 **Data for other plugins**
@@ -415,7 +509,7 @@ export async function addHabit(title: string) {
   | `view` | Shown as usual | Look only, as a read-only member of a shared folder | Weekly reports, statistics |
   | `hidden` | Not shown | Nothing | Habits and check-ins |
 
-- Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`.
+- Reading and writing its own folders needs no permission: `nt.data()` always has them and all in them, and only them without `read`; `nt.apply` changing only them needs no `write`. Folders others share with the user are not its own, even made by the same plugin: they go by permissions and scope. A plugin with `read` looking for its own `edit` or `view` folder leaves them out: `!shares.some((s) => s.folder_id === f.id && s.owner !== user.id)` (`shares` and `user` are in `nt.data()` too); `hidden` ones can't be shared and need no such check.
 - With `show`, an `edit` or `view` folder chooses where in NextTodo its tasks appear (since 1.2); everywhere without it:
 
   | In `show` | Appears in |
@@ -482,7 +576,7 @@ nt.actions.handle("books", async () =>
 - One with `queue: true` waits on the server while the user has no device with NextTodo open, and runs once one opens, for up to 7 days; the agent only hears that it is queued. Read-only ones can't queue. Ones that don't queue fail then, asking the user to open NextTodo.
 - An action runs on one of the user's devices with NextTodo open, the plugin on and not locked, and the agent waits up to 30 seconds. A plugin's actions run one at a time; when one hasn't returned in 30 seconds, the background loads anew.
 - What it returns, JSON up to 100 KB, goes to the agent; so does the `message` of what it throws: say what is wrong and how to put it right.
-- Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
+- Make the changes before returning: from the start of a run until it returns, what the background changes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`) belongs to the run; what it changes after returning doesn't. NextTodo answers the agent once the server has taken or turned down those changes, and tells it the action failed if any didn't take effect. History shows the changes of `nt.apply` as Plugin "Reading" (Claude Code).
 - An action and the interface do the same thing with the same code: what the interface doesn't allow, the action doesn't do either.
 
 ## Pitfalls
@@ -492,8 +586,9 @@ nt.actions.handle("books", async () =>
 - Don't poll: draw again on `data`. When the settings page changes `nt.storage`, the plugin's other pages on show get `data` too: read it again there. Keep background timers to a minute or longer.
 - Don't fix corners: blocks of content go in `<nt-card>`, progress bars and chips as in the filters are `<nt-progress>` and `<nt-chip>` (since 1.4), and what you draw yourself takes `--nt-radius` (cards), `--nt-radius-button` (buttons) or `--nt-radius-small` (fields). A fixed `border-radius` doesn't match NextTodo in the Plain and Paper themes; only dots and circles, which stay round in every theme, are fixed.
 - To do something as the app opens (fetch the weather, say): do it as the background loads, and again on `visibilitychange` when `document.visibilityState` turns `visible`, which is coming back to the front; on phones the background usually doesn't load again then. Back online while open, it gets `online`: do it again then too. Keep when you last asked in `nt.device.storage`, and ask again only after a while, half an hour say.
-- Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops.
-- A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
+- Badges don't go by themselves: pass `null` when a task no longer fits, checking `nt.badges.list()` for those you put. Badge many tasks in one call, not one `set` each; a call takes up to 1000, as `nt.apply` takes up to 1000 ops, 8 MB as JSON at most.
+- A plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.marks`, `nt.cards`, `nt.sidebar`, `nt.notify`) at most 60 times a minute on each device, each call counting once.
+- Every write to `nt.storage` sends the key's whole value to each of the user's devices, and counts toward their cloud drive's traffic if they sync through one. Keep the values you write often small: split records into a key per day or per record and write only the one that changed, and write nothing when nothing changed.
 
 ## Writing pages
 
@@ -581,7 +676,7 @@ Primary, selection, toasts, charts and graph come with the colours, as the gradi
 
 The 14 preset colours of folders go in `folders`, the same in light and dark, such as `{"red": "#C0392B", "blue": "#2E6DB4"}`: `red`, `orange`, `amber`, `yellow`, `lime`, `green`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown`, `gray`, any of them. Folders, tasks and tags in such a colour, the colour picker and plugins' `--nt-color-*` take the theme's; they are drawn as the user's own colours are, darker or lighter wherever they would be hard to see, so no contrast is checked.
 
-Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark; a theme gives either these or a gradient. Over glass, the background is the glass's.
+Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in the package, 4 MB at most, covering the page under a veil of 30% white in light and 35% black in dark, up to 70% and 65% at the very top, where titles and buttons are; a theme gives either these or a gradient. Over glass, the background is the glass's.
 
 `style` holds for light and dark alike, each entry optional:
 
@@ -610,7 +705,7 @@ Background pictures go in `images: {light, dark}`: PNG, JPEG or WebP files in th
 
 `fonts` lists font files in the package, `[{family, file, weight, style}]`: WOFF2, 4 at most, 4 MB each at most, `weight` from 100 to 900 in hundreds (400 if not given), `style` `normal` or `italic`; `font` and `title-font` name them by `family`. Plugins' pages get them too; the native widgets and notifications use the colours alone; the computer's reminder cards take the colours, the buttons' and checkboxes' style, the dialogs' corners and the fonts named after the package's in `font`, not the background pictures, font files or icons.
 
-A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1; every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1; where a theme gives the primary colours, those it gives are checked, and `on-primary` on `primary` and `on-primary-container` on `primary-container` need 4.5:1 too, and `primary`, `error` and `warn` 3:1 on `primary-container` (the dots on those days in the month view), as well as on the month's busiest days (`primary-container` with 24% of `primary` showing through, 14% in dark), where `text` needs 4.5:1, and `text-variant` and `on-primary-container` (festivals and solar terms on those days) 3:1. `selection` is checked as the other three surfaces are (selected rows still show titles, small text and dates), with 3:1 for `outline` (what is done) on it too and 4.5:1 for `on-selection`; `on-inverse-surface` and `inverse-primary` need 4.5:1 on `inverse-surface`; `chart-1` to `chart-5` need 3:1 on the five surfaces; in the graph, `on-primary-container` (the accent's, where the theme gives no primary colours) on `graph-ready` and `text` on `graph-waiting` need 4.5:1, and `error` and `warn` on both of those nodes, `outline` on `graph-done` and `graph-edge` on `surface` 3:1. The gradient's four colours count as `surface` does; over glass, with colours and no background, `text` and `text-variant` need 4.5:1 on the gradient made from the accent too. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
+A theme whose text can't be read on its backgrounds can't be installed, and `npm run check` says which pair and by how much: `text` on the five surfaces, `text-variant` on `surface` and `group`, `on-warn` on `warn` and `error` on `error-container` need 4.5:1; `text-variant` on the other three surfaces, `error` and `warn` on the five surfaces and `outline` on `surface` and `group` need 3:1 (what is done, hints and notes are written in `outline` mixed with a quarter of `text`); every accent's primary colour needs 4.5:1 on the five surfaces too, and on the accent's container colour (days with completions in the month view) `text` needs 4.5:1 and `text-variant` 3:1; where a theme gives the primary colours, those it gives are checked, and `on-primary` on `primary` and `on-primary-container` on `primary-container` need 4.5:1 too, and `primary`, `error` and `warn` 3:1 on `primary-container` (the dots on those days in the month view), as well as on the month's busiest days (`primary-container` with 24% of `primary` showing through, 14% in dark), where `text` needs 4.5:1, and `text-variant` and `on-primary-container` (festivals and solar terms on those days) 3:1. `selection` is checked as the other three surfaces are (selected rows still show titles, small text and dates), with 3:1 for `outline` (what is done) on it too and 4.5:1 for `on-selection`; `on-inverse-surface` and `inverse-primary` need 4.5:1 on `inverse-surface`; `chart-1` to `chart-5` need 3:1 on the five surfaces; in the graph, `on-primary-container` (the accent's, where the theme gives no primary colours) on `graph-ready` and `text` on `graph-waiting` need 4.5:1, and `error` and `warn` on both of those nodes, `outline` on `graph-done` and `graph-edge` on `surface` 3:1. The gradient's four colours count as `surface` does; over glass, with colours and no background, `text` and `text-variant` need 4.5:1 on the gradient made from the accent too. So light surfaces have to be light enough, and dark ones dark enough with light enough text.
 
 A theme can also bring a completion sound (API 1.2 and later): `sound` names an MP3 or WAV file in the package, 200 KB at most, of which the first 3 seconds play. While the user has the theme on, the "Sound when done" setting gets a "Theme sound" choice, which plays it once picked. A theme of a sound alone, without colours or a font, is fine too, with `{}` for `light` and `dark`.
 
@@ -620,7 +715,7 @@ From API 1.3, a theme can also bring icons and decorative pictures:
 
 - `icons`: such as `{"add": "icons/add.svg"}`, replacing NextTodo's icons by the names below; those not given stay. As a plugin page's icon, only the SVG's shape is taken, drawn in the text's colour, in the line width you drew (`style.icons` only changes those not replaced). Folders' own icons stay.
 - `empty`: the picture over what is said when Next has nothing to do, a folder or Done has no tasks, or a search found nothing, 160×160 at most.
-- `header`: a strip above each page's large title on phones, as wide as the page and 120 high at most, scrolling away with it; not on pages whose title stays at the top (the timeline, the month with titles) or that fill the screen (the graph, plugins' pages), nor in computers' wide windows, which have no large titles.
+- `header`: a strip above each page's large title on phones, as wide as the page and 120 high at most, scrolling away with it; not on pages whose title stays at the top (the calendar) or that fill the screen (the graph, plugins' pages), nor in computers' wide windows, which have no large titles.
 
 `empty` and `header` are each `{light, dark}`, as background pictures are. The icons' names, and where they are used:
 

@@ -1,12 +1,13 @@
 import { resourceManager } from '@kit.LocalizationKit';
-import { dated, MOST, sameTime, titled } from './AgendaList';
+import { dated, lined, MOST, sameTime, titled } from './AgendaList';
 import { Colors } from './Colors';
 import { day, isoDay, label, midnight, overdue, timeLabel, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, Entry, listOf, occurrence, timeDue, writtenDays } from './Kept';
+import { badgeViews, countdown, folderName, foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { AppKept, Card, Completing, Entry, listOf, occurrence, showing, timeDue, writtenDays } from './Kept';
 import { PlacedEntry, same, Spot, Ticked } from './NextList';
 import { languageOf } from './Say';
-import { CardView, Circle, DayGroup, DayHead, DayTone, DueRow, DueTone, Mark, WeekDay } from './View';
+import { DAYS_HIGH, headerHeight } from './Titles';
+import { CardView, Circle, DayGroup, DayHead, DayList, DayTone, DueRow, DueTone, Mark, WeekDay } from './View';
 
 /** The “一周” card (docs/android/widgets.md#一周, docs/harmonyos.md#小组件): seven days to pick one of, and
  * what is due on it, to tick off. Which day is picked the card page keeps. */
@@ -17,10 +18,12 @@ export interface Lists {
   due: Map<string, Entry[]>;
 }
 
-/** The tasks ticked off in the session and being completed, where they were in the card `id`'s lists. */
+/** The tasks ticked off in the session and being completed, where they were in the card `id`'s lists: those it shows
+ * still. */
 function placedIn(id: string, kept: AppKept, ticking: Map<string, Ticked>): PlacedEntry[] {
+  const has = showing(id, kept);
   return Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.entries.has(id))
-    .map((t) => t.entries.get(id) as PlacedEntry);
+    .map((t) => t.entries.get(id) as PlacedEntry).filter((p) => has(p.entry.folder));
 }
 
 /** A task being completed, put back at one of its places. */
@@ -124,17 +127,15 @@ export function weekdays(language: string): string[] {
   return new Set(narrow).size === 7 ? narrow : names('short');
 }
 
-/** What the card `id`, of `card`, shows at `now`. */
-export function weekView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
-  ticking: Map<string, Ticked>, told?: string): CardView {
+/** What each day of a card listing `l` lists at `now`, at most `most` tasks: today what is overdue first, in a group of
+ * its own. On card `c`, with its header and the days `over` the list, their titles may take two lines (`lined`). */
+export function dayLists(l: Lists, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
+  ticking: Map<string, Ticked>, most: number, c?: Card, over: number = 0): (date: string) => DayList {
   const look = kept.look;
-  const shows = signedIn(kept);
   const today = isoDay(now);
-  const l = lists(id, kept, now, ticking);
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === kept.session?.token);
   const language = languageOf(say);
   const light = new Colors(look, kept.colors, false);
-  const dark = new Colors(look, kept.colors, true);
   const colorsOf = (e: Entry, isDark: boolean): Colors => new Colors(look, kept.colors, isDark, e.mine === false);
   const mark = (e: Entry, isDark: boolean, dashed: boolean): Mark => {
     const colors = colorsOf(e, isDark);
@@ -158,6 +159,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     return {
       task: e.id,
       title: e.title,
+      lines: 1,
       later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
       // Overdue from a day before the one it is listed on, it says which.
       time: e.later !== true && e.due.date < on ? upperFirst(label(e.due, now, countdown(kept, e.tags), say, language, e.due.from)) :
@@ -169,13 +171,10 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
       dark: tone(true),
     };
   };
-  const dots = (date: string, isDark: boolean): string[] => dueOn(l, date).slice(0, 3)
-    .map((e) => e.later !== true && overdue(e.due, now) ? colorsOf(e, isDark).overdue : colorsOf(e, isDark).mark(e.folder));
-  const weekDay = (h: DayHead): WeekDay => {
-    const date = h.date;
+  return (date: string): DayList => {
     const late = date === today ? l.overdue : [];
     const entries = [...late, ...dueOn(l, date)];
-    const shown = entries.slice(0, MOST);
+    const shown = entries.slice(0, most);
     // The grey circle of what waits, or of a later time, tells no folder.
     const told = shown.every((e) => e.folder === '/' || e.status === 'ready' && e.later !== true) && light.byFolder(shown.map((e) => e.folder));
     const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : told;
@@ -186,25 +185,39 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     if (shown.length > late.length) {
       groups.push({ title: titled(date, now, say, language), overdue: false, rows: shown.slice(late.length).map((e) => row(e, date, oneLine)) });
     }
+    if (c !== undefined && entries.length <= most) {
+      lined(groups, oneLine, false, c, scaleOf(look), over);
+    }
     return {
-      date: date,
-      weekday: h.weekday,
-      number: h.number,
-      holiday: h.holiday,
-      light: h.light,
-      dark: h.dark,
       groups: groups,
       oneLine: oneLine,
       title: titled(date, now, say, language),
       note: entries.length > 0 ? undefined : say.getStringSync(date < today ? $r('app.string.nothing_open_on_day').id : $r('app.string.nothing_due_on_day').id),
-      more: entries.length > MOST ? say.getPluralStringValueSync($r('app.plural.more').id, entries.length - MOST) : undefined,
+      more: entries.length > most ? say.getPluralStringValueSync($r('app.plural.more').id, entries.length - most) : undefined,
     };
   };
+}
+
+/** What the card `id`, of `card`, shows at `now`. */
+export function weekView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
+  ticking: Map<string, Ticked>, told?: string): CardView {
+  const look = kept.look;
+  const shows = signedIn(kept);
+  const today = isoDay(now);
+  const l = lists(id, kept, now, ticking);
+  const title = titleOf(id, card, kept, $r('app.string.widget_week'), say);
+  const list = dayLists(l, kept, say, now, ticking, MOST, card, headerHeight(title, look.refresh || look.add) + DAYS_HIGH * scaleOf(look));
+  const light = new Colors(look, kept.colors, false);
+  const dark = new Colors(look, kept.colors, true);
+  const colorsOf = (e: Entry, isDark: boolean): Colors => new Colors(look, kept.colors, isDark, e.mine === false);
+  const dots = (date: string, isDark: boolean): string[] => dueOn(l, date).slice(0, 3)
+    .map((e) => e.later !== true && overdue(e.due, now) ? colorsOf(e, isDark).overdue : colorsOf(e, isDark).mark(e.folder));
   return {
     kind: 'week',
     light: toneOf(light),
     dark: toneOf(dark),
-    title: titleOf(id, card, kept, $r('app.string.widget_week'), say),
+    title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh,
     add: look.add,
     opens: 'nexttodo://calendar',
@@ -212,7 +225,7 @@ export function weekView(id: string, card: Card, kept: AppKept, say: resourceMan
     oneLine: false,
     narrow: false,
     note: shows ? undefined : say.getStringSync($r('app.string.open_to_sign_in').id),
-    week: shows ? { days: heads(weekDates(kept, now), kept, say, now, dots).map(weekDay), today: today } : undefined,
+    week: shows ? { days: heads(weekDates(kept, now), kept, say, now, dots).map((h): WeekDay => ({ head: h, list: list(h.date) })), today: today } : undefined,
     told: told,
   };
 }

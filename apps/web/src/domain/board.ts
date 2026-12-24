@@ -3,7 +3,7 @@
 // A twin of `crates/core/src/board.rs`; both are checked against `fixtures/board.json`.
 
 import type { Attachment } from "../api/types/Attachment";
-import type { Base } from "./apply";
+import { type Base, onTasks } from "./data";
 import type { Completion } from "../api/types/Completion";
 import type { Due } from "../api/types/Due";
 import type { Folder } from "../api/types/Folder";
@@ -18,8 +18,8 @@ import type { Share } from "../api/types/Share";
 import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { isoDate, isoTime } from "./dates";
-import { nextDue, nextStart, shifted } from "./repeat";
+import { type Moment, isoDate, isoTime } from "./dates";
+import { nextDue, nextStart, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
 
 export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
@@ -45,15 +45,9 @@ export function shown<S extends Base>(s: S): S {
   if (!hidden.size) return s;
   const gone = new Set(s.tasks.filter((t) => t.folder_id !== null && hidden.has(t.folder_id)).map((t) => t.id));
   return {
-    ...s,
+    ...onTasks(s, (id) => !gone.has(id)),
     folders: s.folders.filter((f) => !hidden.has(f.id)),
     tasks: s.tasks.filter((t) => !gone.has(t.id)),
-    dependencies: s.dependencies.filter((d) => !gone.has(d.before) && !gone.has(d.after)),
-    completions: s.completions.filter((c) => !gone.has(c.task_id)),
-    attachments: s.attachments.filter((a) => a.task_id === null || !gone.has(a.task_id)),
-    plugin_badges: s.plugin_badges.filter((b) => !gone.has(b.task)),
-    reminder_handles: s.reminder_handles.filter((h) => !gone.has(h.task)),
-    next_order: s.next_order.filter((p) => !gone.has(p.task)),
   };
 }
 
@@ -61,9 +55,6 @@ export function shown<S extends Base>(s: S): S {
 export const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const compareCompletion = (a: Completion, b: Completion) => cmp(a.done, b.done) || cmp(a.due, b.due) || a.again - b.again;
-
-/** Whether a task's title or description has `q`, given trimmed and in lower case. */
-export const matches = (t: Task, q: string) => t.title.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
 
 /** The user's day, `YYYY-MM-DD`, and time, `HH:MM`; without a time, all of the day has come. */
 export interface Now {
@@ -78,15 +69,29 @@ export const nowOf = (d: Date): Now => ({ today: isoDate(d), time: isoTime(d) })
 export const before = (now: Now, date: string, time?: string) =>
   date > now.today || (date === now.today && time !== undefined && now.time !== undefined && time > now.time);
 
-/** A day, and a time on it if any. */
-type Moment = { date: string; time?: string };
-
 /** When a repeating task done before holds up the tasks after it again: as its current occurrence
  * begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复). */
 function again(t: Task): Moment | null {
   if (!t.due?.repeat || t.done_at !== null || !t.completions) return null;
   if (t.start !== null) return { date: t.start, time: t.start_time };
   return t.due.from ?? { date: t.due.date };
+}
+
+/** When repeating task `t` begins next, should this time be done `today`. */
+function nextTime(t: Task, today: string): Moment | null {
+  const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, today);
+  if (!t.due || !next) return null;
+  if (t.start !== null) return { date: nextStart(t.due, t.start, t.start_time, next), time: t.start_time };
+  const from = t.due.from;
+  return { date: from ? shifted(from.date, t.due.date, next) : next, time: from?.time };
+}
+
+/** Whether a board of `tasks` made `now` may differ from the one made at `was`, later or, the clock or the time zone
+ * turned back, earlier: it is another day, or one of them begins in between, this time or the next. */
+export function turned(tasks: Task[], was: Now, now: Now): boolean {
+  const crossed = (m: Moment | null) => m !== null && before(was, m.date, m.time) !== before(now, m.date, m.time);
+  const start = (t: Task) => (t.start !== null ? { date: t.start, time: t.start_time } : again(t));
+  return was.today !== now.today || tasks.some((t) => t.done_at === null && (crossed(start(t)) || crossed(nextTime(t, now.today))));
 }
 
 /** Whether `t` repeats and has been done before: when it holds up the tasks after it, it is that its
@@ -132,6 +137,14 @@ export const dueOf = (t: Task, s: Task) => (s === t ? deadline(t) : dated(s) ? t
 
 /** Whether the tasks before both are to be done by `c` before `than`; of those at once, the first by ID. */
 const sooner = (c: Dated, than: Dated) => toMake(c) < toMake(than) || (toMake(c) === toMake(than) && c.id < than.id);
+
+/** The folders a filter picks (docs/ui/next.md#接下来的筛选): those ticked, `null` the root, which is all of them, and
+ * those taken out, each with the folders inside it; or only those ticked, `direct`. */
+export interface FolderPicks {
+  folders: (FolderId | null)[];
+  except_folders: FolderId[];
+  direct?: boolean;
+}
 
 export class Board {
   private readonly tasks = new Map<TaskId, Task>();
@@ -236,10 +249,9 @@ export class Board {
       .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
   }
 
-  /** How the user last handled the reminder of task `t` at `at`, elsewhere too. */
-  handle(t: TaskId, at: number): ReminderHandle | undefined {
-    const h = this.handles.get(t);
-    return h?.at === at ? h : undefined;
+  /** How the user last handled a reminder of task `t`, elsewhere too. */
+  handled(t: TaskId): ReminderHandle | undefined {
+    return this.handles.get(t);
   }
 
   /** The plugins' badges on task `t`, in the order the plugins were installed. */
@@ -277,10 +289,10 @@ export class Board {
     return this.times.get(c)!;
   }
 
-  /** Whether repeating task `t` was done `today` and is next due after it: catching up on a time missed
-   * leaves it due today still, today's time to do (docs/design/repeat.md#重复). */
+  /** Whether `t` repeats, was done `today` and is next due after it: catching up on a time missed leaves it due
+   * today still, today's time to do (docs/design/repeat.md#重复). */
   doneToday(t: Task, today: string): boolean {
-    return this.completionsOf(t)?.last === today && (t.due?.date ?? "") > today;
+    return !!t.due?.repeat && t.due.date > today && this.completionsOf(t)?.last === today;
   }
 
   /** The task with `number` among those of `owner`, a user id. */
@@ -438,12 +450,14 @@ export class Board {
 
   /** When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
    * open tasks after it again, which may change what is ready and the deadlines those before it are
-   * to make (`dueBy`): the date, and the time if it has one. Shown with what is ready, so that what
-   * shows it can be fetched again then. */
+   * to make (`dueBy`), or one of the user's done today is back in 接下来 (`listedIn`): the date, and the time if it
+   * has one. Shown with what is ready, so that what shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at === null && !t.paused && (this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (t.done_at !== null || t.paused) continue;
+      if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
@@ -471,11 +485,8 @@ export class Board {
   /** Whether a repeating task done now would still hold up the tasks after it: its next time has
    * begun by now too, as one caught up on is due today again. */
   private heldAgain(t: Task): boolean {
-    const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, this.now.today);
-    if (!t.due || !next) return false;
-    if (t.start !== null) return !before(this.now, nextStart(t.due, t.start, t.start_time, next), t.start_time);
-    const from = t.due.from;
-    return from ? !before(this.now, shifted(from.date, t.due.date, next), from.time) : !before(this.now, next);
+    const next = nextTime(t, this.now.today);
+    return next !== null && !before(this.now, next.date, next.time);
   }
 
   /** Tasks that become ready once this one is done. */
@@ -620,15 +631,15 @@ export class Board {
     return n;
   }
 
-  /** Whether folder `f` is among those picked by ticking `folders` (`null` the root, which is all of them)
-   * and taking out `except`, each with the folders inside it: by the nearest of them on the way up from it,
-   * none when there is none (docs/ui/next.md#接下来的筛选). For “接下来” (`next`), a folder hidden from it on
-   * the way leaves it out, unless that folder is ticked itself (docs/design.md#接下来). */
-  picks(f: FolderId | null, folders: readonly (FolderId | null)[], except: readonly FolderId[], next: boolean): boolean {
+  /** Whether folder `f` is among those picked `by`: by the nearest of them on the way up from it, none when there is
+   * none. For “接下来” (`next`), a folder hidden from it on the way leaves it out, unless that folder is ticked itself
+   * (docs/design.md#接下来). */
+  picks(f: FolderId | null, by: FolderPicks, next: boolean): boolean {
+    if (by.direct) return by.folders.includes(f);
     const hidden = next ? (this.snapshot.prefs?.hidden_from_next ?? []) : [];
     for (let cur = f; ; cur = this.folders.get(cur)!.parent_id) {
-      if (cur !== null && except.includes(cur)) return false;
-      if (folders.includes(cur)) return true;
+      if (cur !== null && by.except_folders.includes(cur)) return false;
+      if (by.folders.includes(cur)) return true;
       if (cur === null || hidden.includes(cur)) return false;
     }
   }
@@ -741,10 +752,20 @@ export class Board {
 
   /** Ready tasks of the user's but those in a plugin's folder that leaves them out of 接下来, as `byDue`
    * sorts them, but by the deadline each is to make: that of a task after it, should it be due first
-   * (`dueBy`). */
+   * (`dueBy`). 接下来 lists those of them its filter lets through (`listedIn`). */
   next(): Task[] {
+    return this.toDo("ready");
+  }
+
+  /** Those that can't be done yet, waiting for others or for when they can be done from, as `next` has those
+   * that can (docs/ui/pages.md#筛选页面). */
+  waiting(): Task[] {
+    return this.toDo("waiting");
+  }
+
+  private toDo(status: "ready" | "waiting"): Task[] {
     return this.byDue(
-      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === "ready" && this.shows(t.folder_id, "next")),
+      [...this.tasks.values()].filter((t) => this.mine(t) && this.status(t) === status && this.shows(t.folder_id, "next")),
       (t) => this.dueBy().get(t.id) ?? t,
     );
   }

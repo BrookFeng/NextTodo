@@ -1,14 +1,15 @@
 //! How changes read, one line each: in the change log, and as what a tool did.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::hash::Hash;
 
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
+    Attachment, AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Show, Task, TaskId,
 };
 use nexttodo_core::tr;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -468,6 +469,25 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
     .collect()
 }
 
+/// The names of the fields a task's edit changed (`edited`), of its due date the reminders and the repeat apart.
+fn edited_names(e: &Effect, n: &Names) -> Vec<String> {
+    let Effect::Task(Change::Updated { before, after }) = e else { return Vec::new() };
+    let edited = edited(before, after);
+    let of_edit = |f: ChangedField| match f {
+        ChangedField::Folder | ChangedField::Number => false,
+        ChangedField::Start => edited.contains(&"start"),
+        ChangedField::Due => edited.contains(&"due"),
+        ChangedField::Completions => edited.contains(&"completions"),
+        _ => true,
+    };
+    fields(e, n).into_iter().filter(|f| of_edit(f.field)).map(|f| f.name).collect()
+}
+
+/// `item` with the names of the fields it is about: `#8 整理报销单（截止、提醒）`.
+fn of_fields(item: String, names: &[String]) -> String {
+    if names.is_empty() { item } else { tr!("{{v1}}（{{v2}}）", v1 = item, v2 = names.join(&tr!("、"))) }
+}
+
 /// Each kind of change one change amounts to, as it reads and as data, given the names right after
 /// it: renaming and moving a folder at once is two, and so is completing a task while retitling it.
 /// A change touches one entity, so its old and new places both read in that tree.
@@ -550,14 +570,17 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             if before.folder_id != t.folder_id {
                 let to = n.path(t.folder_id);
                 let mut v = with(n.task(before), "to", json!(to));
-                if t.number != before.number {
+                let mut text = format!("{} → {to}", n.item(before));
+                // Someone else's now, or no longer: by another number from here on.
+                if n.label(t) != n.label(before) {
                     v["number"] = t.number.into();
+                    text = tr!("{{v1}}（{{v2}}）", v1 = text, v2 = n.label(t));
                 }
-                found.push((Kind::TaskMoved, format!("{} → {to}", n.item(before)), v));
+                found.push((Kind::TaskMoved, text, v));
             }
             let fields = edited(before, t);
             if !fields.is_empty() {
-                found.push((Kind::TaskEdited, n.item(t), with(n.task(t), "fields", json!(fields))));
+                found.push((Kind::TaskEdited, of_fields(n.item(t), &edited_names(e, n)), with(n.task(t), "fields", json!(fields))));
             }
             found
         }
@@ -767,15 +790,128 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
             let items: Vec<String> = items.into_iter().map(|(.., item)| item).collect();
             match items.as_slice() {
                 [only] => upper_first(&format!("{} {only}", kind.one())),
-                _ => {
-                    let listed = items[..items.len().min(limit)].join(&tr!("、"));
-                    let listed = if items.len() > limit { tr!("{{items}} 等", items = listed) } else { listed };
-                    tr!("{{what}}：{{items}}", what = kind.many(items.len()), items = listed)
-                }
+                _ => tr!("{{what}}：{{items}}", what = kind.many(items.len()), items = listed(&items, limit)),
             }
         })
         .collect();
     (lines, data)
+}
+
+/// `items` in a line, at most `limit` of them.
+pub(super) fn listed(items: &[String], limit: usize) -> String {
+    let listed = items[..items.len().min(limit)].join(&tr!("、"));
+    if items.len() > limit { tr!("{{items}} 等", items = listed) } else { listed }
+}
+
+/// What undoing a batch that changed `effects` left alone, changed again since, as it is in `snap` (docs/design/history.md):
+/// each folder, task and attachment with the fields the batch changed that are not back as they were, one line each and as
+/// data; a folder it made that holds something put in since, with none.
+pub fn kept(effects: &[Effect], snap: &Snapshot, n: &Names) -> (Vec<String>, Vec<Value>) {
+    let (mut folders, mut tasks, mut attachments) = (HashMap::new(), HashMap::new(), HashMap::new());
+    for e in effects {
+        match e {
+            Effect::Folder(c) => add_up(&mut folders, c, |f| f.id),
+            Effect::Task(c) => add_up(&mut tasks, c, |t| t.id),
+            Effect::Attachment(c) => add_up(&mut attachments, c, |a| a.id),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    let mut add = |item: String, mut data: Value, fields: Vec<ChangedField>| {
+        let text = of_fields(item, &fields.iter().map(|f| f.name()).collect::<Vec<_>>());
+        data["fields"] = json!(fields);
+        data["text"] = text.clone().into();
+        found.push((text, data));
+    };
+    for f in &snap.folders {
+        if let Some(fields) = folders.get(&f.id).and_then(|&batch| still(batch, f, folder_parts)) {
+            let path = n.path(Some(f.id));
+            add(path.clone(), json!({ "folder": path }), fields);
+        }
+    }
+    let mut changed: Vec<_> = snap.tasks.iter().filter_map(|t| Some((t, tasks.get(&t.id)?))).collect();
+    changed.sort_by_key(|(t, _)| t.number);
+    for (t, (was, left)) in changed {
+        if let Some(fields) = still((was.map(Box::as_ref), left.map(Box::as_ref)), t, task_parts) {
+            add(n.item(t), n.task(t), fields);
+        }
+    }
+    for a in &snap.attachments {
+        if let Some(fields) = attachments.get(&a.id).and_then(|&batch| still(batch, a, attachment_parts)) {
+            add(a.name.as_str().to_owned(), json!({ "attachment": a.id, "task": n.holder(a.holder).1 }), fields);
+        }
+    }
+    found.into_iter().unzip()
+}
+
+/// Things of a kind by their IDs, each as it was before a batch and as the batch left it, `None` where it wasn't there.
+type Batch<'a, K, T> = HashMap<K, (Option<&'a T>, Option<&'a T>)>;
+
+/// Adds the batch's next change of one of them.
+fn add_up<'a, K: Eq + Hash, T: Clone>(all: &mut Batch<'a, K, T>, change: &'a Change<T>, id: impl Fn(&T) -> K) {
+    let (it, before, after) = match change {
+        Change::Created(t) => (t, None, Some(t)),
+        Change::Updated { before, after } => (after, Some(before), Some(after)),
+        Change::Deleted(t) => (t, Some(t), None),
+    };
+    all.entry(id(it)).or_insert((before, after)).1 = after;
+}
+
+/// The fields a batch changed in a thing, as it was before it and as it left it, that are not back as they were `now`; none
+/// of one it made. `None`, there is nothing to say of it.
+fn still<T>((was, left): (Option<&T>, Option<&T>), now: &T, parts: fn(&T) -> Vec<(ChangedField, Value)>) -> Option<Vec<ChangedField>> {
+    let left = left?;
+    let Some(was) = was else { return Some(Vec::new()) };
+    let differing = parts(was).into_iter().zip(parts(left)).zip(parts(now)).filter(|((was, left), now)| was != left && was != now);
+    let mut fields: Vec<ChangedField> = differing.map(|(((field, _), _), _)| field).collect();
+    // Its place goes with the folder it is in.
+    if fields.iter().any(|f| matches!(f, ChangedField::Folder | ChangedField::Parent)) {
+        fields.retain(|f| *f != ChangedField::Order);
+    }
+    (!fields.is_empty()).then_some(fields)
+}
+
+/// What a task has in each field, to tell whether it is as it was; not a number, which goes with where the task is, nor
+/// what can only be one way or the other and so never stays changed, as a star.
+fn task_parts(t: &Task) -> Vec<(ChangedField, Value)> {
+    // Counted from its prerequisites, the date goes by them.
+    let due = t.due.as_ref().filter(|_| t.due_after.is_none());
+    vec![
+        (ChangedField::Title, json!(t.title)),
+        (ChangedField::Description, json!(t.description)),
+        (ChangedField::Folder, json!(t.folder_id)),
+        (ChangedField::Order, json!(t.sort_key)),
+        (ChangedField::Start, json!([t.start, t.start_time])),
+        (ChangedField::Due, json!([due.map(span), t.due_after])),
+        (ChangedField::Reminders, json!(reminders(t))),
+        (ChangedField::Repeat, json!(t.due.as_ref().and_then(|d| d.repeat.as_ref()))),
+        (ChangedField::Assignees, json!(t.assignees)),
+        (ChangedField::Tags, json!(t.tags)),
+        (ChangedField::Status, json!([t.done_at, t.dropped])),
+    ]
+}
+
+/// As `task_parts`, of a folder.
+fn folder_parts(f: &Folder) -> Vec<(ChangedField, Value)> {
+    vec![
+        (ChangedField::Name, json!(f.name)),
+        (ChangedField::Parent, json!(f.parent_id)),
+        (ChangedField::Order, json!(f.sort_key)),
+        (ChangedField::Color, json!(f.color)),
+        (ChangedField::Icon, json!(f.icon)),
+        (ChangedField::SortBy, json!(f.sort_by)),
+        (ChangedField::Description, json!(f.description)),
+        (ChangedField::Show, json!(f.plugin.as_ref().map(|p| &p.show))),
+    ]
+}
+
+/// As `task_parts`, of an attachment.
+fn attachment_parts(a: &Attachment) -> Vec<(ChangedField, Value)> {
+    let holder = match a.holder {
+        Holder::Task(t) => json!(t),
+        Holder::Job(j) => json!(j),
+    };
+    vec![(ChangedField::Name, json!(a.name)), (ChangedField::Holder, holder), (ChangedField::Content, json!(a.file))]
 }
 
 /// How the change log's list heads a batch (docs/ui/history.md): its main change, the kind of change
@@ -845,8 +981,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
         seen += 1;
         let task = task_of(e, edit);
         let found = match edit {
-            Some((b, a)) if b.deleted != a.deleted => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completions"] }))],
-            Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completion_date"] }))],
+            Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), Value::Null)],
             None => describe(e, n),
         };
         let name = |item: String| match e {
@@ -858,13 +993,12 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
         };
         let said = |kind: Kind, data: &Value| match kind {
             Kind::TaskEdited => {
-                let fields: Vec<String> = data["fields"]
-                    .as_array()
-                    .expect("an edit lists its fields")
-                    .iter()
-                    .map(|f| ChangedField::deserialize(f).expect("edited names its fields as ChangedField").name())
-                    .collect();
-                tr!("修改{{fields}}", fields = fields.join(&tr!("、")))
+                let names = match edit {
+                    Some((b, a)) if b.deleted != a.deleted => vec![ChangedField::Completions.name()],
+                    Some(_) => vec![ChangedField::CompletionDate.name()],
+                    None => edited_names(e, n),
+                };
+                tr!("修改{{fields}}", fields = names.join(&tr!("、")))
             }
             Kind::TaskMoved | Kind::FolderMoved => tr!("移到“{{to}}”", to = data["to"].as_str().expect("a move says where to")),
             _ => kind.one(),
@@ -888,8 +1022,8 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
     let (title, detail) = match of_main.as_slice() {
         [t] => (t.name.clone(), upper_first(&t.said.iter().map(|(_, said)| said.as_str()).collect::<Vec<_>>().join(&tr!("、")))),
         many => {
-            let listed = many.iter().take(3).map(|t| t.name.as_str()).collect::<Vec<_>>().join(&tr!("、"));
-            (upper_first(&main.many(many.len())), if many.len() > 3 { tr!("{{items}} 等", items = listed) } else { listed })
+            let names: Vec<String> = many.iter().map(|t| t.name.clone()).collect();
+            (upper_first(&main.many(many.len())), listed(&names, 3))
         }
     };
     let others = things.len() - of_main.len();
@@ -969,7 +1103,7 @@ impl LogField {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum ChangedField {
@@ -986,6 +1120,7 @@ pub enum ChangedField {
     Completions,
     DoneAt,
     CompletionDate,
+    Status,
     Order,
     Name,
     Parent,
@@ -994,6 +1129,7 @@ pub enum ChangedField {
     SortBy,
     Show,
     Holder,
+    Content,
 }
 
 impl ChangedField {
@@ -1012,6 +1148,7 @@ impl ChangedField {
             ChangedField::Completions => tr!("完成次数", context = "log"),
             ChangedField::DoneAt => tr!("完成时间", context = "log"),
             ChangedField::CompletionDate => tr!("完成日期", context = "log"),
+            ChangedField::Status => tr!("状态", context = "log"),
             ChangedField::Order => tr!("顺序", context = "log"),
             ChangedField::Name => tr!("名称", context = "log"),
             ChangedField::Parent => tr!("位置", context = "log"),
@@ -1020,6 +1157,7 @@ impl ChangedField {
             ChangedField::SortBy => tr!("排序方式", context = "log"),
             ChangedField::Show => tr!("出现在", context = "log"),
             ChangedField::Holder => tr!("所属", context = "log"),
+            ChangedField::Content => tr!("内容", context = "log"),
         }
     }
 }

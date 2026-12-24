@@ -175,3 +175,57 @@ async fn a_reminder_handled_counts_no_more_once_a_time_of_its_repeating_task_is_
     assert_eq!(t.snapshot(&alice).await["tasks"][0]["due"]["date"], "2025-11-02");
     assert_eq!(t.snapshot(&alice).await["reminder_handles"], json!([]));
 }
+
+#[tokio::test]
+async fn an_agent_has_the_user_reminded_later_once_or_no_more() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    // By her clock in Shanghai, eight hours ahead of the server's.
+    let snooze = async |task: i64, until: Value| {
+        t.tool(&alice, "snooze", json!({ "task": task, "until": until, "today": "2025-11-01", "time": "20:26" })).await
+    };
+    let show = async |task: i64| t.ok(&alice, "show", json!({ "task": task, "today": "2025-11-01", "time": "20:26" })).await;
+    t.ok(&alice, "add", json!({ "title": "取快递" })).await;
+    t.ok(&alice, "add", json!({ "title": "交电费", "due": "2025-11-01 20:00", "remind": 0 })).await;
+
+    // Of one with no reminder of its own, in so long.
+    let r = snooze(1, json!("30m")).await;
+    assert_eq!((r.status, r.body["data"]["remind_later"].as_str()), (StatusCode::OK, Some("2025-11-01 20:56")), "{}", r.body);
+    let shown = show(1).await;
+    assert_eq!(shown["data"]["remind_later"], "2025-11-01 20:56");
+    assert!(shown["text"].as_str().unwrap().contains("提醒：2025-11-01 20:56 提醒一次"), "{}", shown["text"]);
+    let handles = t.snapshot(&alice).await["reminder_handles"].clone();
+    assert_eq!(handles, json!([{ "task": handles[0]["task"], "at": NOW, "until": NOW + 30 * 60_000, "asked": true }]));
+
+    // At a time of her clock, of one whose own reminder has come: that is seen with it.
+    let r = snooze(2, json!("2025-11-02 09:00")).await;
+    assert_eq!(r.body["data"]["remind_later"], "2025-11-02 09:00", "{}", r.body);
+    let asked = json!({ "zone": "Asia/Shanghai", "now": NOW, "telling": "brief", "digest": null });
+    let to_come = t.call("POST", "/reminders", Some(&alice), Some(asked)).await.body["reminders"].clone();
+    let said = |i: usize| (to_come[i]["title"].clone(), to_come[i]["at"].as_i64().unwrap(), to_come[i]["body"].clone());
+    assert_eq!(said(0), (json!("取快递"), NOW + 30 * 60_000, json!("")));
+    assert_eq!(said(1), (json!("交电费"), 1_762_045_200_000, json!("昨天 20:00 截止")));
+    assert_eq!(to_come.as_array().unwrap().len(), 2);
+
+    // Called off, once.
+    let r = snooze(1, Value::Null).await;
+    assert_eq!((r.status, &r.body["data"]["remind_later"]), (StatusCode::OK, &Value::Null), "{}", r.body);
+    assert_eq!(show(1).await["data"].get("remind_later"), None);
+    assert_eq!(snooze(1, Value::Null).await.status, StatusCode::CONFLICT);
+
+    // To no later than now, for longer than there are dates, at no time of day.
+    for until in [json!(0), json!("2025-11-01 20:26"), json!(u32::MAX), json!("2025-11-02"), json!("明天")] {
+        let r = snooze(1, until.clone()).await;
+        assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("until")), "{until}: {}", r.body);
+    }
+    // Without her clock, or by one nowhere has.
+    for clock in [json!({}), json!({ "today": "2025-11-01" }), json!({ "today": "2025-10-01", "time": "20:26" })] {
+        let mut args = json!({ "task": 1, "until": "30m" });
+        args.as_object_mut().unwrap().extend(clock.as_object().unwrap().clone());
+        let r = t.tool(&alice, "snooze", args).await;
+        assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("time")), "{}", r.body);
+    }
+    // Ended, it reminds of nothing.
+    t.ok(&alice, "done", json!({ "tasks": [1] })).await;
+    assert_eq!(snooze(1, json!("30m")).await.status, StatusCode::CONFLICT);
+}

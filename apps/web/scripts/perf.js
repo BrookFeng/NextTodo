@@ -58,13 +58,27 @@ const tasks = Array.from({ length: OPEN + DONE }, (_, i) => {
   if (random() < 0.35) {
     t.due = { date: day(int(-10, 60)) };
     if (random() < 0.3) t.due.time = `${String(int(8, 20)).padStart(2, "0")}:${pick(["00", "30"])}`;
-    if (random() < 0.12) t.due.repeat = { every: pick([1, 1, 2, 7]), unit: pick(["day", "week"]), from: "due" };
+    if (i < OPEN && random() < 0.12) t.due.repeat = { every: pick([1, 1, 2, 7]), unit: pick(["day", "week"]), from: "due" };
   }
   if (random() < 0.1) t.tags = [pick(["工作", "家里", "急", "等回复"])];
-  if (i >= OPEN) t.done = true;
+  // Over two years, as they would be: all of them today, the calendar would list them on the one day.
+  if (i >= OPEN) Object.assign(t, { done: true, done_at: Date.now() - int(0, 730 * 86400_000) });
   return t;
 });
 await send(tasks);
+// A folder with as much in it as an import, or years of use, puts there.
+const BIG = { name: "从别处导入", open: 1000, done: 1500 };
+const big = uuid();
+await send([
+  { op: "folder.create", id: big, name: BIG.name },
+  ...Array.from({ length: BIG.open + BIG.done }, (_, i) => ({
+    op: "task.create",
+    id: uuid(),
+    title: `${pick(WORDS)}${pick(THINGS)} 导入 ${i + 1}`,
+    folder_id: big,
+    ...(i >= BIG.open && { done: true, done_at: Date.now() - int(0, 730 * 86400_000) }),
+  })),
+]);
 // Chains of three to six in a folder, among the open ones, a dependency for every fifth of them.
 const byFolder = Map.groupBy(tasks.slice(0, OPEN), (t) => t.folder_id);
 const deps = [];
@@ -76,6 +90,9 @@ for (const ts of byFolder.values()) {
   }
 }
 await send(deps);
+// Pages of filters, whose counts the sidebar works out as anything changes (docs/ui/pages.md#筛选页面).
+const PAGES = [{ name: "今天", due: "today" }, { name: "明天", due: "tomorrow" }, { name: "七天内", due: "week" }, { name: "收集箱", direct: true }];
+await send([{ op: "prefs.set", filters: PAGES.map((f) => ({ ...f, page: uuid() })) }]);
 console.log(`${folders.length} 个文件夹，${OPEN} 项未完成，${DONE} 项已完成，${deps.length} 条依赖`);
 
 const PROFILES = [
@@ -119,7 +136,7 @@ async function clickText(page, text) {
   await page.evaluate(() => document.querySelector("[data-perf]")?.removeAttribute("data-perf"));
 }
 
-const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "打开有 100 多项的文件夹", "切到关系图", "回到接下来"];
+const STEPS = ["打开（已登录）", "勾掉一项", "往下滚，画出下一批", "快速添加里打 10 个字", "切到日历", "切到文件夹", "搜索里打拼音 baogao", "打开有 100 多项的文件夹", "切到关系图", `打开有 ${BIG.open} 项待办的文件夹`, `展开那里的 ${BIG.done} 项已完成`, "勾掉那里的一项", "回到接下来", "拉出左栏", "打开筛选页面“七天内”"];
 const rows = new Map(STEPS.map((s) => [s, {}]));
 const browser = await chromium.launch();
 try {
@@ -166,9 +183,29 @@ try {
     time("切到日历", await timed(page, () => clickText(page, "日历")));
     // On a computer the folders are in the sidebar.
     if (p.mobile) time("切到文件夹", await timed(page, () => clickText(page, "文件夹")));
+    const search = page.locator("input[type=search]").first();
+    time(
+      "搜索里打拼音 baogao",
+      await timed(page, async () => {
+        await search.click();
+        await page.keyboard.type("baogao", { delay: 30 });
+      }),
+    );
+    await search.fill("");
+    await search.press("Escape");
+    if (p.mobile) await clickText(page, "取消");
+    await settle(page);
     time("打开有 100 多项的文件夹", await timed(page, () => clickText(page, "项目 1")));
     time("切到关系图", await timed(page, () => clickText(page, "关系图")));
+    await clickText(page, "列表");
+    if (p.mobile) await clickText(page, "文件夹");
+    await settle(page);
+    time(`打开有 ${BIG.open} 项待办的文件夹`, await timed(page, () => clickText(page, BIG.name)));
+    time(`展开那里的 ${BIG.done} 项已完成`, await timed(page, () => page.locator(".fold-row").last().click()));
+    time("勾掉那里的一项", await timed(page, () => page.locator(".row.task button[aria-label=标为完成]").first().click()));
     time("回到接下来", await timed(page, () => clickText(page, "接下来")));
+    if (p.mobile) time("拉出左栏", await timed(page, () => page.locator("button[aria-label=展开左栏]").click()));
+    time("打开筛选页面“七天内”", await timed(page, () => clickText(page, "七天内")));
     await context.close();
   }
 } finally {

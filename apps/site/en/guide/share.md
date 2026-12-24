@@ -27,7 +27,7 @@ In the sharing panel, the owner clicks "Can edit ▾" on a member's right and pi
 
 ## Shared with me
 
-Folders others share with you are in a group of their own, "Shared with me": under the folder tree in the left column on computers, on the "Folders" page on phones. Each says who shared it.
+Folders others share with you are in a group of their own, "Shared with me": under the folder tree in the sidebar on computers, on the "Folders" page on phones. Each says who shared it.
 
 When the owner lets you "Can edit", you can see and change everything in it: add, change, complete and delete tasks and subfolders, set their order, and assign them. Only the owner can rename the folder itself, change its color and icon, move or delete it, and manage its members.
 
@@ -48,7 +48,7 @@ Next, "Done" and reminders show only your tasks: your private ones, and those in
 
 The calendar and the calendar widgets also list tasks others are on, paler and marked with the assignee, so you can follow along and remind them in time. They're in the [calendar subscription](./basics#ical) too, with the assignees after the title. If you'd rather not see them, turn off "Show others' tasks in the calendar" at the bottom of the sharing panel; it applies to that folder only, on all your devices, and the calendar then shows only your tasks from it.
 
-<img src="../../../../docs/images/en/guide-share-calendar.webp" width="560" alt="The list for December 12 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
+<img src="../../../../docs/images/en/guide-share-calendar.webp" width="560" alt="The list for December 24 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
 
 Others' changes appear in real time, usually without a word, with two exceptions that concern you:
 
@@ -61,7 +61,7 @@ Tap "View" on the bar to open the task. The bottom of a task's details says who 
 
 Tasks and folders can move between shared and private folders. Dependencies only link tasks in one place (private tasks, or one shared folder), so moving in or out:
 
-- removes dependencies on tasks outside;
+- removes dependencies on tasks outside, keeping those among the ones moved together;
 - removes assignees who can't see the new place (moving into a private folder removes them all).
 
 The bar says what was removed, and "Undo" puts it all back.

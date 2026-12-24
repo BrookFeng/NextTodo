@@ -4,7 +4,8 @@ import type { Folder } from "../api/types/Folder";
 import type { Remind } from "../api/types/Remind";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { Task } from "../api/types/Task";
-import { apply, fromSnapshot, toSnapshot } from "./apply";
+import { apply } from "./apply";
+import { emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
 import { groups, ops, type Part } from "./tidy";
 
@@ -51,7 +52,7 @@ function tidy(
 ) {
   const job: AiJob = { id: id(99), folder_id: at === null ? null : id(at), kind: "tidy", text: "整理", local_time: "2026-11-09 10:00 星期一", state: "ready", error: null, suggestions, created_at: askedAt, updated_at: askedAt };
   const dependencies = deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 }));
-  const board = new Board({ folders, tasks, dependencies, completions: [], attachments: [], ai_jobs: [job], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-11-12" }, ME);
+  const board = new Board({ ...emptySnapshot(), folders, tasks, dependencies, ai_jobs: [job] }, { today: "2026-11-12" }, ME);
   const shown = groups(job, board, (_, p) => keep(p.key, p));
   const taken = shown.flatMap((g) => g.parts.filter((p) => keep(p.key, p)));
   const d = fromSnapshot(board.snapshot);

@@ -4,6 +4,7 @@
 
 import { type Editing, editing, fit, reveal } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
+import { still } from "../ui/motion";
 import type { Data, Nt, PluginCard, SwipeAction } from "./api";
 import type { Start, ToFrame } from "./protocol";
 
@@ -808,7 +809,7 @@ class NtWheel extends HTMLElement {
     const col = this.#col!;
     const at = [...col.querySelectorAll("button")].findIndex((b) => b.dataset.value === this.value);
     if (at < 0) return;
-    col.scrollTo({ top: at * ROW, behavior: gliding && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+    col.scrollTo({ top: at * ROW, behavior: gliding && !still() ? "smooth" : "auto" });
   }
 }
 customElements.define("nt-wheel", NtWheel);
@@ -840,6 +841,7 @@ const SWIPES: Record<SwipeAction, [string, string, string, string]> = {
   reschedule: ["calendar-arrow-right", "改期", "Reschedule", "var(--nt-warn)"],
   move: ["folder-input", "移动到", "Move to", "var(--nt-outline)"],
   star: ["star", "标星", "Star", "var(--nt-warn)"],
+  copy: ["copy", "复制标题", "Copy title", "var(--nt-outline)"],
   more: ["ellipsis", "更多", "More", "var(--nt-outline)"],
   delete: ["trash-2", "删除", "Delete", "var(--nt-error)"],
 };
@@ -899,7 +901,7 @@ class NtTask extends HTMLElement {
       :host([swipe]) { overflow: hidden; touch-action: pan-y pinch-zoom; }
       .check { flex: none; display: grid; place-items: center; place-content: center; }
       .paused ~ .title { color: var(--nt-text-variant); }
-      .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .title { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
       /* Whole however long the title before it, as in the lists (docs/design/tags.md#星标). */
       .star { flex: none; display: inline-flex; margin-inline-start: -8px; color: var(--nt-warn); }
       .star svg { fill: currentColor; }
@@ -1027,13 +1029,15 @@ class NtPluginCard extends HTMLElement {
     this.#root.innerHTML = `<style>
       :host { display: block; }
       ${COMMON}
-      .card { position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
+      .card { --nt-card-padding-x: var(--nt-space); --nt-card-padding-y: 12px;
+        position: relative; isolation: isolate; height: 100%; padding: 12px var(--nt-space); overflow: hidden; contain: layout paint; cursor: pointer;
         background: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge);
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .card::after { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: var(--nt-press); opacity: 0; transition: opacity .15s; pointer-events: none; }
       @media (hover: hover) { .card:hover::after { opacity: 1; } }
       .card:active::after { opacity: 1; }
       .card:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
+      .own { height: 100%; container-type: inline-size; }
       .title { font-size: 13px; color: var(--nt-text-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .value { margin-top: 2px; font-size: 28px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .text { margin-top: 4px; white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -1109,7 +1113,7 @@ class NtMarkdown extends HTMLElement {
       ul.contains-task-list { list-style: none; padding-left: 0; }
       li.ck { position: relative; padding-left: 28px; list-style: none; }
       li.ck > .ck-own { padding: 3px 0; }
-      li.ck.on > .ck-own { color: var(--nt-outline); text-decoration: line-through; }
+      li.ck.on > .ck-own { text-decoration: line-through; }
       li > :is(ul, ol) { margin: 0; }
       .box { position: absolute; left: 0; top: 7px; width: 18px; height: 18px; border-radius: 5px; border: 1.8px solid var(--nt-outline); display: grid; place-items: center; color: transparent; }
       .box[data-checked="true"] { background: var(--nt-primary); border-color: var(--nt-primary); color: var(--nt-on-primary); }
@@ -1164,7 +1168,6 @@ class NtEditor extends HTMLElement {
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
       .editor { position: relative; }
       .box { display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; background: none; }
-      .box::placeholder { color: var(--nt-outline); }
       /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor for
          that to be scrolled into sight above the row. Of no height of its own, which the box's measured rule has. */
       .editor .box.copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; scroll-margin-bottom: calc(var(--tool) + 1px); }

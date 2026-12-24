@@ -3,14 +3,14 @@
 //! every device ends up with the same, whatever version of the app each runs.
 
 use nexttodo_core::model::{AiJob, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated};
-use nexttodo_core::ops::Op;
+use nexttodo_core::ops::{DeviceSet, Op};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 
 use super::commit::{Cleared, Made};
 use crate::error::ApiError;
 use crate::mutate::{self, Actor, Done, Recorded};
-use crate::store;
+use crate::store::{self, Own};
 
 /// Marks files `cleared`, with the records of those this device has none of: uploaded on another
 /// device only.
@@ -45,7 +45,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
     // devices, was rolled back. From elsewhere too: the sessions are this device's own.
     for op in &ops {
         match op {
-            Op::DeviceSet { id, .. } => store::link_device(c, *id, actor.token_id)?,
+            Op::DeviceSet(DeviceSet { id, .. }) => store::link_device(c, *id, actor.token_id)?,
             Op::DeviceAlias { id, alias } => {
                 if let Some(session) = store::device_session(c, *id)? {
                     store::rename_session(c, &session, alias.as_ref())?;
@@ -60,7 +60,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
 fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -> Result<(), ApiError> {
     match effect {
         Effect::Folder(Change::Created(f)) => store::insert_folder(c, user, f)?,
-        Effect::Folder(Change::Updated { after, .. }) => store::update_folder(c, after)?,
+        Effect::Folder(Change::Updated { after, .. }) => store::update_folder(c, user, after)?,
         Effect::Folder(Change::Deleted(f)) => store::delete_folder(c, f.id)?,
         Effect::Task(Change::Created(t)) => {
             store::insert_task(c, user, t)?;
@@ -108,21 +108,22 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
             store::put_plugin(c, user, before, after, at)?;
         }
         Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, p, at)?,
-        Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) => store::put_plugin_data(c, user, d)?,
-        Effect::PluginData(Change::Deleted(d)) => store::delete_plugin_data(c, user, d)?,
-        Effect::PluginBadge(Change::Created(b) | Change::Updated { after: b, .. }) => store::put_plugin_badge(c, user, b)?,
-        Effect::PluginBadge(Change::Deleted(b)) => store::delete_plugin_badge(c, user, b)?,
-        Effect::PluginMark(Change::Created(m) | Change::Updated { after: m, .. }) => store::put_plugin_mark(c, user, m)?,
-        Effect::PluginMark(Change::Deleted(m)) => store::delete_plugin_mark(c, user, m)?,
-        Effect::PluginCard(Change::Created(k) | Change::Updated { after: k, .. }) => store::put_plugin_card(c, user, k)?,
-        Effect::PluginCard(Change::Deleted(k)) => store::delete_plugin_card(c, user, k)?,
-        Effect::ReminderHandle(Change::Created(h) | Change::Updated { after: h, .. }) => store::put_reminder_handle(c, user, h)?,
-        Effect::ReminderHandle(Change::Deleted(h)) => store::delete_reminder_handle(c, user, h.task)?,
-        Effect::NextOrder(Change::Created(p) | Change::Updated { after: p, .. }) => store::put_next_order(c, user, p)?,
-        Effect::NextOrder(Change::Deleted(p)) => store::delete_next_order(c, user, p.task)?,
+        Effect::PluginData(change) => own(c, user, change)?,
+        Effect::PluginBadge(change) => own(c, user, change)?,
+        Effect::PluginMark(change) => own(c, user, change)?,
+        Effect::PluginCard(change) => own(c, user, change)?,
+        Effect::ReminderHandle(change) => own(c, user, change)?,
+        Effect::NextOrder(change) => own(c, user, change)?,
         Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())
+}
+
+fn own<T: Own>(c: &Connection, user: &str, change: &Change<T>) -> rusqlite::Result<()> {
+    match change {
+        Change::Created(t) | Change::Updated { after: t, .. } => store::put_own(c, user, t),
+        Change::Deleted(t) => store::delete_own(c, user, t),
+    }
 }
 
 /// The next number is past `number`, as it was where the task got it.
@@ -225,7 +226,7 @@ mod tests {
         /// without the drive.
         fn assert_same(&self) {
             for sql in SHARED {
-                let sql = sql.replace("SELECT * FROM ai_jobs", "SELECT id, owner_id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy, recap, report FROM ai_jobs");
+                let sql = sql.replace("SELECT * FROM ai_jobs", "SELECT id, owner_id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, from_time, apply, to_tidy, recap, report FROM ai_jobs");
                 assert_eq!(dump(&self.a, &sql), dump(&self.b, &sql), "{sql}");
             }
         }

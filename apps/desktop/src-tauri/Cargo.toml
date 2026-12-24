@@ -89,6 +89,9 @@ tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["
 tempfile = "3.27.0"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
+# The proxy macOS and Windows are set to use, for the server's requests (src/proxy.rs), found as the HTTP plugin's
+# reqwest finds it for the page's.
+hyper-util = { version = "0.1.21", default-features = false, features = ["client-proxy", "client-proxy-system"] }
 tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls"] }
 
 # Putting the command line on the user's PATH, and seeing whether it is (src/cli.rs); the desktop's

@@ -1,15 +1,16 @@
 // Dragging a task in the calendar to another day, or another half hour of the time grid
 // (docs/ui/drag.md): lifted as the lists' rows are (drag.ts), a copy following the pointer over the day
 // it would go to, lit, or a frame where it would go; held at the side, the page turns. A block's edges on
-// the time grid dragged, it gets longer or shorter.
+// the time grid dragged, it gets longer or shorter. And, with a mouse, a stretch of a day dragged out to add to.
 
 import { type RefObject, useEffect, useRef } from "react";
 import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { minutesOf, timeAt } from "../domain/dates";
 import { plus, shifted } from "../domain/repeat";
-import { type Block, type Drawn, resized, spanOf } from "../domain/timegrid";
+import { type Block, type Drawn, resized, type Slot, spanOf, stretch } from "../domain/timegrid";
 import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
+import { haptic } from "../ui/haptics";
 
 /** How near the calendar's side, and how long there, turns the page. */
 const EDGE = 32;
@@ -51,6 +52,10 @@ const moved = (now: Task, was: Task) =>
   now.start !== was.start ||
   now.start_time !== was.start_time ||
   now.completions?.count !== was.completions?.count;
+
+/** Whether the details lying over the middle cover a point (docs/ui.md#布局): no day there, nor a side, nor what
+ * scrolls scrolled from there. */
+const covered = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".detail-pane, .pane-edge");
 
 export interface CalendarDrag {
   /** The task an element's `data-task` names, if it may be dragged. */
@@ -101,9 +106,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       whole: boolean;
     } | null = null;
 
-    // Whether the details lying over the middle cover a point (docs/ui.md#布局): no day there, nor a side,
-    // nor what scrolls scrolled from there; the side by them is where the middle shows up to.
-    const covered = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".detail-pane, .pane-edge");
+    // The side by the details over the middle is where the middle shows up to.
     const shownRight = (right: number) => Math.min(right, document.querySelector(".over .detail-pane")?.getBoundingClientRect().left ?? right);
     // The day of what is on top at a point; on a bar, drawn in the first of its days, the day under it.
     const dayAt = (x: number, y: number) => {
@@ -114,6 +117,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     // What it is over, lit or framed; the page turning while it is held at a side.
     const aim = () => {
       const s = l!;
+      const [was, at] = [s.on, s.slot];
       s.ghost.style.transform = `translate(${s.x - s.grab.x}px, ${s.y - s.grab.y}px)`;
       const on = dayAt(s.x, s.y);
       const column = !s.whole && on?.classList.contains("tg-col") ? on : null;
@@ -133,6 +137,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         s.slot = undefined;
         s.frame?.remove();
       }
+      if (was && s.on && (s.on !== was || s.slot !== at)) haptic("tick");
       // The page, which stays as what it holds slides in.
       const box = el.getBoundingClientRect();
       const side = s.held || covered(s.x, s.y) ? 0 : s.x < box.left + EDGE ? -1 : s.x > shownRight(box.right) - EDGE ? 1 : 0;
@@ -340,5 +345,60 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       removeEventListener("keydown", key, true);
       removeEventListener("blur", blur);
     };
+  }, [page]);
+}
+
+/** Drags out a stretch of a day of the time grid in `page`, with a mouse, from where nothing is on it: a frame over the half
+ * hours from the one pressed to the one the pointer is by, `pick`ed once let go (docs/ui/calendar.md). */
+export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date: string, at: Slot) => void) {
+  const latest = useRef(pick);
+  useEffect(() => {
+    latest.current = pick;
+  });
+  useEffect(() => {
+    const el = page.current!;
+    const scroller = scrollerOf(el);
+    let l: { column: HTMLElement; frame: HTMLElement; from: number; to: number; x: number; y: number; following: number } | null = null;
+    const slotAt = (column: HTMLElement, y: number) => {
+      const box = column.getBoundingClientRect();
+      return Math.min(Math.max(Math.floor(((y - box.top) / box.height) * SLOTS), 0), SLOTS - 1);
+    };
+    const aim = () => {
+      const s = l!;
+      s.to = slotAt(s.column, s.y);
+      Object.assign(s.frame.style, across(Math.min(s.from, s.to), Math.max(s.from, s.to) + 1));
+    };
+    // Each frame, as what scrolls keeps scrolling near its top or bottom.
+    const follow = () => {
+      const s = l!;
+      if (!covered(s.x, s.y)) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
+      aim();
+      s.following = requestAnimationFrame(follow);
+    };
+    const { stop } = hearDrags(el, ".tg-col, .tg-block", {
+      can: (on, held) => !held && on.classList.contains("tg-col"),
+      lift(column, x, y) {
+        const from = slotAt(column, y);
+        const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
+        Object.assign(frame.style, { left: "2px", right: "2px" });
+        column.append(frame);
+        // What was picked before makes way (dates.css).
+        el.dataset.stretching = "";
+        l = { column, frame, from, to: from, x, y, following: 0 };
+        follow();
+      },
+      move: (x, y) => void Object.assign(l!, { x, y }),
+      end(drop) {
+        const s = l!;
+        if (drop) aim();
+        l = null;
+        cancelAnimationFrame(s.following);
+        s.frame.remove();
+        delete el.dataset.stretching;
+        // Not where the week turned meanwhile, its days gone.
+        if (drop && s.column.isConnected) latest.current(s.column.dataset.day!, stretch(s.from, s.to));
+      },
+    });
+    return stop;
   }, [page]);
 }

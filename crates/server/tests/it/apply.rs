@@ -177,12 +177,7 @@ impl World {
         id.as_str().map_or(Value::Null, |id| json!(self.names[id]))
     }
 
-    /// What the case looks at of `user`'s data, in names.
-    async fn seen(&self, user: &str) -> Map<String, Value> {
-        self.seen_in(&self.t.snapshot(&self.secrets[user]).await)
-    }
-
-    /// The same of snapshot `snap`.
+    /// What the case looks at of snapshot `snap`, in names.
     fn seen_in(&self, snap: &Value) -> Map<String, Value> {
         let all = |key: &str| snap[key].as_array().unwrap().clone();
         let by = |key: &str, of: &dyn Fn(&Value) -> Value| -> Value {
@@ -291,6 +286,11 @@ impl World {
         let next_order: Map<String, Value> =
             all("next_order").iter().map(|p| (self.names[p["task"].as_str().unwrap()].clone(), p["sort_key"].clone())).collect();
         seen.insert("next_order".into(), next_order.into());
+        let handles: Map<String, Value> = all("reminder_handles")
+            .iter()
+            .map(|h| (self.names[h["task"].as_str().unwrap()].clone(), json!([h["at"], h["until"], h["asked"].as_bool().unwrap_or(false)])))
+            .collect();
+        seen.insert("handles".into(), handles.into());
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
@@ -461,6 +461,40 @@ async fn changes_go_as_the_fixtures_say() {
     }
 }
 
+/// What the effects of each kind change in a snapshot, by what names one: all but who is seen, which goes along with
+/// the changes.
+const LISTS: [(&str, &str, &[&str]); 10] = [
+    ("folder", "folders", &["id"]),
+    ("task", "tasks", &["id"]),
+    ("dependency", "dependencies", &["before", "after"]),
+    ("completion", "completions", &["task_id", "due", "again"]),
+    ("attachment", "attachments", &["id"]),
+    ("ai_job", "ai_jobs", &["id"]),
+    ("share", "shares", &["folder_id"]),
+    ("plugin", "plugins", &["id"]),
+    ("next_order", "next_order", &["task"]),
+    ("reminder_handle", "reminder_handles", &["task"]),
+];
+
+/// The lists of `snapshot` with `effects` on them, as the apps keep theirs by what they are sent (docs/web.md#同步).
+fn kept(snapshot: &Value, effects: &[Value]) -> BTreeMap<&'static str, BTreeMap<String, Value>> {
+    let named = |keys: &[&str], v: &Value| keys.iter().map(|k| v[*k].to_string()).collect::<Vec<_>>().join(" ");
+    LISTS
+        .iter()
+        .map(|&(kind, list, keys)| {
+            let mut all: BTreeMap<String, Value> = snapshot[list].as_array().unwrap().iter().map(|v| (named(keys, v), v.clone())).collect();
+            for e in effects.iter().filter(|e| e["kind"] == kind) {
+                if e["after"].is_null() {
+                    all.remove(&named(keys, &e["before"]));
+                } else {
+                    all.insert(named(keys, &e["after"]), e["after"].clone());
+                }
+            }
+            (list, all)
+        })
+        .collect()
+}
+
 async fn goes_as_it_says(c: Case) {
     let mut w = World::new().await;
     let me = c.me.clone().unwrap_or_else(|| "alice".into());
@@ -494,10 +528,13 @@ async fn goes_as_it_says(c: Case) {
         _ => panic!("{}: either an error, or what to expect", c.name),
     };
     assert_eq!(status, StatusCode::OK, "{}: {body}", c.name);
+    let effects = body["effects"].as_array().unwrap();
     if c.no_effects {
-        assert_eq!(body["effects"], json!([]), "{}", c.name);
+        assert_eq!(effects, &[] as &[Value], "{}", c.name);
     }
-    let seen = w.seen(&me).await;
+    let after = w.t.snapshot(&w.secrets[&me]).await;
+    assert_eq!(kept(&before, effects), kept(&after, &[]), "{}: its effects on what was there", c.name);
+    let seen = w.seen_in(&after);
     let wanted: BTreeMap<_, _> = wanted.into_iter().collect();
     for (what, mut value) in wanted {
         if what == "deps" {

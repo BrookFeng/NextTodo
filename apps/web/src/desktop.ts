@@ -11,8 +11,10 @@ import type { DeviceReminder } from "./api/types/DeviceReminder";
 import type { TaskId } from "./api/types/TaskId";
 import type { Language } from "./api/types/Language";
 import type { Op } from "./api/types/Op";
-import type { AppIcon, Notices } from "./mobile";
+import type { AppIcon } from "./mobile";
+import type { Notices } from "./mobile/watch";
 import type { DeviceNotice } from "./plugins/here";
+import { type Hex, rgbOf } from "./domain/color";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
@@ -183,6 +185,7 @@ export function watch(
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
       localStorage.removeItem(widgetNameKey(removed));
+      localStorage.removeItem(widgetTitlesKey(removed));
       localStorage.removeItem(widgetThroughKey(removed));
       localStorage.removeItem(widgetLockedKey(removed));
       widgetRemoved(removed);
@@ -227,13 +230,28 @@ export const windows10 = app === "desktop" && window.nexttodoWindows10 === true;
  * main window, on macOS, and on Windows from 11. */
 export const desktopShows = app === "desktop" && !inPanel && (desktopOs === "macOS" || (desktopOs === "Windows" && !windows10));
 
-/** Has the desktop show through this window, as light or dark as the page's `scheme`; or not, without one. */
-export async function showDesktop(scheme: Scheme | undefined) {
+/** What the system draws of the main window, as `dressWindow` last told it: kept with the window, which stays so
+ * when the page loads again. */
+type Dressed = { scheme: Scheme; through: boolean; bar: Hex | null };
+const DRESSED = "nexttodo.dressed";
+
+/** Has what the system draws of the main window go with the page: the desktop shows `through`, in the system's
+ * material (docs/ui/themes.md#玻璃), or on Windows the title bar is in `surface`, the page's background
+ * (docs/desktop.md#窗口和图标); as light or dark as the page's `scheme`. */
+export async function dressWindow(scheme: Scheme, through: boolean, surface: Hex) {
   const window = getCurrentWindow();
-  // The material is as light or dark as the window (on macOS, the whole app), which follows the system
-  // unless told otherwise: told only what the user picked, so that it goes on following the system else.
-  await window.setTheme(scheme === "system" ? null : scheme);
-  await (scheme ? window.setEffects({ effects: [desktopOs === "macOS" ? Effect.Sidebar : Effect.Mica] }) : window.clearEffects());
+  const windows = desktopOs === "Windows";
+  const kept = sessionStorage.getItem(DRESSED);
+  const was: Dressed = kept ? JSON.parse(kept) : { scheme: "system", through: false, bar: null };
+  const now: Dressed = { scheme: through || windows ? scheme : "system", through, bar: windows && !windows10 && !through ? surface : null };
+  sessionStorage.setItem(DRESSED, JSON.stringify(now));
+  await Promise.all([
+    // The window (on macOS, the whole app) follows the system unless told otherwise: told only what the user
+    // picked, so that it goes on following the system else.
+    now.scheme !== was.scheme && window.setTheme(now.scheme === "system" ? null : now.scheme),
+    through !== was.through && (through ? window.setEffects({ effects: [windows ? Effect.Mica : Effect.Sidebar] }) : window.clearEffects()),
+    now.bar !== was.bar && invoke<void>("color_title_bar", { color: now.bar && rgbOf(now.bar) }),
+  ]);
 }
 
 /** Tells the native part the interface's language, for the tray and reminders (docs/design/languages.md#用哪种). */
@@ -420,6 +438,8 @@ declare global {
 export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
 /** The name given the widget `label`, kept while it has one (widget.ts). */
 export const widgetNameKey = (label: string) => `nexttodo.widgetName.${label}`;
+/** Under which it keeps whether its month shows titles. */
+export const widgetTitlesKey = (label: string) => `nexttodo.widgetTitles.${label}`;
 /** Kept while the pointer goes through the widget `label` (widget.ts). */
 export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${label}`;
 /** Kept while the widget `label` is locked in place (widget.ts). */

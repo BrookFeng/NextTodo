@@ -4,13 +4,25 @@
 @keyframes push-in { from { transform: translateX(100%); box-shadow: -20px 0 40px rgba(0,0,0,.12); } }
 @keyframes pop-in { from { transform: translateX(-28%); opacity: .6; } }
 
-/* The bar's height: lower on a tab's own pages, where nothing is in it until scrolled, or only a plugin's
-   way back to its levels. */
-.screen { --nav-h: calc(44px * var(--text-scale)); }
-.screen.top { --nav-h: calc(32px * var(--text-scale)); }
+/* The bar's height, and the title's row's on a first page (views/Phone.tsx): what opens the sidebar is at the title's left
+   there, the bar over it with nothing else in it till scrolled. On a Mac the window's buttons are in the bar, and a theme's
+   picture is over the title: the bar has its row to itself, `--over` the title. `--start`: where the title starts. */
+.screen { --nav-h: calc(44px * var(--text-scale)); --over: var(--nav-h); }
+.screen.first { --over: 0px; --start: 52px; }
+.macos .phone .screen.first, .screen.first.arted { --over: var(--nav-h); --start: 16px; }
+/* Under the bar for what is chosen, the title's row steps back; the calendar's, whose month turns meanwhile, goes under it. */
+.screen.first.choosing:not(.pinned, .arted) .hero { visibility: hidden; }
+.macos .phone .screen.first.choosing .hero { visibility: visible; }
+.screen.pinned.choosing { --over: var(--nav-h); --start: 16px; }
+.screen.first:not(.scrolled, .choosing) .nav { pointer-events: none; }
+.screen.first .nav button { pointer-events: auto; }
 .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 8px 0;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; transition: background .2s, box-shadow .2s; }
 .screen.scrolled .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
+/* What opens the sidebar, its icon where the page's text starts, and the way back, no narrower than its arrow. */
+.nav-start { display: flex; align-items: center; min-width: 0; }
+.nav-start > .icon-btn { flex: none; }
+.nav-start > .back-btn { min-width: 32px; }
 .nav-title { font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
 .screen.scrolled .nav-title { opacity: 1; }
 .back-btn { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
@@ -22,25 +34,27 @@
 /* With a mouse, what lights up under it, hovered, pressed or on, is a circle of 32 round its icon; it is still
    40 to hit and to lay out. The smaller ones keep theirs. */
 @media (pointer: fine) { .icon-btn:not(.sm, .sb-fold, .fold-all, .md-tools *) { border: 4px solid transparent; background-clip: padding-box; } }
-:is(.cal-bar, .head-actions, .hero-actions, .widget-list) .icon-btn:is([aria-pressed="true"], .on) { background-color: var(--secondary-container); color: var(--on-secondary-container); }
+:is(.cal-bar, .tg-corner, .head-actions, .hero-actions, .widget-list) .icon-btn:is([aria-pressed="true"], .on) { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 
-.scroll { flex: 1; overflow-y: auto; padding-top: calc(var(--nav-h) + var(--safe-top)); padding-bottom: calc(var(--tabbar-h) + 84px); scroll-padding: calc(var(--nav-h) + var(--safe-top)) 0 calc(var(--tabbar-h) + 84px + 45px); }
-/* The time grid's page, and the month's with titles, keep their title row at the top, with the days
-   under it. The bar is opaque at once: fading in, it would show the grid scrolled to the hour under it. */
-.screen.pinned .nav { background: var(--surface); transition: none; }
-.screen.pinned .hero { position: sticky; top: 0; z-index: 7; background: var(--surface); }
-.screen .cal-top { scroll-margin-top: var(--hero); }
-.screen.pinned .cal-page.time .tg-head, .screen.pinned .cal-page.titles .cal-week { top: var(--hero); }
-.screen.pinned .cal-page.titles .cal-titled-day { scroll-margin-top: calc(var(--hero) + 28px); }
+/* `--under`: the room at its end, the quick add bar's too where there is one. */
+.scroll { --under: calc(var(--tabbar-h) + 24px); flex: 1; overflow-y: auto; padding-top: calc(var(--over) + var(--safe-top)); padding-bottom: var(--under); scroll-padding: calc(var(--nav-h) + var(--safe-top)) 0 calc(var(--under) + 45px); }
+.screen.adds > .scroll { --under: calc(var(--tabbar-h) + 84px); }
+/* The calendar's title row, and the days of the week under it, stay over what scrolls, which is cut off at them: nothing goes
+   under them, for them to need a background of their own. */
+.page-head { padding-top: calc(var(--over) + var(--safe-top)); }
+.screen.pinned > .scroll { padding-top: 0; scroll-padding-top: 0; }
 .scroll.fill { display: flex; flex-direction: column; overflow: hidden; padding-bottom: var(--tabbar-h); }
 /* Nothing scrolls here, so a long folder name keeps to two lines and leaves the graph its room. */
 .scroll.fill .large-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 16px 0; }
+/* The buttons go on a line of their own where the title would have no room for a word beside them. */
+.screen.first .hero { flex-wrap: wrap; align-items: center; min-height: calc(44px * var(--text-scale)); padding: 0 8px 0 var(--start); }
+.screen.first .hero > .hero-actions { margin-left: auto; }
+.screen.first .large-title { flex: 1 1 0; min-width: min(100%, 3.1em); font-size: 28px; }
 /* A group right under the title, as the settings' first is. */
 .hero + .group { margin-top: 12px; }
 /* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. The buttons stay
    for screen readers, whose swipes move between items. */
-.cal-hero { padding-bottom: 4px; }
 .cal-hero .cal-bar { flex: 1; min-width: 0; margin: 0; }
 @media (pointer: coarse) { .cal-hero .turn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .text-btn.select-text { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
@@ -48,7 +62,7 @@
 .large-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
 .subtitle { margin: 4px 16px 6px; font-size: 15px; color: var(--on-surface-variant); }
 /* How syncing through a drive goes, under the date; the padding makes it easier to tap. */
-.sync-line { display: flex; align-items: center; gap: 5px; max-width: calc(100% - 32px); margin: -6px 16px 0; padding: 6px 0; font-size: 13px; color: var(--outline); }
+.sync-line { display: flex; align-items: center; gap: 5px; max-width: calc(100% - 32px); margin: -6px 16px 0; padding: 6px 0; font-size: 13px; color: var(--on-surface-faint); }
 .sync-line > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sync-line svg { flex: none; }
 /* Held up, the reason is written out whole, the icon by its first line: it says what to do. */
@@ -76,28 +90,28 @@
 .nav .batch-title { font-size: 18px; font-weight: 600; white-space: nowrap; }
 .nav .batch-all { justify-self: end; }
 
-/* The pages in 更多 in a grid over the tab bar, a menu with a dialog's corners (docs/ui/plugins.md#更多网格);
-   `--grid-x` its room on each side, which views/MoreGrid.tsx grows it from the item by. */
-.grid-scrim { position: absolute; z-index: 59; inset: 0; background: rgba(0, 0, 0, .16); }
-.grid-scrim[data-state="open"] { animation: fade var(--in-menu); }
-.grid-scrim[data-state="closed"] { animation: fade-out var(--out-menu) var(--ease-exit) forwards; }
-.menu.more-grid { --grid-x: 12px; position: absolute; left: var(--grid-x); right: var(--grid-x); bottom: calc(var(--tabbar-h) + 8px); min-width: 0; max-height: 60%;
-  display: flex; flex-direction: column; overflow: hidden; padding: 4px 8px 8px; border-radius: 28px; }
-.more-grid-head { display: flex; align-items: center; justify-content: space-between; padding-left: 12px; }
-.more-grid-title { font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
-.page-tiles { min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(25%, 76px), 1fr)); }
-.page-tile { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px 10px; font-size: 12px; color: var(--on-surface); }
-.page-tile-ic { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; background: var(--group-bg); transition: background-color .15s; }
-.page-tile:is(.on, [data-pointed]) .page-tile-ic { background: var(--secondary-container); color: var(--on-secondary-container); }
-.page-tile.on .page-tile-title { color: var(--primary); }
-.page-tile > :not(.page-tile-ic) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-tile-sub { margin-top: -4px; font-size: 11px; color: var(--on-surface-variant); }
-.page-tiles.reordering > .page-tile { transition: transform .2s var(--ease); }
-.page-tile[data-lifted] { visibility: hidden; }
-/* A copy of the tile lifted follows the finger over the panel, a little bigger. */
-.tile-ghost { position: fixed; z-index: 61; margin: 0; pointer-events: none; scale: 1.08; animation: tile-lift .15s var(--ease); }
-.tile-ghost .page-tile-ic { box-shadow: var(--shadow-3); }
-@keyframes tile-lift { from { scale: 1; } }
+/* ---------- the sidebar on a phone ---------- */
+/* In from the left over the page and the tab bar (docs/ui/pages.md#手机上的左栏), as a sheet from below, its rows a
+   finger's height. */
+.drawer { position: absolute; z-index: 21; top: 0; bottom: 0; left: 0; width: min(280px * var(--text-scale), 100% - 56px); padding-top: var(--safe-top); overflow: hidden;
+  background: var(--surface-low); border-radius: 0 28px 28px 0; box-shadow: 8px 0 32px rgba(0, 0, 0, .14); transition: transform var(--in-panel) var(--ease); }
+.drawer.enter { animation: drawer-in var(--in-panel) var(--ease); }
+.drawer.leave { animation: drawer-out var(--out-panel) var(--ease-exit) forwards; }
+@keyframes drawer-in { from { transform: translateX(-100%); } }
+@keyframes drawer-out { to { transform: translateX(-100%); } }
+/* Swiped sideways, it moves by the finger; up and down, its list scrolls. */
+.drawer.dragging { transition: none; }
+.drawer, .drawer .sb-scroll { touch-action: pan-y; }
+.drawer .sb-inner { width: 100%; }
+.drawer .search { height: 40px; font-size: 16px; }
+.drawer .sb-item { height: auto; min-height: 44px; margin-bottom: 0; font-size: 16px; }
+.drawer .sb-item .count { font-size: 14px; }
+.drawer .sb-label { height: 28px; margin-block: 12px 0; font-size: 13px; }
+.drawer .sb-label .sb-fold { width: 40px; height: 40px; border-radius: 20px; margin-right: -10px; }
+.drawer .sb-foot { padding-bottom: calc(8px + var(--safe-bottom)); }
+/* The arrow that unfolds a folder, a finger's width on either side of it. */
+.drawer .sb-item .tw { position: relative; align-self: stretch; }
+.drawer .sb-item .tw::before { content: ""; position: absolute; inset: 0 -10px; }
 
 /* Android's quick add card: a sheet at the bottom, the app it is over showing dimmed above it. */
 .in-card, .in-card body, .app.card { background: transparent; }

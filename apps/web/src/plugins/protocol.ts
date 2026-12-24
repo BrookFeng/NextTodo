@@ -2,72 +2,15 @@
 // NextTodo knows which plugin and place a message is from by the frame it came from, never by what it says.
 
 import type { Theme } from "../api/types/Theme";
-import type { Context, ErrorCode, Events } from "./api";
+import type { Context, ErrorCode, Events, Nt } from "./api";
 
-/** What a frame asks NextTodo to do, as `nt`'s calls are named. */
-export type Call =
-  | "data"
-  | "apply"
-  | "storage.get"
-  | "storage.set"
-  | "storage.remove"
-  | "storage.keys"
-  | "badges.set"
-  | "badges.list"
-  | "marks.set"
-  | "marks.list"
-  | "cards.set"
-  | "cards.list"
-  | "notify.schedule"
-  | "notify.cancel"
-  | "notify.list"
-  | "ui.open"
-  | "ui.toast"
-  | "ui.confirm"
-  | "ui.pickTask"
-  | "ui.pickFolder"
-  | "ui.pickDate"
-  | "ui.pickLook"
-  | "ui.choose"
-  | "ui.pickTime"
-  | "ui.dialog"
-  | "ui.openUrl"
-  | "ui.close"
-  | "ui.go"
-  | "ui.quickAdd"
-  | "ui.sound"
-  | "ui.swipe"
-  | "filter.get"
-  | "filter.set"
-  | "format.date"
-  | "format.due"
-  | "format.markdown"
-  | "history"
-  | "files.read"
-  | "files.attach"
-  | "files.open"
-  | "files.save"
-  | "device.copy"
-  | "device.paste"
-  | "device.share"
-  | "device.vibrate"
-  | "device.keepAwake"
-  | "device.location"
-  | "device.storage.get"
-  | "device.storage.set"
-  | "device.storage.remove"
-  | "device.storage.keys"
-  | "undo"
-  | "dates.next"
-  | "dates.times"
-  | "dates.day"
-  | "ai.complete"
-  | "ai.available"
-  | "plugins.keys"
-  | "plugins.get"
-  | "plugins.cards"
-  | "auth.signIn"
-  | "backup";
+/** The functions of `T` that answer later, by where they are in it: `ui.toast`. */
+type Named<T, In extends string = ""> = {
+  [K in keyof T & string]: T[K] extends (...args: never) => infer R ? (R extends Promise<unknown> ? `${In}${K}` : never) : T[K] extends object ? Named<T[K], `${In}${K}.`> : never;
+}[keyof T & string];
+
+/** What a frame asks NextTodo to do, as `nt`'s functions are named. */
+export type Call = Named<Nt>;
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }

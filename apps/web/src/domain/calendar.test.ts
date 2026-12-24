@@ -2,9 +2,10 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
-import { apply, fromSnapshot, toSnapshot } from "./apply";
+import { apply } from "./apply";
+import { emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
-import { completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
+import { agenda, completionDateOps, completionTimeOps, doneByDay, dueBetween, endedBetween, endedByDay, markedBetween, showsAll } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -13,7 +14,7 @@ const task = (n: number, title: string, extra: Partial<Task>): Task => ({
   created_at: 0, updated_at: 0, assignees: [], created_by: ME, updated_by: ME, created_via: null, updated_via: null, ...extra,
 });
 const board = (tasks: Task[], completions: Completion[] = []) =>
-  new Board({ folders: [], tasks, dependencies: [], completions, attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-11-20" }, ME);
+  new Board({ ...emptySnapshot(), tasks, completions }, { today: "2026-11-20" }, ME);
 
 test("a repeating task is due each time on, as if done on the day, up to the day it repeats until", () => {
   const b = board([
@@ -29,6 +30,39 @@ test("a repeating task is due each time on, as if done on the day, up to the day
     ["2026-11-28", ["换滤芯（以后）"]],
     ["2026-12-08", ["换滤芯（以后）"]],
   ]);
+});
+
+test("those just done stay in the agenda where they were till they go, each day in the order of the calendar's list", () => {
+  const meeting = { due: { date: "2026-11-20", time: "12:00", from: { date: "2026-11-20", time: "10:00" } } };
+  const trip = { due: { date: "2026-11-21", from: { date: "2026-11-20" } } };
+  const drink = { date: "2026-11-20", time: "11:30", repeat: { every: 1, unit: "day", from: "due", until: "2026-11-22" } } as const;
+  const tasks = [
+    task(1, "电话", { due: { date: "2026-11-20", time: "11:00" } }),
+    task(2, "会议", meeting),
+    task(3, "出差", trip),
+    task(4, "喝水", { due: { ...drink, date: "2026-11-21" } }),
+    task(5, "还书", { due: { date: "2026-11-19" } }),
+    task(6, "交表", { due: { date: "2026-11-18" } }),
+  ];
+  const listed = (tasks: Task[], just: Task[], later = true) => {
+    const b = board(tasks);
+    const { overdue, days } = agenda(b, "2026-11-20", 7, { ...showsAll(b), later }, just);
+    return [["已逾期", overdue.map((t) => t.title)], ...days.map(([day, list]) => [day.slice(8), list.map((d) => `${d.task.title}${d.later ? "（以后）" : ""}`)])];
+  };
+  // As it was before they were done.
+  const was = tasks.map((t) => (t.number === 4 ? { ...t, due: drink } : t));
+  const before = [
+    ["已逾期", ["交表", "还书"]],
+    ["20", ["出差", "会议", "电话", "喝水"]],
+    ["21", ["出差", "喝水（以后）"]],
+    ["22", ["喝水（以后）"]],
+  ];
+  expect(listed(was, [])).toEqual(before);
+  const done = (n: number, from = tasks) => ({ ...from.find((t) => t.number === n)!, done_at: 1 });
+  const just = [done(2), done(3), done(4, was), done(6)];
+  const now = tasks.map((t) => (t.number !== 4 && just.some((j) => j.id === t.id) ? done(t.number) : t));
+  expect(listed(now, just)).toEqual(before);
+  expect(listed(now, just, false)).toEqual([before[0], before[1], ["21", ["出差"]]]);
 });
 
 test("the calendar can leave out the times repeating tasks will be due later, and what has ended", () => {
@@ -195,7 +229,7 @@ test("of tasks due as early on a marked day, the first to do next is marked", ()
     task(3, "寄贺卡", { due: { date: "2026-11-22" } }),
   ];
   const b = new Board(
-    { folders: [], tasks, dependencies: [{ before: id(2), after: id(3), created_at: 0 }], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] },
+    { ...emptySnapshot(), tasks, dependencies: [{ before: id(2), after: id(3), created_at: 0 }] },
     { today: "2026-11-20" },
     ME,
   );
@@ -209,7 +243,7 @@ test("a day with several marked tags shows the first of them in the user's order
     task(1, "结婚纪念", { tags: ["纪念日"], due: { date: "2026-11-25", time: "09:00" } }),
     task(2, "妈妈生日", { tags: ["家里", "生日"], due: { date: "2026-11-25", time: "20:00" } }),
   ];
-  const b = new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] }, { today: "2026-11-20" }, ME);
+  const b = new Board({ ...emptySnapshot(), tasks }, { today: "2026-11-20" }, ME);
   expect(markedBetween(b, "2026-11-25", "2026-11-25", ["生日", "纪念日"], showsAll(b, () => true)).get("2026-11-25")).toMatchObject({ tag: "生日" });
   expect(markedBetween(b, "2026-11-25", "2026-11-25", ["纪念日", "生日"], showsAll(b, () => true)).get("2026-11-25")).toMatchObject({ tag: "纪念日" });
 });

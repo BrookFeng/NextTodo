@@ -1,7 +1,7 @@
 // What unfolds into place and folds away: the completed tasks at the bottom of a folder, the folders
 // in the tree (docs/ui.md#交互细节); Markdown cut short till unfolded.
 
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../i18n";
 import { Icon } from "./icons";
@@ -19,6 +19,26 @@ export function Fold({ open, instant = false, children, ref }: { open: boolean; 
     <div ref={ref} className={`fold ${state}`} onAnimationEnd={(e) => e.target === e.currentTarget && setState(open ? "open" : "closed")}>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A row folding the rest of a list away, the tasks done say, `label` saying how many, and them under it while it is
+ * `open`. */
+export function RowFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
+  return (
+    <>
+      <button className={`row fold-row${open ? " open" : ""}`} onClick={onToggle}>
+        <div className="row-inner">
+          {label}
+          <span className="chev">
+            <Icon of={ChevronRight} size={18} />
+          </span>
+        </div>
+      </button>
+      <Fold open={open} instant={instant}>
+        {children}
+      </Fold>
+    </>
   );
 }
 

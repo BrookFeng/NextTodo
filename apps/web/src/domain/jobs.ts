@@ -9,7 +9,7 @@ import { split } from "../attach";
 import { prefsOf, regionOf } from "../prefs";
 import { tr } from "../i18n";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
-import { newTaskKeys } from "./apply";
+import { newTaskKeys } from "./keys";
 import { type Board, cmp } from "./board";
 import { fromRemindLabel, localTime, remindLabel, startRemindLabel } from "./dates";
 import { WORKDAYS, legalName, repeatLabel, turnOf } from "./repeat";
@@ -46,7 +46,7 @@ export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
       ...(text && text !== title && { description: text }),
       sort_key: newTaskKeys(board, j.folder_id, 1)[0],
       ...(j.folder_id && { folder_id: j.folder_id }),
-      ...(j.day && { due: dueWithDefaults(board, j.day, j.time) }),
+      ...(j.day && { due: dueWithDefaults(board, j.day, j.time, j.from_time) }),
     },
     ...filesOf(j, board).map((a): Op => ({ op: "attachment.update", id: a.id, task_id: id })),
     { op: "ai_job.delete", id: j.id },
@@ -81,7 +81,7 @@ export function readdText(t: Task, today: string): string {
     ...(t.start_reminders ?? []).map(startRemindLabel),
     ...(t.remind_at ?? []).map((a) => at(a.date, a.time)),
   ];
-  // A span as the model is told to write it in the due date (crates/server/src/tools/args.rs).
+  // A span as the model is told to write it in the due date (crates/server/src/tools/typed.rs).
   const f = due?.from;
   const span = due && f && (f.date === due.date ? `${at(f.date, f.time)}-${due.time}` : `${at(f.date, f.time)} - ${at(due.date, due.time)}`);
   // What the app calls “每个工作日”, Monday to Friday, which the model would take for working days, holidays off; weeks

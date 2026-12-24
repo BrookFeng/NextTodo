@@ -8,7 +8,9 @@ import { app, desktopOs, inCard, loadServer, native, phoneApp } from "./api/http
 import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
-import * as mobile from "./mobile";
+import { widgetsHere } from "./mobile";
+import * as links from "./mobile/links";
+import { paintWith } from "./mobile/widgets";
 import * as desktop from "./desktop";
 import { loadMode } from "./local";
 import { startLock } from "./lock";
@@ -22,14 +24,17 @@ import { startAppLog } from "./app-log";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
 import { ringsByKeys } from "./ui/focus";
+import { isWide } from "./ui/hooks";
 import { watchPinches } from "./ui/swipe";
 import { Tips } from "./ui/Root";
 import { arrive } from "./reload";
 import { restorePage } from "./views/Panel";
+import { takeOverPages } from "./views/page-order";
 import { ReminderCard } from "./views/ReminderCard";
 import "./index.css";
-import { applyTheme, folderPalette, nativeLook, onThemeChange } from "./theme";
+import { applyTheme, folderPalette, nativeLook, onThemeChange, publicVariables } from "./theme";
 import { keepShown } from "./prefs";
+import { takeOverWithin } from "./next-filter";
 import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { followLockedInPlace, followThrough } from "./widget";
@@ -46,8 +51,10 @@ if (phoneApp) void NextTodo.setLanguage({ language });
 if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);
 keepShown();
 applyTheme();
-if (mobile.widgetsHere) mobile.paintWith(nativeLook, folderPalette, onThemeChange);
+if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();
+if (!inCard && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
+if (app === "desktop") takeOverWithin();
 limitBrowserMenu();
 refuseStrayDrops();
 ringsByKeys();
@@ -89,7 +96,7 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void regist
 /** What the app needs before it shows. */
 async function start() {
   // Side by side: as a phone app starts, each call to the native side waits up to some 100 ms for its answer.
-  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts(), startSafety(), app && (phoneApp ? mobile : desktop).listen()]);
+  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts(), startSafety(), app && (phoneApp ? links : desktop).listen()]);
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);
 }

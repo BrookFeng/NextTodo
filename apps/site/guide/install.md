@@ -35,10 +35,10 @@ NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以�
 长按手机桌面的空白处，选择“小组件”，找到 NextTodo，拖到桌面上。一共有六个：
 
 - **接下来**：列出可做的事项，可以直接勾选完成；点右上角的 + 弹出添加框，键盘随即弹出。没联网时勾选先存下，联网后自动补上。默认是 4×2 的大小，可以拖动边框调整，最小 1 格：不到 3 格高时每项占一行、不显示文件夹，以便多放几项；更高时每项两行，第二行写着文件夹。也可以在设置里固定显示或不显示文件夹，见下面。
-- **日程**：按天列出今天起 7 天截止的事项，最前面是已逾期的；重复的事项以后的每一次也列在那天，写着“之后的一次”。它只用来看：点一项打开详情，点标题“日程”打开日历。
+- **日程**：按天列出今天起 7 天截止的事项，最前面是已逾期的；重复的事项以后的每一次也列在那天，写着“之后的一次”。它只用来看：点一项打开详情，点最上面一行空着的地方打开日历。
 - **一周**：选一天，看那天截止的事项，点圆圈即可完成，点 + 添加到选中的那天。
 - **时间轴**：按钟点看一周截止的事项，点空着的格子添加到那个钟点，点上面的一天打开 App 里那天的时间轴。
-- **月历**：按月看每天截止的事项，做完的划掉；点 ‹ › 翻到上个月、下个月和下下个月，点“今天”回到本月。
+- **月历**：按月看每天截止的事项，做完的划掉；点 ‹ › 翻到上个月、下个月和下下个月，点“今天”回到本月。格子里也可以只画小圆点：在“设置 → 小组件”最上面的“桌面上的小组件”里点它，关掉“显示标题”，点某一天就在旁边列出那天的事项，能直接勾选，点 + 添加到那天。
 - **插件卡片**：显示一个插件发布的一张卡片，比如番茄钟今天专注了多久、习惯打卡今天的进度；放上时选哪张，点了打开那个插件。
 
 “接下来”和“日程”都能缩到 1 格，太小时收起勾选圆圈和按钮。
@@ -46,6 +46,8 @@ NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以�
 小组件跟着 App 的主题色，开着“事项用文件夹的颜色”时事项也用文件夹的颜色。在 App 的“设置 → 小组件”里还可以调背景颜色、不透明度、文字颜色和大小、标题栏，事项下面写不写文件夹（“文件夹”：自动、显示、不显示），截止写日期还是还有几天（“截止时间”：默认跟随“外观”里的“所有事项显示倒数日”），以及“一周”从今天起还是从本周第一天起。
 
 每个小组件可以只看某些文件夹或标签，各管各的，不跟 App 里的“接下来”：在“设置 → 小组件”最上面的“桌面上的小组件”里点它，像“接下来”的筛选一样勾选，也可以只看标星的。同一种放了几个分不清的，在最上面的“名字”里给它起个名字（最多 20 字），设置的列表里写这个名字，小组件的标题也写它（“月历”的标题照旧是月份，“插件卡片”照旧是卡片的标题）。没起名字、只选了一个文件夹、没选标签时，小组件的标题写这个文件夹的名字。
+
+想看哪个文件夹也可以在小组件上直接换：“接下来”“日程”“一周”“时间轴”的标题后面有朝下的小箭头时，点标题，再点一个文件夹，就只列它里面的；点“全部”换回来。只想在几个文件夹之间换的，在筛选里只勾这几个。正看着一个文件夹时，点 + 就加到它里面（鸿蒙的“一周”“时间轴”除外，它们的 + 打开日历）。
 
 ### 快速添加 {#android-quick-add}
 
@@ -76,12 +78,28 @@ NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以�
 
 要求 iOS 16.4 及以上（iPhone 8 及以后的机型）。
 
-NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：它用你自己的 Apple ID 给 App 签名，不用花钱，也不用越狱。
+NextTodo 不上架 App Store，用 [iloader](https://github.com/nab138/iloader) 在电脑上装：它用你自己的 Apple ID 给 App 签名，不用花钱，也不用越狱。
 
-1. 装好 SideStore：按 SideStore 官网的[安装指南](https://docs.sidestore.io/docs/installation/prerequisites)操作，需要用电脑装一次，同时会装上它要用的 LocalDevVPN。
+1. 在电脑上装好 iloader，在它的[发布页](https://github.com/nab138/iloader/releases/latest)下载：Windows 用 `iloader-windows-x64.exe`，还要先装 [iTunes](https://www.apple.com/itunes/)；macOS 用 `iloader-darwin-universal.dmg`。
+2. 下载 NextTodo 的安装包 [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)。
+3. 用数据线连上 iPhone，解锁，点“信任”。在 iloader 里登录 Apple ID，选中这台 iPhone，点“导入 IPA”，选刚下载的安装包。
+4. 在 iPhone 上打开“设置 → 通用 → VPN 与设备管理”，点你的 Apple ID，信任它；再到“设置 → 隐私与安全性 → 开发者模式”，打开后按提示重启。
+5. 打开 NextTodo，[选择用法](./#modes)。
 
-   之后在 SideStore 里安装、更新和续签 App 时，都要先打开 LocalDevVPN。
-2. 在 iPhone 上打开 SideStore，进“Sources”（软件源）页，点 +，填入下面的地址并添加：
+::: warning 每 7 天要再装一次
+免费 Apple ID 签名的 App 7 天后过期，过期后打不开，但数据还在。到期前连上电脑，用同一个 Apple ID 照第 3 步再装一次；更新到新版本也是这样。不要先删掉 App，删了数据也就没了。
+
+免费 Apple ID 同时只能装 3 个这样签名的 App。
+:::
+
+### 在手机上续签（SideStore） {#ios-sidestore}
+
+[SideStore](https://sidestore.io) 装在 iPhone 上，不接电脑就能续签、更新。它要靠一个只连到手机自己的 VPN 才能装 App，原来用的 LocalDevVPN 2026 年 12 月从 App Store 下架了：已经装着的照常能用，别删；没有的改用 WireGuard。中国大陆的 App Store 没有 WireGuard，要用其他地区的 Apple ID 下载，下载不了的用上面的 iloader。
+
+1. 按 SideStore 官网的[安装指南](https://docs.sidestore.io/docs/installation/prerequisites)用电脑装好它，指南里装 LocalDevVPN 的一步换成装 [WireGuard](https://apps.apple.com/app/wireguard/id1441195209)。
+2. 用 WireGuard 的，在 SideStore 的设置里进“User Customizations”，点“Export WireGuard Config”，把导出的文件导入 WireGuard；再打开同一页的“EMProxy (WireGuard) Server”。重新打开 SideStore 后，进设置的“Developer Options”，点“Start EMProxy”。这是 SideStore 社区给出的[做法](https://github.com/SideStore/SideStore/issues/1826)。
+3. 以后在 SideStore 里安装、更新和续签前，都要先打开 LocalDevVPN 或 WireGuard 里的连接。
+4. 在 SideStore 的“Sources”（软件源）页点 +，填入下面的地址并添加，在这个软件源里找到 NextTodo，点击安装：
 
    ```
    https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
@@ -89,14 +107,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
    手机连不上 GitHub、你用的服务器能连上的，改填 `<服务器地址>/app/github/sidestore.json`（如 `https://todo.example.com/app/github/sidestore.json`），安装和更新都经服务器下载。
 
-3. 在这个软件源里找到 NextTodo，点击安装。
-4. 打开 NextTodo，[选择用法](./#modes)。
-
-::: warning 每 7 天续签一次
-用免费 Apple ID 签名的 App 7 天后过期，过期后打不开，但数据还在。SideStore 会在后台自动续签；隔几天打开一次 LocalDevVPN 和 SideStore，在“My Apps”页点“Refresh All”最稳妥。
-
-免费 Apple ID 同时只能装 3 个这样签名的 App，SideStore 自己算一个。
-:::
+SideStore 会在后台自动续签；隔几天打开一次 VPN 和 SideStore，在“My Apps”页点“Refresh All”最稳妥。它自己也算 3 个 App 里的一个。
 
 ### 提醒 {#ios-reminders}
 
@@ -106,12 +117,12 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 ## 鸿蒙 {#harmonyos}
 
-要求 HarmonyOS 5 及以上（纯血鸿蒙）的手机或平板。鸿蒙 4 及以前的华为手机装 Android 的安装包，见 [Android](#android)。
+要求 HarmonyOS 5 及以上（纯血鸿蒙）的手机、平板或电脑。鸿蒙 4 及以前的华为手机装 Android 的安装包，见 [Android](#android)。
 
 NextTodo 不上架华为应用市场，用侧载工具安装：工具用你自己的华为账号给 App 签名，不用花钱。
 
 1. 装一个侧载工具（如小白调试助手、轻启安装器），按它的说明登录自己的华为账号。
-2. 按工具的说明，在手机上打开开发者模式和无线调试，让工具连上手机。
+2. 按工具的说明，在手机（或平板、鸿蒙电脑）上打开开发者模式和无线调试，让工具连上它。
 3. 下载 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，在工具里选它安装。
 4. 打开 NextTodo，[选择用法](./#modes)。
 
@@ -125,7 +136,7 @@ NextTodo 不上架华为应用市场，用侧载工具安装：工具用你自�
 
 ### 桌面卡片 {#harmonyos-widgets}
 
-在桌面长按 NextTodo 图标，从“卡片”里添加“接下来”“日程”“一周”“时间轴”“月历”或“插件卡片”，和 Android 的[桌面小组件](#android-widgets)一样，外观在 App 的“设置 → 小组件”里调。
+在桌面长按 NextTodo 图标（电脑上点右键），从“卡片”里添加“接下来”“日程”“一周”“时间轴”“月历”或“插件卡片”，和 Android 的[桌面小组件](#android-widgets)一样，也能点标题切换文件夹，外观在 App 的“设置 → 小组件”里调。
 
 ## macOS
 
@@ -283,7 +294,7 @@ Android 和电脑上的 App 会自己检查更新：
 
 Linux 上的 App 也是这样，连接服务器时最多更新到服务器的版本。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
-iOS 的 App 不能自己更新：有新版本时会提示（连接服务器时同样最多到服务器的版本），到 SideStore 的“My Apps”页更新。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
+iOS 的 App 不能自己更新：有新版本时会提示（连接服务器时同样最多到服务器的版本），照[安装的步骤](#ios)用新的安装包再装一次，用 SideStore 的到它的“My Apps”页更新，数据都还在。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
 
 应用页和用 HTTPS 打开的网页版会自己检查新版本，在后台下载，底部提示“正在下载新版本，完成后自动刷新”；下载完后，等你离开输入框、关掉弹窗、改动都存好，自动刷新。添加到主屏幕的也一样。[直接用 HTTP](./server#http) 打开的网页版，刷新页面就是新版本。
 

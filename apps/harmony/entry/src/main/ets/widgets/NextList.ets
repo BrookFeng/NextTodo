@@ -1,10 +1,11 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { day, deadline, isoDay, label, midnight, overdue, shortLabel, startOf, today, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, DueBy, Entry, hidden, Listed, listOf, Occurrence, occurrence, SpanStart, Task } from './Kept';
+import { day, deadline, isoDay, label, midnight, shortLabel, startOf, today, upperFirst } from './Due';
+import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { AppKept, Card, Chosen, Completing, Dated, Entry, folderShown, hidden, Listed, listOf, Occurrence, occurrence, showing, SpanStart, Task } from './Kept';
 import { languageOf } from './Say';
+import { badgesTaken, headerHeight, nextHigh, taken, taskRow, titleLines } from './Titles';
 import { CardView, RowTone, TaskRow } from './View';
 
 /** The “接下来” card (docs/android/widgets.md#接下来, docs/harmonyos.md#小组件): what can be done now. */
@@ -43,19 +44,32 @@ export interface Spot {
 /** Whether two times of a task are one, none being a task that does not repeat. */
 export const same = (a?: Occurrence, b?: Occurrence): boolean => a?.due === b?.due && a?.completions === b?.completions;
 
-/** What the card lists of `list`, the first of its tasks but those done from a card, with those being
+/** The tasks of `list` there are at `now`: those not done from a card, nor to be back on a later day. */
+const current = (kept: AppKept, list: Listed | undefined, now: Date): Task[] =>
+  (list?.tasks ?? []).filter((t) => (t.back_on === undefined || t.back_on <= isoDay(now)) && !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq));
+
+/** What the card lists of `list` at `now`, the first of its tasks, with those being
  * completed where they were; and how many more there are. */
-export function listed(id: string, kept: AppKept, list: Listed | undefined, ticking: Map<string, Ticked>): Placed[] {
-  const tasks = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq));
-  const shown = tasks.slice(0, MOST);
+export function listed(id: string, kept: AppKept, list: Listed | undefined, now: Date, ticking: Map<string, Ticked>): Placed[] {
+  const shown = current(kept, list, now).slice(0, MOST);
+  const has = showing(id, kept);
   const back = Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.rows.has(id))
-    .map((t) => t.rows.get(id) as Placed).sort((a, b) => a.index - b.index);
+    .map((t) => t.rows.get(id) as Placed).filter((p) => has(p.task.folder)).sort((a, b) => a.index - b.index);
   for (const b of back) {
     if (!shown.some((t) => t.id === b.task.id && same(occurrence(t.due, t.completions), occurrence(b.task.due, b.task.completions)))) {
       shown.splice(Math.min(b.index, shown.length), 0, b.task);
     }
   }
   return shown.map((task, index): Placed => ({ index, task }));
+}
+
+/** When `t` is due: its own deadline, or else that of a task after it it is to make, or the start of its span
+ * (docs/design/dates.md#后续的截止). */
+function dueAt(t: Task): Date | undefined {
+  if (t.due !== undefined) {
+    return deadline(t.due);
+  }
+  return t.due_by === undefined ? undefined : deadline(t.due_by, t.due_by.from);
 }
 
 /** What the card `id`, of `card`, shows at `now`. */
@@ -65,19 +79,21 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   const token = kept.session?.token;
   const shows = signedIn(kept);
   const list = shows ? listOf(id, kept) : undefined;
-  const rows = listed(id, kept, list, ticking).map((p) => p.task);
-  const total = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq)).length;
-  const more = Math.max(0, total - rows.length) + (list?.more ?? 0);
+  const rows = listed(id, kept, list, now, ticking).map((p) => p.task);
+  const more = Math.max(0, current(kept, list, now).length - rows.length) + (list?.more ?? 0);
   const auto = card.dimension !== formInfo.FormDimension.Dimension_4_4 || new Colors(look, kept.colors, false).byFolder(rows.map((t) => t.folder));
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : auto;
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === token);
   const language = languageOf(say);
+  const scale = scaleOf(look);
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
   const tones = (t: Task, colors: Colors): RowTone => {
-    const due: DueBy | undefined = t.due ?? t.due_by;
+    const due: Dated | undefined = t.due ?? t.due_by;
+    const at = dueAt(t);
     return {
-      meta: due !== undefined && overdue(due, now) ? colors.overdue : due !== undefined && today(due, now) ? colors.today : colors.secondary,
+      meta: at !== undefined && at.getTime() <= now.getTime() ? colors.overdue :
+        due !== undefined && today(due, now) ? colors.today : colors.secondary,
       late: colors.today,
       mark: colors.mark(t.folder),
       onMark: colors.onMark(t.folder),
@@ -85,7 +101,7 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   };
   // Narrow, in a line, the deadline alone and short.
   const short = narrow(card) && oneLine;
-  const written = (due: DueBy, counting: boolean, from?: SpanStart): string =>
+  const written = (due: Dated, counting: boolean, from?: SpanStart): string =>
     short ? shortLabel(due, now, counting, say, language, from) : label(due, now, counting, say, language, from);
   const row = (t: Task): TaskRow => {
     const at = occurrence(t.due, t.completions);
@@ -99,6 +115,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
     return {
       task: t.id,
       title: t.title,
+      lines: 1,
+      high: nextHigh(oneLine, 1, scale),
       ticked: ticked.some((e) => e[0] === t.id && same(e[1].at, at)),
       doneToday,
       step: t.step === undefined ? undefined : `${t.step[0]}/${t.step[1]}`,
@@ -115,26 +133,49 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   if (!shows) {
     note = say.getStringSync($r('app.string.open_to_sign_in').id);
   } else if (rows.length === 0 && more === 0) {
-    const within = kept.filters[id]?.within;
-    note = say.getStringSync(within === undefined ? $r('app.string.nothing_ready').id :
-      within === 0 ? $r('app.string.nothing_due_today').id : $r('app.string.nothing_due_in_week').id);
+    note = say.getStringSync(nothing(kept.filters[id]).id);
+  }
+  const title = titleOf(id, card, kept, $r('app.string.widget_next'), say);
+  const views = rows.map(row);
+  const laid = views.map((r) => taskRow(r.title,
+    badgesTaken(r.badges, scale) + (narrow(card) ? 0 : taken(r.step, 6, scale)) + (oneLine ? taken(r.meta, 8, scale) + (narrow(card) ? 0 : taken(r.late, 6, scale)) : 0),
+    r.high, true));
+  if (more === 0) {
+    titleLines(laid, card, scale, headerHeight(title, look.refresh || look.add)).forEach((n, i) => {
+      views[i].lines = n;
+      views[i].high = nextHigh(oneLine, n, scale);
+    });
   }
   return {
     kind: 'next',
     light: toneOf(light),
     dark: toneOf(dark),
-    title: titleOf(id, card, kept, $r('app.string.widget_next'), say),
+    title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh && !low(card),
     add: look.add && !low(card),
+    into: folderShown(id, kept)?.id ?? kept.switches?.[id]?.into,
     opens: 'nexttodo://home',
-    scale: scaleOf(look),
+    scale: scale,
     oneLine,
     narrow: narrow(card),
     note,
-    rows: note === undefined ? rows.map(row) : [],
+    rows: note === undefined ? views : [],
     more: note === undefined && more > 0 ? say.getPluralStringValueSync($r('app.plural.more').id, more) : undefined,
     told: told,
   };
+}
+
+/** What a card says with nothing to list, by when `filter` has its tasks due. */
+function nothing(filter: Chosen | undefined): Resource {
+  if (filter?.due === 'tomorrow') {
+    return $r('app.string.nothing_due_tomorrow');
+  }
+  if (filter?.due === 'none') {
+    return $r('app.string.nothing_undated');
+  }
+  return filter?.within === undefined ? $r('app.string.nothing_ready') :
+    filter.within === 0 ? $r('app.string.nothing_due_today') : $r('app.string.nothing_due_in_week');
 }
 
 /** When what the card `id` says next comes to be otherwise: as a task it lists falls due, at the next
@@ -142,15 +183,16 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
  * or as the next task starts. */
 export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<string, Ticked>): Date | undefined {
   const list = listOf(id, kept);
-  const tasks = listed(id, kept, list, ticking).map((p) => p.task);
+  const tasks = listed(id, kept, list, now, ticking).map((p) => p.task);
   const times: Date[] = [];
   for (const t of tasks) {
-    const due = t.due ?? t.due_by;
-    if (due !== undefined) {
-      times.push(deadline(due));
+    const at = dueAt(t);
+    if (at !== undefined) {
+      times.push(at);
     }
   }
-  if (kept.filters[id]?.within !== undefined || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
+  const filter = kept.filters[id];
+  if (filter?.within !== undefined || filter?.due === 'tomorrow' || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
     times.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   }
   if (list?.nextStart !== undefined) {

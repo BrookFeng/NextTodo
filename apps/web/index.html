@@ -14,14 +14,14 @@
     <style>
       /* The phone apps' launch screen, going on from the system's (docs/ui.md#启动画面): its parts move into the
          logo once the system's has faded, 0.2 s in; once the first page is drawn, it goes (launch.ts). */
-      #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--surface, #F5FBF6); }
-      :root[data-scheme="dark"] #launch { background: var(--surface, #0F1512); }
-      #launch svg { width: var(--launch-size, 152px); height: var(--launch-size, 152px); }
-      #launch [class^="l-"] { transform-box: view-box; }
+      #launch { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; background: var(--surface, #F5FBF6); color: var(--primary, #1B6B51); }
+      :root[data-scheme="dark"] #launch { background: var(--surface, #0F1512); color: var(--primary, #8BD6B6); }
+      #launch svg { width: var(--launch-size, 120px); height: var(--launch-size, 120px); }
+      #launch [class^="l-"] { transform-box: fill-box; transform-origin: center; }
       #launch .l-todo { animation: launch-todo .26s .28s cubic-bezier(.2, .8, .2, 1) both; }
       #launch .l-done { opacity: 0; animation: launch-done .42s .28s cubic-bezier(.34, 1.56, .64, 1) both; }
       #launch .l-title { animation: launch-title .3s .5s cubic-bezier(.45, 0, .55, 1) both; }
-      #launch .l-rail { transform: scaleY(0); animation: launch-rail .26s .53s cubic-bezier(.2, .8, .2, 1) both; }
+      #launch .l-rail { transform-origin: top; transform: scaleY(0); animation: launch-rail .26s .53s cubic-bezier(.2, .8, .2, 1) both; }
       #launch .l-ready { animation: launch-ready .38s .74s cubic-bezier(.45, 0, .55, 1) both; }
       /* Not there before it flashes. */
       #launch .l-glow { opacity: 0; animation: launch-glow .48s .74s cubic-bezier(.2, .8, .2, 1) forwards; }
@@ -42,7 +42,7 @@
     </style>
     <script>
       // Before the first paint, which comes before the app's modules run: light or dark, the theme, and
-      // the surface and the glass's backdrop the page last had (theme.ts), for it not to show another look
+      // the colours and the glass's backdrop the page last had (theme.ts), for it not to show another look
       // for a moment as it loads.
       (() => {
         // Light or dark was kept as the theme until there were themes (docs/ui/themes.md).
@@ -59,15 +59,16 @@
         root.dataset.scheme = dark ? "dark" : "light";
         const theme = localStorage.getItem("nexttodo.lookTheme");
         if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = root.dataset.controls = theme;
-        const backdrop = localStorage.getItem(`nexttodo.backdrop.${root.dataset.scheme}`);
-        if (backdrop) {
-          root.style.setProperty("--backdrop", backdrop);
-          root.toggleAttribute("data-backdrop", true);
-        }
-        const surface = localStorage.getItem(`nexttodo.surface.${root.dataset.scheme}`);
-        if (!surface) return;
-        root.style.setProperty("--surface", surface);
-        document.querySelector('meta[name="theme-color"]').setAttribute("content", surface);
+        const kept = (what) => {
+          const value = localStorage.getItem(`nexttodo.${what}.${root.dataset.scheme}`);
+          if (value) root.style.setProperty(`--${what}`, value);
+          return value;
+        };
+        kept("accent");
+        kept("primary");
+        root.toggleAttribute("data-backdrop", !!kept("backdrop"));
+        const surface = kept("surface");
+        if (surface) document.querySelector('meta[name="theme-color"]').setAttribute("content", surface);
       })();
     </script>
     <script>
@@ -104,8 +105,8 @@
         const tell = globalThis.nextTodoLaunch ?? globalThis.webkit?.messageHandlers?.nextTodoLaunch;
         if (tell) return tell.postMessage("");
         if (!("NextTodoHarmony" in globalThis)) return launch.remove();
-        // HarmonyOS draws its launch window's icon at its pixels, 532 (scripts/icons.js), whatever the screen.
-        launch.style.setProperty("--launch-size", `${532 / devicePixelRatio}px`);
+        // HarmonyOS draws its launch window's icon at its pixels, 420 (scripts/icons.js), whatever the screen.
+        launch.style.setProperty("--launch-size", `${420 / devicePixelRatio}px`);
       })();
       // The quick add card's sheet at once, as tall as its bar last was, until the app has its own drawn
       // (views/Card.tsx `CardWaiting`).

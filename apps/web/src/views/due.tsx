@@ -3,7 +3,8 @@
 
 import { ChevronsUpDown } from "lucide-react";
 import { Popover } from "radix-ui";
-import { useContext, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Region } from "../api/types/Region";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
@@ -12,28 +13,11 @@ import type { Task } from "../api/types/Task";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { day, follow, formatDue, inOrder, isoDate, minutesOf, nthWeekdayCircle, nthWeekdayLong, startInOrder, startLabel, timeAt, upperFirst } from "../domain/dates";
-import { dueAfterOn, sameRule, type TaskFields } from "../domain/apply";
+import type { TaskFields } from "../domain/apply";
+import { dueAfterOn } from "../domain/apply/check";
 import type { Timing } from "../domain/reminders";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import {
-  SIX_DAYS,
-  WEEKEND,
-  WORKDAYS,
-  daysBefore,
-  firstInTurn,
-  firstNth,
-  firstOnShift,
-  firstPicked,
-  mondayOf,
-  nextDue,
-  nthOf,
-  plus,
-  repeatLabel,
-  resized,
-  rotated,
-  turnOf,
-  usual,
-} from "../domain/repeat";
+import { daysBefore, firstInTurn, firstNth, firstOnShift, firstPicked, mondayOf, nextDue, nthOf, plus, repeatLabel, resized, rotated, sameRule, SIX_DAYS, turnOf, usual, WEEKEND, WORKDAYS } from "../domain/repeat";
 import { dueDefaults, fromDefaults, startDefaults, lastPickedGiven } from "../remind-settings";
 import { useBuiltIn, useView } from "../session";
 import { useBack } from "../ui/back";
@@ -47,6 +31,7 @@ import { useMarkedRegion } from "./daynote";
 import { regionName } from "../domain/holidays";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { Reminders } from "./remind";
+import { useQuickDays } from "./reschedule";
 import { tr } from "../i18n";
 
 /** The units of a repeat every `n` of them. */
@@ -92,6 +77,19 @@ function freshFrom(time: string): [number, string] {
   return m < 0 ? [1, timeAt(m + 1440)] : [0, timeAt(m)];
 }
 
+interface EditorProps {
+  task: Timing & Pick<Task, "unlocked_on">;
+  tab: DatesTab;
+  prereqs: boolean;
+  endedAs: string | null;
+  adding?: { day?: string; time?: string };
+  onSave(fields: TaskFields): void;
+  onClose(): void;
+}
+
+/** What the dialog sets of `t`, to be compared. */
+const settable = (t: Timing) => [listless(t.due) ?? null, listless(t.due_after) ?? null, t.start, t.start_time ?? null, t.start_reminders ?? [], t.remind_at ?? []];
+
 /** The dialog setting a task's due date and how it repeats, the start of its span, when it can be done from
  * and its reminders together, open on `tab` (docs/ui/dialogs.md). `task` is the task as it is, or as it is being `adding`, from an add box:
  * opened on a calendar's day and time, the due starts there. With `prereqs` the due date may count from
@@ -100,21 +98,21 @@ function freshFrom(time: string): [number, string] {
  * (docs/design/dates.md#时段); when it can be done from is picked, or counted back from the due date, as a
  * repeating task's opens (docs/design/dates.md#可做时间). A side not set is set by picking a day; set, or timed, or cleared, the
  * reminders by it follow it (docs/design/dates.md#提醒). `onSave` is given what changed; adding, the due
- * always, for the draft to keep what the dialog showed. */
-export function DatesEditor(props: {
-  task: Timing & Pick<Task, "unlocked_on">;
-  tab: DatesTab;
-  prereqs: boolean;
-  endedAs: string | null;
-  adding?: { day?: string; time?: string };
-  onSave(fields: TaskFields): void;
-  onClose(): void;
-}) {
+ * always, for the draft to keep what the dialog showed. Set anew elsewhere while it is open, a repeating task done on
+ * another device and on to its next time say, it starts over from what is set now, saying so: what it opened on is not
+ * written back over that. */
+export function DatesEditor(props: EditorProps) {
+  const [of, setOf] = useState({ task: props.task, anew: 0 });
+  if (!same(settable(of.task), settable(props.task))) setOf({ task: props.task, anew: of.anew + 1 });
+  return <Dates key={of.anew} {...props} anew={of.anew > 0} />;
+}
+
+/** The dialog on the dates as they are as it is drawn first; `anew`, in place of others changed elsewhere. */
+function Dates(props: EditorProps & { anew: boolean }) {
   const now = useNow();
   const { board } = useView();
   const { choose } = useFeedback();
-  // As it opened: what changes elsewhere meanwhile, to the task, its prerequisites or its being done, is
-  // left as it is.
+  // As it opened: what changes elsewhere meanwhile, to its prerequisites or its being done, is left as it is.
   const [{ task: t, tab: opened, prereqs, endedAs, adding }] = useState(props);
   const { onSave, onClose } = props;
   const [tab, setTab] = useState(opened);
@@ -432,6 +430,21 @@ export function DatesEditor(props: {
     onClose();
   };
 
+  const saving = useRef(save);
+  useLayoutEffect(() => {
+    saving.current = save;
+  });
+  // A day most dues are set to, saved at once with whatever else the dialog has.
+  const settle = (on: string) => {
+    flushSync(() => {
+      setAnchor(on);
+      setDate(on);
+      if (!dueOn) dueAt(true, time);
+    });
+    void saving.current();
+  };
+  const quickDays = useQuickDays(today);
+
   const duePane = (
     <>
       {(prereqs || t.due_after) && (
@@ -473,15 +486,25 @@ export function DatesEditor(props: {
           </p>
         </>
       ) : (
-        <Calendar
-          value={dueOn ? date : ""}
-          min={startOn ? startDate : undefined}
-          onChange={(d) => {
-            setAnchor(d);
-            setDate(d);
-            if (!dueOn) dueAt(true, time);
-          }}
-        />
+        <>
+          <div className="quick-days">
+            {quickDays.map(([icon, label, on]) => (
+              <button key={label} type="button" className="chip" disabled={startOn && on < startDate} onClick={() => settle(on)}>
+                <Icon of={icon} size={16} />
+                {label}
+              </button>
+            ))}
+          </div>
+          <Calendar
+            value={dueOn ? date : ""}
+            min={startOn ? startDate : undefined}
+            onChange={(d) => {
+              setAnchor(d);
+              setDate(d);
+              if (!dueOn) dueAt(true, time);
+            }}
+          />
+        </>
       )}
       <div className="group settings">
         {dueOn && <TimeRow value={time} extra={timing?.time} min={startOn && (after ? afterDays === 0 : date === startDate) ? startTime || undefined : undefined} onChange={(to) => dueAt(true, to)} optional />}
@@ -651,7 +674,7 @@ export function DatesEditor(props: {
                     <Days
                       label={tr("第几个")}
                       nth
-                      texts={["1", "2", "3", "4", tr("最后")]}
+                      texts={["1", "2", "3", "4", tr("最后", { context: "nth" })]}
                       name={(_, i) => [tr("第一个"), tr("第二个"), tr("第三个"), tr("第四个"), tr("最后一个")][i]}
                       value={nth.map((o) => (o === -1 ? 5 : o))}
                       onChange={(o) => nths(o.map((i) => (i === 5 ? -1 : i)), shownDays)}
@@ -770,33 +793,11 @@ export function DatesEditor(props: {
       </div>
     </>
   );
-  const clearDue = (tab === "due" ? timing : tab === "from" ? t.due?.from : t.start) && (
-    <button className="text-btn danger-text" onClick={() => void save(tab)}>
-      {tab === "due" ? tr("清除截止时间") : tab === "from" ? tr("清除开始") : tr("清除可做时间")}
-    </button>
-  );
-  const confirm = (
-    <button className="filled-btn" onClick={() => void save()}>
-      {adding ? tr("确定") : tr("保存")}
-    </button>
-  );
   return (
     <Modal
       title={tr("日期和提醒")}
       onClose={onClose}
-      footer={
-        <>
-          {tried && wrong && (
-            <p className="form-error" role="alert">
-              {wrong[1]}
-            </p>
-          )}
-          {clearDue}
-          {confirm}
-        </>
-      }
-    >
-      <div className="due-mode">
+      head={
         <Seg<DatesTab>
           label={tr("日期")}
           items={[
@@ -807,7 +808,30 @@ export function DatesEditor(props: {
           value={tab}
           onChange={setTab}
         />
-      </div>
+      }
+      footer={
+        <>
+          {tried && wrong && (
+            <p className="form-error" role="alert">
+              {wrong[1]}
+            </p>
+          )}
+          {(tab === "due" ? timing : tab === "from" ? t.due?.from : t.start) && (
+            <button className="text-btn danger-text" onClick={() => void save(tab)}>
+              {tab === "due" ? tr("清除截止时间") : tab === "from" ? tr("清除开始") : tr("清除可做时间")}
+            </button>
+          )}
+          <button className="filled-btn" onClick={() => void save()}>
+            {adding ? tr("确定") : tr("保存")}
+          </button>
+        </>
+      }
+    >
+      {props.anew && (
+        <p className="group-note" role="status">
+          {tr("日期已在别处修改，以下为最新设置")}
+        </p>
+      )}
       {tab === "due" ? duePane : tab === "from" ? fromPane : startPane}
     </Modal>
   );

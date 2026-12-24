@@ -21,6 +21,8 @@ pub use browser::Http;
 pub(crate) use native::Answered;
 #[cfg(not(target_family = "wasm"))]
 pub use native::Http;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use native::public;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -510,35 +512,52 @@ fn unreadable() -> Failure {
     Failure::new(tr!("接口返回的内容无法识别"))
 }
 
-/// A Responses answer that stopped before it was done, and why.
-fn incomplete(response: &Value) -> Failure {
-    Failure::new(match response["incomplete_details"]["reason"].as_str() {
+/// An answer that stopped before it was done, `reason` being why, as either format names it.
+fn cut_short(reason: Option<&str>) -> Failure {
+    Failure::new(match reason {
         Some("content_filter") => tr!("回复被服务商的内容审核拦下"),
-        Some("max_output_tokens") => tr!("模型的回复过长"),
+        Some("max_output_tokens" | "length") => tr!("模型的回复过长"),
         _ => tr!("模型的回复不完整"),
     })
 }
 
+/// A Responses answer that stopped before it was done, and why.
+fn incomplete(response: &Value) -> Failure {
+    cut_short(response["incomplete_details"]["reason"].as_str())
+}
+
+/// Whether an answer in the Chat format is whole, `reason` being why it stopped, if it says: providers name
+/// a whole one's reason in ways of their own, but these are for one cut short, the last DeepSeek's.
+fn finished(reason: Option<&str>) -> Result<(), Failure> {
+    match reason {
+        Some("length" | "content_filter" | "insufficient_system_resource") => Err(cut_short(reason)),
+        _ => Ok(()),
+    }
+}
+
 /// A stream of server-sent events, read a line at a time as they come: the answer so far, and what it
-/// took. In the Responses format it ends saying what became of the answer, and what it took: without
-/// that, it was cut off. In the Chat format, what it took comes in a piece of its own, the last.
+/// took. In the Responses format it ends saying what became of the answer, and what it took; in the Chat
+/// format the last piece of the answer says why it stopped, what it took comes in a piece of its own, and
+/// `[DONE]` ends it. Without any of that, it was cut off.
 struct Stream {
     format: Format,
     began: Instant,
     answer: String,
+    /// Why the answer stopped, in the Chat format.
+    stopped: Option<String>,
     spent: Spent,
 }
 
 impl Stream {
     fn new(format: Format, began: Instant) -> Self {
-        Stream { format, began, answer: String::new(), spent: Spent::default() }
+        Stream { format, began, answer: String::new(), stopped: None, spent: Spent::default() }
     }
 
     /// Reads the next line: how the stream ended, once it says.
     fn read(&mut self, line: &str) -> Option<Result<(), Failure>> {
         let data = line.strip_prefix("data:")?.trim();
         if data == "[DONE]" {
-            return Some(self.ended());
+            return Some(if self.format == Format::Chat { finished(self.stopped.as_deref()) } else { self.ended() });
         }
         let Ok(v) = serde_json::from_str::<Value>(data) else { return Some(Err(unreadable())) };
         let spent = &mut self.spent;
@@ -555,7 +574,11 @@ impl Stream {
             Some("response.completed") => return Some(Ok(())),
             _ => {}
         }
-        let delta = &v["choices"][0]["delta"];
+        let choice = &v["choices"][0];
+        if let Some(reason) = choice["finish_reason"].as_str().filter(|r| !r.is_empty()) {
+            self.stopped = Some(reason.to_owned());
+        }
+        let delta = &choice["delta"];
         let said = |key| delta[key].as_str().is_some_and(|s| !s.is_empty());
         if spent.first.is_none()
             && (v["type"].as_str().is_some_and(|t| t.ends_with(".delta"))
@@ -575,9 +598,9 @@ impl Stream {
 
     /// How the stream ended where it says no more.
     fn ended(&self) -> Result<(), Failure> {
-        match self.format {
-            Format::Chat => Ok(()),
-            Format::Responses => Err(Failure::new(tr!("接口的回复不完整"))),
+        match &self.stopped {
+            Some(reason) => finished(Some(reason)),
+            None => Err(Failure::new(tr!("接口的回复不完整"))),
         }
     }
 
@@ -612,7 +635,9 @@ fn whole_text(v: &Value) -> Result<String, Failure> {
         let texts = output.iter().filter(|o| o["type"] == "message").flat_map(|o| o["content"].as_array().into_iter().flatten());
         return Ok(texts.filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect());
     }
-    v["choices"][0]["message"]["content"].as_str().map(str::to_owned).ok_or_else(unreadable)
+    let choice = &v["choices"][0];
+    finished(choice["finish_reason"].as_str())?;
+    choice["message"]["content"].as_str().map(str::to_owned).ok_or_else(unreadable)
 }
 
 #[cfg(test)]
@@ -794,6 +819,26 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_answer_cut_short_fails_with_what_it_took() {
+        let piece = "data: {\"choices\":[{\"delta\":{\"content\":\"报告只到这里\"},\"finish_reason\":null}]}\n";
+        let stopped = |reason: &str| format!("{piece}data: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"{reason}\"}}]}}\n");
+        let usage = "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":4096}}\n";
+        let read = |stream: &str| read_stream(stream.as_bytes(), Format::Chat, Instant::now());
+        // Whole once it says why it stopped, whatever a provider calls it, or that it is done.
+        for whole in [format!("{}data: [DONE]\n", stopped("stop")), stopped("eos"), format!("{piece}data: [DONE]\n")] {
+            assert_eq!(read(&whole).unwrap().text, "报告只到这里", "{whole}");
+        }
+        assert!(read(piece).unwrap_err().message.contains("不完整"), "the connection closed midway");
+        for (reason, said) in [("length", "过长"), ("content_filter", "内容审核"), ("insufficient_system_resource", "不完整")] {
+            let f = read(&format!("{}{usage}data: [DONE]\n", stopped(reason))).unwrap_err();
+            assert!(f.message.contains(said), "{reason}: {}", f.message);
+            assert_eq!(f.spent.usage.map(|u| u.output), Some(4096));
+            let whole = format!("{{\"choices\":[{{\"message\":{{\"content\":\"报告只到这里\"}},\"finish_reason\":\"{reason}\"}}]}}");
+            assert!(read_whole(&whole).unwrap_err().message.contains(said), "{reason}");
+        }
+    }
+
+    #[test]
     fn reads_what_a_call_took() {
         // In the Chat format, in a piece of its own after the answer. Thinking is the first piece too, an
         // empty one is not.
@@ -808,7 +853,7 @@ mod tests {
         let r = read_stream(stream.as_bytes(), Format::Chat, Instant::now()).unwrap();
         assert_eq!((r.text.as_str(), r.spent.usage), ("好", Some(Usage { input: 100, output: 30, cached: Some(64), reasoning: Some(20) })));
         assert!(r.spent.first.is_some());
-        let empty = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n";
+        let empty = "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\ndata: [DONE]\n";
         let r = read_stream(empty.as_bytes(), Format::Chat, Instant::now()).unwrap();
         assert_eq!((r.spent.usage, r.spent.first), (None, None), "not said, nor guessed");
         // In the Responses format, at the end.

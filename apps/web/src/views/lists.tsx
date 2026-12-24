@@ -1,6 +1,7 @@
-// The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
+// The bodies of the main pages: what is next, or what a saved filter picks, what is done, a folder (the root too),
+// search results.
 
-import { ChevronRight, ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
+import { ChevronsDownUp, FolderPlus, Folders } from "lucide-react";
 import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
@@ -11,32 +12,38 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded, makes } from "../domain/board";
-import { finds, names, searching } from "../domain/tags";
-import { completionKey } from "../domain/apply";
+import type { FilterPageId } from "../api/types/FilterPageId";
+import { find, findFolders, names, searching } from "../domain/search";
+import { completionKey } from "../domain/data";
 import { inLists } from "../domain/jobs";
 import { nextMoves } from "../domain/reorder";
 import { doneByDay, doneInOrder, endedByDay } from "../domain/calendar";
-import { day, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
+import { day, daysFrom, dueKind, formatDay, isoDate, upperFirst } from "../domain/dates";
 import { useCommit, usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
 import { useKeptOn } from "../kept";
-import { ALL, type NextFilter, endedIn, listedIn, madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
-import { Fold, FoldTitle } from "../ui/fold";
-import { Box, Select, Seg } from "../ui/controls";
+import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersGone, narrows, narrowsWithin, readyIn, setFilter, useListedBy, waitingIn } from "../next-filter";
+import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
+import { useDrawn } from "../ui/places";
+import { Fold, FoldTitle, RowFold } from "../ui/fold";
+import { Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Icon, List, Workflow } from "../ui/icons";
-import { useNear, useWide } from "../ui/hooks";
+import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
-import { BatchButton, useChoice, useListed } from "./batch";
+import { BatchButton, GroupChoice, useChoice, useListed } from "./batch";
 import { Chain, goesOn, useChains } from "./chain";
-import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { type DueGroup, type FolderGroup, type PageGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
+import { EditFilter } from "./filter";
+import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
+import { HandleOverdue } from "./overdue";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
@@ -46,6 +53,9 @@ import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
 import { EmptyArt } from "../ui/theme-art";
 
+/** A group of rows, by its key: its title, the title's class, its tasks. */
+type RowGroup = [DueGroup | PageGroup | FolderGroup, string, string, Task[]];
+
 const GROUPS: [DueGroup, string, string][] = [
   ["overdue", tr("已逾期"), "overdue"],
   ["today", tr("今天"), "today"],
@@ -54,18 +64,19 @@ const GROUPS: [DueGroup, string, string][] = [
   ["none", tr("无截止时间"), ""],
 ];
 
-const BY_FOLDER = "nexttodo.nextByFolder";
+/** Where a switch of “接下来”'s is kept, or of the page of a filter apart, as its page's id is no user's alone. */
+const keptOf = (key: string, page?: FilterPageId) => (page ? `${key}:${page}` : key);
 
-/** Whether “接下来” is grouped by folder rather than by when due, as picked on this device; not in a
- * desktop widget, which has no such choice. */
-function useByFolder(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKeptOn(BY_FOLDER);
+/** Whether “接下来”, or the page of a filter, is grouped by folder rather than by when due, as picked on this device;
+ * not in a desktop widget, which has no such choice. */
+function useByFolder(page?: FilterPageId): [boolean, (on: boolean) => void] {
+  const [on, keep] = useKeptOn(keptOf("nexttodo.nextByFolder", page));
   return [on && widgetLabel === null, keep];
 }
 
-/** The button in “接下来”'s title row grouping it by folder, pressed while it does. */
-export function ByFolderButton() {
-  const [on, set] = useByFolder();
+/** The button in the title row of “接下来”, or of filter `of`'s page, grouping it by folder, pressed while it does. */
+export function ByFolderButton({ of }: { of?: PagedFilter }) {
+  const [on, set] = useByFolder(of?.page);
   return (
     <Tip label={tr("按文件夹分组")}>
       <button type="button" className="icon-btn" aria-pressed={on} onClick={() => set(!on)}>
@@ -75,11 +86,20 @@ export function ByFolderButton() {
   );
 }
 
-/** “接下来”'s 批量操作, when there is something to choose. */
-export function NextBatchButton() {
+/** 批量操作 on “接下来” or on filter `of`'s page, when there is something to choose. */
+export function NextBatchButton({ of }: { of?: PagedFilter }) {
   const { board } = useView();
-  const filter = useFilter(board, "next");
-  return readyIn(board, filter).length > 0 && <BatchButton />;
+  const filter = useListedBy(board, of);
+  return (readyIn(board, filter).length > 0 || (of && waitingIn(board, filter).length > 0)) && <BatchButton />;
+}
+
+/** The days after today a filter's page for the next ones has groups for: as far as “7 天内” goes. */
+const DAYS = [1, 2, 3, 4, 5, 6, 7];
+
+/** The day `n` days after `now`'s, as its group is titled: `明天`, `12月25日 周五`. */
+function dayAfter(now: Date, n: number) {
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n);
+  return n === 1 ? tr("明天") : formatDay(date.getTime(), now);
 }
 
 /** `tasks`, in their order, by folder: in the order of the folder tree, those others share with the user
@@ -92,51 +112,61 @@ function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, T
 
 const drawers = new Set<(id: TaskId) => void>();
 
-/** Draws the rows of “接下来” down to task `id`'s, to be brought into sight: the rest of a long list is drawn as it
+/** Draws the rows of “接下来”, or of a filter's page, down to task `id`'s, to be brought into sight: the rest of a long list is drawn as it
  * is scrolled to. */
 export const drawDownTo = (id: TaskId) => drawers.forEach((draw) => draw(id));
 
-/** Tasks that can be done now, grouped by when they are due, or by folder. */
-export function NextBody({ now }: { now: Date }) {
+/** Tasks that can be done now, grouped by when they are due, or by folder. On filter `of`'s page
+ * (docs/ui/pages.md#筛选页面), those it picks, each day after today apart where it picks by those, and after them
+ * those that can't be done yet. */
+export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   const { board } = useView();
   const { linger, was, leaving } = useMarks();
   const prefs = usePrefs();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const filter = useFilter(board, "next");
-  // In a desktop widget, by when they are due too.
-  const within = useWithin(board.me);
+  const filter = useListedBy(board, of);
   const choice = useChoice();
   // A repeating task's next time once its time just done has gone, which meanwhile is where it was.
-  const ready = readyIn(board, filter).filter(madeWithin(board, within, now)).filter((t) => choice.on || !was.has(t.id));
+  const come = (t: Task) => choice.on || !was.has(t.id);
+  const ready = readyIn(board, filter).filter(come);
   // Not while tasks are being chosen, which those done are not among.
   const lingering = choice.on ? [] : [...linger.keys()].map((id) => was.get(id) ?? board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
+  // Done while it still waited, it stays among those.
+  const waited = (t: Task) => of !== undefined && (board.waitingOn(t) > 0 || board.notStarted(t));
   // Those ended staying in place while their chains go on, as in a folder (docs/ui/settings.md), and of them
   // and those just ended those folding away now; a repeating task's time just done goes as it came.
   const keepChains = prefs.keep_chains === true && !choice.on;
-  const ended = [...lingering.filter((t) => !was.has(t.id)), ...(keepChains ? endedIn(board, filter).filter((t) => !linger.has(t.id) && madeWithin(board, within, now)(t)) : [])];
+  const ended = [...lingering.filter((t) => !was.has(t.id)), ...(keepChains ? endedIn(board, filter).filter((t) => !linger.has(t.id)) : [])];
   const kept = keptEnded(board, 0, keepChains, new Set(linger.keys()), leaving)(ended);
   const staying = ended.filter((t) => kept.shown.has(t.id) && !linger.has(t.id));
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by; one staying, as before it ended.
   const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.has(t.id) ? linger.get(t.id) : board.endedBy().get(t.id));
-  const [byFolder] = useByFolder();
-  const closed = useClosedGroups(board.me);
+  const [byFolder] = useByFolder(of?.page);
+  const closed = useClosedGroups(board.me, of?.page);
+  const fold = (g: RowGroup[0], close: boolean) => setGroupClosed(board.me, g, close, of?.page);
   const chains = useChains(board);
-  const listed = board.byDue([...ready, ...lingering, ...staying], (t) => by(t) ?? t);
-  const kind = (t: Task): DueGroup => {
+  const listed = board.byDue([...ready, ...lingering.filter((t) => !waited(t)), ...staying], (t) => by(t) ?? t);
+  const waiting = of ? board.byDue([...waitingIn(board, filter).filter(come), ...lingering.filter(waited)], (t) => by(t) ?? t) : [];
+  const daily = of !== undefined && (filter.due === "tomorrow" || filter.due === "week");
+  const kind = (t: Task): DueGroup | PageGroup => {
     const s = by(t);
     const due = s ? makes(s) : t.due;
-    return due ? dueKind(due, now) : "none";
+    if (!due) return "none";
+    const away = daysFrom(now, due.date);
+    return daily && away > 0 ? `in:${away}` : dueKind(due, now);
   };
-  const doneToday = useDoneToday(now, filter, byFolder || choice.on, new Set(staying.map((t) => t.id)));
-  const groups = byFolder
-    ? inFolders(board, listed)
-    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([g, , , tasks]) => tasks.length > 0 || (g === "today" && doneToday.done.length > 0));
-  const empty = !groups.some(([, , , tasks]) => tasks.length > 0);
+  const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
+  const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
+  const groups: RowGroup[] = [
+    ...(byFolder ? inFolders(board, listed) : kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0)),
+    ...(waiting.length > 0 ? [["waiting", tr("等待中"), "", waiting] satisfies RowGroup] : []),
+  ];
+  const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
-  const [shown, setShown] = useState(ROWS_AT_ONCE);
-  const drawn: [(typeof groups)[number], Task[]][] = [];
+  const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");
+  const drawn: [RowGroup, Task[]][] = [];
   let left = shown;
   for (const group of groups) {
     if (left <= 0) break;
@@ -156,13 +186,17 @@ export function NextBody({ now }: { now: Date }) {
     drawers.add(draw);
     return () => void drawers.delete(draw);
   });
-  // Every job not done yet, wherever it was submitted.
-  const jobs = board.snapshot.ai_jobs.filter(inLists);
-  const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
+  // Every job not done yet, wherever it was submitted; on a filter's page, of its folders.
+  const jobs = board.snapshot.ai_jobs.filter((j) => inLists(j) && (!of || board.picks(j.folder_id ?? null, filter, true)));
   return (
     <>
-      {within === undefined && <PluginPanels at="next" view={{ byFolder }} />}
-      <StartTip ready={ready} now={now} />
+      {!of && (
+        <>
+          {/* Not in a desktop widget set to those of some day. */}
+          {(!widgetLabel || filter.due === undefined) && <PluginPanels at="next" view={{ byFolder }} />}
+          <StartTip ready={ready} now={now} />
+        </>
+      )}
       {jobs.length > 0 && (
         <section>
           <h2 className="group-title">{tr("AI 整理")}</h2>
@@ -171,129 +205,135 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {empty && !jobs.length && !narrows(filter) && (
-        <p className="empty">
-          <EmptyArt />
-          {none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}
-        </p>
-      )}
-      {empty && narrows(filter) && (
-        <div className="empty">
-          <EmptyArt />
-          <p>{none ?? (filter.starred || filter.tags.length || filter.except_tags.length || filter.badges || filter.except_badges ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
-          <button className="text-btn" onClick={() => setFilter(board.me, "next", { ...ALL, badges: undefined, except_badges: undefined })}>
-            {tr("查看全部")}
-          </button>
-        </div>
-      )}
+      {empty &&
+        (of ? (
+          <PageEmpty of={of} />
+        ) : narrows(filter) ? (
+          <div className="empty">
+            <EmptyArt />
+            <p>{narrowsWithin(filter) ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项")}</p>
+            {/* A desktop widget lists what it is set to, today's say, and is often empty: not to be set anew by a tap here. */}
+            {!widgetLabel && (
+              <button className="text-btn" onClick={() => setFilter(board.me, "next", NO_FILTER)}>
+                {tr("查看全部")}
+              </button>
+            )}
+          </div>
+        ) : (
+          !jobs.length &&
+          (!widgetLabel && !board.snapshot.tasks.length ? (
+            <FirstPlan />
+          ) : (
+            <p className="empty">
+              <EmptyArt />
+              {tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}
+            </p>
+          ))
+        ))}
       {drawn.map(([[g, label, cls, tasks], rows]) => {
         const open = !closed.has(g);
+        const held = g === "waiting";
+        const list = rows.map((t) => {
+          const follows = !held && t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
+          const unfolded = follows && chains.open.has(t.id);
+          return (
+            <Fragment key={t.id}>
+              <TaskRow
+                task={t}
+                board={board}
+                now={now}
+                path
+                underFolder={byFolder && !held}
+                step
+                // Not in a desktop widget, which keeps to its view; nor one done a moment ago, lingering.
+                batchable={widgetLabel === null && t.done_at === null}
+                dueBy={by(t)}
+                leaving={t.done_at !== null && (was.has(t.id) ? leaving.has(t.id) : kept.folding.has(t.id))}
+                selected={selected === t.id}
+                chain={follows ? { open: unfolded, toggle: () => chains.toggle(t) } : undefined}
+                actions={actions}
+              />
+              <Fold open={unfolded}>
+                <Chain task={t} board={board} now={now} selected={selected} actions={actions} off={choice.on} />
+              </Fold>
+            </Fragment>
+          );
+        });
         return (
           <section key={g}>
             {choice.on ? (
-              <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => setGroupClosed(board.me, g, false)} />
+              <GroupChoice label={label} className={cls} tasks={tasks} open={open} onOpen={() => fold(g, false)} />
             ) : (
-              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} onToggle={() => setGroupClosed(board.me, g, open)} />
+              <FoldTitle label={label} className={cls} open={open} count={tr("{{count}} 项", { count: tasks.filter((t) => t.done_at === null).length })} menu={g === "overdue" && <HandleOverdue tasks={tasks} />} onToggle={() => fold(g, open)} />
             )}
             <Fold open={open}>
-              <NextGroup listed={listed} tasks={rows} by={(t) => by(t) ?? t}>
-                {rows.map((t) => {
-                  const follows = t.done_at === null && board.after(t).some((a) => a.done_at === null && goesOn(board)(a));
-                  const unfolded = follows && chains.open.has(t.id);
-                  return (
-                    <Fragment key={t.id}>
-                      <TaskRow
-                        task={t}
-                        board={board}
-                        now={now}
-                        path
-                        underFolder={byFolder}
-                        step
-                        // Not in a desktop widget, which keeps to its view; nor one done a moment ago, lingering.
-                        batchable={widgetLabel === null && t.done_at === null}
-                        dueBy={by(t)}
-                        leaving={t.done_at !== null && (was.has(t.id) ? leaving.has(t.id) : kept.folding.has(t.id))}
-                        selected={selected === t.id}
-                        chain={follows ? { open: unfolded, toggle: () => chains.toggle(t) } : undefined}
-                        actions={actions}
-                      />
-                      <Fold open={unfolded}>
-                        <Chain task={t} board={board} now={now} selected={selected} actions={actions} off={choice.on} />
-                      </Fold>
-                    </Fragment>
-                  );
-                })}
-                {g === "today" && rows.length === tasks.length && doneToday.done.length > 0 && (
-                  <DoneFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
-                    {doneToday.done.map((d) =>
-                      d.record ? (
-                        <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
-                      ) : (
-                        <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
-                      ),
-                    )}
-                  </DoneFold>
-                )}
-              </NextGroup>
+              {held ? (
+                <IntoGroup tasks={rows}>{list}</IntoGroup>
+              ) : (
+                <NextGroup listed={listed} tasks={rows} by={(t) => by(t) ?? t}>
+                  {list}
+                </NextGroup>
+              )}
             </Fold>
           </section>
         );
       })}
-      {more && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
+      {more ? (
+        <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />
+      ) : (
+        doneToday.done.length > 0 && (
+          <div className="group tasks">
+            <RowFold label={tr("今天已完成 {{count}} 项", { count: doneToday.done.length })} open={doneToday.open} onToggle={() => doneToday.setOpen(!doneToday.open)}>
+              <Batches name="done">
+                {doneToday.done.map((d) =>
+                  d.record ? (
+                    <TimeDoneRow key={`record ${completionKey(d.record)}`} task={d.task} record={d.record} actions={actions} />
+                  ) : (
+                    <TaskRow key={d.task.id} task={d.task} board={board} now={now} path selected={selected === d.task.id} actions={actions} />
+                  ),
+                )}
+              </Batches>
+            </RowFold>
+          </div>
+        )
+      )}
     </>
   );
 }
 
-/** What was done `now`'s day that “接下来” lists below “今天”, of what `filter` lets through, folded away unless
- * opened on this device (docs/design.md#接下来): as the calendar has it, but for what still lingers where it
- * was, and those ended `staying` there, the earlier times of one repeating aside; none when `off`. */
-function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: ReadonlySet<TaskId>) {
+/** In place of a filter's page's groups: nothing it picks to do, or none of its folders left to pick from. */
+function PageEmpty({ of }: { of: PagedFilter }) {
+  const { board } = useView();
+  const [editing, setEditing] = useState(false);
+  if (!foldersGone(board, of))
+    return (
+      <p className="empty">
+        <EmptyArt />
+        {tr("暂无符合条件的事项")}
+      </p>
+    );
+  return (
+    <div className="empty">
+      <EmptyArt />
+      <p>{tr("所选文件夹已不在")}</p>
+      <button className="text-btn" onClick={() => setEditing(true)}>
+        {tr("修改筛选")}
+      </button>
+      {editing && <EditFilter name={of.name} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
+/** What was done `now`'s day that “接下来”, or the page of a filter, `page`, lists last, of what `filter` lets
+ * through, folded away unless opened on this device (docs/design.md#接下来): as the calendar has it, but for what
+ * still lingers where it was, and those ended `staying` there, the earlier times of one repeating aside; none when
+ * `off`. */
+function useDoneToday(now: Date, filter: NextFilter, off: boolean, staying: ReadonlySet<TaskId>, page?: FilterPageId) {
   const { board } = useView();
   const { linger } = useMarks();
-  const [open, setOpen] = useKeptOn("nexttodo.todayDoneOpen");
-  const listed = listedIn(board, filter);
-  const keep = (t: Task) => board.mine(t) && board.shows(t.folder_id, "next") && listed(t);
-  const today = off ? [] : (doneByDay(board, keep).get(isoDate(now)) ?? []);
+  const [open, setOpen] = useKeptOn(keptOf("nexttodo.todayDoneOpen", page));
+  const today = off ? [] : doneIn(board, filter, doneByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "next")).get(isoDate(now)) ?? []);
   return { done: doneInOrder(board, today.filter((d) => !linger.has(d.task.id) && !(staying.has(d.task.id) && !d.record))), open, setOpen };
-}
-
-/** The row folding away the tasks done, `label` saying how many, and them under it while it is `open`. */
-function DoneFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
-  return (
-    <>
-      <button className={`row done-toggle${open ? " open" : ""}`} onClick={onToggle}>
-        <div className="row-inner">
-          {label}
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
-        </div>
-      </button>
-      <Fold open={open} instant={instant}>
-        {children}
-      </Fold>
-    </>
-  );
-}
-
-/** A group's title while tasks are being chosen: choosing all of its `tasks`, unfolded first, or letting
- * them go. */
-function GroupChoice({ label, className, tasks, open, onOpen }: { label: string; className: string; tasks: Task[]; open: boolean; onOpen(): void }) {
-  const choice = useChoice();
-  const ids = tasks.map((t) => t.id);
-  const chosen = ids.filter((id) => choice.has(id)).length;
-  const choose = () => {
-    if (!open) onOpen();
-    choice.group(ids);
-  };
-  return (
-    <h2 className={`group-title ${className}`}>
-      <button className="fold-title" aria-pressed={chosen === ids.length} onClick={choose}>
-        {label}
-        <Box checked={chosen === ids.length ? true : chosen > 0 && "mixed"} />
-      </button>
-    </h2>
-  );
 }
 
 /** What a folder holds to list: its pending tasks in dependency order and its sort, or a plugin's here,
@@ -423,11 +463,13 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
             {open.length > 0 && <RailList tasks={open} folding={folding} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
-              <DoneFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
-                {done.map((t) => (
-                  <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
-                ))}
-              </DoneFold>
+              <RowFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
+                <Batches name="done" to={done.findIndex((t) => t.id === show)}>
+                  {done.map((t) => (
+                    <TaskRow key={t.id} task={t} board={board} now={now} batchable selected={selected === t.id} actions={actions} />
+                  ))}
+                </Batches>
+              </RowFold>
             )}
           </div>
         </>
@@ -435,7 +477,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
         subs.length === 0 && (
           <p className="empty">
             <EmptyArt />
-            {board.editable(folder) ? tr("暂无事项。可在下方输入，或让 agent 拆分计划。") : tr("暂无事项")}
+            {board.editable(folder) ? tr("暂无事项。可直接添加，或让 agent 拆分计划。") : tr("暂无事项")}
           </p>
         )
       )}
@@ -547,11 +589,11 @@ export function FolderGraph(props: { folder: FolderId | null; across: boolean; n
   );
 }
 
-/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 /** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
  * which keeps what is in it. */
 const movesInto = (board: Board, t: Task, folder: FolderId | null) => folder !== t.folder_id && board.editable(t.folder_id) && board.shows(t.folder_id, "tree") && board.editable(folder);
 
+/** `tasks`, a group of rows the app orders, which drag into a folder of the sidebar where there is one. */
 function IntoGroup({ tasks, children }: { tasks: Task[]; children: ReactNode }) {
   const { board } = useView();
   const actions = useTaskActions();
@@ -600,23 +642,24 @@ function NextGroup({ listed, tasks, by, children }: { listed: Task[]; tasks: Tas
   );
 }
 
-/** How many days 已完成 shows at first, and more each time its end comes near: years of them take a while to
- * show. */
-const DAYS_AT_ONCE = 30;
-/** How many rows “接下来” and a search's results draw at first, and more each time their end comes near: thousands at
- * once took seconds on a phone (docs/web.md#长列表). */
-const ROWS_AT_ONCE = 100;
-
 /** The user's ended tasks from every folder and the times repeating ones were done, by the day, the latest
  * first: on each, the tasks, the latest ended first, then the times. */
 export function DoneBody({ now }: { now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const [shown, setShown] = useState(DAYS_AT_ONCE);
   const days = endedByDay(board, (t) => board.mine(t) && board.shows(t.folder_id, "tree"));
-  // Chosen all, those shown, not the times done (docs/ui/batch.md).
-  useListed(days.slice(0, shown).flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
+  // Drawn so far: the days, with their rows, up to `shown` of them in all.
+  const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "done");
+  const drawn: typeof days = [];
+  let left = shown;
+  for (const [date, items] of days) {
+    if (left <= 0) break;
+    drawn.push([date, items.slice(0, left)]);
+    left -= items.length;
+  }
+  // Chosen all, those drawn, not the times done (docs/ui/batch.md).
+  useListed(drawn.flatMap(([, items]) => items.flatMap((d) => (d.record ? [] : [d.task]))));
   return (
     <>
       <PluginPanels at="done" />
@@ -626,7 +669,7 @@ export function DoneBody({ now }: { now: Date }) {
           {tr("暂无已完成的事项。")}
         </p>
       )}
-      {days.slice(0, shown).map(([date, items]) => (
+      {drawn.map(([date, items]) => (
         <section key={date}>
           <h2 className="group-title">{upperFirst(formatDay(day(date).getTime(), now))}</h2>
           <IntoGroup tasks={items.map((d) => d.task)}>
@@ -640,56 +683,76 @@ export function DoneBody({ now }: { now: Date }) {
           </IntoGroup>
         </section>
       ))}
-      {days.length > shown && <More key={shown} onNear={() => setShown(shown + DAYS_AT_ONCE)} />}
+      {(left < 0 || drawn.length < days.length) && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
     </>
   );
 }
 
-/** The end of a list showing only some of what it holds: `onNear` as it comes near the screen. */
-function More({ onNear }: { onNear(): void }) {
-  const end = useRef<HTMLDivElement>(null);
-  const near = useNear(end);
-  useEffect(() => {
-    if (near) onNear();
-  }, [near, onNear]);
-  return <div ref={end} />;
-}
+/** Of more folders found than this, one less shows till the others are unfolded: the tasks are under them. */
+const FOLDERS_FOUND = 4;
 
-export function SearchResults({ query, now }: { query: string; now: Date }) {
+/** What a search for `query` finds, folders and tasks (docs/design.md#搜索). `go` opens a folder's page, which ends it. */
+export function SearchResults({ query, now, go }: { query: string; now: Date; go(to: string): void }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
-  const [shown, setShown] = useState(ROWS_AT_ONCE);
   const q = searching(query);
-  const hits = board
-    .sort(board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree") && finds(q, t, board.attachments(t.id))))
-    .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
-  if (!hits.length)
+  const folders = findFolders(q, board.folderTree().flatMap((f) => (f ? [board.folder(f)!] : [])));
+  const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
+  // The search whose other folders are unfolded: another one starts with them folded.
+  const [unfolded, setUnfolded] = useState<string>();
+  if (!folders.length && !hits.length)
     return (
       <p className="empty">
         <EmptyArt />
-        {tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}
+        {tr("未找到符合“{{v1}}”的事项或文件夹。", { v1: query.trim() })}
       </p>
     );
+  const few = folders.length > FOLDERS_FOUND ? FOLDERS_FOUND - 1 : folders.length;
+  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} found onOpen={() => go(folderUrl(f.id))} />;
   return (
     <>
-      <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
-      <IntoGroup tasks={hits}>
-        {hits.slice(0, shown).map((t) => (
-          <TaskRow
-            key={t.id}
-            task={t}
-            board={board}
-            now={now}
-            path
-            selected={selected === t.id}
-            found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
-            actions={actions}
-          />
-        ))}
-      </IntoGroup>
-      {hits.length > shown && <More key={shown} onNear={() => setShown(shown + ROWS_AT_ONCE)} />}
+      {folders.length > 0 && (
+        <>
+          <h2 className="group-title">
+            <span>{tr("文件夹")}</span>
+            <span>{tr("{{count}} 个", { count: folders.length, context: "folders" })}</span>
+          </h2>
+          <div className="group">
+            {folders.slice(0, few).map(folderRow)}
+            {folders.length > few && (
+              <RowFold label={tr("另有 {{count}} 个文件夹", { count: folders.length - few })} open={unfolded === query} onToggle={() => setUnfolded(unfolded === query ? undefined : query)}>
+                {folders.slice(few).map(folderRow)}
+              </RowFold>
+            )}
+          </div>
+        </>
+      )}
+      {hits.length > 0 && (
+        <>
+          <h2 className="group-title">
+            <span>{tr("事项")}</span>
+            <span>{tr("{{count}} 项", { count: hits.length })}</span>
+          </h2>
+          <IntoGroup tasks={hits}>
+            <Batches name="found">
+              {hits.map((t) => (
+                <TaskRow
+                  key={t.id}
+                  task={t}
+                  board={board}
+                  now={now}
+                  path
+                  selected={selected === t.id}
+                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+                  actions={actions}
+                />
+              ))}
+            </Batches>
+          </IntoGroup>
+        </>
+      )}
       {attachment.viewer}
     </>
   );

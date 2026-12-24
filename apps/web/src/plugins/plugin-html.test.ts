@@ -26,11 +26,14 @@ const LOADING: [string, { html: string; css?: string }][] = [
   ["image-set()'s", { html: `<span class="a">x</span>`, css: `.a { background-image: image-set("https://${AWAY}/g.png" 1x); } .a::after { content: -webkit-image-set("https://${AWAY}/h.png" 1x); }` }],
   ["@import and @font-face", { html: `<span class="a">x</span>`, css: `@import url(https://${AWAY}/i.css); @font-face { font-family: x; src: url(https://${AWAY}/j.woff2); } .a { font-family: x; }` }],
   ["in @media and @keyframes", { html: `<span class="a">x</span>`, css: `@media (min-width: 1px) { .a { cursor: url(https://${AWAY}/k), auto; } } @keyframes k { to { list-style-image: url(https://${AWAY}/l); } }` }],
+  ["in @container", { html: `<span class="a">x</span>`, css: `@container (min-width: 1px) { .a { background-image: url(https://${AWAY}/n); } }` }],
+  ["a drawing's paint", { html: `<svg><rect width="9" height="9" fill="url(https://${AWAY}/o#p)" style="stroke: url(https://${AWAY}/q#r)" stroke="\\75rl(https://${AWAY}/s)"/></svg>` }],
+  ["what a drawing takes from elsewhere", { html: `<svg><image href="https://${AWAY}/t.png" xlink:href="https://${AWAY}/u.png"/><use href="https://${AWAY}/v.svg#a"/><filter id="f"><feImage href="https://${AWAY}/w.png"/></filter><style>@import "https://${AWAY}/x.css";</style><g filter="url(#f)">x</g></svg>` }],
   ["nested", { html: `<span class="a"><b>x</b></span>`, css: `.a { color: red; & b { mask-image: url(https://${AWAY}/m); } }` }],
 ];
 
 /** The properties that take a picture, to see what each element ends up loading. */
-const PICTURES = ["background-image", "border-image-source", "list-style-image", "mask-image", "-webkit-mask-image", "content", "cursor", "filter"];
+const PICTURES = ["background-image", "border-image-source", "list-style-image", "mask-image", "-webkit-mask-image", "content", "cursor", "filter", "fill", "stroke"];
 
 const ENGINES = { Chromium: chromium, WebKit: webkit };
 
@@ -102,11 +105,22 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
     expect(out.rules[0]).toContain("border-image-source");
   });
 
+  test("a drawing stays as written, with its gradients, in a card's sizes", async () => {
+    const html = `<svg class="ring" width="100%" viewBox="0 0 36 36"><defs><linearGradient gradientTransform="rotate(90)" id="g"><stop offset="0" stop-color="var(--nt-primary)"></stop><stop offset="1" stop-color="#fff"></stop></linearGradient><clipPath id="c"><circle cx="18" cy="18" r="16"></circle></clipPath></defs><g transform="rotate(-90 18 18)" clip-path="url(#c)"><path style="stroke-dasharray: 60, 100;" d="M2 18a16 16 0 0 1 32 0" fill="none" stroke="url(#g)" stroke-width="4" stroke-linecap="round"></path></g><text x="18" y="20" font-size="8" text-anchor="middle">60%<tspan dx="1">!</tspan></text></svg>`;
+    const css = `.ring { fill: url("#g"); } @container (max-width: 160px) { .ring { width: 60px; } }`;
+    const out = await drawn({ html, css });
+    expect(await drawn({ html, css }, true)).toEqual(out);
+    expect(out.html).toBe(html);
+    expect(out.rules.map((r) => r.split(" ")[0])).toEqual([".ring", "@container"]);
+    expect(out.rules[0]).toContain("#g");
+  });
+
   test("scripts, links and what else is not kept go, with what is in them", async () => {
     const out = await drawn({
-      html: `<span onclick="alert(1)" id="x" title="t" data-action="go">a</span><script>alert(2)</script><a href="https://nexttodo.test/">b</a><svg><text>c</text></svg><iframe srcdoc="d"></iframe><style>* { color: red }</style><img src="javascript:alert(3)">e`,
+      html: `<span onclick="alert(1)" id="x" title="t" data-action="go">a</span><script>alert(2)</script><a href="https://nexttodo.test/">b</a><svg onload="alert(4)"><a href="javascript:alert(5)"><text>c</text></a><script>alert(6)</script><foreignObject><b>d</b></foreignObject><animate attributeName="fill" onbegin="alert(7)"/><title>f</title><text>g<b>h</b></text></svg><iframe srcdoc="d"></iframe><style>* { color: red }</style><img src="javascript:alert(3)">e`,
     });
-    expect(out.html).toBe(`<span data-action="go">a</span>e`);
+    // The parser takes `<b>` out of the drawing, and what is after it with it.
+    expect(out.html).toBe(`<span data-action="go">a</span><svg><text>g</text></svg><b>h</b>e`);
   });
 
   test("the badge's host is the app's alone", async () => {

@@ -31,8 +31,7 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    // Self-signed; the keystore is committed at apps/android/nexttodo-release.p12 so every build
-    // uses the same key and new APKs install over the old ones. See docs/android.md.
+    // 自用：仓库内置固定 PKCS12 密钥库，所有构建使用同一证书，升级可直接覆盖安装。
     signingConfigs {
         release {
             storeFile rootProject.file('nexttodo-release.p12')

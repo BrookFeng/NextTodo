@@ -178,6 +178,15 @@ pub fn holds_up(t: &Task, now: &Now) -> bool {
     t.done_at.is_none() && !t.paused && again(t).is_none_or(|(date, time)| !now.before(date, time))
 }
 
+/// The folders a filter picks (docs/ui/next.md#接下来的筛选): those ticked, `None` the root, which is all of them,
+/// and those taken out, each with the folders inside it; or only those ticked, `direct`.
+#[derive(Clone, Copy)]
+pub struct FolderPicks<'a> {
+    pub folders: &'a [Option<FolderId>],
+    pub except_folders: &'a [FolderId],
+    pub direct: bool,
+}
+
 /// A snapshot indexed for lookups, as of `now`, for the user `me`. `None` as a folder means the root,
 /// the user's own.
 pub struct Board<'a> {
@@ -311,9 +320,9 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// How the user last handled the reminder of `task` at `at`, elsewhere too.
-    pub fn handle(&self, task: TaskId, at: i64) -> Option<&'a ReminderHandle> {
-        self.handles.get(&task).copied().filter(|h| h.at == at)
+    /// How the user last handled a reminder of `task`, elsewhere too.
+    pub fn handled(&self, task: TaskId) -> Option<&'a ReminderHandle> {
+        self.handles.get(&task).copied()
     }
 
     /// The times repeating tasks were done.
@@ -332,6 +341,13 @@ impl<'a> Board<'a> {
         // The latest kept; none kept, those done before records were kept, on days not known.
         let latest = records.filter(|r| !r.deleted).max_by(|a, b| (&a.done, &a.due, a.again).cmp(&(&b.done, &b.due, b.again)));
         Some(Completions { count, last: latest.map_or_else(|| c.last.clone(), |r| r.done.clone()) })
+    }
+
+    /// Whether `t` repeats, was done today and is next due after it: catching up on a time missed leaves it due today
+    /// still, today's time to do (docs/design/repeat.md#重复).
+    pub fn done_today(&self, t: &Task) -> bool {
+        let today = &self.now.today;
+        t.due.as_ref().is_some_and(|d| d.repeat.is_some() && d.date > *today) && self.completions_of(t).is_some_and(|c| c.last == *today)
     }
 
     /// The user's settings that go with the account.
@@ -585,16 +601,18 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// Whether folder `f` is among those picked by ticking `folders` (`None` the root, which is all of them)
-    /// and taking out `except`, each with the folders inside it: by the nearest of them on the way up from
-    /// it, none when there is none (docs/ui/next.md#接下来的筛选). For “接下来” (`next`), a folder hidden from it
-    /// on the way leaves it out, unless that folder is ticked itself (docs/design.md#接下来).
-    pub fn picks(&self, mut f: Option<FolderId>, folders: &[Option<FolderId>], except: &[FolderId], next: bool) -> bool {
+    /// Whether folder `f` is among those picked `by`: by the nearest of them on the way up from it, none when
+    /// there is none. For “接下来” (`next`), a folder hidden from it on the way leaves it out, unless that folder
+    /// is ticked itself (docs/design.md#接下来).
+    pub fn picks(&self, mut f: Option<FolderId>, by: FolderPicks, next: bool) -> bool {
+        if by.direct {
+            return by.folders.contains(&f);
+        }
         let hidden = if next { self.prefs.hidden_from_next.as_deref().unwrap_or_default() } else { &[] };
         loop {
             match f {
-                Some(id) if except.contains(&id) => return false,
-                _ if folders.contains(&f) => return true,
+                Some(id) if by.except_folders.contains(&id) => return false,
+                _ if by.folders.contains(&f) => return true,
                 Some(id) if hidden.contains(&id) => return false,
                 Some(id) => f = self.folders[&id].parent_id,
                 None => return false,
@@ -666,10 +684,20 @@ impl<'a> Board<'a> {
 
     /// The user's ready tasks but those in a plugin's folder that leaves them out of 接下来, as `by_due`
     /// sorts them, but by the deadline each is to make: that of a task after it, should it be due first
-    /// (`due_by`).
+    /// (`due_by`). 接下来 lists those of them its filter lets through, but for those that rest (`filter::rests`).
     pub fn next(&self) -> Vec<&'a Task> {
+        self.to_do(|s| s == Status::Ready)
+    }
+
+    /// Those that can't be done yet, waiting for others or for when they can be done from, as `next` has those
+    /// that can (docs/ui/pages.md#筛选页面).
+    pub fn waiting(&self) -> Vec<&'a Task> {
+        self.to_do(|s| matches!(s, Status::Waiting { .. }))
+    }
+
+    fn to_do(&self, is: impl Fn(Status) -> bool) -> Vec<&'a Task> {
         let mut list: Vec<&Task> =
-            self.tasks().filter(|t| self.mine(t) && self.status(t) == Status::Ready && self.shows(t.folder_id, Show::Next)).collect();
+            self.tasks().filter(|t| self.mine(t) && is(self.status(t)) && self.shows(t.folder_id, Show::Next)).collect();
         let by = self.due_by();
         self.sort_by_deadline(&mut list, |t| making(&by, t));
         list
@@ -723,9 +751,9 @@ impl<'a> Board<'a> {
 
     /// When the first open task of the user's or on their calendars still to start does, or a repeating task holds up the
     /// open tasks after it again, which may change what is ready and the deadlines those before it
-    /// are to make (`due_by`): the date, and the time if it has one. Shown with what is ready, so that
-    /// what shows it can be fetched again then.
-    pub fn next_start(&self) -> Option<(&'a Date, Option<&'a Time>)> {
+    /// are to make (`due_by`), or one of the user's done today is back in 接下来 (`filter::rests`): the date, and the
+    /// time if it has one. Shown with what is ready, so that what shows it can be fetched again then.
+    pub fn next_start(&self) -> Option<(Date, Option<Time>)> {
         let starts = self
             .tasks
             .values()
@@ -737,7 +765,10 @@ impl<'a> Board<'a> {
             .iter()
             .filter(|(id, after)| !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].paused))
             .filter_map(|(id, _)| again(self.tasks[id]));
-        starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min()
+        let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
+        let rests = self.tasks.values().any(|t| t.done_at.is_none() && !t.paused && self.mine(t) && self.done_today(t));
+        let back = rests.then(|| (self.now.today.plus(1), None));
+        first.map(|(date, time)| (date.clone(), time.cloned())).into_iter().chain(back).min()
     }
 
     /// Sorts tasks in folder order and manual order, ignoring dependencies.

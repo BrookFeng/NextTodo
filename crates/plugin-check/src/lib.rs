@@ -85,13 +85,7 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
         }
     }
     let files = unwrapped(files);
-    let json = files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录中缺少 plugin.json"))?;
-    // Its API first, for one newer than this NextTodo's not to be turned down for fields this NextTodo doesn't know.
-    if let Ok(Asks { api }) = serde_json::from_slice::<Asks>(json) {
-        asking(&api)?;
-    }
-    let manifest = serde_json::from_slice::<Manifest>(json).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?;
-    manifest.check_combinations().map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e))?;
+    let manifest = described(files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录中缺少 plugin.json"))?)?;
     if let Some(missing) = manifest.files().find(|f| !files.contains_key(*f)) {
         return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()).into());
     }
@@ -102,6 +96,17 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, Refused> {
         return Err(tr!("卡片的样式表 {{file}} 不可超过 8 KB", file = css.as_str()).into());
     }
     Ok(Unpacked { manifest, files })
+}
+
+/// What `json`, a `plugin.json`, says, or why a plugin with it cannot be installed.
+pub fn described(json: &[u8]) -> Result<Manifest, Refused> {
+    // Its API first, for one newer than this NextTodo's not to be turned down for fields this NextTodo doesn't know.
+    if let Ok(Asks { api }) = serde_json::from_slice::<Asks>(json) {
+        asking(&api)?;
+    }
+    let manifest = serde_json::from_slice::<Manifest>(json).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?;
+    manifest.check_combinations().map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e))?;
+    Ok(manifest)
 }
 
 /// Whether a plugin asking for API `api` can be installed, as far as that goes: not one newer than this NextTodo's,

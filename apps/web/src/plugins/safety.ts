@@ -16,13 +16,13 @@ import { useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { app, inCard } from "../api/http";
 import type { PluginId } from "../api/types/PluginId";
+import { keysFrom, read } from "../kept";
 import { NextTodo, invoke } from "../native";
 import { webLocks } from "../sync/locks";
 
-const RUNNING = "nexttodo.pluginsRunning";
-
-/** Each page's plugins running, by the page. */
-type Notes = Record<string, PluginId[]>;
+/** Before the page, each page's note being under a key of its own: a page going as another comes in sight, the
+ * two write at once, and in one list the other would put the note back. */
+const RUNNING = "nexttodo.pluginsRunning:";
 
 let me = "";
 const watchedPhone = app === "android" || app === "harmony";
@@ -30,8 +30,9 @@ const lock = (page: string) => `nexttodo.page ${page}`;
 
 export type Paused = { by: "url" } | { by: "checking" } | { by: "stuck"; plugins: PluginId[] } | null;
 
-const notes = (): Notes => JSON.parse(localStorage.getItem(RUNNING) ?? "{}");
-const write = (n: Notes) => (Object.keys(n).length ? localStorage.setItem(RUNNING, JSON.stringify(n)) : localStorage.removeItem(RUNNING));
+/** Each page's plugins running, by the page. */
+const notes = () => new Map(keysFrom(RUNNING).map((key) => [key.slice(RUNNING.length), read<PluginId[]>(key) ?? []]));
+const forget = (page: string) => localStorage.removeItem(RUNNING + page);
 
 let paused: Paused = new URLSearchParams(location.search).get("plugins") === "off" ? { by: "url" } : null;
 const listeners = new Set<() => void>();
@@ -55,29 +56,22 @@ export async function startSafety() {
   // From the start: it may get stuck before it notes anything.
   if (watchedPhone && !inCard) void NextTodo.watch({ page: me });
   document.addEventListener("visibilitychange", note);
-  addEventListener("pagehide", () => {
-    const n = notes();
-    delete n[me];
-    write(n);
-  });
-  if (paused || !Object.keys(notes()).length) return;
+  addEventListener("pagehide", () => forget(me));
+  if (paused || !notes().size) return;
   paused = { by: "checking" };
   // The notes as of now: a page starting meanwhile, in another window, may note its plugins after the locks
   // were looked at, its own not among them.
-  const pages = Object.keys(notes());
+  const pages = [...notes().keys()];
   const [{ held }, troubled] = await Promise.all([
     webLocks.query(),
     watchedPhone ? NextTodo.troubled({ pages }).then((t) => t.pages) : app === "desktop" ? invoke<string[]>("stuck_pages", { pages }) : null,
   ]);
   const live = new Set(held?.map((l) => l.name));
   const n = notes();
-  const left = pages.filter((page) => page in n && !live.has(lock(page)));
+  const left = pages.filter((page) => n.has(page) && !live.has(lock(page)));
   gone = troubled ? left.filter((page) => troubled.includes(page)) : left;
-  if (gone.length < left.length && !inCard) {
-    for (const page of left) if (!gone.includes(page)) delete n[page];
-    write(n);
-  }
-  const plugins = [...new Set(gone.flatMap((page) => n[page]))];
+  if (!inCard) for (const page of left) if (!gone.includes(page)) forget(page);
+  const plugins = [...new Set(gone.flatMap((page) => n.get(page)!))];
   set(plugins.length ? { by: "stuck", plugins } : null);
 }
 
@@ -91,9 +85,7 @@ export const pausedHere = () => paused !== null && paused.by !== "checking";
 
 /** Loads plugins again, as the user says, the notes left by pages gone taken away. */
 export function resume() {
-  const n = notes();
-  for (const page of gone) delete n[page];
-  write(n);
+  for (const page of gone) forget(page);
   set(null);
 }
 
@@ -108,12 +100,10 @@ const frames = new Map<string, PluginId>();
 
 function note() {
   if (!me) return;
-  const n = notes();
-  const running = [...new Set(frames.values())];
-  if (running.length && document.visibilityState === "visible") n[me] = running;
-  else delete n[me];
-  write(n);
-  if (app === "desktop") void invoke<void>("watch_page", { page: n[me] ? me : null });
+  const running = document.visibilityState === "visible" ? [...new Set(frames.values())] : [];
+  if (running.length) localStorage.setItem(RUNNING + me, JSON.stringify(running));
+  else forget(me);
+  if (app === "desktop") void invoke<void>("watch_page", { page: running.length ? me : null });
 }
 
 /** Notes frame `key` of `plugin` running, till the call it returns. */

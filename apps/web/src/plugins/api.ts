@@ -55,6 +55,9 @@ export interface Context {
   view?: View;
   /** What a dialog was opened with, `nt.ui.dialog`'s `args`. Since 1.2. */
   args?: Json;
+  /** Which of its items in the sidebar the page was opened by (`SidebarItem.id`); a `context` event as it is opened by
+   * another, or by its own, none then. Since 1.6. */
+  item?: string;
   /** The user signed in. */
   user: string;
   language: "zh" | "en";
@@ -68,13 +71,13 @@ export interface Context {
    * window (`Notification.window`). */
   can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
-   * none is set, or this plugin can't do it: without `write` all but `more`, `star` with no “⭐” among the user's tags.
+   * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
   swipe: { left: SwipeAction | null; right: SwipeAction | null };
 }
 
-/** What swiping a task row one way does, as set on a device (docs/ui.md#交互细节). Since 1.5. */
-export type SwipeAction = "done" | "reschedule" | "move" | "star" | "more" | "delete";
+/** What swiping a task row one way does, as set on a device (docs/ui.md#交互细节). Since 1.5; `copy`, its title, since 1.6. */
+export type SwipeAction = "done" | "reschedule" | "move" | "star" | "copy" | "more" | "delete";
 
 /** “接下来”, grouped by folder or not; the calendar, as the month, a week, the year or the timeline, and the day picked
  * in it. */
@@ -118,14 +121,14 @@ export interface Changed {
 }
 
 /** One of NextTodo's pages `nt.ui.go` opens, with what it opens on: the calendar on a day, today without; the search with
- * words in its field; a page of a plugin running here, this one's without `plugin`; a plugin as its notifications open
- * it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
+ * words in its field; a page of a plugin running here, this one's without `plugin`, by an item of it in the sidebar with
+ * `item` (since 1.6); a plugin as its notifications open it, on its first page, or where it has none or isn't on here, on its page in 插件 (since 1.5). */
 export type GoTo =
   | ["next"]
   | ["calendar", { date?: string }?]
   | ["done"]
   | ["search", { text?: string }?]
-  | ["page", { id: string; plugin?: PluginId }]
+  | ["page", { id: string; plugin?: PluginId; item?: string }]
   | ["plugin", { id: PluginId }];
 
 /** What a day is: in the lunar calendar, its festival and solar term, and in the region the settings name a day off or
@@ -176,7 +179,8 @@ export interface Badge {
   color: BadgeColor;
   place?: BadgePlace;
   /** How the plugin draws it, up to 1 KB of HTML with the package's `badges.css`: tags and styles that lay it out
-   * alone, the rest taken out; elements with `data-action` the background hears clicked, `badge.action`. Since 1.5. */
+   * alone, and since 1.6 drawings in `<svg>`, the rest taken out; elements with `data-action` the background hears
+   * clicked, `badge.action`. Since 1.5. */
   html?: string;
   /** What the task sorts by where the user lists a folder by this plugin's badges, the smallest first; an integer. */
   rank?: number;
@@ -193,14 +197,39 @@ export interface Card {
   value?: string;
   /** How far along, from 0 to 1, on a bar. */
   progress?: number;
-  /** How the plugin draws it in place of the rest, up to 4 KB of HTML with the package's `cards.css`, cleaned as a
-   * badge's; `data-action` does nothing on it, its clicks come from another plugin's page. */
+  /** How the plugin draws it in place of the rest, in phones' widgets too since 1.6: up to 16 KB of HTML (4
+   * in 1.5) with the package's `cards.css`, cleaned as a badge's; the card is a container of its styles' `@container`.
+   * `data-action` does nothing on it, its clicks come from another plugin's page. */
   html?: string;
 }
 
 /** A card as `nt.plugins.cards` gives it: whose, its name, and its HTML and the style sheet it goes with cleaned, to be
  * drawn together in a shadow root as `<nt-plugin-card>` draws them. */
 export type PluginCard = { plugin: PluginId; name: string; css?: string } & Card;
+
+/** What a plugin has on a page's item in the sidebar, on phones and computers alike: NextTodo draws it, whether or not the
+ * plugin runs (docs/design/plugins/runtime.md#左栏). Synced, its writes counted as the others: not for what changes every
+ * second. Since 1.6. */
+export interface SidebarContent {
+  /** At its end, as the count of a folder's tasks is: “25 分钟”, “3/5”. 1 to 12 characters on one line. */
+  value?: string;
+  /** Under it, folded away with the arrow it has then: 20 at most. */
+  items?: SidebarItem[];
+}
+
+/** One opens the page with `nt.context.item` its id. */
+export interface SidebarItem {
+  /** The plugin's own, 1 to 64 characters, each once. */
+  id: string;
+  /** 1 to 30 characters on one line. */
+  title: string;
+  /** At its end, as the page's. */
+  value?: string;
+  /** An icon as folders have. */
+  icon?: FolderIcon;
+  /** The icon's, or without one a dot's. */
+  color?: FolderColor;
+}
 
 export interface Notification {
   /** The plugin's own, to cancel it by; scheduling it again moves it. */
@@ -325,6 +354,12 @@ export interface Nt {
     set(cards: Record<string, Card | null>): Promise<void>;
     list(): Promise<{ name: string; card: Card }[]>;
   };
+  /** What it has in the sidebar on the item of its page `page`, by the page's id in plugin.json. Since 1.6. */
+  sidebar: {
+    /** Null leaves the page's name alone there. */
+    set(page: string, content: SidebarContent | null): Promise<void>;
+    get(page: string): Promise<SidebarContent | null>;
+  };
   /** With `notify`, where `context.can.notify`. */
   notify: {
     schedule(n: Notification): Promise<void>;
@@ -380,15 +415,15 @@ export interface Nt {
     sound(sound: "done" | "unlock" | "clear"): Promise<void>;
     /** Does what swiping task `task`'s row to `side` does on this device (`nt.context.swipe`), as in NextTodo's lists:
      * done, deleted and starred at once, as those can be undone; the days to move it to or its menu under element
-     * `at`; the folder picker to move it. Nothing where that side does nothing, or the task can't have it done, as one
-     * paused can't be done; one only to view tells the user it can't be changed. All but `more` within its scope
-     * only. Not in the background. Since 1.5. */
+     * `at`; the folder picker to move it; its title copied. Nothing where that side does nothing, or the task can't have it
+     * done, as one paused can't be done; one only to view tells the user it can't be changed. All but `copy` and `more`
+     * within its scope only. Not in the background. Since 1.5. */
     swipe(task: TaskId, side: "left" | "right", how: { at: Element }): Promise<void>;
   };
   /** This device's filters of “接下来” and the calendar (docs/ui/next.md#接下来的筛选), as a saved filter is without
-   * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree
-   * and the badges of plugins not filtering by them here do nothing, and `get` leaves them out. With `read`, not with a
-   * scope. Since 1.5. */
+   * its name: what isn't given filters by nothing, `{}` lets all through. Folders deleted, unshared or out of the tree,
+   * the badges of plugins not filtering by them here, `due` for the calendar and `page` do nothing, and `get` leaves them
+   * out. With `read`, not with a scope. Since 1.5; `due` and `direct` since 1.6. */
   filter: {
     get(page: "next" | "calendar"): Promise<Omit<Filter, "name">>;
     /** Takes the place of the whole filter, as the user picking it in the filter dialog does. */

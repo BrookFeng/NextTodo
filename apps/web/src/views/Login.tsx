@@ -2,7 +2,8 @@ import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react
 import { type ReactNode, useEffect, useState } from "react";
 import { endReplaced, useAccounts } from "../accounts";
 import { NextTodo } from "../native";
-import { ApiError, FOREIGN, api, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { ApiError, FOREIGN, api, harmonyComputer, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { blockedPort } from "../api/ports";
 import { thisDeviceName } from "../devices";
 import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
@@ -79,9 +80,11 @@ export function Login({
     void signIn(mode, form);
   };
   const signIn = async (mode: Mode, form: Form) => {
+    if (native) setServer(form.server);
+    const port = blockedPort(serverUrl() ?? "");
+    if (port) return setError({ message: tr("浏览器内核禁止连接端口 {{port}}，登录后无法同步，请将服务器改用其他端口", { port }), field: "server" });
     setBusy(true);
     try {
-      if (native) setServer(form.server);
       // Not into a server too old for this app, whose data it would not read (docs/design/updates.md), nor a
       // computer (docs/local/lan.md).
       await heardFrom();
@@ -240,7 +243,7 @@ export function Login({
           {mode === "setup" ? tr("创建并登录") : ACT[mode]}
         </button>
         {/* The phones' apps have a QR scanner. */}
-        {phoneApp && mode !== "setup" && (
+        {phoneApp && !harmonyComputer && mode !== "setup" && (
           <button type="button" className="tonal-btn" disabled={busy} onClick={() => void scan()}>
             <Icon of={ScanQrCode} size={20} />
             {tr("扫码连接")}

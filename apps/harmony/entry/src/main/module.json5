@@ -6,7 +6,8 @@
     "mainElement": "EntryAbility",
     "deviceTypes": [
       "phone",
-      "tablet"
+      "tablet",
+      "2in1"
     ],
     "deliveryWithInstall": true,
     "installationFree": false,
@@ -22,6 +23,9 @@
         "startWindowBackground": "$color:start_window_background",
         // Turns as the home screen does: upright on phones, turning on tablets and unfolded foldables (docs/ui.md#布局).
         "orientation": "follow_desktop",
+        // The desktop app's, on a computer.
+        "minWindowWidth": 360,
+        "minWindowHeight": 560,
         "exported": true,
         "skills": [
           {

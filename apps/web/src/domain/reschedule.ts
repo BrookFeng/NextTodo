@@ -8,8 +8,8 @@ import type { TaskId } from "../api/types/TaskId";
 import { UserError, tr } from "../i18n";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import type { Board } from "./board";
-import { follow, inOrder, isoDate, isoTime, minutesOf } from "./dates";
-import { fromMoved, nextStart, occurrence, shifted, usual } from "./repeat";
+import { follow, inOrder } from "./dates";
+import { fromMoved, movedAlong, nextStart, occurrence, usual } from "./repeat";
 
 /** Whether it repeats until before `date`, which it cannot then be due on. */
 export function pastUntil(t: Task, date: string) {
@@ -43,10 +43,8 @@ export function rescheduled(board: Board, t: Task, date: string, time?: string |
   // goes along only where the later times still start where they would (docs/design/repeat.md#重复).
   let start = {};
   if (t.start && due) {
-    const s = new Date(`${shifted(t.start, due.date, date)}T${t.start_time ?? "00:00"}`);
-    if (t.start_time && due.time && at) s.setMinutes(s.getMinutes() + minutesOf(at) - minutesOf(due.time));
-    const along = { start: isoDate(s), ...(t.start_time && { start_time: isoTime(s) }) };
-    if (repeat?.from !== "due" || nextStart(moved, along.start, along.start_time, date) === nextStart(due, t.start, t.start_time, date)) start = along;
+    const to = movedAlong({ date: t.start, time: t.start_time }, due, moved);
+    if (repeat?.from !== "due" || nextStart(moved, to.date, to.time, date) === nextStart(due, t.start, t.start_time, date)) start = { start: to.date, ...(to.time && { start_time: to.time }) };
   } else if (t.start && t.start >= date) {
     // Not to start after it is due: that day, by its time at the latest.
     const late = !!t.start_time && !!at && t.start_time > at;

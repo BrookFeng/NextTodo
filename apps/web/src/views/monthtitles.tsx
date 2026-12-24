@@ -5,15 +5,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useView } from "../session";
 import { cmp } from "../domain/board";
 import { day, monthDay } from "../domain/dates";
-import { type Block, crossing, fit, laneSpans, spansBetween, weekBlocks } from "../domain/timegrid";
+import { type Block, crossing, fit, laneSpans, spansBetween } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useWide } from "../ui/hooks";
-import { blockTint } from "../ui/tint";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useTaskActions } from "./actions";
-import { useTaskColor } from "./folder-look";
-import { DayBlock, SpanBar, keyOf } from "./timegrid";
+import { DayBlock, SpanBar, keyOf, useBlockLook } from "./timegrid";
 import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
@@ -26,13 +24,14 @@ export const dayUnder = (x: number, y: number) =>
 
 const ended = (b: Block) => b.look === "done" || b.look === "dropped";
 
-/** `days`, whole weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
- * the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
+/** `days`, whole weeks, with the `blocks` of each (`weekBlocks`), `month` the one of them shown; `picked` outlined, which a
+ * tap on a day changes and the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
  * at; on a computer a title opens its task. With `fill`, on a computer, the weeks share the height there
  * is, each day with as many titles as fit; how many more opens the day's list (`onMore`), the desktop
  * widgets' in the main window. */
 export function MonthTitles({
   days,
+  blocks,
   month,
   today,
   picked,
@@ -43,6 +42,7 @@ export function MonthTitles({
   onMore,
 }: {
   days: string[];
+  blocks: Map<string, Block[]>;
   month: number;
   today: string;
   picked: string;
@@ -56,9 +56,8 @@ export function MonthTitles({
   const precise = useWide() || fill;
   const actions = useTaskActions();
   const noted = useDayShown();
-  const color = useTaskColor();
+  const lookOf = useBlockLook();
   const shows = useCalendarShows(board);
-  const blocks = weekBlocks(board, days, now, shows);
   const marked = useMarked(days[0], days[days.length - 1]);
   const grid = useRef<HTMLDivElement>(null);
   // As many lines as there is room for under a day's number, one at least: the days are as high as each
@@ -138,7 +137,7 @@ export function MonthTitles({
                 // Tab goes through the picked day's alone, the arrow keys to the others.
                 <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
               ) : (
-                <span key={keyOf(b)} data-task={b.later || b.record ? undefined : b.task.id} {...blockTint(`tg-label ${b.look}${b.theirs ? " theirs" : ""}`, color(b.task))}>
+                <span key={keyOf(b)} data-task={b.later || b.record ? undefined : b.task.id} {...lookOf(b, "tg-label")}>
                   {b.task.title}
                 </span>
               ),

@@ -1,7 +1,7 @@
 import { Look } from './Kept';
 
 /** The colours the widgets are drawn in (docs/android/widgets.md, `Look.kt`'s `Colors`), as the page hands
- * them over (`nativeColors` in `apps/web/src/mobile.ts`): `#rrggbb` each, a theme's light and dark ones, and
+ * them over (`nativeColors` in `apps/web/src/mobile/widget-data.ts`): `#rrggbb` each, a theme's light and dark ones, and
  * each folder's whose tasks have a colour, by path. */
 export interface Palettes {
   light: Record<string, string>;
@@ -30,7 +30,12 @@ export interface Block {
   dark: string;
   onDark: string;
   textDark: string;
-  /** Of one ended; none in colours kept before there were these. */
+  /** The text of one overdue, and the grounds of one waiting and of one ended; none in colours kept before there were
+   * these. */
+  lateLight?: string;
+  lateDark?: string;
+  waitLight?: string;
+  waitDark?: string;
   faintLight?: string;
   faintDark?: string;
 }
@@ -46,12 +51,12 @@ const EMERALD: Palettes = {
   light: {
     'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'primaryContainer': '#A6F2D1', 'onPrimaryContainer': '#002116',
     'surface': '#F5FBF6', 'surfaceHighest': '#DEE4DF', 'onSurface': '#171D1A', 'onSurfaceVariant': '#404944', 'errorContainer': '#FFDAD6',
-    'outline': '#707973', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
+    'outline': '#636B66', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
   },
   dark: {
     'primary': '#8BD6B6', 'onPrimary': '#003827', 'primaryContainer': '#00513B', 'onPrimaryContainer': '#A6F2D1',
     'surface': '#0F1512', 'surfaceHighest': '#343A37', 'onSurface': '#DEE4DF', 'onSurfaceVariant': '#BFC9C2', 'errorContainer': '#93000A',
-    'outline': '#89938D', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
+    'outline': '#969F99', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
   },
   folders: {},
 };
@@ -182,13 +187,28 @@ export class Colors {
 
   /** The time grid's blocks, as the app's: of one to do, the ground and the text on it, as the folder at
    * `path` has them should tasks have its colours, or else the theme's, as several in one are; of one
-   * overdue, the ground (`overdue` on it), and of one waiting; a later time's text, `rail` around it. */
+   * overdue, on the same ground, and of one waiting; a later time's text, `rail` around it. */
   ready(path?: string): string[] {
     const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
     if (block === undefined) {
       return [this.of('primaryContainer'), this.of('onPrimaryContainer')];
     }
     return this.tone === 'light' ? [this.ink(block.light), this.ink(block.onLight)] : [this.ink(block.dark), this.ink(block.onDark)];
+  }
+
+  late(path?: string): string[] {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    if (block === undefined) {
+      return [this.of('errorContainer'), this.overdue];
+    }
+    const text = this.tone === 'light' ? block.lateLight : block.lateDark;
+    return [this.ready(path)[0], text === undefined ? this.overdue : this.ink(text)];
+  }
+
+  waiting(path?: string): string[] {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    const ground = this.tone === 'light' ? block?.waitLight : block?.waitDark;
+    return ground === undefined ? [this.of('surfaceHighest'), this.of('onSurfaceVariant')] : [this.ink(ground), this.later(path)];
   }
 
   later(path?: string): string {
@@ -201,18 +221,6 @@ export class Colors {
     const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
     const faint = this.tone === 'light' ? block?.faintLight : block?.faintDark;
     return faint === undefined ? this.divider : this.ink(faint);
-  }
-
-  get late(): string {
-    return this.of('errorContainer');
-  }
-
-  get waiting(): string {
-    return this.of('surfaceHighest');
-  }
-
-  get onWaiting(): string {
-    return this.of('onSurfaceVariant');
   }
 
   /** Today's column of the time grid. */

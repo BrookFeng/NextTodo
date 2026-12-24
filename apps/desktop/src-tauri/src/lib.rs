@@ -20,13 +20,13 @@ mod main_window;
 mod panel;
 #[cfg(windows)]
 mod processes;
-#[cfg(target_os = "linux")]
 mod proxy;
 mod reminders;
 mod reveal;
 mod safety;
 mod seen;
 mod shortcut;
+mod sync;
 mod tray_click;
 mod updates;
 mod widget;
@@ -40,7 +40,7 @@ use nexttodo_core::tr;
 use tauri::ActivationPolicy;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -67,15 +67,17 @@ fn show(app: &AppHandle) {
     let _ = seen::show(&window).and_then(|()| window.unminimize()).and_then(|()| window.set_focus());
 }
 
-/// The webview window that `window` of a window event is: every window here is one.
-fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
-    window.get_webview_window(window.label()).expect("every window is a webview window")
+/// The webview window that `window` of a window event is: every window here is one, but one being made may be resized,
+/// say, before its webview is in it.
+fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
+    window.get_webview_window(window.label())
 }
 
 /// What every window has. Links that would open a new window, like those in descriptions, open in the
 /// default browser or mail app instead; `webcal:` ones in the calendar app, to subscribe to
-/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, timers
-/// going on in a hidden window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
+/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
+/// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
+/// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
 /// And on Windows 10, its page is told so.
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     let builder = if windows_10() { builder.initialization_script("window.nexttodoWindows10 = true;") } else { builder };
@@ -87,7 +89,7 @@ fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) ->
             NewWindowResponse::Deny
         })
         .additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling --process-per-site",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,LocalNetworkAccessChecks --disable-background-timer-throttling --process-per-site",
         )
 }
 
@@ -106,6 +108,23 @@ pub fn windows_10() -> bool {
     }
     #[cfg(not(windows))]
     false
+}
+
+/// Puts the window's title bar in `color`, its red, green and blue, or without one leaves it to Windows, which has the
+/// desktop show through (docs/desktop.md#窗口和图标). From Windows 11 on.
+#[cfg(windows)]
+#[tauri::command]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one reads a colour it is given")]
+fn color_title_bar(window: tauri::WebviewWindow, color: Option<[u8; 3]>) -> Result<(), String> {
+    use nexttodo_server::error::for_user;
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_COLOR_DEFAULT, DwmSetWindowAttribute};
+    // A COLORREF: 0x00bbggrr.
+    let color = color.map_or(DWMWA_COLOR_DEFAULT, |[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
+    let not_set = |e: &(dyn std::error::Error + 'static)| for_user(&tr!("设置标题栏的颜色"), e);
+    let window = window.hwnd().map_err(|e| not_set(&e))?;
+    // SAFETY: the number the attribute takes, alive for the call.
+    unsafe { DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, (&raw const color).cast(), size_of_val(&color) as u32) }
+        .map_err(|e| not_set(&e))
 }
 
 /// The main window of tauri.conf.json, where it is left to be made here, for what every window has; at `page` of the
@@ -349,6 +368,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn run() {
     log::start();
+    nexttodo_server::proxy::follow(proxy::find);
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
     let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -391,12 +411,15 @@ pub fn run() {
         .manage(reminders::Reminders::default())
         .manage(updates::Downloaded::default())
         .manage(local::Server::default())
+        .manage(sync::Connections::default())
         .manage(panel::Hidden::default())
         .manage(attachments::Watching::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
             run_id,
             computer_name,
+            #[cfg(windows)]
+            color_title_bar,
             panel::hide_panel,
             panel::panel_pinned,
             panel::pin_panel,
@@ -431,6 +454,9 @@ pub fn run() {
             local::backup_local,
             local::prepare_restore,
             local::commit_restore,
+            sync::open_sync,
+            sync::say_sync,
+            sync::close_sync,
             lan::lan,
             lan::switch_lan,
             lan::set_lan_port,
@@ -473,6 +499,11 @@ pub fn run() {
             widget::widget_through,
             widget::widget_dock
         ])
+        .on_page_load(|webview, load| {
+            if load.event() == PageLoadEvent::Started {
+                sync::gone(webview.app_handle(), webview.label());
+            }
+        })
         .setup(|app| {
             log::open(app.handle());
             attachments::start(app.handle());
@@ -575,12 +606,17 @@ pub fn run() {
                 // closed in the settings, stays.
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
-                    if !widget::is_widget(window.label()) {
-                        let _ = seen::hide(&webview(window));
+                    if !widget::is_widget(window.label())
+                        && let Some(window) = webview(window)
+                    {
+                        let _ = seen::hide(&window);
                     }
                 }
                 WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
-                WindowEvent::Destroyed => log::watch::gone(window.label()),
+                WindowEvent::Destroyed => {
+                    log::watch::gone(window.label());
+                    sync::gone(window.app_handle(), window.label());
+                }
                 WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
                 WindowEvent::Focused(true) => {
                     #[cfg(not(target_os = "linux"))]
@@ -589,7 +625,9 @@ pub fn run() {
                 }
                 #[cfg(windows)]
                 WindowEvent::Resized(_) => {
-                    if let Err(e) = seen::tell(&webview(window)) {
+                    if let Some(window) = webview(window)
+                        && let Err(e) = seen::tell(&window)
+                    {
                         tracing::warn!("telling the page whether it is in sight: {e}");
                     }
                 }

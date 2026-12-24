@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { contrast, DARK_PAGE, hexOf, hsvOfRgb, LIGHT_PAGE, ON_DARK, ON_LIGHT, parseHex, rgbOf, rgbOfHsv, roles } from "./color";
+import { blockTones, lateOn } from "./folder-color";
 
 test("colours typed", () => {
   expect(["#3478F6", "3478f6", " #3478f6 ", "#3478f", "#3478f60", "#34g8f6", "#+478f6", ""].map(parseHex)).toEqual([
@@ -25,4 +26,16 @@ test("a mark on a folder colour is seen, and its icon on the page in either them
     if (contrast(c, LIGHT_PAGE) >= ON_LIGHT) expect(r.light).toBe(c);
     if (contrast(c, DARK_PAGE) >= ON_DARK) expect(r.dark).toBe(c);
   }
+});
+
+test("what is overdue is clear on a block of any folder's colour, in the theme's own red where that is", () => {
+  // The default theme's, paper's, and one between the two a plugin's theme may have.
+  const light = (["#ba1a1a", "#b0412e", "#e5484d"] as const).map((e) => lateOn(e, false));
+  const dark = (["#ffb4ab", "#e08a76", "#e5484d"] as const).map((e) => lateOn(e, true));
+  for (const c of colours) {
+    const tones = blockTones(c);
+    for (const e of light) expect(contrast(e, tones.light)).toBeGreaterThanOrEqual(4.5);
+    for (const e of dark) expect(contrast(e, tones.dark)).toBeGreaterThanOrEqual(4.5);
+  }
+  expect([lateOn("#ba1a1a", false), lateOn("#ffb4ab", true)]).toEqual(["#ba1a1a", "#ffb4ab"]);
 });

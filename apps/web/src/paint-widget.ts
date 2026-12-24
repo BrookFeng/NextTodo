@@ -1,8 +1,9 @@
 // The desktop widget's colours on its page (docs/desktop.md#桌面小组件), worked out as the Android widgets'
 // from its look (widget.ts) and the theme.
 
+import { dataColors } from "./domain/folder-color";
 import { widgetColors } from "./domain/widget-look";
-import { isDark, nativeLook, onThemeChange } from "./theme";
+import { folderPalette, isDark, nativeLook, onThemeChange } from "./theme";
 import { desktopLook, onLook } from "./widget";
 
 /** In the widget: its colours on the page, for styles/desktop.css, as chosen and as the theme is light or dark;
@@ -28,6 +29,8 @@ export function paintWidget() {
     root.setProperty("--w-primary-container", c.primaryContainer);
     root.setProperty("--w-on-primary-container", c.onPrimaryContainer);
     root.setProperty("--w-error-container", c.errorContainer);
+    root.setProperty("--w-late", c.late);
+    for (const [name, value] of Object.entries(dataColors(folderPalette(), c.tone === "dark"))) root.setProperty(name, value);
   };
   paint();
   onLook(paint);

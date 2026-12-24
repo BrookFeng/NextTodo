@@ -742,6 +742,10 @@
         "folder_id": {
           "$ref": "#/$defs/FolderId"
         },
+        "from_time": {
+          "description": "The start of the stretch of the day that `time` ends.",
+          "$ref": "#/$defs/Time"
+        },
         "id": {
           "$ref": "#/$defs/AiJobId"
         },
@@ -1636,9 +1640,12 @@
       ]
     },
     {
-      "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow (docs/design/dates.md#提醒).",
+      "description": "Says the user saw the reminder of `task` at `at`, or put it off `until` then, on one device, for the\nothers to follow; or saw it and `asked` for one more `until` then (docs/design/dates.md#提醒).",
       "type": "object",
       "properties": {
+        "asked": {
+          "type": "boolean"
+        },
         "at": {
           "type": "integer",
           "format": "int64"
@@ -2320,7 +2327,7 @@
       "minimum": 0
     },
     "Filter": {
-      "description": "A filter kept to be picked by name: the tasks in some folders and those inside them, all of them\nwhen none is given; and of those, the ones with any of some tags, when any is given\n(docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
+      "description": "A filter kept to be picked by name, or shown as a page (docs/ui/pages.md#筛选页面): the tasks in some folders\nand those inside them, all of them when none is given; and of those, the ones to be done by `due`, with any\nof some tags, when any is given (docs/design/tags.md#筛选), and with any of the badges given of each plugin\n(docs/design/plugins/runtime.md).",
       "type": "object",
       "properties": {
         "badges": {
@@ -2332,6 +2339,13 @@
               "$ref": "#/$defs/BadgeText"
             }
           }
+        },
+        "direct": {
+          "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
+          "type": "boolean"
+        },
+        "due": {
+          "$ref": "#/$defs/FilterDue"
         },
         "except_badges": {
           "type": "object",
@@ -2373,6 +2387,10 @@
         "name": {
           "$ref": "#/$defs/FilterName"
         },
+        "page": {
+          "description": "Shown as a page, which each device knows by this as it arranges its own.",
+          "$ref": "#/$defs/FilterPageId"
+        },
         "starred": {
           "description": "Only the tasks starred (docs/design/tags.md#星标).",
           "type": "boolean"
@@ -2389,12 +2407,26 @@
         "name"
       ]
     },
+    "FilterDue": {
+      "description": "By when what a filter picks is to be done, by the deadline each task is to make\n(docs/design/dates.md#后续的截止), as “接下来” groups them: today, or overdue; tomorrow; within 7 days,\ntoday or overdue; or by none (docs/ui/next.md#接下来的筛选).",
+      "type": "string",
+      "enum": [
+        "today",
+        "tomorrow",
+        "week",
+        "none"
+      ]
+    },
     "FilterName": {
       "type": "string",
       "format": "FilterName"
     },
+    "FilterPageId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "Filters": {
-      "description": "The user's kept filters, in the order shown, each named once and each picking something.",
+      "description": "The user's kept filters, in the order shown, each named once, no two the same page.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/Filter"
@@ -2853,6 +2885,10 @@
         "at": {
           "$ref": "#/$defs/PanelAt"
         },
+        "description": {
+          "description": "What it shows, by the switch that hides it. Since 1.6.",
+          "$ref": "#/$defs/Localized"
+        },
         "file": {
           "$ref": "#/$defs/PackagePath"
         },
@@ -2868,7 +2904,7 @@
       ]
     },
     "PanelAt": {
-      "description": "Where a panel goes: under a task's description in its details, above “接下来”, in the desktop app's menu bar\npanel (since 1.2), above a folder's list, under the calendar's month, or above “已完成” (since 1.5).",
+      "description": "Where a panel goes: under a task's description in its details, above “接下来”, in the desktop app's menu bar\npanel (since 1.2), above a folder's list, under the calendar's month, above “已完成” (since 1.5), or in the\nsidebar, among the pages (since 1.6).",
       "type": "string",
       "enum": [
         "detail",
@@ -2876,7 +2912,8 @@
         "tray",
         "folder",
         "calendar",
-        "done"
+        "done",
+        "sidebar"
       ]
     },
     "Panels": {
@@ -2906,7 +2943,7 @@
       ]
     },
     "Picks": {
-      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of\n`tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of\n`except_tags` or `except_badges`.",
+      "description": "Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but\nwith no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders\ninside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the\nones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each\nplugin given; but none with any of `except_tags` or `except_badges`.",
       "type": "object",
       "properties": {
         "badges": {
@@ -2917,6 +2954,10 @@
               "$ref": "#/$defs/BadgeText"
             }
           }
+        },
+        "direct": {
+          "description": "Only what is right in `folders`, the root when none is, not in the folders inside them.",
+          "type": "boolean"
         },
         "except_badges": {
           "type": "object",

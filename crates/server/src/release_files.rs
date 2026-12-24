@@ -109,6 +109,7 @@ fn origin(headers: &HeaderMap) -> String {
 fn agent(answer: Duration, still: Duration, whole: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
+        .middleware(crate::proxy::by_system)
         .http_status_as_error(false)
         .timeout_connect(Some(answer))
         .timeout_recv_response(Some(answer))

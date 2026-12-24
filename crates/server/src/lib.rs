@@ -29,6 +29,8 @@ pub mod mcp;
 pub mod mutate;
 pub mod pairing;
 pub mod plugins;
+#[cfg(not(target_family = "wasm"))]
+pub mod proxy;
 #[cfg(feature = "mail")]
 pub mod push;
 #[cfg(feature = "mail")]
@@ -86,6 +88,7 @@ pub use db::Db;
 use error::ApiError;
 use nexttodo_core::i18n;
 use nexttodo_core::model::Language;
+use nexttodo_core::ops::MAX_BYTES;
 use nexttodo_core::tr;
 pub use rt::{spawn, spawn_blocking};
 
@@ -293,7 +296,7 @@ pub fn app(state: AppState) -> Router {
         .route("/admin/users/{id}/password", post(accounts::set_password))
         .route("/snapshot", get(sync::snapshot))
         .route("/changes", get(sync::changes))
-        .route("/mutations", post(sync::mutate))
+        .route("/mutations", post(sync::mutate).layer(DefaultBodyLimit::max(MAX_BYTES)))
         .route("/reminders", post(reminders::device))
         .route("/plugins/check", post(plugins::check))
         .route("/plugins/manifest", post(plugins::manifest))

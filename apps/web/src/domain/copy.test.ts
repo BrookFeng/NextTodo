@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { type Data, apply, fromSnapshot, toSnapshot } from "./apply";
+import { apply } from "./apply";
+import { type Data, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
 import { copyFolder, copyName, copyTask } from "./copy";
 import { checkFolderName } from "./text";
@@ -21,7 +22,7 @@ test("a copy is named after the folder, or as a copy of it when that is taken", 
 });
 
 test("a folder copies with all in it, open again, and its attachments referred to anew", () => {
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [] });
+  const d = fromSnapshot(emptySnapshot());
   apply(
     d,
     [
@@ -55,18 +56,13 @@ test("a folder copies with all in it, open again, and its attachments referred t
 test("tasks keep who they are assigned to only in the shared folder they were in", () => {
   const BOB = "019a4b2c-0000-7000-8000-0000000000bb";
   const d = fromSnapshot({
+    ...emptySnapshot(),
     folders: [
       { id: id(1), parent_id: null, name: "项目", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 },
       { id: id(2), parent_id: id(1), name: "采购", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 },
     ],
-    tasks: [],
-    dependencies: [],
-    completions: [],
-    attachments: [],
-    ai_jobs: [],
     shares: [{ folder_id: id(2), owner: ME, members: [BOB], viewers: [] }],
     people: [{ id: BOB, username: "bob", display_name: "Bob" }],
-    prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });
   apply(d, [{ op: "task.create", id: id(3), title: "比价", folder_id: id(2), assignees: [BOB] }], cx);
   // The private folder holding it copies to a private one.
@@ -83,15 +79,10 @@ test("tasks keep who they are assigned to only in the shared folder they were in
 test("a task copies right where it is, open again, with no dependencies and its attachments anew", () => {
   const BOB = "019a4b2c-0000-7000-8000-0000000000bb";
   const d = fromSnapshot({
+    ...emptySnapshot(),
     folders: [{ id: id(1), parent_id: null, name: "报销", sort_key: "a0", color: null, icon: null, description: "", created_at: 0, updated_at: 0 }],
-    tasks: [],
-    dependencies: [],
-    completions: [],
-    attachments: [],
-    ai_jobs: [],
     shares: [{ folder_id: id(1), owner: ME, members: [BOB], viewers: [] }],
     people: [{ id: BOB, username: "bob", display_name: "Bob" }],
-    prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });
   apply(
     d,

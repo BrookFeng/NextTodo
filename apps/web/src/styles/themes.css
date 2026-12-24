@@ -7,8 +7,8 @@
 :root[data-theme="plain"] {
   --surface: #FFFFFF; --group-bg: #FFFFFF;
   --surface-low: #F7F7F8; --surface-container: #F2F2F4; --surface-high: #EBEBED; --surface-highest: #E4E4E7;
-  --on-surface: #111113; --on-surface-variant: #6E6E73;
-  --outline: #8E8E93; --outline-variant: #E6E6E9; --rail: #D1D1D6;
+  --on-surface: #111113; --on-surface-variant: #636368;
+  --outline: #8E8E93; --outline-variant: #E6E6E9; --rail: #D1D1D6; --on-surface-faint: #6E6E73;
   --secondary-container: #F0F0F2; --on-secondary-container: #111113; --seg-on: #FFFFFF;
   --inverse-surface: #1C1C1E; --inverse-on-surface: #F5F5F7;
   --bar-bg: rgba(255, 255, 255, .92);
@@ -20,7 +20,7 @@
   --surface: #000000; --group-bg: #000000;
   --surface-low: #0B0B0C; --surface-container: #1C1C1E; --surface-high: #242426; --surface-highest: #2C2C2E;
   --on-surface: #F5F5F7; --on-surface-variant: #98989F;
-  --outline: #6E6E73; --outline-variant: #2C2C2E; --rail: #3A3A3C;
+  --outline: #6E6E73; --outline-variant: #2C2C2E; --rail: #3A3A3C; --on-surface-faint: #88888D;
   --secondary-container: #1C1C1E; --on-secondary-container: #F5F5F7; --seg-on: #3A3A3C;
   --inverse-surface: #F5F5F7; --inverse-on-surface: #1C1C1E;
   --bar-bg: rgba(0, 0, 0, .9);
@@ -33,9 +33,10 @@
 :root[data-theme="plain"] .group-title { margin: 26px 16px 6px; font-size: 12px; letter-spacing: .04em; }
 :root[data-theme="plain"] .group-note { margin-inline: 16px; }
 :root[data-theme="plain"] .large-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
+:root[data-theme="plain"] .screen.first .large-title { font-size: 30px; }
 :root[data-controls="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
 :root[data-controls="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
-:root[data-controls="plain"] .rail-list .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 11px); margin-left: 1px; }
+:root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); margin-left: 1px; }
 :root[data-theme="plain"] .tabbar { background: var(--bar-bg); box-shadow: 0 -.5px 0 var(--outline-variant); }
 :root[data-controls="plain"] .tab { gap: 1px; font-size: 11px; }
 :root[data-theme="plain"] .quick-add { border-radius: 14px; background: var(--surface-container); box-shadow: none; }
@@ -43,8 +44,9 @@
 :root[data-theme="plain"] :is(.filled-btn, .tonal-btn) { border-radius: 10px; }
 :root[data-theme="plain"] .seg { border-radius: 9px; }
 :root[data-theme="plain"] :is(.seg button, .seg::before) { border-radius: 7px; }
-:root[data-theme="plain"] :is(.modal, .sheet) { border-radius: 14px 14px 0 0; }
-:root[data-theme="plain"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 14px; }
+:root[data-theme="plain"] :is(.modal, .sheet-pane) { border-radius: 14px 14px 0 0; }
+:root[data-theme="plain"] .drawer { border-radius: 0 14px 14px 0; }
+:root[data-theme="plain"] :is(.desk .modal, .desk .editor, .dialog) { border-radius: 14px; }
 :root[data-theme="plain"] .menu { border-radius: 10px; }
 
 /* ---------- 纸张 ---------- */
@@ -57,11 +59,11 @@
   --primary: color-mix(in oklab, var(--accent) 70%, var(--ink));
   --surface: #F2ECDF; --group-bg: #FFFCF5;
   --surface-low: #ECE5D6; --surface-container: #F4EEE2; --surface-high: #E6DECD; --surface-highest: #DED5C2;
-  --on-surface: #2B251D; --on-surface-variant: #74685A;
-  --outline: #8F8170; --outline-variant: #E7DCC8; --rail: #CFC3AE;
+  --on-surface: #2B251D; --on-surface-variant: #62584B;
+  --outline: #8F8170; --outline-variant: #E7DCC8; --rail: #CFC3AE; --on-surface-faint: #716557;
   --secondary-container: #EADFCB; --on-secondary-container: #3A3024; --seg-on: #FFFCF5;
   --inverse-surface: #2B251D; --inverse-on-surface: #F2ECDF;
-  --error: #B0412E;
+  --error: #B0412E; --error-container: #FAE1D7;
   --bar-bg: rgba(242, 236, 223, .96);
   --press: rgba(43, 37, 29, .06);
   --paper-edge: 0 0 0 .5px #E2D6C0, 0 1px 1px rgba(80, 58, 25, .06), 0 8px 18px -10px rgba(80, 58, 25, .28);
@@ -76,10 +78,10 @@
   --surface: #1B1814; --group-bg: #25211B;
   --surface-low: #201C17; --surface-container: #2C2720; --surface-high: #332D25; --surface-highest: #3B342B;
   --on-surface: #ECE3D2; --on-surface-variant: #ADA08B;
-  --outline: #8A7E6C; --outline-variant: #383128; --rail: #4A4237;
+  --outline: #8A7E6C; --outline-variant: #383128; --rail: #4A4237; --on-surface-faint: #9E9280;
   --secondary-container: #3A3228; --on-secondary-container: #ECE3D2; --seg-on: #3B342B;
   --inverse-surface: #ECE3D2; --inverse-on-surface: #2B251D;
-  --error: #E08A76;
+  --error: #E08A76; --error-container: #5E1B13;
   --bar-bg: rgba(27, 24, 20, .96);
   --press: rgba(236, 227, 210, .08);
   --paper-edge: 0 0 0 .5px #3A3329, 0 1px 1px rgba(0, 0, 0, .3), 0 8px 18px -10px rgba(0, 0, 0, .6);
@@ -91,7 +93,7 @@
 :root[data-theme="paper"]:not(.in-widget, .in-card, .in-panel, .in-reminder-card) body, :root[data-theme="paper"]:not(.in-widget) :is(.screen, .panel), :root[data-theme="paper"] :is(.card-sheet, .reminder-card) { background-image: var(--grain); }
 /* What stays put over what scrolls under it, the same paper, not a flat band across it; not in the desktop
    widget, which is in its own colour. */
-:root[data-theme="paper"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
+:root[data-theme="paper"]:not(.in-widget) :is(.cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
 :root[data-theme="paper"] .large-title, :root[data-theme="paper"] .main-title { font-weight: 700; letter-spacing: .04em; }
 :root[data-theme="paper"] .group-title { margin: 24px 30px 8px; font-size: 14px; letter-spacing: .1em; }
 /* A card of paper, its lines across it. */
@@ -102,7 +104,7 @@
 :root[data-controls="paper"] .rail-list .row.task > .row-inner::before { left: calc(var(--gutter) - 2px); }
 :root[data-controls="paper"] .rail-list .row-inner { padding-left: calc(var(--gutter) + 12px); }
 /* Its middle where the round one's is, on the rail. */
-:root[data-controls="paper"] .rail-list .row.task .check { top: calc(var(--row-h) / 2 * var(--text-scale) - 8.5px); margin: 0 0 0 3.5px; }
+:root[data-controls="paper"] .rail-list .row.task .check { top: calc(50% - 8.5px); margin: 0 0 0 3.5px; }
 /* Small boxes in a fine line of ink; the tick written over the box, larger than it. */
 :root[data-controls="paper"] .check { width: 17px; height: 17px; margin: 0 2px 0 3px; border-width: 1.3px; border-radius: 2.5px; background: transparent;
   border-color: color-mix(in oklab, var(--primary) 42%, var(--ink, var(--on-surface))); }
@@ -120,8 +122,9 @@
 :root[data-controls="paper"] .switch { border-radius: 7px; }
 :root[data-controls="paper"] .switch span { border-radius: 5px; }
 :root[data-theme="paper"] :is(.field input, .field textarea, .select, .search) { border-radius: 6px; }
-:root[data-theme="paper"] :is(.modal, .sheet) { border-radius: 10px 10px 0 0; }
-:root[data-theme="paper"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 10px; }
+:root[data-theme="paper"] :is(.modal, .sheet-pane) { border-radius: 10px 10px 0 0; }
+:root[data-theme="paper"] .drawer { border-radius: 0 10px 10px 0; }
+:root[data-theme="paper"] :is(.desk .modal, .desk .editor, .dialog) { border-radius: 10px; }
 :root[data-theme="paper"] .menu { border-radius: 6px; }
 
 /* ---------- 玻璃 ---------- */
@@ -134,7 +137,7 @@
   --surface-high: rgba(255, 255, 255, .82); --outline-variant: rgba(0, 0, 0, .1);
   --secondary-container: rgba(255, 255, 255, .8); --seg-on: rgba(255, 255, 255, .95);
   --bar-bg: rgba(255, 255, 255, .74); --bar-tint: rgba(255, 255, 255, .46);
-  --edge-fade: rgba(246, 244, 248, .82);
+  --pane-veil: rgba(255, 255, 255, .5);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 .5px rgba(255, 255, 255, .7);
   --glass-shadow: 0 10px 30px -12px rgba(10, 30, 25, .28);
 }
@@ -144,7 +147,7 @@
   --surface-high: rgba(40, 44, 50, .82); --outline-variant: rgba(255, 255, 255, .1);
   --secondary-container: rgba(255, 255, 255, .16); --seg-on: rgba(255, 255, 255, .2);
   --bar-bg: rgba(30, 34, 38, .7); --bar-tint: rgba(36, 40, 46, .5);
-  --edge-fade: rgba(10, 10, 14, .78);
+  --pane-veil: rgba(34, 38, 43, .72);
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 .5px rgba(255, 255, 255, .1);
   --glass-shadow: 0 10px 30px -12px rgba(0, 0, 0, .7);
 }
@@ -166,26 +169,16 @@
 /* Rows clear on their card, not a second layer of it; pressed and chosen as ever. */
 :root[data-theme="glass"] :where(.row-inner, .chain-item:not(.selected)) { background: transparent; }
 :root[data-theme="glass"] .row.swiping > .row-inner { background: var(--surface); }
-:root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
+:root[data-theme="glass"] :is(.group, .modal, .sheet-pane, .drawer, .editor, .dialog, .menu) { box-shadow: var(--glass-edge), var(--glass-shadow); }
+:root[data-theme="glass"] .menu { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 :root[data-theme="glass"] .group { border-radius: 24px; -webkit-backdrop-filter: var(--card-glass); backdrop-filter: var(--card-glass); }
 :root[data-theme="glass"] .group-title { margin-inline: 30px; }
-/* What opens over the page is thicker glass than the cards, whatever their opacity: what is under it doesn't
-   read through, nor does the dimming under a sheet made full darken it. */
-:root[data-theme="glass"] :is(.modal, .sheet, .editor, .dialog) { background: var(--surface-high); }
-/* Moving, it is not frosted, but that glass on the colour under the background, a layer of it over its own: frosted anew
-   each frame as it slid, it took a third of the frames on phones (docs/ui/themes.md#玻璃). The layer comes and goes by
-   its opacity, which the page needn't draw again for. Frosted once a phone's panel has slid up; not as anything goes. */
-:root[data-theme="glass"] :is(.modal, .sheet, .editor)::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit;
-  background: linear-gradient(var(--surface-high), var(--surface-high)), var(--surface); opacity: 0; pointer-events: none; }
-:root[data-theme="glass"] .phone :is(.modal, .sheet, .editor).enter { animation: sheet-in var(--in-panel) var(--ease), glass-unfrosted var(--in-panel); }
-:root[data-theme="glass"] .phone :is(.modal, .sheet, .editor).enter::before { animation: glass-covered var(--in-panel); }
-:root[data-theme="glass"] :is(.modal, .sheet, .editor).leave { -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-theme="glass"] :is(.modal, .sheet, .editor).leave::before { opacity: 1; }
-/* None at both ends: from none to a blur, it goes through blur(0), which costs as much. */
-@keyframes glass-unfrosted { from, to { -webkit-backdrop-filter: none; backdrop-filter: none; } }
-@keyframes glass-covered { from, to { opacity: 1; } }
-:root[data-theme="glass"] :is(.modal, .sheet) { border-radius: 28px 28px 0 0; }
-:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog, .more-grid) { border-radius: 28px; }
+/* What opens over the page is glass as thick as to be solid, tinted as the background is (`--pane`, theme.ts): frosted,
+   it would have to be so anew each frame as it slides, which took a third of the frames on phones, or change its colour
+   as it stops (docs/ui/themes.md#玻璃). */
+:root[data-theme="glass"] :is(.modal, .sheet-pane, .drawer, .editor, .dialog) { background: linear-gradient(var(--pane-veil), var(--pane-veil)), var(--pane); }
+:root[data-theme="glass"] :is(.modal, .sheet-pane) { border-radius: 28px 28px 0 0; }
+:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog) { border-radius: 28px; }
 :root[data-controls="glass"] .check { border-width: 1.5px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08); }
 :root[data-controls="glass"][data-scheme="dark"] .check { background: rgba(255, 255, 255, .08); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 1px 3px rgba(0, 0, 0, .08); }
 /* Filled, the colour all of it, without the light on the empty box's rim. */
@@ -196,8 +189,14 @@
    a plugin's theme's as glass's, but not as blurred as one may set glass to be; on a computer the headers of
    the calendar's columns, in the column, a strip with round ends; on a phone, edge to edge, a bar as the
    title's. Not in the desktop widget, which is in its own colour. */
-:root[data-backdrop]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
+:root[data-backdrop]:not(.in-widget) :is(.cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
   background: var(--bar-bg); -webkit-backdrop-filter: var(--glass, blur(20px) saturate(1.8)); backdrop-filter: var(--glass, blur(20px) saturate(1.8)); }
+/* On a phone, what stays put in what scrolls, the time grid's days and the week the month folds to, is on the page's own
+   background, seamless with the title over it: drawn whole from the top of the window, the title's height (`--head`) over
+   it, and cut to it. */
+:root[data-backdrop] .phone :is(.tg-head, .cal-page[data-stuck] .cal-row.on) { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; clip-path: inset(0); }
+:root[data-backdrop] .phone :is(.tg-head, .cal-page[data-stuck] .cal-row.on)::before { content: ""; position: absolute; z-index: -1; top: calc(-1 * var(--head)); left: 0; width: 100vw; height: calc(100 * var(--dvh));
+  background: var(--widget-backdrop, var(--backdrop, var(--surface))); }
 :root[data-theme="glass"]:not(.in-widget) .desk :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
 /* The widgets' preview, a pane of glass as wide as the groups, apart from the one above it, rounded about the
    wallpaper's corners: a bar across the page would show as a box of its own. */
@@ -206,9 +205,6 @@
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }
 :root[data-theme="glass"] .quick-add .qa-field { border-radius: 21px; background: transparent; }
-/* The list fades out as it goes under the bars. */
-:root[data-theme="glass"] .screen::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + 90px);
-  background: linear-gradient(to bottom, transparent, var(--edge-fade) 62%); pointer-events: none; }
 :root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { box-shadow: inset 0 0 0 100vmax var(--hover), inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 12px -4px rgba(0, 0, 0, .2); }
 /* On a computer, the sidebar and the details panes of glass, floating apart from the window's edges unless the
    plugin's theme has them against them (the bar's and panes' places at the end). */
@@ -219,7 +215,7 @@
   :root[data-theme="glass"] { --group-bg: #FFFFFF; --surface-low: #F5FBF6; --surface-high: #FFFFFF; --bar-bg: #F5FBF6; --bar-tint: #FFFFFF; }
   :root[data-theme="glass"][data-scheme="dark"] { --group-bg: #1B211E; --surface-low: #171D1A; --surface-high: #252B28; --bar-bg: #171D1A; --bar-tint: #1B211E; }
   /* Whatever blur this device's glass is set to (theme.ts). */
-  :root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-theme="glass"] :is(.group, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* ---------- Motion ---------- */
@@ -319,10 +315,11 @@
 :root:not([data-done-effect="none"]) .check.done.pop svg path { stroke-dasharray: 24; animation: ink calc(.3s * var(--pace)) ease-out both; }
 /* Lucide's tick starts at the top right: revealed from the path's far end, it is written from the left. */
 @keyframes ink { from { stroke-dashoffset: -24; } }
-:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { width: fit-content; max-width: 100%; text-decoration: none;
+:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { text-decoration: none; }
+:root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title > span {
   background: linear-gradient(var(--strike), var(--strike)) no-repeat 0 55% / 100% 1px; animation: strike calc(.3s * var(--pace)) ease-out calc(.12s * var(--pace)) both; }
 /* Struck through at once where the system asks for less motion: the lengths are cut (base.css), this wait isn't. */
-@media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title { animation-delay: 0s; } }
+@media (prefers-reduced-motion: reduce) { :root:not([data-done-effect="none"], [data-done-look="fade"]) .row.task.done:has(.check.pop) .task-title > span { animation-delay: 0s; } }
 @keyframes strike { from { background-size: 0 1px; } }
 
 /* ---------- A plugin's theme's choices of the look (docs/design/plugins/theme.md) ----------
@@ -334,10 +331,11 @@
 :root[data-r-control] .seg { border-radius: var(--r-seg); }
 :root[data-r-control] :is(.seg button, .seg::before) { border-radius: var(--r-seg-on); }
 :root[data-r-control] :is(.field input, .field textarea, .select, .search) { border-radius: var(--r-field); }
-:root[data-r-control] .menu:not(.more-grid) { border-radius: var(--r-menu); }
+:root[data-r-control] .menu { border-radius: var(--r-menu); }
 :root[data-r-control] :is(.menu-item, .menu-tile) { border-radius: var(--r-menu-item); }
-:root[data-r-dialog] :is(.modal, .sheet) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
-:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .more-grid, .reminder-card) { border-radius: var(--r-dialog); }
+:root[data-r-dialog] :is(.modal, .sheet-pane) { border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
+:root[data-r-dialog] .drawer { border-radius: 0 var(--r-dialog) var(--r-dialog) 0; }
+:root[data-r-dialog] :is(.desk .modal, .desk .editor, .dialog, .reminder-card) { border-radius: var(--r-dialog); }
 /* The groups edge to edge, their titles over their rows' text; or inside the page's edges. */
 :root[data-cards="flush"] .group { margin-inline: 0; border-radius: 0; }
 :root[data-cards="flush"] :is(.group-title, .group-note) { margin-inline: 16px; }
@@ -384,18 +382,14 @@
 :root[data-rows="cards"] .tasks .row.chain-open > .row-inner { border-bottom-width: 0; padding-bottom: var(--row-pad-y, 10px); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 :root[data-rows="cards"] .tasks .row.chain-open::after { bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; clip-path: inset(-8px -8px 0); }
 :root[data-rows="cards"] .tasks .chain { margin-bottom: 3px; overflow: hidden; border-radius: 0 0 var(--row-r) var(--row-r); box-shadow: var(--row-edge), var(--row-lift); clip-path: inset(0 -8px -8px); }
-/* Along the rail, the boxes where it has them, not moved down by the band. */
-:root[data-rows="cards"] .tasks .rail-list .row.task .check { margin-top: -3px; }
 :root[data-rows="cards"] .tasks.drag-ghost { border-radius: var(--row-r); }
 :root[data-rows="cards"] .tasks.drag-ghost .row > .row-inner { border-block-width: 0; padding-block: var(--row-pad-y, 10px); border-radius: var(--row-r); }
 :root[data-rows="cards"] .tasks.drag-ghost .row::after { content: none; }
 /* How close the task rows are: never less than a finger takes, 44. Along the rail, as tall as it has them. */
 :root[data-density="compact"] :not(.rail-list) > .row.task > .row-inner { min-height: 48px; --row-pad-y: 6px; }
 :root[data-density="relaxed"] :not(.rail-list) > .row.task > .row-inner { min-height: 64px; --row-pad-y: 14px; }
-:root[data-density="compact"] .rail-list .row { --row-h: 56px; }
-:root[data-density="compact"] .rail-list .row.noted { --row-h: 76px; }
-:root[data-density="relaxed"] .rail-list .row { --row-h: 72px; }
-:root[data-density="relaxed"] .rail-list .row.noted { --row-h: 92px; }
+:root[data-density="compact"] .rail-list .row { --row-h: 56px; --row-pad-y: 6px; }
+:root[data-density="relaxed"] .rail-list .row { --row-h: 72px; --row-pad-y: 14px; }
 /* A task done or given up, its title struck through, faded, or both as in the themes of NextTodo's own. */
 :root[data-done-look="strike"] .task:is(.done, .dropped) .task-title { --strike: currentColor; color: inherit; }
 :root[data-done-look="fade"] .task:is(.done, .dropped) .task-title { text-decoration: none; }

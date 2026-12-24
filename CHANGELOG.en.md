@@ -2,6 +2,200 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 1.3.1261 · 2026-12-24
+
+### New features
+
+#### Tasks
+
+- Search takes several words apart by spaces and finds what has them all, in any order; titles, folders and attachment names can be found by typing pinyin too, in full or by initials.
+- The task menu, "More" in the details and swiping add "Copy title".
+- The quick add bar can fold into a +: under "Quick add bar" in "Settings → Lists and adding", pick "Folded in the calendar" or "Folded everywhere".
+- On phones, completing, dragging and swiping tasks give a light vibration, which "Haptic feedback" in "Settings → Lists and adding" turns off.
+
+#### Next
+
+- Filters can be pages of their own, like "Today", "Tomorrow", "Next 7 days" and "Inbox": tap "Add a filter page" in "Settings → Pages".
+- Filters add "Due", for only what is due today or within 7 days (overdue tasks included), tomorrow or not at all; with "Include subfolders" off, they show only what is right in the folders chosen.
+- "Overdue" adds "Go through them" on its right, to reschedule, complete, drop or leave the tasks one by one.
+- With no tasks yet, Next says what it lists and offers an example plan to try.
+
+#### Calendar
+
+- On computers, drag over empty room in the timeline to pick a time span, and the task added takes it.
+- The calendar has batch actions, and the choosing goes on as you turn to other days.
+- On computers, a sideways swipe on the trackpad, or the wheel with Shift held, turns the month, week or year.
+
+#### Folders and tags
+
+- Search finds folders too, by name and description, listed above the tasks.
+- When adding a task in a folder, you can pick which of its subfolders it goes into.
+
+#### Reminders
+
+- The task menu and "More" in the details add "Snooze", to be reminded once more in a while or at a time of a day you pick, of tasks without reminders too.
+
+#### Widgets and quick windows
+
+- The "Month" widget on Android and HarmonyOS can have "Show titles" off, with dots alone and the tasks of the day you tap listed; Month in the quick window and desktop widgets on computers can too.
+- On Android and HarmonyOS, tapping the title of the "Next", "Agenda", "Week" and "Timeline" widgets switches to another folder.
+- "Due" of the "Next" widget adds "Tomorrow" and "No due date".
+
+#### Plugins
+
+- The plugin API is now 1.6.
+- Plugins can show a value and shortcuts by their pages in the sidebar, or a panel of their own there.
+- Cards that plugins design themselves are drawn in the "Plugin card" widget on Android and HarmonyOS too.
+- When new versions of several plugins wait for your OK, the "Plugins" page adds "Update all" to update them at once.
+- Plugins can describe their panels in a line, and read and set "Due" and "Include subfolders" of the filters.
+
+#### Appearance
+
+- On phones with a font of your own set, the app's text uses it too (Android 12 and later, except in themes that bring a font).
+
+#### AI and agents
+
+- Agents can snooze a task, use saved filters by name, list only what is due today (overdue included), tomorrow or not at all, and find folders when searching.
+
+#### Apps
+
+- Phones get a sidebar, opened by the button left of the title, with search, every page and the folders.
+- The HarmonyOS app can be installed on HarmonyOS computers.
+
+### Improvements
+
+#### Tasks
+
+- In the details, prerequisites are above the title and follow-ups below it, and the prerequisites, follow-ups and attachments a task doesn't have yet share one row to add them from.
+- "Reschedule", "Move", "More" and "Done" stay at the bottom of the details.
+- On phones, the page behind half-open details dims, and a tap on it closes them.
+- Titles in lists take up to two lines, and a waiting task names the one it waits for.
+- The date dialog adds "Today", "Tomorrow" and "Next Monday", saved with one tap, and is shorter, so "Repeat" shows without scrolling on common phones.
+- The quick add bar reads more ways to write a time, like dates with a year, "Dec 25" and "3pm tomorrow", and no longer takes those it can't tell for today.
+- When completing a task unlocks others, "View" on the message opens them.
+- When picking prerequisites and follow-ups, completed tasks fold into the last row.
+- Undoing keeps what was changed again since, and says what it kept.
+- Unfolding over a thousand completed tasks no longer stalls.
+
+#### Next
+
+- "Done today" is always last in the list, when grouped by folder too.
+- Repeating tasks done today, next due tomorrow or later, are listed again from the next day on.
+- In a filter, tapping the name of a folder or tag shows only that one.
+
+#### Calendar
+
+- On phones, scrolling up folds the month into the week of the day picked.
+- The timeline on phones shows three days from today by default, and "Show the whole week" turns it to a week.
+- On phones, the calendar's title and weekdays stay at the top, and the top of the timeline is shorter.
+- When tasks take their folder's color, overdue and waiting ones do too.
+
+#### Reminders
+
+- Email and push send a snoozed reminder again at the time it was put off to, and no longer send those already dealt with.
+
+#### Widgets and quick windows
+
+- Widgets on Android and HarmonyOS write long titles on two lines where there is room.
+- "Agenda" in the quick window on computers writes the date on overdue tasks.
+
+#### Plugins
+
+- The built-in plugin "Attachments" is now called "Attachments page".
+- A plugin's page in "Settings → Plugins" can open the pages the plugin adds.
+
+#### Appearance
+
+- Notes, numbers, placeholders and completed titles are darker, clearer in every theme.
+- The launch screen drops its square and is drawn in the accent color; on Android 13 and later, the system's launch screen follows the theme too.
+- Page titles on phones take less height, and pages without the quick add bar no longer leave a gap at the bottom.
+- The Glass theme no longer blurs the bottom of the screen.
+- Background pictures are lighter at the top (darker in dark mode), so titles and buttons are clearer.
+- The title bar on Windows 11 takes the theme's background color.
+
+#### AI and agents
+
+- Writes over the command line and MCP say which parts of a task they changed, and its new number when it moves into a folder shared by someone else.
+- When a write gets no answer, the command line and MCP give an ID to retry with, so that it isn't done twice.
+- The command line takes options written with underscores too, like --end_repeat.
+
+#### Accounts and sync
+
+- When changes haven't been delivered, the app says how many, why, and what to do.
+- Syncing through a cloud drive uploads less and makes fewer requests for each change.
+- The desktop app in local mode follows the system's proxy settings when installing plugins, checking for updates, syncing through a drive and using AI.
+- When a server is on a port that browsers block (like 6666), the sign-in page says so.
+
+#### Apps
+
+- The bottom bar and the sidebar on phones are set apart: in "Settings → Pages", drag what you use most into "Bottom bar", up to 5, and the rest is only in the sidebar; "More" is gone from the bottom bar, and the page it showed takes its place.
+- Pages in the bottom bar on phones stay where you left them; tapping the current one again goes back to its first page or to the top, and the calendar to today.
+- "Settings → Privacy lock" starts with this device's switch.
+
+### Fixes
+
+#### Tasks
+
+- Fixed a date changed elsewhere being overwritten with the old one while the date dialog is open.
+- Fixed a due date some days after the prerequisites being set too early when only the title was edited.
+- Fixed tasks after a repeating one not going back to waiting as its next time begins.
+- Fixed undo sometimes failing for an action that changed the same thing more than once.
+- Fixed the available-from time being an hour off when a task is rescheduled across a daylight saving change.
+- Fixed History saying the due date was changed when only the reminders were.
+- Fixed screen readers not telling which tasks are selected in batch actions.
+- Fixed "Last" being written as "Bottom" when picking the nth weekday of a repeat.
+
+#### Next
+
+- Fixed a filter turning into everything when its folders have all been deleted and another condition is changed.
+
+#### Folders and tags
+
+- Fixed tasks moved together into or out of a shared folder losing the dependencies among them.
+- Fixed an error when a member moves a subfolder out of a shared folder to their own top level and its owner has a folder of that name, which held up every later change.
+- Fixed the graph not opening with a great many tasks in one long chain.
+
+#### Reminders
+
+- Fixed "Reschedule to tomorrow" covering the choices of "Snooze" on Android's reminder card.
+
+#### Widgets and quick windows
+
+- Fixed all widgets on Android's home screen no longer updating when the "Week" widget has many tasks.
+- Fixed widgets on phones marking a task that must be done before a follow-up's span starts as overdue a day late.
+- Fixed the agenda of widgets on phones, and of agents, giving a repeating task's completed time the due date of the next one.
+- Fixed tasks opened from notifications and widgets being hidden by a dialog already open.
+- Fixed the order of "Agenda" in the quick window on computers changing as a task is completed.
+
+#### Plugins
+
+- Fixed several windows saving a plugin's data at once overwriting each other.
+- Fixed plugins with the description editor sometimes showing "The plugin ran into an error".
+- Fixed a plugin's folder shared by someone else being taken as this plugin's own, whatever its permissions.
+
+#### Appearance
+
+- Fixed panes in the Glass theme changing color as they stop sliding.
+- Fixed the Android app not following light or dark mode switched while it was in the background.
+- Fixed the HarmonyOS app always being light with "Follow system".
+
+#### AI and agents
+
+- Fixed a model's reply that broke off or was too long being taken as complete.
+
+#### Accounts and sync
+
+- Fixed changes never being sent on some Windows computers in local mode while the app said it had just synced.
+- Fixed devices that only read staying on old data after the folder in the cloud drive was deleted and syncing turned on again.
+- Fixed phones and browsers connected to a computer missing changes after a backup was restored or a drive's sync joined on it.
+- Fixed syncing sometimes staying stuck, never connecting again, after the network broke off.
+- Fixed changes and the other attachments not being sent when an attachment couldn't be saved on the device.
+- Fixed one very large change holding up every change after it.
+
+#### Apps
+
+- Fixed the desktop app sometimes crashing when its window is resized as it starts.
+
 ## 1.2.1154 · 2026-12-21
 
 ### New features

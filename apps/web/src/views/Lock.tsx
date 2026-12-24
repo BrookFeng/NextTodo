@@ -11,6 +11,7 @@ import {
   IDLE,
   MAX_TRIES,
   type PrivacyLock,
+  canLock,
   checkPin,
   isCode,
   isCurrent,
@@ -34,6 +35,7 @@ import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { edits, underName, useEditDevice } from "./device-edit";
+import { ABOUT } from "./plugin-switches";
 import { useDragRegion } from "../widget";
 import { tr } from "../i18n";
 
@@ -333,29 +335,40 @@ function checkMinutes(s: string): Checked {
   return Number.isInteger(m) && m >= 1 && m <= 1440 ? { ok: true, value: String(m) } : { ok: false, error: tr("分钟数须在 1–1440 之间") };
 }
 
-/** The privacy lock's switch, as the 插件 page has it (docs/ui/settings.md#插件): turning it on or off opens
- * the dialog that does it, `dialog`. */
-export function useLockSwitch(): { on: boolean; turn(on: boolean): void; dialog: ReactNode } {
+/** The privacy lock's switch, as its own page and the 插件 page have it (docs/ui/lock.md): turning it on or off opens
+ * the dialog that does it, `dialog`; `note`, why it can't be turned on here. */
+export function useLockSwitch(): { on: boolean; turn(on: boolean): void; dialog: ReactNode; note?: string } {
   const lock = usePrivacyLock();
   const [open, setOpen] = useState<"on" | "off" | null>(null);
   const close = () => setOpen(null);
   // Turned on or off in another tab, say: its dialog goes. Turned on here, it closes anyway.
   if ((!lock && open === "off") || (lock && open === "on")) setOpen(null);
   const dialog = open === "on" ? <TurnOn onClose={close} /> : open === "off" && lock ? <TurnOff lock={lock} onClose={close} /> : null;
-  return { on: lock !== null, turn: (on) => setOpen(on ? "on" : "off"), dialog };
+  return { on: lock !== null, turn: (on) => setOpen(on ? "on" : "off"), dialog, ...(!canLock() && { note: tr("经 HTTP 打开时无法使用隐私锁，请改用 HTTPS") }) };
 }
 
-/** This device's lock while it is on; and on any device, the others to lock and unlock. */
+/** This device's lock, on or off, with its settings while it is on; and on any device, the others to lock and unlock. */
 export function LockPage() {
   const lock = usePrivacyLock();
+  const own = useLockSwitch();
   const [open, setOpen] = useState<"pin" | "code" | null>(null);
   const close = () => setOpen(null);
   // Turned off in another tab, say: what was open for that lock goes, not to come back with another.
   if (!lock && open !== null) setOpen(null);
   return (
     <>
-      {/* Phones have a lock screen of their own. */}
-      {phoneApp && <p className="group-note">{tr("手机使用系统锁屏。此处可锁定或解锁其他设备")}</p>}
+      {/* What phones have, and HarmonyOS's computers, is the system's lock screen. */}
+      {phoneApp ? (
+        <p className="group-note">{tr("这台设备使用系统锁屏。此处可锁定或解锁其他设备")}</p>
+      ) : (
+        <>
+          <h2 className="group-title">{tr("这台设备")}</h2>
+          <div className="group settings">
+            <Switch label={ABOUT.privacy_lock[0]} sub={own.note ?? ABOUT.privacy_lock[1]} on={own.on} disabled={own.note !== undefined} onChange={own.turn} />
+          </div>
+          {own.dialog}
+        </>
+      )}
       {lock && (
         <>
           <div className="group">

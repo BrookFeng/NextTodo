@@ -2,6 +2,6 @@
 import type { Filter } from "./Filter.js";
 
 /**
- * The user's kept filters, in the order shown, each named once and each picking something.
+ * The user's kept filters, in the order shown, each named once, no two the same page.
  */
 export type Filters = Array<Filter>;

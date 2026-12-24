@@ -7,12 +7,16 @@ import type { Tag } from "./Tag.js";
 /**
  * Which tasks a filter on a device picks (docs/ui/next.md#接下来的筛选), as a kept `Filter` has it but
  * with no name: by the nearest of `folders` (`None` the root) and `except_folders`, each with the folders
- * inside it, all of them when none is ticked; of those, the ones `starred` if it is set, with any of
- * `tags`, any when none is, and with any of the `badges` of each plugin given; but none with any of
- * `except_tags` or `except_badges`.
+ * inside it, all of them when none is ticked, or only what is right in those ticked, `direct`; of those, the
+ * ones `starred` if it is set, with any of `tags`, any when none is, and with any of the `badges` of each
+ * plugin given; but none with any of `except_tags` or `except_badges`.
  */
 export type Picks = { 
 /**
  * Only the tasks starred (docs/design/tags.md#星标).
  */
-starred?: boolean, folders?: Array<FolderId | null>, except_folders?: Array<FolderId>, tags?: Array<Tag>, except_tags?: Array<Tag>, badges?: { [key in PluginId]: Array<BadgeText> }, except_badges?: { [key in PluginId]: Array<BadgeText> }, };
+starred?: boolean, folders?: Array<FolderId | null>, 
+/**
+ * Only what is right in `folders`, the root when none is, not in the folders inside them.
+ */
+direct?: boolean, except_folders?: Array<FolderId>, tags?: Array<Tag>, except_tags?: Array<Tag>, badges?: { [key in PluginId]: Array<BadgeText> }, except_badges?: { [key in PluginId]: Array<BadgeText> }, };

@@ -8,6 +8,7 @@ import type { BuiltIn } from "./api/types/BuiltIn";
 import type { Effect } from "./api/types/Effect";
 import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
+import type { PrefsSet } from "./api/types/PrefsSet";
 import type { Task } from "./api/types/Task";
 import { noteAsked } from "./ai-notices";
 import { builtInHere } from "./builtins";
@@ -103,7 +104,7 @@ export function useSetPrefs() {
   const session = useSession();
   const { snack } = useFeedback();
   // Whether they were changed.
-  return (fields: Omit<Extract<Op, { op: "prefs.set" }>, "op">): boolean => {
+  return (fields: PrefsSet): boolean => {
     if (!session.store.getView().board.snapshot.prefs) {
       snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改此设置"));
       return false;
@@ -129,13 +130,13 @@ export function useSetLook() {
   };
 }
 
-/** Undoes a change and says so; whether it could be undone. */
+/** Undoes a change and says so, or that nothing of it was left as it made it; whether it could be undone. */
 export function useUndo() {
   const commit = useCommit();
   const { snack } = useFeedback();
   return (id: MutationId, said = tr("已撤销")) => {
-    const undone = commit([{ op: "undo", mutation: id }]) !== null;
-    if (undone) snack(said);
-    return undone;
+    const undone = commit([{ op: "undo", mutation: id }]);
+    if (undone) snack(undone.effects.length ? said : tr("无变化"));
+    return undone !== null;
   };
 }

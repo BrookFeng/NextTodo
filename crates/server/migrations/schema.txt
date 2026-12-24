@@ -1622,3 +1622,35 @@ table tasks:
         repeat_nth INTEGER CHECK (repeat_nth IS NULL OR (repeat_unit IS 'month' AND repeat_nth BETWEEN 1 AND 31 AND repeat_days IS NOT NULL AND repeat_lunar = 0)), starred INTEGER NOT NULL DEFAULT 0 CHECK (starred IN (0, 1)),
         UNIQUE (owner_id, number)
     ) STRICT
+-- migration 93
+table ai_jobs:
+    CREATE TABLE "ai_jobs" (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        folder_id TEXT REFERENCES folders (id) ON DELETE CASCADE CHECK (folder_id IS NULL OR kind <> 'recap'),
+        kind TEXT NOT NULL CHECK (kind IN ('organize', 'tidy', 'recap')),
+        text TEXT NOT NULL,
+        local_time TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'running', 'failed', 'ready')),
+        error TEXT CHECK ((error IS NOT NULL) = (state = 'failed')),
+        suggestions TEXT CHECK ((suggestions IS NOT NULL) = (state = 'ready') AND (kind <> 'recap' OR suggestions = '[]')),
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        run TEXT,
+        reminders TEXT CHECK (reminders IS NULL OR json_valid(reminders)),
+        day TEXT CHECK (day IS NULL OR kind = 'organize'),
+        time TEXT CHECK (time IS NULL OR day IS NOT NULL),
+        apply INTEGER NOT NULL DEFAULT 0 CHECK (apply IN (0, 1) AND (apply = 0 OR kind = 'tidy')),
+        to_tidy INTEGER NOT NULL DEFAULT 0 CHECK (to_tidy IN (0, 1) AND (to_tidy = 0 OR (kind = 'organize' AND state = 'failed'))),
+        recap TEXT CHECK ((recap IS NOT NULL) = (kind = 'recap') AND (recap IS NULL OR json_valid(recap))),
+        report TEXT CHECK ((report IS NOT NULL) = (state = 'ready' AND kind = 'recap'))
+    , from_time TEXT CHECK (from_time IS NULL OR (time IS NOT NULL AND from_time < time))) STRICT
+-- migration 94
+table reminder_handles:
+    CREATE TABLE reminder_handles (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        task_id TEXT NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        until INTEGER CHECK (until > at), asked INTEGER NOT NULL DEFAULT 0 CHECK (asked = 0 OR (asked = 1 AND until IS NOT NULL)),
+        PRIMARY KEY (owner_id, task_id)
+    ) STRICT, WITHOUT ROWID

@@ -12,7 +12,10 @@ import type { Op } from "../api/types/Op";
 import type { Opened } from "../api/types/Opened";
 import type { PluginId } from "../api/types/PluginId";
 import cases from "../../../../fixtures/apply.json";
-import { type Data, Rejected, apply, fromSnapshot, hiddenIn, lastDone, lastKeys, localOf } from "./apply";
+import { Rejected, apply, hiddenIn, localOf } from "./apply";
+import { lastDone } from "./apply/records";
+import { lastKeys } from "./keys";
+import { type Data, emptySnapshot, fromSnapshot, replay } from "./data";
 
 // The local times of the cases are UTC's, as the server's tests take them.
 process.env.TZ = "UTC";
@@ -59,6 +62,7 @@ function given(c: Given): Data {
   const keys = lastKeys([], Math.max(c.folders?.length ?? 0, c.tasks?.length ?? 0));
   const jobs = new Set(c.jobs?.map(([id]) => id));
   return fromSnapshot({
+    ...emptySnapshot(),
     folders: (c.folders ?? []).map(([id, parent_id, access, plugins], i) => ({
       id,
       parent_id,
@@ -92,7 +96,6 @@ function given(c: Given): Data {
       updated_via: null,
     })),
     dependencies: (c.deps ?? []).map(([before, after]) => ({ before, after, created_at: 0 })),
-    completions: [],
     attachments: (c.attachments ?? []).map(([id, of]) => ({
       id,
       task_id: jobs.has(of) ? null : of,
@@ -117,9 +120,6 @@ function given(c: Given): Data {
     })),
     shares: (c.shares ?? []).map(([folder_id, owner, members, viewers = []]) => ({ folder_id, owner, members: members.toSorted(), viewers: viewers.toSorted() })),
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
-    prefs: {},
-    devices: [],
-    plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
   });
 }
 
@@ -137,12 +137,12 @@ const seen = (d: Data) => ({
   tasks: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.folder_id])),
   titles: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.title])),
   dues: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.due ?? null])),
-  deps: byJson([...d.deps.values()].map((dep) => [dep.before, dep.after])),
+  deps: byJson([...d.dependencies.values()].map((dep) => [dep.before, dep.after])),
   assignees: Object.fromEntries([...d.tasks.values()].filter((t) => t.assignees.length).map((t) => [t.id, t.assignees.toSorted()])),
   tags: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.tags ? [[t.id, t.tags]] : []))),
   attachments: Object.fromEntries([...d.attachments.values()].map((a) => [a.id, a.task_id ?? a.job_id])),
-  jobs: Object.fromEntries([...d.jobs.values()].map((j) => [j.id, j.state])),
-  job_folders: Object.fromEntries([...d.jobs.values()].map((j) => [j.id, j.folder_id])),
+  jobs: Object.fromEntries([...d.ai_jobs.values()].map((j) => [j.id, j.state])),
+  job_folders: Object.fromEntries([...d.ai_jobs.values()].map((j) => [j.id, j.folder_id])),
   access: Object.fromEntries([...d.folders.values()].flatMap((f) => (f.plugin ? [[f.id, f.plugin.access]] : []))),
   due: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.due ? [[t.id, t.due.date]] : []))),
   start_reminders: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.start_reminders ? [[t.id, t.start_reminders]] : []))),
@@ -157,7 +157,8 @@ const seen = (d: Data) => ({
   starred: [...d.tasks.values()].filter((t) => t.starred).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   sort_keys: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.sort_key])),
-  next_order: Object.fromEntries([...d.nextOrder.values()].map((p) => [p.task, p.sort_key])),
+  next_order: Object.fromEntries([...d.next_order.values()].map((p) => [p.task, p.sort_key])),
+  handles: Object.fromEntries([...d.reminder_handles.values()].map((h) => [h.task, [h.at, h.until ?? null, h.asked ?? false]])),
   prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
   theme: { theme: d.prefs?.theme ?? null, plugin_theme: d.prefs?.plugin_theme ?? null },
   devices: Object.fromEntries(
@@ -193,6 +194,7 @@ function world(c: Given) {
     const effects = run(m, byPlugin ? PLUGIN : undefined);
     log.set(m.id, effects);
     if (byPlugin) byPlugins.set(m.id, hiddenIn(d, effects));
+    return effects;
   };
   // Installed, as the server's side has it, for the cases with its folders or changes.
   if ((c.by_plugin || c.folders?.some((f) => f[2])) && (c.installed ?? [me]).includes(me)) run({ id: "install", ops: [{ op: "plugin.install", plugin: PLUGIN, manifest, file: PLUGIN_FILE, size: 10 }] }, undefined);
@@ -222,6 +224,8 @@ test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {
   expect(Object.keys(c.expect)).not.toHaveLength(0);
   const effects = run(m, by);
   if (c.no_effects) expect(effects).toEqual([]);
+  replay(before, effects);
+  expect(before, "its effects on what was there").toEqual(d);
   const now = seen(d);
   for (const what of Object.keys(c.expect) as (keyof Seen)[]) {
     const sorted = (v: unknown) => (what === "deps" ? (v as string[][]).toSorted() : v);
@@ -238,7 +242,8 @@ test("random changes come to what the server's do (docs/random-tests.md)", () =>
     const batches = c.batches.map((m) => {
       const before = structuredClone(d);
       try {
-        make(m);
+        replay(before, make(m));
+        expect(before, `${c.name}, ${m.id}: its effects on what was there`).toEqual(d);
         return { seen: seen(d) };
       } catch (e) {
         if (!(e instanceof Rejected)) throw new Error(`${c.name}, ${m.id}`, { cause: e });

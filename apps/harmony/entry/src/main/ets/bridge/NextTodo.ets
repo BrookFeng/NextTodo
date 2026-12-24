@@ -1,5 +1,5 @@
 import { bundleManager, Want } from '@kit.AbilityKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { vibrator } from '@kit.SensorServiceKit';
 import { Shell } from '../shell/Shell';
@@ -18,7 +18,7 @@ import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
 import {
-  clearWidgets, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
+  clearWidgets, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetTitled, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
 
 class Info {
@@ -89,6 +89,9 @@ async function scan(prefix: string): Promise<Scanned> {
   }
 }
 
+/** Whether the device has a motor, as the system tells from HarmonyOS 5.1.1 (API 19) on; before, taken to have one. */
+const hasMotor = (): boolean => deviceInfo.sdkApiVersion < 19 || vibrator.getVibratorInfoSync().length > 0;
+
 /** The app's own plugin, `NextTodoPlugin` in `apps/web/src/mobile.ts`: what HarmonyOS has of it
  * (docs/harmonyos.md#和网页端的桥). */
 export const nextTodoPlugin: Plugin = {
@@ -152,9 +155,19 @@ export const nextTodoPlugin: Plugin = {
     await share(args);
     return undefined;
   }),
+  // A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.
+  'haptic': work($r('app.string.vibrating'), async (args: Args) => {
+    const effect = args['touch'] === 'tick' ? vibrator.HapticFeedback.EFFECT_SOFT : vibrator.HapticFeedback.EFFECT_HARD;
+    if (hasMotor() && vibrator.isSupportEffectSync(effect)) {
+      await vibrator.startVibration({ type: 'preset', effectId: effect, count: 1 }, { usage: 'touch' });
+    }
+    return undefined;
+  }),
   // For a plugin (docs/design/plugins/runtime.md#这台设备), as ArkWeb's navigator.vibrate is not known to work.
   'vibrate': work($r('app.string.vibrating'), async (args: Args) => {
-    await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });
+    if (hasMotor()) {
+      await vibrator.startVibration({ type: 'time', duration: args['ms'] as number }, { usage: 'notification' });
+    }
     return undefined;
   }),
   'location': work($r('app.string.locating'), location),
@@ -179,6 +192,7 @@ export const nextTodoPlugin: Plugin = {
   'widgets': work($r('app.string.reading_widgets'), widgets),
   'setWidgetCard': work($r('app.string.setting_widget_card'), setWidgetCard),
   'setWidgetName': work($r('app.string.naming_widget'), setWidgetName),
+  'setWidgetTitled': work($r('app.string.setting_widget_titled'), setWidgetTitled),
   'setWidgetFilter': work($r('app.string.setting_widget_filter'), setWidgetFilter),
   'updateWidgets': work($r('app.string.updating_widgets'), updateWidgets),
   'clearWidgets': work($r('app.string.updating_widgets'), clearWidgets),

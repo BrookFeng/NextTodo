@@ -320,6 +320,11 @@ async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
     assert_eq!(t.snapshot(&bob).await["plugin_data"], json!([]), "the user's alone");
     t.mutate(&s, json!([set(&generation, "count", Value::Null)])).await;
     assert_eq!(data(&t.snapshot(&s).await).len(), 1, "null takes it away");
+    // Told as it is read back, its numbers as JavaScript has them: the same again changes nothing.
+    let r = t.mutate(&s, json!([set(&generation, "ratio", json!([1.0, 9007199254740993_u64]))])).await;
+    assert_eq!(r.body["effects"][0]["after"]["value"], json!([1, 9007199254740992_u64]), "{}", r.body);
+    let r = t.mutate(&s, json!([set(&generation, "ratio", json!([1.0, 9007199254740993_u64]))])).await;
+    assert_eq!(r.body["effects"], json!([]));
 
     // Written for other data, as after it was installed again: refused.
     assert_eq!(t.mutate(&s, json!([set(&json!(id()), "count", json!(4))])).await.status, StatusCode::CONFLICT);
@@ -401,7 +406,7 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
         json!({ "title": "x", "text": "x", "progress": 1.5 }),
         json!({ "title": "x", "text": "x", "progress": -0.1 }),
         json!({ "title": "x", "text": "x", "html": "" }),
-        json!({ "title": "x", "text": "x", "html": "x".repeat(4097) }),
+        json!({ "title": "x", "text": "x", "html": "x".repeat(16385) }),
     ] {
         assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
@@ -422,6 +427,34 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
     let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(t.snapshot(&s).await["plugin_cards"], json!([]));
+}
+
+/// As the app has it (docs/ui/next.md#接下来的筛选): off everywhere, a plugin's badges are not what lists go by.
+#[tokio::test]
+async fn a_kept_filter_goes_by_a_plugins_badges_only_while_it_is_on() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let manifest = json!({
+        "name": { "zh": "番茄钟", "en": "Pomodoro" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" }, "version": "1.0.0", "api": "1.2",
+        "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"], "permissions": ["read"], "badges": { "filter": true },
+        "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
+    });
+    let files = [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())];
+    let (status, checked) = check(&t, &s, &zipped(&files)).await;
+    assert_eq!(status, StatusCode::OK, "{checked}");
+    let turn = |on: &str| json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": on }]);
+    let r = t.mutate(&s, json!([install(&checked)])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let (write, read) = (id(), id());
+    let badge = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": checked["file"], "task": write, "badge": { "text": "3", "color": "primary" } });
+    let made = json!([{ "op": "task.create", "id": write, "title": "写" }, { "op": "task.create", "id": read, "title": "读" }, badge]);
+    let r = t.mutate(&s, made).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&s, "set_prefs", json!({ "filters": [{ "name": "专注过", "badges": { "file/pomodoro": ["3"] } }] })).await;
+    let listed = async || t.ok(&s, "next", json!({ "filter": "专注过" })).await["data"]["tasks"].as_array().unwrap().len();
+    assert_eq!(listed().await, 1);
+    t.mutate(&s, turn("none")).await;
+    assert_eq!(listed().await, 2);
 }
 
 #[tokio::test]
@@ -1360,7 +1393,7 @@ async fn an_agent_runs_a_plugins_action_on_a_device_of_the_users() {
     // A device that runs its actions gets the queued run; what the plugin changes in it, it changes for the agent.
     let (page, heard_by) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
-    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), Some(s.clone())));
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     heard(&mut said, "changes").await;
     page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();
@@ -1405,7 +1438,7 @@ async fn a_plugins_queued_runs_go_with_it() {
     // Handed out in the order asked: the first, if it were still there, would come first.
     let (page, heard_by) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
-    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), s.clone()));
+    nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard_by, move |text| say.send(text).unwrap()), Some(s.clone())));
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     heard(&mut said, "changes").await;
     page.send(json!({ "type": "runs", "plugins": ["file/pomodoro"] }).to_string()).unwrap();

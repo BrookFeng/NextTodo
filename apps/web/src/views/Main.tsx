@@ -13,7 +13,7 @@ import type { LogEntry } from "../api/types/LogEntry";
 import type { PluginId } from "../api/types/PluginId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { keptByUndo } from "../domain/apply";
+import { keptByUndo } from "../domain/apply/undo";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { AI_ACTOR } from "../domain/jobs";
@@ -41,6 +41,7 @@ import { Desktop } from "./Desktop";
 import { UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
+import { Unlocked } from "./unlocked";
 import { swipedMenu } from "./rows";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
@@ -111,7 +112,10 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
                 {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
               </>
             )}
-            <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
+            <BatchProvider>
+              {inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}
+              <Unlocked />
+            </BatchProvider>
           </Root>
         </MarksProvider>
       </SwipedMenus>
@@ -177,8 +181,8 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
       rejected: (m, e, unshared) => {
         // This device's entry on the list, kept up by the app itself, and a reminder handled here, which the other
-        // devices don't follow on an older server: the user did nothing to be told about.
-        if (m.ops.every((op) => op.op === "device.set" || op.op === "reminder.handle")) return;
+        // devices don't follow on an older server: the user did nothing to be told about. One asked for is.
+        if (m.ops.every((op) => op.op === "device.set" || (op.op === "reminder.handle" && !op.asked))) return;
         if (unshared) return snack(tr("“{{folder}}”已不再共享给你，这些改动没保存", { folder: unshared }));
         if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
         if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
@@ -274,7 +278,7 @@ function Updates() {
       snack({ text: tr("NextTodo {{version}} 可供安装", { version: pending.version }), action: tr("安装"), onAction: () => (downloading(), void install(pending, snack)), news: true });
     }
     if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), news: true });
-    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，请在 SideStore 中更新", { version: pending.version }), news: true });
+    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，请在 iloader 或 SideStore 中更新", { version: pending.version }), news: true });
     if (pending?.kind === "sideload") snack({ text: tr("NextTodo {{version}} 已发布，请用侧载工具重新安装", { version: pending.version }), news: true });
   }, [pending, snack, navigate]);
   // In a browser: it loads once downloaded, which would otherwise come out of the blue; nor is the user

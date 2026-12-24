@@ -50,15 +50,16 @@ export interface PluginPageOf {
  * out. */
 export function usePluginViews(folder: FolderId | null): PluginPageOf[] {
   const running = useRunning();
-  const { all } = useView();
+  const { all, board } = useView();
   if (folder === null) return [];
-  return running.filter((p) => reach(all, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
+  return running.filter((p) => reach(all, board.me, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
 }
 
+/** Plugin `plugin`'s pages. */
+export const pagesOf = (plugin: Plugin): PluginPageOf[] => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page }));
+
 /** The pages of the plugins running here. */
-export function usePluginPages(): PluginPageOf[] {
-  return useRunning().flatMap((plugin) => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page })));
-}
+export const usePluginPages = (): PluginPageOf[] => useRunning().flatMap(pagesOf);
 
 /** A plugin's notification as the apps hand it to the device: `key`, which it is; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content

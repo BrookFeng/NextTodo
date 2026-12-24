@@ -20,6 +20,7 @@ export function Check({
   large,
   pop,
   left,
+  picture,
   label,
   onToggle,
 }: {
@@ -28,16 +29,26 @@ export function Check({
   large?: boolean;
   pop?: boolean;
   left?: number;
+  /** Only shown, not pressed, and left out by screen readers: what a press there does is what it is on's. */
+  picture?: boolean;
   /** What it does, where not what ticking or unticking the task does. */
   label?: string;
   /** None where the task can't be changed. */
   onToggle?: () => void;
 }) {
   const look = tint(`check ${status}${large ? " lg" : ""}${pop ? " pop" : ""}`, color);
+  const style = left === undefined ? look.style : { ...look.style, left };
+  const mark = status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? Dropped : CheckIcon} size={large ? 18 : 15} width={2.6} />;
+  if (picture)
+    return (
+      <span className={look.className} style={style} aria-hidden>
+        {mark}
+      </span>
+    );
   return (
     <button
       className={look.className}
-      style={left === undefined ? look.style : { ...look.style, left }}
+      style={style}
       aria-label={label ?? (status === "done" || status === "dropped" ? tr("标为待办") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("标为完成"))}
       disabled={!onToggle}
       onClick={(e) => {
@@ -45,7 +56,7 @@ export function Check({
         onToggle?.();
       }}
     >
-      {status === "paused" ? <Icon of={Pause} size={large ? 14 : 12} width={2.6} /> : <Icon of={status === "dropped" ? Dropped : CheckIcon} size={large ? 18 : 15} width={2.6} />}
+      {mark}
     </button>
   );
 }
@@ -84,6 +95,42 @@ export function Box({ checked }: { checked: boolean | "mixed" }) {
     <span className="box" data-checked={checked}>
       <Icon of={checked === "mixed" ? Minus : CheckIcon} size={12} width={3} />
     </span>
+  );
+}
+
+/** A row of a list of choices, its box at the end `ticked`, which `onTick` turns. With `only`, that is the box's alone
+ * and the rest of the row picks it by itself, or, picked so already, all of them again. */
+export function CheckRow({ ticked, onTick, only, name, indent, className = "", children }: {
+  ticked: boolean | "mixed";
+  onTick(): void;
+  only?: { on: boolean; pick(): void };
+  /** What the box alone is of, for screen readers. */
+  name: string;
+  indent?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const style = indent === undefined ? undefined : { paddingLeft: indent };
+  if (!only)
+    return (
+      <button className={`row ${className}`} role="checkbox" aria-checked={ticked} onClick={onTick}>
+        <div className="row-inner" style={style}>
+          {children}
+          <Box checked={ticked} />
+        </div>
+      </button>
+    );
+  return (
+    <div className={`row prop-split ${className}`}>
+      <div className="row-inner">
+        <button className="prop-main" style={style} aria-pressed={only.on} onClick={only.pick}>
+          {children}
+        </button>
+        <button className="check-end" role="checkbox" aria-checked={ticked} aria-label={name} onClick={onTick}>
+          <Box checked={ticked} />
+        </button>
+      </div>
+    </div>
   );
 }
 

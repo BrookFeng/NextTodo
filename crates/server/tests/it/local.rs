@@ -419,6 +419,7 @@ async fn a_backup_replaces_the_data_with_a_new_epoch_and_the_data_replaced_is_ke
         assert_eq!(local.backup(into).await.unwrap_err().to_string(), "备份不能放在 NextTodo 的数据目录中");
     }
     add(&local, &session, "备份后").await;
+    let seen = call(&local, "GET", "/snapshot", &phone, None).await.1["seq"].as_i64().unwrap();
 
     // The data replaced, with nothing running on it, as when the app has restarted.
     drop(existing(&other, &["alice"]).await);
@@ -429,6 +430,15 @@ async fn a_backup_replaces_the_data_with_a_new_epoch_and_the_data_replaced_is_ke
     assert_eq!(restored.user, local.user);
     assert_ne!(restored.epoch, local.epoch);
     assert_eq!(call(&restored, "GET", "/me", &phone, None).await.0, 401, "paired again");
+    let (code, _) = restored.pairing_code();
+    let paired = call(&restored, "POST", "/auth/pair", "", Some(json!({ "code": code, "device": "手机" }))).await.1;
+    let phone = paired["secret"].as_str().unwrap().to_owned();
+    let latest = call(&restored, "GET", "/snapshot", &phone, None).await.1["seq"].as_i64().unwrap();
+    // Whatever the phone's copy has: the numbers were of the data replaced; one past those of now, of a clock ahead.
+    for since in [1, seen, latest + 1] {
+        assert_eq!(call(&restored, "GET", &format!("/changes?since={since}"), &phone, None).await.0, 410, "{since}");
+    }
+    assert_eq!(call(&restored, "GET", &format!("/changes?since={latest}"), &phone, None).await.0, 200);
     let kept = names(&other).into_iter().find(|n| n.starts_with("before-restore-")).unwrap();
     let c = Connection::open(other.join(kept).join("nexttodo.db")).unwrap();
     assert_eq!(c.query_row("SELECT username FROM users", [], |r| r.get::<_, String>(0)).unwrap(), "alice");

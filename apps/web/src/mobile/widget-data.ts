@@ -1,0 +1,220 @@
+// What the home-screen widgets show, as the server's tools give it (docs/android/widgets.md).
+
+import type { FileId } from "../api/types/FileId";
+import type { Plugin } from "../api/types/Plugin";
+import type { Region } from "../api/types/Region";
+import type { Task } from "../api/types/Task";
+import type { WeekStart } from "../api/types/WeekStart";
+import type { Board } from "../domain/board";
+import { agenda, endedBetween, showsAll } from "../domain/calendar";
+import { roles } from "../domain/color";
+import { day as parseDay, isoDate, monthGrid } from "../domain/dates";
+import { type FolderPalette, blockTones, folderColor, hexOfColor, lateOn } from "../domain/folder-color";
+import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
+import { moveTo, nextStart, plus } from "../domain/repeat";
+import type { NativeLook } from "../domain/widget-look";
+import type { PlacedWidget } from "../mobile";
+import { type NextFilter, type WidgetFilter, letsThrough, passes, restsIn, widgetFilter } from "../next-filter";
+import { marksOf } from "../plugins/on-device";
+import { prefsOf, taskColorsOn, weekStartOf } from "../prefs";
+
+/** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. Today's and those of the
+ * next 7 days as `within`, which a server still on 1.2 knows. */
+export const serverFilter = (board: Board, filter: WidgetFilter) => ({
+  ...((filter.direct || filter.folders.some((f) => f !== null)) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
+  ...(filter.except_folders.length > 0 && { except_folders: filter.except_folders.map((f) => board.folderPath(f)) }),
+  ...(filter.direct && { direct: true }),
+  ...(filter.starred && { starred: true }),
+  ...(filter.tags.length > 0 && { tags: filter.tags }),
+  ...(filter.except_tags.length > 0 && { except_tags: filter.except_tags }),
+  ...(filter.due === "today" ? { within: 0 } : filter.due === "week" ? { within: 7 } : filter.due && { due: filter.due }),
+});
+
+/** What a widget of `filter` can be switched to at its title (docs/android/widgets.md#切换文件夹): the folders ticked, or
+ * those in the only one, the top ones with all listed; but those it leaves out, and for “接下来” (`next`) those hidden
+ * from it or with nothing for the user to do. And that only one, `into`, where what is added from the widget goes. */
+export function switchOf(board: Board, filter: WidgetFilter, next: boolean) {
+  const { folders, direct } = filter;
+  const only = folders.includes(null) ? null : folders.length === 1 ? folders[0] : undefined;
+  const among = board.folderTree().filter(
+    (f) =>
+      f !== null && f !== only && (folders.includes(f) || (!direct && board.parent(f) === only)) && board.picks(f, filter, next) && (!next || board.editable(f)),
+  );
+  return {
+    ...(only && { into: only }),
+    folders: among.map((f) => ({ id: f, path: board.folderPath(f), name: only ? board.folderName(f) : board.place(f) })),
+  };
+}
+
+/** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
+ * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda, each with what they can be switched to
+ * (`switchOf`); with what `plugins` keep. */
+export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plugin[]) {
+  const listing = widgets.filter((w) => w.kind !== "card");
+  return [...new Set(listing.map((w) => w.filter))].map((chosen) => {
+    const by = listing.filter((w) => w.filter === chosen);
+    const filter = widgetFilter(board, chosen);
+    return {
+      ...(chosen !== undefined && { filter: chosen }),
+      ...serverFilter(board, filter),
+      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter, plugins), tasks_switch: switchOf(board, filter, true) }),
+      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),
+    };
+  });
+}
+
+/** The cards of `plugins`, as the `cards` tool gives them; with their HTML where a widget `draws` some, as it is: they draw
+ * it where nothing in it runs or loads. */
+export const widgetCards = (board: Board, plugins: Plugin[], draws: boolean) =>
+  plugins.flatMap((p) =>
+    board.snapshot.plugin_cards.filter((c) => c.plugin === p.id).map(({ html, ...card }) => ({ ...card, ...(draws && html && { html, package: p.package!.file }) })),
+  );
+
+/** What the widgets draw the cards' HTML with: the variables plugins know the look by, light and dark; and the style sheet
+ * for the cards of each plugin, by its package, empty for none, `null` for one not read yet: they keep any they have. */
+export interface CardLook {
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  sheets: Record<FileId, string | null>;
+}
+
+/** What `plugins` put right after task `t`'s title, in their order, as the tools give it (docs/design/plugins/runtime.md). */
+function titleBadges(board: Board, plugins: Plugin[], t: Task) {
+  const badges = plugins.flatMap((p) => board.badges(t.id).filter((b) => b.plugin === p.id && b.place === "title").map(({ plugin, text, color }) => ({ plugin, text, color })));
+  return badges.length > 0 && { badges };
+}
+
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them for `plugins`; and those done today
+ * that are back in it tomorrow, with the day, for it to list them then with no server to ask, as a HarmonyOS card in local
+ * mode has none while the app isn't running (docs/harmonyos.md#小组件). */
+function widgetTasks(board: Board, filter: WidgetFilter, plugins: Plugin[]) {
+  const rests = restsIn(board, filter);
+  return board.next().filter(letsThrough(board, filter)).map((t) => ({
+    id: t.id,
+    number: t.number,
+    title: t.title,
+    folder: board.folderPath(t.folder_id),
+    due: t.due,
+    completions: t.completions,
+    step: board.step(t),
+    ...(t.tags && { tags: t.tags }),
+    ...dueBy(board, t),
+    ...titleBadges(board, plugins, t),
+    ...(rests(t) && { back_on: plus(board.now.today, 1) }),
+  }));
+}
+
+/** The deadline of a task after `t` that it is to make, as the `next` tool gives it (docs/design/dates.md#后续的截止):
+ * the start of its span, `from`, should it have one. */
+function dueBy(board: Board, t: Task) {
+  const by = board.dueBy().get(t.id);
+  if (!by) return undefined;
+  const at = by.due.from ?? by.due;
+  return { due_by: { date: at.date, ...(at.time && { time: at.time }), ...(by.due.from && { from: true }), number: by.number, title: by.title, ...(by.tags && { tags: by.tags }) } };
+}
+
+/** The days the widgets' data has: from the first of last month's six weeks to the last of the month
+ * after next's, which the “月历” widget turns through (docs/android/widgets.md#月历), its weeks from
+ * `start`. The widgets ask the server for as many (`Agenda.span`). */
+function agendaSpan(today: string, start: WeekStart) {
+  const d = parseDay(today);
+  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() - 1, start)[0], monthGrid(d.getFullYear(), d.getMonth() + 2, start)[41]];
+  return { from: isoDate(first), to: isoDate(last), days: Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1 };
+}
+
+/** What the agenda widgets list: what is due in the folders “接下来” lists, and what was due and has
+ * ended, as the `agenda` tool gives it with `done` and `plugins`; with whether each can be done now, and the times a
+ * repeating one was done, for “一周” to tick them off. */
+export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]) {
+  const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
+  const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
+  const { overdue, days: due } = agenda(board, from, days, shows);
+  const ended = endedBetween(board, from, to, shows);
+  const entry = (t: Task, more: { later?: true; later_due?: string; later_start?: string; later_from?: { date: string; time?: string }; status?: "done"; done_on?: string } = {}) => ({
+    id: t.id,
+    title: t.title,
+    folder: board.folderPath(t.folder_id),
+    due: t.due,
+    ...(t.start && { start: t.start }),
+    completions: t.completions,
+    status: board.status(t),
+    ...(t.tags && { tags: t.tags }),
+    ...(!board.mine(t) && { mine: false }),
+    ...(!board.editable(t.folder_id) && { editable: false }),
+    ...titleBadges(board, plugins, t),
+    ...more,
+  });
+  const dueOn = new Map(due);
+  return {
+    overdue: overdue.map((t) => entry(t)),
+    days: [...new Set([...dueOn.keys(), ...ended.keys()])]
+      .sort()
+      .map((date) => {
+        // A later time, due `on`: when it can be done from and its span's start, moved on with its due as completing
+        // would move them, as the tool has it.
+        const later = ({ due, start, start_time }: Task, on: string) => {
+          const from = due && moveTo(due, on).from;
+          return {
+            later: true as const,
+            later_due: on,
+            ...(due && start && { later_start: nextStart(due, start, start_time, on) }),
+            ...(from && { later_from: { date: from.date, ...(from.time && { time: from.time }) } }),
+          };
+        };
+        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task, d.due) : {}));
+        // A time of a repeating one done, as that time was: due then and done, whatever the task is now, as the tool has it.
+        const done = (ended.get(date) ?? []).map(({ task, record }) =>
+          record ? entry({ ...task, due: task.due ? moveTo(task.due, record.due) : { date: record.due }, start: null }, { status: "done", done_on: record.done }) : entry(task),
+        );
+        return { date, tasks, ...(done.length > 0 && { done }) };
+      })
+      .filter((d) => d.tasks.length > 0 || d.done),
+    plugin_marks: [...marksOf(board, plugins, from, to).values()].sort((a, b) => (a.day < b.day ? -1 : 1)).map(({ day, plugin, text, color }) => ({ date: day, plugin, text, color })),
+  };
+}
+
+/** How many days the widgets get written with them: from the first of this month's six weeks, a year
+ * and more, which lasts them until the app is next opened. */
+const LABELLED = 400;
+
+/** The first day of the widgets' data, from which they are given what is written with the days. */
+export const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, start).from;
+
+/** The colours the widgets and the reminder card take (docs/android/widgets.md): `look`, light and
+ * dark; unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
+ * their circles and dots (`roles`) and their blocks in the calendar; and by its name each tag's marked on
+ * the month that has a colour; the presets as `palette` has them. */
+export function nativeColors(board: Board, look: NativeLook, palette: FolderPalette) {
+  const prefs = prefsOf(board);
+  const late = { lateLight: lateOn(look.light.error, false), lateDark: lateOn(look.dark.error, true) };
+  const folders = !taskColorsOn() ? [] : board.everyFolder().flatMap((f) => {
+    const hex = folderColor(board, f, palette);
+    return hex ? [[board.folderPath(f), { mark: roles(hex), block: { ...blockTones(hex), ...late } }]] : [];
+  });
+  const tags = (prefs.tag_styles ?? []).flatMap((s) => {
+    const hex = s.mark && s.color && hexOfColor(s.color, palette);
+    if (!hex) return [];
+    const { light, dark } = roles(hex);
+    return [[s.name, { light, dark }]];
+  });
+  return { ...look, folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
+}
+
+/** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
+ * terms, and the day their weeks start on. */
+export type Calendars = { region?: Region; lunar: boolean; week_start: WeekStart };
+
+/** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its holiday,
+ * festival, solar term or lunar day, the holiday's full name where only 补假 is written, for screen
+ * readers, and whether it is a day off or a made-up working day in `region`. */
+export function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
+  const start = parseDay(from);
+  const days = Array.from({ length: LABELLED }, (_, i) => {
+    const date = isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+    const { text, note } = dayLabel(date, lunar, region);
+    const name = region && holidayName(date, region);
+    const h = region && holidayIn(date, region);
+    return { text, ...(note && { note }), ...(name && name !== text && { name }), ...(h && { holiday: h }) };
+  });
+  return { from, week_start, days };
+}

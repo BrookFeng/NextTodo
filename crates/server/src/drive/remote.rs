@@ -15,6 +15,9 @@ pub(crate) enum Failed {
     /// It never reached the drive: nothing was done.
     #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "the browser reaches no drive"))]
     Unsent(String),
+    /// Turned away, not done either, for asking too often: to be asked less.
+    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "the browser reaches no drive"))]
+    Limited(String),
     /// It was sent, and may or may not have been done.
     Unknown(String),
 }
@@ -22,7 +25,16 @@ pub(crate) enum Failed {
 impl Failed {
     pub(crate) fn message(&self) -> &str {
         match self {
-            Failed::Unsent(m) | Failed::Unknown(m) => m,
+            Failed::Unsent(m) | Failed::Limited(m) | Failed::Unknown(m) => m,
+        }
+    }
+
+    /// The same, where it doesn't matter whether that request was done: what it was for is not.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn not_done(self) -> Failed {
+        match self {
+            Failed::Unknown(m) => Failed::Unsent(m),
+            f => f,
         }
     }
 }
@@ -56,7 +68,7 @@ pub(crate) fn remove(r: &dyn Remote, path: &str) -> Result<(), Failed> {
 pub(crate) mod memory {
     use std::collections::btree_map::Entry;
     use std::collections::{BTreeMap, VecDeque};
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
 
     use super::{Created, Failed, Remote};
@@ -87,14 +99,21 @@ pub(crate) mod memory {
         Early,
     }
 
+    type TurnedAway = fn(String) -> Failed;
+
     pub(crate) struct View {
         store: Arc<Store>,
         writes: Mutex<VecDeque<Fault>>,
         /// Files whose next read goes otherwise.
         odd_reads: Mutex<Vec<(String, Odd)>>,
-        offline: AtomicBool,
-        /// Requests turned away while offline.
+        /// How every request is turned away now, if they are.
+        away: Mutex<Option<TurnedAway>>,
+        /// Requests turned away so.
         refused: AtomicUsize,
+        /// The paths asked to be written, in order.
+        asked: Mutex<Vec<String>>,
+        /// The paths read, in order.
+        read: Mutex<Vec<String>>,
         gate: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
     }
 
@@ -110,8 +129,10 @@ pub(crate) mod memory {
                 store,
                 writes: Mutex::default(),
                 odd_reads: Mutex::default(),
-                offline: AtomicBool::new(false),
+                away: Mutex::default(),
                 refused: AtomicUsize::new(0),
+                asked: Mutex::default(),
+                read: Mutex::default(),
                 gate: Mutex::default(),
             }
         }
@@ -131,13 +152,28 @@ pub(crate) mod memory {
             self.odd_reads.lock().unwrap().push((path.to_owned(), Odd::Early));
         }
 
-        /// Turns every request away, or no longer.
+        /// Reaches the drive with no request, or again.
         pub(crate) fn set_offline(&self, offline: bool) {
-            self.offline.store(offline, Ordering::SeqCst);
+            *self.away.lock().unwrap() = offline.then_some(Failed::Unsent);
+        }
+
+        /// Has the drive turn every request away for being too many, or no longer.
+        pub(crate) fn set_limited(&self, limited: bool) {
+            *self.away.lock().unwrap() = limited.then_some(Failed::Limited);
         }
 
         pub(crate) fn refused(&self) -> usize {
             self.refused.load(Ordering::SeqCst)
+        }
+
+        /// How often a file in folder `dir` was asked to be written.
+        pub(crate) fn asked_in(&self, dir: &str) -> usize {
+            self.asked.lock().unwrap().iter().filter(|p| p.starts_with(&super::super::http::folder(dir))).count()
+        }
+
+        /// How often a file in folder `dir` was read, there or not.
+        pub(crate) fn read_in(&self, dir: &str) -> usize {
+            self.read.lock().unwrap().iter().filter(|p| p.starts_with(&super::super::http::folder(dir))).count()
         }
 
         /// Holds the next write until the gate is opened.
@@ -148,27 +184,29 @@ pub(crate) mod memory {
             Gate { arrived, open }
         }
 
-        /// Runs request `f`: as `fault` says, or turned away while offline.
+        /// Runs request `f`: as `fault` says, or turned away while they are.
         fn request<T>(&self, fault: Option<Fault>, f: impl FnOnce(&mut BTreeMap<String, Vec<u8>>) -> T) -> Result<T, Failed> {
             let mut files = self.store.0.lock().unwrap();
-            match fault {
-                Some(Fault::RequestLost) => Err(Failed::Unknown("no answer".into())),
-                Some(Fault::Refused) => Err(Failed::Unsent("refused".into())),
-                Some(Fault::AnswerLost) => {
+            let away = *self.away.lock().unwrap();
+            match (fault, away) {
+                (Some(Fault::RequestLost), _) => Err(Failed::Unknown("no answer".into())),
+                (Some(Fault::Refused), _) => Err(Failed::Unsent("refused".into())),
+                (Some(Fault::AnswerLost), _) => {
                     f(&mut files);
                     Err(Failed::Unknown("no answer".into()))
                 }
-                None if self.offline.load(Ordering::SeqCst) => {
+                (None, Some(turned_away)) => {
                     self.refused.fetch_add(1, Ordering::SeqCst);
-                    Err(Failed::Unsent("offline".into()))
+                    Err(turned_away("offline".into()))
                 }
-                None => Ok(f(&mut files)),
+                (None, None) => Ok(f(&mut files)),
             }
         }
     }
 
     impl Remote for View {
         fn get(&self, path: &str) -> Result<Option<Vec<u8>>, Failed> {
+            self.read.lock().unwrap().push(path.to_owned());
             let odd = {
                 let mut odd = self.odd_reads.lock().unwrap();
                 odd.iter().position(|(p, _)| p == path).map(|i| odd.remove(i).1)
@@ -181,6 +219,7 @@ pub(crate) mod memory {
         }
 
         fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
+            self.asked.lock().unwrap().push(path.to_owned());
             let gate = self.gate.lock().unwrap().take();
             if let Some((arrived, open)) = gate {
                 arrived.send(()).unwrap();

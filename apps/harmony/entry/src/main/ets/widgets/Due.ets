@@ -1,5 +1,5 @@
 import { resourceManager } from '@kit.LocalizationKit';
-import { Due, DueBy, SpanStart } from './Kept';
+import { Dated, Due, SpanStart } from './Kept';
 
 /** Due dates read the way the web app reads them (`apps/web/src/domain/dates.ts`), as Android's `Due.kt`. */
 
@@ -9,11 +9,11 @@ export function day(date: string): Date {
   return new Date(ymd[0], ymd[1] - 1, ymd[2]);
 }
 
-/** When `due` is due: a date alone at the end of that day. */
-export function deadline(due: DueBy): Date {
+/** When `due` is due: a date alone at the end of that day; or as it begins, should it be the `start` of a span. */
+export function deadline(due: Dated, start?: boolean): Date {
   const at = day(due.date);
   if (due.time === undefined) {
-    return new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1);
+    return start === true ? at : new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1);
   }
   const hm = due.time.split(':').map(Number);
   return new Date(at.getFullYear(), at.getMonth(), at.getDate(), hm[0], hm[1]);
@@ -25,9 +25,9 @@ export function startOf(at: string): Date {
   return deadline({ date: parts[0], time: parts.length === 2 ? parts[1] : '00:00' });
 }
 
-export const overdue = (due: DueBy, now: Date): boolean => deadline(due).getTime() <= now.getTime();
+export const overdue = (due: Dated, now: Date): boolean => deadline(due).getTime() <= now.getTime();
 
-export const today = (due: DueBy, now: Date): boolean => day(due.date).getTime() === midnight(now).getTime();
+export const today = (due: Dated, now: Date): boolean => day(due.date).getTime() === midnight(now).getTime();
 
 export const midnight = (t: Date): Date => new Date(t.getFullYear(), t.getMonth(), t.getDate());
 
@@ -41,7 +41,7 @@ export function isoDay(t: Date): string {
  * sentence; one with a span from its start `from`, `周一 14:00–15:00`, `12月1日–15日`, as `formatSpan`; with
  * `countdown` (“倒数日”, docs/ui.md#事项行), past tomorrow and before yesterday `剩余 20 天`, `逾期 3 天`, as
  * `dueLabel` in the web app. */
-export function label(due: DueBy, now: Date, countdown: boolean, say: resourceManager.ResourceManager, language: string,
+export function label(due: Dated, now: Date, countdown: boolean, say: resourceManager.ResourceManager, language: string,
   from?: SpanStart): string {
   const days = Math.round((day(due.date).getTime() - midnight(now).getTime()) / 86_400_000);
   if (countdown && (days > 1 || days < -1)) {
@@ -92,7 +92,7 @@ function dateOf(date: Date, now: Date, language: string): string {
 
 /** As `label`, short, for a narrow card (docs/android/widgets.md#小组件): today's time alone, `18:00`, or the times
  * of a span within it, `14:00–15:00`, and no other day's. */
-export function shortLabel(due: DueBy, now: Date, countdown: boolean, say: resourceManager.ResourceManager, language: string,
+export function shortLabel(due: Dated, now: Date, countdown: boolean, say: resourceManager.ResourceManager, language: string,
   from?: SpanStart): string {
   if (due.time === undefined || !today(due, now)) {
     return label({ date: due.date }, now, countdown, say, language);

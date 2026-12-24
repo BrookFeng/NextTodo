@@ -9,37 +9,11 @@
         <item name="android:background">@null</item>
     </style>
 
-    <!-- While starting: the app icon before its first task is done, on the default theme's surface, light or dark
-         as the system is (docs/ui.md#启动画面). -->
+    <!-- While starting: the logo before its first task is done (docs/ui.md#启动画面). Its colours are in the styles
+         made from this one, `Launch.*` in launch.xml. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/launch_default</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/launch_icon</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
-    </style>
-    <!-- From Android 13, the next start's in the app's theme, light or dark as set there (NextTodoPlugin). -->
-    <style name="Launch.Default.Light" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_default_light</item>
-    </style>
-    <style name="Launch.Default.Dark" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_default_dark</item>
-    </style>
-    <style name="Launch.Plain" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_plain</item>
-    </style>
-    <style name="Launch.Plain.Light" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_plain_light</item>
-    </style>
-    <style name="Launch.Plain.Dark" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_plain_dark</item>
-    </style>
-    <style name="Launch.Paper" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_paper</item>
-    </style>
-    <style name="Launch.Paper.Light" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_paper_light</item>
-    </style>
-    <style name="Launch.Paper.Dark" parent="AppTheme.NoActionBarLaunch">
-        <item name="windowSplashScreenBackground">@color/launch_paper_dark</item>
     </style>
 
     <!-- The reminder card opened from a notification, and the card widget's picker: a card at the

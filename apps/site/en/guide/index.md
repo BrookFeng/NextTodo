@@ -7,7 +7,7 @@ NextTodo is a to-do app. Unlike most, its tasks can come before one another: "Wr
 | Platform | Download | Requires |
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
-| iOS | Install with SideStore, see [Download and install](./install#ios) | iOS 16.4 or later |
+| iOS | Install [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa) from a computer, see [Download and install](./install#ios) | iOS 16.4 or later |
 | HarmonyOS | Install [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) with a sideloading tool, see [Download and install](./install#harmonyos) | HarmonyOS 5 or later |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |
@@ -50,8 +50,10 @@ The two keep their data apart. You can start on the device and move to a server 
 ## 3. Start
 
 1. Write something to do in the add box and press Enter. The add box is at the bottom of the screen on phones, and under the title on computers.
-2. Open it, and pick the tasks that come first under "Prerequisites".
+2. Open it, press "+ Prerequisite", and pick the tasks that come first.
 3. Go back to Next, which lists only what you can do now.
+
+To see how it works first, press "Add an example plan" in Next (there while you have no tasks): tick the first task, and the two waiting for it show up. When you're done trying, delete the "Weekend camping (example)" folder.
 
 See [The basics](./basics).
 

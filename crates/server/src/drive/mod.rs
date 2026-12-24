@@ -19,7 +19,7 @@ mod tests;
 mod webdav;
 mod worker;
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -56,6 +56,9 @@ const AHEAD: usize = 8;
 /// Longer than this without the drive answering, as with the app in the background, other devices'
 /// commits have likely piled up: once one is there, as many are read at once as can be.
 const AWAY_MS: i64 = 2 * POLL.as_millis() as i64;
+/// How often a device that writes nothing finds out whether the drive still points to its generation
+/// (docs/local/drive.md#运行).
+const CHECK_MS: i64 = 10 * 60 * 1000;
 /// At most this many items go in one commit.
 const BATCH: usize = 50;
 /// The wait after a request to the drive failed, doubling up to the longest.
@@ -66,8 +69,12 @@ const BACKOFF_MAX: Duration = Duration::from_secs(60);
 const SNAPSHOT_EVERY: i64 = 200;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
-fn not_made() -> String {
-    tr!("暂时无法连接网盘，改动未生效")
+/// What one told that their change is not made hears: why syncing is held up, if it is.
+fn not_made(status: &Mutex<Status>) -> String {
+    match &status.lock().unwrap_or_else(PoisonError::into_inner).problem {
+        Some(problem) => tr!("{{problem}}；改动未生效", problem = problem),
+        None => tr!("暂时无法连接网盘，改动未生效"),
+    }
 }
 
 /// Whether local mode syncs through a drive now, and through which: turned on and off while the server
@@ -260,6 +267,7 @@ struct Queued<T> {
     id: Option<MutationId>,
     answer: oneshot::Receiver<Result<T, ApiError>>,
     progress: Arc<Progress>,
+    status: Arc<Mutex<Status>>,
 }
 
 impl<T> Queued<T> {
@@ -270,7 +278,7 @@ impl<T> Queued<T> {
             Some(deadline) => match crate::rt::timeout_at(deadline, self.answer).await {
                 Ok(answer) => answer,
                 Err(_) if self.progress.give_up() => return Err(ApiError::outcome_unknown(self.id)),
-                Err(_) => return Err(ApiError::unavailable(not_made())),
+                Err(_) => return Err(ApiError::unavailable(not_made(&self.status))),
             },
         };
         // Lost only when the task failed at the database or stopped: a server error, as it would be
@@ -392,7 +400,8 @@ impl Drive {
             user: user.clone(),
             generation,
             applied,
-            checked: false,
+            checked: None,
+            free: None,
             contested: false,
             ahead: 1,
             answered: None,
@@ -402,6 +411,7 @@ impl Drive {
             stop: stopping,
             queue: VecDeque::new(),
             sent: None,
+            uploaded: HashSet::new(),
         };
         let woken = wake.clone();
         st.drive.turn_on(Arc::new(Drive { requests, wake, asked, looked, stop, status, user, remote })).await;
@@ -498,7 +508,7 @@ impl Drive {
         let (id, progress) = (request.id(), request.progress.clone());
         // Fails only once the task has stopped; the answer then says so.
         let _ = self.requests.send(request);
-        Queued { id, answer: receiver, progress }
+        Queued { id, answer: receiver, progress, status: self.status.clone() }
     }
 
     /// Looks at the drive now, as when the app comes to the front.

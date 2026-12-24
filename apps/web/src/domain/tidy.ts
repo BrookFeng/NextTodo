@@ -16,11 +16,14 @@ import type { Suggestion } from "../api/types/Suggestion";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { dueAfter, newKeys, same, sameRule, type TaskFields } from "./apply";
+import type { TaskFields } from "./apply";
+import { dueAfter } from "./apply/check";
+import { same } from "./data";
+import { newKeys } from "./keys";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, formatSpan, fromRemindLabel, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange, sortOp } from "./reorder";
-import { daysBefore, lastTime, occurrence, repeatText, usual } from "./repeat";
+import { daysBefore, lastTime, occurrence, repeatText, sameRule, usual } from "./repeat";
 import { tr } from "../i18n";
 
 /** The most unfinished tasks a tidying shows the model, as `SHOWN` in crates/server/src/ai/tidy.rs. */

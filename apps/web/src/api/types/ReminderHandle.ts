@@ -5,4 +5,9 @@ import type { TaskId } from "./TaskId.js";
  * The user's latest handling of a task's reminder at `at` elsewhere too (docs/design/dates.md#提醒): seen, or
  * put off `until` then; in milliseconds since 1970-01-01.
  */
-export type ReminderHandle = { task: TaskId, at: number, until?: number, };
+export type ReminderHandle = { task: TaskId, at: number, until?: number, 
+/**
+ * The one at `at`, if any, is seen, and the user asked to be reminded once more at `until`, whatever reminders of
+ * the task's come before.
+ */
+asked?: boolean, };

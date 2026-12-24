@@ -86,6 +86,14 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     assert_eq!(filters[0]["tags"], json!(["早上"]), "the filter comes back with it");
     assert_eq!(styles[0], json!({ "name": "早上", "open": 2, "all": 2, "color": "red", "mark": true, "countdown": true }));
 
+    // Its tasks' tags changed since, only the settings go back, and undoing says so.
+    let renamed = t.ok(&bob, "tag", json!({ "name": "早上", "rename": "晨间" })).await;
+    t.ok(&bob, "edit", json!({ "task": 1, "untag": ["晨间"], "tag": ["早上", "户外"] })).await;
+    let undone = t.ok(&bob, "undo", json!({ "batch": renamed["data"]["batch"] })).await;
+    assert!(text(&undone).ends_with("\n保留之后的修改：#1 跑步（标签）"), "{}", text(&undone));
+    t.ok(&bob, "edit", json!({ "task": 1, "untag": ["早上", "运动", "户外"] })).await;
+    t.ok(&bob, "edit", json!({ "task": 1, "tag": ["早上", "运动"] })).await;
+
     // Deleted, a filter keeps it rather than show more than it did; its style goes, and comes back.
     let deleted = t.ok(&bob, "tag", json!({ "name": "早上", "delete": true })).await;
     assert_eq!(tags(&bob, json!(1)).await, json!(["运动"]));
@@ -98,12 +106,10 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     t.ok(&bob, "undo", json!({ "batch": back["data"]["batch"] })).await;
     assert_eq!(settings().await.1[0], json!({ "name": "早上", "open": 1, "all": 1 }), "undoing that deletes it again");
 
-    // By plugins' badges too, any of each plugin's; something to be picked.
+    // By plugins' badges too, any of each plugin's.
     let badges = json!({ "file/quadrants": ["重要且紧急", "重要"] });
     t.ok(&bob, "set_prefs", json!({ "filters": [{ "name": "要紧", "badges": badges }] })).await;
     assert_eq!(settings().await.0, json!([{ "name": "要紧", "folders": [], "tags": [], "badges": badges }]));
-    let none = t.tool(&bob, "set_prefs", json!({ "filters": [{ "name": "空", "badges": { "file/quadrants": [] } }] })).await;
-    assert_eq!((none.status, none.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("筛选须选择文件夹、标签或小标签")));
 
     // Taken out too, the root then kept with them; a tag taken out follows it renamed.
     t.ok(&bob, "add", json!({ "title": "看天", "folder": "/天气" })).await;
@@ -124,6 +130,61 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     let set = t.ok(&bob, "set_prefs", json!({ "filters": [] })).await;
     t.ok(&bob, "undo", json!({ "batch": set["data"]["batch"] })).await;
     assert_eq!(settings().await.0, json!([]));
+}
+
+#[tokio::test]
+async fn a_kept_filter_lists_by_its_name_what_its_page_shows() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "买菜", "due": "2026-11-12" })).await;
+    t.ok(&s, "add", json!({ "title": "读书" })).await;
+    t.ok(&s, "add", json!({ "title": "写初稿", "folder": "/工作" })).await;
+    t.ok(&s, "add", json!({ "title": "定稿", "folder": "/工作", "due": "2026-11-13", "after": [3] })).await;
+    let kept = json!([
+        { "name": "收集箱", "folders": ["/"], "direct": true, "page": true },
+        { "name": "明天", "due": "tomorrow", "page": true },
+        { "name": "全部的" },
+    ]);
+    let set = t.ok(&s, "set_prefs", json!({ "filters": kept })).await;
+    assert!(text(&set).contains("收集箱（/、不含子文件夹），显示为页面；明天（明天），显示为页面；全部的（全部）"), "{}", text(&set));
+
+    let next = async |args: Value| {
+        let mut args = args;
+        args["today"] = "2026-11-12".into();
+        let next = t.ok(&s, "next", args).await;
+        (numbers(&next["data"]["tasks"]), next["data"].get("waiting").map(numbers), text(&next).to_owned())
+    };
+    assert_eq!(next(json!({ "filter": "收集箱" })).await.0, [1, 2], "only what is right in the root");
+    let (ready, waiting, said) = next(json!({ "filter": "明天", "waiting": true })).await;
+    assert_eq!((ready, waiting), (vec![3], Some(vec![4])), "what is to be made by then, and what waits for it");
+    assert!(said.contains("\n\n等待中 1 项：\n") && said.contains("#4 [等 1 项] 定稿"), "{said}");
+    assert_eq!(next(json!({ "filter": "全部的", "waiting": true })).await.1, Some(vec![4]));
+    assert_eq!(next(json!({ "folders": ["/工作"], "due": "none" })).await.2, "暂无没有截止时间的可做事项。");
+    assert_eq!(next(json!({ "direct": true, "due": "today" })).await.0, [1], "as given, without keeping it");
+
+    let field = async |tool: &str, args: Value| {
+        let r = t.tool(&s, tool, args).await;
+        (r.status, r.body["details"]["field"].as_str().map(str::to_owned))
+    };
+    let one = |f: &str| (StatusCode::BAD_REQUEST, Some(f.to_owned()));
+    assert_eq!(field("next", json!({ "filter": "明天", "tags": ["早上"] })).await, one("filter"), "it says it all");
+    assert_eq!(field("next", json!({ "filter": "全部的", "due": "today" })).await, one("filter"));
+    assert_eq!(field("next", json!({ "within": 1, "due": "today" })).await, one("due"));
+    assert_eq!(field("agenda", json!({ "filter": "明天" })).await, one("filter"), "the days are its own to give");
+    assert_eq!(numbers(&t.ok(&s, "agenda", json!({ "filter": "收集箱", "from": "2026-11-12" })).await["data"]["days"][0]["tasks"]), [1]);
+    let gone = t.tool(&s, "next", json!({ "filter": "昨天" })).await;
+    assert_eq!((gone.status, gone.body["message"].as_str()), (StatusCode::NOT_FOUND, Some("未找到筛选“昨天”，现有 收集箱、明天、全部的")));
+
+    // Its page stays the one the devices have arranged as long as its name does.
+    let pages = async || {
+        let filters = t.snapshot(&s).await["prefs"]["filters"].clone();
+        filters.as_array().unwrap().iter().map(|f| (f["name"].clone(), f["page"].clone())).collect::<Vec<_>>()
+    };
+    let before = pages().await;
+    assert!(before[0].1.is_string() && before[0].1 != before[1].1 && before[2].1.is_null(), "{before:?}");
+    let again = json!([{ "name": "明天", "due": "tomorrow", "starred": true, "page": true }, { "name": "收集箱", "direct": true }]);
+    t.ok(&s, "set_prefs", json!({ "filters": again })).await;
+    assert_eq!(pages().await, [before[1].clone(), (json!("收集箱"), Value::Null)]);
 }
 
 #[tokio::test]

@@ -1,8 +1,7 @@
-// The plugins' pages (docs/ui/plugins.md#页面), among the app's own as this device arranges them (pages.tsx): on a
-// computer in the sidebar, shown in the middle column; on a phone pages of the tab bar, or of its 更多 item
-// (MoreGrid.tsx).
+// The plugins' pages (docs/ui/plugins.md#页面), among the app's own as this device arranges them (pages.tsx).
 
 import { Fragment, useRef, useState } from "react";
+import { useSearchParams } from "wouter";
 import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";
@@ -42,11 +41,13 @@ export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; s
   );
 }
 
-/** What page `of` shows, filling the room under its title, telling of its levels to go back from. */
+/** What page `of` shows, filling the room under its title, telling of its levels to go back from; by the item of the
+ * sidebar the address has. */
 export function PluginPageBody({ of, onLevels }: { of: PluginPageOf; onLevels(levels: Levels | null): void }) {
+  const [params] = useSearchParams();
   return (
     <div className="plugin-page">
-      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} onLevels={onLevels} />
+      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} on={{ item: params.get("item") ?? undefined }} onLevels={onLevels} />
     </div>
   );
 }
@@ -151,7 +152,7 @@ function PanelRows({ panels }: { panels: PanelOf[] }) {
             key={key}
             icon={<PluginIcon k={k} path={k.manifest.icon} />}
             label={installedName(k.manifest)}
-            sub={several ? panel.id : undefined}
+            sub={panel.description ? said(panel.description) : several ? panel.id : undefined}
             on={!hidden.includes(key)}
             onChange={(on) => keep({ hidden: on ? hidden.filter((h) => h !== key) : [...hidden, key] })}
           />

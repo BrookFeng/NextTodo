@@ -51,7 +51,7 @@ const V4_NOT_PUBLIC: [([u8; 4], u32); 15] = [
 /// Whether `ip` is reachable from anywhere, not only from the server or its network. IPv6 has to
 /// be global unicast (`2000::/3`), outside the blocks in it set aside for protocols (`2001::/23`),
 /// documentation (`2001:db8::/32`, `3fff::/20`) and 6to4 (`2002::/16`), which may lead to IPv4 ones.
-fn public(ip: IpAddr) -> bool {
+pub(crate) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
             let n = u32::from(v4);
@@ -99,8 +99,10 @@ fn agent(timeout: Duration, public_only: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
         .https_only(public_only)
-        // It connects itself, so that the addresses are the ones checked.
+        // It connects itself, so that the addresses are the ones checked: an app, which checks none, may go through
+        // the system's proxy.
         .proxy(None)
+        .middleware(crate::proxy::by_system)
         .max_redirects(0)
         .http_status_as_error(false)
         .timeout_global(Some(timeout))

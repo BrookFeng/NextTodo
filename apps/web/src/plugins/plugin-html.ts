@@ -6,6 +6,9 @@
 
 import { OWN } from "./variables";
 
+const HTML = "http://www.w3.org/1999/xhtml";
+const SVG = "http://www.w3.org/2000/svg";
+
 /** The tags kept, each with the attributes of its own besides `ALL`. */
 const TAGS = new Map<string, readonly string[]>([
   ...["span", "div", "b", "strong", "i", "em", "s", "u", "small", "sub", "sup", "br"].map((t) => [t, []] as const),
@@ -14,10 +17,37 @@ const TAGS = new Map<string, readonly string[]>([
   ["meter", ["value", "min", "max", "low", "high", "optimum"]],
 ]);
 const ALL = ["class", "style", "data-action"];
-const HTML = "http://www.w3.org/1999/xhtml";
 
-/** What in a style loads from the web: an address but a `data:` one, or what takes one written as text. */
-const LOADS = /url\((?!\s*["']?data:)|image-set\(|image\(|src\(/i;
+const BOX = ["x", "y", "width", "height"];
+const TEXT = ["x", "y", "dx", "dy", "textLength", "lengthAdjust"];
+/** The elements of a drawing kept, each with the attributes of its own besides `ALL` and `DRAWN`: its shapes, text and
+ * gradients, none that links, moves, holds HTML, or takes what is elsewhere. */
+const DRAWING = new Map<string, readonly string[]>([
+  ["svg", [...BOX, "viewBox", "preserveAspectRatio"]],
+  ["g", []],
+  ["defs", []],
+  ["path", ["d", "pathLength"]],
+  ["rect", [...BOX, "rx", "ry"]],
+  ["circle", ["cx", "cy", "r", "pathLength"]],
+  ["ellipse", ["cx", "cy", "rx", "ry"]],
+  ["line", ["x1", "y1", "x2", "y2"]],
+  ["polyline", ["points"]],
+  ["polygon", ["points"]],
+  ["text", TEXT],
+  ["tspan", TEXT],
+  ["linearGradient", ["x1", "y1", "x2", "y2", "gradientUnits", "gradientTransform", "spreadMethod"]],
+  ["radialGradient", ["cx", "cy", "r", "fx", "fy", "fr", "gradientUnits", "gradientTransform", "spreadMethod"]],
+  ["stop", ["offset", "stop-color", "stop-opacity"]],
+  ["clipPath", ["clipPathUnits"]],
+]);
+const DRAWN = [
+  "id", "transform", "opacity", "fill", "fill-opacity", "fill-rule", "clip-path", "clip-rule", "stroke", "stroke-width", "stroke-opacity", "stroke-linecap", "stroke-linejoin",
+  "stroke-dasharray", "stroke-dashoffset", "font-size", "font-weight", "letter-spacing", "text-anchor", "dominant-baseline",
+];
+
+/** What in a style loads from the web: an address but a `data:` one or that of something in the same drawing, a gradient
+ * say, or what takes one written as text. */
+const LOADS = /url\((?!\s*["']?(?:data:|#))|image-set\(|image\(|src\(/i;
 
 /** `css` with its escapes read: a custom property, and a value with `var()` in it, keep them as written, and one
  * spelling `url(` so is an address all the same. */
@@ -41,7 +71,8 @@ function clean(style: CSSStyleDeclaration) {
 function cleanRules(rules: CSSRuleList, remove: (i: number) => void) {
   for (let i = rules.length - 1; i >= 0; i--) {
     const rule = rules[i];
-    if (rule instanceof CSSStyleRule ? /:host/i.test(rule.selectorText) : !(rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule || rule instanceof CSSKeyframesRule)) {
+    // `@media`, `@supports` and `@container` are the conditions.
+    if (rule instanceof CSSStyleRule ? /:host/i.test(rule.selectorText) : !(rule instanceof CSSConditionRule || rule instanceof CSSKeyframesRule)) {
       remove(i);
       continue;
     }
@@ -50,7 +81,7 @@ function cleanRules(rules: CSSRuleList, remove: (i: number) => void) {
       // Those nested in it, where the browser nests rules: Chrome 112 and Safari 16.5 on.
       if (rule.cssRules) cleanRules(rule.cssRules, (j) => rule.deleteRule(j));
     }
-    if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) cleanRules(rule.cssRules, (j) => rule.deleteRule(j));
+    if (rule instanceof CSSConditionRule) cleanRules(rule.cssRules, (j) => rule.deleteRule(j));
     if (rule instanceof CSSKeyframesRule) for (const frame of Array.from(rule.cssRules)) if (frame instanceof CSSKeyframeRule) clean(frame.style);
   }
 }
@@ -94,21 +125,24 @@ export function cleanHtml(html: string): string {
 /** `cleanSheet(css)` as text, for a frame to draw another plugin's card with. */
 export const cleanCss = (css: string) => Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
 
-function copy(from: Node, to: Node) {
+/** Copies what is in `from` into `to`; `drawing`, where both are in one, whose elements alone it has. */
+function copy(from: Node, to: Node, drawing = false) {
   for (const node of Array.from(from.childNodes)) {
     if (node instanceof Text) to.appendChild(document.createTextNode(node.data));
-    if (!(node instanceof Element) || node.namespaceURI !== HTML) continue;
-    const own = TAGS.get(node.localName);
+    if (!(node instanceof Element) || (node.namespaceURI !== SVG && (drawing || node.namespaceURI !== HTML))) continue;
+    const draws = node.namespaceURI === SVG;
+    const own = (draws ? DRAWING : TAGS).get(node.localName);
     // Before the page has it, which loads a picture as soon as it has an address.
     if (!own || (node.localName === "img" && !node.getAttribute("src")?.startsWith("data:image/"))) continue;
-    const made = document.createElement(node.localName);
-    for (const name of [...ALL, ...own]) {
+    const made = document.createElementNS(draws ? SVG : HTML, node.localName) as HTMLElement | SVGElement;
+    for (const name of [...ALL, ...own, ...(draws ? DRAWN : [])]) {
       const value = node.getAttribute(name);
-      if (value !== null) made.setAttribute(name, value);
+      // A style's are taken out below, each alone.
+      if (value !== null && (name === "style" || !LOADS.test(unescaped(value)) || !draws)) made.setAttribute(name, value);
     }
     clean(made.style);
     if (!made.style.length) made.removeAttribute("style");
-    copy(node, made);
+    copy(node, made, draws);
     to.appendChild(made);
   }
 }

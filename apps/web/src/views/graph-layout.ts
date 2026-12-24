@@ -65,21 +65,3 @@ export async function layout(tasks: TaskId[], edges: Edge[], node: Size, across:
   );
   return { width: graph.width!, height: graph.height!, node, at: new Map(graph.children!.map((n) => [n.id, { x: n.x!, y: n.y! }])), paths };
 }
-
-/** The most tasks side by side in one layer, which sets how wide nodes can be on a phone. */
-export function widest(tasks: TaskId[], edges: Edge[]): number {
-  const before = new Map<TaskId, TaskId[]>();
-  for (const [a, b] of edges) before.set(b, [...(before.get(b) ?? []), a]);
-  const layer = new Map<TaskId, number>();
-  const of = (id: TaskId): number => {
-    let l = layer.get(id);
-    if (l === undefined) {
-      l = Math.max(-1, ...(before.get(id) ?? []).map(of)) + 1;
-      layer.set(id, l);
-    }
-    return l;
-  };
-  const counts = new Map<number, number>();
-  for (const id of tasks) counts.set(of(id), (counts.get(of(id)) ?? 0) + 1);
-  return Math.max(1, ...counts.values());
-}

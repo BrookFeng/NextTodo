@@ -1,7 +1,7 @@
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, isoDay, overdue } from './Due';
-import { scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, timeDue } from './Kept';
 import { Ticked } from './NextList';
 import { Block, BlockTone, CardView, TimeRow } from './View';
@@ -62,15 +62,11 @@ function blockOf(entries: Entry[], kept: AppKept, say: resourceManager.ResourceM
   const theirs = entries.every((e) => e.mine === false);
   const tone = (dark: boolean): BlockTone => {
     const colors = new Colors(kept.look, kept.colors, dark, theirs);
-    if (state === OVERDUE) {
-      return { ground: colors.late, text: colors.overdue };
-    } else if (state === READY) {
-      const ready = colors.ready(one?.folder);
-      return { ground: ready[0], text: ready[1] };
-    } else if (state === WAITING) {
-      return { ground: colors.waiting, text: colors.onWaiting };
+    if (state === LATER) {
+      return { ground: colors.rail, text: colors.later(one?.folder) };
     }
-    return { ground: colors.rail, text: colors.later(one?.folder) };
+    const tones = state === OVERDUE ? colors.late(one?.folder) : state === READY ? colors.ready(one?.folder) : colors.waiting(one?.folder);
+    return { ground: tones[0], text: tones[1] };
   };
   return {
     text: one?.title ?? say.getPluralStringValueSync($r('app.plural.tasks').id, entries.length),
@@ -121,6 +117,7 @@ export function timelineView(id: string, card: Card, kept: AppKept, say: resourc
     light: toneOf(light),
     dark: toneOf(dark),
     title: titleOf(id, card, kept, $r('app.string.widget_timeline'), say),
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh,
     add: look.add,
     opens: `nexttodo://calendar/time/${today}`,

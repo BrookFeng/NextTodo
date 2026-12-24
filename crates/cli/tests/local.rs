@@ -42,6 +42,16 @@ impl Home {
         c.env_remove("NO_PROXY").env_remove("no_proxy");
         c
     }
+
+    /// The command line of the server at `url`, through no proxy.
+    fn to_server(&self, url: &str) -> Command {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_nexttodo"));
+        c.env("LC_ALL", "zh_CN.UTF-8").env("HOME", &self.0).env("NEXTTODO_URL", url).env("NEXTTODO_TOKEN", "nt_test");
+        for var in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+            c.env_remove(var);
+        }
+        c
+    }
 }
 
 impl Drop for Home {
@@ -64,10 +74,13 @@ fn proxy() -> (String, Arc<AtomicUsize>) {
     (url, count)
 }
 
-/// A server that reads each request and gives `answer`, raw, closing the connection unanswered when
-/// it is empty: as when the answer is lost on the way back, or a gateway answers in its place. The
-/// change ids the requests came with.
-fn answering(answer: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
+/// A gateway's own answer, in the server's place.
+const GATEWAY: &str = "HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+
+/// A server that reads each request, its first line and what JSON it came with, and gives `answer`, raw, closing the
+/// connection unanswered when it is empty: as when the answer is lost on the way back, or a gateway answers in its
+/// place. The change ids the requests came with, in a header or in their JSON.
+fn answering(answer: impl Fn(&str, &Value) -> String + Send + 'static) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let keys = Arc::new(Mutex::new(Vec::new()));
@@ -76,6 +89,8 @@ fn answering(answer: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
         for stream in listener.incoming() {
             let mut reader = BufReader::new(stream.unwrap());
             let (mut line, mut length) = (String::new(), 0);
+            reader.read_line(&mut line).unwrap();
+            let asked = std::mem::take(&mut line);
             while reader.read_line(&mut line).unwrap() > 2 {
                 match line.split_once(':') {
                     Some((name, value)) if name.eq_ignore_ascii_case("idempotency-key") => {
@@ -86,8 +101,12 @@ fn answering(answer: &'static str) -> (String, Arc<Mutex<Vec<String>>>) {
                 }
                 line.clear();
             }
-            reader.read_exact(&mut vec![0; length]).unwrap();
-            reader.into_inner().write_all(answer.as_bytes()).unwrap();
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let body: Value = serde_json::from_slice(&body).unwrap_or_default();
+            let ids = [&body["params"]["arguments"]["request_id"], &body["id"]];
+            heard.lock().unwrap().extend(ids.into_iter().find_map(|id| id.as_str()).map(str::to_owned));
+            reader.into_inner().write_all(answer(&asked, &body).as_bytes()).unwrap();
         }
     });
     (url, keys)
@@ -249,21 +268,70 @@ async fn mcp_reads_the_address_again_for_each_message() {
 #[test]
 fn a_change_whose_answer_is_lost_is_tried_as_one_and_named_to_send_again() {
     // No answer, tried three times; a gateway's, once, with a body of its own or none.
-    let gateway = "HTTP/1.1 504 Gateway Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
     let with_json = "HTTP/1.1 504 Gateway Timeout\r\nContent-Type: application/json\r\nContent-Length: 40\r\nConnection: close\r\n\r\n{\"code\":504,\"message\":\"Gateway Timeout\"}";
-    for (answer, tries) in [("", 3), (gateway, 1), (with_json, 1)] {
+    for (answer, tries) in [("", 3), (GATEWAY, 1), (with_json, 1)] {
         let home = Home::new();
-        let (url, keys) = answering(answer);
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nexttodo"));
-        command.env("LC_ALL", "zh_CN.UTF-8").env("HOME", &home.0).env("NEXTTODO_URL", &url).env("NEXTTODO_TOKEN", "nt_test");
-        for var in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
-            command.env_remove(var);
-        }
-        let (ok, _, err) = run(command.args(["add", "写测试"]));
+        let (url, keys) = answering(|_, _| answer.to_owned());
+        let (ok, _, err) = run(home.to_server(&url).args(["add", "写测试"]));
         let keys = keys.lock().unwrap().clone();
         assert!(!ok);
         assert_eq!(keys.len(), tries, "{err}");
         assert!(keys.iter().all(|k| *k == keys[0]), "{keys:?}");
         assert!(err.contains(&format!("--request-id {}", keys[0])), "{err}");
     }
+}
+
+#[test]
+fn an_import_a_gateway_answers_for_is_named_to_send_again() {
+    let home = Home::new();
+    let backup = home.0.join("backup.db");
+    std::fs::create_dir_all(&home.0).unwrap();
+    std::fs::write(&backup, b"SQLite format 3\0").unwrap();
+    let (url, ids) = answering(|asked, _| {
+        if asked.starts_with("PUT") { "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n" } else { GATEWAY }.to_owned()
+    });
+    let (ok, _, err) = run(home.to_server(&url).arg("import").arg(&backup));
+    assert!(!ok);
+    assert!(err.contains(&format!("--request-id {}", ids.lock().unwrap()[0])), "{err}");
+}
+
+#[test]
+fn the_mcp_bridge_names_a_write_whose_answer_is_lost_and_outlives_a_malformed_call() {
+    let home = Home::new();
+    let (url, ids) = answering(|_, message| {
+        if message["method"] != "tools/list" {
+            return GATEWAY.to_owned();
+        }
+        let tool = |name: &str, reads: bool, properties: Value| json!({ "name": name, "annotations": { "readOnlyHint": reads }, "inputSchema": { "properties": properties } });
+        let tools = [tool("add", false, json!({ "request_id": {} })), tool("next", true, json!({})), tool("plugin_run", false, json!({}))];
+        let body = json!({ "jsonrpc": "2.0", "id": message["id"], "result": { "tools": tools } }).to_string();
+        format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+    });
+    let mut mcp = home.to_server(&url).arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut input = mcp.stdin.take().unwrap();
+    writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 0, "method": "tools/list" })).unwrap();
+    let given = "019a4b2c-0000-7000-8000-000000000001";
+    let calls = [
+        ("add", json!({ "title": "写测试" })),
+        ("add", json!({ "title": "写测试", "request_id": given })),
+        ("next", json!({})),
+        ("plugin_run", json!({})),
+        ("add", json!([])),
+    ];
+    for (id, (name, arguments)) in calls.into_iter().enumerate() {
+        let params = json!({ "name": name, "arguments": arguments });
+        writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params })).unwrap();
+    }
+    drop(input);
+    let out = String::from_utf8(mcp.wait_with_output().unwrap().stdout).unwrap();
+    let errors: Vec<Value> = out.lines().skip(1).map(|l| serde_json::from_str::<Value>(l).unwrap()["error"].clone()).collect();
+    let said = |i: usize| errors[i]["message"].as_str().unwrap();
+    let ids = ids.lock().unwrap().clone();
+    assert_eq!((ids.len(), ids[1].as_str()), (2, given), "{ids:?}");
+    for (i, id) in ids.iter().enumerate() {
+        assert!(said(i).contains(&format!("request_id {id}")), "{}", said(i));
+    }
+    assert!(!said(2).contains("可能"), "{}", said(2));
+    assert!(said(3).contains("动作可能已运行"), "{}", said(3));
+    assert_eq!(errors[4]["code"], -32602);
 }

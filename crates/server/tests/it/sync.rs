@@ -4,6 +4,9 @@ use std::time::Duration;
 use crate::common::{TestApp, id};
 use axum::http::{Request, StatusCode};
 use futures_util::{SinkExt, StreamExt};
+use nexttodo_core::i18n;
+use nexttodo_core::model::Language;
+use nexttodo_core::ops::MAX_BYTES;
 use nexttodo_server::{MUTATION_RETENTION_MS, db, ws};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
@@ -107,7 +110,7 @@ async fn the_page_in_the_browser_stays_connected_until_it_closes() {
     let (page, heard) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
     let served =
-        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), s.clone()));
+        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), Some(s.clone())));
     let mut recv = async || serde_json::from_str::<Value>(&said.recv().await?).ok();
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     assert_eq!(recv().await.unwrap()["seq"], 0);
@@ -118,6 +121,21 @@ async fn the_page_in_the_browser_stays_connected_until_it_closes() {
 
     drop(page);
     served.await.unwrap();
+}
+
+/// One longer than a connection takes would end it, and be sent again on the next, for good.
+#[tokio::test]
+async fn a_mutation_as_long_as_may_be_gets_through() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let mut c = Client::connect(serve(&t).await, Some(&s)).await;
+    c.hello(&me, None, 0).await;
+    let mutation = json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "Pay the bill" }] }).to_string();
+    let blank = " ".repeat(MAX_BYTES - mutation.len());
+    c.0.send(Message::text(format!(r#"{{"type":"mutate","mutation":{mutation}{blank}}}"#))).await.unwrap();
+    let replies = [c.recv().await.unwrap(), c.recv().await.unwrap()];
+    assert!(replies.iter().any(|m| m["type"] == "ack"), "{replies:?}");
 }
 
 #[tokio::test]
@@ -166,6 +184,28 @@ async fn a_connection_answers_in_the_language_it_asks_for() {
     c.hello(&me, None, 0).await;
     c.send(json!({ "type": "mutate", "mutation": { "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": " " }] } })).await;
     assert_eq!(c.recv().await.unwrap()["message"], "Title can't be empty");
+}
+
+/// With no address to ask in, the page asks for the language of the process it shares with the server.
+#[tokio::test]
+async fn the_apps_own_page_is_answered_in_its_language() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    // Opened last on another device, whose system is in Chinese.
+    t.mutate(&s, json!([{ "op": "prefs.set", "system_language": "zh" }])).await;
+    let (page, heard) = mpsc::unbounded_channel();
+    let (say, mut said) = mpsc::unbounded_channel();
+    let served = ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), Some(s.clone()));
+    let mut recv = async || serde_json::from_str::<Value>(&said.recv().await.unwrap()).unwrap();
+    tokio::join!(i18n::answering(Language::En, served), async {
+        page.send(json!({ "type": "hello", "since": 1, "user": me }).to_string()).unwrap();
+        recv().await;
+        let empty = json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": " " }] });
+        page.send(json!({ "type": "mutate", "mutation": empty }).to_string()).unwrap();
+        assert_eq!(recv().await["message"], "Title can't be empty");
+        drop(page);
+    });
 }
 
 #[tokio::test]
@@ -241,7 +281,7 @@ async fn a_session_ended_by_another_process_ends_by_the_next_ping() {
     let (page, heard) = mpsc::unbounded_channel();
     let (say, mut said) = mpsc::unbounded_channel();
     let served =
-        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), s.clone()));
+        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), Some(s.clone())));
     let mut recv = async || serde_json::from_str::<Value>(&said.recv().await?).ok();
     page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
     assert_eq!(recv().await.unwrap()["seq"], 0);

@@ -6,6 +6,7 @@ import { useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
 import type { AiJob } from "../api/types/AiJob";
 import type { ChannelKind } from "../api/types/ChannelKind";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { PluginId } from "../api/types/PluginId";
@@ -25,6 +26,7 @@ export type SettingsSection =
   | "log"
   | "lock"
   | "appearance"
+  | "pages"
   | "lists"
   | "tags"
   | "reminders"
@@ -54,8 +56,11 @@ export const addPluginUrl = `${settingsUrl("plugins")}/add`;
 /** The link that installs a plugin, `?repo=` saying which (docs/ui/settings.md#插件): no plugin's page. */
 export const ADD_PLUGIN_LINK = "/plugins/add";
 
-/** A plugin's page (views/PluginPages.tsx). */
-export const pluginPageUrl = (id: PluginId, page: string) => `/plugins/${id}/${page}`;
+/** The address `page` of a plugin's page, by `item` of it in the sidebar if any (docs/design/plugins/runtime.md#左栏). */
+export const byItem = (page: string, item?: string | null) => (item == null ? page : `${page}?item=${encodeURIComponent(item)}`);
+
+/** A plugin's page (views/PluginPages.tsx), opened by `item` of it in the sidebar. */
+export const pluginPageUrl = (id: PluginId, page: string, item?: string) => byItem(`/plugins/${id}/${page}`, item);
 
 /** Where plugin `id` opens, as a tap on one of its cards does (docs/design/plugins/runtime.md#卡片): its first page,
  * or its page under “插件” where it has none on this device. */
@@ -81,16 +86,19 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const selected = params.get("t");
+  // A plugin's page stays by the item of the sidebar it was opened by.
+  const item = params.get("item");
+  const page = byItem(location, item);
   return {
     selected,
     select(id) {
       if (!opensHere()) return void openMain(inMainWindow(location, id));
       // Opening pushes an entry for back to close; switching to another task replaces it.
-      navigate(`${location}?t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
+      navigate(`${page}${item === null ? "?" : "&"}t=${id}`, selected ? { replace: true, state: history.state } : { state: { sheet: true } });
     },
     close() {
       if (history.state?.sheet) history.back();
-      else navigate(location, { replace: true });
+      else navigate(page, { replace: true });
     },
   };
 }
@@ -108,7 +116,14 @@ export function addedUrl(user: string, change: MutationId, tasks: TaskId[]) {
 /** The change whose added tasks `location` shows, or undefined for another page. */
 export const addedAt = (location: string) => location.match(/^\/added\/([^/]+)$/)?.[1];
 
+/** The page of a saved filter, by the page's id (docs/ui/pages.md#筛选页面), and the one `location` is of. */
+export const filterUrl = (page: FilterPageId) => `/filters/${page}`;
+export const filterAt = (location: string): FilterPageId | undefined => location.match(/^\/filters\/([^/]+)$/)?.[1];
+
 export const folderUrl = (id: string | null) => (id ? `/folders/${id}` : "/folders");
+
+/** The folder whose page is at `location`: `null` for the root's, and for any other page. */
+export const folderPageAt = (location: string): FolderId | null => location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
 
 /** The search, with `text` in its field: on a phone over the root's list, on a computer in the sidebar. */
 export const searchUrl = (text = "") => `/folders?search=${encodeURIComponent(text)}`;

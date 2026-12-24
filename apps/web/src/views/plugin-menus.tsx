@@ -10,9 +10,8 @@ import { reach } from "../domain/plugins";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
 import { type Levels, PluginBlock, levelNames } from "../plugins/host";
-import { tr } from "../i18n";
 import { Modal } from "../ui/feedback";
-import { type MenuItem, MenuButton } from "../ui/menu";
+import type { MenuItem } from "../ui/menu";
 import { PluginIcon } from "./PluginPages";
 import { said } from "./plugin-switches";
 
@@ -27,7 +26,7 @@ export function usePluginMenu(on: { task: TaskId } | { folder: FolderId } | null
   const kind = "task" in on ? "task" : "folder";
   // Not by a plugin whose scope leaves it out.
   const folder = "task" in on ? (board.task(on.task)?.folder_id ?? null) : on.folder;
-  const reaching = running.filter((plugin) => reach(all, plugin)(folder));
+  const reaching = running.filter((plugin) => reach(all, board.me, plugin)(folder));
   const items = reaching.flatMap((plugin) =>
     (plugin.package!.manifest.menus ?? [])
       .filter((m) => m.on === kind)
@@ -44,16 +43,4 @@ export function usePluginMenu(on: { task: TaskId } | { folder: FolderId } | null
     </Modal>
   );
   return { items, dialog };
-}
-
-/** In a task's details, its plugins' items, where a phone has no menu of the task's: none without any. */
-export function PluginTaskMenu({ task }: { task: TaskId }) {
-  const { items, dialog } = usePluginMenu({ task });
-  if (!items.length) return null;
-  return (
-    <>
-      <MenuButton label={tr("插件")} items={items.map((i) => ({ ...i, apart: false }))} />
-      {dialog}
-    </>
-  );
 }

@@ -2,7 +2,7 @@
 // so that the phone and desktop styles apply to them.
 
 import { Dialog, Tooltip } from "radix-ui";
-import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, type RefObject, createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/http";
 import { NextTodo } from "../native";
 import type { Checked } from "../domain/text";
@@ -47,7 +47,7 @@ export function useFailure(): [string, (e: unknown) => void] {
   ];
 }
 
-interface Snack {
+export interface Snack {
   text: string;
   action?: string;
   onAction?: () => void;
@@ -135,6 +135,12 @@ const FeedbackContext = createContext<Feedback>(null!);
 
 export const useFeedback = () => useContext(FeedbackContext);
 
+/** What `children` would say in a snackbar goes to `to`, for the dialog they are in to say itself. */
+export function SnackInto({ to, children }: { to(s: Snack): void; children: ReactNode }) {
+  const feedback = useFeedback();
+  return <FeedbackContext value={{ ...feedback, snack: (s) => to(typeof s === "string" ? { text: s } : s) }}>{children}</FeedbackContext>;
+}
+
 type Open =
   | (Confirm & { kind: "confirm"; resolve(ok: boolean): void })
   | (Choose & { kind: "choose"; resolve(chosen: number | null): void })
@@ -210,7 +216,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   };
   return (
     <FeedbackContext value={feedback}>
-      {children}
+      <Outside value={outside}>{children}</Outside>
       {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} onShown={snack.onShown} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
@@ -481,6 +487,9 @@ let modals = 0;
 /** How each of the panels one is in closes, the outermost first. */
 const InModals = createContext<(() => void)[]>([]);
 
+/** Whether the app has just been opened from outside, to quick add or to a task. */
+const Outside = createContext(false);
+
 /** Closes the panels this is in, the innermost first: as what is in them opens a page they would cover. */
 export function useCloseModals() {
   const within = useContext(InModals);
@@ -489,29 +498,39 @@ export function useCloseModals() {
 
 /** A panel for choosing or settings: a bottom sheet on phones, a centred card on desktops. Back goes
  * to `onBack` when given, such as the page the panel came from, otherwise closes it. `focus` is what
- * takes the focus as it opens, rather than its first button: also when a menu opened the panel, where
- * a field's `autoFocus` loses it. `wide` for reading, wider on desktops; `footer`, its buttons, stays
- * below the content as it scrolls. */
-export function Modal({
-  title,
-  onClose,
-  onBack,
-  focus,
-  wide,
-  footer,
-  children,
-}: {
+ * takes the focus as it opens, rather than its ×: also when a menu opened the panel, where a field's
+ * `autoFocus` loses it. `wide` for reading, wider on desktops; `head`, what is picked first, stands in its
+ * title's place, which still names it; `footer`, its buttons, stays below the content as it scrolls. */
+export function Modal(p: ModalProps) {
+  // One open when the app is opened from outside makes way for what that opens, in that very render, as those of
+  // `FeedbackProvider` do.
+  const outside = useContext(Outside);
+  const [was, setWas] = useState(outside);
+  if (was && !outside) setWas(false);
+  const leaves = outside && !was;
+  const close = useEffectEvent(p.onClose);
+  useEffect(() => {
+    if (leaves) close();
+  }, [leaves]);
+  return leaves ? null : <ModalPanel {...p} />;
+}
+
+interface ModalProps {
   title: string;
   onClose(): void;
   onBack?: () => void;
   focus?: RefObject<HTMLElement | null>;
   wide?: boolean;
+  head?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+function ModalPanel({ title, onClose, onBack, focus, wide, head, footer, children }: ModalProps) {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
+  const x = useRef<HTMLButtonElement>(null);
   // Shown in place of another, as one page of the settings for the next, the panel stays put and its
   // content moves on, or back to the first page. Not over those it is in, as a plugin's dialog opens one of its own.
   const within = useContext(InModals);
@@ -540,7 +559,7 @@ export function Modal({
           className={`modal${wide ? " wide" : ""} ${replacing ? (onBack ? "forth" : "back") : "enter"}`}
           aria-describedby={undefined}
           // Without scrolling: the panel is still sliding in, and the app would scroll to where it is now.
-          onOpenAutoFocus={focus && ((e) => (e.preventDefault(), focus.current!.focus({ preventScroll: true })))}
+          onOpenAutoFocus={(e) => (e.preventDefault(), (focus ?? x).current!.focus({ preventScroll: true }))}
           onCloseAutoFocus={back}
           // The snackbar over it tells of what was done in it, such as adding someone in the share panel,
           // and its undo leaves the panel open.
@@ -556,10 +575,11 @@ export function Modal({
         >
           <div className="modal-head">
             <Dialog.Title asChild>
-              <h3>{title}</h3>
+              <h3 className={head ? "sr-only" : undefined}>{title}</h3>
             </Dialog.Title>
+            {head}
             <Tip label={tr("关闭")}>
-              <Dialog.Close className="icon-btn">
+              <Dialog.Close ref={x} className="icon-btn">
                 <Icon of={X} />
               </Dialog.Close>
             </Tip>

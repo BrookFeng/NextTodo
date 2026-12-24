@@ -5,11 +5,14 @@ import { scaleOf, signedIn, toneOf } from './Frame';
 import { AppKept, Card, DayLabel, Entry, listOf, PluginMark, SpanStart, timeDue, writtenDays } from './Kept';
 import { Ticked } from './NextList';
 import { languageOf } from './Say';
-import { AcrossBar, Bar, BlockTone, CardView, MonthDay, MonthPage, MonthTone, MonthWeek } from './View';
-import { dueOn, lists, weekdays } from './WeekList';
+import {
+  AcrossBar, Bar, BlockTone, CardView, DueRow, MonthDay, MonthGroup, MonthList, MonthLists, MonthPage, MonthTone, MonthWeek,
+} from './View';
+import { dayLists, dueOn, lists, weekdays } from './WeekList';
 
 /** The “月历” card (docs/android/widgets.md#月历, docs/harmonyos.md#小组件): the month's weeks and the titles of
- * what is due on their days, done ones struck. Which month it shows the card page keeps. */
+ * what is due on their days, done ones struck, or a dot each and what is due on the day picked under them. Which month it
+ * shows, and which day is picked, the card page keeps. */
 
 /** The months the arrows turn through, from this one. */
 const MONTHS = [-1, 0, 1, 2];
@@ -23,6 +26,13 @@ const NO_HEAD = 10;
 const WEEKDAYS = 14;
 const BOTTOM = 4;
 const CELL_TOP = 2;
+
+/** Without titles, as on Android: a day's note and dots under its number, with what is under those; the least the list
+ * under the month has, the day and two tasks; and the most tasks in it. */
+const NOTE = 11;
+const DOTS = 11;
+const LIST_LEAST = 96;
+const LISTED = 20;
 
 /** The lines of a day at most, its number's line apart, as on Android. */
 const MOST_LINES = 9;
@@ -114,7 +124,9 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
   const scale = scaleOf(look);
   const shows = signedIn(kept);
   const today = isoDay(now);
-  const l = lists(id, kept, now, ticking);
+  const titled = kept.titled?.[id] ?? true;
+  // With titles, one being completed is not kept among those due: it may have come as ended meanwhile.
+  const l = lists(id, kept, now, titled ? new Map<string, Ticked>() : ticking);
   const list = shows ? listOf(id, kept) : undefined;
   const written = writtenDays();
   const sunday = written?.week_start === 'sunday';
@@ -146,28 +158,25 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     marks.find((m) => (tagged.get(date) ?? []).some((e) => (e.tags ?? []).includes(m)));
   // Unless a tag is, a plugin's mark (docs/design/plugins/runtime.md).
   const pluginMarkOf = (date: string): PluginMark | undefined => (list?.agenda?.plugin_marks ?? []).find((m) => m.date === date);
-  // Those due, then those ended, each by the time they are due, those with one first, as the app's.
+  // Those due, then those ended, each by the time they are due, those with one first, as the app's; with titles, not
+  // a span on the day it ends at midnight, which the list without them has.
   const listedOn = (date: string): OnDay[] => [
     ...dueOn(l, date).map((e): OnDay => ({ entry: e, ended: false })),
     ...(ended.get(date) ?? []).map((e): OnDay => ({ entry: e, ended: true })),
-  ].filter((x) => (fromOf(x)?.date ?? date) >= date || dueDateOf(x) !== date || x.entry.due.time !== '00:00')
+  ].filter((x) => !titled || (fromOf(x)?.date ?? date) >= date || dueDateOf(x) !== date || x.entry.due.time !== '00:00')
     .sort((a, b) => a.ended !== b.ended ? (a.ended ? 1 : -1) : atOf(a, date) < atOf(b, date) ? -1 : atOf(a, date) > atOf(b, date) ? 1 : 0);
   const labelOf = (date: string): DayLabel | undefined =>
     written?.days[Math.round((day(date).getTime() - day(written.from).getTime()) / 86_400_000)];
   const blockTone = (state: number, e: Entry | undefined, theirs: boolean, dark: boolean): BlockTone => {
     const colors = new Colors(look, kept.colors, dark, theirs);
-    if (state === OVERDUE) {
-      return { ground: colors.late, text: colors.overdue };
-    } else if (state === READY) {
-      const ready = colors.ready(e?.folder);
-      return { ground: ready[0], text: ready[1] };
-    } else if (state === WAITING) {
-      return { ground: colors.waiting, text: colors.onWaiting };
+    if (state === DONE) {
+      return { ground: colors.ended(e?.folder), text: colors.secondary };
     } else if (state === LATER) {
       // A ring in the time grid, a faint ground here.
       return { ground: colors.divider, text: colors.later(e?.folder) };
     }
-    return { ground: colors.ended(e?.folder), text: colors.done };
+    const tones = state === OVERDUE ? colors.late(e?.folder) : state === READY ? colors.ready(e?.folder) : colors.waiting(e?.folder);
+    return { ground: tones[0], text: tones[1] };
   };
   const bar = (text: string, state: number, e: Entry | undefined, theirs: boolean): Bar =>
     ({ text: text, done: state === DONE, light: blockTone(state, e, theirs, false), dark: blockTone(state, e, theirs, true) });
@@ -178,12 +187,16 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     // Four to six, as the app's month.
     const weeks = Math.floor((into + days + 6) / 7);
     const head = look.title ? HEAD : look.refresh || look.add ? PLAIN_HEAD : NO_HEAD;
-    const row = (card.height - head - WEEKDAYS * scale - BOTTOM) / weeks;
+    const high = card.height - head - WEEKDAYS * scale - BOTTOM;
     // A day's number takes a line of 12 large text; a title one of 10, and a little.
-    const room = row - 16 * scale - CELL_TOP - 1;
+    const room = high / weeks - 16 * scale - CELL_TOP - 1;
     const lane = 14 * scale + 2;
-    const lines = Math.max(0, Math.min(MOST_LINES, Math.floor(room / lane)));
-    const dots = room >= 7;
+    const lines = titled ? Math.max(0, Math.min(MOST_LINES, Math.floor(room / lane))) : 0;
+    const dots = !titled || room >= 7;
+    // Without titles, the list has what the weeks leave it, which have less written on their days for it.
+    const least = CELL_TOP + 16 * scale + DOTS;
+    const row = Math.min(least + NOTE * scale, Math.max(least, (high - LIST_LEAST * scale) / weeks));
+    const noted = titled || row >= least + NOTE * scale;
     const dates: string[] = [];
     for (let i = 0; i < 7 * weeks; i++) {
       dates.push(isoDay(new Date(first.getFullYear(), first.getMonth(), 1 - into + i)));
@@ -261,7 +274,7 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
         number: `${at.getDate()}`,
         inMonth: inMonth,
         // A tag marked, or else a plugin's mark, before the festival, the solar term or the lunar day, as the app has it.
-        text: mark ?? pluginMark?.text ?? label?.text,
+        text: noted ? mark ?? pluginMark?.text ?? label?.text : undefined,
         holiday: holiday === undefined ? undefined :
           say.getStringSync(holiday === 'off' ? $r('app.string.day_off_mark').id : $r('app.string.workday_mark').id),
         lanes: taken,
@@ -291,8 +304,34 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     });
     return {
       title: new Intl.DateTimeFormat(language, { month: 'short' }).format(first), first: isoDay(first), weeks: rows,
-      number: 16 * scale, lane: lane,
+      number: 16 * scale, lane: lane, row: titled ? undefined : row,
     };
+  };
+  const months = (look.title ? MONTHS : [0]).map(page);
+  // Without titles, what each day in them lists.
+  const listed = (): MonthLists => {
+    const of = dayLists(l, kept, say, now, ticking, LISTED);
+    const rows: DueRow[] = [];
+    const at = new Map<string, number>();
+    const index = (row: DueRow): number => {
+      const key = JSON.stringify(row);
+      if (!at.has(key)) {
+        at.set(key, rows.length);
+        rows.push(row);
+      }
+      return at.get(key) as number;
+    };
+    const days: Record<string, MonthList> = {};
+    for (const date of months.flatMap((m) => m.weeks.flatMap((w) => w.days.map((d) => d.date)))) {
+      if (days[date] === undefined) {
+        const list = of(date);
+        days[date] = {
+          groups: list.groups.map((g): MonthGroup => ({ title: g.title, overdue: g.overdue, rows: g.rows.map(index) })),
+          oneLine: list.oneLine, title: list.title, note: list.note, more: list.more,
+        };
+      }
+    }
+    return { rows: rows, days: days };
   };
   const names = weekdays(language);
   const light = new Colors(look, kept.colors, false);
@@ -311,11 +350,12 @@ export function monthView(id: string, card: Card, kept: AppKept, say: resourceMa
     note: shows ? undefined : say.getStringSync($r('app.string.open_to_sign_in').id),
     month: shows ? {
       // With no header to turn them, this month alone.
-      months: (look.title ? MONTHS : [0]).map(page),
+      months: months,
       at: look.title ? MONTHS.indexOf(0) : 0,
       today: today,
       weekdays: [0, 1, 2, 3, 4, 5, 6].map((i) => names[(i + (sunday ? 0 : 1)) % 7]),
       overdue: l.overdue.length > 0 ? say.getPluralStringValueSync($r('app.plural.overdue_count').id, l.overdue.length) : undefined,
+      lists: titled ? undefined : listed(),
     } : undefined,
     told: told,
   };

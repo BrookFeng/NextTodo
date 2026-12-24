@@ -2,10 +2,11 @@ import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, overdue, shortLabel, startOf, timeLabel, upperFirst } from './Due';
-import { badgeViews, countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { badgeViews, countdown, folderName, foldersOf, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, hidden, Listed, listOf, occurrence, timeDue } from './Kept';
 import { same } from './NextList';
 import { languageOf } from './Say';
+import { badgesTaken, dayRow, dueHigh, headerHeight, taken, taskRow, titleLines } from './Titles';
 import { CardView, DayGroup, DueRow, DueTone } from './View';
 
 /** The “日程” card (docs/android/widgets.md#日程, docs/harmonyos.md#小组件): what is due each of the next
@@ -98,6 +99,23 @@ export function titled(date: string | undefined, now: Date, say: resourceManager
     written.format(at));
 }
 
+/** Gives the titles of `groups` on card `c` their lines (`titleLines`), `over` them so much of its height; `tight`, with no
+ * room for that a time is a later one. */
+export function lined(groups: DayGroup[], oneLine: boolean, tight: boolean, c: Card, scale: number, over: number): void {
+  const laid = groups.flatMap((g) => [dayRow(scale), ...g.rows.map((r) => taskRow(r.title,
+    badgesTaken(r.badges, scale) + (tight ? 0 : taken(r.later, 6, scale)) + taken(r.time, 8, scale),
+    dueHigh(oneLine, r.folder !== undefined, r.circle !== undefined, scale), r.circle !== undefined))]);
+  const lines = titleLines(laid, c, scale, over);
+  let at = 0;
+  for (const g of groups) {
+    at += 1;
+    for (const r of g.rows) {
+      r.lines = lines[at];
+      at += 1;
+    }
+  }
+}
+
 /** What the card `id`, of `card`, shows at `now`. */
 export function agendaView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
   told?: string): CardView {
@@ -124,6 +142,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
   const row = (e: Entry, late: boolean): DueRow => ({
     task: e.id,
     title: e.title,
+    lines: 1,
     later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
     // Narrow, the day short.
     time: !late ? timeLabel(timeDue(e), now, say, language, narrow(card)) :
@@ -141,11 +160,21 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
   }
   const light = new Colors(look, kept.colors, false);
   const dark = new Colors(look, kept.colors, true);
+  const title = titleOf(id, card, kept, $r('app.string.widget_agenda'), say);
+  const groups = days.map((d): DayGroup => ({
+    title: titled(d.date, now, say, language),
+    overdue: d.date === undefined,
+    rows: d.entries.map((e) => row(e, d.date === undefined)),
+  }));
+  if (more === 0) {
+    lined(groups, oneLine, narrow(card), card, scaleOf(look), headerHeight(title, look.refresh));
+  }
   return {
     kind: 'agenda',
     light: toneOf(light),
     dark: toneOf(dark),
-    title: titleOf(id, card, kept, $r('app.string.widget_agenda'), say),
+    title: title,
+    folders: foldersOf(id, card, kept, say),
     refresh: look.refresh && !low(card),
     add: false,
     opens: 'nexttodo://calendar',
@@ -153,11 +182,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
     oneLine: oneLine,
     narrow: narrow(card),
     note: note,
-    days: note === undefined ? days.map((d): DayGroup => ({
-      title: titled(d.date, now, say, language),
-      overdue: d.date === undefined,
-      rows: d.entries.map((e) => row(e, d.date === undefined)),
-    })) : [],
+    days: note === undefined ? groups : [],
     more: note === undefined && more > 0 ? say.getPluralStringValueSync($r('app.plural.more').id, more) : undefined,
     told: told,
   };

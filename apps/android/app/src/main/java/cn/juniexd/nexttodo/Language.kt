@@ -32,8 +32,9 @@ object Language {
         return if (inLocale(context, Locale.forLanguageTag(language)).getString(R.string.language) == language) language else "en"
     }
 
+    /** Only the language is set apart: dark mode, the text size and the rest still follow the system. */
     private fun inLocale(context: Context, locale: Locale): Context =
-        context.createConfigurationContext(Configuration(context.resources.configuration).apply { setLocale(locale) })
+        context.createConfigurationContext(Configuration().apply { setLocale(locale) })
 
     /** As `speaking`, the app's, for what the widgets show: the same while its configuration and the language
      * stay, for that to compare equal while nothing changed, and be drawn no more. */
@@ -41,7 +42,7 @@ object Language {
     fun widgetsSpeaking(context: Context): Context {
         val app = context.applicationContext
         val config = Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(of(app))) }
-        return widgets?.takeIf { it.first == config }?.second ?: app.createConfigurationContext(config).also { widgets = config to it }
+        return widgets?.takeIf { it.first == config }?.second ?: speaking(app).also { widgets = config to it }
     }
 
     private var widgets: Pair<Configuration, Context>? = null

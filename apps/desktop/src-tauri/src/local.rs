@@ -2,6 +2,7 @@
 //! See docs/local.md.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use nexttodo_core::tr;
@@ -19,7 +20,7 @@ pub struct Server(pub(crate) Mutex<Running>);
 
 #[derive(Default)]
 pub(crate) struct Running {
-    pub(crate) local: Option<Local>,
+    pub(crate) local: Option<Arc<Local>>,
     token: Option<String>,
     /// Its port for other devices (docs/local/lan.md).
     pub(crate) lan: crate::lan::Open,
@@ -85,7 +86,7 @@ pub async fn start_local(app: AppHandle, server: State<'_, Server>, renew: bool)
     let mut running = server.0.lock().await;
     let running = &mut *running;
     if running.local.is_none() {
-        running.local = Some(Local::start(&dir(&app).map_err(|message| Failed { message, code: None })?).await?);
+        running.local = Some(Arc::new(Local::start(&dir(&app).map_err(|message| Failed { message, code: None })?).await?));
         crate::lan::apply(&app, running).await;
     }
     let local = running.local.as_ref().expect("started");
@@ -130,8 +131,8 @@ async fn ask(dialog: FileDialogBuilder<tauri::Wry>, save: bool) -> Result<Option
 #[tauri::command]
 pub async fn backup_local(app: AppHandle, server: State<'_, Server>, name: String) -> Result<Option<String>, String> {
     let Some(to) = ask(dialog(&app, &["tar"]).set_file_name(name), true).await? else { return Ok(None) };
-    let running = server.0.lock().await;
-    let local = running.local.as_ref().ok_or_else(|| tr!("本机模式未运行"))?;
+    // Without holding on to it: a backup that downloads files takes long, and a page may load or connect meanwhile.
+    let local = server.0.lock().await.local.clone().ok_or_else(|| tr!("本机模式未运行"))?;
     local.backup(to.clone()).await.map_err(|e| for_user(&tr!("备份"), e.as_ref()))?;
     Ok(Some(to.display().to_string()))
 }

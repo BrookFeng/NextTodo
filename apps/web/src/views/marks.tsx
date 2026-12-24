@@ -1,12 +1,13 @@
 // Short-lived marks after completing a task: its check pops, it stays in place a moment before
 // folding away, and the tasks it unlocked flash.
 
-import { type ReactNode, createContext, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Dated } from "../domain/board";
 import { useView } from "../session";
 import { pace } from "../theme";
+import { opensHere, useSelection } from "./nav";
 
 interface Marks {
   /** Ticked, for as long as what ticking does takes. */
@@ -22,6 +23,8 @@ interface Marks {
   /** The next time of a repeating task just done, fading in where it is. */
   fresh: Set<TaskId>;
   flash: Set<TaskId>;
+  /** Those unlocked, asked for from the snackbar telling of them, in a dialog (views/unlocked.tsx). */
+  listed: TaskId[] | null;
 }
 
 interface Marking {
@@ -30,9 +33,15 @@ interface Marking {
   completed(id: TaskId, unlocked: TaskId[], by: Dated | undefined, was?: Task): void;
   /** Tasks just unlocked, by a repeating task moving on or by several completed at once. */
   flash(ids: TaskId[]): void;
+  /** 查看 on the snackbar of what unlocked these: the one's details, or a dialog listing them; in the main window from
+   * a widget with no room for it. None without any. */
+  viewing(unlocked: Task[]): (() => void) | undefined;
+  /** Puts that dialog away. */
+  unlist(): void;
 }
 
-const MarksContext = createContext<Marks>({ pop: new Set(), linger: new Map(), was: new Map(), leaving: new Set(), fresh: new Set(), flash: new Set() });
+const NONE: Marks = { pop: new Set(), linger: new Map(), was: new Map(), leaving: new Set(), fresh: new Set(), flash: new Set(), listed: null };
+const MarksContext = createContext(NONE);
 const MarkingContext = createContext<Marking>(null!);
 
 export const useMarks = () => useContext(MarksContext);
@@ -51,7 +60,12 @@ const POP_MS = 550;
 
 export function MarksProvider({ children }: { children: ReactNode }) {
   const { board } = useView();
-  const [marks, setMarks] = useState<Marks>({ pop: new Set(), linger: new Map(), was: new Map(), leaving: new Set(), fresh: new Set(), flash: new Set() });
+  const [marks, setMarks] = useState(NONE);
+  const { select: selectNow } = useSelection();
+  const select = useRef(selectNow);
+  useEffect(() => {
+    select.current = selectNow;
+  });
   const [marking, undone] = useMemo(() => {
     const change = (key: "pop" | "leaving" | "fresh" | "flash", ids: TaskId[], add: boolean) =>
       setMarks((m) => {
@@ -89,6 +103,14 @@ export function MarksProvider({ children }: { children: ReactNode }) {
     const marking: Marking = {
       pop,
       flash,
+      viewing(unlocked) {
+        const ids = unlocked.map((t) => t.id);
+        // A small widget has no room to list several.
+        if (!ids.length || (ids.length > 1 && !opensHere())) return;
+        // On the page as it is by then, which the user may have left meanwhile.
+        return () => (ids.length === 1 ? select.current(ids[0]) : setMarks((m) => ({ ...m, listed: ids })));
+      },
+      unlist: () => setMarks((m) => ({ ...m, listed: null })),
       completed(id, unlocked, by, was) {
         pop(id);
         // Completed again after an undo, it starts over.

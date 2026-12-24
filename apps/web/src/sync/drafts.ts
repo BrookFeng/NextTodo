@@ -10,6 +10,7 @@
 
 import type { MutationId } from "../api/types/MutationId";
 import type { Due } from "../api/types/Due";
+import type { FilterPageId } from "../api/types/FilterPageId";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
@@ -44,8 +45,8 @@ export interface Staged {
 type Create = Extract<Op, { op: "task.create" }>;
 
 /** What is set in an add box for the task to add, besides its title (docs/ui.md#其他): as it is added
- * with; the tasks to come `before` it, of which those `made` there are added with it; and the times
- * written in the text to be `plain` words. */
+ * with; the tasks to come `before` it, of which those `made` there are added with it; the times written
+ * in the text to be `plain` words; and in a folder's box, another one to go `into`, the root `null`. */
 export type Setting = Partial<Pick<Create, "due_after" | "start" | "start_time" | "start_reminders" | "remind_at" | "tags" | "description" | "assignees">> & {
   /** None, `null`, once cleared in the dialog of dates, or set to come after the prerequisites
    * (`due_after`). */
@@ -53,6 +54,7 @@ export type Setting = Partial<Pick<Create, "due_after" | "start" | "start_time" 
   before?: TaskId[];
   made?: { id: TaskId; title: string; folder: FolderId | null }[];
   plain?: string[];
+  into?: FolderId | null;
 };
 
 interface Drafts {
@@ -75,9 +77,10 @@ function write(userId: string, d: Drafts) {
   else localStorage.setItem(PREFIX + userId, JSON.stringify(d));
 }
 
-/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
- * for what is next, which adds to a folder picked beside it. */
-export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
+/** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, one on each page `of`
+ * a filter, and one for what is next, which adds to a folder picked beside it. */
+export const quickAddPlace = (folder?: FolderId | null, on?: string, of?: FilterPageId) =>
+  on !== undefined ? "calendar" : of ? `filter:${of}` : folder === undefined ? "next" : (folder ?? "root");
 
 export const draft = (userId: string, place: string) => read(userId).text[place] ?? "";
 

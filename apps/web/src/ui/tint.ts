@@ -14,11 +14,13 @@ export function tint(className: string, hex: Hex | null): Tint {
   return { className: `${className} fc`, style: { "--fc-light": r.light, "--fc-dark": r.dark, "--fc-on": r.on } };
 }
 
-/** What gives a block of `className`, as the calendar draws a task, the colour `hex` as `--tc-*`: the
- * tones primary-container and the text on it have, of its hue and, up to 48, its chroma. */
+/** What gives a block of `className`, as the calendar draws a task, the colour `hex` as `--tc-*` (`blockTones`). */
 export function blockTint(className: string, hex: Hex | null): Tint {
   if (!hex) return { className };
   const t = blockTones(hex);
-  const style = { "--tc-l": t.light, "--tc-on-l": t.onLight, "--tc-text-l": t.textLight, "--tc-faint-l": t.faintLight, "--tc-d": t.dark, "--tc-on-d": t.onDark, "--tc-text-d": t.textDark, "--tc-faint-d": t.faintDark };
+  const style = {
+    "--tc-l": t.light, "--tc-on-l": t.onLight, "--tc-text-l": t.textLight, "--tc-wait-l": t.waitLight, "--tc-faint-l": t.faintLight,
+    "--tc-d": t.dark, "--tc-on-d": t.onDark, "--tc-text-d": t.textDark, "--tc-wait-d": t.waitDark, "--tc-faint-d": t.faintDark,
+  };
   return { className: `${className} fc`, style };
 }

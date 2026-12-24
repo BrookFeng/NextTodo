@@ -4,23 +4,26 @@ import { Files, named, read, remove, write } from './Files';
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
  * `CardsListed` by both, each its own. */
 
-/** A due date, as the web app's `Due`: `2026-11-20`, with `18:00` or not; with `repeat` should it repeat, and the
- * start of its span, `from`, should it have one (docs/design/dates.md#时段). */
-export interface Due extends DueBy {
+/** `2026-11-20`, with `18:00` or not. */
+export interface Dated {
+  date: string;
+  time?: string;
+}
+
+/** A due date, as the web app's `Due`; with `repeat` should it repeat, and the start of its span, `from`, should it have
+ * one (docs/design/dates.md#时段). */
+export interface Due extends Dated {
   repeat?: Object;
   from?: SpanStart;
 }
 
-/** Where a span starts: `2026-11-20`, with `14:00` or not, as its due date has one or not. */
-export interface SpanStart {
-  date: string;
-  time?: string;
-}
+/** Where a span starts, with a time or not as its due date has one or not. */
+export type SpanStart = Dated;
 
-/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), and that task's tags. */
-export interface DueBy {
-  date: string;
-  time?: string;
+/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), or, `from`, the start of its span;
+ * and that task's tags. */
+export interface DueBy extends Dated {
+  from?: boolean;
   tags?: string[];
 }
 
@@ -37,6 +40,8 @@ export interface Task {
   step?: number[];
   tags?: string[];
   badges?: TitleBadge[];
+  /** Done today, a repeating one is listed again from this day on, as the app gives it (docs/design.md#接下来). */
+  back_on?: string;
 }
 
 /** What a plugin puts right after a task's title (docs/design/plugins/runtime.md), as the tools give it: its text, in its
@@ -182,19 +187,43 @@ export interface Session {
 export const dataOf = (s: Session): string => s.epoch === undefined ? s.token : `local ${s.epoch}`;
 
 /** What a card lists, as the page picked it: `chosen` as `chosenFilter` gives it, none for all; the paths
- * of its folders and its tags, and of those taken out, whether only the `starred`, and for a “接下来” card
- * `within`, as the `next` tool takes them. */
+ * of its folders and its tags, and of those taken out, whether only those `direct`ly in the folders and only the
+ * `starred`, and for a “接下来” card `within` or `due`, as the `next` tool takes them. */
 export interface Chosen {
   chosen?: string;
   folders?: string[];
   except_folders?: string[];
+  direct?: boolean;
   starred?: boolean;
   tags?: string[];
   except_tags?: string[];
   within?: number;
+  due?: string;
 }
 
-/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it: without its HTML. */
+/** What a card can be switched to at its title (docs/android/widgets.md#切换文件夹), as the page gives it (`switchOf` in
+ * `apps/web/src/mobile/widget-data.ts`): its `folders`; and `into`, the only one it lists, where what is added from it
+ * goes. */
+export interface Switch {
+  into?: string;
+  folders: SwitchFolder[];
+}
+
+/** By its `name` where they are listed, under it or with those it is in. */
+export interface SwitchFolder {
+  id: string;
+  path: string;
+  name: string;
+}
+
+/** The folder a card was switched to, by its ID, none for all it lists, and when. */
+export interface Turned {
+  to?: string;
+  at: number;
+}
+
+/** A card a plugin puts up (docs/design/plugins/runtime.md#卡片), as the `cards` tool's data has it, with how it draws it
+ * itself, `html`, should it. */
 export interface PluginCard {
   plugin: string;
   name: string;
@@ -202,6 +231,16 @@ export interface PluginCard {
   text: string;
   value?: string;
   progress?: number;
+  html?: string;
+}
+
+/** A card's `html`, its `plugin`'s, as the page drew it for one “插件卡片” card, by day and by night: the names of the
+ * pictures (`Files.picture`). */
+export interface Pictured {
+  plugin: string;
+  html: string;
+  day: string;
+  night: string;
 }
 
 /** The card a “插件卡片” card shows: the plugin's ID, and the card's name. */
@@ -224,14 +263,25 @@ export interface AppKept {
   countdownTags?: string[];
   /** Each card's, by its id. */
   filters: Record<string, Chosen>;
+  /** What each card can be switched to, by its id; none before the page gave any. */
+  switches?: Record<string, Switch>;
+  /** When each card, by its id, was last to list all it does again, whatever it was switched to till then: with another
+   * filter, with no title to switch it back at, signed out. */
+  since?: Record<string, number>;
   /** The plugins whose badges and marks the cards draw, which they fetch with: those on the device that have some. */
   plugins?: string[];
   /** The plugins on the device, whose cards the “插件卡片” cards show and fetch. */
   cardPlugins?: string[];
   /** Each card's name the app gave it, by its id, its title (docs/android/widgets.md#小组件的设置); none for its kind's. */
   names?: Record<string, string>;
+  /** Whether each “月历” card writes titles, by its id (docs/android/widgets.md#不显示标题的月历); those not here do. */
+  titled?: Record<string, boolean>;
   /** Each “插件卡片” card's card, by its id, once picked; none before the card widget. */
   picked?: Record<string, Picked>;
+  /** What each of them last had drawn, by its id. */
+  pictured?: Record<string, Pictured>;
+  /** Whether the server gives the cards with their HTML. */
+  cardsHtml?: boolean;
   /** Tasks done from a card, which lists from before the change that did each still have: hidden from
    * them, by the change's `seq`, or by none while it waits to be sent (docs/android.md#原生发出的改动). A
    * repeating task's by its time, `<id> 2026-11-25 3`. */
@@ -250,13 +300,15 @@ export function updateApp(change: (kept: AppKept) => void): void {
 }
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
- * it was put there; how high, in vp, as the system said then for each row it has, which the “月历” and “插件卡片”
- * cards' lines go by. */
+ * it was put there; how wide and high, in vp, as the system said then or as it was last resized, which its lines and a
+ * plugin's picture go by, no width where 1.2 put it there; and what it was switched to. */
 export interface Card {
   kind: string;
   dimension: number;
   placed: number;
+  width?: number;
   height: number;
+  turned?: Turned;
 }
 
 export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);
@@ -329,8 +381,42 @@ export function cardsOf(kept: AppKept): PluginCard[] {
   return (lists.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0]?.cards ?? []).filter((c) => here.includes(c.plugin));
 }
 
+/** The folder the card `id` is switched to, none for all it lists: also once the folder is gone. */
+export function folderShown(id: string, kept: AppKept): SwitchFolder | undefined {
+  const turned = card(id)?.turned;
+  return turned === undefined || turned.at < (kept.since?.[id] ?? 0) ? undefined : kept.switches?.[id]?.folders.find((f) => f.id === turned.to);
+}
+
+/** Whether the card `id` shows what is in a folder, by its path: the one it is switched to, and those in it unless it lists
+ * only what is directly in folders; any, not switched. */
+export function showing(id: string, kept: AppKept): (folder: string) => boolean {
+  const path = folderShown(id, kept)?.path;
+  const direct = kept.filters[id]?.direct === true;
+  return (folder: string): boolean => path === undefined || folder === path || !direct && folder.startsWith(`${path}/`);
+}
+
+/** `list` with what is in the folders `has` lets through. How many more there are is not known of it. */
+function within(list: Listed, has: (folder: string) => boolean): Listed {
+  const agenda = list.agenda;
+  return {
+    chosen: list.chosen,
+    data: list.data,
+    seq: list.seq,
+    at: list.at,
+    tasks: list.tasks?.filter((t) => has(t.folder)),
+    nextStart: list.nextStart,
+    agenda: agenda === undefined ? undefined : {
+      overdue: agenda.overdue.filter((e) => has(e.folder)),
+      days: agenda.days.map((d): AgendaDay => ({
+        date: d.date, tasks: d.tasks.filter((e) => has(e.folder)), done: d.done?.filter((e) => has(e.folder)),
+      })),
+      plugin_marks: agenda.plugin_marks,
+    },
+  };
+}
+
 /** The list the card `id` shows of the two processes': of the session's data, and of the filter it has should
- * one be, the one as of the later change, the later written of two as of the same. */
+ * one be, the one as of the later change, the later written of two as of the same; of the folder it is switched to. */
 export function listOf(id: string, kept: AppKept): Listed | undefined {
   const data = kept.session === undefined ? undefined : dataOf(kept.session);
   const chosen = kept.filters[id]?.chosen;
@@ -338,7 +424,8 @@ export function listOf(id: string, kept: AppKept): Listed | undefined {
     .filter((l) => l !== undefined && l.data === data) as Listed[];
   // Another filter chosen, it shows the one before until a list of this one comes.
   const of = lists.some((l) => l.chosen === chosen) ? lists.filter((l) => l.chosen === chosen) : lists;
-  return of.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0];
+  const list = of.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0] as Listed | undefined;
+  return list === undefined || folderShown(id, kept) === undefined ? list : within(list, showing(id, kept));
 }
 
 const doneKey = (task: string, at?: Occurrence): string => at === undefined ? task : `${task} ${at.due} ${at.completions}`;
@@ -379,7 +466,7 @@ export const unhide = (done: Record<string, number | null>, task: string, at: Oc
 export const settle = (done: Record<string, number | null>, seq: number): Record<string, number | null> =>
   without(done, (key, by) => by !== null && by <= seq);
 
-/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile.ts`), from `from` on, and the day
+/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), from `from` on, and the day
  * the weeks start on, `monday` or `sunday`. */
 export interface Days {
   from: string;

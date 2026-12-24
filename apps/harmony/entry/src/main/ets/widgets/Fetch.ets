@@ -5,7 +5,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { isoDay } from './Due';
 import { Files } from './Files';
 import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
+import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, PluginCard, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
 
@@ -90,6 +90,7 @@ class ToolArgs {
   folders?: string[];
   except_folders?: string[];
   /** Only when set, as `plugins`. */
+  direct?: boolean;
   starred?: boolean;
   tags?: string[];
   except_tags?: string[];
@@ -101,6 +102,7 @@ class ToolArgs {
     this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
     this.folders = filter.folders;
     this.except_folders = filter.except_folders;
+    this.direct = filter.direct;
     this.starred = filter.starred;
     this.tags = filter.tags;
     this.except_tags = filter.except_tags;
@@ -110,11 +112,13 @@ class ToolArgs {
 
 class NextArgs extends ToolArgs {
   within?: number;
+  due?: string;
   limit: number;
 
   constructor(filter: Chosen, now: Date, limit: number, plugins: string[]) {
     super(filter, now, plugins);
     this.within = filter.within;
+    this.due = filter.due;
     this.limit = limit;
   }
 }
@@ -134,9 +138,12 @@ class AgendaArgs extends ToolArgs {
 
 class CardsArgs {
   plugins: string[];
+  /** Only where the server gives it: those before turn down arguments they don't know. */
+  html?: boolean;
 
-  constructor(plugins: string[]) {
+  constructor(plugins: string[], html: boolean) {
     this.plugins = plugins;
+    this.html = html ? true : undefined;
   }
 }
 
@@ -145,24 +152,43 @@ interface Read<T> {
   seq: number;
 }
 
+/** Done today, back tomorrow, then at `index` in the list. */
+interface Resting extends Task {
+  index: number;
+}
+
 interface NextData {
   tasks: Task[];
   total: number;
+  resting?: Resting[];
   next_start?: string;
 }
 
+/** The tasks of `data`, with those back tomorrow in their places: as the app hands them over, to be listed then with no
+ * server to ask. */
+function tasksOf(data: NextData): Task[] {
+  const tasks = [...data.tasks];
+  for (const t of data.resting ?? []) {
+    tasks.splice(t.index, 0, t);
+  }
+  return tasks;
+}
+
+/** The most tasks the server gives. */
+const SERVER_MOST = 500;
+
 /** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now, with the
- * badges and marks of `plugins`. */
-async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[]): Promise<Listed> {
+ * badges and marks of `plugins`; of the “接下来” ones', the first tasks, or `all` it gives. */
+async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
   const now = new Date();
   if (next) {
-    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, MOST, plugins))) as Read<NextData>;
+    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST, plugins))) as Read<NextData>;
     return {
       chosen: filter.chosen,
       data: dataOf(session),
       seq: read.seq,
       at: Date.now(),
-      tasks: read.data.tasks,
+      tasks: tasksOf(read.data),
       more: read.data.total - read.data.tasks.length,
       nextStart: read.data.next_start,
     };
@@ -207,7 +233,7 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline' || k === 'month') ? await nextStart(session) : undefined;
   const here = kept.cardPlugins ?? [];
   if (here.length > 0 && ids.some((id) => card(id)?.kind === 'card')) {
-    const read = JSON.parse(await post(session, '/tools/cards', new CardsArgs(here))) as Read<PluginCard[]>;
+    const read = JSON.parse(await post(session, '/tools/cards', new CardsArgs(here, kept.cardsHtml === true))) as Read<PluginCard[]>;
     if (samePlugins(app().cardPlugins ?? [], here)) {
       keepCards({ data: dataOf(session), seq: read.seq, at: Date.now(), cards: read.data });
     }
@@ -217,7 +243,8 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
     const next = card(by[0])?.kind === 'next';
     let list: Listed;
     try {
-      list = await fetchList(session, next, filter, plugins);
+      // A card switched to a folder finds that folder's among them.
+      list = await fetchList(session, next, filter, plugins, by.some((id) => folderShown(id, kept) !== undefined));
     } catch (e) {
       if (e instanceof HttpError && e.status === 404 && (filter.folders !== undefined || filter.except_folders !== undefined)) {
         continue;

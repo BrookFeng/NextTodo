@@ -10,7 +10,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { dueAfterLabel, formatEnded, formatSpan, remindersLabel, startAsFrom, startBeforeLabel, startLabel, upperFirst } from "../domain/dates";
-import { reminderLabels, snoozed } from "../domain/reminders";
+import { reminderLabels, toCome } from "../domain/reminders";
 import { daysBefore, repeatText, usual } from "../domain/repeat";
 import { Tip } from "../ui/feedback";
 import { Bell, CirclePlay, Clock, Hourglass, Icon, Plus, Repeat, Tag as TagIcon, Users } from "../ui/icons";
@@ -81,6 +81,7 @@ export function PropChips({
   shared,
   onOpen,
   update,
+  onNotLater,
 }: {
   board: Board;
   task: Task;
@@ -89,6 +90,8 @@ export function PropChips({
   shared: boolean;
   onOpen?: (s: Setter) => void;
   update(fields: TaskFields): void;
+  /** Calls off the reminder put off or asked for, which one being written has none of. */
+  onNotLater?: () => void;
 }) {
   // Whether the reminders' menu is open, which their chip shows for also with none ticked.
   const [reminding, setReminding] = useState(false);
@@ -97,8 +100,8 @@ export function PropChips({
   // when the task can have reminders set once more.
   if (reminding && (ended || !onOpen)) setReminding(false);
   const reminders = ended ? [] : reminderLabels(t, now);
-  const put = ended ? undefined : snoozed(board, t, now);
-  const remindText = [put, remindersLabel(reminders)].filter(Boolean).join(" · ");
+  const later = toCome(board, t, now);
+  const remindText = [later?.text, reminders.length > 0 && remindersLabel(reminders)].filter(Boolean).join(" · ");
   const chip = (icon: LucideIcon, text: string, s?: Setter, cls = "") => {
     const inner = (
       <>
@@ -119,7 +122,7 @@ export function PropChips({
         [ended && !t.due && !t.due_after, { icon: Clock, label: tr("截止时间"), onSelect: () => onOpen("due") }],
         [!!t.due && !t.due_after && !t.due.from, { icon: CirclePlay, label: tr("开始时间"), onSelect: () => onOpen("from") }],
         [!t.start, { icon: Hourglass, label: tr("可做时间"), onSelect: () => onOpen("start") }],
-        [!ended && !reminders.length, { icon: Bell, label: tr("提醒"), onSelect: () => setReminding(true) }],
+        [!ended && !remindText, { icon: Bell, label: tr("提醒"), onSelect: () => setReminding(true) }],
         [!ended && !t.due_after && !t.due?.repeat, { icon: Repeat, label: tr("重复"), onSelect: () => onOpen("due") }],
         [!t.tags?.length, { icon: TagIcon, label: tr("标签"), onSelect: () => onOpen("tags") }],
         [shared && !t.assignees.length, { icon: Users, label: tr("负责人"), onSelect: () => onOpen("assignees") }],
@@ -149,8 +152,17 @@ export function PropChips({
       {(t.due || t.due_after) && chip(Clock, dueText(t.due, t.due_after, now), "due", dueClass(t, now))}
       {t.done_at !== null && chip(CalendarCheck, upperFirst(t.dropped ? tr("{{when}} 放弃", { when: formatEnded(t.done_at, now) }) : tr("{{when}} 完成", { when: formatEnded(t.done_at, now) })), "doneAt")}
       {onOpen
-        ? !ended && <Reminders task={t} now={now} update={update} text={remindText} chip={{ open: reminding, onOpenChange: setReminding }} />
-        : reminders.length > 0 && chip(Bell, remindText)}
+        ? !ended && (
+            <Reminders
+              task={t}
+              now={now}
+              update={update}
+              text={remindText}
+              chip={{ open: reminding, onOpenChange: setReminding }}
+              later={later && onNotLater && { when: later.when, onCancel: onNotLater }}
+            />
+          )
+        : remindText && chip(Bell, remindText)}
       {t.start && startChip(t.start)}
       {t.tags?.length ? <TagChips tags={t.tags} onClick={onOpen && (() => onOpen("tags"))} /> : null}
       <BadgeChips task={t.id} />

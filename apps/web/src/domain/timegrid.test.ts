@@ -2,8 +2,9 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, type Timed, timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, stretch, type Timed, timed, weekBlocks } from "./timegrid";
 import { showsAll } from "./calendar";
+import { emptySnapshot } from "./data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -14,14 +15,10 @@ const task = (n: number, title: string, extra: Partial<Task>): Task => ({
 const board = (tasks: Task[], deps: [number, number][] = [], completions: Completion[] = []) =>
   new Board(
     {
-      folders: [],
+      ...emptySnapshot(),
       tasks,
       dependencies: deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 })),
       completions,
-      attachments: [],
-      ai_jobs: [],
-      shares: [],
-      people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [], plugin_marks: [], plugin_cards: [], reminder_handles: [], next_order: [],
     },
     { today: "2026-11-25", time: "10:20" },
     ME,
@@ -130,6 +127,12 @@ test("a day laid out: what overlaps side by side, to its due time rounded up; wi
 test("half hours: a time is in the one it begins in", () => {
   expect([slotOf("00:00"), slotOf("14:15"), slotOf("14:30"), slotOf("23:59")]).toEqual([0, 28, 29, 47]);
   expect([slotTime(0), slotTime(27), slotTime(47)]).toEqual(["00:00", "13:30", "23:30"]);
+});
+
+test("a stretch dragged out, either way: to the end of the last half hour, by the day's last minute", () => {
+  expect(stretch(28, 30)).toEqual({ from: "14:00", time: "15:30" });
+  expect(stretch(30, 28)).toEqual({ from: "14:00", time: "15:30" });
+  expect(stretch(46, 47)).toEqual({ from: "23:00", time: "23:59" });
 });
 
 test("the grid opens before now this week, before the first time of another, at 8 with none", () => {

@@ -1,10 +1,10 @@
 //! Tags written in text as `#早上` (docs/design/tags.md#加标签): in what is typed in the quick add bar,
-//! and in what is searched for. A twin of apps/web/src/domain/tags.ts; both are checked against
+//! and in what is searched for (search.rs). A twin of apps/web/src/domain/tags.ts; both are checked against
 //! fixtures/tags.json.
 
 use std::collections::BTreeMap;
 
-use crate::model::{Attachment, Tag, TagStyle, Task};
+use crate::model::{Tag, TagStyle, Task};
 
 /// How many tasks have a tag, and how many of those are open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -98,38 +98,4 @@ pub fn take_tags(text: &str) -> (String, Vec<Tag>) {
         i += 1;
     }
     (rest.trim().to_owned(), tags)
-}
-
-/// What a search looks for (docs/design/tags.md#搜索): tasks with each of the tags written in it as
-/// `#早上`, whose title, description or the name of one of their attachments has the rest, any case
-/// (docs/ui/attachments.md#搜索附件).
-pub struct Query {
-    tags: Vec<Tag>,
-    text: String,
-}
-
-impl Query {
-    pub fn new(query: &str) -> Query {
-        let (text, tags) = take_tags(query);
-        Query { tags, text: text.to_lowercase() }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.tags.is_empty() && self.text.is_empty()
-    }
-
-    /// Whether task `t`, with its `attachments`, is found.
-    pub fn finds(&self, t: &Task, attachments: &[&Attachment]) -> bool {
-        self.tags.iter().all(|g| t.tags.contains(g))
-            && (self.has(t.title.as_str()) || self.has(t.description.as_str()) || attachments.iter().any(|a| self.names(a)))
-    }
-
-    /// Whether attachment `a`'s name has the text looked for; none does when only tags are.
-    pub fn names(&self, a: &Attachment) -> bool {
-        !self.text.is_empty() && self.has(a.name.as_str())
-    }
-
-    fn has(&self, s: &str) -> bool {
-        s.to_lowercase().contains(&self.text)
-    }
 }

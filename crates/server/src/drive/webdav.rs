@@ -65,10 +65,10 @@ impl Remote for WebDav {
     fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
         let tmp = format!("tmp/{}", Uuid::now_v7());
         // Nothing is in place until the move: a failure here leaves at most a file in `tmp/`.
-        let put = self.send("PUT", &tmp, &[], body).map_err(|f| Failed::Unsent(f.message().to_owned()))?;
+        let put = self.send("PUT", &tmp, &[], body).map_err(Failed::not_done)?;
         match put.status().as_u16() {
             200 | 201 | 204 => {}
-            status => return Err(Failed::Unsent(refused(status).message().to_owned())),
+            status => return Err(refused(status).not_done()),
         }
         let res = self.send("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?;
         match res.status().as_u16() {

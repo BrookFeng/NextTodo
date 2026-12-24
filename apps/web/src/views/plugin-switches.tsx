@@ -35,7 +35,7 @@ export const ABOUT: Record<BuiltInPlugin, [string, string]> = {
   countdown: [tr("倒数日"), tr("截止时间显示为剩余天数")],
   ai: [tr("AI 整理"), tr("用 AI 添加事项、整理文件夹、识别图片和总结回顾")],
   daily_summary: [tr("每日汇总"), tr("每天定时通知今天截止和已逾期的事项")],
-  attachments: [tr("附件"), tr("文件夹的附件页，按月列出其中事项的附件")],
+  attachments: [tr("附件页"), tr("文件夹里的“附件”页，按月列出其中事项的附件。不影响给事项添加附件")],
   recap: [tr("回顾"), tr("在“已完成”页回顾一段时间里完成和逾期的事项，可复制为文字或让 AI 总结")],
   system_calendar: [tr("写入系统日历"), tr("在系统日历中查看带截止时间的事项")],
   privacy_lock: [tr("隐私锁"), tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")],
@@ -90,8 +90,11 @@ function allowed(p: Exclude<Permission, "network">): string {
   }
 }
 
+const NEW = tr("（新增）");
 /** After what an update asks for that the version installed didn't. */
-export const added = (had: boolean) => (had ? "" : tr("（新增）"));
+export const added = (had: boolean) => (had ? "" : NEW);
+/** Whether `what`, as `allows` has it, says so of any of it. */
+export const isAdded = (what: string) => what.includes(NEW);
 
 /** The caution installing plugin `m` gives, by what it may read and where it may send it. */
 export function caution(m: Manifest): string {

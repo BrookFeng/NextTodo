@@ -40,8 +40,44 @@ export function useKeptOn(key: string): [boolean, (on: boolean) => void] {
   return [kept === "on", (on) => set(on ? "on" : "off")];
 }
 
+/** The keys starting with `prefix`. */
+export const keysFrom = (prefix: string) => Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!).filter((key) => key.startsWith(prefix));
+
+/** What is kept under `key`; none where another window has just taken it away. */
+export function read<T>(key: string): T | undefined {
+  const v = localStorage.getItem(key);
+  return v === null ? undefined : JSON.parse(v);
+}
+
+/** Things kept on this device for each user, each under a key of its own, `prefix`, the user's id, which has no colon,
+ * and its `name`: windows adding and taking theirs at once leave each other's alone, which in one list they would undo,
+ * each writing it whole as it last had it. */
+export function keptEach<T extends K, K = T>(prefix: string, name: (v: K) => string) {
+  const under = (user: string) => `${prefix}${user}:`;
+  const put = (user: string, v: T) => keep(under(user) + name(v), JSON.stringify(v));
+  /** Takes apart the one list they were in till 1.2, before anything else is done with them. */
+  const apart = (user: string) => {
+    for (const v of read<T[]>(prefix + user) ?? []) put(user, v);
+    keep(prefix + user, null);
+  };
+  return {
+    all: (user: string) => (apart(user), keysFrom(under(user)).flatMap((key) => read<T>(key) ?? [])),
+    put: (user: string, v: T) => (apart(user), put(user, v)),
+    drop: (user: string, v: K) => (apart(user), keep(under(user) + name(v), null)),
+    /** Calls `f` as the user's change, here or in another window; returns how to stop. */
+    on: (user: string, f: () => void) => onKept((key) => (key === null || key.startsWith(under(user))) && f()),
+  };
+}
+
+/** Whose what is kept under `key` is, `prefix` being before their id, and a colon after it where they have several. */
+const userOf = (prefix: string, key: string) => key.slice(prefix.length).split(":")[0];
+
+/** Deletes what is kept for `user` under `prefix` and their id. */
+export function forgetOf(prefix: string, user: string) {
+  for (const key of keysFrom(prefix)) if (userOf(prefix, key) === user) localStorage.removeItem(key);
+}
+
 /** Deletes what is kept for each user under `prefix` and their id, but for `users`. */
 export function forgetOthers(prefix: string, users: string[]) {
-  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
-  for (const key of keys) if (key.startsWith(prefix) && !users.includes(key.slice(prefix.length))) localStorage.removeItem(key);
+  for (const key of keysFrom(prefix)) if (!users.includes(userOf(prefix, key))) localStorage.removeItem(key);
 }

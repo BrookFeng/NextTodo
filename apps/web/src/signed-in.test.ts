@@ -510,12 +510,14 @@ async function signInLocal(u: User) {
   let settled!: Promise<void>;
   vi.doMock("./desktop", () => ({ inPanel: false, inWidget: false, inReminderCard: false, widgetLabel: null, desktopWidget: { list: async () => ({ labels: [] }) }, watch: (_: unknown, _notices: unknown, s: Promise<void>) => ((settled = s), () => Promise.resolve()) }));
   vi.doMock("./app-log", () => ({ appLog() {} }));
+  vi.doMock("./sync/app-socket", () => ({ AppSocket: FakeSocket }));
   try {
     await signIn(u);
   } finally {
     vi.doUnmock("./api/http");
     vi.doUnmock("./desktop");
     vi.doUnmock("./app-log");
+    vi.doUnmock("./sync/app-socket");
   }
   const handing = { now: false };
   void settled.then(() => (handing.now = true));

@@ -178,6 +178,7 @@ async fn moving_into_a_shared_folder_cuts_links_and_renumbers_until_undone() {
 
     let moved = t.ok(&s.bob, "move", json!({ "tasks": [2], "to": "@alice/装修" })).await;
     assert!(text(&moved).contains("删除依赖"), "{}", text(&moved));
+    assert!(text(&moved).contains("移动 #2 买灯 → @alice/装修（@alice#3）"), "{}", text(&moved));
     let snap = t.snapshot(&s.alice).await;
     let lamp = task(&snap, "买灯");
     assert_eq!((lamp["number"].as_i64(), lamp["folder_id"].as_str()), (Some(3), Some(s.home.as_str())));
@@ -188,8 +189,24 @@ async fn moving_into_a_shared_folder_cuts_links_and_renumbers_until_undone() {
     let bobs = t.snapshot(&s.bob).await;
     let lamp = task(&bobs, "买灯");
     assert_eq!((lamp["number"].as_i64(), lamp["folder_id"].clone()), (Some(2), Value::Null));
-    assert_eq!(bobs["dependencies"].as_array().unwrap().len(), 1);
+    let linked = bobs["dependencies"].clone();
+    assert_eq!(linked.as_array().unwrap().len(), 1);
     assert!(!titles(&t.snapshot(&s.alice).await).contains(&"买灯"));
+
+    // Moved in together, they stay linked, and come linked to those there.
+    let since = seq(t, &s.alice).await;
+    let moved = t.ok(&s.bob, "move", json!({ "tasks": [1, 2], "to": "@alice/装修" })).await;
+    assert!(!text(&moved).contains("依赖"), "{}", text(&moved));
+    let changes = t.call("GET", &format!("/changes?since={since}"), Some(&s.alice), None).await.body;
+    let effects = changes["changes"][0]["effects"].as_array().unwrap();
+    let came = effects.iter().map(|e| (e["kind"].as_str().unwrap(), e["before"].is_null())).collect::<Vec<_>>();
+    assert_eq!(came, [("task", true), ("task", true), ("dependency", true)]);
+    for who in [&s.alice, &s.bob] {
+        assert_eq!(t.snapshot(who).await["dependencies"], linked);
+    }
+    t.ok(&s.bob, "undo", json!({ "batch": batch(&moved) })).await;
+    assert_eq!(t.snapshot(&s.bob).await["dependencies"], linked);
+    assert_eq!(t.snapshot(&s.alice).await["dependencies"], json!([]));
 }
 
 #[tokio::test]
@@ -493,6 +510,23 @@ async fn a_folder_moved_in_is_the_owners_even_where_numbers_coincide() {
 }
 
 #[tokio::test]
+async fn a_folder_changes_hands_by_a_name_the_other_has_at_the_root() {
+    let s = shared().await;
+    let t = &s.t;
+    // Alice's own /装修 and /合同, unseen by Bob, are by the names of what he moves out and in.
+    t.ok(&s.bob, "mkdir", json!({ "path": "@alice/装修/装修" })).await;
+    t.ok(&s.bob, "add", json!({ "title": "选瓷砖", "folder": "@alice/装修/装修" })).await;
+    let out = t.ok(&s.bob, "move", json!({ "folders": ["@alice/装修/装修"], "to": "/" })).await;
+    assert!(t.ok(&s.bob, "list", json!({ "folder": "/装修" })).await["data"]["tasks"][0]["title"] == "选瓷砖", "{out}");
+    t.ok(&s.bob, "undo", json!({ "batch": batch(&out) })).await;
+    assert!(titles(&t.snapshot(&s.alice).await).contains(&"选瓷砖"));
+    t.ok(&s.alice, "mkdir", json!({ "path": "/合同" })).await;
+    t.ok(&s.bob, "add", json!({ "title": "签字", "folder": "/合同" })).await;
+    t.ok(&s.bob, "move", json!({ "folders": ["/合同"], "to": "@alice/装修" })).await;
+    assert!(titles(&t.snapshot(&s.alice).await).contains(&"签字"));
+}
+
+#[tokio::test]
 async fn deleting_a_folder_with_a_shared_one_inside_tells_its_members_and_undoes_whole() {
     let t = TestApp::new();
     let alice = t.admin().await;
@@ -555,6 +589,21 @@ async fn changes_in_a_shared_folder_read_as_its_owners_also_once_it_is_gone() {
     assert!(summary.contains("@alice/装修") && summary.contains("@alice#1"), "{summary}");
     assert!(text(&log).lines().next().unwrap().ends_with("· Alice"), "{}", text(&log));
     assert_eq!(log["data"][0]["user"], "alice");
+}
+
+#[tokio::test]
+async fn undoing_a_change_that_added_and_removed_a_member_leaves_them_there_added_since() {
+    let s = shared().await;
+    let twice = json!([
+        { "op": "share.add", "folder_id": s.home, "username": "carol" },
+        { "op": "share.remove", "folder_id": s.home, "user_id": s.ids.carol },
+    ]);
+    let r = s.t.mutate(&s.alice, twice).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let batch = r.body["seq"].clone();
+    s.t.mutate(&s.alice, json!([{ "op": "share.add", "folder_id": s.home, "username": "carol" }])).await;
+    let undone = s.t.ok(&s.alice, "undo", json!({ "batch": batch })).await;
+    assert_eq!(s.t.snapshot(&s.alice).await["shares"][0]["members"].as_array().unwrap().len(), 2, "{undone}");
 }
 
 #[tokio::test]

@@ -6,7 +6,6 @@ import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app, inCard } from "./api/http";
 import type { Backdrop } from "./api/types/Backdrop";
-import type { Density } from "./api/types/Density";
 import type { GraphEdges } from "./api/types/GraphEdges";
 import type { PlaceId } from "./api/types/PlaceId";
 import type { PluginId } from "./api/types/PluginId";
@@ -14,15 +13,15 @@ import type { PluginTheme } from "./api/types/PluginTheme";
 import type { Theme } from "./api/types/Theme";
 import type { ThemeImages } from "./api/types/ThemeImages";
 import type { ThemeStyle } from "./api/types/ThemeStyle";
-import { type Accent, backdrop, colors, corners, hueOf } from "./domain/accent";
+import { type Accent, backdrop, colors, corners, hueOf, nearestPreset, primaryOf } from "./domain/accent";
 import { type Hex, hexOf, parseHex } from "./domain/color";
-import type { FolderPalette } from "./domain/folder-color";
+import { type FolderPalette, dataColors, lateOn } from "./domain/folder-color";
 import { type NativeLook, nativeRoles } from "./domain/widget-look";
 import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
-import { hexOfValue, ownOf } from "./plugins/variables";
+import { OWN, hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
-import { inPanel, inReminderCard, showDesktop } from "./desktop";
+import { dressWindow, inPanel, inReminderCard } from "./desktop";
 import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
 import { NextTodo } from "./native";
 import { appLog } from "./app-log";
@@ -144,10 +143,10 @@ function showPicture(picked: number | undefined) {
 }
 
 /** The picture at `url` on `surface`, toned down for what is written on it between the cards, in light or
- * `night`; the surface alone until it is read. */
+ * `night`, more so at the top, where a page's title and buttons are; the surface alone until it is read. */
 export function veiled(url: string | undefined, night: boolean, surface: string) {
-  const veil = night ? "rgba(0, 0, 0, .35)" : "rgba(255, 255, 255, .3)";
-  return url ? `linear-gradient(${veil}, ${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface;
+  const veil = night ? "rgba(0, 0, 0, .65), rgba(0, 0, 0, .35) 18%" : "rgba(255, 255, 255, .7), rgba(255, 255, 255, .3) 18%";
+  return url ? `linear-gradient(${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface;
 }
 
 /** The glass's background of `kind`, with the colour under it, the `surface`, in light or `night`; a
@@ -269,9 +268,6 @@ function choose(root: HTMLElement, look: PluginLook | null, night: boolean, t: T
  * the others. */
 const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "desktop" || inPanel || inReminderCard) ? "gradient" : g.backdrop);
 
-/** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
-let showing: Scheme | undefined;
-
 /** Whether the cards are frosted, as the bars and the dialogs are: not where the system asks for less transparency;
  * not on Android and HarmonyOS over a gradient, where their blur hardly shows, and frosting each card as the list
  * scrolls took half its frames (docs/ui/themes.md#玻璃); over a plugin's theme's picture in its place, as over one
@@ -286,13 +282,26 @@ function glassLook(g: Glass) {
   return { "--glass": glass, "--card-glass": frostedCards(g) ? glass : "none", "--glass-alpha": String(g.opacity / 100) };
 }
 
-/** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
- * the accent makes it, and the glass's background, but for a picture, which is read later. */
-function firstPaint(chosen: Accent, night: boolean): { surface?: string; backdrop?: string } {
+/** The colours index.html puts on the page before the app's code runs. */
+const PAINTED = ["accent", "primary", "surface", "backdrop"] as const;
+
+/** What index.html paints a load with, in light or `night`: the launch screen's logo in the accent, or the
+ * plugin's theme's own primary, on `ground`. */
+function firstPaint(chosen: Accent, night: boolean): { [what in (typeof PAINTED)[number]]?: string } {
   // The other pages', where this one has paused plugins or shows a dev server's theme.
   const look = keptLook();
-  const t = look?.base ?? keptTheme();
   const a = accentOf(chosen, look, night);
+  return {
+    ...(a !== "emerald" && { accent: primaryOf(a, night) }),
+    primary: look?.[night ? "dark" : "light"].primary,
+    ...ground(a, look, night),
+  };
+}
+
+/** The surface where the accent or `look` makes it, and the glass's background, but for a picture, which is read
+ * later. */
+function ground(a: Accent, look: PluginLook | null, night: boolean): { surface?: string; backdrop?: string } {
+  const t = look?.base ?? keptTheme();
   const surface = look?.[night ? "dark" : "light"].surface;
   // Not the picture, read anew by each page.
   const theirs = look ? background(look, night, false) : undefined;
@@ -307,7 +316,7 @@ function firstPaint(chosen: Accent, night: boolean): { surface?: string; backdro
 
 /** The colours put on the page for the accent and the theme, to take off for others; at first those
  * index.html put there before the first paint. */
-let applied = ["--surface", "--backdrop"];
+let applied: string[] = PAINTED.map((what) => `--${what}`);
 
 /** Dresses `root` in the accent `chosen`, theme `t`, light or `night`, glass `g` if it is glass's, taking off
  * the colours put on it before, `worn`: returns those it puts on. */
@@ -316,16 +325,21 @@ function dress(root: HTMLElement, chosen: Accent, t: Theme, night: boolean, g: G
   const a = accentOf(chosen, look, night);
   const theirs = look ? background(look, night, true) : undefined;
   // The accent's primary as `--accent`, which each theme makes its own primary of.
-  const made: Record<string, string> = Object.fromEntries(
-    a === "emerald"
-      ? []
-      : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
-  );
+  const made: Record<string, string> = {
+    ...dataColors(folderPalette(), night),
+    ...Object.fromEntries(
+      a === "emerald"
+        ? []
+        : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
+    ),
+  };
   if (g) {
     // The plugin's theme's background in place of the accent's gradient.
     const kind = kindHere(g);
     const shown = kind === "gradient" && theirs !== undefined ? { surface: backdrop(a, night).surface, backdrop: theirs } : behind(a, kind, night, picture?.url);
-    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
+    // What opens over the page is on a gradient, whatever is behind the page: a picture would be sharp under its text.
+    const pane = theirs !== undefined && !look?.images ? theirs : behind(a, "gradient", night).backdrop;
+    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop, "--pane": pane }, glassLook(g));
     // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
     // the gradient the widget has.
     if (kind === "desktop") made["--widget-backdrop"] = theirs ?? behind(a, "gradient", night).backdrop;
@@ -367,18 +381,18 @@ export function applyTheme() {
   // The tab bar as the plugin's theme has it, or glass's as set.
   const bar = pluginLook()?.style?.bar?.look;
   root.toggleAttribute("data-floating", bar ? bar === "floating" : g?.floating === true);
-  if (app === "desktop" && !inPanel && !inReminderCard) logLook(t, night, g);
-  const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
-  if (through !== showing) {
-    showing = through;
-    void showDesktop(through);
-  }
   // Older engines keep the space before a custom property's value.
-  const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
+  const shown = (name: string) => hexOfValue(getComputedStyle(root).getPropertyValue(name).trim());
+  const surface = shown("--surface");
+  root.style.setProperty("--late", lateOn(shown("--error"), night));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
+  if (app === "desktop" && !inPanel && !inReminderCard) {
+    logLook(t, night, g);
+    void dressWindow(scheme(), g !== undefined && kindHere(g) === "desktop", surface);
+  }
   for (const night of [false, true]) {
     const paint = firstPaint(a, night);
-    for (const what of ["surface", "backdrop"] as const) {
+    for (const what of PAINTED) {
       const key = `nexttodo.${what}.${night ? "dark" : "light"}`;
       const value = paint[what];
       if (value) localStorage.setItem(key, value);
@@ -387,20 +401,26 @@ export function applyTheme() {
   }
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
   if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
-  // The quick add card leaves the bars to the app it is over. As `#rrggbb`, the one form the apps read:
-  // the stylesheet, minified, has `#fff`.
-  else if ((app === "android" || app === "harmony") && !inCard)
-    void NextTodo.setSystemBars({ color: surface.replace(/^#(\w)(\w)(\w)$/, "#$1$1$2$2$3$3"), dark: night });
+  // The quick add card leaves the bars to the app it is over.
+  else if ((app === "android" || app === "harmony") && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
   // The next start's launch screen in this look, as far as Android can (docs/ui.md#启动画面).
-  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, scheme: scheme() });
+  if (app === "android" && !inCard) void NextTodo.setLaunchLook({ theme: t, accent: nearestPreset(accentShown()), scheme: scheme() });
 }
 
-let native: NativeLook | undefined;
+let native: { look: NativeLook; variables: PublicVariables } | undefined;
 
-/** The colours of the look here, light and dark, for the native parts (docs/android/widgets.md): read off
- * the page's styles in a frame of their own, each as it shows over the surface, the native parts having only
- * solid colours; and whether the theme's font is a serif one. */
-export function nativeLook(): NativeLook {
+/** The variables plugins know the look by (plugins/variables.ts), light and dark. */
+export type PublicVariables = Record<"light" | "dark", Record<string, string>>;
+
+/** The colours of the look here, light and dark, for the native parts (docs/android/widgets.md): each as it shows over
+ * the surface, the native parts having only solid colours; and whether the theme's font is a serif one. */
+export const nativeLook = (): NativeLook => readNative().look;
+
+/** The look here as plugins know it, light and dark, for what the native parts draw of theirs. */
+export const publicVariables = (): PublicVariables => readNative().variables;
+
+/** Both, read off the page's styles in a frame of their own. */
+function readNative() {
   if (native) return native;
   const frame = document.body.appendChild(document.createElement("iframe"));
   frame.hidden = true;
@@ -424,13 +444,17 @@ export function nativeLook(): NativeLook {
       return getComputedStyle(doc.body).color;
     };
     const surface = color("--surface");
-    return Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"];
+    const css = getComputedStyle(doc.documentElement);
+    return {
+      colors: Object.fromEntries(Object.entries(nativeRoles(night)).map(([role, name]) => [role, solid(color(name), surface)])) as NativeLook["light"],
+      variables: Object.fromEntries(Object.entries(OWN).map(([name, own]) => [`--nt-${name}`, css.getPropertyValue(own).trim()])),
+    };
   };
   const [light, dark] = [of(false), of(true)];
   doc.body.style.fontFamily = "var(--font)";
   const serif = getComputedStyle(doc.body).fontFamily.split(",").pop()!.trim() === "serif";
   frame.remove();
-  return (native = { light, dark, serif });
+  return (native = { look: { light: light.colors, dark: dark.colors, serif }, variables: { light: light.variables, dark: dark.variables } });
 }
 
 // Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the
@@ -476,6 +500,8 @@ export function tuneAccent(color: Hex) {
 }
 
 dark.addEventListener("change", () => crossFade(changed));
+// Gone dark or light while the page was away, which a phone may not have told it: at once, before it is looked at.
+document.addEventListener("visibilitychange", () => !document.hidden && wantsDark() !== shownDark && changed());
 // The glass's colours solid there, which the widgets take too (styles/themes.css).
 lessTransparent.addEventListener("change", () => theme() === "glass" && changed());
 // Where the last tap was, for the glass's dialogs to grow out of (styles/themes.css).
@@ -513,5 +539,3 @@ export const useFolderPalette = () => useSyncExternalStore(onThemeChange, folder
 
 /** How the graph's lines go: a plugin's theme's, curved if it says nothing. */
 export const useGraphLines = (): GraphEdges => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.graph?.edges ?? "curved");
-/** How close the task rows are, as the plugin's theme has them. */
-export const useDensity = (): Density => useSyncExternalStore(onThemeChange, () => pluginLook()?.style?.rows?.density ?? "standard");

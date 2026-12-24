@@ -28,6 +28,12 @@ if [[ -n $changes ]]; then
 fi
 # What is built, should another session commit here meanwhile.
 commit=$(git rev-parse HEAD)
+# Built whole before, as before asking to release it, and both directories still there: taken as it is by release.sh
+# and deploy.sh.
+if [[ -f target/deploy/commit && $(<target/deploy/commit) == "$commit" && -f target/release-assets/SHA256SUMS ]]; then
+  echo "这个提交已经构建过，直接用 target/deploy 和 target/release-assets"
+  exit
+fi
 for key in NEXTTODO_KEYSTORE NEXTTODO_KEYSTORE_PASSWORD TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
   if [[ -z ${!key:-} ]]; then
     echo "缺少环境变量 ${key}：App 要用它签名" >&2
@@ -244,7 +250,7 @@ server_tarball() {
 server_tarball amd64 x64
 server_tarball arm64 arm64
 (cd "$assets" && shasum -a 256 NextTodo* nexttodo-* > SHA256SUMS)
-# Last, once all of it is built: deploy.sh takes it as it is for this commit, unless it was built from
+# Last, once all of it is built: the next run takes it as it is for this commit, unless it was built from
 # something else.
 changes=$(git status --porcelain --untracked-files=normal)
 if [[ $(git rev-parse HEAD) != "$commit" || -n $changes ]]; then

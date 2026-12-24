@@ -38,7 +38,7 @@ import { forgetAdded, forgetOtherAdded } from "../added";
 import { forgetOtherToldWaiting, forgetToldWaiting } from "../plugins/waiting";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
-import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderShare, attachment, device, folder, share } from "./older";
+import * as older from "./older";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -158,25 +158,14 @@ const pendingOf = (p: Pending): Pending => ({
   mutation: { ...p.mutation, ops: p.mutation.ops.map((op) => ((op.op === "task.create" || op.op === "task.update") && op.due ? { ...op, due: dueOf(op.due) } : op)) },
 });
 
-type SavedFolder = Omit<OlderFolder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
+type SavedFolder = Omit<older.OlderFolder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
 type SavedEffect =
-  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" | "attachment" | "device" }>
-  | ({ kind: "share" } & Change<OlderShare>)
-  | ({ kind: "device" } & Change<OlderDevice>)
-  | ({ kind: "attachment" } & Change<OlderAttachment>)
+  | Exclude<older.OlderEffect, { kind: "folder" | "completion" | "task" }>
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order"> &
-  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges" | "plugin_marks" | "plugin_cards" | "reminder_handles" | "next_order">> & {
-    devices?: OlderDevice[];
-    tasks: SavedTask[];
-    folders: SavedFolder[];
-    attachments?: OlderAttachment[];
-    completions?: SavedCompletion[];
-    shares: OlderShare[];
-  };
+type SavedBase = Omit<older.OlderBase, "tasks" | "folders" | "completions"> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[] };
 
 /** A copy as an earlier version may have saved it: without what came later. */
 type SavedCopy = Omit<Copy, "base" | "log"> & {
@@ -205,49 +194,25 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * none, those the server's upgrade set coming as it is connected to. Before the log kept which plugin made a
  * change, each in it is taken as the user's own, as the server tells undoing one apart (docs/design/plugins/folders.md). */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
-  const looked = (f: SavedFolder): Folder => folder({ ...f, color: f.color ?? null, icon: f.icon ?? null });
+  const looked = (f: SavedFolder): older.OlderFolder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
-  const kept = {
-    folders: saved.base.folders.map(looked),
-    attachments: (saved.base.attachments ?? []).map(attachment),
-    completions: (saved.base.completions ?? []).map(recorded),
-    ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf),
-    devices: saved.base.devices?.map(device),
-    plugins: saved.base.plugins ?? [],
-    plugin_data: saved.base.plugin_data ?? [],
-    plugin_badges: saved.base.plugin_badges ?? [],
-    plugin_marks: saved.base.plugin_marks ?? [],
-    plugin_cards: saved.base.plugin_cards ?? [],
-    reminder_handles: saved.base.reminder_handles ?? [],
-    next_order: saved.base.next_order ?? [],
-  };
+  const kept = { folders: saved.base.folders.map(looked), completions: (saved.base.completions ?? []).map(recorded), ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf) };
   if (!saved.base.people) {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));
-    return { ...saved, base: { ...saved.base, ...kept, tasks, shares: [], people: [{ id, username, display_name }] }, log: [] };
+    return { ...saved, base: older.base({ ...saved.base, ...kept, tasks, shares: [], people: [{ id, username, display_name }] }), log: [] };
   }
-  const log = saved.log.map(([m, effects, plugin = null, hidden = []]): [MutationId, Effect[], PluginId | null, number[]] => [
-    m,
-    effects.map((e) =>
-      e.kind === "folder"
-        ? { ...e, before: e.before && looked(e.before), after: e.after && looked(e.after) }
-        : e.kind === "task"
-          ? { ...e, before: e.before && taskOf(e.before), after: e.after && taskOf(e.after) }
-          : e.kind === "ai_job"
-            ? { ...e, before: e.before && jobOf(e.before), after: e.after && jobOf(e.after) }
-            : e.kind === "completion"
-              ? { ...e, before: e.before && recorded(e.before), after: e.after && recorded(e.after) }
-              : e.kind === "share"
-                ? { ...e, before: e.before && share(e.before), after: e.after && share(e.after) }
-                : e.kind === "attachment"
-                  ? { ...e, before: e.before && attachment(e.before), after: e.after && attachment(e.after) }
-                  : e.kind === "device"
-                    ? { ...e, before: e.before && device(e.before), after: e.after && device(e.after) }
-                    : e,
-    ),
-    plugin,
-    hidden,
-  ]);
-  return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(share) }, log };
+  const effect = (e: SavedEffect): older.OlderEffect =>
+    e.kind === "folder"
+      ? { ...e, before: e.before && looked(e.before), after: e.after && looked(e.after) }
+      : e.kind === "task"
+        ? { ...e, before: e.before && taskOf(e.before), after: e.after && taskOf(e.after) }
+        : e.kind === "ai_job"
+          ? { ...e, before: e.before && jobOf(e.before), after: e.after && jobOf(e.after) }
+          : e.kind === "completion"
+            ? { ...e, before: e.before && recorded(e.before), after: e.after && recorded(e.after) }
+            : e;
+  const log = saved.log.map(([m, effects, plugin = null, hidden = []]): [MutationId, Effect[], PluginId | null, number[]] => [m, older.effects(effects.map(effect)), plugin, hidden]);
+  return { ...saved, base: older.base({ ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf) }), log };
 }
 
 export interface Saver {
