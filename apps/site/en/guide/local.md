@@ -43,7 +43,7 @@ On the other devices, follow the same steps with the same drive and folder. Turn
 
 1. Sign in to [Nutstore on the web](https://www.jianguoyun.com) in a browser, click your account name at the top right, and go to the account info.
 2. Open the security options, click "Add app password" under third-party apps, give it any name (like NextTodo), and click to generate the password.
-3. For the username, write the email you sign in to Nutstore with; for the password, the app password just generated.
+3. For the username, write the email you sign in to Nutstore with, not your display name; for the password, the app password just generated.
 
 Nutstore's free plan limits the number of requests and the traffic each month. Each device usually checks every 30 seconds, which stays within the free plan even with several devices; attachments use the most traffic.
 

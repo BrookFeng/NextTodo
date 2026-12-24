@@ -83,6 +83,10 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
 /// done, or failed on the drive's side, and maybe done.
 pub(crate) fn refused(status: u16) -> Failed {
     match status {
+        // Jianguoyun's answer to a user name or password with Chinese in it; to any other wrong one, 401.
+        400 => Failed::Unsent(tr!(
+            "网盘拒绝了请求（HTTP 400），请检查地址、用户名和密码；坚果云的用户名为登录账号，而非昵称，密码须填写应用密码"
+        )),
         401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查用户名和密码；坚果云须填写应用密码，而非登录密码")),
         // S3 says so of a wrong key too, Jianguoyun once the month's upload allowance is used up, and Qiniu
         // of most files from an account not yet verified.

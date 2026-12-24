@@ -20,12 +20,13 @@ use uuid::Uuid;
 use super::http::{self, encode, transport};
 use super::remote::{Created, Failed, Remote};
 
-/// What a bucket refusing a request with `status` means: a wrong key is a 401 at some (Qiniu).
+/// What a bucket refusing a request with `status` means: a wrong region is a 400 at some (AWS), a wrong key a 401 at
+/// some (Qiniu).
 fn refused(status: u16) -> Failed {
-    if status == 401 {
-        Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key"))
-    } else {
-        http::refused(status)
+    match status {
+        400 => Failed::Unsent(tr!("网盘拒绝了请求（HTTP 400），请检查接口地址、区域和存储桶")),
+        401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key")),
+        _ => http::refused(status),
     }
 }
 

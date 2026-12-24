@@ -91,9 +91,12 @@ You need a server only to sync in real time across networks, or to share folders
 
 Yes. Add an AAAA record for your domain pointing to the server's IPv6 address, and have the reverse proxy take IPv6 requests (Caddy does by default; Nginx needs a line `listen [::]:443 ssl;`). With Docker, the container doesn't need IPv6; see [server](./server#proxy). Without a domain, write the IPv6 address in brackets: `[2408:8207::1]` with HTTPS (see [IP address only](./server#ip)), or the whole `http://[2408:8207::1]:8080` for [plain HTTP](./server#http). The phones and computers connecting to it need IPv6 too: mobile data usually has it, but some office and school networks don't, and it can't be reached from there.
 
-### Nutstore says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
+### Nutstore says "Drive authentication failed (HTTP 401)" or "The drive refused the request (HTTP 400)" {#jianguoyun-401}
 
-Most likely the password is wrong: it must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).
+Most likely the password or the username is wrong:
+
+- The password must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).
+- The username must be the account you sign in to Nutstore with, usually an email address, not your display name. With Chinese characters in either, the message says HTTP 400.
 
 <img src="../../../../docs/images/en/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Nutstore username and app password filled in">
 
