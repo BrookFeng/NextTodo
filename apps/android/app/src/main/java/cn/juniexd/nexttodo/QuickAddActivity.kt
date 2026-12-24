@@ -57,9 +57,9 @@ class QuickAddActivity : BridgeActivity() {
     private fun startPath(): String {
         val built = Uri.parse("https://localhost").buildUpon().path(PAGE).appendQueryParameter("add", "")
         intent.getStringExtra(INTO)?.let { built.appendQueryParameter(INTO, it) }
-        parsed(intent.getStringExtra(ON), LocalDate::parse)?.let { on ->
+        intent.getStringExtra(ON)?.let { parsed(it, LocalDate::parse) }?.let { on ->
             built.appendQueryParameter(ON, on.toString())
-            parsed(intent.getStringExtra(AT), LocalTime::parse)?.let { at ->
+            intent.getStringExtra(AT)?.let { parsed(it, LocalTime::parse) }?.let { at ->
                 built.appendQueryParameter(AT, at.truncatedTo(ChronoUnit.MINUTES).toString())
             }
         }
