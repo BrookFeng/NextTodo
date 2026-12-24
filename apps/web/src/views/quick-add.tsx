@@ -42,7 +42,7 @@ import { useNow } from "../ui/hooks";
 import { Clock, Folder as FolderIcon, Icon, Paperclip, Plus } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
-import { type AddsOn, addedTo, pickAddTo, useAddTo } from "./add-to";
+import { type AddsOn, addedTo, fixedAddTo, pickAddIn, pickAddTo, useAddIn, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
 import { DatesEditor, type DatesTab } from "./due";
@@ -191,8 +191,8 @@ function useDropAnywhere(take: (d: Dropped) => void, off: boolean) {
 
 /** Adds tasks by typing, or, switched to AI organizing with ✦, has AI organize what is written into
  * tasks; that text can be expanded to write at length. Files pasted or dropped in go with what is
- * added. In a folder (`null` for the root) it adds there, or once to a folder in it picked beside it; elsewhere to any
- * folder picked, as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
+ * added. In a folder (`null` for the root) it adds there, or to a folder in it picked beside it; elsewhere to any
+ * folder picked, both as `add-to.ts` keeps it, and what is added is as the page's filter picks, for it to show there:
  * “接下来”'s, or that of the page `of` a filter. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved; and so it does folded into a +
@@ -379,7 +379,16 @@ export function QuickAdd({
   const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
   // In a folder, itself and those in it to add to; in the quick add card, opened from a widget showing one, any.
   const inside = folder === undefined ? [] : board.folderTree().filter((f) => (inCard || board.inSubtree(f, folder)) && board.editable(f));
-  const into = folder === undefined ? (target ?? null) : set.into !== undefined && inside.includes(set.into) ? set.into : folder;
+  const last = useAddIn(board, folder);
+  const within = set.into !== undefined ? set.into : last;
+  const into = folder === undefined ? (target ?? null) : within !== undefined && inside.includes(within) ? within : folder;
+  const pickInto = (f: FolderId | null) => {
+    if (folder === undefined) return pickAddTo(user.id, page, f);
+    // Once only while a folder is fixed, and for one not in this one, from the quick add card.
+    const kept = fixedAddTo(board) === undefined && board.inSubtree(f, folder);
+    if (kept) pickAddIn(user.id, folder, f);
+    keepSet({ ...set, into: kept || f === folder ? undefined : f });
+  };
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const away = on && daysAway(on, new Date());
@@ -975,7 +984,7 @@ export function QuickAdd({
           mode="add"
           top={inCard ? undefined : (folder ?? undefined)}
           current={into}
-          onPick={(f) => (folder === undefined ? pickAddTo(user.id, page, f) : keepSet({ ...set, into: f === folder ? undefined : f }))}
+          onPick={pickInto}
           onClose={() => setPicking(false)}
         />
       )}

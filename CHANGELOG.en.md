@@ -23,6 +23,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Times in the add box can be written with a dot, like "lunch friday 12.30" or "call Ann 3.20pm".
+- Adding in a folder remembers the subfolder you last picked.
 - After adding by hand, "View" on the message opens the task just added.
 - In folders, done tasks of a chain linked by dependencies now stay in place, struck through, until the whole chain has ended; "Settings → Lists and adding" can turn that off.
 

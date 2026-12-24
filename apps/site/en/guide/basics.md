@@ -46,7 +46,7 @@ On phones, the button left of the title opens the sidebar: search, all your page
 
 Write the title in the add box and press Enter. The add box is at the bottom of the screen on phones, below the title on computers.
 
-- Added in a folder, the task goes in that folder. If it has subfolders, the add box gets a folder button: tap it to put this one task in a subfolder instead; desktop widgets have it too.
+- Added in a folder, the task goes in that folder. If it has subfolders, the add box gets a folder button: tap it to add to a subfolder instead, which the box there keeps using next time; desktop widgets have it too. To go back, tap it and pick the folder itself.
 - Added in Next, it goes in the folder picked in the add box, by default the one last picked in Next; the calendar remembers its own. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
 - New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding". Tasks moved into a folder go there too.
 - Text not yet sent stays in the box, even when you switch pages or close the app.
