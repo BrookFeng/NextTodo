@@ -53,4 +53,4 @@ rm -rf build
 NEXTTODO_VERSION=$version hvigor default@PackingCheck --no-incremental --mode module -p product=default -p buildMode=release
 mkdir -p build
 cp entry/build/default/outputs/default/entry-default-unsigned.hap build/NextTodo-harmony.hap
-echo "已构建 build/NextTodo-harmony.hap（$version）"
+echo "已构建 build/NextTodo-harmony.hap（${version}）"

@@ -20,4 +20,4 @@ xcodebuild archive -quiet -project App/App.xcodeproj -scheme App -configuration 
 mkdir -p "$out/Payload"
 cp -R "$out/NextTodo.xcarchive/Products/Applications/App.app" "$out/Payload/"
 (cd "$out" && zip -qr ../NextTodo.ipa Payload)
-echo "已构建 build/NextTodo.ipa（$version）"
+echo "已构建 build/NextTodo.ipa（${version}）"

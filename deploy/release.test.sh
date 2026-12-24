@@ -115,7 +115,7 @@ wait_for() {
   grep -qx "$1" "$LOG" || say "等不到“$1”"
 }
 say() {
-  echo "$name：$1" >&2
+  echo "${name}：$1" >&2
   failed=1
 }
 at() { awk -v event="$1" '$0 == event { print NR; exit }' "$LOG"; }
