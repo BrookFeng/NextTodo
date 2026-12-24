@@ -741,10 +741,9 @@ object Reminders {
         prefs(context).edit().putBoolean(INSISTENT, on).commit()
     }
 
-    /** Whether reminders go on the card: on, allowed, and not to disturb. Otherwise the banner does. */
+    /** 自用：勿扰模式下也弹提醒卡片（ColorOS 16 已给应用白名单，原判断仍把所有勿扰状态一律拦掉）；仍要求开启弹窗提醒并授予悬浮窗权限。 */
     private fun card(context: Context) =
-        cardOn(context) && Settings.canDrawOverlays(context) &&
-            context.getSystemService(NotificationManager::class.java).currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+        cardOn(context) && Settings.canDrawOverlays(context)
 
     /** Whether the user is at the phone: its screen on and unlocked. */
     private fun present(context: Context) =

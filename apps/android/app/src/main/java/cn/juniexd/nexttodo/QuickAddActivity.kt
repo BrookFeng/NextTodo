@@ -10,6 +10,7 @@ import android.webkit.WebView
 import androidx.core.content.IntentCompat
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.JSArray
+import com.getcapacitor.CapConfig
 import com.getcapacitor.JSObject
 import com.getcapacitor.WebViewListener
 import java.io.File
@@ -19,6 +20,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
+import org.json.JSONObject
 
 /** The quick add card over another app (docs/android.md#快速添加小窗): the web app's page `/quick-add`
  * in a window of its own, the app it was opened over showing dimmed behind it. Opened by the widget's
@@ -26,6 +28,8 @@ import java.time.temporal.ChronoUnit
 class QuickAddActivity : BridgeActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
+        // 自用：首次加载直接打开快速添加页，避免 Capacitor 先载入默认首页再换页。
+        config = quickAddConfig()
         super.onCreate(savedInstanceState)
         // Without a WebView, Capacitor shows its error page and makes no bridge.
         if (bridge == null) return
@@ -39,9 +43,27 @@ class QuickAddActivity : BridgeActivity() {
                 if (Uri.parse(url).path == PAGE) view.alpha = 1f
             }
         })
-        // Posted: with a downloaded build, Capacitor has also posted a load of its first page
-        // (Bridge.setServerBasePath), which would replace the card if it ran after this one.
-        bridge.webView.post { open() }
+    }
+
+    /** 自用：沿用默认 Capacitor 配置，只把起始路径设为快速添加页，保留混合内容、插件等全部设置。 */
+    private fun quickAddConfig(): CapConfig {
+        val json = JSONObject(assets.open("capacitor.config.json").bufferedReader().use { it.readText() })
+        json.getJSONObject("server").put("appStartPath", startPath())
+        @Suppress("DEPRECATION")
+        return CapConfig(assets, json)
+    }
+
+    /** 自用：快速添加页的起始路径，与 `open` 带同样的参数。 */
+    private fun startPath(): String {
+        val built = Uri.parse("https://localhost").buildUpon().path(PAGE).appendQueryParameter("add", "")
+        intent.getStringExtra(INTO)?.let { built.appendQueryParameter(INTO, it) }
+        parsed(intent.getStringExtra(ON), LocalDate::parse)?.let { on ->
+            built.appendQueryParameter(ON, on.toString())
+            parsed(intent.getStringExtra(AT), LocalTime::parse)?.let { at ->
+                built.appendQueryParameter(AT, at.truncatedTo(ChronoUnit.MINUTES).toString())
+            }
+        }
+        return built.build().let { "${it.path}?${it.query}" }
     }
 
     /** Opened again while still here, behind a window that did not cover it all: anew, with what is

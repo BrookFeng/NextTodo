@@ -25,11 +25,16 @@
     </style>
     <!-- The quick add card: over the app it is opened on, dimmed behind. No starting window: Android
          shows none for a translucent one; on ColorOS the card came up over black. -->
+    <!-- 自用：快速添加卡片用轻量淡入淡出，避免 ColorOS 透明窗口叠加系统输入法动画掉帧。 -->
+    <style name="QuickAddAnim">
+        <item name="android:windowEnterAnimation">@anim/quick_add_in</item>
+        <item name="android:windowExitAnimation">@anim/quick_add_out</item>
+    </style>
     <style name="QuickAdd" parent="@style/AppTheme.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowDisablePreview">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:windowAnimationStyle">@android:style/Animation.InputMethod</item>
+        <item name="android:windowAnimationStyle">@style/QuickAddAnim</item>
     </style>
 </resources>
