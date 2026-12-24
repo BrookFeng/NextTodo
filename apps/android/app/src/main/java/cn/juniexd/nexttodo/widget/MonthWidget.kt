@@ -11,8 +11,6 @@ import android.util.TypedValue
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -79,9 +77,9 @@ class MonthWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget, month = true)
-        val first = Widget.firstShown { Agenda.week(context, widget, month = true) }
+        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget, month = true) }
         provideContent {
-            val week by changes.collectAsState(first)
+            val week = Owed.shown(widget, first, changes)
             // Turned to another month today, by the arrows in the title: past midnight, or with the title
             // turned off, it is this month again. And no day is picked.
             val today = week.now.toLocalDate()

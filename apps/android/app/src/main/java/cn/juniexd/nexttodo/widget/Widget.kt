@@ -16,7 +16,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -58,6 +57,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -348,12 +348,7 @@ object Widget {
     private suspend fun restyle(context: Context, what: String, change: (SharedPreferences) -> Boolean) {
         if (!writing.withLock { change(prefs(context)) }) return
         RunLog.say("all widgets drawn: another $what")
-        NextWidget().updateAll(context)
-        AgendaWidget().updateAll(context)
-        WeekWidget().updateAll(context)
-        TimelineWidget().updateAll(context)
-        MonthWidget().updateAll(context)
-        CardWidget().updateAll(context)
+        redraw(context, *Kind.entries.toTypedArray())
         setPreviews(context)
     }
 
@@ -371,8 +366,8 @@ object Widget {
             afterPageStart()
             previewing.withLock {
                 val manager = GlanceAppWidgetManager(app)
-                for (receiver in listOf(NextWidgetReceiver::class, AgendaWidgetReceiver::class, WeekWidgetReceiver::class, TimelineWidgetReceiver::class, MonthWidgetReceiver::class, CardWidgetReceiver::class)) {
-                    manager.setWidgetPreviews(receiver, intSetOf(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN))
+                for (kind in Kind.entries) {
+                    manager.setWidgetPreviews(kind.receiver.kotlin, intSetOf(AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN))
                 }
             }
         }
@@ -394,7 +389,7 @@ object Widget {
         val draw = writing.withLock { write(context, change) }
         if (draw) {
             RunLog.say("Next widgets drawn: $why")
-            NextWidget().updateAll(context)
+            redraw(context, Kind.NEXT)
         }
         return draw
     }
@@ -421,20 +416,20 @@ object Widget {
     /** Gives the widget `id` the name `name`, none for its kind's, its title on the home screen. */
     suspend fun rename(context: Context, id: Int, name: String?) {
         writing.withLock { of(context, id).edit().apply { if (name == null) remove(NAME) else putString(NAME, name) }.apply() }
-        NextWidget().updateAll(context)
+        redraw(context, Kind.NEXT)
         Agenda.redraw(context, anyway = true)
     }
 
     suspend fun setTitled(context: Context, id: Int, titled: Boolean) {
         writing.withLock { of(context, id).edit().putBoolean(TITLED, titled).apply() }
-        MonthWidget().updateAll(context)
+        redraw(context, Kind.MONTH)
     }
 
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
         writing.withLock { Switch.forget(filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS))).apply() }
         started(context)
         // Its title may change.
-        NextWidget().updateAll(context)
+        redraw(context, Kind.NEXT)
         Agenda.redraw(context, anyway = true)
     }
 
@@ -538,11 +533,14 @@ object Widget {
         pageStarting.first { !it }
     }
 
-    /** What a widget shows first, as `read` gives it: once the app's page has started, and off the main thread. */
-    suspend fun <T> firstShown(read: () -> T): T {
+    /** What the widget `id` shows first, as `read` gives it: once the app's page has started, and off the main thread. */
+    suspend fun <T> firstShown(context: Context, id: Int, read: () -> T): Drawing<T> {
         afterPageStart()
-        return withContext(Dispatchers.Default) { read() }
+        return withContext(Dispatchers.Default) { drawing(context, id, read) }
     }
+
+    /** Which drawing is owed is read first: what a drawing asked for since then is for may not be read. */
+    private fun <T> drawing(context: Context, id: Int, read: () -> T): Drawing<T> = Owed.of(context, id).let { Drawing(read(), it) }
 
     /** The tasks being completed in this session, as the “一周” widget `id` lists them. */
     fun ticked(context: Context, id: Int): List<Placed> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entries[id] } }
@@ -571,20 +569,20 @@ object Widget {
 
     /** What the widget `id` shows, each time its list, the look, the sign-in or the language changes: an
      * empty list stays empty when the app signs in or out. */
-    fun changes(context: Context, id: Int): Flow<Shown> =
-        reread(listOf(of(context, id), prefs(context), Server.prefs(context), Language.prefs(context)), ticked) { shown(context, id) }
+    fun changes(context: Context, id: Int): Flow<Drawing<Shown>> =
+        reread(context, id, listOf(of(context, id), prefs(context), Server.prefs(context), Language.prefs(context)), ticked) { shown(context, id) }
 
-    /** What `read` gives at once, as it may have changed since read for the first composition, and again each
-     * time one of `watched` changes or `also` comes; read on a background thread, what changes meanwhile read
+    /** What `read` gives for the widget `id` at once, as it may have changed since read for the first composition, and again each
+     * time one of `watched` changes, `also` comes or a drawing is asked for; read on a background thread, what changes meanwhile read
      * once. The preferences tell their listeners on the main thread, which the widgets compose on: reading
      * there, as all the widgets update while the app starts, holds the app up. */
-    fun <T> reread(watched: List<SharedPreferences>, also: Flow<*> = emptyFlow<Unit>(), read: () -> T): Flow<T> = callbackFlow {
+    fun <T> reread(context: Context, id: Int, watched: List<SharedPreferences>, also: Flow<*> = emptyFlow<Unit>(), read: () -> T): Flow<Drawing<T>> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(Unit) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         trySend(Unit)
-        launch { also.collect { trySend(Unit) } }
+        launch { merge(also, Owed.asked).collect { trySend(Unit) } }
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
-    }.conflate().map { read() }.flowOn(Dispatchers.Default)
+    }.conflate().map { drawing(context, id, read) }.flowOn(Dispatchers.Default)
 
     /** Fetches the lists from the server when signed in, one for each filter the widgets ask for, and
      * with each the next start, which the other widgets go by too: it is of all the tasks, whatever the
@@ -644,17 +642,13 @@ object Widget {
         val rows = ids(context).mapNotNull { id -> shown(context, id).items.withIndex().find { it.value.id == task && it.value.occurrence == occurrence }?.let { id to it } }
         val entries = Agenda.ids(context).mapNotNull { id -> Agenda.place(context, id, task, occurrence)?.let { id to it } }
         ticked.update { it + (task to Ticked(occurrence, rows.toMap(), entries.toMap(), token)) }
-        NextWidget().updateAll(context)
-        WeekWidget().updateAll(context)
-        MonthWidget().updateAll(context)
+        redraw(context, Kind.NEXT, Kind.WEEK, Kind.MONTH)
     }
 
     suspend fun untick(context: Context, task: String, token: String) {
         // Signed in again, the same task may have been ticked off in the new session meanwhile.
         ticked.update { if (it[task]?.token == token) it - task else it }
-        NextWidget().updateAll(context)
-        WeekWidget().updateAll(context)
-        MonthWidget().updateAll(context)
+        redraw(context, Kind.NEXT, Kind.WEEK, Kind.MONTH)
     }
 
     /** The server says the session `token` has ended: unless the app has signed in again since, sign
@@ -687,14 +681,14 @@ object Widget {
     }
 
     private suspend fun drawAll(context: Context) {
-        NextWidget().updateAll(context)
-        Agenda.draw(context)
-        CardWidget().updateAll(context)
+        redraw(context, *Kind.entries.toTypedArray())
     }
 
     /** The widgets `ids` are taken off the home screen. */
-    fun removed(context: Context, ids: IntArray) = ids.forEach { context.deleteSharedPreferences("widget-$it") }
-
+    fun removed(context: Context, ids: IntArray) = ids.forEach {
+        context.deleteSharedPreferences("widget-$it")
+        Owed.settle(context, it)
+    }
 
     /** From the version with one list for all the widgets, “接下来”'s on this phone: each on the home
      * screen takes it, and what it was of, as `Agenda`'s take its data (docs/android/widgets.md#小组件的设置). */
@@ -839,8 +833,16 @@ object Widget {
     private const val START = "widget-start"
 }
 
+/** A widget's: what the launcher has it draw, just put there or the phone started, it is owed too (`Owed`). */
+abstract class OwedReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        Owed.add(context, appWidgetIds.toList())
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+    }
+}
+
 /** A NextTodo widget's: each keeps what it lists, and its list (`Widget.of`). */
-abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
+abstract class WidgetReceiver : OwedReceiver() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
         Widget.updated(context, appWidgetIds)

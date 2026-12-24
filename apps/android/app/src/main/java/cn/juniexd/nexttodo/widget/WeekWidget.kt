@@ -4,8 +4,6 @@ import android.content.Context
 import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,9 +64,9 @@ class WeekWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown { Agenda.week(context, widget) }
+        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
         provideContent {
-            val week by changes.collectAsState(first)
+            val week = Owed.shown(widget, first, changes)
             // Past midnight, today again.
             val picked = currentState(PICKED)?.takeIf { currentState(TURNED_ON) == week.now.toLocalDate().toString() }?.let(LocalDate::parse)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { WeekContent(week.speaking, week, picked) } }

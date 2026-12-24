@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.lifecycleScope
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.R
@@ -58,7 +57,7 @@ class CardWidgetConfigure : ComponentActivity() {
         if (Server.token(this) == null) {
             // Drawn by none else: a widget with a configure activity gets no first update.
             lifecycleScope.launch {
-                CardWidget().updateAll(applicationContext)
+                redraw(applicationContext, Kind.CARD)
                 setResult(RESULT_OK, placed)
                 finish()
             }

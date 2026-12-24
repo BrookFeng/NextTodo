@@ -85,6 +85,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Widgets and quick windows
 
+- Fixed home screen widgets on Android staying on old content, until resized, when the system froze or ended the app in the background.
 - Fixed the "Week" widget set to this week staying on yesterday past midnight.
 - Fixed plugin cards in phones' widgets missing some of their borders.
 

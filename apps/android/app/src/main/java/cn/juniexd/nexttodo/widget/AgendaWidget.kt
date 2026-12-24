@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -55,9 +53,9 @@ class AgendaWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val changes = Agenda.changes(context, widget)
-        val first = Widget.firstShown { Agenda.shown(context, widget) }
+        val first = Widget.firstShown(context, widget) { Agenda.shown(context, widget) }
         provideContent {
-            val shown by changes.collectAsState(first)
+            val shown = Owed.shown(widget, first, changes)
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AtItsSize(widget) { AgendaContent(shown.speaking, shown) } }
         }
     }

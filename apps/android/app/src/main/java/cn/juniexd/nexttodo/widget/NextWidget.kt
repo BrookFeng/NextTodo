@@ -7,8 +7,6 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,7 +31,6 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -123,9 +120,9 @@ class NextWidget : GlanceAppWidget() {
         val changes = Widget.changes(context, widget)
         // Glance keeps a session going for a while after an update or a tap, and updates during it
         // only recompose: what to show is read here, again on every change.
-        val first = Widget.firstShown { Widget.shown(context, widget) }
+        val first = Widget.firstShown(context, widget) { Widget.shown(context, widget) }
         provideContent {
-            val shown by changes.collectAsState(first)
+            val shown = Owed.shown(widget, first, changes)
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AtItsSize(widget) { Content(shown.speaking, shown) } }
         }
     }
@@ -478,7 +475,7 @@ class NextWidgetReceiver : WidgetReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                NextWidget().updateAll(context)
+                redraw(context, Kind.NEXT)
             } finally {
                 pending.finish()
             }

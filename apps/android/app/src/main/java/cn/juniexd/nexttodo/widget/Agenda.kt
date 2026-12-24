@@ -5,7 +5,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import androidx.glance.appwidget.updateAll
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
@@ -167,12 +166,7 @@ object Agenda {
     }
 
     /** Draws all of them again. */
-    suspend fun draw(context: Context) {
-        AgendaWidget().updateAll(context)
-        WeekWidget().updateAll(context)
-        TimelineWidget().updateAll(context)
-        MonthWidget().updateAll(context)
-    }
+    suspend fun draw(context: Context) = redraw(context, Kind.AGENDA, Kind.WEEK, Kind.TIMELINE, Kind.MONTH)
 
     /** Draws the widgets again at `at`, when what they show of the time comes to be otherwise, offline
      * too, which the refreshes are not; not waking the phone for it, none seeing them meanwhile. */
@@ -433,11 +427,11 @@ object Agenda {
 
     /** What the widget `id` shows, each time its data, what is written with the days, the sign-in, the
      * look or the language changes. */
-    fun changes(context: Context, id: Int): Flow<Agendas> = Widget.reread(watched(context, id)) { shown(context, id) }
+    fun changes(context: Context, id: Int): Flow<Drawing<Agendas>> = Widget.reread(context, id, watched(context, id)) { shown(context, id) }
 
     /** What the “一周” widget `id` shows, each time its data, what is written with the days, the sign-in,
      * the look or the language changes, or a task is ticked off. */
-    fun weekChanges(context: Context, id: Int, month: Boolean = false): Flow<Week> = Widget.reread(watched(context, id), Widget.ticking) { week(context, id, month) }
+    fun weekChanges(context: Context, id: Int, month: Boolean = false): Flow<Drawing<Week>> = Widget.reread(context, id, watched(context, id), Widget.ticking) { week(context, id, month) }
 
     private fun watched(context: Context, id: Int) = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
 }

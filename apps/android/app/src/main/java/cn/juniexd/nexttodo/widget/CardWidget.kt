@@ -11,8 +11,6 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -25,12 +23,10 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
 import androidx.glance.background
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -49,9 +45,11 @@ import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.RunLog
 import cn.juniexd.nexttodo.Server
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
@@ -116,7 +114,7 @@ object Cards {
     /** Has widget `id` show card `name` of `plugin`. */
     suspend fun choose(context: Context, id: Int, plugin: String, name: String) {
         Widget.writing.withLock { Widget.of(context, id).edit().putString(PLUGIN, plugin).putString(NAME, name).apply() }
-        CardWidget().updateAll(context)
+        redraw(context, Kind.CARD)
     }
 
     /** Keeps `look`, what the cards' HTML is drawn with, with the style sheets it doesn't have yet as they are here; whether
@@ -160,7 +158,7 @@ object Cards {
                 keep(context, cards, seq) || renamed || dressed
             }
         }
-        if (changed) CardWidget().updateAll(context)
+        if (changed) draw(context, "the app's")
     }
 
     /** Fetches the cards of the plugins on the device (`NAMES`), should there be any: dropped for a session that has
@@ -175,8 +173,13 @@ object Cards {
             throw e
         }
         if (Widget.writing.withLock { Server.token(context) == token && prefs(context).getString(NAMES, null) == names && keep(context, cards.toString(), seq) }) {
-            CardWidget().updateAll(context)
+            draw(context, "fetched")
         }
+    }
+
+    private suspend fun draw(context: Context, why: String) {
+        RunLog.say("card widgets drawn: $why")
+        redraw(context, Kind.CARD)
     }
 
     /** Signed out, holding `Widget.writing`: none. */
@@ -212,7 +215,7 @@ object Cards {
     }
 
     /** What widget `id` shows first: see `Widget.firstShown`. */
-    suspend fun firstShown(context: Context, id: Int) = drawn(context, id, Widget.firstShown { shown(context, id) })
+    suspend fun firstShown(context: Context, id: Int) = Widget.firstShown(context, id) { shown(context, id) }.let { it.copy(shown = drawn(context, id, it.shown)) }
 
     private fun shown(context: Context, id: Int): CardShown {
         val chosen = chosen(context, id)
@@ -220,10 +223,12 @@ object Cards {
         return CardShown(Server.token(context) != null, chosen, card, Widget.look(context), Widget.palettes(context), Language.widgetsSpeaking(context))
     }
 
-    /** What widget `id` shows, each time its card, the cards, the look, the sign-in, the language or its size changes. */
-    fun changes(context: Context, id: Int): Flow<CardShown> =
-        Widget.reread(listOf(Widget.of(context, id), prefs(context), Widget.prefs(context), Server.prefs(context), Language.prefs(context)), resizings) { shown(context, id) }
-            .map { drawn(context, id, it) }
+    /** What widget `id` shows, each time its card, the cards, the look, the sign-in, the language or its size changes: the latest, a
+     * picture still being drawn as it changes given up. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun changes(context: Context, id: Int): Flow<Drawing<CardShown>> =
+        Widget.reread(context, id, listOf(Widget.of(context, id), prefs(context), Widget.prefs(context), Server.prefs(context), Language.prefs(context)), resizings) { shown(context, id) }
+            .mapLatest { it.copy(shown = drawn(context, id, it.shown)) }
 }
 
 /** The home-screen card of a plugin's: see docs/android/widgets.md#插件卡片. */
@@ -238,7 +243,7 @@ class CardWidget : GlanceAppWidget() {
         val changes = Cards.changes(context, widget)
         val first = Cards.firstShown(context, widget)
         provideContent {
-            val shown by changes.collectAsState(first)
+            val shown = Owed.shown(widget, first, changes)
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { CardContent(shown.speaking, widget, shown) }
         }
     }
@@ -337,11 +342,12 @@ private fun Progress(progress: Float, width: Dp) {
 
 /** Not a `WidgetReceiver`: a card widget the launcher updates has the cards last handed over or fetched; it fetches
  * none then. */
-class CardWidgetReceiver : GlanceAppWidgetReceiver() {
+class CardWidgetReceiver : OwedReceiver() {
     override val glanceAppWidget = CardWidget()
 
     /** Resized, a card its plugin draws is drawn anew: Glance only lays out again what there is. */
     override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        Owed.add(context, listOf(appWidgetId))
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         resizings.update { it + 1 }
     }
