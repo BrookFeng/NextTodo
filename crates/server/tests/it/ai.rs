@@ -1468,6 +1468,15 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     let ready = |s: &Value, job: &str| job_state(s, job).is_some_and(|(state, _)| state == "ready");
     assert!(ready(&t.snapshot(&s).await, &first));
     release.send(()).unwrap();
+    // Answered all the same, it is counted, once its run has ended.
+    let calls = async || t.call("GET", "/ai/usage?kind=recap", Some(&s), None).await.body["total"]["calls"].clone();
+    for _ in 0..300 {
+        if calls().await == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(calls().await, 2);
     t.advance(1000);
     let release = fake.hold();
     fake.answer(Ok("又一份"));
@@ -1481,7 +1490,5 @@ async fn a_report_counts_what_was_done_and_put_off_and_takes_the_place_of_the_on
     assert_eq!(job_state(&snap, &first), None);
     let retry = t.mutate(&s, json!([{ "op": "ai_job.retry", "id": second }])).await;
     assert_eq!(retry.status, StatusCode::BAD_REQUEST, "{}", retry.body);
-    // The one called off was answered all the same.
-    let usage = t.call("GET", "/ai/usage?kind=recap", Some(&s), None).await.body;
-    assert_eq!(usage["total"]["calls"], 3);
+    assert_eq!(calls().await, 3);
 }
