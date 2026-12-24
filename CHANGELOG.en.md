@@ -86,6 +86,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - Fixed the "Week" widget set to this week staying on yesterday past midnight.
+- Fixed plugin cards in phones' widgets missing some of their borders.
 
 #### Appearance
 

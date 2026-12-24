@@ -29,6 +29,7 @@ const LOADING: [string, { html: string; css?: string }][] = [
   ["in @container", { html: `<span class="a">x</span>`, css: `@container (min-width: 1px) { .a { background-image: url(https://${AWAY}/n); } }` }],
   ["a drawing's paint", { html: `<svg><rect width="9" height="9" fill="url(https://${AWAY}/o#p)" style="stroke: url(https://${AWAY}/q#r)" stroke="\\75rl(https://${AWAY}/s)"/></svg>` }],
   ["what a drawing takes from elsewhere", { html: `<svg><image href="https://${AWAY}/t.png" xlink:href="https://${AWAY}/u.png"/><use href="https://${AWAY}/v.svg#a"/><filter id="f"><feImage href="https://${AWAY}/w.png"/></filter><style>@import "https://${AWAY}/x.css";</style><g filter="url(#f)">x</g></svg>` }],
+  ["an escaped @import by its name alone", { html: `<span class="a">x</span>`, css: `@\\69mport "https://${AWAY}/y.css"; .a { color: red; }` }],
   ["nested", { html: `<span class="a"><b>x</b></span>`, css: `.a { color: red; & b { mask-image: url(https://${AWAY}/m); } }` }],
 ];
 
@@ -59,8 +60,8 @@ afterAll(() => Promise.all(browsers.map((b) => b.close())));
 
 describe.each(Object.keys(ENGINES))("%s", (engine) => {
   /** `badge` as the app draws it, in a shadow root with its style sheet, or a card as another plugin's frame does,
-   * from the text it is given: its HTML and sheet cleaned, the addresses its elements' styles came to, and its host's
-   * position. */
+   * from the text it is given: its HTML and sheet cleaned, the addresses its elements' styles came to, their borders, and
+   * its host's position. */
   const drawn = (badge: { html: string; css?: string }, inFrame = false) =>
     pages.get(engine)!.evaluate(
       ({ html, css, pictures, inFrame }) => {
@@ -78,7 +79,11 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
             return pictures.map((p) => style.getPropertyValue(p)).filter((v) => /url\((?!"?data:)/.test(v));
           }),
         );
-        const out = { html: root.innerHTML, rules: Array.from(sheet.cssRules, (r) => r.cssText), loads, position: getComputedStyle(host).position };
+        const edges = Array.from(root.querySelectorAll("*"), (e) => {
+          const { borderTopWidth, borderRightWidth, borderRightStyle } = getComputedStyle(e);
+          return [borderTopWidth, borderRightWidth, borderRightStyle].join(" ");
+        });
+        const out = { html: root.innerHTML, rules: Array.from(sheet.cssRules, (r) => r.cssText), loads, edges, position: getComputedStyle(host).position };
         host.remove();
         return out;
       },
@@ -113,6 +118,11 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
     expect(out.html).toBe(html);
     expect(out.rules.map((r) => r.split(" ")[0])).toEqual([".ring", "@container"]);
     expect(out.rules[0]).toContain("#g");
+  });
+
+  test("a shorthand with var() keeps the rest of what it says, a part of it set again after", async () => {
+    const css = `/* A tick, </i> */ .a { border: solid var(--nt-primary, red); border-width: 0 2px 2px 0; } @media (width < 1px) { .a { border: 0; } }`;
+    for (const inFrame of [false, true]) expect((await drawn({ html: `<i class="a">x</i>`, css }, inFrame)).edges).toEqual(["0px 2px solid"]);
   });
 
   test("scripts, links and what else is not kept go, with what is in them", async () => {

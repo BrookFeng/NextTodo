@@ -122,8 +122,17 @@ export function cleanHtml(html: string): string {
   return box.innerHTML;
 }
 
-/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with. */
-export const cleanCss = (css: string) => Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
+/** What reaches out of the badge, and the at-rules not kept: those left all are, but `@charset`, which says nothing here. */
+const REACHES = /:host|@(?!(?:charset|media|supports|container|(?:-webkit-)?keyframes)\b)/i;
+
+/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with, and the widgets: as it is written, where there
+ * is nothing to clean. Read back from its rules, a shorthand with `var()` a part of which is set again after says nothing. */
+export function cleanCss(css: string): string {
+  const said = unescaped(css);
+  // Never the end of the element it is put in.
+  if (!LOADS.test(said) && !REACHES.test(said)) return css.replaceAll("</", "<\\/");
+  return Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
+}
 
 /** Copies what is in `from` into `to`; `drawing`, where both are in one, whose elements alone it has. */
 function copy(from: Node, to: Node, drawing = false) {
