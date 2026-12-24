@@ -1,8 +1,8 @@
 // Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
-// on what is done, then completed, reopened, moved to another day, chained, moved, assigned or deleted together, as one
+// on what is done, then completed, reopened, moved to another day, chained, copied, moved, assigned or deleted together, as one
 // change that one undo takes back.
 
-import { CalendarArrowRight, Check as CheckIcon, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { inPanel } from "../desktop";
@@ -13,9 +13,10 @@ import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
+import { copyTasks } from "../domain/copy";
 import { isoDate } from "../domain/dates";
 import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
-import { useCommit, useSession, useUndo, useView } from "../session";
+import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
 import { type Snack, Tip, useFeedback } from "../ui/feedback";
@@ -23,7 +24,7 @@ import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useMarking } from "./marks";
-import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
+import { addedAt, addedUrl, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue, useDays } from "./reschedule";
@@ -160,11 +161,14 @@ type BatchAction = { icon: LucideIcon; label: string; danger?: boolean; disabled
 /** What can be done to the tasks chosen on `place`, each asked first; and the panel to pick a folder
  * or people in. Done, the batch ends. */
 function useBatchActions(place: Place, chosen: Task[], end: () => void): { actions: BatchAction[]; remove(): void; panel: ReactNode } {
-  const { store } = useSession();
+  const { store, user } = useSession();
   const commit = useCommit();
+  const commitCopy = useCommitCopy();
   const undo = useUndo();
   const { confirm, snack } = useFeedback();
   const marking = useMarking();
+  const [, navigate] = useLocation();
+  const { select } = useSelection();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
@@ -313,6 +317,20 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, tr("已将 {{count}} 项串联", { count: going.length }));
   };
 
+  const copy = async () => {
+    const body = tr("副本在原来的文件夹里，都是待办，附件和它们之间的先后关系一并复制。");
+    if (!(await confirm({ title: tr("将 {{count}} 项复制一份？", { count: chosen.length }), body, ok: tr("复制") }))) return;
+    const going = still(chosen);
+    if (!going.length) return end();
+    const { copies, ops, files } = copyTasks(board(), going);
+    if (ops.length > MAX_OPS) return snack(tr("内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", { MAX_OPS }));
+    const r = await commitCopy(ops, files, tr("复制事项"));
+    if (!r) return;
+    marking.flash(copies);
+    const view = () => (copies.length > 1 ? navigate(addedUrl(user.id, r.id, copies)) : select(copies[0]));
+    done(r, tr("已复制 {{count}} 项", { count: copies.length }), { label: tr("查看"), onClick: view });
+  };
+
   const move = (folder: FolderId | null) => {
     // Those there already keep their place.
     const going = chosen.filter((t) => t.folder_id !== folder);
@@ -361,7 +379,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const none = chosen.length === 0;
   const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), disabled: none, run: reopen };
   const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, disabled: none, run: remove };
-  if (place === "done") return { actions: [reopening, deleting], remove, panel: null };
+  const copying = { icon: CopyPlus, label: tr("复制一份") };
+  if (place === "done") return { actions: [reopening, { ...copying, disabled: none, run: copy }, deleting], remove, panel: null };
   const allDone = !none && open.length === 0;
   // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
   // to where they all are.
@@ -381,6 +400,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         disabled: none,
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
+          { ...copying, onSelect: () => void copy() },
           ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
           ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),

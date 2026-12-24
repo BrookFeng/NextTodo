@@ -4,6 +4,15 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### Tasks
+
+- "More" in batch actions adds "Duplicate": the tasks picked are copied together, all to do and with the dependencies between them; the "Done" page has it too, to go through a string of steps again.
+
+#### AI and agents
+
+- Agents and the command line can copy several tasks at once, as `nexttodo cp 12 13 14 /Work` does, with the dependencies between them.
 
 ### Improvements
 
@@ -14,6 +23,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Server
 
 - After five wrong passwords in a row the next try has to wait a minute, longer after each one more, up to 15 minutes, so that passwords can't be found by trying.
+
 ### Fixes
 
 #### Appearance

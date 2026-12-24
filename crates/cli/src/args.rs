@@ -114,7 +114,7 @@ pub enum Command {
     Tags,
     #[command(about = tr!("新建标签（仅指定名称），为标签改名（改为已有的即合并）、设置颜色、月历标记和倒数日，或删除标签"))]
     Tag(TagArgs),
-    #[command(about = tr!("复制一个事项（编号，含附件，不含依赖），或文件夹（路径，连同其中的事项、附件和依赖），事项均为待办"))]
+    #[command(about = tr!("复制事项（编号，含附件和它们之间的依赖），或文件夹（路径，连同其中的事项、附件和依赖），副本中的事项均为待办"))]
     Cp(CpArgs),
     #[command(about = tr!("删除事项（编号）或文件夹（路径，连同其中的全部内容）"))]
     Rm(RmArgs),
@@ -722,10 +722,8 @@ pub struct StyleArgs {
 
 #[derive(Args)]
 pub struct CpArgs {
-    #[arg(value_name = tr!("事项或文件夹"))]
-    pub item: String,
-    #[arg(value_name = tr!("目标文件夹"), help = tr!("副本放入的文件夹，排在最后；默认事项放在原文件夹，文件夹与原文件夹同级"))]
-    pub to: Option<String>,
+    #[arg(required = true, help = tr!("要复制的几个事项，或一个文件夹；最后可以再写副本放入的文件夹，排在其中最后，默认事项放在原文件夹，文件夹与原文件夹同级"))]
+    pub items: Vec<String>,
     #[arg(long, help = tr!("文件夹副本的名字，默认用原名，同一层已有时叫“原名 副本”"))]
     pub name: Option<String>,
 }

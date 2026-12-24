@@ -9,14 +9,13 @@ import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/keys";
-import { copyTask } from "../domain/copy";
+import { copyTasks } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
 import { standsAside } from "../domain/board";
 import { checkJobText, checkPauseNote } from "../domain/text";
 import { aiReady } from "../ai";
 import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
-import { rekey } from "../domain/reorder";
 import { occurrence, resumeOp, skipOp } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
@@ -341,16 +340,10 @@ export function useTaskActions(): RowActions & {
     /** Copies `t` right after it in manual order, open again, and opens the copy (docs/design.md#事项):
      * not from a widget, which would open it in the main window, yet to have it, and the snack there. */
     async copy(t) {
-      const b = board();
-      const id = uuidv7();
-      const wanted: { id: string; sort_key: string }[] = b.sort([...b.contents(t.folder_id)]);
-      wanted.splice(wanted.findIndex((x) => x.id === t.id) + 1, 0, { id, sort_key: "" });
-      const keys = rekey(wanted, id);
-      const copied = copyTask(b, t, id, keys.find((k) => k.id === id)!.sort_key);
-      const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "task.update", ...k })), ...copied.ops];
-      const r = await commitCopy(ops, copied.files, tr("复制事项"));
+      const { copies, ops, files } = copyTasks(board(), [t]);
+      const r = await commitCopy(ops, files, tr("复制事项"));
       if (!r) return;
-      if (!inWidget) select(id);
+      if (!inWidget) select(copies[0]);
       snack({ text: tr("已复制“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 

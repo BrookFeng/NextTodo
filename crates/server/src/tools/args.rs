@@ -802,9 +802,11 @@ pub struct TidyPromptInput {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CopyArgs {
-    #[schemars(description = "要复制的事项编号；与 folder 必须提供且仅提供一个")]
-    pub task: Option<TaskRef>,
-    #[schemars(description = "要复制的文件夹路径；与 task 必须提供且仅提供一个")]
+    /// Under its name while only one could be given, too.
+    #[serde(default, alias = "task", deserialize_with = "one_or_more")]
+    #[schemars(description = "要复制的事项编号，几项一起复制时它们之间的依赖也复制；与 folder 必须提供且仅提供一个")]
+    pub tasks: Vec<TaskRef>,
+    #[schemars(description = "要复制的文件夹路径；与 tasks 必须提供且仅提供一个")]
     pub folder: Option<String>,
     #[schemars(
         description = "副本放入的已有文件夹（排在最后），/ 即根目录；未提供时，事项的副本在原文件夹中，文件夹的副本与原文件夹同级（他人共享给我的文件夹的副本在根目录）"

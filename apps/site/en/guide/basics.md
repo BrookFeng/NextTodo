@@ -149,7 +149,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
-"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 

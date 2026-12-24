@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { apply } from "./apply";
 import { type Data, emptySnapshot, fromSnapshot, toSnapshot } from "./data";
 import { Board } from "./board";
-import { copyFolder, copyName, copyTask } from "./copy";
+import { copyFolder, copyName, copyTasks } from "./copy";
 import { checkFolderName } from "./text";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -95,14 +95,50 @@ test("a task copies right where it is, open again, with no dependencies and its 
     ],
     cx,
   );
-  const { ops, files } = copyTask(board(d), board(d).task(id(3))!, id(10), "a5");
+  const { copies, ops, files } = copyTasks(board(d), [board(d).task(id(3))!]);
   apply(d, ops, cx);
   const b = board(d);
-  const copy = b.task(id(10))!;
+  const copy = b.task(copies[0])!;
   expect([copy.title, copy.folder_id, copy.done_at, copy.assignees, copy.tags, b.before(copy), b.after(copy)]).toEqual(["报销", id(1), null, [BOB], ["报销", "月底"], [], []]);
   // Its due date counts from the day it was copied, as it has no prerequisites.
   expect(copy.due?.date).toBe("2026-12-20");
   const [attachment] = b.attachments(copy.id);
   expect(files).toEqual([[attachment.id, b.attachments(id(3))[0]]]);
   expect(copy.description).toBe(`见[发票](attachment:${attachment.id})`);
+});
+
+test("tasks copied together keep the dependencies between them and no others, in a row after them", () => {
+  const d = fromSnapshot(emptySnapshot());
+  const task = (n: number, title: string, sort_key: string, folder_id?: string) => ({ op: "task.create" as const, id: id(n), title, sort_key, ...(folder_id && { folder_id }) });
+  apply(
+    d,
+    [
+      { op: "folder.create", id: id(1), name: "合同" },
+      { op: "folder.create", id: id(2), name: "财务" },
+      task(3, "报价", "a0", id(1)),
+      task(4, "审价", "a1", id(1)),
+      task(5, "续签", "a2", id(1)),
+      task(6, "盖章", "a3", id(1)),
+      task(7, "付款", "a4", id(2)),
+      { op: "dep.add", before: id(3), after: id(4) },
+      { op: "dep.add", before: id(4), after: id(6) },
+      { op: "dep.add", before: id(6), after: id(7) },
+      { op: "task.update", id: id(3), done: true },
+      { op: "task.update", id: id(4), done: true },
+    ],
+    cx,
+  );
+  // As they were tapped, not as they are listed; 报价, which they wait for, stays out.
+  const { copies, ops } = copyTasks(board(d), [6, 7, 4].map((n) => board(d).task(id(n))!));
+  apply(d, ops, cx);
+  const b = board(d);
+  const [stamp, pay, review] = copies.map((c) => b.task(c)!);
+  expect([review, stamp, pay].map((t) => [t.title, b.status(t), b.before(t).map((p) => p.id), b.after(t).map((a) => a.id)])).toEqual([
+    ["审价", "ready", [], [stamp.id]],
+    ["盖章", "waiting", [review.id], [pay.id]],
+    ["付款", "waiting", [stamp.id], []],
+  ]);
+  // Right after 审价, the last there that waits for none of them, before what came after it.
+  expect(b.sort([...b.contents(id(1))]).map((t) => t.title)).toEqual(["报价", "审价", "审价", "盖章", "续签", "盖章"]);
+  expect(b.sort([...b.contents(id(2))]).map((t) => t.id)).toEqual([id(7), pay.id]);
 });
