@@ -14,7 +14,7 @@ import { readdOps, readdText, readdable } from "../domain/jobs";
 import { standsAside } from "../domain/board";
 import { checkJobText, checkPauseNote } from "../domain/text";
 import { aiReady } from "../ai";
-import { follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
+import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
 import { occurrence, resumeOp, skipOp } from "../domain/repeat";
@@ -25,7 +25,7 @@ import { useMarking } from "./marks";
 import { folderUrl, settingsUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
 import { momentLabel, remindLater, toCome } from "../domain/reminders";
-import { pastUntil, rescheduled } from "../domain/reschedule";
+import { pastUntil, putOff, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue } from "./reschedule";
 import { lost } from "./share";
 import { tr } from "../i18n";
@@ -127,7 +127,7 @@ export function useTaskActions(): RowActions & {
         { ...t, done_at: Date.now() },
       );
       const text = [tr("下一次：{{v1}}", { v1: formatSpan(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
     marking.completed(
@@ -141,7 +141,7 @@ export function useTaskActions(): RowActions & {
     const text = last
       ? (unlocks ? tr("已完成最后一次，{{unlocks}}", { unlocks }) : tr("“{{title}}”已完成最后一次", { title: t.title }))
       : (unlocks ? [spent, upperFirst(unlocks)] : [tr("已完成“{{title}}”", { title: t.title }), spent]).filter(Boolean).join("\n");
-    snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+    snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   /** Asks what a task is paused for, `was` till now; empty for nothing said, `null` as it is called off. */
@@ -156,6 +156,17 @@ export function useTaskActions(): RowActions & {
     const r = commit([op]);
     if (!r) return;
     const text = op.due ? tr("已恢复，下一次：{{v1}}", { v1: formatSpan(op.due, new Date()) }) : tr("已恢复");
+    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+  };
+
+  /** Puts off the tasks after `task`, which is due later than the first of them is to be done by
+   * (docs/design/dates.md#后续一并顺延). */
+  const putOffAfter = (task: Task) => {
+    const t = board().task(task.id);
+    const off = t && putOff(board(), t);
+    const r = off && commit(off.ops);
+    if (!r) return;
+    const text = [tr("已将 {{count}} 项后续顺延 {{days}}", { count: off.ops.length, days: daysText(off.days) }), off.late > 0 && tr("{{count}} 项重复到早于这天，未改", { count: off.late })].filter(Boolean).join(tr("，"));
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
@@ -191,7 +202,7 @@ export function useTaskActions(): RowActions & {
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
       const text = [tr("已暂停“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
     async notePause(task) {
       const note = await askPause(tr("在等什么"), tr("保存"), undefined, task.pause_note);
@@ -246,7 +257,7 @@ export function useTaskActions(): RowActions & {
         by,
       );
       const text = [going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : tr("已放弃“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Moves `t`'s due date to `date`, at `time`, with none for `null` or as it is for none given
@@ -260,8 +271,11 @@ export function useTaskActions(): RowActions & {
       const r = op && commit([op]);
       if (!r) return;
       const at = time === undefined ? (t.due ?? t.due_after)?.time : time;
-      snack({ text: tr("已移到 {{when}}", { when: [dayLabel(date), at].filter(Boolean).join(" ") }), action: tr("撤销"), onAction: () => undo(r.id) });
+      // Now due later than a task after it is to be done by, those can go along.
+      const more = putOff(board(), board().task(t.id)!) ? { label: tr("后续一并顺延"), onClick: () => putOffAfter(t) } : undefined;
+      snack({ text: tr("已移到 {{when}}", { when: [dayLabel(date), at].filter(Boolean).join(" ") }), more, action: tr("撤销"), onAction: () => undo(r.id) });
     },
+    putOffAfter,
 
     remindLater(task, until) {
       const t = board().task(task.id);
@@ -315,7 +329,7 @@ export function useTaskActions(): RowActions & {
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
       const text = [tr("已跳过，下一次：{{v1}}", { v1: formatSpan(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
-      snack({ text, view: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text, more: marking.viewing(unlocked), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Moves `t` into `folder`, where new tasks go there. */

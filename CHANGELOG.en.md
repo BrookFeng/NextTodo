@@ -12,6 +12,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When you write "tomorrow" in the add box between midnight and 4 am, it says which date that is, and "Make it today" switches to the day about to start.
 - Paste several lines into the add box to make each one a task, or a chain in that order.
 - Search finds a task by its number, such as 178 or #178, also when picking prerequisites and follow-ups.
+- When rescheduling leaves a task due after its follow-ups, "Put off follow-ups" in the message or the details moves them along, keeping the time between them, undone in one step.
 - Tasks that don't repeat can be paused too, with a word on what they're waiting for, such as "the landlord's reply"; tasks after them still wait.
 
 #### Next
@@ -34,6 +35,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Agents' search takes a task's number too.
 - Agents can filter by state, assignee and how long tasks were untouched too.
+- When rescheduling, agents can put off a task's follow-ups too, and they're told when a due date they set comes after a follow-up's.
 
 #### Apps
 

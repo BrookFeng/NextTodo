@@ -612,6 +612,9 @@ pub struct RescheduleArgs {
     pub tasks: Vec<String>,
     #[arg(long, value_name = tr!("日期"), help = tr!("改到哪天，如 2026-12-30"))]
     pub to: String,
+    #[arg(long, help = tr!("改完晚于后续的截止时，将后续（含后续的后续）一并顺延，间隔不变"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub with_after: bool,
 }
 
 #[derive(Args, Serialize)]

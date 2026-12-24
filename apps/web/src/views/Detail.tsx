@@ -14,6 +14,7 @@ import { completionDateOps, completionTimeOps, lateness } from "../domain/calend
 import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, spanIn, startLabel, took, upperFirst } from "../domain/dates";
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
+import { putOff } from "../domain/reschedule";
 import { appended } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
@@ -224,11 +225,18 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&
               (t.due ? (
-                <span className="m-warn">
-                  {by.due.from
-                    ? tr("晚于后续“{{title}}”的开始（{{v1}}）", { title: by.title, v1: formatDue(by.due.from, now) })
-                    : tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
-                </span>
+                <>
+                  <span className="m-warn">
+                    {by.due.from
+                      ? tr("晚于后续“{{title}}”的开始（{{v1}}）", { title: by.title, v1: formatDue(by.due.from, now) })
+                      : tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
+                  </span>
+                  {!viewing && putOff(board, t) && (
+                    <button type="button" className="d-note" onClick={() => actions.putOffAfter(t)}>
+                      {tr("后续一并顺延")}
+                    </button>
+                  )}
+                </>
               ) : (
                 <span>{byLabel(by, now)}</span>
               ))}

@@ -1,9 +1,44 @@
-//! 改期: a task due on another day, as the web app's `domain/reschedule.ts` has it
-//! (docs/ui.md#事项菜单). Checked against `fixtures/reschedule.json`.
+//! 改期: a task due on another day, and those after it put off with it, as the web app's `domain/reschedule.ts` has it
+//! (docs/ui.md#事项菜单, docs/design/dates.md#后续一并顺延). Checked against `fixtures/reschedule.json` and `fixtures/put-off.json`.
 
-use crate::board::Board;
-use crate::model::{Date, Due, RepeatFrom, Task, follow};
+use std::collections::BTreeMap;
+
+use crate::board::{Board, behind};
+use crate::model::{Date, Due, RepeatFrom, Task, TaskId, follow};
 use crate::ops::TaskUpdate;
+
+/// The tasks put off, and those that can't be, repeating until before then.
+#[derive(Default)]
+pub struct PutOff<'a> {
+    pub moved: Vec<TaskUpdate>,
+    pub late: Vec<&'a Task>,
+}
+
+/// Whether `t` repeats until before `date`, which it cannot then be due on.
+pub fn past_until(t: &Task, date: &Date) -> bool {
+    t.due.as_ref().and_then(|d| d.repeat.as_ref()?.until.as_ref()).is_some_and(|until| until < date)
+}
+
+/// What puts off the tasks after `tasks`, each due as given with it, that would be due too soon for them: the first after one by as
+/// few days as have it done in time, and the others after it by as many, the time between them as it was. After several
+/// of `tasks`, by the most; none of `tasks` themselves.
+pub fn put_off<'a>(b: &Board<'a>, tasks: &[(&Task, &Due)]) -> PutOff<'a> {
+    let mut by: BTreeMap<TaskId, (&'a Task, u32)> = BTreeMap::new();
+    for (t, due) in tasks {
+        let after = b.to_make_after(t);
+        let Some(days) = after.first().and_then(|first| behind(due, first)) else { continue };
+        for a in after.into_iter().filter(|a| tasks.iter().all(|(t, _)| t.id != a.id)) {
+            let most = by.entry(a.id).or_insert((a, days));
+            most.1 = most.1.max(days);
+        }
+    }
+    let mut off = PutOff::default();
+    for (a, days) in by.into_values() {
+        let to = a.due.as_ref().expect("one with a deadline").date.plus(days);
+        if past_until(a, &to) { off.late.push(a) } else { off.moved.extend(rescheduled(b, a, &to)) }
+    }
+    off
+}
 
 /// What has `t` due on `date`: its span whole, at its time and with its reminders as they were, the time it can be done
 /// from going along; one that repeats by its due date for this time only. None when it is due that day already.

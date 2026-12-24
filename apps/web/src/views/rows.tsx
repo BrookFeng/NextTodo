@@ -72,6 +72,8 @@ export interface RowActions {
   move(t: Task, folder: FolderId | null): void;
   /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
   reschedule(t: Task, date: string, time?: string | null): void;
+  /** Puts off the tasks after it, which it is due later than (docs/design/dates.md#后续一并顺延). */
+  putOffAfter(t: Task): void;
   /** Reminds of it once more at `until`, or for `null` no more (docs/design/dates.md#提醒). */
   remindLater(t: Task, until: number | null): void;
   /** Copies it right after it, open again (docs/design.md#事项). */

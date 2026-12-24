@@ -437,6 +437,11 @@ pub struct RescheduleArgs {
     pub tasks: Vec<TaskRef>,
     #[schemars(description = "改到哪天，YYYY-MM-DD")]
     pub to: Date,
+    #[schemars(
+        description = "改完晚于后续的截止时，将后续（含后续的后续）一并顺延：最早的一项刚好不早于它，其余顺延同样多天，间隔不变；默认 false"
+    )]
+    #[serde(default)]
+    pub with_after: bool,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

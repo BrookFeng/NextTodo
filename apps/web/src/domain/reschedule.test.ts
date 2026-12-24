@@ -1,8 +1,9 @@
 import { expect, onTestFinished, test, vi } from "vitest";
+import putOffs from "../../../../fixtures/put-off.json";
 import cases from "../../../../fixtures/reschedule.json";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { movedFromCard, pastUntil, rescheduled } from "./reschedule";
+import { movedFromCard, pastUntil, putOff, rescheduled } from "./reschedule";
 import { emptySnapshot } from "./data";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -75,4 +76,18 @@ test("the reminder card moves the time it reminded of, not the next one, should 
   expect(movedFromCard(board, ID, { due: "2026-12-17", completions: 3 }, "2026-12-14")).toMatchObject([{ due: { date: "2026-12-14" } }]);
   expect(movedFromCard(board, ID, { due: "2026-12-10", completions: 2 }, "2026-12-14")).toEqual([]);
   expect(() => movedFromCard(boardOf(task({ due: { date: "2026-12-13", repeat: { every: 1, unit: "day", from: "due", until: "2026-12-13" } } })), ID, undefined, "2026-12-14")).toThrow("重复到不能早于截止");
+});
+
+test("the tasks after one now due later than they are go along, as the agents' tool has them", () => {
+  const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
+  for (const c of putOffs as unknown as { name: string; tasks: Partial<Task>[]; links: [number, number][]; expect: { days: number; late: number; moved: Record<string, object> } | null }[]) {
+    const tasks = c.tasks.map((extra, i) => task({ id: id(i + 1), number: i + 1, ...extra }));
+    const dependencies = c.links.map(([before, after]) => ({ before: id(before), after: id(after), created_at: 0 }));
+    const off = putOff(new Board({ ...emptySnapshot(), tasks, dependencies }, { today: "2026-12-13" }, ME), tasks[0]);
+    const moved = off?.ops.map((op) => {
+      const { op: _, id: of, ...to } = op as Extract<typeof op, { op: "task.update" }>;
+      return [String(Number(of.slice(-12))), to];
+    });
+    expect(off && moved && { days: off.days, late: off.late, moved: Object.fromEntries(moved) }, c.name).toEqual(c.expect);
+  }
 });

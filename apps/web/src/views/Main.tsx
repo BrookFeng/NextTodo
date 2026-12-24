@@ -217,8 +217,9 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the page listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
-            const view = added.length === 1 ? () => select.current(added[0]) : added.length ? () => showAdded(addedUrl(board.me, e.id, added)) : undefined;
-            return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
+            const view = () => (added.length === 1 ? select.current(added[0]) : showAdded(addedUrl(board.me, e.id, added)));
+            const more = added.length ? { label: tr("查看"), onClick: view } : undefined;
+            return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, more });
           }
           const notice = concerning(e, board);
           if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select.current(notice.open) : navigate("/")), news: true });

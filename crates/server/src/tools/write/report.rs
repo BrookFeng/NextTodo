@@ -1,7 +1,9 @@
 //! What a change did, as a write tool answers.
 
+use std::collections::HashMap;
+
 use nexttodo_core::board::{Board, Status};
-use nexttodo_core::model::{Change, Device, Effect, Plugin, Task, Updated};
+use nexttodo_core::model::{Change, Device, Effect, Link, Plugin, Task, Updated};
 use nexttodo_core::tr;
 use serde_json::{Value, json};
 
@@ -175,6 +177,28 @@ pub(super) fn report(
     }
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
+    }
+    // Set now, a deadline later than a task after it is to be done by is most likely a mistake, or has that to be put off too.
+    let set = |e: &Effect| match e {
+        Effect::Task(Change::Created(t)) => Some(t.id),
+        Effect::Task(Change::Updated { before, after }) if before.due != after.due => Some(after.id),
+        Effect::Dependency(Link::Added(d)) => Some(d.before),
+        _ => None,
+    };
+    let mut set: Vec<&Task> = effects.iter().filter_map(set).filter_map(|id| b.task(id)).filter(|t| t.due.is_some()).collect();
+    b.sort(&mut set);
+    set.dedup_by_key(|t| t.id);
+    let due_by = if set.is_empty() { HashMap::new() } else { b.due_by() };
+    let late: Vec<_> = set.into_iter().filter_map(|t| due_by.get(&t.id).map(|by| (t, *by))).collect();
+    if !late.is_empty() {
+        let items: Vec<String> = late.iter().map(|(t, by)| text::mention(b, t, false) + &text::due_by(b, t, *by)).collect();
+        lines.push(tr!("晚于后续（reschedule 加 with_after 可将后续一并顺延）：{{items}}", items = log::listed(&items, LISTED)));
+        let view = |(t, by): &(&Task, _)| {
+            let mut v = task_view(b, t);
+            v["due_by"] = text::due_by_view(*by);
+            v
+        };
+        data["late"] = late.iter().map(view).collect();
     }
     lines.extend(kept);
     // One that changed nothing has nothing to undo.

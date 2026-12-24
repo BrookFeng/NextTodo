@@ -150,6 +150,17 @@ fn to_make(t: &Task) -> Option<(&str, &str)> {
     }
 }
 
+/// How many days to put `by` off, at its own time of day, for a task before it due `own` to be done in time for it; none
+/// when that is already (docs/design/dates.md#后续一并顺延).
+pub(crate) fn behind(own: &Due, by: &Task) -> Option<u32> {
+    let (date, time) = match by.due.as_ref()?.from.as_ref() {
+        Some(f) => (&f.date, f.time().map_or("00:00", Time::as_str)),
+        None => by.due.as_ref().map(|d| (&d.date, d.time().map_or("24:00", Time::as_str)))?,
+    };
+    let past = i64::from(own.time().map_or("24:00", Time::as_str) > time);
+    u32::try_from(own.date.days_after(date) + past).ok().filter(|days| *days > 0)
+}
+
 /// When a repeating task done before holds up the tasks after it again: as its current occurrence
 /// begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复).
 fn again(t: &Task) -> Option<(&Date, Option<&Time>)> {
@@ -529,6 +540,26 @@ impl<'a> Board<'a> {
             }
         }
         self.sort(&mut found);
+        found
+    }
+
+    /// The tasks after `t` whose deadlines it is to make, those `due_by` goes by, the one to be done by first first.
+    pub fn to_make_after(&self, t: &Task) -> Vec<&'a Task> {
+        let mut found = Vec::new();
+        let mut seen = HashSet::from([t.id]);
+        let mut todo = self.after(t);
+        while let Some(a) = todo.pop() {
+            if a.done_at.is_some() || a.stands_aside() || !seen.insert(a.id) {
+                continue;
+            }
+            if a.due.is_some() && !a.paused {
+                found.push(a);
+            }
+            if self.holds_up(a) {
+                todo.extend(self.after(a));
+            }
+        }
+        found.sort_by_key(|a| (to_make(a), a.id));
         found
     }
 

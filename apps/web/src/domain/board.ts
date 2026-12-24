@@ -129,6 +129,9 @@ export function makes(t: Dated): Due {
   return f ? { date: f.date, time: f.time ?? "00:00" } : t.due;
 }
 
+/** Whether `t` is due later than the task after it `by` lets it be (`makes`). */
+export const dueAfter = (t: Dated, by: Dated) => deadline(t) > toMake(by);
+
 /** When the tasks before `t` are to be done by, to sort by, as `makes` has it. */
 function toMake(t: Dated): string {
   const m = makes(t);
@@ -535,6 +538,20 @@ export class Board {
       if (own !== null && own <= toMake(s)) first.delete(id);
     }
     return first;
+  }
+
+  /** The tasks after `t` whose deadlines it is to make, those `dueBy` goes by, the one to be done by first first. */
+  toMakeAfter(t: Task): Dated[] {
+    const seen = new Set([t.id]);
+    const found: Dated[] = [];
+    const todo = this.after(t);
+    for (let a = todo.pop(); a; a = todo.pop()) {
+      if (a.done_at !== null || standsAside(a) || seen.has(a.id)) continue;
+      seen.add(a.id);
+      if (dated(a) && !a.paused) found.push(a);
+      if (this.holdsUp(a)) todo.push(...this.after(a));
+    }
+    return found.sort((a, b) => (sooner(a, b) ? -1 : 1));
   }
 
   /** The due date `t` is to make: that of the task after it it is to be done by first (`dueBy`; one ended,

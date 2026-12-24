@@ -18,7 +18,7 @@ import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/rep
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useNow } from "../ui/hooks";
-import { Tip, useFeedback } from "../ui/feedback";
+import { type Snack, Tip, useFeedback } from "../ui/feedback";
 import { Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/icons";
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
@@ -182,8 +182,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return here ? [t] : [];
     });
   /** Says what was done, with the undo, and ends the batch. */
-  const done = (r: { id: MutationId }, text: string, view?: () => void) => {
-    snack({ text, view, action: tr("撤销"), onAction: () => undo(r.id) });
+  const done = (r: { id: MutationId }, text: string, more?: Snack["more"]) => {
+    snack({ text, more, action: tr("撤销"), onAction: () => undo(r.id) });
     end();
   };
 

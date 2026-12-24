@@ -3,10 +3,10 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
-use nexttodo_core::model::{Due, MutationId, Task};
+use nexttodo_core::model::{Date, Due, MutationId, Task};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
 use nexttodo_core::reminders::{self, Zone};
-use nexttodo_core::reschedule::rescheduled;
+use nexttodo_core::reschedule::{past_until, put_off, rescheduled};
 use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
 
@@ -258,20 +258,34 @@ pub fn delete(w: &WriteCx, a: DeleteArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-/// Has tasks due on another day, each as the app's 改期 has one (docs/ui.md#事项菜单): all of them, or none.
+/// Has tasks due on another day, each as the app's 改期 has one (docs/ui.md#事项菜单), `with_after` those after them put off
+/// too, where they would be due too soon (docs/design/dates.md#后续一并顺延): all of them, or none.
 pub fn reschedule(w: &WriteCx, a: RescheduleArgs) -> Result<Write, ApiError> {
+    let past = |r: String, t: &Task| {
+        let until = t.due.as_ref().and_then(|d| d.repeat.as_ref()?.until.as_ref()).map_or("", Date::as_str);
+        ApiError::conflict(tr!("事项 {{r}} 重复到 {{until}}，不能改到这以后", r = r, until = until))
+    };
     let mut ops = Vec::new();
+    let mut dues = Vec::new();
     for (r, t) in each(w, &a.tasks)? {
         if t.done_at.is_some() {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已结束，不能改期", r = r)));
         }
-        let until = t.due.as_ref().and_then(|d| d.repeat.as_ref()?.until.as_ref());
-        if let Some(until) = until.filter(|until| **until < a.to) {
-            return Err(ApiError::conflict(tr!("事项 {{r}} 重复到 {{until}}，不能改到这以后", r = r, until = until.as_str())));
+        if past_until(t, &a.to) {
+            return Err(past(r.to_string(), t));
         }
-        ops.extend(rescheduled(w.board, t, &a.to).map(Op::TaskUpdate));
+        let moved = rescheduled(w.board, t, &a.to);
+        dues.extend(moved.as_ref().map_or_else(|| t.due.clone(), |m| m.due.clone().flatten()).map(|due| (t, due)));
+        ops.extend(moved);
     }
-    Ok(ops.into())
+    if a.with_after {
+        let off = put_off(w.board, &dues.iter().map(|(t, due)| (*t, due)).collect::<Vec<_>>());
+        if let Some(t) = off.late.first() {
+            return Err(past(w.board.label(t), t));
+        }
+        ops.extend(off.moved);
+    }
+    Ok(ops.into_iter().map(Op::TaskUpdate).collect::<Vec<_>>().into())
 }
 
 pub fn dep_add(w: &WriteCx, a: DepAddArgs) -> Result<Write, ApiError> {

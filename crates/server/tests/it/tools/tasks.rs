@@ -609,3 +609,31 @@ async fn several_tasks_are_edited_rescheduled_or_chained_in_one_batch() {
     let r = t.tool(&s, "dep_add", json!({ "tasks": [1] })).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.body);
 }
+
+#[tokio::test]
+async fn follow_ups_go_along_with_a_task_put_off_past_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let plan = json!({ "tasks": [
+        { "ref": "a", "title": "写初稿", "due": "2026-12-20" },
+        { "ref": "b", "title": "评审", "due": "2026-12-23 14:00-15:00", "after": ["a"] },
+        { "ref": "c", "title": "投稿", "due": "2026-12-26", "after": ["b"] },
+        { "title": "周报", "due": "2026-12-27", "repeat": "1w", "repeat_until": "2026-12-28", "after": ["c"] },
+    ] });
+    t.ok(&s, "apply", json!({ "plan": plan })).await;
+    let due = async |n: i64| t.ok(&s, "show", json!({ "task": n })).await["data"]["due"].clone();
+
+    // Alone, it is told of what it is now too late for.
+    let alone = t.ok(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24" })).await;
+    assert_eq!((numbers(&alone["data"]["late"]), &alone["data"]["late"][0]["due_by"]["number"]), (vec![1], &json!(2)), "{alone}");
+    assert!(text(&alone).contains("截止晚于后续 #2 评审的开始（2026-12-23 14:00）"), "{}", text(&alone));
+    // One that can't go along, repeating until before then, has none go.
+    let r = t.tool(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24", "with_after": true })).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    t.ok(&s, "dep_remove", json!({ "before": 3, "after": 4 })).await;
+    let along = t.ok(&s, "reschedule", json!({ "tasks": [1], "to": "2026-12-24", "with_after": true })).await;
+    assert_eq!((&along["data"]["late"], due(2).await["from"]["date"].clone()), (&Value::Null, json!("2026-12-25")));
+    assert_eq!((due(3).await, due(4).await["date"].clone()), (json!({ "date": "2026-12-28" }), json!("2026-12-27")));
+    t.ok(&s, "undo", json!({ "batch": along["data"]["batch"] })).await;
+    assert_eq!((due(1).await["date"].clone(), due(3).await["date"].clone()), (json!("2026-12-24"), json!("2026-12-26")));
+}
