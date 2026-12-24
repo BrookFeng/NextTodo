@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<alpha xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromAlpha="1" android:toAlpha="0"
-    android:duration="120"
-    android:interpolator="@android:anim/accelerate_interpolator" />
+<!-- 自用：快速添加卡片随输入法一起向下滑出并淡出，避免键盘收起重排时卡片残留闪动。 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shareInterpolator="true">
+    <translate
+        android:fromYDelta="0"
+        android:toYDelta="35%p"
+        android:duration="120"
+        android:interpolator="@android:anim/accelerate_interpolator" />
+    <alpha
+        android:fromAlpha="1"
+        android:toAlpha="0"
+        android:duration="120"
+        android:interpolator="@android:anim/accelerate_interpolator" />
+</set>
