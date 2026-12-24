@@ -48,7 +48,8 @@ class QuickAddActivity : BridgeActivity() {
     /** 自用：沿用默认 Capacitor 配置，只把起始路径设为快速添加页，保留混合内容、插件等全部设置。 */
     private fun quickAddConfig(): CapConfig {
         val json = JSONObject(assets.open("capacitor.config.json").bufferedReader().use { it.readText() })
-        json.getJSONObject("server").put("appStartPath", startPath())
+        val server = json.optJSONObject("server") ?: JSONObject().also { json.put("server", it) }
+        server.put("appStartPath", startPath())
         @Suppress("DEPRECATION")
         return CapConfig(assets, json)
     }
